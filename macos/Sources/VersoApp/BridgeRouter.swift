@@ -44,6 +44,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "dismissError":
             return try encodeSuccess(daemon.dismissError())
 
+        case "reauthorizeFolder":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            return try encodeSuccess(daemon.reauthorizeRuleFolder(ruleID: ruleID))
+
+        case "openPrivacySettings":
+            daemon.openFullDiskAccessSettings()
+            return try encodeSuccess(["ok": true])
+
         case "pickAndAddFolder":
             let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders
             return try encodeSuccess(daemon.pickAndAddFolder(defaultMode: rawMode))

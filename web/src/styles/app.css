@@ -605,7 +605,8 @@ input[type="text"] {
   background-color: var(--color-bg-tray);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-tray);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .form-row {
@@ -704,6 +705,17 @@ input[type="text"] {
   user-select: none;
 }
 
+.permission-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-tray);
+  background-color: var(--color-accent-safelight-tint);
+  border: 1px solid var(--color-border-accent);
+}
+
 /* Contact-Sheet Subfolder Lot Table */
 .lot-table {
   width: 100%;
@@ -715,8 +727,9 @@ input[type="text"] {
   font-size: 11px;
   font-weight: 500;
   color: var(--color-text-tertiary);
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--color-hairline);
+  white-space: nowrap;
 }
 
 .lot-table tbody tr:nth-child(even) {
@@ -724,7 +737,7 @@ input[type="text"] {
 }
 
 .lot-table td {
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--color-hairline);
   vertical-align: middle;
 }

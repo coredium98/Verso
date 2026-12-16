@@ -23,6 +23,7 @@ export interface FolderRuleDTO {
   folderPath: string;
   folderName: string;
   isEnabled: boolean;
+  needsPermission?: boolean;
   targetMode: RuleTargetMode;
   customPrefix: string;
   effectiveDirectPrefix: string;

@@ -84,6 +84,17 @@ public enum FileSystemRenamer {
         return RenameExecutionBatchResult(completed: completed, failures: failures)
     }
 
+    /// Returns false when macOS TCC / filesystem permissions block reading `directoryPath`.
+    public static func isDirectoryReadable(_ directoryPath: String) -> Bool {
+        let dirURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: dirURL.path)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Lists non-directory, non-symlink regular filenames directly inside `directoryPath`.
     public static func listDirectRegularFilenames(in directoryPath: String) -> [String] {
         let dirURL = URL(fileURLWithPath: directoryPath, isDirectory: true)

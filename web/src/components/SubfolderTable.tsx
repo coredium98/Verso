@@ -119,7 +119,7 @@ function SubfolderRow({
           <input
             type="text"
             className="input-field is-mono"
-            style={{ width: "144px" }}
+            style={{ width: "126px" }}
             value={draftPrefix}
             placeholder={sub.folderName}
             aria-label={`${t.colActiveBatchPrefix} ${sub.relativePath}`}

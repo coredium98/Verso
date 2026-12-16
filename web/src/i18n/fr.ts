@@ -66,6 +66,10 @@ export const frCatalog: TranslationCatalog = {
   colState: "État",
   autoDetectedTag: "Auto",
   advancedSettingsLabel: "Réglages de format avancés",
+  permissionBannerBody:
+    "macOS bloque actuellement la lecture de ce dossier cloud ou protégé. Réautorise ce dossier ou active l'Accès complet au disque pour Verso.",
+  reauthorizeFolderAction: "Réautoriser ce dossier",
+  openPrivacySettingsAction: "Réglages Confidentialité",
   useFolderNamePlaceholder: "Nom du dossier",
   inheritRuleCounter: "Selon la règle",
   resetOverride: "Réinitialiser le lot",

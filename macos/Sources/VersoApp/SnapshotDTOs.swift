@@ -21,6 +21,7 @@ struct FolderRuleDTO: Codable, Sendable {
     let folderPath: String
     let folderName: String
     let isEnabled: Bool
+    let needsPermission: Bool
     let targetMode: RuleTargetMode
     let customPrefix: String
     let effectiveDirectPrefix: String

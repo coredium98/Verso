@@ -59,6 +59,9 @@ export interface TranslationCatalog {
   colState: string;
   autoDetectedTag: string;
   advancedSettingsLabel: string;
+  permissionBannerBody: string;
+  reauthorizeFolderAction: string;
+  openPrivacySettingsAction: string;
   useFolderNamePlaceholder: string;
   inheritRuleCounter: string;
   resetOverride: string;

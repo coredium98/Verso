@@ -20,6 +20,8 @@ interface RuleWorkbenchProps {
   onUpdateRule: (payload: UpdateRulePayload) => void;
   onRequestRemoveRule: (rule: FolderRuleDTO) => void;
   onScanNow: (ruleID: string) => void;
+  onReauthorizeFolder: (ruleID: string) => void;
+  onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
   onSaveSubfolderOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetSubfolderOverride: (ruleID: string, relativePath: string) => void;
@@ -59,6 +61,8 @@ export function RuleWorkbench({
   onUpdateRule,
   onRequestRemoveRule,
   onScanNow,
+  onReauthorizeFolder,
+  onOpenPrivacySettings,
   onRevealPath,
   onSaveSubfolderOverride,
   onResetSubfolderOverride,
@@ -198,6 +202,26 @@ export function RuleWorkbench({
           </button>
         </div>
       </header>
+
+      {rule.needsPermission && (
+        <div className="permission-banner" role="alert">
+          <span className="muted-note" style={{ color: "var(--color-text-primary)" }}>
+            {t.permissionBannerBody}
+          </span>
+          <div className="pane-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onReauthorizeFolder(rule.id)}
+            >
+              {t.reauthorizeFolderAction}
+            </button>
+            <button type="button" className="btn" onClick={onOpenPrivacySettings}>
+              {t.openPrivacySettingsAction}
+            </button>
+          </div>
+        </div>
+      )}
 
       <section className="section-block">
         <div className="section-heading-row">

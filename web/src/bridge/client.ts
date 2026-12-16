@@ -31,6 +31,8 @@ export type BridgeCommandMap = {
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
   clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
   dismissError: { payload?: Record<string, never>; result: AppSnapshot };
+  reauthorizeFolder: { payload: { ruleID: string }; result: AppSnapshot };
+  openPrivacySettings: { payload?: Record<string, never>; result: { ok: boolean } };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -207,6 +209,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "quickLookMedia":
       case "revealInFinder":
       case "setWindowTitle":
+      case "openPrivacySettings":
         return { ok: true } as BridgeCommandMap[K]["result"];
       case "clearActivity":
         this.mockState = { ...this.mockState, recentActivity: [] };

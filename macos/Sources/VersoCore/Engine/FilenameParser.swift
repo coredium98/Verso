@@ -26,7 +26,8 @@ public enum FilenameParser {
 
         let nsName = filename as NSString
         let ext = nsName.pathExtension
-        let stem = nsName.deletingPathExtension
+        // Trim accidental leading spaces on existing filenames (e.g. " Album-12.jpg") so numbering continues cleanly.
+        let stem = nsName.deletingPathExtension.trimmingCharacters(in: .whitespaces)
 
         let expectedHead = prefix + separator
         guard stem.count > expectedHead.count else {

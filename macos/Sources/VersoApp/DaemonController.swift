@@ -171,6 +171,46 @@ final class DaemonController {
         return lastAddedID
     }
 
+    func reauthorizeRuleFolder(ruleID: String) -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return buildSnapshot()
+        }
+
+        let ruleURL = URL(fileURLWithPath: state.rules[idx].folderPath, isDirectory: true)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = ruleURL
+        panel.prompt = state.uiLanguage == "en" ? "Grant Access" : "Autoriser l'accès"
+
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let grantedURL = panel.url else {
+            return buildSnapshot()
+        }
+
+        if let bookmark = try? grantedURL.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) {
+            state.rules[idx].bookmarkData = bookmark
+        }
+        if grantedURL.startAccessingSecurityScopedResource() {
+            activeSecurityScopedURLs[uuid] = grantedURL
+        }
+        lastError = nil
+        persistAndBroadcast(refreshFSEvents: true)
+        return buildSnapshot()
+    }
+
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func updateRule(_ payload: UpdateRulePayloadDTO) -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: payload.ruleID),
               let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
@@ -533,7 +573,8 @@ final class DaemonController {
     }
 
     private func buildRuleDTO(_ rule: FolderRule) -> FolderRuleDTO {
-        let directFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
+        let isReadable = FileSystemRenamer.isDirectoryReadable(rule.folderPath)
+        let directFiles = isReadable ? FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath) : []
         let directDetected = PatternDetector.detect(
             filenames: directFiles,
             folderName: rule.folderName,
@@ -630,6 +671,7 @@ final class DaemonController {
             folderPath: rule.folderPath,
             folderName: rule.folderName,
             isEnabled: rule.isEnabled,
+            needsPermission: !isReadable,
             targetMode: rule.targetMode,
             customPrefix: rule.customPrefix,
             effectiveDirectPrefix: directEffectivePrefix,

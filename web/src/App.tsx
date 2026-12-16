@@ -170,6 +170,18 @@ export function App() {
     [applySnapshot],
   );
 
+  const handleReauthorizeFolder = useCallback(
+    async (ruleID: string) => {
+      const next = await versoBridge.invoke("reauthorizeFolder", { ruleID });
+      applySnapshot(next);
+    },
+    [applySnapshot],
+  );
+
+  const handleOpenPrivacySettings = useCallback(async () => {
+    await versoBridge.invoke("openPrivacySettings");
+  }, []);
+
   const handleRevealPath = useCallback(async (path: string) => {
     await versoBridge.invoke("revealInFinder", { path });
   }, []);
@@ -510,6 +522,8 @@ export function App() {
         onUpdateRule={handleUpdateRule}
         onRequestRemoveRule={setPendingRemoveRule}
         onScanNow={handleScanNow}
+        onReauthorizeFolder={handleReauthorizeFolder}
+        onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
         onSaveSubfolderOverride={handleSaveSubfolderOverride}
         onResetSubfolderOverride={handleResetSubfolderOverride}

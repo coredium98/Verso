@@ -66,6 +66,10 @@ export const enCatalog: TranslationCatalog = {
   colState: "Status",
   autoDetectedTag: "Auto",
   advancedSettingsLabel: "Advanced format options",
+  permissionBannerBody:
+    "macOS is currently blocking read access to this cloud/protected folder. Grant folder access or enable Full Disk Access for Verso.",
+  reauthorizeFolderAction: "Grant Folder Access",
+  openPrivacySettingsAction: "Privacy Settings",
   useFolderNamePlaceholder: "Folder name",
   inheritRuleCounter: "Inherit rule",
   resetOverride: "Reset Lot",

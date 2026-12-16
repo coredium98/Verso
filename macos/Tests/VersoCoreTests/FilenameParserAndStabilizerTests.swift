@@ -89,5 +89,15 @@ struct FilenameParserAndStabilizerTests {
         // Raw camera files (IMG_4001..IMG_4015) are NOT mistaken for a user catalog prefix.
         let rawCameraFiles = (4001...4015).map { "IMG_\($0).HEIC" }
         #expect(PatternDetector.detect(filenames: rawCameraFiles, folderName: "Album") == nil)
+
+        // Filenames with accidental leading whitespace still continue numbering cleanly without restarting at 1.
+        let spacedFiles = (1...18).map { " Sample-\($0).jpg" }
+        let spacedPlan = SequencePlanner.planDirectory(
+            rule: rule,
+            directoryPath: "/Archive/Sample",
+            existingFilenames: spacedFiles + ["new_photo.png"]
+        )
+        #expect(spacedPlan.activePrefix == "Sample")
+        #expect(spacedPlan.renames.map(\.newFilename) == ["Sample-19.png"])
     }
 }
