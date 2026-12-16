@@ -189,9 +189,11 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             self?.callBridgeBoolean(functionName: "__VERSO_DRAG_HOVER__", value: hovering)
         }
         dropContainer.onFoldersDropped = { [weak self] urls in
-            guard let self else { return }
-            if let addedID = self.daemon.addFolderURLs(urls, defaultMode: .subfolders) {
-                self.sendMenuAction("selectRule", addedRuleID: addedID.uuidString)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let addedID = await self.daemon.addFolderURLs(urls, defaultMode: .subfolders) {
+                    self.sendMenuAction("selectRule", addedRuleID: addedID.uuidString)
+                }
             }
         }
 

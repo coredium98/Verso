@@ -127,4 +127,46 @@ describe("SubfolderTable lot prefix interaction", () => {
     fireEvent.click(resetBtn);
     expect(onResetOverride).toHaveBeenCalledWith("rule-123", "ABC/Prints");
   });
+
+  it("filters subfolders by search query and paused status", () => {
+    const multiRule: FolderRuleDTO = {
+      ...sampleRule,
+      discoveredSubfolders: [
+        ...sampleRule.discoveredSubfolders,
+        {
+          relativePath: "DEF/Archive",
+          folderName: "Archive",
+          effectivePrefix: "Archive",
+          customPrefix: "",
+          isPaused: true,
+          counterScopeOverride: null,
+          knownPrefixes: ["Archive"],
+          mediaFileCount: 12,
+          nextSequencePreview: "Archive-13",
+        },
+      ],
+    };
+
+    render(
+      <SubfolderTable
+        rule={multiRule}
+        t={frCatalog}
+        onSaveOverride={vi.fn()}
+        onResetOverride={vi.fn()}
+        onRevealPath={vi.fn()}
+      />,
+    );
+
+    const searchInput = screen.getByLabelText(frCatalog.filterSubfoldersPlaceholder);
+    fireEvent.change(searchInput, { target: { value: "Archive" } });
+
+    expect(screen.queryByText("ABC/Prints")).toBeNull();
+    expect(screen.getByText("DEF/Archive")).toBeTruthy();
+
+    fireEvent.change(searchInput, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: frCatalog.filterPaused }));
+
+    expect(screen.queryByText("ABC/Prints")).toBeNull();
+    expect(screen.getByText("DEF/Archive")).toBeTruthy();
+  });
 });

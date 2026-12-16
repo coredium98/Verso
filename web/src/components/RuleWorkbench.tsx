@@ -12,6 +12,7 @@ import { SubfolderTable } from "./SubfolderTable";
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
   t: TranslationCatalog;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
   sidebarCollapsed: boolean;
   inspectorCollapsed: boolean;
   onToggleSidebar: () => void;
@@ -54,6 +55,7 @@ function InspectorToggleGlyph() {
 export function RuleWorkbench({
   rule,
   t,
+  searchInputRef,
   sidebarCollapsed,
   inspectorCollapsed,
   onToggleSidebar,
@@ -440,6 +442,7 @@ export function RuleWorkbench({
         <SubfolderTable
           rule={rule}
           t={t}
+          searchInputRef={searchInputRef}
           onSaveOverride={onSaveSubfolderOverride}
           onResetOverride={onResetSubfolderOverride}
           onRevealPath={onRevealPath}

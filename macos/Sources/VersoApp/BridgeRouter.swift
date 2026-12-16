@@ -39,14 +39,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         switch command {
         case "getSnapshot":
             windowController?.markFrontendReady()
-            return try encodeSuccess(daemon.buildSnapshot())
+            return try encodeSuccess(await daemon.buildSnapshot())
 
         case "dismissError":
-            return try encodeSuccess(daemon.dismissError())
+            return try encodeSuccess(await daemon.dismissError())
 
         case "reauthorizeFolder":
             let ruleID = (payload["ruleID"] as? String) ?? ""
-            return try encodeSuccess(daemon.reauthorizeRuleFolder(ruleID: ruleID))
+            return try encodeSuccess(await daemon.reauthorizeRuleFolder(ruleID: ruleID))
 
         case "openPrivacySettings":
             daemon.openFullDiskAccessSettings()
@@ -55,33 +55,37 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "previewWhitespaceCleanup":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(daemon.previewWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+            return try encodeSuccess(await daemon.previewWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
 
         case "executeWhitespaceCleanup":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(daemon.executeWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+            return try encodeSuccess(await daemon.executeWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+
+        case "undoRename":
+            let recordID = payload["recordID"] as? String
+            return try encodeSuccess(await daemon.undoRename(recordID: recordID))
 
         case "pickAndAddFolder":
             let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders
-            return try encodeSuccess(daemon.pickAndAddFolder(defaultMode: rawMode))
+            return try encodeSuccess(await daemon.pickAndAddFolder(defaultMode: rawMode))
 
         case "updateRule":
             let dto = try decodePayload(UpdateRulePayloadDTO.self, from: payload)
-            return try encodeSuccess(daemon.updateRule(dto))
+            return try encodeSuccess(await daemon.updateRule(dto))
 
         case "removeRule":
             let ruleID = (payload["ruleID"] as? String) ?? ""
-            return try encodeSuccess(daemon.removeRule(ruleID: ruleID))
+            return try encodeSuccess(await daemon.removeRule(ruleID: ruleID))
 
         case "setSubfolderOverride":
             let dto = try decodePayload(SetSubfolderOverridePayloadDTO.self, from: payload)
-            return try encodeSuccess(daemon.setSubfolderOverride(dto))
+            return try encodeSuccess(await daemon.setSubfolderOverride(dto))
 
         case "removeSubfolderOverride":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let relativePath = (payload["relativePath"] as? String) ?? ""
-            return try encodeSuccess(daemon.removeSubfolderOverride(ruleID: ruleID, relativePath: relativePath))
+            return try encodeSuccess(await daemon.removeSubfolderOverride(ruleID: ruleID, relativePath: relativePath))
 
         case "scanRuleNow":
             let ruleID = (payload["ruleID"] as? String) ?? ""
@@ -90,23 +94,23 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "setGlobalPause":
             let paused = (payload["paused"] as? Bool) ?? false
-            return try encodeSuccess(daemon.setGlobalPause(paused))
+            return try encodeSuccess(await daemon.setGlobalPause(paused))
 
         case "setShowMenuBarExtra":
             let visible = (payload["visible"] as? Bool) ?? true
-            return try encodeSuccess(daemon.setShowMenuBarExtra(visible))
+            return try encodeSuccess(await daemon.setShowMenuBarExtra(visible))
 
         case "setLaunchAtLogin":
             let enabled = (payload["enabled"] as? Bool) ?? false
-            return try encodeSuccess(daemon.setLaunchAtLogin(enabled))
+            return try encodeSuccess(await daemon.setLaunchAtLogin(enabled))
 
         case "setLanguage":
             let language = (payload["language"] as? String) ?? "fr"
-            return try encodeSuccess(daemon.setLanguage(language))
+            return try encodeSuccess(await daemon.setLanguage(language))
 
         case "inspectMedia":
             let path = (payload["filePath"] as? String) ?? ""
-            return try encodeSuccess(daemon.inspectMedia(filePath: path))
+            return try encodeSuccess(await daemon.inspectMedia(filePath: path))
 
         case "quickLookMedia":
             let path = (payload["filePath"] as? String) ?? ""
@@ -124,7 +128,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             return try encodeSuccess(["ok": true])
 
         case "clearActivity":
-            return try encodeSuccess(daemon.clearActivity())
+            return try encodeSuccess(await daemon.clearActivity())
 
         default:
             return encodeError("Unknown command: \(command)")

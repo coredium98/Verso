@@ -1,4 +1,4 @@
-.PHONY: dev build check test lint format app install clean
+.PHONY: dev build check test lint format app install setup-signing clean
 
 dev:
 	npm run dev
@@ -30,6 +30,9 @@ app:
 
 install:
 	./scripts/install-app.sh
+
+setup-signing:
+	./scripts/setup-codesign.sh
 
 clean:
 	swift package clean

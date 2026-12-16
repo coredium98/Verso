@@ -34,5 +34,19 @@ mkdir -p "${ICONSET_DIR}"
 swift "${ROOT_DIR}/scripts/generate-icon.swift" "${ICONSET_DIR}"
 iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns"
 
-codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1
-echo "Bundled ${APP_BUNDLE}"
+SIGN_IDENTITY="${VERSO_SIGN_IDENTITY:-}"
+if [[ -z "${SIGN_IDENTITY}" ]]; then
+    if security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"Verso Local Signing\""; then
+        SIGN_IDENTITY="Verso Local Signing"
+    else
+        SIGN_IDENTITY="-"
+    fi
+fi
+
+if [[ "${SIGN_IDENTITY}" == "-" ]]; then
+    codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1
+    echo "Bundled ${APP_BUNDLE} (ad-hoc signature; run 'make setup-signing' once for stable macOS folder permissions)"
+else
+    codesign --force --deep --sign "${SIGN_IDENTITY}" "${APP_BUNDLE}" >/dev/null 2>&1
+    echo "Bundled ${APP_BUNDLE} (signed with '${SIGN_IDENTITY}')"
+fi

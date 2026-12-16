@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CounterScope,
   DiscoveredSubfolderDTO,
@@ -7,9 +7,12 @@ import type {
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 
+type SubfolderFilterMode = "all" | "custom" | "paused";
+
 interface SubfolderTableProps {
   rule: FolderRuleDTO;
   t: TranslationCatalog;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
@@ -204,22 +207,127 @@ function SubfolderRow({
 export function SubfolderTable({
   rule,
   t,
+  searchInputRef,
   onSaveOverride,
   onResetOverride,
   onRevealPath,
   onSubfolderContextMenu,
 }: SubfolderTableProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<SubfolderFilterMode>("all");
+
+  useEffect(() => {
+    setSearchQuery("");
+    setFilterMode("all");
+  }, [rule.id]);
+
+  const filteredSubfolders = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    return rule.discoveredSubfolders.filter((sub) => {
+      if (filterMode === "paused" && !sub.isPaused) {
+        return false;
+      }
+      if (filterMode === "custom") {
+        const hasCustom =
+          sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
+        if (!hasCustom) {
+          return false;
+        }
+      }
+      if (!normalizedQuery) {
+        return true;
+      }
+      if (sub.relativePath.toLowerCase().includes(normalizedQuery)) return true;
+      if (sub.effectivePrefix.toLowerCase().includes(normalizedQuery)) return true;
+      if (sub.detectedPrefix && sub.detectedPrefix.toLowerCase().includes(normalizedQuery)) {
+        return true;
+      }
+      return sub.knownPrefixes.some((p) => p.toLowerCase().includes(normalizedQuery));
+    });
+  }, [filterMode, rule.discoveredSubfolders, searchQuery]);
+
+  const totalCount = rule.discoveredSubfolders.length;
+  const isFiltered = searchQuery.trim().length > 0 || filterMode !== "all";
+
   return (
     <section className="section-block">
       <div className="section-heading-row">
-        <h3 className="section-heading">{t.subfoldersTitle}</h3>
-        <span className="section-count">{rule.discoveredSubfolders.length}</span>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "8px" }}>
+          <h3 className="section-heading">{t.subfoldersTitle}</h3>
+          <span className="section-count">
+            {isFiltered ? `${filteredSubfolders.length} / ${totalCount}` : totalCount}
+          </span>
+        </div>
+
+        {totalCount > 0 && (
+          <div className="subfolder-toolbar">
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="input-field subfolder-search-input"
+              value={searchQuery}
+              placeholder={t.filterSubfoldersPlaceholder}
+              aria-label={t.filterSubfoldersPlaceholder}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  if (searchQuery) {
+                    e.preventDefault();
+                    setSearchQuery("");
+                  } else {
+                    e.currentTarget.blur();
+                  }
+                }
+              }}
+            />
+            <div className="segmented" role="group" aria-label={t.subfoldersTitle}>
+              <button
+                type="button"
+                aria-pressed={filterMode === "all"}
+                className={`segment-btn ${filterMode === "all" ? "is-active" : ""}`}
+                onClick={() => setFilterMode("all")}
+              >
+                {t.filterAll}
+              </button>
+              <button
+                type="button"
+                aria-pressed={filterMode === "custom"}
+                className={`segment-btn ${filterMode === "custom" ? "is-active" : ""}`}
+                onClick={() => setFilterMode("custom")}
+              >
+                {t.filterCustom}
+              </button>
+              <button
+                type="button"
+                aria-pressed={filterMode === "paused"}
+                className={`segment-btn ${filterMode === "paused" ? "is-active" : ""}`}
+                onClick={() => setFilterMode("paused")}
+              >
+                {t.filterPaused}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grouped-tray">
-        {rule.discoveredSubfolders.length === 0 ? (
+        {totalCount === 0 ? (
           <div className="form-row">
             <p className="muted-note">{t.subfoldersEmpty}</p>
+          </div>
+        ) : filteredSubfolders.length === 0 ? (
+          <div className="form-row">
+            <p className="muted-note">{t.filterNoMatches}</p>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                setSearchQuery("");
+                setFilterMode("all");
+              }}
+            >
+              {t.clearFilterAction}
+            </button>
           </div>
         ) : (
           <table className="lot-table">
@@ -234,7 +342,7 @@ export function SubfolderTable({
               </tr>
             </thead>
             <tbody>
-              {rule.discoveredSubfolders.map((sub) => (
+              {filteredSubfolders.map((sub) => (
                 <SubfolderRow
                   key={sub.relativePath}
                   rule={rule}

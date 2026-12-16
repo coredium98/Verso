@@ -13,6 +13,8 @@ final class DaemonController {
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
     private var inFlightDirectories: Set<String> = []
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
+    private var stateChangeObservers: [UUID: () -> Void] = [:]
+    private var snapshotBroadcastTask: Task<Void, Never>?
     private var lastError: String?
 
     init(store: RuleStore = RuleStore()) {
@@ -23,6 +25,8 @@ final class DaemonController {
     }
 
     func shutdown() {
+        snapshotBroadcastTask?.cancel()
+        snapshotBroadcastTask = nil
         watcher.stop()
         for url in activeSecurityScopedURLs.values {
             url.stopAccessingSecurityScopedResource()
@@ -30,16 +34,17 @@ final class DaemonController {
         activeSecurityScopedURLs.removeAll()
     }
 
-    func dismissError() -> AppSnapshotDTO {
+    func dismissError() async -> AppSnapshotDTO {
         lastError = nil
         broadcastSnapshot()
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
     var isGloballyPaused: Bool { state.isGloballyPaused }
     var showMenuBarExtra: Bool { state.showMenuBarExtra }
     var uiLanguage: String { state.uiLanguage }
     var rules: [FolderRule] { state.rules }
+    var hasUndoableActivity: Bool { !state.recentActivity.isEmpty }
 
     @discardableResult
     func addObserver(_ handler: @escaping (AppSnapshotDTO) -> Void) -> UUID {
@@ -52,12 +57,36 @@ final class DaemonController {
         snapshotObservers.removeValue(forKey: token)
     }
 
-    func buildSnapshot() -> AppSnapshotDTO {
+    @discardableResult
+    func addStateChangeObserver(_ handler: @escaping () -> Void) -> UUID {
+        let token = UUID()
+        stateChangeObservers[token] = handler
+        return token
+    }
+
+    func removeStateChangeObserver(_ token: UUID) {
+        stateChangeObservers.removeValue(forKey: token)
+    }
+
+    /// Builds a full UI snapshot asynchronously off the main actor so CloudStorage / large subfolder trees never stall UI responsiveness.
+    func buildSnapshot() async -> AppSnapshotDTO {
+        let rulesSnapshot = state.rules
+        let recentSnapshot = Array(state.recentActivity.prefix(120))
+        let paused = state.isGloballyPaused
+        let launchAtLogin = SMAppService.mainApp.status == .enabled
+        let showMenuBar = state.showMenuBarExtra
+        let language = state.uiLanguage == "en" ? "en" : "fr"
+        let errorText = lastError
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
+
+        let ruleDTOs = await Task.detached(priority: .userInitiated) {
+            await Self.buildAllRuleDTOs(rulesSnapshot)
+        }.value
+
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
-        let ruleDTOs = state.rules.map { buildRuleDTO($0) }
-        let activityDTOs = state.recentActivity.prefix(120).map { rec in
+        let activityDTOs = recentSnapshot.map { rec in
             RenameRecordDTO(
                 id: rec.id.uuidString,
                 ruleID: rec.ruleID.uuidString,
@@ -71,21 +100,19 @@ final class DaemonController {
             )
         }
 
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
-
         return AppSnapshotDTO(
             version: version,
-            isGloballyPaused: state.isGloballyPaused,
-            launchAtLoginEnabled: SMAppService.mainApp.status == .enabled,
-            showMenuBarExtra: state.showMenuBarExtra,
-            uiLanguage: state.uiLanguage == "en" ? "en" : "fr",
-            lastError: lastError,
+            isGloballyPaused: paused,
+            launchAtLoginEnabled: launchAtLogin,
+            showMenuBarExtra: showMenuBar,
+            uiLanguage: language,
+            lastError: errorText,
             rules: ruleDTOs,
-            recentActivity: Array(activityDTOs)
+            recentActivity: activityDTOs
         )
     }
 
-    func pickAndAddFolder(defaultMode: RuleTargetMode = .subfolders) -> AppSnapshotDTO {
+    func pickAndAddFolder(defaultMode: RuleTargetMode = .subfolders) async -> AppSnapshotDTO {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -95,16 +122,16 @@ final class DaemonController {
 
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, !panel.urls.isEmpty else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
-        _ = addFolderURLs(panel.urls, defaultMode: defaultMode)
-        return buildSnapshot()
+        _ = await addFolderURLs(panel.urls, defaultMode: defaultMode)
+        return await buildSnapshot()
     }
 
     /// Registers one or multiple directories (via NSOpenPanel or Finder Drag-and-Drop). Returns the last added rule ID if any.
     @discardableResult
-    func addFolderURLs(_ urls: [URL], defaultMode: RuleTargetMode = .subfolders) -> UUID? {
+    func addFolderURLs(_ urls: [URL], defaultMode: RuleTargetMode = .subfolders) async -> UUID? {
         var lastAddedID: UUID?
         var isDir: ObjCBool = false
 
@@ -134,18 +161,22 @@ final class DaemonController {
                 relativeTo: nil
             )
 
-            let rootBaseline = Set(FileSystemRenamer.listDirectRegularFilenames(in: standardizedPath))
-            var initialOverrides: [String: SubfolderOverride] = [:]
-            for rel in FileSystemRenamer.discoverSubfolders(in: standardizedPath, includeNested: true) {
-                let subPath = URL(fileURLWithPath: standardizedPath).appendingPathComponent(rel).path
-                let files = Set(FileSystemRenamer.listDirectRegularFilenames(in: subPath))
-                if !files.isEmpty {
-                    initialOverrides[rel] = SubfolderOverride(
-                        relativePath: rel,
-                        baselineFilenames: files
-                    )
+            let startedScope = selectedURL.startAccessingSecurityScopedResource()
+            let (rootBaseline, initialOverrides) = await Task.detached(priority: .userInitiated) {
+                let rootFiles = Set(FileSystemRenamer.listDirectRegularFilenames(in: standardizedPath))
+                var overrides: [String: SubfolderOverride] = [:]
+                for rel in FileSystemRenamer.discoverSubfolders(in: standardizedPath, includeNested: true) {
+                    let subPath = URL(fileURLWithPath: standardizedPath).appendingPathComponent(rel).path
+                    let files = Set(FileSystemRenamer.listDirectRegularFilenames(in: subPath))
+                    if !files.isEmpty {
+                        overrides[rel] = SubfolderOverride(
+                            relativePath: rel,
+                            baselineFilenames: files
+                        )
+                    }
                 }
-            }
+                return (rootFiles, overrides)
+            }.value
 
             let newRule = FolderRule(
                 folderPath: standardizedPath,
@@ -157,7 +188,7 @@ final class DaemonController {
                 subfolderOverrides: initialOverrides
             )
 
-            if selectedURL.startAccessingSecurityScopedResource() {
+            if startedScope {
                 activeSecurityScopedURLs[newRule.id] = selectedURL
             }
 
@@ -171,10 +202,10 @@ final class DaemonController {
         return lastAddedID
     }
 
-    func reauthorizeRuleFolder(ruleID: String) -> AppSnapshotDTO {
+    func reauthorizeRuleFolder(ruleID: String) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
         let ruleURL = URL(fileURLWithPath: state.rules[idx].folderPath, isDirectory: true)
@@ -187,7 +218,7 @@ final class DaemonController {
 
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let grantedURL = panel.url else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
         if let bookmark = try? grantedURL.bookmarkData(
@@ -202,7 +233,7 @@ final class DaemonController {
         }
         lastError = nil
         persistAndBroadcast(refreshFSEvents: true)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
     func openFullDiskAccessSettings() {
@@ -211,10 +242,10 @@ final class DaemonController {
         }
     }
 
-    func updateRule(_ payload: UpdateRulePayloadDTO) -> AppSnapshotDTO {
+    func updateRule(_ payload: UpdateRulePayloadDTO) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: payload.ruleID),
               let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
         var rule = state.rules[idx]
@@ -233,7 +264,10 @@ final class DaemonController {
             rule.knownPrefixes.insert(previousEffectivePrefix)
             rule.knownPrefixes.insert(nextEffective)
             if previousEffectivePrefix.caseInsensitiveCompare(nextEffective) != .orderedSame {
-                let currentFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
+                let folderPath = rule.folderPath
+                let currentFiles = await Task.detached(priority: .userInitiated) {
+                    FileSystemRenamer.listDirectRegularFilenames(in: folderPath)
+                }.value
                 rule.baselineFilenames.formUnion(currentFiles)
             }
         }
@@ -258,25 +292,25 @@ final class DaemonController {
 
         state.rules[idx] = rule
         persistAndBroadcast(refreshFSEvents: wasEnabled != rule.isEnabled)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func removeRule(ruleID: String) -> AppSnapshotDTO {
+    func removeRule(ruleID: String) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: ruleID) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
         if let scopedURL = activeSecurityScopedURLs.removeValue(forKey: uuid) {
             scopedURL.stopAccessingSecurityScopedResource()
         }
         state.rules.removeAll { $0.id == uuid }
         persistAndBroadcast(refreshFSEvents: true)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func setSubfolderOverride(_ payload: SetSubfolderOverridePayloadDTO) -> AppSnapshotDTO {
+    func setSubfolderOverride(_ payload: SetSubfolderOverridePayloadDTO) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: payload.ruleID),
               let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
         var rule = state.rules[idx]
@@ -298,65 +332,77 @@ final class DaemonController {
         existing.knownPrefixes.insert(nextEffective)
 
         if previousEffective.caseInsensitiveCompare(nextEffective) != .orderedSame {
-            let currentFiles = FileSystemRenamer.listDirectRegularFilenames(in: subDirURL.path)
+            let subPath = subDirURL.path
+            let currentFiles = await Task.detached(priority: .userInitiated) {
+                FileSystemRenamer.listDirectRegularFilenames(in: subPath)
+            }.value
             existing.baselineFilenames.formUnion(currentFiles)
         }
 
         rule.subfolderOverrides[payload.relativePath] = existing
         state.rules[idx] = rule
         persistAndBroadcast(refreshFSEvents: false)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func removeSubfolderOverride(ruleID: String, relativePath: String) -> AppSnapshotDTO {
+    func removeSubfolderOverride(ruleID: String, relativePath: String) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
         var rule = state.rules[idx]
         if let current = rule.subfolderOverrides[relativePath] {
-            let subDirURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(relativePath)
+            let subPath = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(relativePath).path
+            let currentFiles = await Task.detached(priority: .userInitiated) {
+                FileSystemRenamer.listDirectRegularFilenames(in: subPath)
+            }.value
             var cleaned = current
             cleaned.customPrefix = ""
             cleaned.isPaused = false
             cleaned.counterScopeOverride = nil
-            cleaned.baselineFilenames.formUnion(FileSystemRenamer.listDirectRegularFilenames(in: subDirURL.path))
+            cleaned.baselineFilenames.formUnion(currentFiles)
             rule.subfolderOverrides[relativePath] = cleaned
         }
         state.rules[idx] = rule
         persistAndBroadcast(refreshFSEvents: false)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
     func scanRuleNow(ruleID: String) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
-        var dirs: Set<String> = []
-        switch rule.targetMode {
-        case .directFolder:
-            dirs.insert(rule.folderPath)
-        case .subfolders:
-            for rel in FileSystemRenamer.discoverSubfolders(in: rule.folderPath, includeNested: rule.includeNestedSubfolders) {
-                let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
-                dirs.insert(full)
+        let dirs = await Task.detached(priority: .userInitiated) { () -> Set<String> in
+            var result: Set<String> = []
+            switch rule.targetMode {
+            case .directFolder:
+                result.insert(rule.folderPath)
+            case .subfolders:
+                for rel in FileSystemRenamer.discoverSubfolders(in: rule.folderPath, includeNested: rule.includeNestedSubfolders) {
+                    let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
+                    result.insert(full)
+                }
             }
-        }
+            return result
+        }.value
 
         await processChangedDirectories(dirs, bypassGlobalPause: true)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func previewWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) -> WhitespaceCleanupPreviewDTO {
+    func previewWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) async -> WhitespaceCleanupPreviewDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
             return WhitespaceCleanupPreviewDTO(totalFiles: 0, affectedDirectories: 0, samples: [])
         }
 
-        let plans = collectWhitespaceCleanupPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
+        let plans = await Task.detached(priority: .userInitiated) {
+            Self.collectWhitespaceCleanupPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
+        }.value
+
         let uniqueDirs = Set(plans.map(\.directoryPath))
         let samples = plans.prefix(6).map {
             WhitespaceCleanupSampleDTO(
@@ -371,68 +417,78 @@ final class DaemonController {
         )
     }
 
-    func executeWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) -> AppSnapshotDTO {
+    func executeWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return buildSnapshot()
+            return await buildSnapshot()
         }
 
-        var rule = state.rules[ruleIdx]
-        let plans = collectWhitespaceCleanupPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
-        guard !plans.isEmpty else {
-            return buildSnapshot()
-        }
+        let ruleSnapshot = state.rules[ruleIdx]
+        let isEN = state.uiLanguage == "en"
 
-        let fm = FileManager.default
-        let now = Date()
-        var completed: [RenameRecord] = []
+        let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
+            let plans = Self.collectWhitespaceCleanupPlans(for: ruleSnapshot, relativeSubfolderPath: relativeSubfolderPath)
+            guard !plans.isEmpty else { return ([], nil) }
 
-        for item in plans {
-            let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
-            let srcURL = dirURL.appendingPathComponent(item.originalFilename)
-            let dstURL = dirURL.appendingPathComponent(item.cleanedFilename)
+            let fm = FileManager.default
+            let now = Date()
+            var done: [RenameRecord] = []
+            var errMsg: String?
 
-            guard fm.fileExists(atPath: srcURL.path), !fm.fileExists(atPath: dstURL.path) else {
-                continue
-            }
+            for item in plans {
+                let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
+                let srcURL = dirURL.appendingPathComponent(item.originalFilename)
+                let dstURL = dirURL.appendingPathComponent(item.cleanedFilename)
 
-            do {
-                try fm.moveItem(at: srcURL, to: dstURL)
-
-                // Keep baseline protection synchronized so cleaned legacy files are never retroactively re-numbered.
-                if let rel = SequencePlanner.relativeSubpath(rootPath: rule.folderPath, targetDirectoryPath: item.directoryPath) {
-                    if rel.isEmpty {
-                        if rule.baselineFilenames.remove(item.originalFilename) != nil {
-                            rule.baselineFilenames.insert(item.cleanedFilename)
-                        }
-                    } else if var override = rule.subfolderOverrides[rel] {
-                        if override.baselineFilenames.remove(item.originalFilename) != nil {
-                            override.baselineFilenames.insert(item.cleanedFilename)
-                        }
-                        rule.subfolderOverrides[rel] = override
-                    }
+                guard fm.fileExists(atPath: srcURL.path), !fm.fileExists(atPath: dstURL.path) else {
+                    continue
                 }
 
-                completed.append(
-                    RenameRecord(
-                        ruleID: rule.id,
-                        directoryPath: item.directoryPath,
-                        originalFilename: item.originalFilename,
-                        newFilename: item.cleanedFilename,
-                        appliedPrefix: "trim",
-                        sequenceNumber: 0,
-                        timestamp: now
+                do {
+                    try fm.moveItem(at: srcURL, to: dstURL)
+                    done.append(
+                        RenameRecord(
+                            ruleID: ruleSnapshot.id,
+                            directoryPath: item.directoryPath,
+                            originalFilename: item.originalFilename,
+                            newFilename: item.cleanedFilename,
+                            appliedPrefix: "trim",
+                            sequenceNumber: 0,
+                            timestamp: now
+                        )
                     )
-                )
-            } catch {
-                lastError = state.uiLanguage == "en"
-                    ? "Could not trim spaces for \(item.originalFilename): \(error.localizedDescription)"
-                    : "Impossible de nettoyer \(item.originalFilename) : \(error.localizedDescription)"
+                } catch {
+                    if errMsg == nil {
+                        errMsg = isEN
+                            ? "Could not trim spaces for \(item.originalFilename): \(error.localizedDescription)"
+                            : "Impossible de nettoyer \(item.originalFilename) : \(error.localizedDescription)"
+                    }
+                }
             }
+            return (done, errMsg)
+        }.value
+
+        if let firstError {
+            lastError = firstError
         }
 
-        state.rules[ruleIdx] = rule
-        if !completed.isEmpty {
+        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !completed.isEmpty {
+            var updatedRule = state.rules[currentIdx]
+            for rec in completed {
+                if let rel = SequencePlanner.relativeSubpath(rootPath: updatedRule.folderPath, targetDirectoryPath: rec.directoryPath) {
+                    if rel.isEmpty {
+                        if updatedRule.baselineFilenames.remove(rec.originalFilename) != nil {
+                            updatedRule.baselineFilenames.insert(rec.newFilename)
+                        }
+                    } else if var override = updatedRule.subfolderOverrides[rel] {
+                        if override.baselineFilenames.remove(rec.originalFilename) != nil {
+                            override.baselineFilenames.insert(rec.newFilename)
+                        }
+                        updatedRule.subfolderOverrides[rel] = override
+                    }
+                }
+            }
+            state.rules[currentIdx] = updatedRule
             state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
             if state.recentActivity.count > 200 {
                 state.recentActivity = Array(state.recentActivity.prefix(200))
@@ -441,10 +497,115 @@ final class DaemonController {
         } else {
             broadcastSnapshot()
         }
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    private func collectWhitespaceCleanupPlans(
+    /// Reverts a recorded rename atomically and registers the restored filename in baseline protection so FSEvents does not re-stamp it.
+    func undoRename(recordID: String?) async -> AppSnapshotDTO {
+        let targetIndex: Int?
+        if let rawID = recordID, !rawID.isEmpty, let uuid = UUID(uuidString: rawID) {
+            targetIndex = state.recentActivity.firstIndex(where: { $0.id == uuid })
+        } else {
+            targetIndex = state.recentActivity.isEmpty ? nil : 0
+        }
+
+        guard let idx = targetIndex else {
+            return await buildSnapshot()
+        }
+
+        let record = state.recentActivity[idx]
+        let isEN = state.uiLanguage == "en"
+
+        let outcome: Result<Void, UndoFailure> = await Task.detached(priority: .userInitiated) {
+            let existingFiles = FileSystemRenamer.listDirectRegularFilenames(in: record.directoryPath)
+            let validation = UndoPlanner.validate(
+                currentFilename: record.newFilename,
+                targetOriginalFilename: record.originalFilename,
+                existingFilenamesInDirectory: existingFiles
+            )
+
+            switch validation {
+            case .unchanged:
+                return .success(())
+            case .sourceMissing:
+                return .failure(.sourceMissing)
+            case .destinationConflict:
+                return .failure(.destinationConflict)
+            case .ready(let requiresTwoStepCaseRename):
+                let fm = FileManager.default
+                let dirURL = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
+                let srcURL = dirURL.appendingPathComponent(record.newFilename)
+                let dstURL = dirURL.appendingPathComponent(record.originalFilename)
+                do {
+                    if requiresTwoStepCaseRename {
+                        let tmpURL = dirURL.appendingPathComponent(".verso-undo-\(UUID().uuidString)")
+                        try fm.moveItem(at: srcURL, to: tmpURL)
+                        do {
+                            try fm.moveItem(at: tmpURL, to: dstURL)
+                        } catch {
+                            try? fm.moveItem(at: tmpURL, to: srcURL)
+                            return .failure(.ioError(error.localizedDescription))
+                        }
+                    } else {
+                        try fm.moveItem(at: srcURL, to: dstURL)
+                    }
+                    return .success(())
+                } catch {
+                    return .failure(.ioError(error.localizedDescription))
+                }
+            }
+        }.value
+
+        switch outcome {
+        case .success:
+            if let ruleIdx = state.rules.firstIndex(where: { $0.id == record.ruleID }) ?? state.rules.firstIndex(where: {
+                SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: record.directoryPath) != nil
+            }) {
+                var rule = state.rules[ruleIdx]
+                if let rel = SequencePlanner.relativeSubpath(rootPath: rule.folderPath, targetDirectoryPath: record.directoryPath) {
+                    if rel.isEmpty {
+                        rule.baselineFilenames.insert(record.originalFilename)
+                    } else {
+                        var override = rule.subfolderOverrides[rel] ?? SubfolderOverride(relativePath: rel)
+                        override.baselineFilenames.insert(record.originalFilename)
+                        rule.subfolderOverrides[rel] = override
+                    }
+                }
+                state.rules[ruleIdx] = rule
+            }
+
+            state.recentActivity.removeAll { $0.id == record.id }
+            lastError = nil
+            persistAndBroadcast(refreshFSEvents: false)
+
+        case .failure(let reason):
+            switch reason {
+            case .sourceMissing:
+                lastError = isEN
+                    ? "Cannot undo: \(record.newFilename) no longer exists in that folder."
+                    : "Impossible d'annuler : \(record.newFilename) n'existe plus dans ce dossier."
+            case .destinationConflict:
+                lastError = isEN
+                    ? "Cannot undo: \(record.originalFilename) already exists in that folder."
+                    : "Impossible d'annuler : \(record.originalFilename) existe déjà dans ce dossier."
+            case .ioError(let detail):
+                lastError = isEN
+                    ? "Undo failed for \(record.newFilename): \(detail)"
+                    : "Échec de l'annulation pour \(record.newFilename) : \(detail)"
+            }
+            broadcastSnapshot()
+        }
+
+        return await buildSnapshot()
+    }
+
+    private enum UndoFailure: Error, Sendable {
+        case sourceMissing
+        case destinationConflict
+        case ioError(String)
+    }
+
+    private nonisolated static func collectWhitespaceCleanupPlans(
         for rule: FolderRule,
         relativeSubfolderPath: String?
     ) -> [PlannedWhitespaceCleanup] {
@@ -474,34 +635,34 @@ final class DaemonController {
         return allPlans
     }
 
-    func setGlobalPause(_ paused: Bool) -> AppSnapshotDTO {
+    func setGlobalPause(_ paused: Bool) async -> AppSnapshotDTO {
         state.isGloballyPaused = paused
         persistAndBroadcast(refreshFSEvents: true)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func setShowMenuBarExtra(_ visible: Bool) -> AppSnapshotDTO {
+    func setShowMenuBarExtra(_ visible: Bool) async -> AppSnapshotDTO {
         state.showMenuBarExtra = visible
         if !visible {
             // Ensure app remains accessible in the Dock whenever menu bar extra is hidden.
             NSApp.setActivationPolicy(.regular)
         }
         persistAndBroadcast(refreshFSEvents: false)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func setLanguage(_ language: String) -> AppSnapshotDTO {
+    func setLanguage(_ language: String) async -> AppSnapshotDTO {
         state.uiLanguage = language == "en" ? "en" : "fr"
         persistAndBroadcast(refreshFSEvents: false)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func setLaunchAtLogin(_ enabled: Bool) -> AppSnapshotDTO {
+    func setLaunchAtLogin(_ enabled: Bool) async -> AppSnapshotDTO {
         do {
             if enabled {
                 try SMAppService.mainApp.register()
             } else {
-                try SMAppService.mainApp.unregister()
+                try await SMAppService.mainApp.unregister()
             }
         } catch {
             lastError = state.uiLanguage == "en"
@@ -509,17 +670,19 @@ final class DaemonController {
                 : "Impossible de modifier le lancement au démarrage : \(error.localizedDescription)"
         }
         broadcastSnapshot()
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func clearActivity() -> AppSnapshotDTO {
+    func clearActivity() async -> AppSnapshotDTO {
         state.recentActivity.removeAll()
         persistAndBroadcast(refreshFSEvents: false)
-        return buildSnapshot()
+        return await buildSnapshot()
     }
 
-    func inspectMedia(filePath: String) -> MediaMetadataSummary? {
-        MediaMetadataInspector.inspect(filePath: filePath)
+    func inspectMedia(filePath: String) async -> MediaMetadataSummary? {
+        await Task.detached(priority: .userInitiated) {
+            MediaMetadataInspector.inspect(filePath: filePath)
+        }.value
     }
 
     func revealInFinder(path: String) {
@@ -689,14 +852,41 @@ final class DaemonController {
     }
 
     private func broadcastSnapshot() {
+        for observer in stateChangeObservers.values {
+            observer()
+        }
         guard !snapshotObservers.isEmpty else { return }
-        let snap = buildSnapshot()
-        for observer in snapshotObservers.values {
-            observer(snap)
+        snapshotBroadcastTask?.cancel()
+        snapshotBroadcastTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let snap = await self.buildSnapshot()
+            guard !Task.isCancelled else { return }
+            for observer in self.snapshotObservers.values {
+                observer(snap)
+            }
         }
     }
 
-    private func buildRuleDTO(_ rule: FolderRule) -> FolderRuleDTO {
+    private nonisolated static func buildAllRuleDTOs(_ rules: [FolderRule]) async -> [FolderRuleDTO] {
+        if rules.count <= 1 {
+            return rules.map { buildRuleDTO($0) }
+        }
+        return await withTaskGroup(of: (Int, FolderRuleDTO).self) { group in
+            for (index, rule) in rules.enumerated() {
+                group.addTask {
+                    (index, buildRuleDTO(rule))
+                }
+            }
+            var indexed: [(Int, FolderRuleDTO)] = []
+            indexed.reserveCapacity(rules.count)
+            for await pair in group {
+                indexed.append(pair)
+            }
+            return indexed.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    private nonisolated static func buildRuleDTO(_ rule: FolderRule) -> FolderRuleDTO {
         let isReadable = FileSystemRenamer.isDirectoryReadable(rule.folderPath)
         let directFiles = isReadable ? FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath) : []
         let directDetected = PatternDetector.detect(
@@ -813,7 +1003,7 @@ final class DaemonController {
         )
     }
 
-    private func computeNextStampPreview(
+    private nonisolated static func computeNextStampPreview(
         activePrefix: String,
         separator: String,
         zeroPadDigits: Int,

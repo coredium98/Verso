@@ -42,6 +42,10 @@ export type BridgeCommandMap = {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
     result: AppSnapshot;
   };
+  undoRename: {
+    payload?: { recordID?: string | null };
+    result: AppSnapshot;
+  };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -223,6 +227,15 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "clearActivity":
         this.mockState = { ...this.mockState, recentActivity: [] };
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      case "undoRename": {
+        const p = payload as BridgeCommandMap["undoRename"]["payload"];
+        const targetID = p?.recordID ?? this.mockState.recentActivity[0]?.id;
+        this.mockState = {
+          ...this.mockState,
+          recentActivity: this.mockState.recentActivity.filter((r) => r.id !== targetID),
+        };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      }
       case "dismissError":
         this.mockState = { ...this.mockState, lastError: null };
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];

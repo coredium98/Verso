@@ -51,6 +51,12 @@ export interface TranslationCatalog {
   nextStampLabel: string;
   subfoldersTitle: string;
   subfoldersEmpty: string;
+  filterSubfoldersPlaceholder: string;
+  filterAll: string;
+  filterCustom: string;
+  filterPaused: string;
+  filterNoMatches: string;
+  clearFilterAction: string;
   colSubfolder: string;
   colActiveBatchPrefix: string;
   colCounter: string;
@@ -73,6 +79,8 @@ export interface TranslationCatalog {
   activityTitle: string;
   activityEmpty: string;
   clearActivity: string;
+  undoRenameAction: string;
+  undoRenameTooltip: string;
   inspectorTitle: string;
   inspectorEmpty: string;
   metaKind: string;

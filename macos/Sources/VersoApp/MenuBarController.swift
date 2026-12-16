@@ -15,7 +15,7 @@ final class MenuBarController: NSObject {
 
         syncStatusItemVisibility()
 
-        observerToken = daemon.addObserver { [weak self] _ in
+        observerToken = daemon.addStateChangeObserver { [weak self] in
             self?.syncStatusItemVisibility()
             self?.updateStatusAppearance()
             self?.rebuildMenu()
@@ -124,12 +124,18 @@ final class MenuBarController: NSObject {
     }
 
     @objc private func handleAddFolder() {
-        _ = daemon.pickAndAddFolder(defaultMode: .subfolders)
-        windowController.showWindow()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.daemon.pickAndAddFolder(defaultMode: .subfolders)
+            self.windowController.showWindow()
+        }
     }
 
     @objc private func handleTogglePause() {
-        _ = daemon.setGlobalPause(!daemon.isGloballyPaused)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.daemon.setGlobalPause(!self.daemon.isGloballyPaused)
+        }
     }
 
     @objc private func handleRevealRuleFolder(_ sender: NSMenuItem) {
