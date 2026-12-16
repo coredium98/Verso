@@ -350,6 +350,130 @@ final class DaemonController {
         return buildSnapshot()
     }
 
+    func previewWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) -> WhitespaceCleanupPreviewDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return WhitespaceCleanupPreviewDTO(totalFiles: 0, affectedDirectories: 0, samples: [])
+        }
+
+        let plans = collectWhitespaceCleanupPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
+        let uniqueDirs = Set(plans.map(\.directoryPath))
+        let samples = plans.prefix(6).map {
+            WhitespaceCleanupSampleDTO(
+                originalFilename: $0.originalFilename,
+                cleanedFilename: $0.cleanedFilename
+            )
+        }
+        return WhitespaceCleanupPreviewDTO(
+            totalFiles: plans.count,
+            affectedDirectories: uniqueDirs.count,
+            samples: Array(samples)
+        )
+    }
+
+    func executeWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return buildSnapshot()
+        }
+
+        var rule = state.rules[ruleIdx]
+        let plans = collectWhitespaceCleanupPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
+        guard !plans.isEmpty else {
+            return buildSnapshot()
+        }
+
+        let fm = FileManager.default
+        let now = Date()
+        var completed: [RenameRecord] = []
+
+        for item in plans {
+            let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
+            let srcURL = dirURL.appendingPathComponent(item.originalFilename)
+            let dstURL = dirURL.appendingPathComponent(item.cleanedFilename)
+
+            guard fm.fileExists(atPath: srcURL.path), !fm.fileExists(atPath: dstURL.path) else {
+                continue
+            }
+
+            do {
+                try fm.moveItem(at: srcURL, to: dstURL)
+
+                // Keep baseline protection synchronized so cleaned legacy files are never retroactively re-numbered.
+                if let rel = SequencePlanner.relativeSubpath(rootPath: rule.folderPath, targetDirectoryPath: item.directoryPath) {
+                    if rel.isEmpty {
+                        if rule.baselineFilenames.remove(item.originalFilename) != nil {
+                            rule.baselineFilenames.insert(item.cleanedFilename)
+                        }
+                    } else if var override = rule.subfolderOverrides[rel] {
+                        if override.baselineFilenames.remove(item.originalFilename) != nil {
+                            override.baselineFilenames.insert(item.cleanedFilename)
+                        }
+                        rule.subfolderOverrides[rel] = override
+                    }
+                }
+
+                completed.append(
+                    RenameRecord(
+                        ruleID: rule.id,
+                        directoryPath: item.directoryPath,
+                        originalFilename: item.originalFilename,
+                        newFilename: item.cleanedFilename,
+                        appliedPrefix: "trim",
+                        sequenceNumber: 0,
+                        timestamp: now
+                    )
+                )
+            } catch {
+                lastError = state.uiLanguage == "en"
+                    ? "Could not trim spaces for \(item.originalFilename): \(error.localizedDescription)"
+                    : "Impossible de nettoyer \(item.originalFilename) : \(error.localizedDescription)"
+            }
+        }
+
+        state.rules[ruleIdx] = rule
+        if !completed.isEmpty {
+            state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
+            if state.recentActivity.count > 200 {
+                state.recentActivity = Array(state.recentActivity.prefix(200))
+            }
+            persistAndBroadcast(refreshFSEvents: false)
+        } else {
+            broadcastSnapshot()
+        }
+        return buildSnapshot()
+    }
+
+    private func collectWhitespaceCleanupPlans(
+        for rule: FolderRule,
+        relativeSubfolderPath: String?
+    ) -> [PlannedWhitespaceCleanup] {
+        var targetDirectories: [String] = []
+
+        if let rel = relativeSubfolderPath, !rel.isEmpty {
+            let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
+            targetDirectories.append(full)
+        } else {
+            targetDirectories.append(rule.folderPath)
+            let discovered = FileSystemRenamer.discoverSubfolders(
+                in: rule.folderPath,
+                includeNested: rule.includeNestedSubfolders
+            )
+            for rel in discovered {
+                let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
+                targetDirectories.append(full)
+            }
+        }
+
+        var allPlans: [PlannedWhitespaceCleanup] = []
+        for dirPath in targetDirectories {
+            let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            let dirPlans = WhitespaceCleaner.planDirectoryCleanup(directoryPath: dirPath, filenames: files)
+            allPlans.append(contentsOf: dirPlans)
+        }
+        return allPlans
+    }
+
     func setGlobalPause(_ paused: Bool) -> AppSnapshotDTO {
         state.isGloballyPaused = paused
         persistAndBroadcast(refreshFSEvents: true)

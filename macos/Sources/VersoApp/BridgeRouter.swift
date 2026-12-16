@@ -52,6 +52,16 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             daemon.openFullDiskAccessSettings()
             return try encodeSuccess(["ok": true])
 
+        case "previewWhitespaceCleanup":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(daemon.previewWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+
+        case "executeWhitespaceCleanup":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(daemon.executeWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+
         case "pickAndAddFolder":
             let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders
             return try encodeSuccess(daemon.pickAndAddFolder(defaultMode: rawMode))

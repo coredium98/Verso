@@ -87,3 +87,14 @@ struct NativeMenuActionEventDTO: Codable, Sendable {
     let action: String
     let addedRuleID: String?
 }
+
+struct WhitespaceCleanupSampleDTO: Codable, Sendable {
+    let originalFilename: String
+    let cleanedFilename: String
+}
+
+struct WhitespaceCleanupPreviewDTO: Codable, Sendable {
+    let totalFiles: Int
+    let affectedDirectories: Int
+    let samples: [WhitespaceCleanupSampleDTO]
+}

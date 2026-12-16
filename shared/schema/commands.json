@@ -19,7 +19,11 @@
     "quickLookMedia",
     "revealInFinder",
     "clearActivity",
-    "dismissError"
+    "dismissError",
+    "reauthorizeFolder",
+    "openPrivacySettings",
+    "previewWhitespaceCleanup",
+    "executeWhitespaceCleanup"
   ],
   "events": ["snapshotUpdated", "menuAction", "windowActiveChanged", "dragHoverChanged"]
 }

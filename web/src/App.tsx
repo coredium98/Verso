@@ -15,6 +15,7 @@ import type {
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
+  WhitespaceCleanupPreviewDTO,
 } from "./types/domain";
 
 const STORAGE_KEYS = {
@@ -64,7 +65,13 @@ export function App() {
   const [isWindowActive, setIsWindowActive] = useState(true);
   const [isDragHovering, setIsDragHovering] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [pendingRemoveRule, setPendingRemoveRule] = useState<FolderRuleDTO | null>(null);
+  const [pendingTrimPreview, setPendingTrimPreview] = useState<{
+    ruleID: string;
+    relativeSubfolderPath?: string | null;
+    preview: WhitespaceCleanupPreviewDTO;
+  } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -181,6 +188,41 @@ export function App() {
   const handleOpenPrivacySettings = useCallback(async () => {
     await versoBridge.invoke("openPrivacySettings");
   }, []);
+
+  const handleRequestTrimSpaces = useCallback(
+    async (ruleID: string, relativeSubfolderPath: string | null = null) => {
+      try {
+        const preview = await versoBridge.invoke("previewWhitespaceCleanup", {
+          ruleID,
+          relativeSubfolderPath,
+        });
+        if (preview.totalFiles === 0) {
+          const lang = snapshot?.uiLanguage ?? "fr";
+          setStatusNotice(getCatalog(lang).trimSpacesNoneFound);
+          return;
+        }
+        setPendingTrimPreview({ ruleID, relativeSubfolderPath, preview });
+      } catch (err: unknown) {
+        setClientError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [snapshot?.uiLanguage],
+  );
+
+  const handleConfirmTrimSpaces = async () => {
+    if (!pendingTrimPreview) return;
+    const { ruleID, relativeSubfolderPath } = pendingTrimPreview;
+    setPendingTrimPreview(null);
+    try {
+      const next = await versoBridge.invoke("executeWhitespaceCleanup", {
+        ruleID,
+        relativeSubfolderPath,
+      });
+      applySnapshot(next);
+    } catch (err: unknown) {
+      setClientError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handleRevealPath = useCallback(async (path: string) => {
     await versoBridge.invoke("revealInFinder", { path });
@@ -369,6 +411,11 @@ export function App() {
           onSelect: () => void handleScanNow(rule.id),
         },
         {
+          id: "trim",
+          label: t.trimSpacesAction,
+          onSelect: () => void handleRequestTrimSpaces(rule.id, null),
+        },
+        {
           id: "reveal",
           label: t.revealInFinder,
           onSelect: () => void handleRevealPath(rule.folderPath),
@@ -402,6 +449,11 @@ export function App() {
         id: "reveal-sub",
         label: t.revealInFinder,
         onSelect: () => void handleRevealPath(fullPath),
+      },
+      {
+        id: "trim-sub",
+        label: t.trimSpacesAction,
+        onSelect: () => void handleRequestTrimSpaces(rule.id, sub.relativePath),
       },
       {
         id: "pause-sub",
@@ -478,6 +530,19 @@ export function App() {
         </div>
       )}
 
+      {statusNotice && !activeError && (
+        <div
+          className="error-toast"
+          style={{ borderColor: "var(--color-hairline-strong)" }}
+          role="status"
+        >
+          <span>{statusNotice}</span>
+          <button type="button" className="btn btn-quiet" onClick={() => setStatusNotice(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+
       {isDragHovering && (
         <div className="drop-overlay">
           <div className="drop-overlay-card">{t.dropFoldersPrompt}</div>
@@ -522,6 +587,7 @@ export function App() {
         onUpdateRule={handleUpdateRule}
         onRequestRemoveRule={setPendingRemoveRule}
         onScanNow={handleScanNow}
+        onTrimSpaces={(id) => void handleRequestTrimSpaces(id, null)}
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
@@ -573,6 +639,21 @@ export function App() {
           confirmLabel={t.removeFolder}
           onCancel={() => setPendingRemoveRule(null)}
           onConfirm={handleConfirmRemoveRule}
+        />
+      )}
+
+      {pendingTrimPreview && (
+        <ConfirmDialog
+          title={t.trimSpacesConfirmTitle}
+          body={
+            snapshot.uiLanguage === "en"
+              ? `${pendingTrimPreview.preview.totalFiles} file(s) across ${pendingTrimPreview.preview.affectedDirectories} folder(s). Example: "${pendingTrimPreview.preview.samples[0]?.originalFilename ?? ""}" -> "${pendingTrimPreview.preview.samples[0]?.cleanedFilename ?? ""}".`
+              : `${pendingTrimPreview.preview.totalFiles} fichier(s) dans ${pendingTrimPreview.preview.affectedDirectories} dossier(s). Exemple : "${pendingTrimPreview.preview.samples[0]?.originalFilename ?? ""}" -> "${pendingTrimPreview.preview.samples[0]?.cleanedFilename ?? ""}".`
+          }
+          cancelLabel={t.cancelAction}
+          confirmLabel={t.trimSpacesConfirmButton}
+          onCancel={() => setPendingTrimPreview(null)}
+          onConfirm={() => void handleConfirmTrimSpaces()}
         />
       )}
     </div>

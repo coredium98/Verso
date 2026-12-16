@@ -20,6 +20,7 @@ interface RuleWorkbenchProps {
   onUpdateRule: (payload: UpdateRulePayload) => void;
   onRequestRemoveRule: (rule: FolderRuleDTO) => void;
   onScanNow: (ruleID: string) => void;
+  onTrimSpaces: (ruleID: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
@@ -61,6 +62,7 @@ export function RuleWorkbench({
   onUpdateRule,
   onRequestRemoveRule,
   onScanNow,
+  onTrimSpaces,
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
@@ -172,6 +174,9 @@ export function RuleWorkbench({
         <div className="pane-actions">
           <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
             {t.scanNow}
+          </button>
+          <button type="button" className="btn" onClick={() => onTrimSpaces(rule.id)}>
+            {t.trimSpacesAction}
           </button>
           <button type="button" className="btn" onClick={() => onRevealPath(rule.folderPath)}>
             {t.revealInFinder}

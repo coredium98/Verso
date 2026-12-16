@@ -103,6 +103,17 @@ export interface SetSubfolderOverridePayload {
   counterScopeOverride: CounterScope | null;
 }
 
+export interface WhitespaceCleanupSampleDTO {
+  originalFilename: string;
+  cleanedFilename: string;
+}
+
+export interface WhitespaceCleanupPreviewDTO {
+  totalFiles: number;
+  affectedDirectories: number;
+  samples: WhitespaceCleanupSampleDTO[];
+}
+
 export interface NativeMenuActionEvent {
   action:
     | "toggleSidebar"

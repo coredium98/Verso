@@ -5,6 +5,7 @@ import type {
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
+  WhitespaceCleanupPreviewDTO,
 } from "../types/domain";
 
 export type BridgeCommandMap = {
@@ -33,6 +34,14 @@ export type BridgeCommandMap = {
   dismissError: { payload?: Record<string, never>; result: AppSnapshot };
   reauthorizeFolder: { payload: { ruleID: string }; result: AppSnapshot };
   openPrivacySettings: { payload?: Record<string, never>; result: { ok: boolean } };
+  previewWhitespaceCleanup: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: WhitespaceCleanupPreviewDTO;
+  };
+  executeWhitespaceCleanup: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: AppSnapshot;
+  };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -217,6 +226,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "dismissError":
         this.mockState = { ...this.mockState, lastError: null };
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      case "previewWhitespaceCleanup":
+        return {
+          totalFiles: 0,
+          affectedDirectories: 0,
+          samples: [],
+        } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
     }

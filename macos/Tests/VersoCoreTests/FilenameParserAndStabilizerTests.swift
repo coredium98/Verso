@@ -100,4 +100,27 @@ struct FilenameParserAndStabilizerTests {
         #expect(spacedPlan.activePrefix == "Sample")
         #expect(spacedPlan.renames.map(\.newFilename) == ["Sample-19.png"])
     }
+
+    @Test("WhitespaceCleaner trims leading, trailing, and repeated inner spaces while preventing collisions")
+    func whitespaceCleanerSafety() {
+        #expect(WhitespaceCleaner.cleanFilename(" Album-1.jpg") == "Album-1.jpg")
+        #expect(WhitespaceCleaner.cleanFilename("Album-2 .png") == "Album-2.png")
+        #expect(WhitespaceCleaner.cleanFilename("  Summer   Trip  - 3 .heic") == "Summer Trip - 3.heic")
+        #expect(WhitespaceCleaner.cleanFilename(".DS_Store") == ".DS_Store")
+
+        let plan = WhitespaceCleaner.planDirectoryCleanup(
+            directoryPath: "/Archive/Sample",
+            filenames: [
+                " Sample-1.jpg",
+                "Sample-1.jpg", // Existing collision must be skipped safely!
+                " Sample-2.jpg",
+                "Sample-3 .png"
+            ]
+        )
+        #expect(plan.count == 2)
+        #expect(plan[0].originalFilename == " Sample-2.jpg")
+        #expect(plan[0].cleanedFilename == "Sample-2.jpg")
+        #expect(plan[1].originalFilename == "Sample-3 .png")
+        #expect(plan[1].cleanedFilename == "Sample-3.png")
+    }
 }

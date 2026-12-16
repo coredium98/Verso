@@ -62,6 +62,10 @@ export interface TranslationCatalog {
   permissionBannerBody: string;
   reauthorizeFolderAction: string;
   openPrivacySettingsAction: string;
+  trimSpacesAction: string;
+  trimSpacesConfirmTitle: string;
+  trimSpacesConfirmButton: string;
+  trimSpacesNoneFound: string;
   useFolderNamePlaceholder: string;
   inheritRuleCounter: string;
   resetOverride: string;
