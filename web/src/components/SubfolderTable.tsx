@@ -15,6 +15,7 @@ interface SubfolderTableProps {
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
+  onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
   onRevealPath: (fullPath: string) => void;
   onSubfolderContextMenu?: (
     event: React.MouseEvent,
@@ -29,6 +30,7 @@ interface SubfolderRowProps {
   t: TranslationCatalog;
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
+  onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
   onRevealPath: (fullPath: string) => void;
   onSubfolderContextMenu?: (
     event: React.MouseEvent,
@@ -43,6 +45,7 @@ function SubfolderRow({
   t,
   onSaveOverride,
   onResetOverride,
+  onOpenSeriesOrganizer,
   onRevealPath,
   onSubfolderContextMenu,
 }: SubfolderRowProps) {
@@ -110,10 +113,49 @@ function SubfolderRow({
           >
             <span className="subfolder-relpath">{sub.relativePath}</span>
           </button>
-          {priorLots.length > 0 && (
-            <span className="prior-note">
-              {t.priorBatchesLabel}: {priorLots.join(", ")}
-            </span>
+          {sub.detectedSeries && sub.detectedSeries.length >= 2 ? (
+            <div className="series-pills-row">
+              {sub.detectedSeries.map((series) => {
+                const isActive = series.prefix.toLowerCase() === sub.effectivePrefix.toLowerCase();
+                return (
+                  <button
+                    key={`${series.prefix}-${series.separator}`}
+                    type="button"
+                    className={`series-pill ${isActive ? "is-active" : ""}`}
+                    title={`${series.prefix} (${series.fileCount})`}
+                    onClick={() => {
+                      const defaultPrefix = sub.detectedPrefix || sub.folderName;
+                      const nextCustom = series.prefix === defaultPrefix ? "" : series.prefix;
+                      onSaveOverride({
+                        ruleID: rule.id,
+                        relativePath: sub.relativePath,
+                        customPrefix: nextCustom,
+                        isPaused: sub.isPaused,
+                        counterScopeOverride: sub.counterScopeOverride,
+                      });
+                    }}
+                  >
+                    <span>{series.prefix}</span>
+                    <span className="series-pill-count">{series.fileCount}</span>
+                  </button>
+                );
+              })}
+              {onOpenSeriesOrganizer && (
+                <button
+                  type="button"
+                  className="series-organize-link"
+                  onClick={() => onOpenSeriesOrganizer(rule, sub)}
+                >
+                  {t.seriesOrganizeAction}
+                </button>
+              )}
+            </div>
+          ) : (
+            priorLots.length > 0 && (
+              <span className="prior-note">
+                {t.priorBatchesLabel}: {priorLots.join(", ")}
+              </span>
+            )
           )}
         </div>
       </td>
@@ -164,8 +206,8 @@ function SubfolderRow({
           }}
         >
           <option value="inherit">{t.inheritRuleCounter}</option>
-          <option value="perPrefix">CDE-1</option>
-          <option value="perFolder">CDE-4</option>
+          <option value="perPrefix">{t.counterOptionPerPrefix}</option>
+          <option value="perFolder">{t.counterOptionPerFolder}</option>
         </select>
       </td>
       <td className="num-cell">{sub.mediaFileCount}</td>
@@ -210,6 +252,7 @@ export function SubfolderTable({
   searchInputRef,
   onSaveOverride,
   onResetOverride,
+  onOpenSeriesOrganizer,
   onRevealPath,
   onSubfolderContextMenu,
 }: SubfolderTableProps) {
@@ -350,6 +393,7 @@ export function SubfolderTable({
                   t={t}
                   onSaveOverride={onSaveOverride}
                   onResetOverride={onResetOverride}
+                  onOpenSeriesOrganizer={onOpenSeriesOrganizer}
                   onRevealPath={onRevealPath}
                   onSubfolderContextMenu={onSubfolderContextMenu}
                 />

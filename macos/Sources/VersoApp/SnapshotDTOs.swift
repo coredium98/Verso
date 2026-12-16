@@ -2,6 +2,15 @@ import Foundation
 import VersoCore
 import VersoMetadata
 
+struct DetectedSeriesDTO: Codable, Sendable {
+    let prefix: String
+    let separator: String
+    let zeroPadDigits: Int
+    let fileCount: Int
+    let minNumber: Int
+    let maxNumber: Int
+}
+
 struct DiscoveredSubfolderDTO: Codable, Sendable {
     let relativePath: String
     let folderName: String
@@ -12,6 +21,7 @@ struct DiscoveredSubfolderDTO: Codable, Sendable {
     let isPaused: Bool
     let counterScopeOverride: CounterScope?
     let knownPrefixes: [String]
+    let detectedSeries: [DetectedSeriesDTO]
     let mediaFileCount: Int
     let nextSequencePreview: String
 }
@@ -97,4 +107,23 @@ struct WhitespaceCleanupPreviewDTO: Codable, Sendable {
     let totalFiles: Int
     let affectedDirectories: Int
     let samples: [WhitespaceCleanupSampleDTO]
+}
+
+struct SeriesActionPayloadDTO: Codable, Sendable {
+    let ruleID: String
+    let relativeSubfolderPath: String
+    let mode: String
+    let sourcePrefix: String?
+    let sourceSeparator: String?
+    let targetPrefix: String
+}
+
+struct SeriesRenameSampleDTO: Codable, Sendable {
+    let originalFilename: String
+    let newFilename: String
+}
+
+struct SeriesActionPreviewDTO: Codable, Sendable {
+    let totalFiles: Int
+    let samples: [SeriesRenameSampleDTO]
 }

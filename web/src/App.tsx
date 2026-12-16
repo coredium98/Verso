@@ -4,6 +4,7 @@ import { ActivityAndInspector } from "./components/ActivityAndInspector";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { RuleWorkbench } from "./components/RuleWorkbench";
+import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
 import { Sidebar } from "./components/Sidebar";
 import { getCatalog } from "./i18n";
 import type {
@@ -71,6 +72,11 @@ export function App() {
     ruleID: string;
     relativeSubfolderPath?: string | null;
     preview: WhitespaceCleanupPreviewDTO;
+    fromAutoOffer?: boolean;
+  } | null>(null);
+  const [organizingSeriesTarget, setOrganizingSeriesTarget] = useState<{
+    ruleID: string;
+    relativePath: string;
   } | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -191,20 +197,29 @@ export function App() {
   }, []);
 
   const handleRequestTrimSpaces = useCallback(
-    async (ruleID: string, relativeSubfolderPath: string | null = null) => {
+    async (ruleID: string, relativeSubfolderPath: string | null = null, silentIfEmpty = false) => {
       try {
         const preview = await versoBridge.invoke("previewWhitespaceCleanup", {
           ruleID,
           relativeSubfolderPath,
         });
         if (preview.totalFiles === 0) {
-          const lang = snapshot?.uiLanguage ?? "fr";
-          setStatusNotice(getCatalog(lang).trimSpacesNoneFound);
+          if (!silentIfEmpty) {
+            const lang = snapshot?.uiLanguage ?? "fr";
+            setStatusNotice(getCatalog(lang).trimSpacesNoneFound);
+          }
           return;
         }
-        setPendingTrimPreview({ ruleID, relativeSubfolderPath, preview });
+        setPendingTrimPreview({
+          ruleID,
+          relativeSubfolderPath,
+          preview,
+          fromAutoOffer: silentIfEmpty,
+        });
       } catch (err: unknown) {
-        setClientError(err instanceof Error ? err.message : String(err));
+        if (!silentIfEmpty) {
+          setClientError(err instanceof Error ? err.message : String(err));
+        }
       }
     },
     [snapshot?.uiLanguage],
@@ -281,6 +296,7 @@ export function App() {
         case "selectRule":
           if (event.addedRuleID) {
             selectRuleAndPersist(event.addedRuleID);
+            void handleRequestTrimSpaces(event.addedRuleID, null, true);
           }
           break;
         case "focusSubfolderSearch":
@@ -328,6 +344,7 @@ export function App() {
     };
   }, [
     handleQuickLook,
+    handleRequestTrimSpaces,
     handleRevealPath,
     handleScanNow,
     handleUndoRename,
@@ -371,6 +388,7 @@ export function App() {
     const created = next.rules.find((r) => !prevIDs.has(r.id));
     if (created) {
       selectRuleAndPersist(created.id);
+      void handleRequestTrimSpaces(created.id, null, true);
     }
   };
 
@@ -489,6 +507,16 @@ export function App() {
         label: t.revealInFinder,
         onSelect: () => void handleRevealPath(fullPath),
       },
+      ...(sub.detectedSeries && sub.detectedSeries.length > 0
+        ? [
+            {
+              id: "organize-series",
+              label: t.seriesOrganizeAction,
+              onSelect: () =>
+                setOrganizingSeriesTarget({ ruleID: rule.id, relativePath: sub.relativePath }),
+            },
+          ]
+        : []),
       {
         id: "trim-sub",
         label: t.trimSpacesAction,
@@ -639,6 +667,9 @@ export function App() {
         onRevealPath={handleRevealPath}
         onSaveSubfolderOverride={handleSaveSubfolderOverride}
         onResetSubfolderOverride={handleResetSubfolderOverride}
+        onOpenSeriesOrganizer={(rule, sub) =>
+          setOrganizingSeriesTarget({ ruleID: rule.id, relativePath: sub.relativePath })
+        }
         onSubfolderContextMenu={openSubfolderContextMenu}
       />
 
@@ -690,19 +721,82 @@ export function App() {
       )}
 
       {pendingTrimPreview && (
-        <ConfirmDialog
-          title={t.trimSpacesConfirmTitle}
-          body={
-            snapshot.uiLanguage === "en"
-              ? `${pendingTrimPreview.preview.totalFiles} file(s) across ${pendingTrimPreview.preview.affectedDirectories} folder(s). Example: "${pendingTrimPreview.preview.samples[0]?.originalFilename ?? ""}" -> "${pendingTrimPreview.preview.samples[0]?.cleanedFilename ?? ""}".`
-              : `${pendingTrimPreview.preview.totalFiles} fichier(s) dans ${pendingTrimPreview.preview.affectedDirectories} dossier(s). Exemple : "${pendingTrimPreview.preview.samples[0]?.originalFilename ?? ""}" -> "${pendingTrimPreview.preview.samples[0]?.cleanedFilename ?? ""}".`
-          }
-          cancelLabel={t.cancelAction}
-          confirmLabel={t.trimSpacesConfirmButton}
-          onCancel={() => setPendingTrimPreview(null)}
-          onConfirm={() => void handleConfirmTrimSpaces()}
-        />
+        <div
+          className="alert-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="trim-dialog-title"
+          onClick={() => setPendingTrimPreview(null)}
+        >
+          <div className="alert-dialog trim-dialog" onClick={(e) => e.stopPropagation()}>
+            <h2 id="trim-dialog-title" className="alert-title">
+              {pendingTrimPreview.fromAutoOffer
+                ? t.trimSpacesAutoOfferTitle
+                : t.trimSpacesConfirmTitle}
+            </h2>
+            <p className="alert-body">
+              {snapshot.uiLanguage === "en"
+                ? `${pendingTrimPreview.preview.totalFiles} file(s) across ${pendingTrimPreview.preview.affectedDirectories} folder(s) have extra leading, trailing, or double spaces.`
+                : `${pendingTrimPreview.preview.totalFiles} fichier(s) dans ${pendingTrimPreview.preview.affectedDirectories} dossier(s) ont des espaces superflus (au début, à la fin ou doublés).`}
+            </p>
+            {pendingTrimPreview.preview.samples.length > 0 && (
+              <div className="diff-preview-list">
+                {pendingTrimPreview.preview.samples.slice(0, 4).map((sample) => (
+                  <div key={sample.originalFilename} className="diff-preview-row">
+                    <span className="diff-old">{sample.originalFilename}</span>
+                    <span className="diff-arrow">→</span>
+                    <span className="diff-new">{sample.cleanedFilename}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="alert-buttons">
+              <button type="button" className="btn" onClick={() => setPendingTrimPreview(null)}>
+                {t.cancelAction}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleConfirmTrimSpaces()}
+              >
+                {t.trimSpacesConfirmButton}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
+
+      {organizingSeriesTarget &&
+        (() => {
+          const targetRule = snapshot.rules.find((r) => r.id === organizingSeriesTarget.ruleID);
+          const targetSub = targetRule?.discoveredSubfolders.find(
+            (s) => s.relativePath === organizingSeriesTarget.relativePath,
+          );
+          if (!targetRule || !targetSub) return null;
+          return (
+            <SeriesOrganizerDialog
+              rule={targetRule}
+              subfolder={targetSub}
+              t={t}
+              onClose={() => setOrganizingSeriesTarget(null)}
+              onSelectActiveSeries={(prefix) => {
+                const defaultPrefix = targetSub.detectedPrefix || targetSub.folderName;
+                const nextCustom = prefix === defaultPrefix ? "" : prefix;
+                void handleSaveSubfolderOverride({
+                  ruleID: targetRule.id,
+                  relativePath: targetSub.relativePath,
+                  customPrefix: nextCustom,
+                  isPaused: targetSub.isPaused,
+                  counterScopeOverride: targetSub.counterScopeOverride,
+                });
+              }}
+              onExecuted={() => {
+                setOrganizingSeriesTarget(null);
+                void versoBridge.invoke("getSnapshot").then(applySnapshot);
+              }}
+            />
+          );
+        })()}
     </div>
   );
 }

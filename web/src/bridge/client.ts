@@ -2,6 +2,8 @@ import type {
   AppSnapshot,
   MediaMetadataDTO,
   NativeMenuActionEvent,
+  SeriesActionPayload,
+  SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
@@ -40,6 +42,14 @@ export type BridgeCommandMap = {
   };
   executeWhitespaceCleanup: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: AppSnapshot;
+  };
+  previewSeriesAction: {
+    payload: SeriesActionPayload;
+    result: SeriesActionPreviewDTO;
+  };
+  executeSeriesAction: {
+    payload: SeriesActionPayload;
     result: AppSnapshot;
   };
   undoRename: {
@@ -243,6 +253,11 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return {
           totalFiles: 0,
           affectedDirectories: 0,
+          samples: [],
+        } as BridgeCommandMap[K]["result"];
+      case "previewSeriesAction":
+        return {
+          totalFiles: 0,
           samples: [],
         } as BridgeCommandMap[K]["result"];
       default:

@@ -4,6 +4,15 @@ export type CounterScope = "perPrefix" | "perFolder";
 export type MediaFilterMode = "photosAndVideos" | "photosOnly" | "videosOnly" | "allFiles";
 export type UILanguage = "fr" | "en";
 
+export interface DetectedSeriesDTO {
+  prefix: string;
+  separator: string;
+  zeroPadDigits: number;
+  fileCount: number;
+  minNumber: number;
+  maxNumber: number;
+}
+
 export interface DiscoveredSubfolderDTO {
   relativePath: string;
   folderName: string;
@@ -14,6 +23,7 @@ export interface DiscoveredSubfolderDTO {
   isPaused: boolean;
   counterScopeOverride: CounterScope | null;
   knownPrefixes: string[];
+  detectedSeries?: DetectedSeriesDTO[];
   mediaFileCount: number;
   nextSequencePreview: string;
 }
@@ -112,6 +122,25 @@ export interface WhitespaceCleanupPreviewDTO {
   totalFiles: number;
   affectedDirectories: number;
   samples: WhitespaceCleanupSampleDTO[];
+}
+
+export interface SeriesActionPayload {
+  ruleID: string;
+  relativeSubfolderPath: string;
+  mode: "rename" | "combine";
+  sourcePrefix?: string | null;
+  sourceSeparator?: string | null;
+  targetPrefix: string;
+}
+
+export interface SeriesRenameSampleDTO {
+  originalFilename: string;
+  newFilename: string;
+}
+
+export interface SeriesActionPreviewDTO {
+  totalFiles: number;
+  samples: SeriesRenameSampleDTO[];
 }
 
 export interface NativeMenuActionEvent {

@@ -27,6 +27,7 @@ interface RuleWorkbenchProps {
   onRevealPath: (path: string) => void;
   onSaveSubfolderOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetSubfolderOverride: (ruleID: string, relativePath: string) => void;
+  onOpenSeriesOrganizer: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
   onSubfolderContextMenu: (
     event: React.MouseEvent,
     rule: FolderRuleDTO,
@@ -70,6 +71,7 @@ export function RuleWorkbench({
   onRevealPath,
   onSaveSubfolderOverride,
   onResetSubfolderOverride,
+  onOpenSeriesOrganizer,
   onSubfolderContextMenu,
 }: RuleWorkbenchProps) {
   const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.effectiveDirectPrefix ?? "");
@@ -358,10 +360,10 @@ export function RuleWorkbench({
                     value={rule.separator}
                     onChange={(e) => onUpdateRule({ ruleID: rule.id, separator: e.target.value })}
                   >
-                    <option value="-">- (ABC-1)</option>
-                    <option value="_">_ (ABC_1)</option>
-                    <option value=".">. (ABC.1)</option>
-                    <option value=" "> (ABC 1)</option>
+                    <option value="-">{t.separatorHyphen}</option>
+                    <option value="_">{t.separatorUnderscore}</option>
+                    <option value=".">{t.separatorDot}</option>
+                    <option value=" ">{t.separatorSpace}</option>
                   </select>
                   <select
                     aria-label={t.zeroPadLabel}
@@ -445,6 +447,7 @@ export function RuleWorkbench({
           searchInputRef={searchInputRef}
           onSaveOverride={onSaveSubfolderOverride}
           onResetOverride={onResetSubfolderOverride}
+          onOpenSeriesOrganizer={onOpenSeriesOrganizer}
           onRevealPath={onRevealPath}
           onSubfolderContextMenu={onSubfolderContextMenu}
         />
