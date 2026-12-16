@@ -1,0 +1,19 @@
+{
+  "name": "verso-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm --workspace web run dev",
+    "build": "npm --workspace web run build",
+    "typecheck": "npm --workspace web run typecheck",
+    "test": "npm --workspace web run test",
+    "format": "prettier --write \"**/*.{ts,tsx,css,json,md,yml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,css,json,md,yml}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}

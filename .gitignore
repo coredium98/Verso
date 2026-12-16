@@ -1,0 +1,11 @@
+.DS_Store
+/.build
+/Packages
+xcuserdata/
+DerivedData/
+.swiftpm/
+node_modules/
+dist/
+web/dist/
+*.xcodeproj
+*.xcworkspace

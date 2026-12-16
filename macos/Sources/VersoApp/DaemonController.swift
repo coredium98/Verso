@@ -1,0 +1,577 @@
+import AppKit
+import Foundation
+import ServiceManagement
+import VersoCore
+import VersoMetadata
+import VersoSystem
+
+@MainActor
+final class DaemonController {
+    private let store: RuleStore
+    private let watcher = DirectoryTreeWatcher(latencySeconds: 0.35)
+    private var state: PersistedAppState
+    private var activeSecurityScopedURLs: [UUID: URL] = [:]
+    private var inFlightDirectories: Set<String> = []
+    private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
+
+    init(store: RuleStore = RuleStore()) {
+        self.store = store
+        self.state = store.load()
+        restoreSecurityScopedBookmarks()
+        refreshWatchers()
+    }
+
+    var isGloballyPaused: Bool { state.isGloballyPaused }
+    var uiLanguage: String { state.uiLanguage }
+    var rules: [FolderRule] { state.rules }
+
+    @discardableResult
+    func addObserver(_ handler: @escaping (AppSnapshotDTO) -> Void) -> UUID {
+        let token = UUID()
+        snapshotObservers[token] = handler
+        return token
+    }
+
+    func removeObserver(_ token: UUID) {
+        snapshotObservers.removeValue(forKey: token)
+    }
+
+    func buildSnapshot() -> AppSnapshotDTO {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+
+        let ruleDTOs = state.rules.map { buildRuleDTO($0) }
+        let activityDTOs = state.recentActivity.prefix(120).map { rec in
+            RenameRecordDTO(
+                id: rec.id.uuidString,
+                ruleID: rec.ruleID.uuidString,
+                directoryPath: rec.directoryPath,
+                originalFilename: rec.originalFilename,
+                newFilename: rec.newFilename,
+                appliedPrefix: rec.appliedPrefix,
+                sequenceNumber: rec.sequenceNumber,
+                timestamp: iso.string(from: rec.timestamp),
+                destinationPath: rec.destinationPath
+            )
+        }
+
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
+
+        return AppSnapshotDTO(
+            version: version,
+            isGloballyPaused: state.isGloballyPaused,
+            launchAtLoginEnabled: SMAppService.mainApp.status == .enabled,
+            uiLanguage: state.uiLanguage == "en" ? "en" : "fr",
+            rules: ruleDTOs,
+            recentActivity: Array(activityDTOs)
+        )
+    }
+
+    func pickAndAddFolder(defaultMode: RuleTargetMode = .subfolders) -> AppSnapshotDTO {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = state.uiLanguage == "en" ? "Watch Folder" : "Surveiller ce dossier"
+
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let selectedURL = panel.url else {
+            return buildSnapshot()
+        }
+
+        let standardizedPath = selectedURL.standardizedFileURL.path
+        if state.rules.contains(where: { $0.folderPath.caseInsensitiveCompare(standardizedPath) == .orderedSame }) {
+            return buildSnapshot()
+        }
+
+        let bookmark = try? selectedURL.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+
+        // Protect pre-existing unnumbered files on initial registration so adding a folder never mutates legacy files unexpectedly.
+        let rootBaseline = Set(FileSystemRenamer.listDirectRegularFilenames(in: standardizedPath))
+        var initialOverrides: [String: SubfolderOverride] = [:]
+        for rel in FileSystemRenamer.discoverSubfolders(in: standardizedPath, includeNested: true) {
+            let subPath = URL(fileURLWithPath: standardizedPath).appendingPathComponent(rel).path
+            let files = Set(FileSystemRenamer.listDirectRegularFilenames(in: subPath))
+            if !files.isEmpty {
+                initialOverrides[rel] = SubfolderOverride(
+                    relativePath: rel,
+                    baselineFilenames: files
+                )
+            }
+        }
+
+        let newRule = FolderRule(
+            folderPath: standardizedPath,
+            isEnabled: true,
+            targetMode: defaultMode,
+            bookmarkData: bookmark,
+            knownPrefixes: [selectedURL.lastPathComponent],
+            baselineFilenames: rootBaseline,
+            subfolderOverrides: initialOverrides
+        )
+
+        if selectedURL.startAccessingSecurityScopedResource() {
+            activeSecurityScopedURLs[newRule.id] = selectedURL
+        }
+
+        state.rules.append(newRule)
+        persistAndBroadcast(refreshFSEvents: true)
+        return buildSnapshot()
+    }
+
+    func updateRule(_ payload: UpdateRulePayloadDTO) -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: payload.ruleID),
+              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return buildSnapshot()
+        }
+
+        var rule = state.rules[idx]
+        let previousEffectivePrefix = rule.effectiveDirectPrefix
+        let wasEnabled = rule.isEnabled
+
+        if let isEnabled = payload.isEnabled {
+            rule.isEnabled = isEnabled
+        }
+        if let targetMode = payload.targetMode {
+            rule.targetMode = targetMode
+        }
+        if let customPrefix = payload.customPrefix {
+            rule.customPrefix = customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+            let nextEffective = rule.effectiveDirectPrefix
+            rule.knownPrefixes.insert(previousEffectivePrefix)
+            rule.knownPrefixes.insert(nextEffective)
+            if previousEffectivePrefix.caseInsensitiveCompare(nextEffective) != .orderedSame {
+                let currentFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
+                rule.baselineFilenames.formUnion(currentFiles)
+            }
+        }
+        if let separator = payload.separator, !separator.isEmpty {
+            rule.separator = separator
+        }
+        if let zeroPadDigits = payload.zeroPadDigits {
+            rule.zeroPadDigits = max(1, min(6, zeroPadDigits))
+        }
+        if let counterScope = payload.counterScope {
+            rule.counterScope = counterScope
+        }
+        if let mediaFilter = payload.mediaFilter {
+            rule.mediaFilter = mediaFilter
+        }
+        if let lowercaseExtension = payload.lowercaseExtension {
+            rule.lowercaseExtension = lowercaseExtension
+        }
+        if let includeNestedSubfolders = payload.includeNestedSubfolders {
+            rule.includeNestedSubfolders = includeNestedSubfolders
+        }
+
+        state.rules[idx] = rule
+        persistAndBroadcast(refreshFSEvents: wasEnabled != rule.isEnabled)
+        return buildSnapshot()
+    }
+
+    func removeRule(ruleID: String) -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID) else {
+            return buildSnapshot()
+        }
+        if let scopedURL = activeSecurityScopedURLs.removeValue(forKey: uuid) {
+            scopedURL.stopAccessingSecurityScopedResource()
+        }
+        state.rules.removeAll { $0.id == uuid }
+        persistAndBroadcast(refreshFSEvents: true)
+        return buildSnapshot()
+    }
+
+    func setSubfolderOverride(_ payload: SetSubfolderOverridePayloadDTO) -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: payload.ruleID),
+              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return buildSnapshot()
+        }
+
+        var rule = state.rules[idx]
+        let subDirURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(payload.relativePath)
+        let folderName = subDirURL.lastPathComponent
+
+        var existing = rule.subfolderOverrides[payload.relativePath] ?? SubfolderOverride(relativePath: payload.relativePath)
+        let previousTrimmed = existing.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousEffective = previousTrimmed.isEmpty ? folderName : previousTrimmed
+
+        let nextTrimmed = payload.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nextEffective = nextTrimmed.isEmpty ? folderName : nextTrimmed
+
+        existing.customPrefix = nextTrimmed
+        existing.isPaused = payload.isPaused
+        existing.counterScopeOverride = payload.counterScopeOverride
+        existing.knownPrefixes.insert(folderName)
+        existing.knownPrefixes.insert(previousEffective)
+        existing.knownPrefixes.insert(nextEffective)
+
+        if previousEffective.caseInsensitiveCompare(nextEffective) != .orderedSame {
+            let currentFiles = FileSystemRenamer.listDirectRegularFilenames(in: subDirURL.path)
+            existing.baselineFilenames.formUnion(currentFiles)
+        }
+
+        rule.subfolderOverrides[payload.relativePath] = existing
+        state.rules[idx] = rule
+        persistAndBroadcast(refreshFSEvents: false)
+        return buildSnapshot()
+    }
+
+    func removeSubfolderOverride(ruleID: String, relativePath: String) -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return buildSnapshot()
+        }
+
+        var rule = state.rules[idx]
+        if let current = rule.subfolderOverrides[relativePath] {
+            // Keep baseline & knownPrefixes history while clearing user custom prefix/pause/counter overrides.
+            let subDirURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(relativePath)
+            var cleaned = current
+            cleaned.customPrefix = ""
+            cleaned.isPaused = false
+            cleaned.counterScopeOverride = nil
+            cleaned.baselineFilenames.formUnion(FileSystemRenamer.listDirectRegularFilenames(in: subDirURL.path))
+            rule.subfolderOverrides[relativePath] = cleaned
+        }
+        state.rules[idx] = rule
+        persistAndBroadcast(refreshFSEvents: false)
+        return buildSnapshot()
+    }
+
+    func scanRuleNow(ruleID: String) async -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return buildSnapshot()
+        }
+
+        var dirs: Set<String> = []
+        switch rule.targetMode {
+        case .directFolder:
+            dirs.insert(rule.folderPath)
+        case .subfolders:
+            for rel in FileSystemRenamer.discoverSubfolders(in: rule.folderPath, includeNested: rule.includeNestedSubfolders) {
+                let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
+                dirs.insert(full)
+            }
+        }
+
+        await processChangedDirectories(dirs, bypassGlobalPause: true)
+        return buildSnapshot()
+    }
+
+    func setGlobalPause(_ paused: Bool) -> AppSnapshotDTO {
+        state.isGloballyPaused = paused
+        persistAndBroadcast(refreshFSEvents: true)
+        return buildSnapshot()
+    }
+
+    func setLanguage(_ language: String) -> AppSnapshotDTO {
+        state.uiLanguage = language == "en" ? "en" : "fr"
+        persistAndBroadcast(refreshFSEvents: false)
+        return buildSnapshot()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) -> AppSnapshotDTO {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            // Registration requires running from a signed .app bundle in /Applications; ignore gracefully in dev mode.
+        }
+        broadcastSnapshot()
+        return buildSnapshot()
+    }
+
+    func clearActivity() -> AppSnapshotDTO {
+        state.recentActivity.removeAll()
+        persistAndBroadcast(refreshFSEvents: false)
+        return buildSnapshot()
+    }
+
+    func inspectMedia(filePath: String) -> MediaMetadataSummary? {
+        MediaMetadataInspector.inspect(filePath: filePath)
+    }
+
+    func revealInFinder(path: String) {
+        let url = URL(fileURLWithPath: path)
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) {
+            if isDir.boolValue {
+                NSWorkspace.shared.open(url)
+            } else {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+        }
+    }
+
+    // MARK: - FSEvents coordination
+
+    private func restoreSecurityScopedBookmarks() {
+        for idx in state.rules.indices {
+            guard let data = state.rules[idx].bookmarkData else { continue }
+            var isStale = false
+            if let resolved = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) {
+                if resolved.startAccessingSecurityScopedResource() {
+                    activeSecurityScopedURLs[state.rules[idx].id] = resolved
+                }
+                if isStale,
+                   let refreshed = try? resolved.bookmarkData(
+                       options: [.withSecurityScope],
+                       includingResourceValuesForKeys: nil,
+                       relativeTo: nil
+                   ) {
+                    state.rules[idx].bookmarkData = refreshed
+                }
+            }
+        }
+    }
+
+    private func refreshWatchers() {
+        if state.isGloballyPaused {
+            watcher.stop()
+            return
+        }
+
+        let activeRoots = state.rules
+            .filter(\.isEnabled)
+            .map(\.folderPath)
+
+        watcher.updateWatchedRoots(activeRoots) { [weak self] changedDirectories in
+            Task { @MainActor [weak self] in
+                await self?.processChangedDirectories(changedDirectories, bypassGlobalPause: false)
+            }
+        }
+    }
+
+    private func processChangedDirectories(_ directories: Set<String>, bypassGlobalPause: Bool) async {
+        if state.isGloballyPaused && !bypassGlobalPause {
+            return
+        }
+
+        var didMutate = false
+        var retryDirectories = Set<String>()
+
+        for dirPath in directories.sorted() {
+            if inFlightDirectories.contains(dirPath) {
+                continue
+            }
+
+            guard let matchingRule = bestMatchingRule(forDirectory: dirPath),
+                  matchingRule.isEnabled else {
+                continue
+            }
+
+            inFlightDirectories.insert(dirPath)
+            defer { inFlightDirectories.remove(dirPath) }
+
+            let allFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            let preliminaryPlan = SequencePlanner.planDirectory(
+                rule: matchingRule,
+                directoryPath: dirPath,
+                existingFilenames: allFiles
+            )
+
+            guard !preliminaryPlan.renames.isEmpty else {
+                continue
+            }
+
+            let candidateOriginalNames = preliminaryPlan.renames.map(\.originalFilename)
+            let (stableSet, pendingSet) = await FileWriteStabilizer.partitionStableFiles(
+                directoryPath: dirPath,
+                candidateFilenames: candidateOriginalNames,
+                windowMilliseconds: 220
+            )
+
+            if !pendingSet.isEmpty {
+                retryDirectories.insert(dirPath)
+            }
+
+            guard !stableSet.isEmpty else {
+                continue
+            }
+
+            // Re-list and re-plan strictly for stable files so sequence numbers reflect exact disk state.
+            let latestFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            let filteredForPlanning = latestFiles.filter { name in
+                !pendingSet.contains(name)
+            }
+            let finalPlan = SequencePlanner.planDirectory(
+                rule: matchingRule,
+                directoryPath: dirPath,
+                existingFilenames: filteredForPlanning
+            )
+            let readyRenames = finalPlan.renames.filter { stableSet.contains($0.originalFilename) }
+
+            guard !readyRenames.isEmpty else {
+                continue
+            }
+
+            let execResult = FileSystemRenamer.execute(readyRenames)
+            if !execResult.completed.isEmpty {
+                state.recentActivity.insert(contentsOf: execResult.completed.reversed(), at: 0)
+                if state.recentActivity.count > 200 {
+                    state.recentActivity = Array(state.recentActivity.prefix(200))
+                }
+                didMutate = true
+            }
+        }
+
+        if didMutate {
+            persistAndBroadcast(refreshFSEvents: false)
+        } else {
+            // Subfolder creations/deletions should still refresh any open UI window.
+            broadcastSnapshot()
+        }
+
+        if !retryDirectories.isEmpty {
+            let dirsToRetry = retryDirectories
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 750_000_000)
+                await self?.processChangedDirectories(dirsToRetry, bypassGlobalPause: bypassGlobalPause)
+            }
+        }
+    }
+
+    private func bestMatchingRule(forDirectory dirPath: String) -> FolderRule? {
+        // Pick the deepest matching rule root if nested rules exist.
+        state.rules
+            .filter { SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: dirPath) != nil }
+            .max { $0.folderPath.count < $1.folderPath.count }
+    }
+
+    private func persistAndBroadcast(refreshFSEvents: Bool) {
+        try? store.save(state)
+        if refreshFSEvents {
+            refreshWatchers()
+        }
+        broadcastSnapshot()
+    }
+
+    private func broadcastSnapshot() {
+        guard !snapshotObservers.isEmpty else { return }
+        let snap = buildSnapshot()
+        for observer in snapshotObservers.values {
+            observer(snap)
+        }
+    }
+
+    private func buildRuleDTO(_ rule: FolderRule) -> FolderRuleDTO {
+        let directFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
+        let directPreview = computeNextStampPreview(
+            rule: rule,
+            directoryPath: rule.folderPath,
+            activePrefix: rule.effectiveDirectPrefix,
+            counterScope: rule.counterScope,
+            knownPrefixes: rule.knownPrefixes.union([rule.folderName, rule.effectiveDirectPrefix]),
+            existingFilenames: directFiles
+        )
+
+        var subfolderDTOs: [DiscoveredSubfolderDTO] = []
+        if rule.targetMode == .subfolders {
+            let discovered = FileSystemRenamer.discoverSubfolders(
+                in: rule.folderPath,
+                includeNested: rule.includeNestedSubfolders
+            )
+            // Merge discovered directories on disk with any saved overrides.
+            let allRelPaths = Array(Set(discovered).union(rule.subfolderOverrides.keys)).sorted {
+                $0.localizedStandardCompare($1) == .orderedAscending
+            }
+
+            for rel in allRelPaths {
+                let fullURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel)
+                guard FileManager.default.fileExists(atPath: fullURL.path) else { continue }
+
+                let subName = fullURL.lastPathComponent
+                let override = rule.subfolderOverrides[rel]
+                let custom = override?.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let effectivePrefix = custom.isEmpty ? subName : custom
+                let effectiveScope = override?.counterScopeOverride ?? rule.counterScope
+                let files = FileSystemRenamer.listDirectRegularFilenames(in: fullURL.path)
+                let mediaCount = files.filter {
+                    !MediaKind.isHiddenOrTemporary(filename: $0) && rule.mediaFilter.matches(MediaKind.classify(filename: $0))
+                }.count
+                let tracked = (override?.knownPrefixes ?? []).union([subName, effectivePrefix])
+
+                let nextPreview = computeNextStampPreview(
+                    rule: rule,
+                    directoryPath: fullURL.path,
+                    activePrefix: effectivePrefix,
+                    counterScope: effectiveScope,
+                    knownPrefixes: tracked,
+                    existingFilenames: files
+                )
+
+                subfolderDTOs.append(
+                    DiscoveredSubfolderDTO(
+                        relativePath: rel,
+                        folderName: subName,
+                        effectivePrefix: effectivePrefix,
+                        customPrefix: custom,
+                        isPaused: override?.isPaused ?? false,
+                        counterScopeOverride: override?.counterScopeOverride,
+                        knownPrefixes: tracked.sorted(),
+                        mediaFileCount: mediaCount,
+                        nextSequencePreview: nextPreview
+                    )
+                )
+            }
+        }
+
+        return FolderRuleDTO(
+            id: rule.id.uuidString,
+            folderPath: rule.folderPath,
+            folderName: rule.folderName,
+            isEnabled: rule.isEnabled,
+            targetMode: rule.targetMode,
+            customPrefix: rule.customPrefix,
+            effectiveDirectPrefix: rule.effectiveDirectPrefix,
+            separator: rule.separator,
+            zeroPadDigits: rule.zeroPadDigits,
+            counterScope: rule.counterScope,
+            mediaFilter: rule.mediaFilter,
+            lowercaseExtension: rule.lowercaseExtension,
+            includeNestedSubfolders: rule.includeNestedSubfolders,
+            knownPrefixes: rule.knownPrefixes.sorted(),
+            directNextSequencePreview: directPreview,
+            discoveredSubfolders: subfolderDTOs
+        )
+    }
+
+    private func computeNextStampPreview(
+        rule: FolderRule,
+        directoryPath: String,
+        activePrefix: String,
+        counterScope: CounterScope,
+        knownPrefixes: Set<String>,
+        existingFilenames: [String]
+    ) -> String {
+        var maxSeq = 0
+        for file in existingFilenames {
+            switch counterScope {
+            case .perPrefix:
+                if let parsed = FilenameParser.parse(filename: file, prefix: activePrefix, separator: rule.separator) {
+                    maxSeq = max(maxSeq, parsed.sequenceNumber)
+                }
+            case .perFolder:
+                if let parsed = FilenameParser.parseMatchingAny(filename: file, prefixes: knownPrefixes, separator: rule.separator) {
+                    maxSeq = max(maxSeq, parsed.sequenceNumber)
+                }
+            }
+        }
+        let nextFormatted = SequencePlanner.formatSequence(maxSeq + 1, zeroPadDigits: rule.zeroPadDigits)
+        return "\(activePrefix)\(rule.separator)\(nextFormatted)"
+    }
+}

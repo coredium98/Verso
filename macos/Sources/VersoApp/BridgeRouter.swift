@@ -1,0 +1,122 @@
+import Foundation
+import VersoCore
+import WebKit
+
+@MainActor
+final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
+    private unowned let daemon: DaemonController
+
+    init(daemon: DaemonController) {
+        self.daemon = daemon
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
+        guard let body = message.body as? [String: Any],
+              let command = body["command"] as? String else {
+            replyHandler(encodeError("Malformed IPC request"), nil)
+            return
+        }
+
+        let payloadDict = (body["payload"] as? [String: Any]) ?? [:]
+
+        Task { @MainActor in
+            do {
+                let jsonString = try await dispatch(command: command, payload: payloadDict)
+                replyHandler(jsonString, nil)
+            } catch {
+                replyHandler(encodeError(error.localizedDescription), nil)
+            }
+        }
+    }
+
+    private func dispatch(command: String, payload: [String: Any]) async throws -> String {
+        switch command {
+        case "getSnapshot":
+            return try encodeSuccess(daemon.buildSnapshot())
+
+        case "pickAndAddFolder":
+            let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders
+            return try encodeSuccess(daemon.pickAndAddFolder(defaultMode: rawMode))
+
+        case "updateRule":
+            let dto = try decodePayload(UpdateRulePayloadDTO.self, from: payload)
+            return try encodeSuccess(daemon.updateRule(dto))
+
+        case "removeRule":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            return try encodeSuccess(daemon.removeRule(ruleID: ruleID))
+
+        case "setSubfolderOverride":
+            let dto = try decodePayload(SetSubfolderOverridePayloadDTO.self, from: payload)
+            return try encodeSuccess(daemon.setSubfolderOverride(dto))
+
+        case "removeSubfolderOverride":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let relativePath = (payload["relativePath"] as? String) ?? ""
+            return try encodeSuccess(daemon.removeSubfolderOverride(ruleID: ruleID, relativePath: relativePath))
+
+        case "scanRuleNow":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let snap = await daemon.scanRuleNow(ruleID: ruleID)
+            return try encodeSuccess(snap)
+
+        case "setGlobalPause":
+            let paused = (payload["paused"] as? Bool) ?? false
+            return try encodeSuccess(daemon.setGlobalPause(paused))
+
+        case "setLaunchAtLogin":
+            let enabled = (payload["enabled"] as? Bool) ?? false
+            return try encodeSuccess(daemon.setLaunchAtLogin(enabled))
+
+        case "setLanguage":
+            let language = (payload["language"] as? String) ?? "fr"
+            return try encodeSuccess(daemon.setLanguage(language))
+
+        case "inspectMedia":
+            let path = (payload["filePath"] as? String) ?? ""
+            return try encodeSuccess(daemon.inspectMedia(filePath: path))
+
+        case "revealInFinder":
+            let path = (payload["path"] as? String) ?? ""
+            daemon.revealInFinder(path: path)
+            return try encodeSuccess(["ok": true])
+
+        case "clearActivity":
+            return try encodeSuccess(daemon.clearActivity())
+
+        default:
+            return encodeError("Unknown command: \(command)")
+        }
+    }
+
+    private func decodePayload<T: Decodable>(_ type: T.Type, from dict: [String: Any]) throws -> T {
+        let data = try JSONSerialization.data(withJSONObject: dict)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private struct SuccessEnvelope<Payload: Encodable>: Encodable {
+        let ok: Bool
+        let data: Payload
+    }
+
+    private struct ErrorEnvelope: Encodable {
+        let ok: Bool
+        let error: String
+    }
+
+    private func encodeSuccess<T: Encodable>(_ value: T) throws -> String {
+        let data = try JSONEncoder().encode(SuccessEnvelope(ok: true, data: value))
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func encodeError(_ message: String) -> String {
+        guard let data = try? JSONEncoder().encode(ErrorEnvelope(ok: false, error: message)) else {
+            return "{\"ok\":false,\"error\":\"Encoding error\"}"
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}

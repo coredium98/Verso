@@ -1,0 +1,152 @@
+import Foundation
+import VersoCore
+
+public struct RenameExecutionFailure: Sendable, Equatable {
+    public let planned: PlannedRename
+    public let code: RenameFailureCode
+    public let detail: String
+
+    public init(planned: PlannedRename, code: RenameFailureCode, detail: String) {
+        self.planned = planned
+        self.code = code
+        self.detail = detail
+    }
+}
+
+public struct RenameExecutionBatchResult: Sendable, Equatable {
+    public let completed: [RenameRecord]
+    public let failures: [RenameExecutionFailure]
+
+    public init(completed: [RenameRecord], failures: [RenameExecutionFailure]) {
+        self.completed = completed
+        self.failures = failures
+    }
+}
+
+public enum FileSystemRenamer {
+    /// Atomically executes planned renames inside their directory, refusing to overwrite any existing destination.
+    public static func execute(_ renames: [PlannedRename], now: Date = Date()) -> RenameExecutionBatchResult {
+        var completed: [RenameRecord] = []
+        var failures: [RenameExecutionFailure] = []
+        let fm = FileManager.default
+
+        for item in renames {
+            let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
+            let sourceURL = dirURL.appendingPathComponent(item.originalFilename)
+            let destURL = dirURL.appendingPathComponent(item.newFilename)
+
+            guard fm.fileExists(atPath: sourceURL.path) else {
+                failures.append(
+                    RenameExecutionFailure(
+                        planned: item,
+                        code: .sourceMissing,
+                        detail: "Source file disappeared before rename"
+                    )
+                )
+                continue
+            }
+
+            if fm.fileExists(atPath: destURL.path) {
+                failures.append(
+                    RenameExecutionFailure(
+                        planned: item,
+                        code: .destinationCollision,
+                        detail: "Destination path already exists"
+                    )
+                )
+                continue
+            }
+
+            do {
+                try fm.moveItem(at: sourceURL, to: destURL)
+                completed.append(
+                    RenameRecord(
+                        ruleID: item.ruleID,
+                        directoryPath: item.directoryPath,
+                        originalFilename: item.originalFilename,
+                        newFilename: item.newFilename,
+                        appliedPrefix: item.appliedPrefix,
+                        sequenceNumber: item.sequenceNumber,
+                        timestamp: now
+                    )
+                )
+            } catch {
+                failures.append(
+                    RenameExecutionFailure(
+                        planned: item,
+                        code: .fileSystemMoveError,
+                        detail: error.localizedDescription
+                    )
+                )
+            }
+        }
+
+        return RenameExecutionBatchResult(completed: completed, failures: failures)
+    }
+
+    /// Lists non-directory regular filenames directly inside `directoryPath`.
+    public static func listDirectRegularFilenames(in directoryPath: String) -> [String] {
+        let dirURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: dirURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+            options: []
+        ) else {
+            return []
+        }
+
+        var result: [String] = []
+        for url in entries {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+            if values?.isDirectory == true {
+                continue
+            }
+            if values?.isRegularFile == true {
+                result.append(url.lastPathComponent)
+            }
+        }
+        return result
+    }
+
+    /// Discovers relative subfolder paths inside `rootPath` (up to `maxDepth`, skipping hidden folders).
+    public static func discoverSubfolders(in rootPath: String, includeNested: Bool) -> [String] {
+        let rootURL = URL(fileURLWithPath: rootPath, isDirectory: true).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: rootURL.path) else {
+            return []
+        }
+
+        if !includeNested {
+            guard let items = try? FileManager.default.contentsOfDirectory(
+                at: rootURL,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else {
+                return []
+            }
+            return items
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                .map(\.lastPathComponent)
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+
+        guard let enumerator = FileManager.default.enumerator(
+            at: rootURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
+            return []
+        }
+
+        var relativePaths: [String] = []
+        for case let url as URL in enumerator {
+            let standardized = url.standardizedFileURL
+            if (try? standardized.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+               let rel = SequencePlanner.relativeSubpath(rootPath: rootURL.path, targetDirectoryPath: standardized.path),
+               !rel.isEmpty {
+                relativePaths.append(rel)
+            }
+        }
+
+        return relativePaths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+}

@@ -1,0 +1,76 @@
+import Foundation
+import VersoCore
+import VersoMetadata
+
+struct DiscoveredSubfolderDTO: Codable, Sendable {
+    let relativePath: String
+    let folderName: String
+    let effectivePrefix: String
+    let customPrefix: String
+    let isPaused: Bool
+    let counterScopeOverride: CounterScope?
+    let knownPrefixes: [String]
+    let mediaFileCount: Int
+    let nextSequencePreview: String
+}
+
+struct FolderRuleDTO: Codable, Sendable {
+    let id: String
+    let folderPath: String
+    let folderName: String
+    let isEnabled: Bool
+    let targetMode: RuleTargetMode
+    let customPrefix: String
+    let effectiveDirectPrefix: String
+    let separator: String
+    let zeroPadDigits: Int
+    let counterScope: CounterScope
+    let mediaFilter: MediaFilterMode
+    let lowercaseExtension: Bool
+    let includeNestedSubfolders: Bool
+    let knownPrefixes: [String]
+    let directNextSequencePreview: String
+    let discoveredSubfolders: [DiscoveredSubfolderDTO]
+}
+
+struct RenameRecordDTO: Codable, Sendable {
+    let id: String
+    let ruleID: String
+    let directoryPath: String
+    let originalFilename: String
+    let newFilename: String
+    let appliedPrefix: String
+    let sequenceNumber: Int
+    let timestamp: String
+    let destinationPath: String
+}
+
+struct AppSnapshotDTO: Codable, Sendable {
+    let version: String
+    let isGloballyPaused: Bool
+    let launchAtLoginEnabled: Bool
+    let uiLanguage: String
+    let rules: [FolderRuleDTO]
+    let recentActivity: [RenameRecordDTO]
+}
+
+struct UpdateRulePayloadDTO: Codable, Sendable {
+    let ruleID: String
+    let isEnabled: Bool?
+    let targetMode: RuleTargetMode?
+    let customPrefix: String?
+    let separator: String?
+    let zeroPadDigits: Int?
+    let counterScope: CounterScope?
+    let mediaFilter: MediaFilterMode?
+    let lowercaseExtension: Bool?
+    let includeNestedSubfolders: Bool?
+}
+
+struct SetSubfolderOverridePayloadDTO: Codable, Sendable {
+    let ruleID: String
+    let relativePath: String
+    let customPrefix: String
+    let isPaused: Bool
+    let counterScopeOverride: CounterScope?
+}

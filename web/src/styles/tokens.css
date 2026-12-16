@@ -1,0 +1,41 @@
+/* Safelight Darkroom Design Tokens */
+:root {
+  --color-bg-obsidian: #0d0d0d;
+  --color-bg-panel: #1a0a12;
+  --color-bg-elevated: #240f1a;
+  --color-bg-input: #12070c;
+  --color-bg-hover: #2d1321;
+
+  --color-accent-primary: #ff2d78;
+  --color-accent-bubblegum: #ff6ec7;
+  --color-accent-emphasis: #ff0a54;
+  --color-accent-blush: #ffb3d9;
+  --color-accent-violet: #bf5fff;
+
+  --color-text-primary: #f5e6ed;
+  --color-text-muted: #a0607a;
+  --color-text-on-accent: #0d0d0d;
+
+  --color-border-subtle: rgba(255, 45, 120, 0.16);
+  --color-border-strong: rgba(255, 45, 120, 0.42);
+  --color-border-violet: rgba(191, 95, 255, 0.35);
+  --color-focus-ring: #ff6ec7;
+
+  --color-accent-glow: rgba(255, 45, 120, 0.14);
+  --color-violet-glow: rgba(191, 95, 255, 0.14);
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+}

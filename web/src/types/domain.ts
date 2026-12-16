@@ -1,0 +1,97 @@
+export type MediaKind = "photo" | "video" | "other";
+export type RuleTargetMode = "subfolders" | "directFolder";
+export type CounterScope = "perPrefix" | "perFolder";
+export type MediaFilterMode = "photosAndVideos" | "photosOnly" | "videosOnly" | "allFiles";
+export type UILanguage = "fr" | "en";
+
+export interface DiscoveredSubfolderDTO {
+  relativePath: string;
+  folderName: string;
+  effectivePrefix: string;
+  customPrefix: string;
+  isPaused: boolean;
+  counterScopeOverride: CounterScope | null;
+  knownPrefixes: string[];
+  mediaFileCount: number;
+  nextSequencePreview: string;
+}
+
+export interface FolderRuleDTO {
+  id: string;
+  folderPath: string;
+  folderName: string;
+  isEnabled: boolean;
+  targetMode: RuleTargetMode;
+  customPrefix: string;
+  effectiveDirectPrefix: string;
+  separator: string;
+  zeroPadDigits: number;
+  counterScope: CounterScope;
+  mediaFilter: MediaFilterMode;
+  lowercaseExtension: boolean;
+  includeNestedSubfolders: boolean;
+  knownPrefixes: string[];
+  directNextSequencePreview: string;
+  discoveredSubfolders: DiscoveredSubfolderDTO[];
+}
+
+export interface RenameRecordDTO {
+  id: string;
+  ruleID: string;
+  directoryPath: string;
+  originalFilename: string;
+  newFilename: string;
+  appliedPrefix: string;
+  sequenceNumber: number;
+  timestamp: string;
+  destinationPath: string;
+}
+
+export interface GPSCoordinateDTO {
+  latitude: number;
+  longitude: number;
+  altitude?: number | null;
+}
+
+export interface MediaMetadataDTO {
+  filePath: string;
+  filename: string;
+  mediaKind: MediaKind;
+  fileSizeBytes: number;
+  pixelWidth?: number | null;
+  pixelHeight?: number | null;
+  captureDateRaw?: string | null;
+  cameraMake?: string | null;
+  cameraModel?: string | null;
+  gps?: GPSCoordinateDTO | null;
+}
+
+export interface AppSnapshot {
+  version: string;
+  isGloballyPaused: boolean;
+  launchAtLoginEnabled: boolean;
+  uiLanguage: UILanguage;
+  rules: FolderRuleDTO[];
+  recentActivity: RenameRecordDTO[];
+}
+
+export interface UpdateRulePayload {
+  ruleID: string;
+  isEnabled?: boolean;
+  targetMode?: RuleTargetMode;
+  customPrefix?: string;
+  separator?: string;
+  zeroPadDigits?: number;
+  counterScope?: CounterScope;
+  mediaFilter?: MediaFilterMode;
+  lowercaseExtension?: boolean;
+  includeNestedSubfolders?: boolean;
+}
+
+export interface SetSubfolderOverridePayload {
+  ruleID: string;
+  relativePath: string;
+  customPrefix: string;
+  isPaused: boolean;
+  counterScopeOverride: CounterScope | null;
+}

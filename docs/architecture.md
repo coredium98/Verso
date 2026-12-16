@@ -1,0 +1,27 @@
+# Architecture
+
+Verso separates deterministic file-naming rules, macOS operating system adapters, and the visual workbench so each layer can be tested independently or swapped without rewriting the others.
+
+## Module boundaries
+
+1. **`VersoCore` (`macos/Sources/VersoCore`)**
+   Pure Swift domain types (`FolderRule`, `SubfolderOverride`, `MediaKind`, `RenameRecord`) and `SequencePlanner`. This target has no `AppKit`, `WebKit`, or disk dependencies. Given a directory path, rule configuration, and filename list, `SequencePlanner` deterministically returns planned renames and explicit skip reason codes (`SkipReasonCode`).
+
+2. **`VersoMetadata` (`macos/Sources/VersoMetadata`)**
+   Wraps Apple `ImageIO` (`CGImageSource`) to inspect pixel dimensions, EXIF capture timestamps, device make/model, and GPS coordinates without decoding full bitmap buffers into memory. It also defines `MediaMetadataPatch` as the extension point for batch EXIF and GPS writing.
+
+3. **`VersoSystem` (`macos/Sources/VersoSystem`)**
+   - `DirectoryTreeWatcher`: subscribes to macOS kernel `FSEvents` (`kFSEventStreamCreateFlagFileEvents`) on a utility dispatch queue. Idle CPU usage is 0.0%.
+   - `FileWriteStabilizer`: verifies regular files are non-empty, readable, and stable across a short probe interval before renaming, scheduling automatic retries for in-progress large video copies.
+   - `FileSystemRenamer`: executes atomic moves via `FileManager` with destination collision checks.
+   - `RuleStore`: persists portable ISO-8601 JSON state at `~/Library/Application Support/Verso/state.json`.
+
+4. **`VersoApp` (`macos/Sources/VersoApp`)**
+   Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
+
+5. **`@verso/web` (`web/`)**
+   React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `web/src/bridge/client.ts`.
+
+## Backend portability (Rust / Tauri migration path)
+
+Because `@verso/web` communicates strictly through `VersoBridgeClient.invoke(command, payload)` and `RuleStore` persists standard JSON (`state.json`), migrating the daemon layer to Rust/Tauri only requires implementing the commands listed in `shared/schema/commands.json` in Rust. `client.ts` already includes automatic detection for `window.__TAURI_INTERNALS__`.

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Verso IPC Command Contract",
+  "description": "Transport-agnostic JSON-RPC commands shared between the React UI and the native daemon (Swift WKWebView today, portable to Tauri/Rust).",
+  "commands": [
+    "getSnapshot",
+    "pickAndAddFolder",
+    "updateRule",
+    "removeRule",
+    "setSubfolderOverride",
+    "removeSubfolderOverride",
+    "scanRuleNow",
+    "setGlobalPause",
+    "setLaunchAtLogin",
+    "inspectMedia",
+    "revealInFinder",
+    "clearActivity"
+  ],
+  "events": ["snapshotUpdated"]
+}

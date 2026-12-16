@@ -1,0 +1,234 @@
+import type {
+  AppSnapshot,
+  MediaMetadataDTO,
+  SetSubfolderOverridePayload,
+  UILanguage,
+  UpdateRulePayload,
+} from "../types/domain";
+
+export type BridgeCommandMap = {
+  getSnapshot: { payload?: Record<string, never>; result: AppSnapshot };
+  pickAndAddFolder: {
+    payload?: { targetMode?: "subfolders" | "directFolder" };
+    result: AppSnapshot;
+  };
+  updateRule: { payload: UpdateRulePayload; result: AppSnapshot };
+  removeRule: { payload: { ruleID: string }; result: AppSnapshot };
+  setSubfolderOverride: { payload: SetSubfolderOverridePayload; result: AppSnapshot };
+  removeSubfolderOverride: {
+    payload: { ruleID: string; relativePath: string };
+    result: AppSnapshot;
+  };
+  scanRuleNow: { payload: { ruleID: string }; result: AppSnapshot };
+  setGlobalPause: { payload: { paused: boolean }; result: AppSnapshot };
+  setLaunchAtLogin: { payload: { enabled: boolean }; result: AppSnapshot };
+  setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
+  inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
+  revealInFinder: { payload: { path: string }; result: { ok: boolean } };
+  clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
+};
+
+export type BridgeCommandName = keyof BridgeCommandMap;
+
+interface WebKitMessageHandler {
+  postMessage(message: unknown): Promise<unknown>;
+}
+
+declare global {
+  interface Window {
+    webkit?: {
+      messageHandlers?: {
+        verso?: WebKitMessageHandler;
+      };
+    };
+    __TAURI_INTERNALS__?: {
+      invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+    };
+    __VERSO_PUSH_SNAPSHOT__?: (snapshot: AppSnapshot) => void;
+  }
+}
+
+type SnapshotListener = (snapshot: AppSnapshot) => void;
+
+export interface BridgeTransport {
+  invoke<K extends BridgeCommandName>(
+    command: K,
+    payload?: BridgeCommandMap[K]["payload"],
+  ): Promise<BridgeCommandMap[K]["result"]>;
+}
+
+class NativeOrPreviewTransport implements BridgeTransport {
+  private mockState: AppSnapshot = {
+    version: "0.1.0",
+    isGloballyPaused: false,
+    launchAtLoginEnabled: false,
+    uiLanguage: "fr",
+    rules: [
+      {
+        id: "demo-rule-1",
+        folderPath: "/Volumes/Archive/Collections",
+        folderName: "Collections",
+        isEnabled: true,
+        targetMode: "subfolders",
+        customPrefix: "",
+        effectiveDirectPrefix: "Collections",
+        separator: "-",
+        zeroPadDigits: 1,
+        counterScope: "perPrefix",
+        mediaFilter: "photosAndVideos",
+        lowercaseExtension: false,
+        includeNestedSubfolders: true,
+        knownPrefixes: [],
+        directNextSequencePreview: "Collections-1",
+        discoveredSubfolders: [
+          {
+            relativePath: "ABC",
+            folderName: "ABC",
+            effectivePrefix: "ABC",
+            customPrefix: "",
+            isPaused: false,
+            counterScopeOverride: null,
+            knownPrefixes: ["ABC"],
+            mediaFileCount: 4,
+            nextSequencePreview: "ABC-5",
+          },
+          {
+            relativePath: "ABC/Prints",
+            folderName: "Prints",
+            effectivePrefix: "CDE",
+            customPrefix: "CDE",
+            isPaused: false,
+            counterScopeOverride: "perPrefix",
+            knownPrefixes: ["XYZ", "CDE"],
+            mediaFileCount: 5,
+            nextSequencePreview: "CDE-3",
+          },
+        ],
+      },
+    ],
+    recentActivity: [
+      {
+        id: "act-1",
+        ruleID: "demo-rule-1",
+        directoryPath: "/Volumes/Archive/Collections/ABC/Prints",
+        originalFilename: "SCAN_0042.tif",
+        newFilename: "CDE-2.tif",
+        appliedPrefix: "CDE",
+        sequenceNumber: 2,
+        timestamp: "2026-12-15T19:00:00Z",
+        destinationPath: "/Volumes/Archive/Collections/ABC/Prints/CDE-2.tif",
+      },
+    ],
+  };
+
+  async invoke<K extends BridgeCommandName>(
+    command: K,
+    payload?: BridgeCommandMap[K]["payload"],
+  ): Promise<BridgeCommandMap[K]["result"]> {
+    // 1. Native macOS Swift WKWebView transport
+    const webkitHandler =
+      typeof window !== "undefined" ? window.webkit?.messageHandlers?.verso : undefined;
+    if (webkitHandler) {
+      const raw = await webkitHandler.postMessage({
+        command,
+        payload: payload ?? {},
+      });
+      if (typeof raw === "string") {
+        const parsed = JSON.parse(raw) as { ok: boolean; data?: unknown; error?: string };
+        if (!parsed.ok) {
+          throw new Error(parsed.error ?? `Bridge command ${command} failed`);
+        }
+        return parsed.data as BridgeCommandMap[K]["result"];
+      }
+      const envelope = raw as { ok: boolean; data?: unknown; error?: string };
+      if (!envelope.ok) {
+        throw new Error(envelope.error ?? `Bridge command ${command} failed`);
+      }
+      return envelope.data as BridgeCommandMap[K]["result"];
+    }
+
+    // 2. Future Rust / Tauri v2 transport compatibility out-of-the-box
+    const tauriInternals = typeof window !== "undefined" ? window.__TAURI_INTERNALS__ : undefined;
+    if (tauriInternals) {
+      return (await tauriInternals.invoke(
+        command,
+        (payload ?? {}) as Record<string, unknown>,
+      )) as BridgeCommandMap[K]["result"];
+    }
+
+    // 3. Browser dev preview fallback (`npm run dev`)
+    return this.handlePreviewCommand(command, payload);
+  }
+
+  private handlePreviewCommand<K extends BridgeCommandName>(
+    command: K,
+    payload?: BridgeCommandMap[K]["payload"],
+  ): BridgeCommandMap[K]["result"] {
+    switch (command) {
+      case "getSnapshot":
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      case "setGlobalPause": {
+        const p = payload as BridgeCommandMap["setGlobalPause"]["payload"];
+        this.mockState = { ...this.mockState, isGloballyPaused: p.paused };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      }
+      case "setLanguage": {
+        const p = payload as BridgeCommandMap["setLanguage"]["payload"];
+        this.mockState = { ...this.mockState, uiLanguage: p.language };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      }
+      case "inspectMedia":
+        return {
+          filePath: "/Volumes/Archive/Collections/ABC/Prints/CDE-2.tif",
+          filename: "CDE-2.tif",
+          mediaKind: "photo",
+          fileSizeBytes: 18_420_000,
+          pixelWidth: 4200,
+          pixelHeight: 2800,
+          captureDateRaw: "2026:05:18 14:10:00",
+          cameraMake: "Generic",
+          cameraModel: "Digital Back",
+          gps: null,
+        } as BridgeCommandMap[K]["result"];
+      case "revealInFinder":
+        return { ok: true } as BridgeCommandMap[K]["result"];
+      case "clearActivity":
+        this.mockState = { ...this.mockState, recentActivity: [] };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      default:
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+    }
+  }
+}
+
+export class VersoBridgeClient {
+  private readonly listeners = new Set<SnapshotListener>();
+  private readonly transport: BridgeTransport;
+
+  constructor(transport: BridgeTransport = new NativeOrPreviewTransport()) {
+    this.transport = transport;
+    if (typeof window !== "undefined") {
+      window.__VERSO_PUSH_SNAPSHOT__ = (snapshot: AppSnapshot) => {
+        for (const listener of this.listeners) {
+          listener(snapshot);
+        }
+      };
+    }
+  }
+
+  invoke<K extends BridgeCommandName>(
+    command: K,
+    payload?: BridgeCommandMap[K]["payload"],
+  ): Promise<BridgeCommandMap[K]["result"]> {
+    return this.transport.invoke(command, payload);
+  }
+
+  subscribe(listener: SnapshotListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}
+
+export const versoBridge = new VersoBridgeClient();
