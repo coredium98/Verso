@@ -98,16 +98,37 @@ public enum SequencePlanner {
         }
 
         let activePrefix: String
+        let effectiveSeparator: String
+        let effectiveZeroPadDigits: Int
         let effectiveCounterScope: CounterScope
-        let priorPrefixes: Set<String>
+        var priorPrefixes: Set<String>
         let baselineFilenames: Set<String>
+
+        let detectedPattern = PatternDetector.detect(
+            filenames: existingFilenames,
+            folderName: folderDisplayName,
+            mediaFilter: rule.mediaFilter
+        )
 
         switch rule.targetMode {
         case .directFolder:
             guard relPath.isEmpty else {
                 return DirectoryRenamePlan(directoryPath: standardizedDir, activePrefix: folderDisplayName, renames: [], skips: [])
             }
-            activePrefix = rule.effectiveDirectPrefix
+            let explicitCustom = FilenameSanitizer.sanitizePrefix(rule.customPrefix)
+            if !explicitCustom.isEmpty {
+                activePrefix = explicitCustom
+                effectiveSeparator = detectedPattern?.separator ?? rule.separator
+                effectiveZeroPadDigits = max(rule.zeroPadDigits, detectedPattern?.zeroPadDigits ?? 1)
+            } else if let detected = detectedPattern {
+                activePrefix = detected.prefix
+                effectiveSeparator = detected.separator
+                effectiveZeroPadDigits = max(rule.zeroPadDigits, detected.zeroPadDigits)
+            } else {
+                activePrefix = rule.effectiveDirectPrefix
+                effectiveSeparator = rule.separator
+                effectiveZeroPadDigits = rule.zeroPadDigits
+            }
             effectiveCounterScope = rule.counterScope
             priorPrefixes = rule.knownPrefixes
             baselineFilenames = rule.baselineFilenames
@@ -130,10 +151,26 @@ public enum SequencePlanner {
             }
 
             let sanitizedCustom = FilenameSanitizer.sanitizePrefix(override?.customPrefix ?? "")
-            activePrefix = sanitizedCustom.isEmpty ? FilenameSanitizer.sanitizePrefix(folderDisplayName) : sanitizedCustom
+            if !sanitizedCustom.isEmpty {
+                activePrefix = sanitizedCustom
+                effectiveSeparator = detectedPattern?.separator ?? rule.separator
+                effectiveZeroPadDigits = max(rule.zeroPadDigits, detectedPattern?.zeroPadDigits ?? 1)
+            } else if let detected = detectedPattern {
+                activePrefix = detected.prefix
+                effectiveSeparator = detected.separator
+                effectiveZeroPadDigits = max(rule.zeroPadDigits, detected.zeroPadDigits)
+            } else {
+                activePrefix = FilenameSanitizer.sanitizePrefix(folderDisplayName)
+                effectiveSeparator = rule.separator
+                effectiveZeroPadDigits = rule.zeroPadDigits
+            }
             effectiveCounterScope = override?.counterScopeOverride ?? rule.counterScope
             priorPrefixes = override?.knownPrefixes ?? []
             baselineFilenames = override?.baselineFilenames ?? []
+        }
+
+        if let detected = detectedPattern {
+            priorPrefixes.formUnion(detected.allDetectedPrefixes)
         }
 
         var allTrackedPrefixes = priorPrefixes
@@ -149,14 +186,14 @@ public enum SequencePlanner {
         for name in existingFilenames {
             switch effectiveCounterScope {
             case .perPrefix:
-                if let parsed = FilenameParser.parse(filename: name, prefix: activePrefix, separator: rule.separator) {
+                if let parsed = FilenameParser.parse(filename: name, prefix: activePrefix, separator: effectiveSeparator) {
                     highestSequence = max(highestSequence, parsed.sequenceNumber)
                 }
             case .perFolder:
                 if let parsed = FilenameParser.parseMatchingAny(
                     filename: name,
                     prefixes: allTrackedPrefixes,
-                    separator: rule.separator
+                    separator: effectiveSeparator
                 ) {
                     highestSequence = max(highestSequence, parsed.sequenceNumber)
                 }
@@ -182,12 +219,12 @@ public enum SequencePlanner {
                 continue
             }
 
-            if FilenameParser.parse(filename: filename, prefix: activePrefix, separator: rule.separator) != nil {
+            if FilenameParser.parse(filename: filename, prefix: activePrefix, separator: effectiveSeparator) != nil {
                 skips.append(PlannedSkip(filename: filename, reason: .alreadyMatchesActivePrefix))
                 continue
             }
 
-            if FilenameParser.parseMatchingAny(filename: filename, prefixes: otherPriorPrefixes, separator: rule.separator) != nil {
+            if FilenameParser.parseMatchingAny(filename: filename, prefixes: otherPriorPrefixes, separator: effectiveSeparator) != nil {
                 skips.append(PlannedSkip(filename: filename, reason: .alreadyMatchesPriorBatchPrefix))
                 continue
             }
@@ -209,8 +246,8 @@ public enum SequencePlanner {
             var candidateName: String
             repeat {
                 currentCounter += 1
-                let formattedNumber = formatSequence(currentCounter, zeroPadDigits: rule.zeroPadDigits)
-                let base = "\(activePrefix)\(rule.separator)\(formattedNumber)"
+                let formattedNumber = formatSequence(currentCounter, zeroPadDigits: effectiveZeroPadDigits)
+                let base = "\(activePrefix)\(effectiveSeparator)\(formattedNumber)"
                 candidateName = formattedExt.isEmpty ? base : "\(base).\(formattedExt)"
             } while occupiedLowercased.contains(candidateName.lowercased())
 

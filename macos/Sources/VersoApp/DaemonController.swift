@@ -534,11 +534,29 @@ final class DaemonController {
 
     private func buildRuleDTO(_ rule: FolderRule) -> FolderRuleDTO {
         let directFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
+        let directDetected = PatternDetector.detect(
+            filenames: directFiles,
+            folderName: rule.folderName,
+            mediaFilter: rule.mediaFilter
+        )
+        let directExplicit = FilenameSanitizer.sanitizePrefix(rule.customPrefix)
+        let directAuto = directExplicit.isEmpty && directDetected != nil
+        let directEffectivePrefix = !directExplicit.isEmpty
+            ? directExplicit
+            : (directDetected?.prefix ?? rule.effectiveDirectPrefix)
+        let directSeparator = directDetected?.separator ?? rule.separator
+        let directZeroPad = max(rule.zeroPadDigits, directDetected?.zeroPadDigits ?? 1)
+        var directTracked = rule.knownPrefixes.union([rule.folderName, directEffectivePrefix])
+        if let detected = directDetected {
+            directTracked.formUnion(detected.allDetectedPrefixes)
+        }
+
         let directPreview = computeNextStampPreview(
-            rule: rule,
-            activePrefix: rule.effectiveDirectPrefix,
+            activePrefix: directEffectivePrefix,
+            separator: directSeparator,
+            zeroPadDigits: directZeroPad,
             counterScope: rule.counterScope,
-            knownPrefixes: rule.knownPrefixes.union([rule.folderName, rule.effectiveDirectPrefix]),
+            knownPrefixes: directTracked,
             existingFilenames: directFiles
         )
 
@@ -558,18 +576,32 @@ final class DaemonController {
 
                 let subName = fullURL.lastPathComponent
                 let override = rule.subfolderOverrides[rel]
-                let custom = override?.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let effectivePrefix = custom.isEmpty ? subName : custom
-                let effectiveScope = override?.counterScopeOverride ?? rule.counterScope
                 let files = FileSystemRenamer.listDirectRegularFilenames(in: fullURL.path)
+                let detected = PatternDetector.detect(
+                    filenames: files,
+                    folderName: subName,
+                    mediaFilter: rule.mediaFilter
+                )
+                let custom = FilenameSanitizer.sanitizePrefix(override?.customPrefix ?? "")
+                let isAuto = custom.isEmpty && detected != nil
+                let effectivePrefix = !custom.isEmpty
+                    ? custom
+                    : (detected?.prefix ?? subName)
+                let effectiveSeparator = detected?.separator ?? rule.separator
+                let effectiveZeroPad = max(rule.zeroPadDigits, detected?.zeroPadDigits ?? 1)
+                let effectiveScope = override?.counterScopeOverride ?? rule.counterScope
                 let mediaCount = files.filter {
                     !MediaKind.isHiddenOrTemporary(filename: $0) && rule.mediaFilter.matches(MediaKind.classify(filename: $0))
                 }.count
-                let tracked = (override?.knownPrefixes ?? []).union([subName, effectivePrefix])
+                var tracked = (override?.knownPrefixes ?? []).union([subName, effectivePrefix])
+                if let detected {
+                    tracked.formUnion(detected.allDetectedPrefixes)
+                }
 
                 let nextPreview = computeNextStampPreview(
-                    rule: rule,
                     activePrefix: effectivePrefix,
+                    separator: effectiveSeparator,
+                    zeroPadDigits: effectiveZeroPad,
                     counterScope: effectiveScope,
                     knownPrefixes: tracked,
                     existingFilenames: files
@@ -581,6 +613,8 @@ final class DaemonController {
                         folderName: subName,
                         effectivePrefix: effectivePrefix,
                         customPrefix: custom,
+                        detectedPrefix: detected?.prefix,
+                        isPatternAutoDetected: isAuto,
                         isPaused: override?.isPaused ?? false,
                         counterScopeOverride: override?.counterScopeOverride,
                         knownPrefixes: tracked.sorted(),
@@ -598,7 +632,9 @@ final class DaemonController {
             isEnabled: rule.isEnabled,
             targetMode: rule.targetMode,
             customPrefix: rule.customPrefix,
-            effectiveDirectPrefix: rule.effectiveDirectPrefix,
+            effectiveDirectPrefix: directEffectivePrefix,
+            directDetectedPrefix: directDetected?.prefix,
+            isDirectPatternAutoDetected: directAuto,
             separator: rule.separator,
             zeroPadDigits: rule.zeroPadDigits,
             counterScope: rule.counterScope,
@@ -612,8 +648,9 @@ final class DaemonController {
     }
 
     private func computeNextStampPreview(
-        rule: FolderRule,
         activePrefix: String,
+        separator: String,
+        zeroPadDigits: Int,
         counterScope: CounterScope,
         knownPrefixes: Set<String>,
         existingFilenames: [String]
@@ -622,16 +659,16 @@ final class DaemonController {
         for file in existingFilenames {
             switch counterScope {
             case .perPrefix:
-                if let parsed = FilenameParser.parse(filename: file, prefix: activePrefix, separator: rule.separator) {
+                if let parsed = FilenameParser.parse(filename: file, prefix: activePrefix, separator: separator) {
                     maxSeq = max(maxSeq, parsed.sequenceNumber)
                 }
             case .perFolder:
-                if let parsed = FilenameParser.parseMatchingAny(filename: file, prefixes: knownPrefixes, separator: rule.separator) {
+                if let parsed = FilenameParser.parseMatchingAny(filename: file, prefixes: knownPrefixes, separator: separator) {
                     maxSeq = max(maxSeq, parsed.sequenceNumber)
                 }
             }
         }
-        let nextFormatted = SequencePlanner.formatSequence(maxSeq + 1, zeroPadDigits: rule.zeroPadDigits)
-        return "\(activePrefix)\(rule.separator)\(nextFormatted)"
+        let nextFormatted = SequencePlanner.formatSequence(maxSeq + 1, zeroPadDigits: zeroPadDigits)
+        return "\(activePrefix)\(separator)\(nextFormatted)"
     }
 }

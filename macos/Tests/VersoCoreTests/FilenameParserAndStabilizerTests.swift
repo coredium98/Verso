@@ -64,4 +64,30 @@ struct FilenameParserAndStabilizerTests {
         #expect(FilenameSanitizer.isRestrictedRootPath(NSHomeDirectory()) == true)
         #expect(FilenameSanitizer.isRestrictedRootPath("/tmp/VersoSampleAlbum") == false)
     }
+
+    @Test("PatternDetector infers existing folder prefix, separator, zero-padding, and ignores camera IMG_ prefixes")
+    func patternDetectorInfersExistingPatterns() {
+        let existingSeries = (1...14).map { String(format: "LotE_%02d.jpg", $0) }
+        let detected = PatternDetector.detect(filenames: existingSeries, folderName: "Album")
+
+        #expect(detected != nil)
+        #expect(detected?.prefix == "LotE")
+        #expect(detected?.separator == "_")
+        #expect(detected?.zeroPadDigits == 2)
+        #expect(detected?.highestNumber == 14)
+
+        // SequencePlanner automatically continues from LotE_15 without manual configuration.
+        let rule = FolderRule(folderPath: "/Archive", targetMode: .subfolders)
+        let plan = SequencePlanner.planDirectory(
+            rule: rule,
+            directoryPath: "/Archive/Album",
+            existingFilenames: existingSeries + ["IMG_9999.HEIC"]
+        )
+        #expect(plan.activePrefix == "LotE")
+        #expect(plan.renames.map(\.newFilename) == ["LotE_15.HEIC"])
+
+        // Raw camera files (IMG_4001..IMG_4015) are NOT mistaken for a user catalog prefix.
+        let rawCameraFiles = (4001...4015).map { "IMG_\($0).HEIC" }
+        #expect(PatternDetector.detect(filenames: rawCameraFiles, folderName: "Album") == nil)
+    }
 }

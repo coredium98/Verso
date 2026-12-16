@@ -43,12 +43,13 @@ function SubfolderRow({
   onRevealPath,
   onSubfolderContextMenu,
 }: SubfolderRowProps) {
-  const [draftPrefix, setDraftPrefix] = useState(sub.customPrefix);
+  // Pre-fill with the active/detected prefix so non-technical users can directly edit a single letter (e.g. 'e' -> 'd').
+  const [draftPrefix, setDraftPrefix] = useState(sub.effectivePrefix);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
-    setDraftPrefix(sub.customPrefix);
-  }, [sub.customPrefix]);
+    setDraftPrefix(sub.effectivePrefix);
+  }, [sub.effectivePrefix]);
 
   const commitPrefix = () => {
     if (cancelledRef.current) {
@@ -56,13 +57,20 @@ function SubfolderRow({
       return;
     }
     const trimmed = draftPrefix.trim();
-    if (trimmed === sub.customPrefix) {
+    if (trimmed === sub.effectivePrefix) {
+      return;
+    }
+    // Clearing the field or restoring the auto-detected / folder default clears customPrefix.
+    const defaultPrefix = sub.detectedPrefix || sub.folderName;
+    const nextCustom = trimmed.length === 0 || trimmed === defaultPrefix ? "" : trimmed;
+    if (nextCustom === sub.customPrefix) {
+      setDraftPrefix(sub.effectivePrefix);
       return;
     }
     onSaveOverride({
       ruleID: rule.id,
       relativePath: sub.relativePath,
-      customPrefix: trimmed,
+      customPrefix: nextCustom,
       isPaused: sub.isPaused,
       counterScopeOverride: sub.counterScopeOverride,
     });
@@ -107,26 +115,33 @@ function SubfolderRow({
         </div>
       </td>
       <td>
-        <input
-          type="text"
-          className="input-field is-mono"
-          style={{ width: "132px" }}
-          value={draftPrefix}
-          placeholder={sub.folderName}
-          aria-label={`${t.colActiveBatchPrefix} ${sub.relativePath}`}
-          onChange={(e) => setDraftPrefix(e.target.value)}
-          onBlur={commitPrefix}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.currentTarget.blur();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              cancelledRef.current = true;
-              setDraftPrefix(sub.customPrefix);
-              e.currentTarget.blur();
-            }
-          }}
-        />
+        <div className="pattern-input-wrap">
+          <input
+            type="text"
+            className="input-field is-mono"
+            style={{ width: "144px" }}
+            value={draftPrefix}
+            placeholder={sub.folderName}
+            aria-label={`${t.colActiveBatchPrefix} ${sub.relativePath}`}
+            onChange={(e) => setDraftPrefix(e.target.value)}
+            onBlur={commitPrefix}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.currentTarget.blur();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancelledRef.current = true;
+                setDraftPrefix(sub.effectivePrefix);
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {sub.isPatternAutoDetected && (
+            <span className="auto-tag" title={t.autoDetectedTag}>
+              {t.autoDetectedTag}
+            </span>
+          )}
+        </div>
       </td>
       <td>
         <select

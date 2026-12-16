@@ -660,6 +660,50 @@ input[type="text"] {
   accent-color: var(--color-accent-safelight);
 }
 
+.disclosure-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 14px;
+  border: none;
+  border-bottom: 1px solid var(--color-hairline);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.disclosure-row:last-child {
+  border-bottom: none;
+}
+
+.disclosure-row:hover {
+  color: var(--color-text-primary);
+  background-color: rgba(245, 230, 237, 0.03);
+}
+
+.disclosure-chevron {
+  font-size: 10px;
+  color: var(--color-text-tertiary);
+  width: 12px;
+}
+
+.pattern-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auto-tag {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+  user-select: none;
+}
+
 /* Contact-Sheet Subfolder Lot Table */
 .lot-table {
   width: 100%;

@@ -64,12 +64,13 @@ export function RuleWorkbench({
   onResetSubfolderOverride,
   onSubfolderContextMenu,
 }: RuleWorkbenchProps) {
-  const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.customPrefix ?? "");
+  const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.effectiveDirectPrefix ?? "");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
-    setDirectPrefixDraft(rule?.customPrefix ?? "");
-  }, [rule?.id, rule?.customPrefix]);
+    setDirectPrefixDraft(rule?.effectiveDirectPrefix ?? "");
+  }, [rule?.id, rule?.effectiveDirectPrefix]);
 
   if (!rule) {
     return (
@@ -111,8 +112,15 @@ export function RuleWorkbench({
       return;
     }
     const trimmed = directPrefixDraft.trim();
-    if (trimmed !== rule.customPrefix) {
-      onUpdateRule({ ruleID: rule.id, customPrefix: trimmed });
+    if (trimmed === rule.effectiveDirectPrefix) {
+      return;
+    }
+    const defaultPrefix = rule.directDetectedPrefix || rule.folderName;
+    const nextCustom = trimmed.length === 0 || trimmed === defaultPrefix ? "" : trimmed;
+    if (nextCustom !== rule.customPrefix) {
+      onUpdateRule({ ruleID: rule.id, customPrefix: nextCustom });
+    } else {
+      setDirectPrefixDraft(rule.effectiveDirectPrefix);
     }
   };
 
@@ -234,26 +242,31 @@ export function RuleWorkbench({
                 <span className="form-row-title">{t.directPrefixLabel}</span>
               </label>
               <div className="form-row-control">
-                <input
-                  id="direct-prefix-input"
-                  type="text"
-                  className="input-field is-mono"
-                  style={{ width: "200px" }}
-                  value={directPrefixDraft}
-                  placeholder={rule.folderName}
-                  onChange={(e) => setDirectPrefixDraft(e.target.value)}
-                  onBlur={commitDirectPrefix}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      cancelledRef.current = true;
-                      setDirectPrefixDraft(rule.customPrefix);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                />
+                <div className="pattern-input-wrap">
+                  <input
+                    id="direct-prefix-input"
+                    type="text"
+                    className="input-field is-mono"
+                    style={{ width: "200px" }}
+                    value={directPrefixDraft}
+                    placeholder={rule.folderName}
+                    onChange={(e) => setDirectPrefixDraft(e.target.value)}
+                    onBlur={commitDirectPrefix}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.currentTarget.blur();
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        cancelledRef.current = true;
+                        setDirectPrefixDraft(rule.effectiveDirectPrefix);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  {rule.isDirectPatternAutoDetected && (
+                    <span className="auto-tag">{t.autoDetectedTag}</span>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -289,91 +302,108 @@ export function RuleWorkbench({
             </div>
           </div>
 
-          <div className="form-row">
-            <div className="form-row-label">
-              <span className="form-row-title">
-                {t.separatorLabel} &amp; {t.zeroPadLabel}
-              </span>
-            </div>
-            <div className="form-row-control">
-              <select
-                aria-label={t.separatorLabel}
-                className="select-field"
-                value={rule.separator}
-                onChange={(e) => onUpdateRule({ ruleID: rule.id, separator: e.target.value })}
-              >
-                <option value="-">- (ABC-1)</option>
-                <option value="_">_ (ABC_1)</option>
-                <option value=".">. (ABC.1)</option>
-                <option value=" "> (ABC 1)</option>
-              </select>
-              <select
-                aria-label={t.zeroPadLabel}
-                className="select-field"
-                value={rule.zeroPadDigits}
-                onChange={(e) =>
-                  onUpdateRule({ ruleID: rule.id, zeroPadDigits: Number(e.target.value) })
-                }
-              >
-                <option value={1}>1, 2, 3</option>
-                <option value={2}>01, 02, 03</option>
-                <option value={3}>001, 002, 003</option>
-                <option value={4}>0001, 0002</option>
-              </select>
-            </div>
-          </div>
+          <button
+            type="button"
+            className="disclosure-row"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced((prev) => !prev)}
+          >
+            <span className="disclosure-chevron">{showAdvanced ? "▾" : "▸"}</span>
+            <span>{t.advancedSettingsLabel}</span>
+          </button>
 
-          <div className="form-row">
-            <label className="form-row-label" htmlFor="media-select">
-              <span className="form-row-title">{t.mediaFilterLabel}</span>
-            </label>
-            <div className="form-row-control">
-              <select
-                id="media-select"
-                className="select-field"
-                value={rule.mediaFilter}
-                onChange={(e) =>
-                  onUpdateRule({
-                    ruleID: rule.id,
-                    mediaFilter: e.target.value as MediaFilterMode,
-                  })
-                }
-              >
-                <option value="photosAndVideos">{t.mediaFilterPhotosAndVideos}</option>
-                <option value="photosOnly">{t.mediaFilterPhotosOnly}</option>
-                <option value="videosOnly">{t.mediaFilterVideosOnly}</option>
-                <option value="allFiles">{t.mediaFilterAllFiles}</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="form-row">
-            <span className="form-row-title">Options</span>
-            <div className="form-row-control" style={{ gap: "16px" }}>
-              {rule.targetMode === "subfolders" && (
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={rule.includeNestedSubfolders}
+          {showAdvanced && (
+            <>
+              <div className="form-row">
+                <div className="form-row-label">
+                  <span className="form-row-title">
+                    {t.separatorLabel} &amp; {t.zeroPadLabel}
+                  </span>
+                </div>
+                <div className="form-row-control">
+                  <select
+                    aria-label={t.separatorLabel}
+                    className="select-field"
+                    value={rule.separator}
+                    onChange={(e) => onUpdateRule({ ruleID: rule.id, separator: e.target.value })}
+                  >
+                    <option value="-">- (ABC-1)</option>
+                    <option value="_">_ (ABC_1)</option>
+                    <option value=".">. (ABC.1)</option>
+                    <option value=" "> (ABC 1)</option>
+                  </select>
+                  <select
+                    aria-label={t.zeroPadLabel}
+                    className="select-field"
+                    value={rule.zeroPadDigits}
                     onChange={(e) =>
-                      onUpdateRule({ ruleID: rule.id, includeNestedSubfolders: e.target.checked })
+                      onUpdateRule({ ruleID: rule.id, zeroPadDigits: Number(e.target.value) })
                     }
-                  />
-                  <span>{t.includeNestedLabel}</span>
+                  >
+                    <option value={1}>1, 2, 3</option>
+                    <option value={2}>01, 02, 03</option>
+                    <option value={3}>001, 002, 003</option>
+                    <option value={4}>0001, 0002</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-row">
+                <label className="form-row-label" htmlFor="media-select">
+                  <span className="form-row-title">{t.mediaFilterLabel}</span>
                 </label>
-              )}
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={rule.lowercaseExtension}
-                  onChange={(e) =>
-                    onUpdateRule({ ruleID: rule.id, lowercaseExtension: e.target.checked })
-                  }
-                />
-                <span>{t.lowercaseExtLabel}</span>
-              </label>
-            </div>
-          </div>
+                <div className="form-row-control">
+                  <select
+                    id="media-select"
+                    className="select-field"
+                    value={rule.mediaFilter}
+                    onChange={(e) =>
+                      onUpdateRule({
+                        ruleID: rule.id,
+                        mediaFilter: e.target.value as MediaFilterMode,
+                      })
+                    }
+                  >
+                    <option value="photosAndVideos">{t.mediaFilterPhotosAndVideos}</option>
+                    <option value="photosOnly">{t.mediaFilterPhotosOnly}</option>
+                    <option value="videosOnly">{t.mediaFilterVideosOnly}</option>
+                    <option value="allFiles">{t.mediaFilterAllFiles}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-row">
+                <span className="form-row-title">Options</span>
+                <div className="form-row-control" style={{ gap: "16px" }}>
+                  {rule.targetMode === "subfolders" && (
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={rule.includeNestedSubfolders}
+                        onChange={(e) =>
+                          onUpdateRule({
+                            ruleID: rule.id,
+                            includeNestedSubfolders: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>{t.includeNestedLabel}</span>
+                    </label>
+                  )}
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={rule.lowercaseExtension}
+                      onChange={(e) =>
+                        onUpdateRule({ ruleID: rule.id, lowercaseExtension: e.target.checked })
+                      }
+                    />
+                    <span>{t.lowercaseExtLabel}</span>
+                  </label>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </section>
 

@@ -9,6 +9,8 @@ export interface DiscoveredSubfolderDTO {
   folderName: string;
   effectivePrefix: string;
   customPrefix: string;
+  detectedPrefix?: string | null;
+  isPatternAutoDetected?: boolean;
   isPaused: boolean;
   counterScopeOverride: CounterScope | null;
   knownPrefixes: string[];
@@ -24,6 +26,8 @@ export interface FolderRuleDTO {
   targetMode: RuleTargetMode;
   customPrefix: string;
   effectiveDirectPrefix: string;
+  directDetectedPrefix?: string | null;
+  isDirectPatternAutoDetected?: boolean;
   separator: string;
   zeroPadDigits: number;
   counterScope: CounterScope;

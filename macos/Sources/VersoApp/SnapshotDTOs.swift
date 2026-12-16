@@ -7,6 +7,8 @@ struct DiscoveredSubfolderDTO: Codable, Sendable {
     let folderName: String
     let effectivePrefix: String
     let customPrefix: String
+    let detectedPrefix: String?
+    let isPatternAutoDetected: Bool
     let isPaused: Bool
     let counterScopeOverride: CounterScope?
     let knownPrefixes: [String]
@@ -22,6 +24,8 @@ struct FolderRuleDTO: Codable, Sendable {
     let targetMode: RuleTargetMode
     let customPrefix: String
     let effectiveDirectPrefix: String
+    let directDetectedPrefix: String?
+    let isDirectPatternAutoDetected: Bool
     let separator: String
     let zeroPadDigits: Int
     let counterScope: CounterScope

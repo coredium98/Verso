@@ -57,6 +57,8 @@ export interface TranslationCatalog {
   colFiles: string;
   colNextStamp: string;
   colState: string;
+  autoDetectedTag: string;
+  advancedSettingsLabel: string;
   useFolderNamePlaceholder: string;
   inheritRuleCounter: string;
   resetOverride: string;
