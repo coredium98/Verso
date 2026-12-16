@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist.noindex/
 web/dist/
 .build/
 .swiftpm/

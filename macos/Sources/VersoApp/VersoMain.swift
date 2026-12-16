@@ -63,7 +63,18 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
 
 @main
 enum VersoEntrypoint {
+    private static let bundleIdentifier = "io.github.coredium98.Verso"
+
     static func main() {
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        let existingInstances = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+            .filter { $0.processIdentifier != currentPID }
+
+        if let activeInstance = existingInstances.first {
+            activeInstance.activate()
+            exit(0)
+        }
+
         let app = NSApplication.shared
         let delegate = MainActor.assumeIsolated {
             VersoAppDelegate()

@@ -7,6 +7,7 @@ It watches configured folders through macOS `FSEvents` at zero idle CPU cost, st
 ## Highlights
 
 - **Zero idle WebView or GPU overhead**: While running in the macOS menu bar, Verso keeps no window or `WKWebView` instance in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU). Opening the workbench instantiates the `WKWebView` on demand; closing the window (`Cmd+W`) tears it down immediately and returns memory to the system.
+- **Single-instance & clean Spotlight hygiene**: Local builds stage in `dist.noindex/` or `$TMPDIR`, and `make install` atomically installs `/Applications/Verso.app` via `ditto` while pruning stale LaunchServices entries and enforcing `LSMultipleInstancesProhibited`.
 - **Recursive subfolder discovery**: Point Verso at a parent directory once. Every existing and newly created subfolder automatically stamps incoming files with that subfolder's name (`ABC-1`, `CDE-1`), or with a custom active batch prefix configured per subfolder.
 - **Flexible batch switching**: Switch a folder's active prefix (for example `XYZ` to `CDE`) at any time. Previously stamped batches remain untouched, and you can choose per-prefix counters (`CDE-1`, resuming `XYZ-4` if selected again) or continuous folder-wide numbering (`CDE-4`).
 - **Write stabilization**: Large video copies and progressive image writes are checked for size and modification stability before renaming, preventing mid-write mutations.
@@ -17,8 +18,8 @@ It watches configured folders through macOS `FSEvents` at zero idle CPU cost, st
 ```text
 Verso/
 ├── Package.swift                 # Swift 6 package manifest
-├── package.json                  # Workspace scripts (build, test, typecheck, format)
-├── Makefile                      # Unified developer commands
+├── package.json                  # Workspace scripts (lint, typecheck, test, build, format)
+├── Makefile                      # Unified developer commands (make check, make install)
 ├── macos/
 │   ├── Resources/Info.plist
 │   ├── Sources/
@@ -28,16 +29,17 @@ Verso/
 │   │   └── VersoApp/             # Menu bar daemon, custom URL scheme & WKWebView bridge
 │   └── Tests/VersoCoreTests/     # Swift Testing unit suite
 ├── web/
+│   ├── eslint.config.js          # ESLint 9 strict TypeScript + React Hooks rules
 │   ├── src/
 │   │   ├── bridge/client.ts      # Transport-agnostic IPC client
 │   │   ├── components/           # Safelight workbench React components
 │   │   ├── i18n/                 # Bilingual EN / FR catalogs
 │   │   ├── styles/               # Safelight design tokens & layout CSS
-│   │   └── __tests__/            # Vitest unit tests
+│   │   └── __tests__/            # Vitest & React Testing Library unit tests
 │   └── vite.config.ts
 ├── shared/schema/commands.json   # Shared IPC command contract
 ├── docs/                         # Architecture & IPC protocol documentation
-└── scripts/                      # App bundle packager & icon generator
+└── scripts/                      # bundle-app.sh, install-app.sh & generate-icon.swift
 ```
 
 ## Quickstart
@@ -51,21 +53,19 @@ Verso/
 
 ```bash
 npm install
-make test
-make app
+make check
 make install
 ```
 
-`make app` produces a standalone bundle at `dist/Verso.app` containing the release Swift binary, generated `AppIcon.icns`, and compiled static web assets. `make install` copies `Verso.app` into `/Applications`.
+`make check` verifies Prettier formatting, strict ESLint rules, TypeScript types, Vitest frontend tests, and Swift Testing suites. `make install` packages a standalone release bundle in `$TMPDIR` and installs it cleanly to `/Applications/Verso.app`.
 
 ### Development commands
 
 ```bash
 npm run dev            # Start Vite UI preview in browser
-npm run typecheck      # Run TypeScript strict check
-npm test               # Run Vitest frontend tests
-swift test             # Run Swift Testing suite
-npm run format:check   # Verify Prettier formatting across the repository
+make check             # Run all formatting, lint, typecheck, web, and Swift tests
+make app               # Build a local test bundle inside dist.noindex/Verso.app
+make install           # Atomically build, replace, and register /Applications/Verso.app
 ```
 
 ## License

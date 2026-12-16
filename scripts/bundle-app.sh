@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Verso"
-DIST_DIR="${ROOT_DIR}/dist"
-APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
+OUT_DIR="${1:-${ROOT_DIR}/dist.noindex}"
+APP_BUNDLE="${OUT_DIR}/${APP_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
@@ -27,12 +27,12 @@ chmod +x "${MACOS_DIR}/${APP_NAME}"
 cp "${ROOT_DIR}/macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
 cp -R "${ROOT_DIR}/web/dist/"* "${RESOURCES_DIR}/web/"
 
-ICONSET_DIR="${DIST_DIR}/AppIcon.iconset"
-rm -rf "${ICONSET_DIR}"
+ICON_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verso-icon.XXXXXX")"
+trap 'rm -rf "${ICON_WORK_DIR}"' EXIT
+ICONSET_DIR="${ICON_WORK_DIR}/AppIcon.iconset"
 mkdir -p "${ICONSET_DIR}"
 swift "${ROOT_DIR}/scripts/generate-icon.swift" "${ICONSET_DIR}"
 iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns"
-rm -rf "${ICONSET_DIR}"
 
-codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1 || true
+codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1
 echo "Bundled ${APP_BUNDLE}"
