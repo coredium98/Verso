@@ -13,12 +13,27 @@ final class DaemonController {
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
     private var inFlightDirectories: Set<String> = []
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
+    private var lastError: String?
 
     init(store: RuleStore = RuleStore()) {
         self.store = store
         self.state = store.load()
         restoreSecurityScopedBookmarks()
         refreshWatchers()
+    }
+
+    func shutdown() {
+        watcher.stop()
+        for url in activeSecurityScopedURLs.values {
+            url.stopAccessingSecurityScopedResource()
+        }
+        activeSecurityScopedURLs.removeAll()
+    }
+
+    func dismissError() -> AppSnapshotDTO {
+        lastError = nil
+        broadcastSnapshot()
+        return buildSnapshot()
     }
 
     var isGloballyPaused: Bool { state.isGloballyPaused }
@@ -64,6 +79,7 @@ final class DaemonController {
             launchAtLoginEnabled: SMAppService.mainApp.status == .enabled,
             showMenuBarExtra: state.showMenuBarExtra,
             uiLanguage: state.uiLanguage == "en" ? "en" : "fr",
+            lastError: lastError,
             rules: ruleDTOs,
             recentActivity: Array(activityDTOs)
         )
@@ -100,6 +116,13 @@ final class DaemonController {
             }
 
             let standardizedPath = selectedURL.path
+            if FilenameSanitizer.isRestrictedRootPath(standardizedPath) {
+                lastError = state.uiLanguage == "en"
+                    ? "System or home root folder cannot be watched directly: \(standardizedPath)"
+                    : "Ce dossier système ou racine ne peut pas être surveillé directement : \(standardizedPath)"
+                broadcastSnapshot()
+                continue
+            }
             if let existing = state.rules.first(where: { $0.folderPath.caseInsensitiveCompare(standardizedPath) == .orderedSame }) {
                 lastAddedID = existing.id
                 continue
@@ -165,7 +188,7 @@ final class DaemonController {
             rule.targetMode = targetMode
         }
         if let customPrefix = payload.customPrefix {
-            rule.customPrefix = customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+            rule.customPrefix = FilenameSanitizer.sanitizePrefix(customPrefix)
             let nextEffective = rule.effectiveDirectPrefix
             rule.knownPrefixes.insert(previousEffectivePrefix)
             rule.knownPrefixes.insert(nextEffective)
@@ -175,7 +198,7 @@ final class DaemonController {
             }
         }
         if let separator = payload.separator, !separator.isEmpty {
-            rule.separator = separator
+            rule.separator = FilenameSanitizer.sanitizeSeparator(separator)
         }
         if let zeroPadDigits = payload.zeroPadDigits {
             rule.zeroPadDigits = max(1, min(6, zeroPadDigits))
@@ -221,10 +244,10 @@ final class DaemonController {
         let folderName = subDirURL.lastPathComponent
 
         var existing = rule.subfolderOverrides[payload.relativePath] ?? SubfolderOverride(relativePath: payload.relativePath)
-        let previousTrimmed = existing.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousTrimmed = FilenameSanitizer.sanitizePrefix(existing.customPrefix)
         let previousEffective = previousTrimmed.isEmpty ? folderName : previousTrimmed
 
-        let nextTrimmed = payload.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nextTrimmed = FilenameSanitizer.sanitizePrefix(payload.customPrefix)
         let nextEffective = nextTrimmed.isEmpty ? folderName : nextTrimmed
 
         existing.customPrefix = nextTrimmed
@@ -317,7 +340,9 @@ final class DaemonController {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
-            // Requires running from signed .app bundle in /Applications.
+            lastError = state.uiLanguage == "en"
+                ? "Could not update Launch at Login: \(error.localizedDescription)"
+                : "Impossible de modifier le lancement au démarrage : \(error.localizedDescription)"
         }
         broadcastSnapshot()
         return buildSnapshot()
@@ -450,6 +475,11 @@ final class DaemonController {
             }
 
             let execResult = FileSystemRenamer.execute(readyRenames)
+            if let firstFailure = execResult.failures.first {
+                lastError = state.uiLanguage == "en"
+                    ? "Rename failed for \(firstFailure.planned.originalFilename): \(firstFailure.detail)"
+                    : "Échec du renommage de \(firstFailure.planned.originalFilename) : \(firstFailure.detail)"
+            }
             if !execResult.completed.isEmpty {
                 state.recentActivity.insert(contentsOf: execResult.completed.reversed(), at: 0)
                 if state.recentActivity.count > 200 {
@@ -481,7 +511,13 @@ final class DaemonController {
     }
 
     private func persistAndBroadcast(refreshFSEvents: Bool) {
-        try? store.save(state)
+        do {
+            try store.save(state)
+        } catch {
+            lastError = state.uiLanguage == "en"
+                ? "Failed to save Verso settings: \(error.localizedDescription)"
+                : "Impossible d'enregistrer les réglages Verso : \(error.localizedDescription)"
+        }
         if refreshFSEvents {
             refreshWatchers()
         }

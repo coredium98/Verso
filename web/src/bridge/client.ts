@@ -30,6 +30,7 @@ export type BridgeCommandMap = {
   quickLookMedia: { payload: { filePath: string }; result: { ok: boolean } };
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
   clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
+  dismissError: { payload?: Record<string, never>; result: AppSnapshot };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -209,6 +210,9 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return { ok: true } as BridgeCommandMap[K]["result"];
       case "clearActivity":
         this.mockState = { ...this.mockState, recentActivity: [] };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      case "dismissError":
+        this.mockState = { ...this.mockState, lastError: null };
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];

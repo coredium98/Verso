@@ -7,16 +7,17 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     private var windowController: WebWindowController!
     private var menuBarController: MenuBarController!
     private var observerToken: UUID?
+    private var lastMenuSignature: (String, Bool, Bool)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         daemon = DaemonController()
         windowController = WebWindowController(daemon: daemon)
         menuBarController = MenuBarController(daemon: daemon, windowController: windowController)
 
-        rebuildMainMenuBar()
+        rebuildMainMenuBarIfNeeded()
 
         observerToken = daemon.addObserver { [weak self] _ in
-            self?.rebuildMainMenuBar()
+            self?.rebuildMainMenuBarIfNeeded()
         }
 
         let launchedSilently = CommandLine.arguments.contains("--background")
@@ -27,6 +28,10 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         } else {
             windowController.showWindow()
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        daemon.shutdown()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -57,6 +62,15 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     }
 
     // MARK: - Apple HIG Standard Menu Bar (Verso, File, Edit, View, Window, Help)
+
+    private func rebuildMainMenuBarIfNeeded() {
+        let current = (daemon.uiLanguage, daemon.isGloballyPaused, daemon.showMenuBarExtra)
+        if let previous = lastMenuSignature, previous == current {
+            return
+        }
+        lastMenuSignature = current
+        rebuildMainMenuBar()
+    }
 
     private func rebuildMainMenuBar() {
         let isEN = daemon.uiLanguage == "en"

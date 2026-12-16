@@ -139,6 +139,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private var webView: WKWebView?
     private var bridgeRouter: BridgeRouter?
     private var observerToken: UUID?
+    private var isFrontendReady = false
+    private var pendingMenuActions: [NativeMenuActionEventDTO] = []
 
     init(daemon: DaemonController) {
         self.daemon = daemon
@@ -184,7 +186,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         dropContainer.addSubview(titlebarDragStrip)
 
         dropContainer.onDragHoverChanged = { [weak self] hovering in
-            self?.evaluateJS("window.__VERSO_DRAG_HOVER__ && window.__VERSO_DRAG_HOVER__(\(hovering ? "true" : "false"));")
+            self?.callBridgeBoolean(functionName: "__VERSO_DRAG_HOVER__", value: hovering)
         }
         dropContainer.onFoldersDropped = { [weak self] urls in
             guard let self else { return }
@@ -245,24 +247,36 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         window?.title = title
     }
 
-    func sendMenuAction(_ action: String, addedRuleID: String? = nil) {
-        if window == nil {
-            showWindow()
+    func markFrontendReady() {
+        isFrontendReady = true
+        guard !pendingMenuActions.isEmpty else { return }
+        let queued = pendingMenuActions
+        pendingMenuActions.removeAll()
+        for event in queued {
+            dispatchMenuActionToWebView(event)
         }
+    }
+
+    func sendMenuAction(_ action: String, addedRuleID: String? = nil) {
         let event = NativeMenuActionEventDTO(action: action, addedRuleID: addedRuleID)
-        guard let data = try? JSONEncoder().encode(event),
-              let json = String(data: data, encoding: .utf8) else {
+        if window == nil {
+            pendingMenuActions.append(event)
+            showWindow()
             return
         }
-        evaluateJS("window.__VERSO_MENU_ACTION__ && window.__VERSO_MENU_ACTION__(\(json));")
+        if !isFrontendReady {
+            pendingMenuActions.append(event)
+            return
+        }
+        dispatchMenuActionToWebView(event)
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        evaluateJS("window.__VERSO_WINDOW_ACTIVE__ && window.__VERSO_WINDOW_ACTIVE__(true);")
+        callBridgeBoolean(functionName: "__VERSO_WINDOW_ACTIVE__", value: true)
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        evaluateJS("window.__VERSO_WINDOW_ACTIVE__ && window.__VERSO_WINDOW_ACTIVE__(false);")
+        callBridgeBoolean(functionName: "__VERSO_WINDOW_ACTIVE__", value: false)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -275,6 +289,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     private func tearDownWebView() {
+        isFrontendReady = false
+        pendingMenuActions.removeAll()
+
         if let token = observerToken {
             daemon.removeObserver(token)
             observerToken = nil
@@ -308,14 +325,37 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     private func pushSnapshotToWebView(_ snapshot: AppSnapshotDTO) {
-        guard let jsonData = try? JSONEncoder().encode(snapshot),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
-            return
-        }
-        evaluateJS("window.__VERSO_PUSH_SNAPSHOT__ && window.__VERSO_PUSH_SNAPSHOT__(\(jsonString));")
+        callBridgeJSON(functionName: "__VERSO_PUSH_SNAPSHOT__", payload: snapshot)
     }
 
-    private func evaluateJS(_ script: String) {
-        webView?.evaluateJavaScript(script, completionHandler: nil)
+    private func dispatchMenuActionToWebView(_ event: NativeMenuActionEventDTO) {
+        callBridgeJSON(functionName: "__VERSO_MENU_ACTION__", payload: event)
+    }
+
+    /// Passes JSON payloads as structured WebKit arguments (zero script string interpolation, immune to U+2028/injection).
+    private func callBridgeJSON<T: Encodable>(functionName: String, payload: T) {
+        guard let wv = webView,
+              let jsonData = try? JSONEncoder().encode(payload),
+              let jsonText = String(data: jsonData, encoding: .utf8) else {
+            return
+        }
+        wv.callAsyncJavaScript(
+            "const fn = window[name]; if (typeof fn === 'function') { fn(JSON.parse(raw)); }",
+            arguments: ["name": functionName, "raw": jsonText],
+            in: nil,
+            in: .page,
+            completionHandler: nil
+        )
+    }
+
+    private func callBridgeBoolean(functionName: String, value: Bool) {
+        guard let wv = webView else { return }
+        wv.callAsyncJavaScript(
+            "const fn = window[name]; if (typeof fn === 'function') { fn(flag); }",
+            arguments: ["name": functionName, "flag": value],
+            in: nil,
+            in: .page,
+            completionHandler: nil
+        )
     }
 }

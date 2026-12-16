@@ -63,6 +63,7 @@ export function App() {
 
   const [isWindowActive, setIsWindowActive] = useState(true);
   const [isDragHovering, setIsDragHovering] = useState(false);
+  const [clientError, setClientError] = useState<string | null>(null);
   const [pendingRemoveRule, setPendingRemoveRule] = useState<FolderRuleDTO | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -102,7 +103,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void versoBridge.invoke("getSnapshot").then(applySnapshot);
+    void versoBridge
+      .invoke("getSnapshot")
+      .then(applySnapshot)
+      .catch((err: unknown) => {
+        setClientError(err instanceof Error ? err.message : String(err));
+      });
     const unsubSnap = versoBridge.subscribe(applySnapshot);
     const unsubActive = versoBridge.onWindowActiveChange(setIsWindowActive);
     const unsubDrag = versoBridge.onDragHoverChange(setIsDragHovering);
@@ -435,8 +441,31 @@ export function App() {
     });
   };
 
+  const activeError = clientError ?? snapshot.lastError ?? null;
+
+  const dismissAllErrors = async () => {
+    setClientError(null);
+    if (snapshot.lastError) {
+      try {
+        const next = await versoBridge.invoke("dismissError");
+        applySnapshot(next);
+      } catch (err: unknown) {
+        setClientError(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
+
   return (
     <div className={`workbench-shell ${isWindowActive ? "" : "is-window-inactive"}`}>
+      {activeError && (
+        <div className="error-toast" role="alert">
+          <span>{activeError}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => void dismissAllErrors()}>
+            ✕
+          </button>
+        </div>
+      )}
+
       {isDragHovering && (
         <div className="drop-overlay">
           <div className="drop-overlay-card">{t.dropFoldersPrompt}</div>

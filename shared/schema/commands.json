@@ -18,7 +18,8 @@
     "inspectMedia",
     "quickLookMedia",
     "revealInFinder",
-    "clearActivity"
+    "clearActivity",
+    "dismissError"
   ],
   "events": ["snapshotUpdated", "menuAction", "windowActiveChanged", "dragHoverChanged"]
 }

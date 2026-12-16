@@ -51,6 +51,7 @@ struct AppSnapshotDTO: Codable, Sendable {
     let launchAtLoginEnabled: Bool
     let showMenuBarExtra: Bool
     let uiLanguage: String
+    let lastError: String?
     let rules: [FolderRuleDTO]
     let recentActivity: [RenameRecordDTO]
 }

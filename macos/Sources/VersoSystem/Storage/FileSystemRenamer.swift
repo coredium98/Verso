@@ -84,12 +84,12 @@ public enum FileSystemRenamer {
         return RenameExecutionBatchResult(completed: completed, failures: failures)
     }
 
-    /// Lists non-directory regular filenames directly inside `directoryPath`.
+    /// Lists non-directory, non-symlink regular filenames directly inside `directoryPath`.
     public static func listDirectRegularFilenames(in directoryPath: String) -> [String] {
         let dirURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: dirURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
             options: []
         ) else {
             return []
@@ -97,8 +97,8 @@ public enum FileSystemRenamer {
 
         var result: [String] = []
         for url in entries {
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
-            if values?.isDirectory == true {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isDirectory == true || values?.isSymbolicLink == true {
                 continue
             }
             if values?.isRegularFile == true {
@@ -108,8 +108,16 @@ public enum FileSystemRenamer {
         return result
     }
 
-    /// Discovers relative subfolder paths inside `rootPath` (up to `maxDepth`, skipping hidden folders).
-    public static func discoverSubfolders(in rootPath: String, includeNested: Bool) -> [String] {
+    private static let ignoredSubfolderNames: Set<String> = [
+        ".git", "node_modules", ".build", "DerivedData", ".swiftpm", "__pycache__", ".venv"
+    ]
+
+    /// Discovers relative subfolder paths inside `rootPath`, skipping VCS/build directories and capping at `maxCount`.
+    public static func discoverSubfolders(
+        in rootPath: String,
+        includeNested: Bool,
+        maxCount: Int = 500
+    ) -> [String] {
         let rootURL = URL(fileURLWithPath: rootPath, isDirectory: true).standardizedFileURL
         guard FileManager.default.fileExists(atPath: rootURL.path) else {
             return []
@@ -118,20 +126,27 @@ public enum FileSystemRenamer {
         if !includeNested {
             guard let items = try? FileManager.default.contentsOfDirectory(
                 at: rootURL,
-                includingPropertiesForKeys: [.isDirectoryKey],
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                 options: [.skipsHiddenFiles]
             ) else {
                 return []
             }
             return items
-                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                .filter { url in
+                    let vals = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                    return vals?.isDirectory == true
+                        && vals?.isSymbolicLink != true
+                        && !ignoredSubfolderNames.contains(url.lastPathComponent)
+                }
                 .map(\.lastPathComponent)
                 .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                .prefix(maxCount)
+                .map { $0 }
         }
 
         guard let enumerator = FileManager.default.enumerator(
             at: rootURL,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else {
             return []
@@ -139,11 +154,23 @@ public enum FileSystemRenamer {
 
         var relativePaths: [String] = []
         for case let url as URL in enumerator {
+            if ignoredSubfolderNames.contains(url.lastPathComponent) {
+                enumerator.skipDescendants()
+                continue
+            }
+            let vals = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if vals?.isSymbolicLink == true {
+                enumerator.skipDescendants()
+                continue
+            }
             let standardized = url.standardizedFileURL
-            if (try? standardized.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+            if vals?.isDirectory == true,
                let rel = SequencePlanner.relativeSubpath(rootPath: rootURL.path, targetDirectoryPath: standardized.path),
                !rel.isEmpty {
                 relativePaths.append(rel)
+                if relativePaths.count >= maxCount {
+                    break
+                }
             }
         }
 

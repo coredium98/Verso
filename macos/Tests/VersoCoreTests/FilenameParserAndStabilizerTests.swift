@@ -54,4 +54,14 @@ struct FilenameParserAndStabilizerTests {
         #expect(stable == ["ready.jpg"])
         #expect(pending == ["copying.mov"])
     }
+
+    @Test("FilenameSanitizer strips path traversal/separators and blocks restricted system roots")
+    func sanitizerSecurityChecks() {
+        #expect(FilenameSanitizer.sanitizePrefix("Lot/2026:A") == "Lot2026A")
+        #expect(FilenameSanitizer.sanitizePrefix("../..hidden") == "hidden")
+        #expect(FilenameSanitizer.sanitizeSeparator("/") == "-")
+        #expect(FilenameSanitizer.isRestrictedRootPath("/") == true)
+        #expect(FilenameSanitizer.isRestrictedRootPath(NSHomeDirectory()) == true)
+        #expect(FilenameSanitizer.isRestrictedRootPath("/tmp/VersoSampleAlbum") == false)
+    }
 }

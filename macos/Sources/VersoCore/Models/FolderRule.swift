@@ -119,8 +119,8 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         self.folderPath = URL(fileURLWithPath: folderPath).standardizedFileURL.path
         self.isEnabled = isEnabled
         self.targetMode = targetMode
-        self.customPrefix = customPrefix
-        self.separator = separator.isEmpty ? "-" : separator
+        self.customPrefix = FilenameSanitizer.sanitizePrefix(customPrefix)
+        self.separator = FilenameSanitizer.sanitizeSeparator(separator)
         self.zeroPadDigits = max(1, min(6, zeroPadDigits))
         self.counterScope = counterScope
         self.mediaFilter = mediaFilter
@@ -138,7 +138,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var effectiveDirectPrefix: String {
-        let trimmed = customPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? folderName : trimmed
+        let cleaned = FilenameSanitizer.sanitizePrefix(customPrefix)
+        return cleaned.isEmpty ? FilenameSanitizer.sanitizePrefix(folderName) : cleaned
     }
 }

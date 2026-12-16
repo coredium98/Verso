@@ -38,7 +38,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
     private func dispatch(command: String, payload: [String: Any]) async throws -> String {
         switch command {
         case "getSnapshot":
+            windowController?.markFrontendReady()
             return try encodeSuccess(daemon.buildSnapshot())
+
+        case "dismissError":
+            return try encodeSuccess(daemon.dismissError())
 
         case "pickAndAddFolder":
             let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders

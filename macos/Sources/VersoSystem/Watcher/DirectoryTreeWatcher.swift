@@ -124,6 +124,7 @@ public final class DirectoryTreeWatcher: @unchecked Sendable {
     private func tearDownLocked() {
         if let existing = stream {
             FSEventStreamStop(existing)
+            FSEventStreamSetDispatchQueue(existing, nil)
             FSEventStreamInvalidate(existing)
             FSEventStreamRelease(existing)
             stream = nil

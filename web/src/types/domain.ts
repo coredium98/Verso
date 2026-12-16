@@ -72,6 +72,7 @@ export interface AppSnapshot {
   launchAtLoginEnabled: boolean;
   showMenuBarExtra: boolean;
   uiLanguage: UILanguage;
+  lastError?: string | null;
   rules: FolderRuleDTO[];
   recentActivity: RenameRecordDTO[];
 }

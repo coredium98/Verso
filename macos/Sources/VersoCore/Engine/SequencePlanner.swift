@@ -129,8 +129,8 @@ public enum SequencePlanner {
                 return DirectoryRenamePlan(directoryPath: standardizedDir, activePrefix: folderDisplayName, renames: [], skips: skips)
             }
 
-            let trimmedCustom = override?.customPrefix.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            activePrefix = trimmedCustom.isEmpty ? folderDisplayName : trimmedCustom
+            let sanitizedCustom = FilenameSanitizer.sanitizePrefix(override?.customPrefix ?? "")
+            activePrefix = sanitizedCustom.isEmpty ? FilenameSanitizer.sanitizePrefix(folderDisplayName) : sanitizedCustom
             effectiveCounterScope = override?.counterScopeOverride ?? rule.counterScope
             priorPrefixes = override?.knownPrefixes ?? []
             baselineFilenames = override?.baselineFilenames ?? []
