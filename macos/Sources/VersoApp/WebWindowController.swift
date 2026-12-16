@@ -63,6 +63,18 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
+/// Native AppKit titlebar drag strip placed over the top 32pt band so dragging or double-clicking works at 120Hz without WKWebView swallowing mouseDown events.
+@MainActor
+final class TitlebarDragView: NSView {
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            window?.performZoom(nil)
+            return
+        }
+        window?.performDrag(with: event)
+    }
+}
+
 /// Host view wrapping WKWebView to intercept native Finder folder drag-and-drop cleanly across the window.
 @MainActor
 final class FolderDropContainerView: NSView {
@@ -166,6 +178,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let dropContainer = FolderDropContainerView(frame: initialRect)
         dropContainer.autoresizingMask = [.width, .height]
         dropContainer.addSubview(wv)
+
+        let titlebarDragStrip = TitlebarDragView(frame: NSRect(x: 0, y: initialRect.height - 32, width: initialRect.width, height: 32))
+        titlebarDragStrip.autoresizingMask = [.width, .minYMargin]
+        dropContainer.addSubview(titlebarDragStrip)
 
         dropContainer.onDragHoverChanged = { [weak self] hovering in
             self?.evaluateJS("window.__VERSO_DRAG_HOVER__ && window.__VERSO_DRAG_HOVER__(\(hovering ? "true" : "false"));")
