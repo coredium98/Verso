@@ -16,7 +16,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
 
         rebuildMainMenuBarIfNeeded()
 
-        observerToken = daemon.addObserver { [weak self] _ in
+        observerToken = daemon.addStateChangeObserver { [weak self] in
             self?.rebuildMainMenuBarIfNeeded()
         }
 
@@ -52,8 +52,11 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(handleMenuScanActiveFolder),
-             #selector(handleMenuRevealActiveFolder):
+             #selector(handleMenuRevealActiveFolder),
+             #selector(handleMenuFocusSearch):
             return !daemon.rules.isEmpty
+        case #selector(handleMenuUndoLastRename):
+            return daemon.hasUndoableActivity
         case #selector(handleMenuQuickLook):
             return windowController.isWindowOpen
         default:
@@ -183,11 +186,27 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         let editMenu = NSMenu(title: isEN ? "Edit" : "Édition")
         editMenu.addItem(withTitle: isEN ? "Undo" : "Annuler", action: Selector(("undo:")), keyEquivalent: "z")
         editMenu.addItem(withTitle: isEN ? "Redo" : "Rétablir", action: Selector(("redo:")), keyEquivalent: "Z")
+        let undoRenameItem = NSMenuItem(
+            title: isEN ? "Undo Last Rename" : "Annuler le dernier renommage",
+            action: #selector(handleMenuUndoLastRename),
+            keyEquivalent: "z"
+        )
+        undoRenameItem.keyEquivalentModifierMask = [.command, .option]
+        undoRenameItem.target = self
+        editMenu.addItem(undoRenameItem)
         editMenu.addItem(.separator())
         editMenu.addItem(withTitle: isEN ? "Cut" : "Couper", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: isEN ? "Copy" : "Copier", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         editMenu.addItem(withTitle: isEN ? "Paste" : "Coller", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         editMenu.addItem(withTitle: isEN ? "Select All" : "Tout sélectionner", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(.separator())
+        let findItem = NSMenuItem(
+            title: isEN ? "Filter Subfolders…" : "Filtrer les sous-dossiers…",
+            action: #selector(handleMenuFocusSearch),
+            keyEquivalent: "f"
+        )
+        findItem.target = self
+        editMenu.addItem(findItem)
         editMenuItem.submenu = editMenu
 
         // 4. View Menu
@@ -276,20 +295,40 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     }
 
     @objc private func handleMenuAddFolder() {
-        let prevIDs = Set(daemon.rules.map(\.id))
-        _ = daemon.pickAndAddFolder(defaultMode: .subfolders)
-        windowController.showWindow()
-        if let created = daemon.rules.first(where: { !prevIDs.contains($0.id) }) {
-            windowController.sendMenuAction("selectRule", addedRuleID: created.id.uuidString)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let prevIDs = Set(self.daemon.rules.map(\.id))
+            _ = await self.daemon.pickAndAddFolder(defaultMode: .subfolders)
+            self.windowController.showWindow()
+            if let created = self.daemon.rules.first(where: { !prevIDs.contains($0.id) }) {
+                self.windowController.sendMenuAction("selectRule", addedRuleID: created.id.uuidString)
+            }
         }
     }
 
     @objc private func handleMenuTogglePause() {
-        _ = daemon.setGlobalPause(!daemon.isGloballyPaused)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.daemon.setGlobalPause(!self.daemon.isGloballyPaused)
+        }
     }
 
     @objc private func handleMenuToggleMenuBarExtra() {
-        _ = daemon.setShowMenuBarExtra(!daemon.showMenuBarExtra)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.daemon.setShowMenuBarExtra(!self.daemon.showMenuBarExtra)
+        }
+    }
+
+    @objc private func handleMenuUndoLastRename() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.daemon.undoRename(recordID: nil)
+        }
+    }
+
+    @objc private func handleMenuFocusSearch() {
+        windowController.sendMenuAction("focusSubfolderSearch")
     }
 
     @objc private func handleMenuScanActiveFolder() {

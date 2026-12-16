@@ -58,6 +58,12 @@ export const frCatalog: TranslationCatalog = {
   subfoldersTitle: "Sous-dossiers et lots actifs",
   subfoldersEmpty:
     "Aucun sous-dossier détecté pour l'instant. Crée un sous-dossier dans Finder et Verso le prendra en charge automatiquement.",
+  filterSubfoldersPlaceholder: "Filtrer les sous-dossiers… (⌘F)",
+  filterAll: "Tous",
+  filterCustom: "Personnalisés",
+  filterPaused: "En pause",
+  filterNoMatches: "Aucun sous-dossier ne correspond à ce filtre.",
+  clearFilterAction: "Effacer le filtre",
   colSubfolder: "Dossier",
   colActiveBatchPrefix: "Nom actif",
   colCounter: "Suite",
@@ -82,6 +88,8 @@ export const frCatalog: TranslationCatalog = {
   activityEmpty:
     "Dépose des photos ou vidéos dans un dossier surveillé pour suivre les renommages.",
   clearActivity: "Vider",
+  undoRenameAction: "Annuler",
+  undoRenameTooltip: "Annuler ce renommage et restaurer le nom d'origine",
   inspectorTitle: "Inspecteur verso (EXIF / GPS)",
   inspectorEmpty: "Sélectionne un fichier (ou appuie sur Espace pour Coup d'œil).",
   metaKind: "Nature",

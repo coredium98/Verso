@@ -55,7 +55,8 @@ label {
   cursor: default;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="search"] {
   cursor: text;
 }
 
@@ -584,9 +585,24 @@ input[type="text"] {
 
 .section-heading-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 0 2px;
+}
+
+.subfolder-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.subfolder-search-input {
+  width: 210px;
+  height: 24px;
+  font-size: 12px;
 }
 
 .section-heading {
@@ -800,14 +816,38 @@ input[type="text"] {
 
 .activity-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   text-align: left;
   padding: 7px 8px;
   border: none;
   border-bottom: 1px solid var(--color-hairline);
   background: transparent;
   color: var(--color-text-primary);
+}
+
+.activity-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.activity-undo-btn {
+  opacity: 0;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  transition: opacity 100ms ease;
+}
+
+.activity-row:hover .activity-undo-btn,
+.activity-row.is-selected .activity-undo-btn,
+.activity-undo-btn:focus-visible {
+  opacity: 1;
 }
 
 .activity-row:hover {

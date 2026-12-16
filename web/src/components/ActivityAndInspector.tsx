@@ -11,6 +11,7 @@ interface ActivityAndInspectorProps {
   onQuickLook: (filePath: string) => void;
   onActivityContextMenu: (event: React.MouseEvent, record: RenameRecordDTO) => void;
   onClearActivity: () => void;
+  onUndoRename: (recordID: string) => void;
   onRevealPath: (path: string) => void;
 }
 
@@ -31,6 +32,7 @@ export function ActivityAndInspector({
   onQuickLook,
   onActivityContextMenu,
   onClearActivity,
+  onUndoRename,
   onRevealPath,
 }: ActivityAndInspectorProps) {
   const formatKind = (kind: MediaMetadataDTO["mediaKind"]): string => {
@@ -73,9 +75,8 @@ export function ActivityAndInspector({
         ) : (
           <div className="activity-list" role="listbox" tabIndex={0} onKeyDown={handleListKeyDown}>
             {activity.map((rec) => (
-              <button
+              <div
                 key={rec.id}
-                type="button"
                 role="option"
                 aria-selected={rec.id === selectedActivityID}
                 title={rec.destinationPath}
@@ -89,9 +90,23 @@ export function ActivityAndInspector({
                   onActivityContextMenu(e, rec);
                 }}
               >
-                <span className="activity-new">{rec.newFilename}</span>
-                <span className="activity-old">{rec.originalFilename}</span>
-              </button>
+                <div className="activity-row-main">
+                  <span className="activity-new">{rec.newFilename}</span>
+                  <span className="activity-old">{rec.originalFilename}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-quiet activity-undo-btn"
+                  title={t.undoRenameTooltip}
+                  aria-label={`${t.undoRenameAction} ${rec.newFilename}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUndoRename(rec.id);
+                  }}
+                >
+                  {t.undoRenameAction}
+                </button>
+              </div>
             ))}
           </div>
         )}

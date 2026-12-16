@@ -79,6 +79,7 @@ export function App() {
   } | null>(null);
 
   const draggingPaneRef = useRef<"sidebar" | "inspector" | null>(null);
+  const subfolderSearchRef = useRef<HTMLInputElement | null>(null);
 
   const selectRuleAndPersist = useCallback((id: string | null) => {
     setSelectedRuleID(id);
@@ -232,6 +233,22 @@ export function App() {
     await versoBridge.invoke("quickLookMedia", { filePath });
   }, []);
 
+  const handleUndoRename = useCallback(
+    async (recordID?: string | null) => {
+      try {
+        const next = await versoBridge.invoke("undoRename", { recordID: recordID ?? null });
+        applySnapshot(next);
+        if (recordID && selectedActivityID === recordID) {
+          setSelectedActivityID(null);
+          setInspectedMetadata(null);
+        }
+      } catch (err: unknown) {
+        setClientError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [applySnapshot, selectedActivityID],
+  );
+
   // Listen for native macOS menu bar & keyboard commands.
   useEffect(() => {
     const unsubMenu = versoBridge.onMenuAction((event) => {
@@ -266,12 +283,33 @@ export function App() {
             selectRuleAndPersist(event.addedRuleID);
           }
           break;
+        case "focusSubfolderSearch":
+          subfolderSearchRef.current?.focus();
+          subfolderSearchRef.current?.select();
+          break;
       }
     });
 
     const handleGlobalKeys = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inEditable = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+
+      if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        if (subfolderSearchRef.current) {
+          e.preventDefault();
+          subfolderSearchRef.current.focus();
+          subfolderSearchRef.current.select();
+        }
+        return;
+      }
+
+      if (!inEditable && e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+        if (snapshot?.recentActivity.length) {
+          e.preventDefault();
+          void handleUndoRename(null);
+        }
+        return;
+      }
 
       // Spacebar Quick Look preview when an activity item is selected outside text inputs.
       if (!inEditable && e.code === "Space" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -292,6 +330,7 @@ export function App() {
     handleQuickLook,
     handleRevealPath,
     handleScanNow,
+    handleUndoRename,
     selectRuleAndPersist,
     selectedActivityID,
     selectedRule,
@@ -501,6 +540,12 @@ export function App() {
           label: t.copyFilenameAction,
           onSelect: () => void navigator.clipboard?.writeText(rec.newFilename),
         },
+        { id: "sep-act", separator: true },
+        {
+          id: "undo-act",
+          label: t.undoRenameAction,
+          onSelect: () => void handleUndoRename(rec.id),
+        },
       ],
     });
   };
@@ -579,6 +624,7 @@ export function App() {
       <RuleWorkbench
         rule={selectedRule}
         t={t}
+        searchInputRef={subfolderSearchRef}
         sidebarCollapsed={sidebarCollapsed}
         inspectorCollapsed={inspectorCollapsed}
         onToggleSidebar={toggleSidebar}
@@ -617,6 +663,7 @@ export function App() {
             onQuickLook={handleQuickLook}
             onActivityContextMenu={openActivityContextMenu}
             onClearActivity={handleClearActivity}
+            onUndoRename={(id) => void handleUndoRename(id)}
             onRevealPath={handleRevealPath}
           />
         </>
