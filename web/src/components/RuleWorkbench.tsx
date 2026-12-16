@@ -30,6 +30,24 @@ interface RuleWorkbenchProps {
   ) => void;
 }
 
+function SidebarToggleGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.25" />
+      <line x1="6" y1="3" x2="6" y2="13" stroke="currentColor" strokeWidth="1.25" />
+    </svg>
+  );
+}
+
+function InspectorToggleGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.25" />
+      <line x1="10" y1="3" x2="10" y2="13" stroke="currentColor" strokeWidth="1.25" />
+    </svg>
+  );
+}
+
 export function RuleWorkbench({
   rule,
   t,
@@ -53,37 +71,29 @@ export function RuleWorkbench({
     setDirectPrefixDraft(rule?.customPrefix ?? "");
   }, [rule?.id, rule?.customPrefix]);
 
-  const toolbar = (
-    <div className={`window-toolbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
-      <div className="toolbar-group">
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon"
-          title={t.toggleSidebarTooltip}
-          aria-label={t.toggleSidebarTooltip}
-          onClick={onToggleSidebar}
-        >
-          {sidebarCollapsed ? "⇥" : "⇤"}
-        </button>
-      </div>
-      <div className="toolbar-group">
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon"
-          title={t.toggleInspectorTooltip}
-          aria-label={t.toggleInspectorTooltip}
-          onClick={onToggleInspector}
-        >
-          {inspectorCollapsed ? "⇤" : "⇥"}
-        </button>
-      </div>
-    </div>
-  );
-
   if (!rule) {
     return (
       <main className="main-pane">
-        {toolbar}
+        <div className="pane-topbar">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            title={t.toggleSidebarTooltip}
+            aria-label={t.toggleSidebarTooltip}
+            onClick={onToggleSidebar}
+          >
+            <SidebarToggleGlyph />
+          </button>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            title={t.toggleInspectorTooltip}
+            aria-label={t.toggleInspectorTooltip}
+            onClick={onToggleInspector}
+          >
+            <InspectorToggleGlyph />
+          </button>
+        </div>
         <div className="empty-workbench">
           <h2>{t.noFoldersTitle}</h2>
           <p className="muted-note">{t.noFoldersBody}</p>
@@ -110,23 +120,44 @@ export function RuleWorkbench({
 
   return (
     <main className="main-pane">
-      {toolbar}
-
-      <header className="rule-header">
-        <div className="rule-title-group">
-          <h1 className="rule-title">{rule.folderName}</h1>
-          <div className="path-bar" title={rule.folderPath}>
-            {pathSegments.slice(-4).map((seg, idx, arr) => (
-              <span key={`${seg}-${idx}`}>
-                {idx > 0 && <span className="path-sep">/ </span>}
-                <span style={idx === arr.length - 1 ? { color: "var(--color-text-primary)" } : {}}>
-                  {seg}
+      <header className="pane-topbar">
+        <div className="pane-topbar-left">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            title={t.toggleSidebarTooltip}
+            aria-label={t.toggleSidebarTooltip}
+            aria-pressed={!sidebarCollapsed}
+            onClick={onToggleSidebar}
+          >
+            <SidebarToggleGlyph />
+          </button>
+          <div className="pane-title-block">
+            <div className="pane-title-line">
+              <h1 className="pane-title">{rule.folderName}</h1>
+              {rule.targetMode === "directFolder" && (
+                <span className="verso-stamp">
+                  <span className="verso-stamp-label">{t.nextStampLabel}</span>
+                  <span>{rule.directNextSequencePreview}</span>
                 </span>
-              </span>
-            ))}
+              )}
+            </div>
+            <div className="path-bar" title={rule.folderPath}>
+              {pathSegments.slice(-4).map((seg, idx, arr) => (
+                <span key={`${seg}-${idx}`}>
+                  {idx > 0 && <span className="path-sep">/ </span>}
+                  <span
+                    style={idx === arr.length - 1 ? { color: "var(--color-text-secondary)" } : {}}
+                  >
+                    {seg}
+                  </span>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="rule-actions">
+
+        <div className="pane-actions">
           <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
             {t.scanNow}
           </button>
@@ -138,198 +169,211 @@ export function RuleWorkbench({
             className="btn"
             onClick={() => onUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled })}
           >
-            {rule.isEnabled ? `● ${t.ruleEnabled}` : `❚❚ ${t.ruleDisabled}`}
+            {rule.isEnabled ? t.ruleEnabled : t.ruleDisabled}
           </button>
           <button
             type="button"
-            className="btn btn-danger"
+            className="btn btn-quiet btn-destructive"
             onClick={() => onRequestRemoveRule(rule)}
           >
             {t.removeFolder}
           </button>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            title={t.toggleInspectorTooltip}
+            aria-label={t.toggleInspectorTooltip}
+            aria-pressed={!inspectorCollapsed}
+            onClick={onToggleInspector}
+          >
+            <InspectorToggleGlyph />
+          </button>
         </div>
       </header>
 
-      <section className="panel-card">
-        <div className="panel-header">
-          <h2 className="panel-title">{t.sectionModeAndBatch}</h2>
+      <section className="section-block">
+        <div className="section-heading-row">
+          <h2 className="section-heading">{t.sectionModeAndBatch}</h2>
+        </div>
+
+        <div className="grouped-tray">
+          <div className="form-row">
+            <div className="form-row-label">
+              <span className="form-row-title">{t.targetModeLabel}</span>
+              <span className="form-row-hint">
+                {rule.targetMode === "subfolders"
+                  ? t.targetModeSubfoldersHint
+                  : t.targetModeDirectHint}
+              </span>
+            </div>
+            <div className="form-row-control">
+              <div className="segmented" role="group" aria-label={t.targetModeLabel}>
+                <button
+                  type="button"
+                  aria-pressed={rule.targetMode === "subfolders"}
+                  className={`segment-btn ${rule.targetMode === "subfolders" ? "is-active" : ""}`}
+                  onClick={() => onUpdateRule({ ruleID: rule.id, targetMode: "subfolders" })}
+                >
+                  {t.targetModeSubfolders}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={rule.targetMode === "directFolder"}
+                  className={`segment-btn ${rule.targetMode === "directFolder" ? "is-active" : ""}`}
+                  onClick={() => onUpdateRule({ ruleID: rule.id, targetMode: "directFolder" })}
+                >
+                  {t.targetModeDirect}
+                </button>
+              </div>
+            </div>
+          </div>
+
           {rule.targetMode === "directFolder" && (
-            <span className="stamp-badge">
-              {t.nextStampLabel}: {rule.directNextSequencePreview}
-            </span>
+            <div className="form-row">
+              <label className="form-row-label" htmlFor="direct-prefix-input">
+                <span className="form-row-title">{t.directPrefixLabel}</span>
+              </label>
+              <div className="form-row-control">
+                <input
+                  id="direct-prefix-input"
+                  type="text"
+                  className="input-field is-mono"
+                  style={{ width: "200px" }}
+                  value={directPrefixDraft}
+                  placeholder={rule.folderName}
+                  onChange={(e) => setDirectPrefixDraft(e.target.value)}
+                  onBlur={commitDirectPrefix}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      cancelledRef.current = true;
+                      setDirectPrefixDraft(rule.customPrefix);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+              </div>
+            </div>
           )}
-        </div>
 
-        <div className="field-group">
-          <span className="field-label">{t.targetModeLabel}</span>
-          <div className="choice-grid">
-            <button
-              type="button"
-              aria-pressed={rule.targetMode === "subfolders"}
-              className={`choice-card ${rule.targetMode === "subfolders" ? "is-active" : ""}`}
-              onClick={() => onUpdateRule({ ruleID: rule.id, targetMode: "subfolders" })}
-            >
-              <span className="choice-card-head">
-                <span className="choice-card-title">{t.targetModeSubfolders}</span>
-                {rule.targetMode === "subfolders" && <span className="choice-check">✓</span>}
+          <div className="form-row">
+            <div className="form-row-label">
+              <span className="form-row-title">{t.counterScopeLabel}</span>
+              <span className="form-row-hint">
+                {rule.counterScope === "perPrefix"
+                  ? t.counterScopePerPrefixHint
+                  : t.counterScopePerFolderHint}
               </span>
-              <span className="choice-card-hint">{t.targetModeSubfoldersHint}</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={rule.targetMode === "directFolder"}
-              className={`choice-card ${rule.targetMode === "directFolder" ? "is-active" : ""}`}
-              onClick={() => onUpdateRule({ ruleID: rule.id, targetMode: "directFolder" })}
-            >
-              <span className="choice-card-head">
-                <span className="choice-card-title">{t.targetModeDirect}</span>
-                {rule.targetMode === "directFolder" && <span className="choice-check">✓</span>}
+            </div>
+            <div className="form-row-control">
+              <div className="segmented" role="group" aria-label={t.counterScopeLabel}>
+                <button
+                  type="button"
+                  aria-pressed={rule.counterScope === "perPrefix"}
+                  className={`segment-btn ${rule.counterScope === "perPrefix" ? "is-active" : ""}`}
+                  onClick={() => onUpdateRule({ ruleID: rule.id, counterScope: "perPrefix" })}
+                >
+                  {t.counterScopePerPrefix}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={rule.counterScope === "perFolder"}
+                  className={`segment-btn ${rule.counterScope === "perFolder" ? "is-active" : ""}`}
+                  onClick={() => onUpdateRule({ ruleID: rule.id, counterScope: "perFolder" })}
+                >
+                  {t.counterScopePerFolder}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-row-label">
+              <span className="form-row-title">
+                {t.separatorLabel} &amp; {t.zeroPadLabel}
               </span>
-              <span className="choice-card-hint">{t.targetModeDirectHint}</span>
-            </button>
-          </div>
-        </div>
-
-        {rule.targetMode === "directFolder" && (
-          <div className="field-group">
-            <label className="field-label" htmlFor="direct-prefix-input">
-              {t.directPrefixLabel}
-            </label>
-            <input
-              id="direct-prefix-input"
-              type="text"
-              className="input-field is-mono"
-              value={directPrefixDraft}
-              placeholder={rule.folderName}
-              onChange={(e) => setDirectPrefixDraft(e.target.value)}
-              onBlur={commitDirectPrefix}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.currentTarget.blur();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  cancelledRef.current = true;
-                  setDirectPrefixDraft(rule.customPrefix);
-                  e.currentTarget.blur();
-                }
-              }}
-            />
-          </div>
-        )}
-
-        <div className="field-group">
-          <span className="field-label">{t.counterScopeLabel}</span>
-          <div className="choice-grid">
-            <button
-              type="button"
-              aria-pressed={rule.counterScope === "perPrefix"}
-              className={`choice-card ${rule.counterScope === "perPrefix" ? "is-active" : ""}`}
-              onClick={() => onUpdateRule({ ruleID: rule.id, counterScope: "perPrefix" })}
-            >
-              <span className="choice-card-head">
-                <span className="choice-card-title">{t.counterScopePerPrefix}</span>
-                {rule.counterScope === "perPrefix" && <span className="choice-check">✓</span>}
-              </span>
-              <span className="choice-card-hint">{t.counterScopePerPrefixHint}</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={rule.counterScope === "perFolder"}
-              className={`choice-card ${rule.counterScope === "perFolder" ? "is-active" : ""}`}
-              onClick={() => onUpdateRule({ ruleID: rule.id, counterScope: "perFolder" })}
-            >
-              <span className="choice-card-head">
-                <span className="choice-card-title">{t.counterScopePerFolder}</span>
-                {rule.counterScope === "perFolder" && <span className="choice-check">✓</span>}
-              </span>
-              <span className="choice-card-hint">{t.counterScopePerFolderHint}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="controls-row">
-          <div className="field-group">
-            <label className="field-label" htmlFor="sep-select">
-              {t.separatorLabel}
-            </label>
-            <select
-              id="sep-select"
-              className="select-field"
-              value={rule.separator}
-              onChange={(e) => onUpdateRule({ ruleID: rule.id, separator: e.target.value })}
-            >
-              <option value="-">- (ABC-1)</option>
-              <option value="_">_ (ABC_1)</option>
-              <option value=".">. (ABC.1)</option>
-              <option value=" "> (ABC 1)</option>
-            </select>
-          </div>
-
-          <div className="field-group">
-            <label className="field-label" htmlFor="pad-select">
-              {t.zeroPadLabel}
-            </label>
-            <select
-              id="pad-select"
-              className="select-field"
-              value={rule.zeroPadDigits}
-              onChange={(e) =>
-                onUpdateRule({ ruleID: rule.id, zeroPadDigits: Number(e.target.value) })
-              }
-            >
-              <option value={1}>1, 2, 3</option>
-              <option value={2}>01, 02, 03</option>
-              <option value={3}>001, 002, 003</option>
-              <option value={4}>0001, 0002</option>
-            </select>
-          </div>
-
-          <div className="field-group" style={{ gridColumn: "span 2" }}>
-            <label className="field-label" htmlFor="media-select">
-              {t.mediaFilterLabel}
-            </label>
-            <select
-              id="media-select"
-              className="select-field"
-              value={rule.mediaFilter}
-              onChange={(e) =>
-                onUpdateRule({
-                  ruleID: rule.id,
-                  mediaFilter: e.target.value as MediaFilterMode,
-                })
-              }
-            >
-              <option value="photosAndVideos">{t.mediaFilterPhotosAndVideos}</option>
-              <option value="photosOnly">{t.mediaFilterPhotosOnly}</option>
-              <option value="videosOnly">{t.mediaFilterVideosOnly}</option>
-              <option value="allFiles">{t.mediaFilterAllFiles}</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="toggles-inline">
-          {rule.targetMode === "subfolders" && (
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={rule.includeNestedSubfolders}
+            </div>
+            <div className="form-row-control">
+              <select
+                aria-label={t.separatorLabel}
+                className="select-field"
+                value={rule.separator}
+                onChange={(e) => onUpdateRule({ ruleID: rule.id, separator: e.target.value })}
+              >
+                <option value="-">- (ABC-1)</option>
+                <option value="_">_ (ABC_1)</option>
+                <option value=".">. (ABC.1)</option>
+                <option value=" "> (ABC 1)</option>
+              </select>
+              <select
+                aria-label={t.zeroPadLabel}
+                className="select-field"
+                value={rule.zeroPadDigits}
                 onChange={(e) =>
-                  onUpdateRule({ ruleID: rule.id, includeNestedSubfolders: e.target.checked })
+                  onUpdateRule({ ruleID: rule.id, zeroPadDigits: Number(e.target.value) })
                 }
-              />
-              <span>{t.includeNestedLabel}</span>
+              >
+                <option value={1}>1, 2, 3</option>
+                <option value={2}>01, 02, 03</option>
+                <option value={3}>001, 002, 003</option>
+                <option value={4}>0001, 0002</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <label className="form-row-label" htmlFor="media-select">
+              <span className="form-row-title">{t.mediaFilterLabel}</span>
             </label>
-          )}
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={rule.lowercaseExtension}
-              onChange={(e) =>
-                onUpdateRule({ ruleID: rule.id, lowercaseExtension: e.target.checked })
-              }
-            />
-            <span>{t.lowercaseExtLabel}</span>
-          </label>
+            <div className="form-row-control">
+              <select
+                id="media-select"
+                className="select-field"
+                value={rule.mediaFilter}
+                onChange={(e) =>
+                  onUpdateRule({
+                    ruleID: rule.id,
+                    mediaFilter: e.target.value as MediaFilterMode,
+                  })
+                }
+              >
+                <option value="photosAndVideos">{t.mediaFilterPhotosAndVideos}</option>
+                <option value="photosOnly">{t.mediaFilterPhotosOnly}</option>
+                <option value="videosOnly">{t.mediaFilterVideosOnly}</option>
+                <option value="allFiles">{t.mediaFilterAllFiles}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <span className="form-row-title">Options</span>
+            <div className="form-row-control" style={{ gap: "16px" }}>
+              {rule.targetMode === "subfolders" && (
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={rule.includeNestedSubfolders}
+                    onChange={(e) =>
+                      onUpdateRule({ ruleID: rule.id, includeNestedSubfolders: e.target.checked })
+                    }
+                  />
+                  <span>{t.includeNestedLabel}</span>
+                </label>
+              )}
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={rule.lowercaseExtension}
+                  onChange={(e) =>
+                    onUpdateRule({ ruleID: rule.id, lowercaseExtension: e.target.checked })
+                  }
+                />
+                <span>{t.lowercaseExtLabel}</span>
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 

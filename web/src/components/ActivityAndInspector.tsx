@@ -59,10 +59,10 @@ export function ActivityAndInspector({
   return (
     <aside className="right-rail" style={{ width: `${width}px` }}>
       <section className="activity-box">
-        <div className="panel-header">
-          <span className="section-eyebrow">{t.activityTitle}</span>
+        <div className="sidebar-section-header" style={{ padding: "0 2px" }}>
+          <span className="sidebar-section-title">{t.activityTitle}</span>
           {activity.length > 0 && (
-            <button type="button" className="btn btn-ghost" onClick={onClearActivity}>
+            <button type="button" className="btn btn-quiet" onClick={onClearActivity}>
               {t.clearActivity}
             </button>
           )}
@@ -79,7 +79,7 @@ export function ActivityAndInspector({
                 role="option"
                 aria-selected={rec.id === selectedActivityID}
                 title={rec.destinationPath}
-                className={`activity-item ${rec.id === selectedActivityID ? "is-selected" : ""}`}
+                className={`activity-row ${rec.id === selectedActivityID ? "is-selected" : ""}`}
                 onClick={() => onSelectActivity(rec)}
                 onDoubleClick={() => onRevealPath(rec.destinationPath)}
                 onContextMenu={(e) => {
@@ -98,12 +98,12 @@ export function ActivityAndInspector({
       </section>
 
       <section className="inspector-box">
-        <div className="panel-header">
-          <span className="section-eyebrow">{t.inspectorTitle}</span>
+        <div className="sidebar-section-header" style={{ padding: 0 }}>
+          <span className="sidebar-section-title">{t.inspectorTitle}</span>
           {inspectedMetadata && (
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-quiet"
               onClick={() => onQuickLook(inspectedMetadata.filePath)}
             >
               {t.quickLookAction}
@@ -114,7 +114,7 @@ export function ActivityAndInspector({
           <p className="muted-note">{t.inspectorEmpty}</p>
         ) : (
           <>
-            <div className="meta-grid">
+            <div className="meta-list">
               <div className="meta-row">
                 <span className="meta-key">{t.metaKind}</span>
                 <span className="meta-val">{formatKind(inspectedMetadata.mediaKind)}</span>
@@ -156,7 +156,9 @@ export function ActivityAndInspector({
                 </span>
               </div>
             </div>
-            <p className="muted-note">{t.metaPhase2Note}</p>
+            <p className="muted-note" style={{ fontSize: "11px" }}>
+              {t.metaPhase2Note}
+            </p>
           </>
         )}
       </section>

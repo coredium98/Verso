@@ -76,7 +76,7 @@ function SubfolderRow({
 
   const hasCustomSettings =
     sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
-  const fullSubPath = `${rule.folderPath}/${sub.relativePath}`;
+  const fullSubPath = `${rule.folderPath.replace(/\/+$/, "")}/${sub.relativePath}`;
 
   return (
     <tr
@@ -92,21 +92,17 @@ function SubfolderRow({
         <div className="subfolder-cell">
           <button
             type="button"
-            className="btn-ghost"
+            className="btn-quiet"
             title={fullSubPath}
-            style={{ textAlign: "left", padding: 0 }}
+            style={{ textAlign: "left", padding: 0, height: "auto" }}
             onClick={() => onRevealPath(fullSubPath)}
           >
             <span className="subfolder-relpath">{sub.relativePath}</span>
           </button>
           {priorLots.length > 0 && (
-            <div className="prior-row">
-              {priorLots.map((lot) => (
-                <span key={lot} className="prior-chip">
-                  {t.priorBatchesLabel}: {lot}
-                </span>
-              ))}
-            </div>
+            <span className="prior-note">
+              {t.priorBatchesLabel}: {priorLots.join(", ")}
+            </span>
           )}
         </div>
       </td>
@@ -114,7 +110,7 @@ function SubfolderRow({
         <input
           type="text"
           className="input-field is-mono"
-          style={{ width: "136px" }}
+          style={{ width: "132px" }}
           value={draftPrefix}
           placeholder={sub.folderName}
           aria-label={`${t.colActiveBatchPrefix} ${sub.relativePath}`}
@@ -124,7 +120,6 @@ function SubfolderRow({
             if (e.key === "Enter") {
               e.currentTarget.blur();
             } else if (e.key === "Escape") {
-              // Apple HIG Keyboards: Esc cancels active input edit without committing.
               e.preventDefault();
               cancelledRef.current = true;
               setDraftPrefix(sub.customPrefix);
@@ -155,15 +150,15 @@ function SubfolderRow({
           <option value="perFolder">CDE-4</option>
         </select>
       </td>
-      <td style={{ fontFamily: "var(--font-mono)" }}>{sub.mediaFileCount}</td>
+      <td className="num-cell">{sub.mediaFileCount}</td>
       <td>
-        <span className="stamp-badge">{sub.nextSequencePreview}</span>
+        <span className="verso-stamp">{sub.nextSequencePreview}</span>
       </td>
       <td>
-        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-quiet"
             onClick={() =>
               onSaveOverride({
                 ruleID: rule.id,
@@ -174,12 +169,12 @@ function SubfolderRow({
               })
             }
           >
-            {sub.isPaused ? `❚❚ ${t.ruleDisabled}` : `● ${t.ruleEnabled}`}
+            {sub.isPaused ? t.ruleDisabled : t.ruleEnabled}
           </button>
           {hasCustomSettings && (
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-quiet"
               onClick={() => onResetOverride(rule.id, sub.relativePath)}
             >
               {t.resetOverride}
@@ -200,42 +195,46 @@ export function SubfolderTable({
   onSubfolderContextMenu,
 }: SubfolderTableProps) {
   return (
-    <section className="panel-card">
-      <div className="panel-header">
-        <h3 className="panel-title">{t.subfoldersTitle}</h3>
-        <span className="mode-chip">{rule.discoveredSubfolders.length}</span>
+    <section className="section-block">
+      <div className="section-heading-row">
+        <h3 className="section-heading">{t.subfoldersTitle}</h3>
+        <span className="section-count">{rule.discoveredSubfolders.length}</span>
       </div>
 
-      {rule.discoveredSubfolders.length === 0 ? (
-        <p className="muted-note">{t.subfoldersEmpty}</p>
-      ) : (
-        <table className="lot-table">
-          <thead>
-            <tr>
-              <th>{t.colSubfolder}</th>
-              <th>{t.colActiveBatchPrefix}</th>
-              <th>{t.colCounter}</th>
-              <th>{t.colFiles}</th>
-              <th>{t.colNextStamp}</th>
-              <th>{t.colState}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rule.discoveredSubfolders.map((sub) => (
-              <SubfolderRow
-                key={sub.relativePath}
-                rule={rule}
-                sub={sub}
-                t={t}
-                onSaveOverride={onSaveOverride}
-                onResetOverride={onResetOverride}
-                onRevealPath={onRevealPath}
-                onSubfolderContextMenu={onSubfolderContextMenu}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
+      <div className="grouped-tray">
+        {rule.discoveredSubfolders.length === 0 ? (
+          <div className="form-row">
+            <p className="muted-note">{t.subfoldersEmpty}</p>
+          </div>
+        ) : (
+          <table className="lot-table">
+            <thead>
+              <tr>
+                <th>{t.colSubfolder}</th>
+                <th>{t.colActiveBatchPrefix}</th>
+                <th>{t.colCounter}</th>
+                <th>{t.colFiles}</th>
+                <th>{t.colNextStamp}</th>
+                <th>{t.colState}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rule.discoveredSubfolders.map((sub) => (
+                <SubfolderRow
+                  key={sub.relativePath}
+                  rule={rule}
+                  sub={sub}
+                  t={t}
+                  onSaveOverride={onSaveOverride}
+                  onResetOverride={onResetOverride}
+                  onRevealPath={onRevealPath}
+                  onSubfolderContextMenu={onSubfolderContextMenu}
+                />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </section>
   );
 }

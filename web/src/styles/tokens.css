@@ -1,51 +1,49 @@
-/* Safelight Darkroom Design Tokens */
+/* Verso · Safelight Darkroom Design Tokens (Apple SF Typography) */
 :root {
-  --color-bg-obsidian: #0d0d0d;
-  --color-bg-panel: #1a0a12;
-  --color-bg-elevated: #240f1a;
-  --color-bg-input: #12070c;
-  --color-bg-hover: #2d1321;
-  --color-bg-backdrop: rgba(13, 13, 13, 0.72);
+  /* Obsidian darkroom surfaces: calm neutral depth so Safelight rose acts as a surgical accent */
+  --color-bg-canvas: #0d0d0d;
+  --color-bg-sidebar: #130b0f;
+  --color-bg-tray: #160d12;
+  --color-bg-control: #1f1319;
+  --color-bg-control-hover: #281820;
+  --color-bg-input: #0f080b;
+  --color-bg-row-alt: rgba(245, 230, 237, 0.022);
+  --color-bg-selected: rgba(255, 45, 120, 0.14);
+  --color-bg-backdrop: rgba(10, 8, 9, 0.72);
 
-  --color-accent-primary: #ff2d78;
-  --color-accent-bubblegum: #ff6ec7;
-  --color-accent-emphasis: #ff0a54;
-  --color-accent-blush: #ffb3d9;
-  --color-accent-violet: #bf5fff;
+  /* Surgical Safelight accents (no neon haze) */
+  --color-accent-safelight: #ff2d78;
+  --color-accent-safelight-hover: #ff4f8e;
+  --color-accent-safelight-tint: rgba(255, 45, 120, 0.12);
+  --color-accent-destructive: #ff453a;
 
-  --color-text-primary: #f5e6ed;
-  --color-text-muted: #a0607a;
-  --color-text-on-accent: #0d0d0d;
+  /* Typography colors */
+  --color-text-primary: #f5eff2;
+  --color-text-secondary: #a8959e;
+  --color-text-tertiary: #75636b;
+  --color-text-on-accent: #ffffff;
 
-  --color-border-subtle: rgba(255, 45, 120, 0.16);
-  --color-border-strong: rgba(255, 45, 120, 0.42);
-  --color-border-violet: rgba(191, 95, 255, 0.35);
-  --color-focus-ring: #ff6ec7;
+  /* Crisp macOS 1px hairlines */
+  --color-hairline: rgba(245, 230, 237, 0.09);
+  --color-hairline-strong: rgba(245, 230, 237, 0.16);
+  --color-border-accent: rgba(255, 45, 120, 0.48);
+  --color-focus-ring: rgba(255, 45, 120, 0.85);
 
-  --color-accent-glow: rgba(255, 45, 120, 0.14);
-  --color-violet-glow: rgba(191, 95, 255, 0.14);
+  /* Native Apple Typography */
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, monospace;
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
+  --radius-control: 6px;
+  --radius-tray: 10px;
+  --radius-dialog: 12px;
 }
 
-/* Apple HIG Accessibility: High Contrast adaptation */
 @media (prefers-contrast: more) {
   :root {
-    --color-text-muted: #d49bb2;
-    --color-border-subtle: rgba(255, 110, 199, 0.45);
-    --color-border-strong: rgba(255, 110, 199, 0.8);
+    --color-text-secondary: #d4c4cb;
+    --color-text-tertiary: #b39fa8;
+    --color-hairline: rgba(245, 230, 237, 0.24);
+    --color-hairline-strong: rgba(245, 230, 237, 0.42);
   }
 }
