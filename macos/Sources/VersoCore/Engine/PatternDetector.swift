@@ -1,5 +1,31 @@
 import Foundation
 
+/// Summary of a single sequential lot/series detected inside a directory.
+public struct DetectedSeries: Codable, Sendable, Equatable {
+    public let prefix: String
+    public let separator: String
+    public let zeroPadDigits: Int
+    public let fileCount: Int
+    public let minNumber: Int
+    public let maxNumber: Int
+
+    public init(
+        prefix: String,
+        separator: String,
+        zeroPadDigits: Int,
+        fileCount: Int,
+        minNumber: Int,
+        maxNumber: Int
+    ) {
+        self.prefix = prefix
+        self.separator = separator
+        self.zeroPadDigits = zeroPadDigits
+        self.fileCount = fileCount
+        self.minNumber = minNumber
+        self.maxNumber = maxNumber
+    }
+}
+
 /// Pattern automatically inferred from existing media files inside a directory.
 public struct DetectedFolderPattern: Codable, Sendable, Equatable {
     public let prefix: String
@@ -8,6 +34,7 @@ public struct DetectedFolderPattern: Codable, Sendable, Equatable {
     public let highestNumber: Int
     public let matchCount: Int
     public let allDetectedPrefixes: Set<String>
+    public let detectedSeries: [DetectedSeries]
 
     public init(
         prefix: String,
@@ -15,7 +42,8 @@ public struct DetectedFolderPattern: Codable, Sendable, Equatable {
         zeroPadDigits: Int,
         highestNumber: Int,
         matchCount: Int,
-        allDetectedPrefixes: Set<String>
+        allDetectedPrefixes: Set<String>,
+        detectedSeries: [DetectedSeries] = []
     ) {
         self.prefix = prefix
         self.separator = separator
@@ -23,6 +51,7 @@ public struct DetectedFolderPattern: Codable, Sendable, Equatable {
         self.highestNumber = highestNumber
         self.matchCount = matchCount
         self.allDetectedPrefixes = allDetectedPrefixes
+        self.detectedSeries = detectedSeries
     }
 }
 
@@ -54,6 +83,7 @@ public enum PatternDetector {
         var canonicalPrefix: String
         let separator: String
         var matchCount: Int
+        var lowestNumber: Int
         var highestNumber: Int
         var zeroPadWidth: Int
     }
@@ -89,6 +119,7 @@ public enum PatternDetector {
 
             if var existing = groups[key] {
                 existing.matchCount += 1
+                existing.lowestNumber = min(existing.lowestNumber, match.number)
                 existing.highestNumber = max(existing.highestNumber, match.number)
                 existing.zeroPadWidth = max(existing.zeroPadWidth, padWidth)
                 groups[key] = existing
@@ -97,6 +128,7 @@ public enum PatternDetector {
                     canonicalPrefix: match.prefix,
                     separator: match.separator,
                     matchCount: 1,
+                    lowestNumber: match.number,
                     highestNumber: match.number,
                     zeroPadWidth: padWidth
                 )
@@ -108,26 +140,40 @@ public enum PatternDetector {
             stat.matchCount >= 2 || stat.canonicalPrefix.lowercased() == lowerFolderName
         }
 
-        guard let winner = qualifying.max(by: { lhs, rhs in
+        let sortedStats = qualifying.sorted { lhs, rhs in
             if lhs.matchCount != rhs.matchCount {
-                return lhs.matchCount < rhs.matchCount
+                return lhs.matchCount > rhs.matchCount
             }
             if lhs.highestNumber != rhs.highestNumber {
-                return lhs.highestNumber < rhs.highestNumber
+                return lhs.highestNumber > rhs.highestNumber
             }
-            return lhs.canonicalPrefix.localizedStandardCompare(rhs.canonicalPrefix) == .orderedDescending
-        }) else {
+            return lhs.canonicalPrefix.localizedStandardCompare(rhs.canonicalPrefix) == .orderedAscending
+        }
+
+        guard let winner = sortedStats.first else {
             return nil
         }
 
-        let allPrefixes = Set(qualifying.map(\.canonicalPrefix))
+        let seriesList = sortedStats.map { stat in
+            DetectedSeries(
+                prefix: stat.canonicalPrefix,
+                separator: stat.separator,
+                zeroPadDigits: max(1, min(6, stat.zeroPadWidth)),
+                fileCount: stat.matchCount,
+                minNumber: stat.lowestNumber,
+                maxNumber: stat.highestNumber
+            )
+        }
+
+        let allPrefixes = Set(sortedStats.map(\.canonicalPrefix))
         return DetectedFolderPattern(
             prefix: winner.canonicalPrefix,
             separator: winner.separator,
             zeroPadDigits: max(1, min(6, winner.zeroPadWidth)),
             highestNumber: winner.highestNumber,
             matchCount: winner.matchCount,
-            allDetectedPrefixes: allPrefixes
+            allDetectedPrefixes: allPrefixes,
+            detectedSeries: seriesList
         )
     }
 

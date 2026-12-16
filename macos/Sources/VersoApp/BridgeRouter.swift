@@ -62,6 +62,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let rel = payload["relativeSubfolderPath"] as? String
             return try encodeSuccess(await daemon.executeWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
 
+        case "previewSeriesAction":
+            let dto = try decodePayload(SeriesActionPayloadDTO.self, from: payload)
+            return try encodeSuccess(await daemon.previewSeriesAction(dto))
+
+        case "executeSeriesAction":
+            let dto = try decodePayload(SeriesActionPayloadDTO.self, from: payload)
+            return try encodeSuccess(await daemon.executeSeriesAction(dto))
+
         case "undoRename":
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))

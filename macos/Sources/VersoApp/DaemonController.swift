@@ -500,6 +500,174 @@ final class DaemonController {
         return await buildSnapshot()
     }
 
+    func previewSeriesAction(_ payload: SeriesActionPayloadDTO) async -> SeriesActionPreviewDTO {
+        guard let uuid = UUID(uuidString: payload.ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return SeriesActionPreviewDTO(totalFiles: 0, samples: [])
+        }
+
+        let plans = await Task.detached(priority: .userInitiated) {
+            Self.planSeriesAction(rule: rule, payload: payload)
+        }.value
+
+        let samples = plans.prefix(6).map {
+            SeriesRenameSampleDTO(
+                originalFilename: $0.originalFilename,
+                newFilename: $0.newFilename
+            )
+        }
+        return SeriesActionPreviewDTO(totalFiles: plans.count, samples: Array(samples))
+    }
+
+    func executeSeriesAction(_ payload: SeriesActionPayloadDTO) async -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: payload.ruleID),
+              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return await buildSnapshot()
+        }
+
+        let ruleSnapshot = state.rules[ruleIdx]
+        let isEN = state.uiLanguage == "en"
+
+        let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
+            let plans = Self.planSeriesAction(rule: ruleSnapshot, payload: payload)
+            guard !plans.isEmpty else { return ([], nil) }
+
+            let fm = FileManager.default
+            let now = Date()
+            var done: [RenameRecord] = []
+            var errMsg: String?
+
+            for item in plans {
+                let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
+                let srcURL = dirURL.appendingPathComponent(item.originalFilename)
+                let dstURL = dirURL.appendingPathComponent(item.newFilename)
+
+                guard fm.fileExists(atPath: srcURL.path) else { continue }
+                let caseOnly = item.originalFilename.caseInsensitiveCompare(item.newFilename) == .orderedSame
+                if !caseOnly && fm.fileExists(atPath: dstURL.path) { continue }
+
+                do {
+                    if caseOnly {
+                        let tmpURL = dirURL.appendingPathComponent(".verso-series-\(UUID().uuidString)")
+                        try fm.moveItem(at: srcURL, to: tmpURL)
+                        try fm.moveItem(at: tmpURL, to: dstURL)
+                    } else {
+                        try fm.moveItem(at: srcURL, to: dstURL)
+                    }
+                    done.append(
+                        RenameRecord(
+                            ruleID: ruleSnapshot.id,
+                            directoryPath: item.directoryPath,
+                            originalFilename: item.originalFilename,
+                            newFilename: item.newFilename,
+                            appliedPrefix: item.appliedPrefix,
+                            sequenceNumber: item.sequenceNumber,
+                            timestamp: now
+                        )
+                    )
+                } catch {
+                    if errMsg == nil {
+                        errMsg = isEN
+                            ? "Could not rename \(item.originalFilename): \(error.localizedDescription)"
+                            : "Impossible de renommer \(item.originalFilename) : \(error.localizedDescription)"
+                    }
+                }
+            }
+            return (done, errMsg)
+        }.value
+
+        if let firstError {
+            lastError = firstError
+        }
+
+        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !completed.isEmpty {
+            var updatedRule = state.rules[currentIdx]
+            let cleanTarget = FilenameSanitizer.sanitizePrefix(payload.targetPrefix)
+            let rel = payload.relativeSubfolderPath
+
+            if !rel.isEmpty {
+                let subName = URL(fileURLWithPath: updatedRule.folderPath).appendingPathComponent(rel).lastPathComponent
+                var override = updatedRule.subfolderOverrides[rel] ?? SubfolderOverride(relativePath: rel)
+                for rec in completed {
+                    if override.baselineFilenames.remove(rec.originalFilename) != nil {
+                        override.baselineFilenames.insert(rec.newFilename)
+                    }
+                }
+                if !cleanTarget.isEmpty {
+                    override.customPrefix = cleanTarget == subName ? "" : cleanTarget
+                    override.knownPrefixes.insert(cleanTarget)
+                }
+                updatedRule.subfolderOverrides[rel] = override
+            } else {
+                for rec in completed {
+                    if updatedRule.baselineFilenames.remove(rec.originalFilename) != nil {
+                        updatedRule.baselineFilenames.insert(rec.newFilename)
+                    }
+                }
+                if !cleanTarget.isEmpty {
+                    updatedRule.customPrefix = cleanTarget == updatedRule.folderName ? "" : cleanTarget
+                    updatedRule.knownPrefixes.insert(cleanTarget)
+                }
+            }
+
+            state.rules[currentIdx] = updatedRule
+            state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
+            if state.recentActivity.count > 200 {
+                state.recentActivity = Array(state.recentActivity.prefix(200))
+            }
+            persistAndBroadcast(refreshFSEvents: false)
+        } else {
+            broadcastSnapshot()
+        }
+
+        return await buildSnapshot()
+    }
+
+    private nonisolated static func planSeriesAction(
+        rule: FolderRule,
+        payload: SeriesActionPayloadDTO
+    ) -> [PlannedSeriesRename] {
+        let targetDirURL: URL
+        if payload.relativeSubfolderPath.isEmpty {
+            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
+        } else {
+            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
+                .appendingPathComponent(payload.relativeSubfolderPath, isDirectory: true)
+        }
+        let dirPath = targetDirURL.standardizedFileURL.path
+        let folderName = targetDirURL.lastPathComponent
+        let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+
+        switch payload.mode {
+        case "rename":
+            let sourcePrefix = payload.sourcePrefix ?? ""
+            let sourceSeparator = payload.sourceSeparator ?? rule.separator
+            return SeriesOrganizer.planRenameSeries(
+                directoryPath: dirPath,
+                filenames: files,
+                sourcePrefix: sourcePrefix,
+                sourceSeparator: sourceSeparator,
+                targetPrefix: payload.targetPrefix,
+                targetSeparator: rule.separator,
+                zeroPadDigits: rule.zeroPadDigits,
+                lowercaseExtension: rule.lowercaseExtension
+            )
+        case "combine":
+            return SeriesOrganizer.planCombineAllSeries(
+                directoryPath: dirPath,
+                filenames: files,
+                folderName: folderName,
+                mediaFilter: rule.mediaFilter,
+                targetPrefix: payload.targetPrefix,
+                targetSeparator: rule.separator,
+                zeroPadDigits: rule.zeroPadDigits,
+                lowercaseExtension: rule.lowercaseExtension
+            )
+        default:
+            return []
+        }
+    }
+
     /// Reverts a recorded rename atomically and registers the restored filename in baseline protection so FSEvents does not re-stamp it.
     func undoRename(recordID: String?) async -> AppSnapshotDTO {
         let targetIndex: Int?
@@ -962,6 +1130,17 @@ final class DaemonController {
                     existingFilenames: files
                 )
 
+                let detectedSeriesDTOs = (detected?.detectedSeries ?? []).map { s in
+                    DetectedSeriesDTO(
+                        prefix: s.prefix,
+                        separator: s.separator,
+                        zeroPadDigits: s.zeroPadDigits,
+                        fileCount: s.fileCount,
+                        minNumber: s.minNumber,
+                        maxNumber: s.maxNumber
+                    )
+                }
+
                 subfolderDTOs.append(
                     DiscoveredSubfolderDTO(
                         relativePath: rel,
@@ -973,6 +1152,7 @@ final class DaemonController {
                         isPaused: override?.isPaused ?? false,
                         counterScopeOverride: override?.counterScopeOverride,
                         knownPrefixes: tracked.sorted(),
+                        detectedSeries: detectedSeriesDTOs,
                         mediaFileCount: mediaCount,
                         nextSequencePreview: nextPreview
                     )
