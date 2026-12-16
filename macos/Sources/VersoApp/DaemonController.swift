@@ -22,6 +22,7 @@ final class DaemonController {
     }
 
     var isGloballyPaused: Bool { state.isGloballyPaused }
+    var showMenuBarExtra: Bool { state.showMenuBarExtra }
     var uiLanguage: String { state.uiLanguage }
     var rules: [FolderRule] { state.rules }
 
@@ -61,6 +62,7 @@ final class DaemonController {
             version: version,
             isGloballyPaused: state.isGloballyPaused,
             launchAtLoginEnabled: SMAppService.mainApp.status == .enabled,
+            showMenuBarExtra: state.showMenuBarExtra,
             uiLanguage: state.uiLanguage == "en" ? "en" : "fr",
             rules: ruleDTOs,
             recentActivity: Array(activityDTOs)
@@ -72,56 +74,78 @@ final class DaemonController {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = state.uiLanguage == "en" ? "Watch Folder" : "Surveiller ce dossier"
+        panel.allowsMultipleSelection = true
+        panel.prompt = state.uiLanguage == "en" ? "Watch Folder" : "Surveiller"
 
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let selectedURL = panel.url else {
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else {
             return buildSnapshot()
         }
 
-        let standardizedPath = selectedURL.standardizedFileURL.path
-        if state.rules.contains(where: { $0.folderPath.caseInsensitiveCompare(standardizedPath) == .orderedSame }) {
-            return buildSnapshot()
-        }
-
-        let bookmark = try? selectedURL.bookmarkData(
-            options: [.withSecurityScope],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )
-
-        // Protect pre-existing unnumbered files on initial registration so adding a folder never mutates legacy files unexpectedly.
-        let rootBaseline = Set(FileSystemRenamer.listDirectRegularFilenames(in: standardizedPath))
-        var initialOverrides: [String: SubfolderOverride] = [:]
-        for rel in FileSystemRenamer.discoverSubfolders(in: standardizedPath, includeNested: true) {
-            let subPath = URL(fileURLWithPath: standardizedPath).appendingPathComponent(rel).path
-            let files = Set(FileSystemRenamer.listDirectRegularFilenames(in: subPath))
-            if !files.isEmpty {
-                initialOverrides[rel] = SubfolderOverride(
-                    relativePath: rel,
-                    baselineFilenames: files
-                )
-            }
-        }
-
-        let newRule = FolderRule(
-            folderPath: standardizedPath,
-            isEnabled: true,
-            targetMode: defaultMode,
-            bookmarkData: bookmark,
-            knownPrefixes: [selectedURL.lastPathComponent],
-            baselineFilenames: rootBaseline,
-            subfolderOverrides: initialOverrides
-        )
-
-        if selectedURL.startAccessingSecurityScopedResource() {
-            activeSecurityScopedURLs[newRule.id] = selectedURL
-        }
-
-        state.rules.append(newRule)
-        persistAndBroadcast(refreshFSEvents: true)
+        _ = addFolderURLs(panel.urls, defaultMode: defaultMode)
         return buildSnapshot()
+    }
+
+    /// Registers one or multiple directories (via NSOpenPanel or Finder Drag-and-Drop). Returns the last added rule ID if any.
+    @discardableResult
+    func addFolderURLs(_ urls: [URL], defaultMode: RuleTargetMode = .subfolders) -> UUID? {
+        var lastAddedID: UUID?
+        var isDir: ObjCBool = false
+
+        for rawURL in urls {
+            let selectedURL = rawURL.standardizedFileURL
+            guard FileManager.default.fileExists(atPath: selectedURL.path, isDirectory: &isDir),
+                  isDir.boolValue else {
+                continue
+            }
+
+            let standardizedPath = selectedURL.path
+            if let existing = state.rules.first(where: { $0.folderPath.caseInsensitiveCompare(standardizedPath) == .orderedSame }) {
+                lastAddedID = existing.id
+                continue
+            }
+
+            let bookmark = try? selectedURL.bookmarkData(
+                options: [.withSecurityScope],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+
+            let rootBaseline = Set(FileSystemRenamer.listDirectRegularFilenames(in: standardizedPath))
+            var initialOverrides: [String: SubfolderOverride] = [:]
+            for rel in FileSystemRenamer.discoverSubfolders(in: standardizedPath, includeNested: true) {
+                let subPath = URL(fileURLWithPath: standardizedPath).appendingPathComponent(rel).path
+                let files = Set(FileSystemRenamer.listDirectRegularFilenames(in: subPath))
+                if !files.isEmpty {
+                    initialOverrides[rel] = SubfolderOverride(
+                        relativePath: rel,
+                        baselineFilenames: files
+                    )
+                }
+            }
+
+            let newRule = FolderRule(
+                folderPath: standardizedPath,
+                isEnabled: true,
+                targetMode: defaultMode,
+                bookmarkData: bookmark,
+                knownPrefixes: [selectedURL.lastPathComponent],
+                baselineFilenames: rootBaseline,
+                subfolderOverrides: initialOverrides
+            )
+
+            if selectedURL.startAccessingSecurityScopedResource() {
+                activeSecurityScopedURLs[newRule.id] = selectedURL
+            }
+
+            state.rules.append(newRule)
+            lastAddedID = newRule.id
+        }
+
+        if lastAddedID != nil {
+            persistAndBroadcast(refreshFSEvents: true)
+        }
+        return lastAddedID
     }
 
     func updateRule(_ payload: UpdateRulePayloadDTO) -> AppSnapshotDTO {
@@ -229,7 +253,6 @@ final class DaemonController {
 
         var rule = state.rules[idx]
         if let current = rule.subfolderOverrides[relativePath] {
-            // Keep baseline & knownPrefixes history while clearing user custom prefix/pause/counter overrides.
             let subDirURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(relativePath)
             var cleaned = current
             cleaned.customPrefix = ""
@@ -270,6 +293,16 @@ final class DaemonController {
         return buildSnapshot()
     }
 
+    func setShowMenuBarExtra(_ visible: Bool) -> AppSnapshotDTO {
+        state.showMenuBarExtra = visible
+        if !visible {
+            // Ensure app remains accessible in the Dock whenever menu bar extra is hidden.
+            NSApp.setActivationPolicy(.regular)
+        }
+        persistAndBroadcast(refreshFSEvents: false)
+        return buildSnapshot()
+    }
+
     func setLanguage(_ language: String) -> AppSnapshotDTO {
         state.uiLanguage = language == "en" ? "en" : "fr"
         persistAndBroadcast(refreshFSEvents: false)
@@ -284,7 +317,7 @@ final class DaemonController {
                 try SMAppService.mainApp.unregister()
             }
         } catch {
-            // Registration requires running from a signed .app bundle in /Applications; ignore gracefully in dev mode.
+            // Requires running from signed .app bundle in /Applications.
         }
         broadcastSnapshot()
         return buildSnapshot()
@@ -403,11 +436,8 @@ final class DaemonController {
                 continue
             }
 
-            // Re-list and re-plan strictly for stable files so sequence numbers reflect exact disk state.
             let latestFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
-            let filteredForPlanning = latestFiles.filter { name in
-                !pendingSet.contains(name)
-            }
+            let filteredForPlanning = latestFiles.filter { !pendingSet.contains($0) }
             let finalPlan = SequencePlanner.planDirectory(
                 rule: matchingRule,
                 directoryPath: dirPath,
@@ -432,7 +462,6 @@ final class DaemonController {
         if didMutate {
             persistAndBroadcast(refreshFSEvents: false)
         } else {
-            // Subfolder creations/deletions should still refresh any open UI window.
             broadcastSnapshot()
         }
 
@@ -446,7 +475,6 @@ final class DaemonController {
     }
 
     private func bestMatchingRule(forDirectory dirPath: String) -> FolderRule? {
-        // Pick the deepest matching rule root if nested rules exist.
         state.rules
             .filter { SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: dirPath) != nil }
             .max { $0.folderPath.count < $1.folderPath.count }
@@ -472,7 +500,6 @@ final class DaemonController {
         let directFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
         let directPreview = computeNextStampPreview(
             rule: rule,
-            directoryPath: rule.folderPath,
             activePrefix: rule.effectiveDirectPrefix,
             counterScope: rule.counterScope,
             knownPrefixes: rule.knownPrefixes.union([rule.folderName, rule.effectiveDirectPrefix]),
@@ -485,7 +512,6 @@ final class DaemonController {
                 in: rule.folderPath,
                 includeNested: rule.includeNestedSubfolders
             )
-            // Merge discovered directories on disk with any saved overrides.
             let allRelPaths = Array(Set(discovered).union(rule.subfolderOverrides.keys)).sorted {
                 $0.localizedStandardCompare($1) == .orderedAscending
             }
@@ -507,7 +533,6 @@ final class DaemonController {
 
                 let nextPreview = computeNextStampPreview(
                     rule: rule,
-                    directoryPath: fullURL.path,
                     activePrefix: effectivePrefix,
                     counterScope: effectiveScope,
                     knownPrefixes: tracked,
@@ -552,7 +577,6 @@ final class DaemonController {
 
     private func computeNextStampPreview(
         rule: FolderRule,
-        directoryPath: String,
         activePrefix: String,
         counterScope: CounterScope,
         knownPrefixes: Set<String>,

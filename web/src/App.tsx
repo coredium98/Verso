@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "./bridge/client";
 import { ActivityAndInspector } from "./components/ActivityAndInspector";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { RuleWorkbench } from "./components/RuleWorkbench";
 import { Sidebar } from "./components/Sidebar";
 import { getCatalog } from "./i18n";
 import type {
   AppSnapshot,
+  DiscoveredSubfolderDTO,
+  FolderRuleDTO,
   MediaMetadataDTO,
   RenameRecordDTO,
   SetSubfolderOverridePayload,
@@ -13,11 +17,71 @@ import type {
   UpdateRulePayload,
 } from "./types/domain";
 
+const STORAGE_KEYS = {
+  selectedRuleID: "verso.selectedRuleID",
+  sidebarWidth: "verso.sidebarWidth",
+  inspectorWidth: "verso.inspectorWidth",
+  sidebarCollapsed: "verso.sidebarCollapsed",
+  inspectorCollapsed: "verso.inspectorCollapsed",
+} as const;
+
+function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
+  if (typeof window === "undefined") return fallback;
+  const raw = Number(window.localStorage.getItem(key));
+  if (!Number.isFinite(raw) || raw <= 0) return fallback;
+  return Math.max(min, Math.min(max, raw));
+}
+
+function readStoredBoolean(key: string, fallback: boolean): boolean {
+  if (typeof window === "undefined") return fallback;
+  const raw = window.localStorage.getItem(key);
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return fallback;
+}
+
 export function App() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
-  const [selectedRuleID, setSelectedRuleID] = useState<string | null>(null);
+  const [selectedRuleID, setSelectedRuleID] = useState<string | null>(() =>
+    typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEYS.selectedRuleID) : null,
+  );
   const [selectedActivityID, setSelectedActivityID] = useState<string | null>(null);
   const [inspectedMetadata, setInspectedMetadata] = useState<MediaMetadataDTO | null>(null);
+
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    readStoredNumber(STORAGE_KEYS.sidebarWidth, 248, 188, 340),
+  );
+  const [inspectorWidth, setInspectorWidth] = useState(() =>
+    readStoredNumber(STORAGE_KEYS.inspectorWidth, 300, 240, 440),
+  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    readStoredBoolean(STORAGE_KEYS.sidebarCollapsed, false),
+  );
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(() =>
+    readStoredBoolean(STORAGE_KEYS.inspectorCollapsed, false),
+  );
+
+  const [isWindowActive, setIsWindowActive] = useState(true);
+  const [isDragHovering, setIsDragHovering] = useState(false);
+  const [pendingRemoveRule, setPendingRemoveRule] = useState<FolderRuleDTO | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuEntry[];
+  } | null>(null);
+
+  const draggingPaneRef = useRef<"sidebar" | "inspector" | null>(null);
+
+  const selectRuleAndPersist = useCallback((id: string | null) => {
+    setSelectedRuleID(id);
+    if (typeof window !== "undefined") {
+      if (id) {
+        window.localStorage.setItem(STORAGE_KEYS.selectedRuleID, id);
+      } else {
+        window.localStorage.removeItem(STORAGE_KEYS.selectedRuleID);
+      }
+    }
+  }, []);
 
   const applySnapshot = useCallback((next: AppSnapshot) => {
     setSnapshot(next);
@@ -25,15 +89,181 @@ export function App() {
       if (prev && next.rules.some((r) => r.id === prev)) {
         return prev;
       }
-      return next.rules[0]?.id ?? null;
+      const fallback = next.rules[0]?.id ?? null;
+      if (typeof window !== "undefined") {
+        if (fallback) {
+          window.localStorage.setItem(STORAGE_KEYS.selectedRuleID, fallback);
+        } else {
+          window.localStorage.removeItem(STORAGE_KEYS.selectedRuleID);
+        }
+      }
+      return fallback;
     });
   }, []);
 
   useEffect(() => {
     void versoBridge.invoke("getSnapshot").then(applySnapshot);
-    const unsubscribe = versoBridge.subscribe(applySnapshot);
-    return unsubscribe;
+    const unsubSnap = versoBridge.subscribe(applySnapshot);
+    const unsubActive = versoBridge.onWindowActiveChange(setIsWindowActive);
+    const unsubDrag = versoBridge.onDragHoverChange(setIsDragHovering);
+
+    const handleWindowFocus = () => setIsWindowActive(true);
+    const handleWindowBlur = () => setIsWindowActive(false);
+    const suppressGenericBrowserMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
+        return;
+      }
+      e.preventDefault();
+    };
+
+    window.addEventListener("focus", handleWindowFocus);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("contextmenu", suppressGenericBrowserMenu);
+
+    return () => {
+      unsubSnap();
+      unsubActive();
+      unsubDrag();
+      window.removeEventListener("focus", handleWindowFocus);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("contextmenu", suppressGenericBrowserMenu);
+    };
   }, [applySnapshot]);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, String(next));
+      return next;
+    });
+  }, []);
+
+  const toggleInspector = useCallback(() => {
+    setInspectorCollapsed((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(STORAGE_KEYS.inspectorCollapsed, String(next));
+      return next;
+    });
+  }, []);
+
+  const selectedRule =
+    snapshot?.rules.find((r) => r.id === selectedRuleID) ?? snapshot?.rules[0] ?? null;
+
+  // Keep native macOS NSWindow title synced with active content (Apple HIG Toolbars/Windows).
+  useEffect(() => {
+    const title = selectedRule ? selectedRule.folderName : "";
+    void versoBridge.invoke("setWindowTitle", { title });
+  }, [selectedRule]);
+
+  const handleScanNow = useCallback(
+    async (ruleID: string) => {
+      const next = await versoBridge.invoke("scanRuleNow", { ruleID });
+      applySnapshot(next);
+    },
+    [applySnapshot],
+  );
+
+  const handleRevealPath = useCallback(async (path: string) => {
+    await versoBridge.invoke("revealInFinder", { path });
+  }, []);
+
+  const handleQuickLook = useCallback(async (filePath: string) => {
+    await versoBridge.invoke("quickLookMedia", { filePath });
+  }, []);
+
+  // Listen for native macOS menu bar & keyboard commands.
+  useEffect(() => {
+    const unsubMenu = versoBridge.onMenuAction((event) => {
+      switch (event.action) {
+        case "toggleSidebar":
+          toggleSidebar();
+          break;
+        case "toggleInspector":
+          toggleInspector();
+          break;
+        case "scanSelectedRule":
+          if (selectedRule) {
+            void handleScanNow(selectedRule.id);
+          }
+          break;
+        case "revealSelectedRule":
+          if (selectedRule) {
+            void handleRevealPath(selectedRule.folderPath);
+          }
+          break;
+        case "quickLookSelected": {
+          const activeRec =
+            snapshot?.recentActivity.find((a) => a.id === selectedActivityID) ??
+            snapshot?.recentActivity[0];
+          if (activeRec) {
+            void handleQuickLook(activeRec.destinationPath);
+          }
+          break;
+        }
+        case "selectRule":
+          if (event.addedRuleID) {
+            selectRuleAndPersist(event.addedRuleID);
+          }
+          break;
+      }
+    });
+
+    const handleGlobalKeys = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inEditable = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+
+      // Spacebar Quick Look preview when an activity item is selected outside text inputs.
+      if (!inEditable && e.code === "Space" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const activeRec = snapshot?.recentActivity.find((a) => a.id === selectedActivityID);
+        if (activeRec) {
+          e.preventDefault();
+          void handleQuickLook(activeRec.destinationPath);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleGlobalKeys);
+    return () => {
+      unsubMenu();
+      window.removeEventListener("keydown", handleGlobalKeys);
+    };
+  }, [
+    handleQuickLook,
+    handleRevealPath,
+    handleScanNow,
+    selectRuleAndPersist,
+    selectedActivityID,
+    selectedRule,
+    snapshot?.recentActivity,
+    toggleInspector,
+    toggleSidebar,
+  ]);
+
+  // Split-view divider pointer dragging
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (draggingPaneRef.current === "sidebar") {
+        const clamped = Math.max(188, Math.min(340, e.clientX));
+        setSidebarWidth(clamped);
+        window.localStorage.setItem(STORAGE_KEYS.sidebarWidth, String(clamped));
+      } else if (draggingPaneRef.current === "inspector") {
+        const clamped = Math.max(240, Math.min(440, window.innerWidth - e.clientX));
+        setInspectorWidth(clamped);
+        window.localStorage.setItem(STORAGE_KEYS.inspectorWidth, String(clamped));
+      }
+    };
+    const handleMouseUp = () => {
+      draggingPaneRef.current = null;
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, []);
 
   const handleAddFolder = async () => {
     const prevIDs = new Set(snapshot?.rules.map((r) => r.id) ?? []);
@@ -41,7 +271,7 @@ export function App() {
     applySnapshot(next);
     const created = next.rules.find((r) => !prevIDs.has(r.id));
     if (created) {
-      setSelectedRuleID(created.id);
+      selectRuleAndPersist(created.id);
     }
   };
 
@@ -50,13 +280,11 @@ export function App() {
     applySnapshot(next);
   };
 
-  const handleRemoveRule = async (ruleID: string) => {
-    const next = await versoBridge.invoke("removeRule", { ruleID });
-    applySnapshot(next);
-  };
-
-  const handleScanNow = async (ruleID: string) => {
-    const next = await versoBridge.invoke("scanRuleNow", { ruleID });
+  const handleConfirmRemoveRule = async () => {
+    if (!pendingRemoveRule) return;
+    const idToRemove = pendingRemoveRule.id;
+    setPendingRemoveRule(null);
+    const next = await versoBridge.invoke("removeRule", { ruleID: idToRemove });
     applySnapshot(next);
   };
 
@@ -75,6 +303,11 @@ export function App() {
     const next = await versoBridge.invoke("setGlobalPause", {
       paused: !snapshot.isGloballyPaused,
     });
+    applySnapshot(next);
+  };
+
+  const handleToggleShowMenuBarExtra = async (visible: boolean) => {
+    const next = await versoBridge.invoke("setShowMenuBarExtra", { visible });
     applySnapshot(next);
   };
 
@@ -101,50 +334,204 @@ export function App() {
     setInspectedMetadata(null);
   };
 
-  const handleRevealPath = async (path: string) => {
-    await versoBridge.invoke("revealInFinder", { path });
-  };
-
   if (!snapshot) {
     return <div className="workbench-shell" />;
   }
 
   const t = getCatalog(snapshot.uiLanguage);
-  const selectedRule =
-    snapshot.rules.find((r) => r.id === selectedRuleID) ?? snapshot.rules[0] ?? null;
+
+  const openRuleContextMenu = (e: React.MouseEvent, rule: FolderRuleDTO) => {
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: "scan",
+          label: t.scanNow,
+          onSelect: () => void handleScanNow(rule.id),
+        },
+        {
+          id: "reveal",
+          label: t.revealInFinder,
+          onSelect: () => void handleRevealPath(rule.folderPath),
+        },
+        {
+          id: "toggle",
+          label: rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction,
+          onSelect: () => void handleUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled }),
+        },
+        { id: "sep-1", separator: true },
+        {
+          id: "remove",
+          label: t.removeFolder,
+          destructive: true,
+          onSelect: () => setPendingRemoveRule(rule),
+        },
+      ],
+    });
+  };
+
+  const openSubfolderContextMenu = (
+    e: React.MouseEvent,
+    rule: FolderRuleDTO,
+    sub: DiscoveredSubfolderDTO,
+  ) => {
+    const fullPath = `${rule.folderPath}/${sub.relativePath}`;
+    const hasCustom =
+      sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
+    const entries: ContextMenuEntry[] = [
+      {
+        id: "reveal-sub",
+        label: t.revealInFinder,
+        onSelect: () => void handleRevealPath(fullPath),
+      },
+      {
+        id: "pause-sub",
+        label: sub.isPaused ? t.resumeRuleAction : t.pauseRuleAction,
+        onSelect: () =>
+          void handleSaveSubfolderOverride({
+            ruleID: rule.id,
+            relativePath: sub.relativePath,
+            customPrefix: sub.customPrefix,
+            isPaused: !sub.isPaused,
+            counterScopeOverride: sub.counterScopeOverride,
+          }),
+      },
+    ];
+    if (hasCustom) {
+      entries.push(
+        { id: "sep-sub", separator: true },
+        {
+          id: "reset-sub",
+          label: t.resetOverride,
+          onSelect: () => void handleResetSubfolderOverride(rule.id, sub.relativePath),
+        },
+      );
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, items: entries });
+  };
+
+  const openActivityContextMenu = (e: React.MouseEvent, rec: RenameRecordDTO) => {
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: "ql",
+          label: t.quickLookAction,
+          onSelect: () => void handleQuickLook(rec.destinationPath),
+        },
+        {
+          id: "reveal-act",
+          label: t.revealInFinder,
+          onSelect: () => void handleRevealPath(rec.destinationPath),
+        },
+        {
+          id: "copy-name",
+          label: t.copyFilenameAction,
+          onSelect: () => void navigator.clipboard?.writeText(rec.newFilename),
+        },
+      ],
+    });
+  };
 
   return (
-    <div className="workbench-shell">
-      <Sidebar
-        snapshot={snapshot}
-        t={t}
-        selectedRuleID={selectedRule?.id ?? null}
-        onSelectRule={setSelectedRuleID}
-        onAddFolder={handleAddFolder}
-        onToggleGlobalPause={handleToggleGlobalPause}
-        onToggleLaunchAtLogin={handleToggleLaunchAtLogin}
-        onChangeLanguage={handleChangeLanguage}
-      />
+    <div className={`workbench-shell ${isWindowActive ? "" : "is-window-inactive"}`}>
+      {isDragHovering && (
+        <div className="drop-overlay">
+          <div className="drop-overlay-card">{t.dropFoldersPrompt}</div>
+        </div>
+      )}
+
+      {!sidebarCollapsed && (
+        <>
+          <Sidebar
+            width={sidebarWidth}
+            snapshot={snapshot}
+            t={t}
+            selectedRuleID={selectedRule?.id ?? null}
+            onSelectRule={selectRuleAndPersist}
+            onRuleContextMenu={openRuleContextMenu}
+            onAddFolder={handleAddFolder}
+            onToggleGlobalPause={handleToggleGlobalPause}
+            onToggleShowMenuBarExtra={handleToggleShowMenuBarExtra}
+            onToggleLaunchAtLogin={handleToggleLaunchAtLogin}
+            onChangeLanguage={handleChangeLanguage}
+          />
+          <div
+            className="split-divider"
+            role="separator"
+            aria-orientation="vertical"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              draggingPaneRef.current = "sidebar";
+            }}
+          />
+        </>
+      )}
+
       <RuleWorkbench
         rule={selectedRule}
         t={t}
+        sidebarCollapsed={sidebarCollapsed}
+        inspectorCollapsed={inspectorCollapsed}
+        onToggleSidebar={toggleSidebar}
+        onToggleInspector={toggleInspector}
         onAddFolder={handleAddFolder}
         onUpdateRule={handleUpdateRule}
-        onRemoveRule={handleRemoveRule}
+        onRequestRemoveRule={setPendingRemoveRule}
         onScanNow={handleScanNow}
         onRevealPath={handleRevealPath}
         onSaveSubfolderOverride={handleSaveSubfolderOverride}
         onResetSubfolderOverride={handleResetSubfolderOverride}
+        onSubfolderContextMenu={openSubfolderContextMenu}
       />
-      <ActivityAndInspector
-        activity={snapshot.recentActivity}
-        selectedActivityID={selectedActivityID}
-        inspectedMetadata={inspectedMetadata}
-        t={t}
-        onSelectActivity={handleSelectActivity}
-        onClearActivity={handleClearActivity}
-        onRevealPath={handleRevealPath}
-      />
+
+      {!inspectorCollapsed && (
+        <>
+          <div
+            className="split-divider"
+            role="separator"
+            aria-orientation="vertical"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              draggingPaneRef.current = "inspector";
+            }}
+          />
+          <ActivityAndInspector
+            width={inspectorWidth}
+            activity={snapshot.recentActivity}
+            selectedActivityID={selectedActivityID}
+            inspectedMetadata={inspectedMetadata}
+            t={t}
+            onSelectActivity={handleSelectActivity}
+            onQuickLook={handleQuickLook}
+            onActivityContextMenu={openActivityContextMenu}
+            onClearActivity={handleClearActivity}
+            onRevealPath={handleRevealPath}
+          />
+        </>
+      )}
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
+
+      {pendingRemoveRule && (
+        <ConfirmDialog
+          title={t.confirmRemoveTitle}
+          body={t.confirmRemoveBody}
+          cancelLabel={t.cancelAction}
+          confirmLabel={t.removeFolder}
+          onCancel={() => setPendingRemoveRule(null)}
+          onConfirm={handleConfirmRemoveRule}
+        />
+      )}
     </div>
   );
 }

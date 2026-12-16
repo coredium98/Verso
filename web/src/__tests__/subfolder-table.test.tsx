@@ -74,6 +74,30 @@ describe("SubfolderTable lot prefix interaction", () => {
     });
   });
 
+  it("cancels and reverts prefix edit without saving when pressing Escape (Apple HIG Keyboards)", () => {
+    const onSaveOverride = vi.fn();
+
+    render(
+      <SubfolderTable
+        rule={sampleRule}
+        t={frCatalog}
+        onSaveOverride={onSaveOverride}
+        onResetOverride={vi.fn()}
+        onRevealPath={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText(
+      `${frCatalog.colActiveBatchPrefix} ABC/Prints`,
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "UNWANTED" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.blur(input);
+
+    expect(onSaveOverride).not.toHaveBeenCalled();
+    expect(input.value).toBe("XYZ");
+  });
+
   it("updates counter scope override and supports resetting custom subfolder overrides", () => {
     const onSaveOverride = vi.fn();
     const onResetOverride = vi.fn();

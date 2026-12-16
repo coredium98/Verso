@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   CounterScope,
   DiscoveredSubfolderDTO,
@@ -13,6 +13,11 @@ interface SubfolderTableProps {
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
+  onSubfolderContextMenu?: (
+    event: React.MouseEvent,
+    rule: FolderRuleDTO,
+    sub: DiscoveredSubfolderDTO,
+  ) => void;
 }
 
 interface SubfolderRowProps {
@@ -22,6 +27,11 @@ interface SubfolderRowProps {
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
+  onSubfolderContextMenu?: (
+    event: React.MouseEvent,
+    rule: FolderRuleDTO,
+    sub: DiscoveredSubfolderDTO,
+  ) => void;
 }
 
 function SubfolderRow({
@@ -31,14 +41,20 @@ function SubfolderRow({
   onSaveOverride,
   onResetOverride,
   onRevealPath,
+  onSubfolderContextMenu,
 }: SubfolderRowProps) {
   const [draftPrefix, setDraftPrefix] = useState(sub.customPrefix);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     setDraftPrefix(sub.customPrefix);
   }, [sub.customPrefix]);
 
   const commitPrefix = () => {
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      return;
+    }
     const trimmed = draftPrefix.trim();
     if (trimmed === sub.customPrefix) {
       return;
@@ -60,16 +76,26 @@ function SubfolderRow({
 
   const hasCustomSettings =
     sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
+  const fullSubPath = `${rule.folderPath}/${sub.relativePath}`;
 
   return (
-    <tr>
+    <tr
+      onContextMenu={(e) => {
+        if (onSubfolderContextMenu) {
+          e.preventDefault();
+          e.stopPropagation();
+          onSubfolderContextMenu(e, rule, sub);
+        }
+      }}
+    >
       <td>
         <div className="subfolder-cell">
           <button
             type="button"
             className="btn-ghost"
+            title={fullSubPath}
             style={{ textAlign: "left", padding: 0 }}
-            onClick={() => onRevealPath(`${rule.folderPath}/${sub.relativePath}`)}
+            onClick={() => onRevealPath(fullSubPath)}
           >
             <span className="subfolder-relpath">{sub.relativePath}</span>
           </button>
@@ -96,6 +122,12 @@ function SubfolderRow({
           onBlur={commitPrefix}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              // Apple HIG Keyboards: Esc cancels active input edit without committing.
+              e.preventDefault();
+              cancelledRef.current = true;
+              setDraftPrefix(sub.customPrefix);
               e.currentTarget.blur();
             }
           }}
@@ -142,7 +174,7 @@ function SubfolderRow({
               })
             }
           >
-            {sub.isPaused ? t.ruleDisabled : t.ruleEnabled}
+            {sub.isPaused ? `❚❚ ${t.ruleDisabled}` : `● ${t.ruleEnabled}`}
           </button>
           {hasCustomSettings && (
             <button
@@ -165,6 +197,7 @@ export function SubfolderTable({
   onSaveOverride,
   onResetOverride,
   onRevealPath,
+  onSubfolderContextMenu,
 }: SubfolderTableProps) {
   return (
     <section className="panel-card">
@@ -197,6 +230,7 @@ export function SubfolderTable({
                 onSaveOverride={onSaveOverride}
                 onResetOverride={onResetOverride}
                 onRevealPath={onRevealPath}
+                onSubfolderContextMenu={onSubfolderContextMenu}
               />
             ))}
           </tbody>

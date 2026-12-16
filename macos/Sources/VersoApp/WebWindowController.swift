@@ -25,7 +25,6 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         let trimmed = relativePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let candidateURL = rootDirectory.appendingPathComponent(trimmed).standardizedFileURL
 
-        // Prevent directory traversal outside the bundled web root.
         guard candidateURL.path.hasPrefix(rootDirectory.path),
               let data = try? Data(contentsOf: candidateURL) else {
             urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
@@ -64,9 +63,65 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
+/// Host view wrapping WKWebView to intercept native Finder folder drag-and-drop cleanly across the window.
+@MainActor
+final class FolderDropContainerView: NSView {
+    var onDragHoverChanged: ((Bool) -> Void)?
+    var onFoldersDropped: (([URL]) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let dirs = Self.extractDirectories(from: sender.draggingPasteboard)
+        guard !dirs.isEmpty else { return [] }
+        onDragHoverChanged?(true)
+        return .copy
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        onDragHoverChanged?(false)
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        onDragHoverChanged?(false)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        onDragHoverChanged?(false)
+        let dirs = Self.extractDirectories(from: sender.draggingPasteboard)
+        guard !dirs.isEmpty else { return false }
+        onFoldersDropped?(dirs)
+        return true
+    }
+
+    private static func extractDirectories(from pasteboard: NSPasteboard) -> [URL] {
+        guard let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL] else {
+            return []
+        }
+
+        var isDir: ObjCBool = false
+        return urls.filter { url in
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+        }
+    }
+}
+
 /// Hosts the React UI inside an on-demand WKWebView and tears down 100% of WebKit/GPU resources when closed.
 @MainActor
 final class WebWindowController: NSObject, NSWindowDelegate {
+    private static let frameAutosaveName = "VersoMainWindowFrame"
+
     private unowned let daemon: DaemonController
     private var window: NSWindow?
     private var webView: WKWebView?
@@ -92,7 +147,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
 
         let contentController = WKUserContentController()
-        let router = BridgeRouter(daemon: daemon)
+        let router = BridgeRouter(daemon: daemon, windowController: self)
         contentController.addScriptMessageHandler(router, contentWorld: .page, name: "verso")
         self.bridgeRouter = router
 
@@ -103,24 +158,47 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             config.setURLSchemeHandler(VersoAssetSchemeHandler(rootDirectory: webRoot), forURLScheme: "verso")
         }
 
-        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 1080, height: 720), configuration: config)
+        let initialRect = NSRect(x: 0, y: 0, width: 1120, height: 740)
+        let wv = WKWebView(frame: initialRect, configuration: config)
+        wv.autoresizingMask = [.width, .height]
         wv.setValue(false, forKey: "drawsBackground")
 
+        let dropContainer = FolderDropContainerView(frame: initialRect)
+        dropContainer.autoresizingMask = [.width, .height]
+        dropContainer.addSubview(wv)
+
+        dropContainer.onDragHoverChanged = { [weak self] hovering in
+            self?.evaluateJS("window.__VERSO_DRAG_HOVER__ && window.__VERSO_DRAG_HOVER__(\(hovering ? "true" : "false"));")
+        }
+        dropContainer.onFoldersDropped = { [weak self] urls in
+            guard let self else { return }
+            if let addedID = self.daemon.addFolderURLs(urls, defaultMode: .subfolders) {
+                self.sendMenuAction("selectRule", addedRuleID: addedID.uuidString)
+            }
+        }
+
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1080, height: 720),
+            contentRect: initialRect,
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        win.title = "Verso"
+        // Per Apple HIG Toolbars/Windows: title reflects active context rather than repeating app name.
+        win.title = daemon.rules.first?.folderName ?? ""
         win.titlebarAppearsTransparent = true
         win.isMovableByWindowBackground = true
+        win.collectionBehavior.insert(.fullScreenPrimary)
         win.backgroundColor = NSColor(srgbRed: 0.051, green: 0.051, blue: 0.051, alpha: 1.0)
         win.minSize = NSSize(width: 860, height: 560)
         win.isReleasedWhenClosed = false
-        win.contentView = wv
+        win.contentView = dropContainer
         win.delegate = self
-        win.center()
+
+        let restoredFrame = win.setFrameUsingName(Self.frameAutosaveName)
+        if !restoredFrame {
+            win.center()
+        }
+        win.setFrameAutosaveName(Self.frameAutosaveName)
 
         self.webView = wv
         self.window = win
@@ -147,10 +225,37 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func updateWindowTitle(_ title: String) {
+        window?.title = title
+    }
+
+    func sendMenuAction(_ action: String, addedRuleID: String? = nil) {
+        if window == nil {
+            showWindow()
+        }
+        let event = NativeMenuActionEventDTO(action: action, addedRuleID: addedRuleID)
+        guard let data = try? JSONEncoder().encode(event),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        evaluateJS("window.__VERSO_MENU_ACTION__ && window.__VERSO_MENU_ACTION__(\(json));")
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        evaluateJS("window.__VERSO_WINDOW_ACTIVE__ && window.__VERSO_WINDOW_ACTIVE__(true);")
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        evaluateJS("window.__VERSO_WINDOW_ACTIVE__ && window.__VERSO_WINDOW_ACTIVE__(false);")
+    }
+
     func windowWillClose(_ notification: Notification) {
+        window?.saveFrame(usingName: Self.frameAutosaveName)
         tearDownWebView()
-        // Return to menu-bar-only accessory mode so zero Dock/GPU surface stays allocated while idle.
-        NSApp.setActivationPolicy(.accessory)
+        if daemon.showMenuBarExtra {
+            // Return to menu-bar-only accessory mode so zero Dock/GPU surface stays allocated while idle.
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 
     private func tearDownWebView() {
@@ -187,13 +292,14 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     private func pushSnapshotToWebView(_ snapshot: AppSnapshotDTO) {
-        guard let wv = webView,
-              let jsonData = try? JSONEncoder().encode(snapshot),
+        guard let jsonData = try? JSONEncoder().encode(snapshot),
               let jsonString = String(data: jsonData, encoding: .utf8) else {
             return
         }
+        evaluateJS("window.__VERSO_PUSH_SNAPSHOT__ && window.__VERSO_PUSH_SNAPSHOT__(\(jsonString));")
+    }
 
-        let script = "window.__VERSO_PUSH_SNAPSHOT__ && window.__VERSO_PUSH_SNAPSHOT__(\(jsonString));"
-        wv.evaluateJavaScript(script, completionHandler: nil)
+    private func evaluateJS(_ script: String) {
+        webView?.evaluateJavaScript(script, completionHandler: nil)
     }
 }

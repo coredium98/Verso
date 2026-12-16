@@ -2,11 +2,14 @@ import type { MediaMetadataDTO, RenameRecordDTO } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 
 interface ActivityAndInspectorProps {
+  width: number;
   activity: RenameRecordDTO[];
   selectedActivityID: string | null;
   inspectedMetadata: MediaMetadataDTO | null;
   t: TranslationCatalog;
   onSelectActivity: (record: RenameRecordDTO) => void;
+  onQuickLook: (filePath: string) => void;
+  onActivityContextMenu: (event: React.MouseEvent, record: RenameRecordDTO) => void;
   onClearActivity: () => void;
   onRevealPath: (path: string) => void;
 }
@@ -19,11 +22,14 @@ function formatBytes(bytes: number): string {
 }
 
 export function ActivityAndInspector({
+  width,
   activity,
   selectedActivityID,
   inspectedMetadata,
   t,
   onSelectActivity,
+  onQuickLook,
+  onActivityContextMenu,
   onClearActivity,
   onRevealPath,
 }: ActivityAndInspectorProps) {
@@ -38,8 +44,20 @@ export function ActivityAndInspector({
     }
   };
 
+  const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (activity.length === 0) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const currentIndex = activity.findIndex((a) => a.id === selectedActivityID);
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const nextIndex =
+        currentIndex < 0 ? 0 : (currentIndex + delta + activity.length) % activity.length;
+      onSelectActivity(activity[nextIndex]);
+    }
+  };
+
   return (
-    <aside className="right-rail">
+    <aside className="right-rail" style={{ width: `${width}px` }}>
       <section className="activity-box">
         <div className="panel-header">
           <span className="section-eyebrow">{t.activityTitle}</span>
@@ -53,14 +71,23 @@ export function ActivityAndInspector({
         {activity.length === 0 ? (
           <p className="muted-note">{t.activityEmpty}</p>
         ) : (
-          <div className="activity-list">
+          <div className="activity-list" role="listbox" tabIndex={0} onKeyDown={handleListKeyDown}>
             {activity.map((rec) => (
               <button
                 key={rec.id}
                 type="button"
+                role="option"
+                aria-selected={rec.id === selectedActivityID}
+                title={rec.destinationPath}
                 className={`activity-item ${rec.id === selectedActivityID ? "is-selected" : ""}`}
                 onClick={() => onSelectActivity(rec)}
                 onDoubleClick={() => onRevealPath(rec.destinationPath)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelectActivity(rec);
+                  onActivityContextMenu(e, rec);
+                }}
               >
                 <span className="activity-new">{rec.newFilename}</span>
                 <span className="activity-old">{rec.originalFilename}</span>
@@ -71,7 +98,18 @@ export function ActivityAndInspector({
       </section>
 
       <section className="inspector-box">
-        <span className="section-eyebrow">{t.inspectorTitle}</span>
+        <div className="panel-header">
+          <span className="section-eyebrow">{t.inspectorTitle}</span>
+          {inspectedMetadata && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => onQuickLook(inspectedMetadata.filePath)}
+            >
+              {t.quickLookAction}
+            </button>
+          )}
+        </div>
         {!inspectedMetadata ? (
           <p className="muted-note">{t.inspectorEmpty}</p>
         ) : (

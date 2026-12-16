@@ -2,28 +2,46 @@ import type { AppSnapshot, FolderRuleDTO, UILanguage } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 
 interface SidebarProps {
+  width: number;
   snapshot: AppSnapshot;
   t: TranslationCatalog;
   selectedRuleID: string | null;
   onSelectRule: (id: string) => void;
+  onRuleContextMenu: (event: React.MouseEvent, rule: FolderRuleDTO) => void;
   onAddFolder: () => void;
   onToggleGlobalPause: () => void;
+  onToggleShowMenuBarExtra: (visible: boolean) => void;
   onToggleLaunchAtLogin: (enabled: boolean) => void;
   onChangeLanguage: (lang: UILanguage) => void;
 }
 
 export function Sidebar({
+  width,
   snapshot,
   t,
   selectedRuleID,
   onSelectRule,
+  onRuleContextMenu,
   onAddFolder,
   onToggleGlobalPause,
+  onToggleShowMenuBarExtra,
   onToggleLaunchAtLogin,
   onChangeLanguage,
 }: SidebarProps) {
+  const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (snapshot.rules.length === 0) return;
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+
+    event.preventDefault();
+    const currentIndex = snapshot.rules.findIndex((r) => r.id === selectedRuleID);
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    const nextIndex =
+      currentIndex < 0 ? 0 : (currentIndex + delta + snapshot.rules.length) % snapshot.rules.length;
+    onSelectRule(snapshot.rules[nextIndex].id);
+  };
+
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" style={{ width: `${width}px` }}>
       <div className="brand-header">
         <div className="brand-mark">
           <span className="brand-title">{t.appName}</span>
@@ -47,7 +65,7 @@ export function Sidebar({
 
       <div className="folder-list-section">
         <div className="section-eyebrow">{t.watchedFolders}</div>
-        <div className="folder-list">
+        <div className="folder-list" role="listbox" tabIndex={0} onKeyDown={handleListKeyDown}>
           {snapshot.rules.map((rule: FolderRuleDTO) => {
             const isSelected = rule.id === selectedRuleID;
             const subCount = rule.discoveredSubfolders.length;
@@ -57,8 +75,17 @@ export function Sidebar({
               <button
                 key={rule.id}
                 type="button"
+                role="option"
+                aria-selected={isSelected}
+                title={rule.folderPath}
                 className={`folder-item ${isSelected ? "is-selected" : ""}`}
                 onClick={() => onSelectRule(rule.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelectRule(rule.id);
+                  onRuleContextMenu(e, rule);
+                }}
               >
                 <span className="folder-item-main">
                   <span className="folder-item-name">{rule.folderName}</span>
@@ -67,9 +94,9 @@ export function Sidebar({
                 <span className={`mode-chip ${rule.isEnabled ? "" : "is-paused"}`}>
                   {rule.isEnabled
                     ? rule.targetMode === "subfolders"
-                      ? "SUB"
-                      : "DIR"
-                    : t.ruleDisabled}
+                      ? "● SUB"
+                      : "● DIR"
+                    : `❚❚ ${t.ruleDisabled}`}
                 </span>
               </button>
             );
@@ -78,14 +105,34 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
-        <label className="checkbox-label footer-row">
+        <div className="footer-row">
+          <span>{t.showMenuBarExtra}</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={snapshot.showMenuBarExtra}
+            aria-label={t.showMenuBarExtra}
+            className="mac-switch"
+            onClick={() => onToggleShowMenuBarExtra(!snapshot.showMenuBarExtra)}
+          >
+            <span className="mac-switch-thumb" />
+          </button>
+        </div>
+
+        <div className="footer-row">
           <span>{t.launchAtLogin}</span>
-          <input
-            type="checkbox"
-            checked={snapshot.launchAtLoginEnabled}
-            onChange={(e) => onToggleLaunchAtLogin(e.target.checked)}
-          />
-        </label>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={snapshot.launchAtLoginEnabled}
+            aria-label={t.launchAtLogin}
+            className="mac-switch"
+            onClick={() => onToggleLaunchAtLogin(!snapshot.launchAtLoginEnabled)}
+          >
+            <span className="mac-switch-thumb" />
+          </button>
+        </div>
+
         <div className="footer-row">
           <span>UI</span>
           <div className="lang-toggle">

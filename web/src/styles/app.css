@@ -19,7 +19,18 @@ body,
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
+  cursor: default;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Apple HIG Motion: Respect Reduce Motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 h1,
@@ -39,32 +50,99 @@ select {
   font-size: inherit;
 }
 
-/* Workbench Shell */
+/* Apple HIG Pointing Devices: Standard arrow cursor on macOS controls, I-beam only on text inputs */
+button,
+select,
+label {
+  cursor: default;
+}
+
+input[type="text"] {
+  cursor: text;
+}
+
+/* Resizable Split View Shell (Apple HIG Split Views: 1pt thin dividers + min/max bounds) */
 .workbench-shell {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr) 300px;
+  position: relative;
+  display: flex;
   width: 100%;
   height: 100%;
   background-color: var(--color-bg-obsidian);
+  transition: opacity 140ms ease;
 }
 
-@media (max-width: 960px) {
-  .workbench-shell {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-  .right-rail {
-    display: none;
-  }
+/* Apple HIG Windows: Subtle visual distinction when window is inactive in background */
+.workbench-shell.is-window-inactive .status-dot {
+  box-shadow: none;
+  opacity: 0.55;
+}
+
+.workbench-shell.is-window-inactive .folder-item.is-selected,
+.workbench-shell.is-window-inactive .choice-card.is-active,
+.workbench-shell.is-window-inactive .activity-item.is-selected {
+  border-color: var(--color-border-subtle);
+  box-shadow: none;
+}
+
+.workbench-shell.is-window-inactive .btn-primary {
+  opacity: 0.72;
+}
+
+.split-divider {
+  position: relative;
+  width: 1px;
+  flex-shrink: 0;
+  background-color: var(--color-border-subtle);
+  cursor: col-resize;
+  z-index: 5;
+}
+
+.split-divider::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  right: -4px;
+  cursor: col-resize;
+}
+
+.split-divider:hover,
+.split-divider.is-dragging {
+  background-color: var(--color-accent-primary);
+}
+
+/* Finder Drag-and-Drop Overlay */
+.drop-overlay {
+  position: absolute;
+  inset: 10px;
+  z-index: 60;
+  border-radius: var(--radius-lg);
+  border: 2px dashed var(--color-accent-primary);
+  background-color: var(--color-bg-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.drop-overlay-card {
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-panel);
+  border: 1px solid var(--color-border-strong);
+  font-weight: 600;
+  color: var(--color-accent-bubblegum);
 }
 
 /* Sidebar */
 .sidebar {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   background-color: var(--color-bg-panel);
-  border-right: 1px solid var(--color-border-subtle);
   padding: 40px var(--space-3) var(--space-3);
-  gap: var(--space-4);
+  gap: var(--space-3);
   user-select: none;
 }
 
@@ -82,9 +160,9 @@ select {
 }
 
 .brand-title {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: var(--color-text-primary);
 }
 
@@ -125,6 +203,7 @@ select {
 }
 
 .status-dot.is-paused {
+  border-radius: 2px;
   background-color: var(--color-text-muted);
   box-shadow: none;
 }
@@ -140,8 +219,9 @@ select {
 .section-eyebrow {
   font-family: var(--font-mono);
   font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   color: var(--color-text-muted);
   padding: 0 var(--space-1);
 }
@@ -149,7 +229,7 @@ select {
 .folder-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 3px;
   overflow-y: auto;
   flex: 1;
 }
@@ -161,15 +241,14 @@ select {
   gap: var(--space-2);
   width: 100%;
   text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-primary);
-  cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color 100ms ease,
+    border-color 100ms ease;
 }
 
 .folder-item:hover {
@@ -218,7 +297,7 @@ select {
 .sidebar-footer {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border-subtle);
 }
@@ -228,7 +307,42 @@ select {
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
+}
+
+/* Apple HIG Toggles: Switch control for emphasized settings */
+.mac-switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-bg-input);
+  padding: 0;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.mac-switch[aria-checked="true"] {
+  background-color: var(--color-accent-primary);
+  border-color: var(--color-accent-primary);
+}
+
+.mac-switch-thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--color-text-primary);
+  transform: translateX(1px);
+  transition: transform 120ms ease;
+}
+
+.mac-switch[aria-checked="true"] .mac-switch-thumb {
+  background-color: var(--color-text-on-accent);
+  transform: translateX(15px);
 }
 
 /* Buttons & Controls */
@@ -236,19 +350,20 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding: 7px 12px;
+  gap: 6px;
+  min-height: 28px;
+  padding: 5px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-subtle);
   background-color: var(--color-bg-elevated);
   color: var(--color-text-primary);
   font-weight: 500;
   white-space: nowrap;
-  cursor: pointer;
+  user-select: none;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    transform 80ms ease;
+    background-color 100ms ease,
+    border-color 100ms ease,
+    transform 70ms ease;
 }
 
 .btn:hover:not(:disabled) {
@@ -261,17 +376,19 @@ select {
 }
 
 .btn:focus-visible,
+.mac-switch:focus-visible,
 .input-field:focus-visible,
 .select-field:focus-visible,
 .folder-item:focus-visible,
-.choice-card:focus-visible {
+.choice-card:focus-visible,
+.activity-item:focus-visible,
+.context-menu-item:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
 .btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  opacity: 0.42;
 }
 
 .btn-primary {
@@ -290,7 +407,8 @@ select {
   background: transparent;
   border-color: transparent;
   color: var(--color-text-muted);
-  padding: 4px 8px;
+  min-height: 24px;
+  padding: 3px 8px;
   font-size: 11px;
 }
 
@@ -300,9 +418,20 @@ select {
   border-color: transparent;
 }
 
+.btn-icon {
+  min-width: 28px;
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.btn-danger {
+  color: var(--color-accent-blush);
+}
+
 .btn-danger:hover:not(:disabled) {
   border-color: var(--color-accent-emphasis);
-  color: var(--color-accent-blush);
+  background-color: var(--color-accent-glow);
 }
 
 .input-field,
@@ -311,7 +440,8 @@ select {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   color: var(--color-text-primary);
-  padding: 6px 10px;
+  min-height: 28px;
+  padding: 5px 9px;
 }
 
 .input-field.is-mono {
@@ -320,22 +450,43 @@ select {
 
 .input-field::placeholder {
   color: var(--color-text-muted);
-  opacity: 0.7;
+  opacity: 0.75;
 }
 
 /* Main Workbench */
 .main-pane {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 36px var(--space-6) var(--space-6);
-  gap: var(--space-5);
+  padding: 12px var(--space-5) var(--space-6);
+  gap: var(--space-4);
+}
+
+.window-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  gap: var(--space-2);
+  user-select: none;
+}
+
+.window-toolbar.is-sidebar-collapsed {
+  padding-left: 72px;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .empty-workbench {
   margin: auto;
-  max-width: 420px;
+  max-width: 440px;
   padding: var(--space-6);
   border-radius: var(--radius-lg);
   background-color: var(--color-bg-panel);
@@ -351,34 +502,42 @@ select {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .rule-title-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
 }
 
 .rule-title {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
 }
 
-.rule-path {
+/* Apple HIG Path Controls: Path displayed in window body with folder breadcrumbs */
+.path-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-text-muted);
-  word-break: break-all;
   user-select: text;
+}
+
+.path-sep {
+  opacity: 0.45;
 }
 
 .rule-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -420,10 +579,10 @@ select {
   background-color: var(--color-bg-input);
   border: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
-  cursor: pointer;
+  user-select: none;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color 100ms ease,
+    background-color 100ms ease;
 }
 
 .choice-card:hover {
@@ -436,9 +595,22 @@ select {
   box-shadow: inset 0 0 0 1px var(--color-accent-primary);
 }
 
+.choice-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .choice-card-title {
   font-weight: 600;
   font-size: 13px;
+}
+
+.choice-check {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-accent-bubblegum);
 }
 
 .choice-card-hint {
@@ -461,6 +633,7 @@ select {
 .field-label {
   font-family: var(--font-mono);
   font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -482,7 +655,7 @@ select {
   gap: var(--space-2);
   font-size: 12px;
   color: var(--color-text-primary);
-  cursor: pointer;
+  user-select: none;
 }
 
 .checkbox-label input {
@@ -516,7 +689,7 @@ select {
   border: 1px solid var(--color-border-violet);
 }
 
-/* Subfolder Lot Table */
+/* Apple HIG Lists and Tables: Alternating row backgrounds for readability */
 .lot-table {
   width: 100%;
   border-collapse: collapse;
@@ -526,6 +699,7 @@ select {
   text-align: left;
   font-family: var(--font-mono);
   font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
@@ -533,8 +707,12 @@ select {
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
+.lot-table tbody tr:nth-child(even) {
+  background-color: rgba(255, 45, 120, 0.03);
+}
+
 .lot-table td {
-  padding: 10px var(--space-2);
+  padding: 9px var(--space-2);
   border-bottom: 1px solid var(--color-border-subtle);
   vertical-align: middle;
 }
@@ -565,12 +743,13 @@ select {
 .right-rail {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   background-color: var(--color-bg-panel);
-  border-left: 1px solid var(--color-border-subtle);
-  padding: 36px var(--space-3) var(--space-3);
+  padding: 16px var(--space-3) var(--space-3);
   gap: var(--space-4);
   height: 100%;
   overflow: hidden;
+  user-select: none;
 }
 
 .activity-box {
@@ -584,7 +763,7 @@ select {
 .activity-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   overflow-y: auto;
   flex: 1;
 }
@@ -594,12 +773,11 @@ select {
   flex-direction: column;
   gap: 3px;
   text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
   background-color: var(--color-bg-input);
   border: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
-  cursor: pointer;
 }
 
 .activity-item:hover {
@@ -683,11 +861,100 @@ select {
   font-family: var(--font-mono);
   font-size: 10px;
   padding: 3px 8px;
-  cursor: pointer;
 }
 
 .lang-btn.is-active {
   background: var(--color-accent-primary);
   color: var(--color-text-on-accent);
   font-weight: 700;
+}
+
+/* Apple HIG Context Menus: Short relevant commands, no shortcut clutter, destructive action last */
+.context-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 184px;
+  padding: 5px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  user-select: none;
+}
+
+.context-menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 12px;
+}
+
+.context-menu-item:hover {
+  background-color: var(--color-accent-primary);
+  color: var(--color-text-on-accent);
+  font-weight: 600;
+}
+
+.context-menu-item.is-destructive {
+  color: var(--color-accent-blush);
+}
+
+.context-menu-item.is-destructive:hover {
+  background-color: var(--color-accent-emphasis);
+  color: var(--color-text-primary);
+}
+
+.context-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background-color: var(--color-border-subtle);
+}
+
+/* Apple HIG Alerts: Clear title, concise explanation, Cancel leading, specific action verb trailing */
+.alert-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background-color: var(--color-bg-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alert-dialog {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-panel);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.alert-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.alert-body {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.alert-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
 }

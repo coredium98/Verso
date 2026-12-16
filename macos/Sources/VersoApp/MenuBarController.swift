@@ -5,36 +5,53 @@ import Foundation
 final class MenuBarController: NSObject {
     private unowned let daemon: DaemonController
     private unowned let windowController: WebWindowController
-    private let statusItem: NSStatusItem
+    private var statusItem: NSStatusItem?
     private var observerToken: UUID?
 
     init(daemon: DaemonController, windowController: WebWindowController) {
         self.daemon = daemon
         self.windowController = windowController
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
-        configureStatusButton()
-        rebuildMenu()
+        syncStatusItemVisibility()
 
         observerToken = daemon.addObserver { [weak self] _ in
+            self?.syncStatusItemVisibility()
             self?.updateStatusAppearance()
             self?.rebuildMenu()
         }
     }
 
+    private func syncStatusItemVisibility() {
+        if daemon.showMenuBarExtra {
+            if statusItem == nil {
+                statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+                configureStatusButton()
+                rebuildMenu()
+            }
+        } else if let existing = statusItem {
+            NSStatusBar.system.removeStatusItem(existing)
+            statusItem = nil
+        }
+    }
+
     private func configureStatusButton() {
-        guard let button = statusItem.button else { return }
+        guard let button = statusItem?.button else { return }
         button.image = makeMenuBarIcon(isPaused: daemon.isGloballyPaused)
         button.imagePosition = .imageLeading
         button.toolTip = "Verso"
     }
 
     private func updateStatusAppearance() {
-        statusItem.button?.image = makeMenuBarIcon(isPaused: daemon.isGloballyPaused)
+        statusItem?.button?.image = makeMenuBarIcon(isPaused: daemon.isGloballyPaused)
     }
 
     private func rebuildMenu() {
+        guard let statusItem else { return }
+        statusItem.menu = buildStatusOrDockMenu(includeQuit: true)
+    }
+
+    func buildStatusOrDockMenu(includeQuit: Bool) -> NSMenu {
         let isEN = daemon.uiLanguage == "en"
         let menu = NSMenu()
 
@@ -53,12 +70,12 @@ final class MenuBarController: NSObject {
         menu.addItem(headerItem)
         menu.addItem(.separator())
 
-        let openTitle = isEN ? "Open Verso…" : "Ouvrir Verso…"
-        let openItem = NSMenuItem(title: openTitle, action: #selector(handleOpenWindow), keyEquivalent: "o")
+        let openTitle = isEN ? "Open Verso Window" : "Ouvrir la fenêtre Verso"
+        let openItem = NSMenuItem(title: openTitle, action: #selector(handleOpenWindow), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
 
-        let addTitle = isEN ? "Watch Folder…" : "Ajouter un dossier…"
+        let addTitle = isEN ? "Add Watched Folder…" : "Ajouter un dossier…"
         let addItem = NSMenuItem(title: addTitle, action: #selector(handleAddFolder), keyEquivalent: "")
         addItem.target = self
         menu.addItem(addItem)
@@ -67,7 +84,7 @@ final class MenuBarController: NSObject {
         if daemon.isGloballyPaused {
             pauseTitle = isEN ? "Resume Watching" : "Reprendre la surveillance"
         } else {
-            pauseTitle = isEN ? "Pause All Rules" : "Tout mettre en pause"
+            pauseTitle = isEN ? "Pause All Watching" : "Tout mettre en pause"
         }
         let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(handleTogglePause), keyEquivalent: "")
         pauseItem.target = self
@@ -79,7 +96,7 @@ final class MenuBarController: NSObject {
                 let prefixNote = rule.targetMode == .directFolder
                     ? " [\(rule.effectiveDirectPrefix)]"
                     : ""
-                let stateDot = rule.isEnabled ? "● " : "○ "
+                let stateDot = rule.isEnabled ? "● " : "❚❚ "
                 let item = NSMenuItem(
                     title: "\(stateDot)\(rule.folderName)\(prefixNote)",
                     action: #selector(handleRevealRuleFolder(_:)),
@@ -91,13 +108,15 @@ final class MenuBarController: NSObject {
             }
         }
 
-        menu.addItem(.separator())
-        let quitTitle = isEN ? "Quit Verso" : "Quitter Verso"
-        let quitItem = NSMenuItem(title: quitTitle, action: #selector(handleQuit), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
+        if includeQuit {
+            menu.addItem(.separator())
+            let quitTitle = isEN ? "Quit Verso" : "Quitter Verso"
+            let quitItem = NSMenuItem(title: quitTitle, action: #selector(handleQuit), keyEquivalent: "q")
+            quitItem.target = self
+            menu.addItem(quitItem)
+        }
 
-        statusItem.menu = menu
+        return menu
     }
 
     @objc private func handleOpenWindow() {
@@ -139,7 +158,6 @@ final class MenuBarController: NSObject {
                 leftBar.fill()
                 rightBar.fill()
             } else {
-                // Folded verso corner + catalog lines
                 let fold = NSBezierPath()
                 fold.move(to: NSPoint(x: frameRect.maxX - 4.2, y: frameRect.maxY))
                 fold.line(to: NSPoint(x: frameRect.maxX, y: frameRect.maxY - 4.2))

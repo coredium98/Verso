@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
+  DiscoveredSubfolderDTO,
   FolderRuleDTO,
   MediaFilterMode,
   SetSubfolderOverridePayload,
@@ -11,35 +12,78 @@ import { SubfolderTable } from "./SubfolderTable";
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
   t: TranslationCatalog;
+  sidebarCollapsed: boolean;
+  inspectorCollapsed: boolean;
+  onToggleSidebar: () => void;
+  onToggleInspector: () => void;
   onAddFolder: () => void;
   onUpdateRule: (payload: UpdateRulePayload) => void;
-  onRemoveRule: (ruleID: string) => void;
+  onRequestRemoveRule: (rule: FolderRuleDTO) => void;
   onScanNow: (ruleID: string) => void;
   onRevealPath: (path: string) => void;
   onSaveSubfolderOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetSubfolderOverride: (ruleID: string, relativePath: string) => void;
+  onSubfolderContextMenu: (
+    event: React.MouseEvent,
+    rule: FolderRuleDTO,
+    sub: DiscoveredSubfolderDTO,
+  ) => void;
 }
 
 export function RuleWorkbench({
   rule,
   t,
+  sidebarCollapsed,
+  inspectorCollapsed,
+  onToggleSidebar,
+  onToggleInspector,
   onAddFolder,
   onUpdateRule,
-  onRemoveRule,
+  onRequestRemoveRule,
   onScanNow,
   onRevealPath,
   onSaveSubfolderOverride,
   onResetSubfolderOverride,
+  onSubfolderContextMenu,
 }: RuleWorkbenchProps) {
   const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.customPrefix ?? "");
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     setDirectPrefixDraft(rule?.customPrefix ?? "");
   }, [rule?.id, rule?.customPrefix]);
 
+  const toolbar = (
+    <div className={`window-toolbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
+      <div className="toolbar-group">
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          title={t.toggleSidebarTooltip}
+          aria-label={t.toggleSidebarTooltip}
+          onClick={onToggleSidebar}
+        >
+          {sidebarCollapsed ? "⇥" : "⇤"}
+        </button>
+      </div>
+      <div className="toolbar-group">
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          title={t.toggleInspectorTooltip}
+          aria-label={t.toggleInspectorTooltip}
+          onClick={onToggleInspector}
+        >
+          {inspectorCollapsed ? "⇤" : "⇥"}
+        </button>
+      </div>
+    </div>
+  );
+
   if (!rule) {
     return (
       <main className="main-pane">
+        {toolbar}
         <div className="empty-workbench">
           <h2>{t.noFoldersTitle}</h2>
           <p className="muted-note">{t.noFoldersBody}</p>
@@ -52,18 +96,35 @@ export function RuleWorkbench({
   }
 
   const commitDirectPrefix = () => {
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      return;
+    }
     const trimmed = directPrefixDraft.trim();
     if (trimmed !== rule.customPrefix) {
       onUpdateRule({ ruleID: rule.id, customPrefix: trimmed });
     }
   };
 
+  const pathSegments = rule.folderPath.split("/").filter(Boolean);
+
   return (
     <main className="main-pane">
+      {toolbar}
+
       <header className="rule-header">
         <div className="rule-title-group">
           <h1 className="rule-title">{rule.folderName}</h1>
-          <span className="rule-path">{rule.folderPath}</span>
+          <div className="path-bar" title={rule.folderPath}>
+            {pathSegments.slice(-4).map((seg, idx, arr) => (
+              <span key={`${seg}-${idx}`}>
+                {idx > 0 && <span className="path-sep">/ </span>}
+                <span style={idx === arr.length - 1 ? { color: "var(--color-text-primary)" } : {}}>
+                  {seg}
+                </span>
+              </span>
+            ))}
+          </div>
         </div>
         <div className="rule-actions">
           <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
@@ -77,9 +138,13 @@ export function RuleWorkbench({
             className="btn"
             onClick={() => onUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled })}
           >
-            {rule.isEnabled ? t.ruleEnabled : t.ruleDisabled}
+            {rule.isEnabled ? `● ${t.ruleEnabled}` : `❚❚ ${t.ruleDisabled}`}
           </button>
-          <button type="button" className="btn btn-danger" onClick={() => onRemoveRule(rule.id)}>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => onRequestRemoveRule(rule)}
+          >
             {t.removeFolder}
           </button>
         </div>
@@ -100,18 +165,26 @@ export function RuleWorkbench({
           <div className="choice-grid">
             <button
               type="button"
+              aria-pressed={rule.targetMode === "subfolders"}
               className={`choice-card ${rule.targetMode === "subfolders" ? "is-active" : ""}`}
               onClick={() => onUpdateRule({ ruleID: rule.id, targetMode: "subfolders" })}
             >
-              <span className="choice-card-title">{t.targetModeSubfolders}</span>
+              <span className="choice-card-head">
+                <span className="choice-card-title">{t.targetModeSubfolders}</span>
+                {rule.targetMode === "subfolders" && <span className="choice-check">✓</span>}
+              </span>
               <span className="choice-card-hint">{t.targetModeSubfoldersHint}</span>
             </button>
             <button
               type="button"
+              aria-pressed={rule.targetMode === "directFolder"}
               className={`choice-card ${rule.targetMode === "directFolder" ? "is-active" : ""}`}
               onClick={() => onUpdateRule({ ruleID: rule.id, targetMode: "directFolder" })}
             >
-              <span className="choice-card-title">{t.targetModeDirect}</span>
+              <span className="choice-card-head">
+                <span className="choice-card-title">{t.targetModeDirect}</span>
+                {rule.targetMode === "directFolder" && <span className="choice-check">✓</span>}
+              </span>
               <span className="choice-card-hint">{t.targetModeDirectHint}</span>
             </button>
           </div>
@@ -133,6 +206,11 @@ export function RuleWorkbench({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.currentTarget.blur();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelledRef.current = true;
+                  setDirectPrefixDraft(rule.customPrefix);
+                  e.currentTarget.blur();
                 }
               }}
             />
@@ -144,18 +222,26 @@ export function RuleWorkbench({
           <div className="choice-grid">
             <button
               type="button"
+              aria-pressed={rule.counterScope === "perPrefix"}
               className={`choice-card ${rule.counterScope === "perPrefix" ? "is-active" : ""}`}
               onClick={() => onUpdateRule({ ruleID: rule.id, counterScope: "perPrefix" })}
             >
-              <span className="choice-card-title">{t.counterScopePerPrefix}</span>
+              <span className="choice-card-head">
+                <span className="choice-card-title">{t.counterScopePerPrefix}</span>
+                {rule.counterScope === "perPrefix" && <span className="choice-check">✓</span>}
+              </span>
               <span className="choice-card-hint">{t.counterScopePerPrefixHint}</span>
             </button>
             <button
               type="button"
+              aria-pressed={rule.counterScope === "perFolder"}
               className={`choice-card ${rule.counterScope === "perFolder" ? "is-active" : ""}`}
               onClick={() => onUpdateRule({ ruleID: rule.id, counterScope: "perFolder" })}
             >
-              <span className="choice-card-title">{t.counterScopePerFolder}</span>
+              <span className="choice-card-head">
+                <span className="choice-card-title">{t.counterScopePerFolder}</span>
+                {rule.counterScope === "perFolder" && <span className="choice-check">✓</span>}
+              </span>
               <span className="choice-card-hint">{t.counterScopePerFolderHint}</span>
             </button>
           </div>
@@ -254,6 +340,7 @@ export function RuleWorkbench({
           onSaveOverride={onSaveSubfolderOverride}
           onResetOverride={onResetSubfolderOverride}
           onRevealPath={onRevealPath}
+          onSubfolderContextMenu={onSubfolderContextMenu}
         />
       )}
     </main>

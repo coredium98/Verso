@@ -70,6 +70,7 @@ export interface AppSnapshot {
   version: string;
   isGloballyPaused: boolean;
   launchAtLoginEnabled: boolean;
+  showMenuBarExtra: boolean;
   uiLanguage: UILanguage;
   rules: FolderRuleDTO[];
   recentActivity: RenameRecordDTO[];
@@ -94,4 +95,15 @@ export interface SetSubfolderOverridePayload {
   customPrefix: string;
   isPaused: boolean;
   counterScopeOverride: CounterScope | null;
+}
+
+export interface NativeMenuActionEvent {
+  action:
+    | "toggleSidebar"
+    | "toggleInspector"
+    | "scanSelectedRule"
+    | "revealSelectedRule"
+    | "quickLookSelected"
+    | "selectRule";
+  addedRuleID?: string | null;
 }

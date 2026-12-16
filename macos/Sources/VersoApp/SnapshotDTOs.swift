@@ -49,6 +49,7 @@ struct AppSnapshotDTO: Codable, Sendable {
     let version: String
     let isGloballyPaused: Bool
     let launchAtLoginEnabled: Bool
+    let showMenuBarExtra: Bool
     let uiLanguage: String
     let rules: [FolderRuleDTO]
     let recentActivity: [RenameRecordDTO]
@@ -73,4 +74,10 @@ struct SetSubfolderOverridePayloadDTO: Codable, Sendable {
     let customPrefix: String
     let isPaused: Bool
     let counterScopeOverride: CounterScope?
+}
+
+/// UI commands triggered from native macOS Menu Bar or Finder Drag-and-Drop and forwarded to the active workbench window.
+struct NativeMenuActionEventDTO: Codable, Sendable {
+    let action: String
+    let addedRuleID: String?
 }

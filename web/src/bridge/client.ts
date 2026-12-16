@@ -1,6 +1,7 @@
 import type {
   AppSnapshot,
   MediaMetadataDTO,
+  NativeMenuActionEvent,
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
@@ -21,9 +22,12 @@ export type BridgeCommandMap = {
   };
   scanRuleNow: { payload: { ruleID: string }; result: AppSnapshot };
   setGlobalPause: { payload: { paused: boolean }; result: AppSnapshot };
+  setShowMenuBarExtra: { payload: { visible: boolean }; result: AppSnapshot };
   setLaunchAtLogin: { payload: { enabled: boolean }; result: AppSnapshot };
   setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
+  setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
+  quickLookMedia: { payload: { filePath: string }; result: { ok: boolean } };
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
   clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
 };
@@ -45,10 +49,16 @@ declare global {
       invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
     };
     __VERSO_PUSH_SNAPSHOT__?: (snapshot: AppSnapshot) => void;
+    __VERSO_MENU_ACTION__?: (event: NativeMenuActionEvent) => void;
+    __VERSO_WINDOW_ACTIVE__?: (active: boolean) => void;
+    __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
   }
 }
 
 type SnapshotListener = (snapshot: AppSnapshot) => void;
+type MenuActionListener = (event: NativeMenuActionEvent) => void;
+type WindowActiveListener = (active: boolean) => void;
+type DragHoverListener = (hovering: boolean) => void;
 
 export interface BridgeTransport {
   invoke<K extends BridgeCommandName>(
@@ -62,6 +72,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
     version: "0.1.0",
     isGloballyPaused: false,
     launchAtLoginEnabled: false,
+    showMenuBarExtra: true,
     uiLanguage: "fr",
     rules: [
       {
@@ -125,7 +136,6 @@ class NativeOrPreviewTransport implements BridgeTransport {
     command: K,
     payload?: BridgeCommandMap[K]["payload"],
   ): Promise<BridgeCommandMap[K]["result"]> {
-    // 1. Native macOS Swift WKWebView transport
     const webkitHandler =
       typeof window !== "undefined" ? window.webkit?.messageHandlers?.verso : undefined;
     if (webkitHandler) {
@@ -147,7 +157,6 @@ class NativeOrPreviewTransport implements BridgeTransport {
       return envelope.data as BridgeCommandMap[K]["result"];
     }
 
-    // 2. Future Rust / Tauri v2 transport compatibility out-of-the-box
     const tauriInternals = typeof window !== "undefined" ? window.__TAURI_INTERNALS__ : undefined;
     if (tauriInternals) {
       return (await tauriInternals.invoke(
@@ -156,7 +165,6 @@ class NativeOrPreviewTransport implements BridgeTransport {
       )) as BridgeCommandMap[K]["result"];
     }
 
-    // 3. Browser dev preview fallback (`npm run dev`)
     return this.handlePreviewCommand(command, payload);
   }
 
@@ -170,6 +178,11 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "setGlobalPause": {
         const p = payload as BridgeCommandMap["setGlobalPause"]["payload"];
         this.mockState = { ...this.mockState, isGloballyPaused: p.paused };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      }
+      case "setShowMenuBarExtra": {
+        const p = payload as BridgeCommandMap["setShowMenuBarExtra"]["payload"];
+        this.mockState = { ...this.mockState, showMenuBarExtra: p.visible };
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
       }
       case "setLanguage": {
@@ -190,7 +203,9 @@ class NativeOrPreviewTransport implements BridgeTransport {
           cameraModel: "Digital Back",
           gps: null,
         } as BridgeCommandMap[K]["result"];
+      case "quickLookMedia":
       case "revealInFinder":
+      case "setWindowTitle":
         return { ok: true } as BridgeCommandMap[K]["result"];
       case "clearActivity":
         this.mockState = { ...this.mockState, recentActivity: [] };
@@ -203,6 +218,9 @@ class NativeOrPreviewTransport implements BridgeTransport {
 
 export class VersoBridgeClient {
   private readonly listeners = new Set<SnapshotListener>();
+  private readonly menuListeners = new Set<MenuActionListener>();
+  private readonly activeListeners = new Set<WindowActiveListener>();
+  private readonly dragListeners = new Set<DragHoverListener>();
   private readonly transport: BridgeTransport;
 
   constructor(transport: BridgeTransport = new NativeOrPreviewTransport()) {
@@ -211,6 +229,21 @@ export class VersoBridgeClient {
       window.__VERSO_PUSH_SNAPSHOT__ = (snapshot: AppSnapshot) => {
         for (const listener of this.listeners) {
           listener(snapshot);
+        }
+      };
+      window.__VERSO_MENU_ACTION__ = (event: NativeMenuActionEvent) => {
+        for (const listener of this.menuListeners) {
+          listener(event);
+        }
+      };
+      window.__VERSO_WINDOW_ACTIVE__ = (active: boolean) => {
+        for (const listener of this.activeListeners) {
+          listener(active);
+        }
+      };
+      window.__VERSO_DRAG_HOVER__ = (hovering: boolean) => {
+        for (const listener of this.dragListeners) {
+          listener(hovering);
         }
       };
     }
@@ -227,6 +260,27 @@ export class VersoBridgeClient {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  onMenuAction(listener: MenuActionListener): () => void {
+    this.menuListeners.add(listener);
+    return () => {
+      this.menuListeners.delete(listener);
+    };
+  }
+
+  onWindowActiveChange(listener: WindowActiveListener): () => void {
+    this.activeListeners.add(listener);
+    return () => {
+      this.activeListeners.delete(listener);
+    };
+  }
+
+  onDragHoverChange(listener: DragHoverListener): () => void {
+    this.dragListeners.add(listener);
+    return () => {
+      this.dragListeners.delete(listener);
     };
   }
 }

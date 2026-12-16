@@ -11,10 +11,14 @@
     "removeSubfolderOverride",
     "scanRuleNow",
     "setGlobalPause",
+    "setShowMenuBarExtra",
     "setLaunchAtLogin",
+    "setLanguage",
+    "setWindowTitle",
     "inspectMedia",
+    "quickLookMedia",
     "revealInFinder",
     "clearActivity"
   ],
-  "events": ["snapshotUpdated"]
+  "events": ["snapshotUpdated", "menuAction", "windowActiveChanged", "dragHoverChanged"]
 }

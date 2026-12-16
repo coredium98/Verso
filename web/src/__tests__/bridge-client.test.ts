@@ -14,6 +14,7 @@ describe("VersoBridgeClient IPC contract", () => {
       version: "0.1.0",
       isGloballyPaused: false,
       launchAtLoginEnabled: false,
+      showMenuBarExtra: true,
       uiLanguage: "fr",
       rules: [],
       recentActivity: [],

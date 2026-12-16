@@ -5,9 +5,11 @@ import WebKit
 @MainActor
 final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
     private unowned let daemon: DaemonController
+    private weak var windowController: WebWindowController?
 
-    init(daemon: DaemonController) {
+    init(daemon: DaemonController, windowController: WebWindowController) {
         self.daemon = daemon
+        self.windowController = windowController
     }
 
     func userContentController(
@@ -68,6 +70,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let paused = (payload["paused"] as? Bool) ?? false
             return try encodeSuccess(daemon.setGlobalPause(paused))
 
+        case "setShowMenuBarExtra":
+            let visible = (payload["visible"] as? Bool) ?? true
+            return try encodeSuccess(daemon.setShowMenuBarExtra(visible))
+
         case "setLaunchAtLogin":
             let enabled = (payload["enabled"] as? Bool) ?? false
             return try encodeSuccess(daemon.setLaunchAtLogin(enabled))
@@ -80,9 +86,19 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let path = (payload["filePath"] as? String) ?? ""
             return try encodeSuccess(daemon.inspectMedia(filePath: path))
 
+        case "quickLookMedia":
+            let path = (payload["filePath"] as? String) ?? ""
+            QuickLookController.shared.togglePreview(forFilePath: path)
+            return try encodeSuccess(["ok": true])
+
         case "revealInFinder":
             let path = (payload["path"] as? String) ?? ""
             daemon.revealInFinder(path: path)
+            return try encodeSuccess(["ok": true])
+
+        case "setWindowTitle":
+            let title = (payload["title"] as? String) ?? ""
+            windowController?.updateWindowTitle(title)
             return try encodeSuccess(["ok": true])
 
         case "clearActivity":
