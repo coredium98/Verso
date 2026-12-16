@@ -7,5 +7,6 @@ DerivedData/
 node_modules/
 dist/
 web/dist/
+*.tsbuildinfo
 *.xcodeproj
 *.xcworkspace
