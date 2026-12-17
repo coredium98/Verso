@@ -46,7 +46,7 @@ export const frCatalog: TranslationCatalog = {
     "Chaque nom de série garde son propre compteur (ex. SérieA-1..5, puis SérieB-1..3)",
   counterScopePerFolder: "Continuer la suite",
   counterScopePerFolderHint:
-    "Un seul compteur continu dans le dossier, même quand tu changes de nom de série",
+    "Un seul compteur continu dans le dossier (ex. SérieA-1..5, puis SérieB-6..8)",
   counterOptionPerPrefix: "Repartir à 1 par série",
   counterOptionPerFolder: "Continuer la suite",
   separatorLabel: "Séparateur",
