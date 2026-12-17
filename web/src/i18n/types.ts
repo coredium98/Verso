@@ -92,8 +92,10 @@ export interface TranslationCatalog {
   capitalizeFilesSectionLabel: string;
   numberExistingAction: string;
   numberExistingTitle: string;
+  numberExistingAutoTitle: string;
   numberExistingConfirmButton: string;
   numberExistingNoneFound: string;
+  unnumberedBadgeSuffix: string;
   trimKindLeadingTitle: string;
   trimKindLeadingHint: string;
   trimKindTrailingTitle: string;

@@ -16,6 +16,7 @@ interface SubfolderTableProps {
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
+  onNumberExistingSubfolder?: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
   onSubfolderContextMenu?: (
     event: React.MouseEvent,
@@ -31,6 +32,7 @@ interface SubfolderRowProps {
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
+  onNumberExistingSubfolder?: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
   onSubfolderContextMenu?: (
     event: React.MouseEvent,
@@ -46,6 +48,7 @@ function SubfolderRow({
   onSaveOverride,
   onResetOverride,
   onOpenSeriesOrganizer,
+  onNumberExistingSubfolder,
   onRevealPath,
   onSubfolderContextMenu,
 }: SubfolderRowProps) {
@@ -210,7 +213,21 @@ function SubfolderRow({
           <option value="perFolder">{t.counterOptionPerFolder}</option>
         </select>
       </td>
-      <td className="num-cell">{sub.mediaFileCount}</td>
+      <td className="num-cell">
+        <div className="files-count-cell">
+          <span>{sub.mediaFileCount}</span>
+          {(sub.unnumberedFileCount ?? 0) > 0 && onNumberExistingSubfolder && (
+            <button
+              type="button"
+              className="unnumbered-pill"
+              title={t.numberExistingAction}
+              onClick={() => onNumberExistingSubfolder(rule.id, sub.relativePath)}
+            >
+              {sub.unnumberedFileCount} {t.unnumberedBadgeSuffix}
+            </button>
+          )}
+        </div>
+      </td>
       <td>
         <span className="verso-stamp">{sub.nextSequencePreview}</span>
       </td>
@@ -253,6 +270,7 @@ export function SubfolderTable({
   onSaveOverride,
   onResetOverride,
   onOpenSeriesOrganizer,
+  onNumberExistingSubfolder,
   onRevealPath,
   onSubfolderContextMenu,
 }: SubfolderTableProps) {
@@ -394,6 +412,7 @@ export function SubfolderTable({
                   onSaveOverride={onSaveOverride}
                   onResetOverride={onResetOverride}
                   onOpenSeriesOrganizer={onOpenSeriesOrganizer}
+                  onNumberExistingSubfolder={onNumberExistingSubfolder}
                   onRevealPath={onRevealPath}
                   onSubfolderContextMenu={onSubfolderContextMenu}
                 />

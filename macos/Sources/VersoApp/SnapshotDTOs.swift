@@ -23,6 +23,7 @@ struct DiscoveredSubfolderDTO: Codable, Sendable {
     let knownPrefixes: [String]
     let detectedSeries: [DetectedSeriesDTO]
     let mediaFileCount: Int
+    let unnumberedFileCount: Int
     let nextSequencePreview: String
 }
 

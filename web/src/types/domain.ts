@@ -25,6 +25,7 @@ export interface DiscoveredSubfolderDTO {
   knownPrefixes: string[];
   detectedSeries?: DetectedSeriesDTO[];
   mediaFileCount: number;
+  unnumberedFileCount?: number;
   nextSequencePreview: string;
 }
 
