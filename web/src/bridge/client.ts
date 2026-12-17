@@ -3,6 +3,7 @@ import type {
   CapitalizationPreviewDTO,
   MediaMetadataDTO,
   NativeMenuActionEvent,
+  NumberExistingPreviewDTO,
   SeriesActionPayload,
   SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
@@ -68,6 +69,14 @@ export type BridgeCommandMap = {
   };
   executeCapitalizeFolders: {
     payload: { ruleID: string; syncFilenames: boolean };
+    result: AppSnapshot;
+  };
+  previewNumberExisting: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: NumberExistingPreviewDTO;
+  };
+  executeNumberExisting: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
     result: AppSnapshot;
   };
   undoRename: {
@@ -300,6 +309,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
           totalFiles: 0,
           folderSamples: [],
           fileSamples: [],
+        } as BridgeCommandMap[K]["result"];
+      case "previewNumberExisting":
+        return {
+          totalFiles: 0,
+          affectedDirectories: 0,
+          samples: [],
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];

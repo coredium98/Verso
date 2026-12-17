@@ -95,6 +95,20 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 await daemon.executeCapitalizeFolders(ruleID: ruleID, syncFilenames: syncFilenames)
             )
 
+        case "previewNumberExisting":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(
+                await daemon.previewNumberExisting(ruleID: ruleID, relativeSubfolderPath: rel)
+            )
+
+        case "executeNumberExisting":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(
+                await daemon.executeNumberExisting(ruleID: ruleID, relativeSubfolderPath: rel)
+            )
+
         case "undoRename":
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))

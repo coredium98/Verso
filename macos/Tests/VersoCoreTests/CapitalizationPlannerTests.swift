@@ -52,4 +52,12 @@ struct CapitalizationPlannerTests {
         #expect(Set(plans.map(\.originalFilename)) == Set(["trip-1.jpg", "trip-3.png"]))
         #expect(Set(plans.map(\.capitalizedFilename)) == Set(["Trip-1.jpg", "Trip-3.png"]))
     }
+
+    @Test("Normalizes new folder names (trim spaces + capitalize) while skipping Finder untitled folders")
+    func normalizesNewFolderNamesSafely() {
+        #expect(CapitalizationPlanner.normalizeFolderName("  summer  2005 ") == "Summer 2005")
+        #expect(CapitalizationPlanner.normalizeFolderName("untitled folder") == "untitled folder")
+        #expect(CapitalizationPlanner.normalizeFolderName("dossier sans titre 2") == "dossier sans titre 2")
+        #expect(CapitalizationPlanner.normalizeFolderName(".hidden") == ".hidden")
+    }
 }

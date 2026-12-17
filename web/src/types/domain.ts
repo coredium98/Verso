@@ -45,6 +45,7 @@ export interface FolderRuleDTO {
   mediaFilter: MediaFilterMode;
   lowercaseExtension: boolean;
   includeNestedSubfolders: boolean;
+  autoNormalizeSubfolders?: boolean;
   knownPrefixes: string[];
   directNextSequencePreview: string;
   discoveredSubfolders: DiscoveredSubfolderDTO[];
@@ -104,6 +105,7 @@ export interface UpdateRulePayload {
   mediaFilter?: MediaFilterMode;
   lowercaseExtension?: boolean;
   includeNestedSubfolders?: boolean;
+  autoNormalizeSubfolders?: boolean;
 }
 
 export interface SetSubfolderOverridePayload {
@@ -163,6 +165,12 @@ export interface CapitalizationPreviewDTO {
   totalFiles: number;
   folderSamples: CapitalizationSampleDTO[];
   fileSamples: CapitalizationSampleDTO[];
+}
+
+export interface NumberExistingPreviewDTO {
+  totalFiles: number;
+  affectedDirectories: number;
+  samples: SeriesRenameSampleDTO[];
 }
 
 export interface NativeMenuActionEvent {

@@ -34,6 +34,7 @@ export interface TranslationCatalog {
   targetModeDirect: string;
   targetModeDirectHint: string;
   includeNestedLabel: string;
+  autoNormalizeSubfoldersLabel: string;
   directPrefixLabel: string;
   directPrefixPlaceholder: string;
   counterScopeLabel: string;
@@ -89,6 +90,10 @@ export interface TranslationCatalog {
   capitalizeFoldersConfirmButton: string;
   capitalizeFoldersSectionLabel: string;
   capitalizeFilesSectionLabel: string;
+  numberExistingAction: string;
+  numberExistingTitle: string;
+  numberExistingConfirmButton: string;
+  numberExistingNoneFound: string;
   trimKindLeadingTitle: string;
   trimKindLeadingHint: string;
   trimKindTrailingTitle: string;

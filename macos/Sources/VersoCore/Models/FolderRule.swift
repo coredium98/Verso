@@ -87,6 +87,8 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
     public var lowercaseExtension: Bool
     /// Whether `.subfolders` mode watches nested subfolders deeper than 1 level.
     public var includeNestedSubfolders: Bool
+    /// Automatically capitalize first letter and trim stray spaces on newly added subfolders.
+    public var autoNormalizeSubfolders: Bool
     /// Security-scoped bookmark data when selected via Finder Open Panel.
     public var bookmarkData: Data?
     /// Historical prefixes used directly in `folderPath`.
@@ -109,6 +111,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         mediaFilter: MediaFilterMode = .photosAndVideos,
         lowercaseExtension: Bool = false,
         includeNestedSubfolders: Bool = true,
+        autoNormalizeSubfolders: Bool = true,
         bookmarkData: Data? = nil,
         knownPrefixes: Set<String> = [],
         baselineFilenames: Set<String> = [],
@@ -126,11 +129,33 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         self.mediaFilter = mediaFilter
         self.lowercaseExtension = lowercaseExtension
         self.includeNestedSubfolders = includeNestedSubfolders
+        self.autoNormalizeSubfolders = autoNormalizeSubfolders
         self.bookmarkData = bookmarkData
         self.knownPrefixes = knownPrefixes
         self.baselineFilenames = baselineFilenames
         self.subfolderOverrides = subfolderOverrides
         self.createdAt = createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        folderPath = try c.decode(String.self, forKey: .folderPath)
+        isEnabled = try c.decode(Bool.self, forKey: .isEnabled)
+        targetMode = try c.decode(RuleTargetMode.self, forKey: .targetMode)
+        customPrefix = try c.decode(String.self, forKey: .customPrefix)
+        separator = try c.decode(String.self, forKey: .separator)
+        zeroPadDigits = try c.decode(Int.self, forKey: .zeroPadDigits)
+        counterScope = try c.decode(CounterScope.self, forKey: .counterScope)
+        mediaFilter = try c.decode(MediaFilterMode.self, forKey: .mediaFilter)
+        lowercaseExtension = try c.decode(Bool.self, forKey: .lowercaseExtension)
+        includeNestedSubfolders = try c.decode(Bool.self, forKey: .includeNestedSubfolders)
+        autoNormalizeSubfolders = try c.decodeIfPresent(Bool.self, forKey: .autoNormalizeSubfolders) ?? true
+        bookmarkData = try c.decodeIfPresent(Data.self, forKey: .bookmarkData)
+        knownPrefixes = try c.decode(Set<String>.self, forKey: .knownPrefixes)
+        baselineFilenames = try c.decode(Set<String>.self, forKey: .baselineFilenames)
+        subfolderOverrides = try c.decode([String: SubfolderOverride].self, forKey: .subfolderOverrides)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
     }
 
     public var folderName: String {

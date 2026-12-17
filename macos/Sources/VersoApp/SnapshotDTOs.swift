@@ -43,6 +43,7 @@ struct FolderRuleDTO: Codable, Sendable {
     let mediaFilter: MediaFilterMode
     let lowercaseExtension: Bool
     let includeNestedSubfolders: Bool
+    let autoNormalizeSubfolders: Bool
     let knownPrefixes: [String]
     let directNextSequencePreview: String
     let discoveredSubfolders: [DiscoveredSubfolderDTO]
@@ -83,6 +84,7 @@ struct UpdateRulePayloadDTO: Codable, Sendable {
     let mediaFilter: MediaFilterMode?
     let lowercaseExtension: Bool?
     let includeNestedSubfolders: Bool?
+    let autoNormalizeSubfolders: Bool?
 }
 
 struct SetSubfolderOverridePayloadDTO: Codable, Sendable {
@@ -146,4 +148,10 @@ struct CapitalizationPreviewDTO: Codable, Sendable {
     let totalFiles: Int
     let folderSamples: [CapitalizationSampleDTO]
     let fileSamples: [CapitalizationSampleDTO]
+}
+
+struct NumberExistingPreviewDTO: Codable, Sendable {
+    let totalFiles: Int
+    let affectedDirectories: Int
+    let samples: [SeriesRenameSampleDTO]
 }

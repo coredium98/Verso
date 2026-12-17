@@ -25,6 +25,7 @@ interface RuleWorkbenchProps {
   onScanNow: (ruleID: string) => void;
   onTrimSpaces: (ruleID: string) => void;
   onCapitalizeFolders: (ruleID: string) => void;
+  onNumberExisting: (ruleID: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
@@ -102,6 +103,7 @@ export function RuleWorkbench({
   onScanNow,
   onTrimSpaces,
   onCapitalizeFolders,
+  onNumberExisting,
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
@@ -303,6 +305,17 @@ export function RuleWorkbench({
                     {t.capitalizeFoldersAction}…
                   </button>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="context-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onNumberExisting(rule.id);
+                  }}
+                >
+                  {t.numberExistingAction}…
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -538,21 +551,36 @@ export function RuleWorkbench({
 
               <div className="form-row">
                 <span className="form-row-title">Options</span>
-                <div className="form-row-control" style={{ gap: "16px" }}>
+                <div className="form-row-control" style={{ gap: "16px", flexWrap: "wrap" }}>
                   {rule.targetMode === "subfolders" && (
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={rule.includeNestedSubfolders}
-                        onChange={(e) =>
-                          onUpdateRule({
-                            ruleID: rule.id,
-                            includeNestedSubfolders: e.target.checked,
-                          })
-                        }
-                      />
-                      <span>{t.includeNestedLabel}</span>
-                    </label>
+                    <>
+                      <label className="checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={rule.includeNestedSubfolders}
+                          onChange={(e) =>
+                            onUpdateRule({
+                              ruleID: rule.id,
+                              includeNestedSubfolders: e.target.checked,
+                            })
+                          }
+                        />
+                        <span>{t.includeNestedLabel}</span>
+                      </label>
+                      <label className="checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={rule.autoNormalizeSubfolders ?? true}
+                          onChange={(e) =>
+                            onUpdateRule({
+                              ruleID: rule.id,
+                              autoNormalizeSubfolders: e.target.checked,
+                            })
+                          }
+                        />
+                        <span>{t.autoNormalizeSubfoldersLabel}</span>
+                      </label>
+                    </>
                   )}
                   <label className="checkbox-label">
                     <input

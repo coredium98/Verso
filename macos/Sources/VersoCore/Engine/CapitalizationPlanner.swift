@@ -48,6 +48,37 @@ public enum CapitalizationPlanner {
         return String(first).uppercased() + value.dropFirst()
     }
 
+    /// Normalizes a subfolder name (trims leading/trailing spaces, collapses duplicate spaces, capitalizes first letter).
+    /// Skips hidden names and Finder's in-progress default names ("untitled folder", "dossier sans titre").
+    public static func normalizeFolderName(_ value: String) -> String {
+        if MediaKind.isHiddenOrTemporary(filename: value) {
+            return value
+        }
+        let lowerTrimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lowerTrimmed.isEmpty
+            || lowerTrimmed.hasPrefix("untitled folder")
+            || lowerTrimmed.hasPrefix("dossier sans titre") {
+            return value
+        }
+
+        var collapsed = ""
+        collapsed.reserveCapacity(value.count)
+        var previousWasSpace = false
+        for ch in value.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if ch == " " || ch == "\t" {
+                if !previousWasSpace {
+                    collapsed.append(" ")
+                    previousWasSpace = true
+                }
+            } else {
+                collapsed.append(ch)
+                previousWasSpace = false
+            }
+        }
+        guard !collapsed.isEmpty else { return value }
+        return capitalizeFirstLetter(collapsed)
+    }
+
     /// Plans bottom-up (deepest-first) subfolder capitalizations so parent renames never invalidate child paths.
     public static func planSubfolders(
         rootPath: String,
