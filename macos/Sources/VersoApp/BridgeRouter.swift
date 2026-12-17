@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import VersoCore
 import WebKit
@@ -193,6 +194,12 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "revealInFinder":
             let path = (payload["path"] as? String) ?? ""
             daemon.revealInFinder(path: path)
+            return try encodeSuccess(["ok": true])
+
+        case "copyToClipboard":
+            let text = (payload["text"] as? String) ?? ""
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
             return try encodeSuccess(["ok": true])
 
         case "setWindowTitle":

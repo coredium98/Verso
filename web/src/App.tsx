@@ -497,6 +497,19 @@ export function App() {
     await versoBridge.invoke("revealInFinder", { path });
   }, []);
 
+  const handleCopyPath = useCallback(
+    async (path: string) => {
+      try {
+        await versoBridge.invoke("copyToClipboard", { text: path });
+      } catch {
+        await navigator.clipboard?.writeText(path);
+      }
+      const lang = snapshot?.uiLanguage ?? "fr";
+      setStatusNotice({ message: getCatalog(lang).pathCopiedNotice });
+    },
+    [snapshot?.uiLanguage],
+  );
+
   const handleQuickLook = useCallback(async (filePath: string) => {
     await versoBridge.invoke("quickLookMedia", { filePath });
   }, []);
@@ -756,6 +769,11 @@ export function App() {
           onSelect: () => void handleRequestNumberExisting(rule.id, null),
         },
         {
+          id: "copy-path",
+          label: t.copyPathAction,
+          onSelect: () => void handleCopyPath(rule.folderPath),
+        },
+        {
           id: "reveal",
           label: t.revealInFinder,
           onSelect: () => void handleRevealPath(rule.folderPath),
@@ -785,6 +803,11 @@ export function App() {
     const hasCustom =
       sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
     const entries: ContextMenuEntry[] = [
+      {
+        id: "copy-sub-path",
+        label: t.copyPathAction,
+        onSelect: () => void handleCopyPath(fullPath),
+      },
       {
         id: "reveal-sub",
         label: t.revealInFinder,
@@ -974,6 +997,7 @@ export function App() {
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
+        onCopyPath={(p) => void handleCopyPath(p)}
         onSaveSubfolderOverride={handleSaveSubfolderOverride}
         onResetSubfolderOverride={handleResetSubfolderOverride}
         onOpenSeriesOrganizer={(rule, sub) =>

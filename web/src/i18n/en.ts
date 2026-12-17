@@ -21,6 +21,9 @@ export const enCatalog: TranslationCatalog = {
   resumeRuleAction: "Resume Rule",
   scanNow: "Scan Now",
   revealInFinder: "Show in Finder",
+  copyPathAction: "Copy Folder Path",
+  copyPathTooltip: "Copy folder path (paste with ⇧⌘G in Finder or Save dialogs)",
+  pathCopiedNotice: "Path copied (press ⇧⌘G in any macOS Save dialog to jump there)",
   removeFolder: "Stop Watching",
   confirmRemoveTitle: "Stop watching this folder?",
   confirmRemoveBody:

@@ -21,6 +21,9 @@ export const frCatalog: TranslationCatalog = {
   resumeRuleAction: "Activer la règle",
   scanNow: "Analyser",
   revealInFinder: "Afficher dans Finder",
+  copyPathAction: "Copier le chemin",
+  copyPathTooltip: "Copier le chemin du dossier (coller avec ⇧⌘G dans Finder ou le navigateur)",
+  pathCopiedNotice: "Chemin copié (utilise ⇧⌘G dans une fenêtre de téléchargement)",
   removeFolder: "Ne plus surveiller",
   confirmRemoveTitle: "Ne plus surveiller ce dossier ?",
   confirmRemoveBody:
