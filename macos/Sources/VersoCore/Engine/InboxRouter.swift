@@ -95,6 +95,19 @@ public enum InboxRouter {
         return String(lowered.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
+    /// Returns the unique existing subfolder whose normalized leaf name exactly equals `normalizedKeyword` (ignoring case, spaces, punctuation).
+    public static func matchExactExistingSubfolder(
+        normalizedKeyword: String,
+        existingSubfolders: [String]
+    ) -> String? {
+        guard !normalizedKeyword.isEmpty else { return nil }
+        let exactMatches = existingSubfolders.filter { rel in
+            let leaf = URL(fileURLWithPath: rel).lastPathComponent
+            return normalizeForMatching(leaf) == normalizedKeyword
+        }
+        return exactMatches.count == 1 ? exactMatches[0] : nil
+    }
+
     /// Finds the best matching existing subfolder for a given normalized keyword, or `nil` if none matches cleanly.
     public static func matchExistingSubfolder(
         normalizedKeyword: String,
@@ -103,11 +116,11 @@ public enum InboxRouter {
         guard !normalizedKeyword.isEmpty else { return nil }
 
         // 1. Exact normalized match on the subfolder's leaf name (highest confidence).
-        for rel in existingSubfolders {
-            let leaf = URL(fileURLWithPath: rel).lastPathComponent
-            if normalizeForMatching(leaf) == normalizedKeyword {
-                return rel
-            }
+        if let exact = matchExactExistingSubfolder(
+            normalizedKeyword: normalizedKeyword,
+            existingSubfolders: existingSubfolders
+        ) {
+            return exact
         }
 
         // 2. Unique prefix/contains match when keyword is at least 4 characters.
@@ -223,6 +236,21 @@ public enum InboxRouter {
                         filename: file,
                         normalizedKeyword: normalized,
                         targetRelativeSubfolder: savedTarget
+                    )
+                )
+                continue
+            }
+
+            // Automatically route when a unique existing subfolder matches the keyword exactly (ignoring case/spaces/punctuation).
+            if let exactFolder = matchExactExistingSubfolder(
+                normalizedKeyword: normalized,
+                existingSubfolders: existingSubfolders
+            ) {
+                autoRoutes.append(
+                    PlannedAutoRoute(
+                        filename: file,
+                        normalizedKeyword: normalized,
+                        targetRelativeSubfolder: exactFolder
                     )
                 )
                 continue

@@ -3,8 +3,8 @@ import Testing
 
 @Suite("InboxRouter")
 struct InboxRouterTests {
-    @Test("Extracts clean keyword from Imageye downloads and groups duplicates together")
-    func extractsImageyeKeywordAndGroups() {
+    @Test("Auto-routes exact case/space-insensitive subfolder matches and leaves unmatched files for triage")
+    func extractsImageyeKeywordAndAutoRoutesExactMatch() {
         let files = [
             "imageye___-_benjibachman.jpg",
             "imageye___-_benjibachman (1).jpg",
@@ -13,36 +13,34 @@ struct InboxRouterTests {
 
         let plan = InboxRouter.planRootInbox(
             rootFilenames: files,
-            existingSubfolders: ["BenjiBachman", "OtherFolder"],
+            existingSubfolders: ["Benji Bachman", "OtherFolder"],
             savedRoutes: [:]
         )
 
-        #expect(plan.autoRoutes.isEmpty)
-        #expect(plan.pendingGroups.count == 2)
+        // Exact match ("benjibachman" == "Benji Bachman") routes automatically without manual confirmation.
+        #expect(plan.autoRoutes.count == 2)
+        #expect(plan.autoRoutes.allSatisfy { $0.targetRelativeSubfolder == "Benji Bachman" })
 
-        let benji = plan.pendingGroups[0]
-        #expect(benji.normalizedKeyword == "benjibachman")
-        #expect(benji.filenames.count == 2)
-        #expect(benji.suggestedExistingSubfolder == "BenjiBachman")
-
-        let creator = plan.pendingGroups[1]
+        // Unmatched keyword stays in pendingGroups for triage / new folder creation.
+        #expect(plan.pendingGroups.count == 1)
+        let creator = plan.pendingGroups[0]
         #expect(creator.normalizedKeyword == "newcreator")
         #expect(creator.filenames == ["imageye___-_newcreator.png"])
         #expect(creator.suggestedExistingSubfolder == nil)
         #expect(creator.suggestedNewFolderName == "Newcreator")
     }
 
-    @Test("Automatically routes files whose keyword has a saved route")
+    @Test("Automatically routes files whose keyword has a saved route even when folder name differs")
     func autoRoutesConfirmedKeyword() {
         let files = [
-            "imageye___-_benjibachman.jpg",
-            "imageye___-_benjibachman (1).png",
+            "imageye___-_aliasname.jpg",
+            "imageye___-_aliasname (1).png",
         ]
 
         let plan = InboxRouter.planRootInbox(
             rootFilenames: files,
             existingSubfolders: ["BenjiBachman"],
-            savedRoutes: ["benjibachman": "BenjiBachman"]
+            savedRoutes: ["aliasname": "BenjiBachman"]
         )
 
         #expect(plan.pendingGroups.isEmpty)
@@ -67,6 +65,7 @@ struct InboxRouterTests {
             savedRoutes: [:],
             customNoisePrefixes: ["savefrom__"]
         )
-        #expect(plan.pendingGroups.map(\.suggestedExistingSubfolder) == ["Alice", "Bob"])
+        #expect(plan.autoRoutes.map(\.targetRelativeSubfolder) == ["Alice", "Bob"])
+        #expect(plan.pendingGroups.isEmpty)
     }
 }
