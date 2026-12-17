@@ -83,7 +83,7 @@ public enum CapitalizationPlanner {
         return plans
     }
 
-    /// Plans filename capitalization updates for files inside a subfolder whose prefix matches the old folder name (case-insensitively).
+    /// Plans filename capitalization updates for files inside a subfolder whose prefix matches the folder name (case-insensitively) with wrong casing.
     public static func planMatchingFiles(
         directoryPath: String,
         relativeSubfolderPath: String,
@@ -91,7 +91,6 @@ public enum CapitalizationPlanner {
         capitalizedFolderName: String,
         filenames: [String]
     ) -> [PlannedFileCapitalization] {
-        guard folderName != capitalizedFolderName else { return [] }
         let sorted = filenames.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         var plans: [PlannedFileCapitalization] = []
 

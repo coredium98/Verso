@@ -239,7 +239,7 @@ export function App() {
     async (ruleID: string, silentIfEmpty = false) => {
       try {
         const preview = await versoBridge.invoke("previewCapitalizeFolders", { ruleID });
-        if (preview.totalFolders === 0) {
+        if (preview.totalFolders === 0 && preview.totalFiles === 0) {
           if (!silentIfEmpty) {
             const lang = snapshot?.uiLanguage ?? "fr";
             setStatusNotice(getCatalog(lang).capitalizeFoldersNoneFound);
@@ -264,8 +264,10 @@ export function App() {
       versoBridge.invoke("previewCapitalizeFolders", { ruleID }).catch(() => null),
     ]);
 
+    const hasCapWork =
+      capPreview !== null && (capPreview.totalFolders > 0 || capPreview.totalFiles > 0);
     if (trimPreview && trimPreview.totalFiles > 0) {
-      if (capPreview && capPreview.totalFolders > 0) {
+      if (hasCapWork) {
         queuedCapitalizeRuleIDRef.current = ruleID;
       }
       setPendingTrimPreview({
@@ -274,7 +276,7 @@ export function App() {
         preview: trimPreview,
         fromAutoOffer: true,
       });
-    } else if (capPreview && capPreview.totalFolders > 0) {
+    } else if (hasCapWork && capPreview) {
       setPendingCapitalizePreview({
         ruleID,
         preview: capPreview,
