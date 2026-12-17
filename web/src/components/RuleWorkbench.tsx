@@ -22,6 +22,7 @@ interface RuleWorkbenchProps {
   onRequestRemoveRule: (rule: FolderRuleDTO) => void;
   onScanNow: (ruleID: string) => void;
   onTrimSpaces: (ruleID: string) => void;
+  onCapitalizeFolders: (ruleID: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
@@ -76,6 +77,7 @@ export function RuleWorkbench({
   onRequestRemoveRule,
   onScanNow,
   onTrimSpaces,
+  onCapitalizeFolders,
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
@@ -246,6 +248,19 @@ export function RuleWorkbench({
                 >
                   {t.trimSpacesAction}…
                 </button>
+                {rule.targetMode === "subfolders" && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="context-menu-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onCapitalizeFolders(rule.id);
+                    }}
+                  >
+                    {t.capitalizeFoldersAction}…
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"

@@ -1,5 +1,6 @@
 import type {
   AppSnapshot,
+  CapitalizationPreviewDTO,
   MediaMetadataDTO,
   NativeMenuActionEvent,
   SeriesActionPayload,
@@ -59,6 +60,14 @@ export type BridgeCommandMap = {
   };
   executeSeriesAction: {
     payload: SeriesActionPayload;
+    result: AppSnapshot;
+  };
+  previewCapitalizeFolders: {
+    payload: { ruleID: string };
+    result: CapitalizationPreviewDTO;
+  };
+  executeCapitalizeFolders: {
+    payload: { ruleID: string; syncFilenames: boolean };
     result: AppSnapshot;
   };
   undoRename: {
@@ -269,6 +278,13 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return {
           totalFiles: 0,
           samples: [],
+        } as BridgeCommandMap[K]["result"];
+      case "previewCapitalizeFolders":
+        return {
+          totalFolders: 0,
+          totalFiles: 0,
+          folderSamples: [],
+          fileSamples: [],
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];

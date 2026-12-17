@@ -84,6 +84,17 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let dto = try decodePayload(SeriesActionPayloadDTO.self, from: payload)
             return try encodeSuccess(await daemon.executeSeriesAction(dto))
 
+        case "previewCapitalizeFolders":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            return try encodeSuccess(await daemon.previewCapitalizeFolders(ruleID: ruleID))
+
+        case "executeCapitalizeFolders":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let syncFilenames = (payload["syncFilenames"] as? Bool) ?? true
+            return try encodeSuccess(
+                await daemon.executeCapitalizeFolders(ruleID: ruleID, syncFilenames: syncFilenames)
+            )
+
         case "undoRename":
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))

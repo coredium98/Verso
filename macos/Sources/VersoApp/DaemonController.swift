@@ -719,6 +719,210 @@ final class DaemonController {
         }
     }
 
+    func previewCapitalizeFolders(ruleID: String) async -> CapitalizationPreviewDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return CapitalizationPreviewDTO(totalFolders: 0, totalFiles: 0, folderSamples: [], fileSamples: [])
+        }
+
+        return await Task.detached(priority: .userInitiated) {
+            let discovered = FileSystemRenamer.discoverSubfolders(
+                in: rule.folderPath,
+                includeNested: rule.includeNestedSubfolders
+            )
+            let folderPlans = CapitalizationPlanner.planSubfolders(
+                rootPath: rule.folderPath,
+                relativeSubfolders: discovered
+            )
+            var allFilePlans: [PlannedFileCapitalization] = []
+            for fp in folderPlans {
+                let dirPath = URL(fileURLWithPath: fp.parentPath, isDirectory: true)
+                    .appendingPathComponent(fp.originalFolderName, isDirectory: true).path
+                let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+                let matching = CapitalizationPlanner.planMatchingFiles(
+                    directoryPath: dirPath,
+                    relativeSubfolderPath: fp.relativePath,
+                    folderName: fp.originalFolderName,
+                    capitalizedFolderName: fp.capitalizedFolderName,
+                    filenames: files
+                )
+                allFilePlans.append(contentsOf: matching)
+            }
+
+            let folderSamples = folderPlans.prefix(5).map {
+                CapitalizationSampleDTO(original: $0.originalFolderName, capitalized: $0.capitalizedFolderName)
+            }
+            let fileSamples = allFilePlans.prefix(5).map {
+                CapitalizationSampleDTO(original: $0.originalFilename, capitalized: $0.capitalizedFilename)
+            }
+            return CapitalizationPreviewDTO(
+                totalFolders: folderPlans.count,
+                totalFiles: allFilePlans.count,
+                folderSamples: Array(folderSamples),
+                fileSamples: Array(fileSamples)
+            )
+        }.value
+    }
+
+    func executeCapitalizeFolders(ruleID: String, syncFilenames: Bool) async -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return await buildSnapshot()
+        }
+
+        let ruleSnapshot = state.rules[ruleIdx]
+        let isEN = state.uiLanguage == "en"
+
+        let (renamedFolders, completedFiles, firstError) = await Task.detached(priority: .userInitiated) {
+            () -> ([(oldRel: String, newRel: String, oldName: String, newName: String)], [RenameRecord], String?) in
+            let fm = FileManager.default
+            let now = Date()
+            let discovered = FileSystemRenamer.discoverSubfolders(
+                in: ruleSnapshot.folderPath,
+                includeNested: ruleSnapshot.includeNestedSubfolders
+            )
+            let folderPlans = CapitalizationPlanner.planSubfolders(
+                rootPath: ruleSnapshot.folderPath,
+                relativeSubfolders: discovered
+            )
+            guard !folderPlans.isEmpty else { return ([], [], nil) }
+
+            var folderMoves: [(oldRel: String, newRel: String, oldName: String, newName: String)] = []
+            var fileRecords: [RenameRecord] = []
+            var errMsg: String?
+
+            // Execute bottom-up (deepest subfolders first) so parent renames never break child paths.
+            for fp in folderPlans {
+                let parentURL = URL(fileURLWithPath: fp.parentPath, isDirectory: true)
+                let oldDirURL = parentURL.appendingPathComponent(fp.originalFolderName, isDirectory: true)
+                let newDirURL = parentURL.appendingPathComponent(fp.capitalizedFolderName, isDirectory: true)
+
+                guard fm.fileExists(atPath: oldDirURL.path) else { continue }
+
+                var pendingRecordsForDir: [RenameRecord] = []
+                if syncFilenames {
+                    let files = FileSystemRenamer.listDirectRegularFilenames(in: oldDirURL.path)
+                    let filePlans = CapitalizationPlanner.planMatchingFiles(
+                        directoryPath: oldDirURL.path,
+                        relativeSubfolderPath: fp.relativePath,
+                        folderName: fp.originalFolderName,
+                        capitalizedFolderName: fp.capitalizedFolderName,
+                        filenames: files
+                    )
+                    for item in filePlans {
+                        let srcURL = oldDirURL.appendingPathComponent(item.originalFilename)
+                        let dstURL = oldDirURL.appendingPathComponent(item.capitalizedFilename)
+                        guard fm.fileExists(atPath: srcURL.path) else { continue }
+                        do {
+                            let tmpURL = oldDirURL.appendingPathComponent(".verso-cap-\(UUID().uuidString)")
+                            try fm.moveItem(at: srcURL, to: tmpURL)
+                            do {
+                                try fm.moveItem(at: tmpURL, to: dstURL)
+                            } catch {
+                                try? fm.moveItem(at: tmpURL, to: srcURL)
+                                throw error
+                            }
+                            pendingRecordsForDir.append(
+                                RenameRecord(
+                                    ruleID: ruleSnapshot.id,
+                                    directoryPath: newDirURL.path,
+                                    originalFilename: item.originalFilename,
+                                    newFilename: item.capitalizedFilename,
+                                    appliedPrefix: fp.capitalizedFolderName,
+                                    sequenceNumber: 0,
+                                    timestamp: now
+                                )
+                            )
+                        } catch {
+                            if errMsg == nil {
+                                errMsg = isEN
+                                    ? "Could not capitalize \(item.originalFilename): \(error.localizedDescription)"
+                                    : "Impossible de mettre en majuscule \(item.originalFilename) : \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                }
+
+                do {
+                    let tmpDirURL = parentURL.appendingPathComponent(".verso-capdir-\(UUID().uuidString)", isDirectory: true)
+                    try fm.moveItem(at: oldDirURL, to: tmpDirURL)
+                    do {
+                        try fm.moveItem(at: tmpDirURL, to: newDirURL)
+                    } catch {
+                        try? fm.moveItem(at: tmpDirURL, to: oldDirURL)
+                        throw error
+                    }
+
+                    let relComponents = fp.relativePath.split(separator: "/").map(String.init)
+                    let newRel: String
+                    if relComponents.count <= 1 {
+                        newRel = fp.capitalizedFolderName
+                    } else {
+                        newRel = (relComponents.dropLast() + [fp.capitalizedFolderName]).joined(separator: "/")
+                    }
+                    folderMoves.append((fp.relativePath, newRel, fp.originalFolderName, fp.capitalizedFolderName))
+                    fileRecords.append(contentsOf: pendingRecordsForDir)
+                } catch {
+                    if errMsg == nil {
+                        errMsg = isEN
+                            ? "Could not capitalize folder \(fp.originalFolderName): \(error.localizedDescription)"
+                            : "Impossible de mettre en majuscule le dossier \(fp.originalFolderName) : \(error.localizedDescription)"
+                    }
+                }
+            }
+
+            return (folderMoves, fileRecords, errMsg)
+        }.value
+
+        if let firstError {
+            lastError = firstError
+        }
+
+        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !renamedFolders.isEmpty {
+            var updatedRule = state.rules[currentIdx]
+            var migratedOverrides: [String: SubfolderOverride] = [:]
+
+            for (key, var override) in updatedRule.subfolderOverrides {
+                let updatedKey = key
+                    .split(separator: "/")
+                    .map { CapitalizationPlanner.capitalizeFirstLetter(String($0)) }
+                    .joined(separator: "/")
+                override.relativePath = updatedKey
+
+                for move in renamedFolders {
+                    if override.customPrefix.caseInsensitiveCompare(move.oldName) == .orderedSame
+                        && !override.customPrefix.isEmpty {
+                        override.customPrefix = move.newName
+                    }
+                    if override.knownPrefixes.remove(move.oldName) != nil {
+                        override.knownPrefixes.insert(move.newName)
+                    }
+                }
+                for rec in completedFiles {
+                    if override.baselineFilenames.remove(rec.originalFilename) != nil {
+                        override.baselineFilenames.insert(rec.newFilename)
+                    }
+                }
+                migratedOverrides[updatedKey] = override
+            }
+
+            updatedRule.subfolderOverrides = migratedOverrides
+            state.rules[currentIdx] = updatedRule
+
+            if !completedFiles.isEmpty {
+                state.recentActivity.insert(contentsOf: completedFiles.reversed(), at: 0)
+                if state.recentActivity.count > 200 {
+                    state.recentActivity = Array(state.recentActivity.prefix(200))
+                }
+            }
+            persistAndBroadcast(refreshFSEvents: false)
+        } else {
+            broadcastSnapshot()
+        }
+
+        return await buildSnapshot()
+    }
+
     /// Reverts a recorded rename atomically and registers the restored filename in baseline protection so FSEvents does not re-stamp it.
     func undoRename(recordID: String?) async -> AppSnapshotDTO {
         let targetIndex: Int?
