@@ -68,4 +68,22 @@ struct InboxRouterTests {
         #expect(plan.autoRoutes.map(\.targetRelativeSubfolder) == ["Alice", "Bob"])
         #expect(plan.pendingGroups.isEmpty)
     }
+
+    @Test("Matches unique existing subfolder generically from unknown downloader prefixes without hardcoding")
+    func matchesGenericUnknownPrefixWithoutHardcoding() {
+        let files = [
+            "unknownsite_dl_99_benjibachman (1).jpg",
+            "anothertool-benjibachman.png",
+        ]
+
+        let plan = InboxRouter.planRootInbox(
+            rootFilenames: files,
+            existingSubfolders: ["Benjibachman", "Travel2005"],
+            savedRoutes: [:]
+        )
+
+        #expect(plan.autoRoutes.count == 2)
+        #expect(plan.autoRoutes.allSatisfy { $0.targetRelativeSubfolder == "Benjibachman" })
+        #expect(plan.pendingGroups.isEmpty)
+    }
 }

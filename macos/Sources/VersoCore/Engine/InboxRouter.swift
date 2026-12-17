@@ -95,17 +95,47 @@ public enum InboxRouter {
         return String(lowered.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
-    /// Returns the unique existing subfolder whose normalized leaf name exactly equals `normalizedKeyword` (ignoring case, spaces, punctuation).
+    /// Returns the unique existing subfolder matching `normalizedKeyword` directly OR appearing as a clean token/tail inside the raw filename stem (no hardcoded download prefix needed).
     public static func matchExactExistingSubfolder(
         normalizedKeyword: String,
+        rawFilename: String = "",
         existingSubfolders: [String]
     ) -> String? {
         guard !normalizedKeyword.isEmpty else { return nil }
+
+        // 1. Direct normalized equality (e.g. "benjibachman" == "Benji Bachman" or "Benjibachman").
         let exactMatches = existingSubfolders.filter { rel in
             let leaf = URL(fileURLWithPath: rel).lastPathComponent
             return normalizeForMatching(leaf) == normalizedKeyword
         }
-        return exactMatches.count == 1 ? exactMatches[0] : nil
+        if exactMatches.count == 1 {
+            return exactMatches[0]
+        }
+
+        // 2. Generic, prefix-free match: check if a unique existing subfolder (>= 4 chars) appears as a clean tail or delimited token in the filename.
+        guard !rawFilename.isEmpty else { return nil }
+        let stem = stripTrailingSequenceNumber(
+            stripTrailingCopyMarkers(
+                (rawFilename as NSString).deletingPathExtension
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+        )
+        let normalizedStem = normalizeForMatching(stem)
+        let rawTokens = stem
+            .components(separatedBy: CharacterSet(charactersIn: " _-./()[]"))
+            .map { normalizeForMatching($0) }
+            .filter { $0.count >= 4 }
+
+        let genericMatches = existingSubfolders.filter { rel in
+            let leafNorm = normalizeForMatching(URL(fileURLWithPath: rel).lastPathComponent)
+            guard leafNorm.count >= 4 else { return false }
+            return rawTokens.contains(leafNorm) || normalizedStem.hasSuffix(leafNorm)
+        }
+        if genericMatches.count == 1 {
+            return genericMatches[0]
+        }
+
+        return nil
     }
 
     /// Finds the best matching existing subfolder for a given normalized keyword, or `nil` if none matches cleanly.
@@ -241,9 +271,10 @@ public enum InboxRouter {
                 continue
             }
 
-            // Automatically route when a unique existing subfolder matches the keyword exactly (ignoring case/spaces/punctuation).
+            // Automatically route when a unique existing subfolder matches the keyword or appears cleanly in the filename (no hardcoded prefix needed).
             if let exactFolder = matchExactExistingSubfolder(
                 normalizedKeyword: normalized,
+                rawFilename: file,
                 existingSubfolders: existingSubfolders
             ) {
                 autoRoutes.append(

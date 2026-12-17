@@ -1695,6 +1695,9 @@ final class DaemonController {
                let rel = SequencePlanner.relativeSubpath(rootPath: matchingRule.folderPath, targetDirectoryPath: dirPath),
                rel.isEmpty {
                 let rootFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+                if rootFiles.contains(where: { MediaKind.temporaryExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }) {
+                    retryDirectories.insert(dirPath)
+                }
                 let subfolders = FileSystemRenamer.discoverSubfolders(
                     in: matchingRule.folderPath,
                     includeNested: matchingRule.includeNestedSubfolders
@@ -1800,6 +1803,9 @@ final class DaemonController {
             defer { inFlightDirectories.remove(dirPath) }
 
             let allFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            if allFiles.contains(where: { MediaKind.temporaryExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }) {
+                retryDirectories.insert(dirPath)
+            }
             let preliminaryPlan = SequencePlanner.planDirectory(
                 rule: matchingRule,
                 directoryPath: dirPath,
