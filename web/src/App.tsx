@@ -91,8 +91,10 @@ export function App() {
     ruleID: string;
     relativeSubfolderPath?: string | null;
     preview: NumberExistingPreviewDTO;
+    fromAutoOffer?: boolean;
   } | null>(null);
   const queuedCapitalizeRuleIDRef = useRef<string | null>(null);
+  const queuedNumberRuleIDRef = useRef<string | null>(null);
   const [organizingSeriesTarget, setOrganizingSeriesTarget] = useState<{
     ruleID: string;
     relativePath: string;
@@ -265,20 +267,54 @@ export function App() {
     [snapshot?.uiLanguage],
   );
 
+  const handleRequestNumberExisting = useCallback(
+    async (ruleID: string, relativeSubfolderPath: string | null = null, silentIfEmpty = false) => {
+      try {
+        const preview = await versoBridge.invoke("previewNumberExisting", {
+          ruleID,
+          relativeSubfolderPath,
+        });
+        if (preview.totalFiles === 0) {
+          if (!silentIfEmpty) {
+            const lang = snapshot?.uiLanguage ?? "fr";
+            setStatusNotice({ message: getCatalog(lang).numberExistingNoneFound });
+          }
+          return;
+        }
+        setPendingNumberExisting({
+          ruleID,
+          relativeSubfolderPath,
+          preview,
+          fromAutoOffer: silentIfEmpty,
+        });
+      } catch (err: unknown) {
+        if (!silentIfEmpty) {
+          setClientError(err instanceof Error ? err.message : String(err));
+        }
+      }
+    },
+    [snapshot?.uiLanguage],
+  );
+
   const handleOfferPostAddCleanups = useCallback(async (ruleID: string) => {
-    const [trimPreview, capPreview] = await Promise.all([
+    const [trimPreview, capPreview, numPreview] = await Promise.all([
       versoBridge
         .invoke("previewWhitespaceCleanup", { ruleID, relativeSubfolderPath: null })
         .catch(() => null),
       versoBridge.invoke("previewCapitalizeFolders", { ruleID }).catch(() => null),
+      versoBridge
+        .invoke("previewNumberExisting", { ruleID, relativeSubfolderPath: null })
+        .catch(() => null),
     ]);
 
+    const hasTrimWork = trimPreview !== null && trimPreview.totalFiles > 0;
     const hasCapWork =
       capPreview !== null && (capPreview.totalFolders > 0 || capPreview.totalFiles > 0);
-    if (trimPreview && trimPreview.totalFiles > 0) {
-      if (hasCapWork) {
-        queuedCapitalizeRuleIDRef.current = ruleID;
-      }
+    const hasNumWork = numPreview !== null && numPreview.totalFiles > 0;
+
+    if (hasTrimWork && trimPreview) {
+      if (hasCapWork) queuedCapitalizeRuleIDRef.current = ruleID;
+      if (hasNumWork) queuedNumberRuleIDRef.current = ruleID;
       setPendingTrimPreview({
         ruleID,
         relativeSubfolderPath: null,
@@ -286,19 +322,37 @@ export function App() {
         fromAutoOffer: true,
       });
     } else if (hasCapWork && capPreview) {
+      if (hasNumWork) queuedNumberRuleIDRef.current = ruleID;
       setPendingCapitalizePreview({
         ruleID,
         preview: capPreview,
         fromAutoOffer: true,
       });
+    } else if (hasNumWork && numPreview) {
+      setPendingNumberExisting({
+        ruleID,
+        relativeSubfolderPath: null,
+        preview: numPreview,
+        fromAutoOffer: true,
+      });
     }
   }, []);
+
+  const drainQueuedNumberOffer = () => {
+    const queuedNumID = queuedNumberRuleIDRef.current;
+    queuedNumberRuleIDRef.current = null;
+    if (queuedNumID) {
+      void handleRequestNumberExisting(queuedNumID, null, true);
+    }
+  };
 
   const drainQueuedCapitalizeOffer = () => {
     const queuedID = queuedCapitalizeRuleIDRef.current;
     queuedCapitalizeRuleIDRef.current = null;
     if (queuedID) {
       void handleRequestCapitalizeFolders(queuedID, true);
+    } else {
+      drainQueuedNumberOffer();
     }
   };
 
@@ -331,26 +385,6 @@ export function App() {
       drainQueuedCapitalizeOffer();
     }
   };
-
-  const handleRequestNumberExisting = useCallback(
-    async (ruleID: string, relativeSubfolderPath: string | null = null) => {
-      try {
-        const preview = await versoBridge.invoke("previewNumberExisting", {
-          ruleID,
-          relativeSubfolderPath,
-        });
-        if (preview.totalFiles === 0) {
-          const lang = snapshot?.uiLanguage ?? "fr";
-          setStatusNotice({ message: getCatalog(lang).numberExistingNoneFound });
-          return;
-        }
-        setPendingNumberExisting({ ruleID, relativeSubfolderPath, preview });
-      } catch (err: unknown) {
-        setClientError(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [snapshot?.uiLanguage],
-  );
 
   const handleConfirmNumberExisting = async () => {
     if (!pendingNumberExisting) return;
@@ -403,6 +437,8 @@ export function App() {
       }
     } catch (err: unknown) {
       setClientError(err instanceof Error ? err.message : String(err));
+    } finally {
+      drainQueuedNumberOffer();
     }
   };
 
@@ -877,6 +913,7 @@ export function App() {
         onTrimSpaces={(id) => void handleRequestTrimSpaces(id, null)}
         onCapitalizeFolders={(id) => void handleRequestCapitalizeFolders(id, false)}
         onNumberExisting={(id) => void handleRequestNumberExisting(id, null)}
+        onNumberExistingSubfolder={(id, rel) => void handleRequestNumberExisting(id, rel)}
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
@@ -957,7 +994,10 @@ export function App() {
           fromAutoOffer={pendingCapitalizePreview.fromAutoOffer}
           language={snapshot.uiLanguage}
           t={t}
-          onCancel={() => setPendingCapitalizePreview(null)}
+          onCancel={() => {
+            setPendingCapitalizePreview(null);
+            drainQueuedNumberOffer();
+          }}
           onConfirm={(syncFilenames) => void handleConfirmCapitalizeFolders(syncFilenames)}
         />
       )}
@@ -974,7 +1014,9 @@ export function App() {
             <div className="series-dialog-header">
               <div>
                 <h2 id="number-existing-title" className="alert-title">
-                  {t.numberExistingTitle}
+                  {pendingNumberExisting.fromAutoOffer
+                    ? t.numberExistingAutoTitle
+                    : t.numberExistingTitle}
                 </h2>
                 <p className="alert-body" style={{ marginTop: "3px" }}>
                   {snapshot.uiLanguage === "en"

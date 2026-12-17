@@ -1715,6 +1715,13 @@ final class DaemonController {
                     )
                 }
 
+                let unnumberedCount = SequencePlanner.planDirectory(
+                    rule: rule,
+                    directoryPath: fullURL.path,
+                    existingFilenames: files,
+                    includeBaseline: true
+                ).renames.count
+
                 subfolderDTOs.append(
                     DiscoveredSubfolderDTO(
                         relativePath: rel,
@@ -1728,6 +1735,7 @@ final class DaemonController {
                         knownPrefixes: tracked.sorted(),
                         detectedSeries: detectedSeriesDTOs,
                         mediaFileCount: mediaCount,
+                        unnumberedFileCount: unnumberedCount,
                         nextSequencePreview: nextPreview
                     )
                 )

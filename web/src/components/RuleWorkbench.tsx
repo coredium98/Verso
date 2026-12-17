@@ -26,6 +26,7 @@ interface RuleWorkbenchProps {
   onTrimSpaces: (ruleID: string) => void;
   onCapitalizeFolders: (ruleID: string) => void;
   onNumberExisting: (ruleID: string) => void;
+  onNumberExistingSubfolder: (ruleID: string, relativePath: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
@@ -104,6 +105,7 @@ export function RuleWorkbench({
   onTrimSpaces,
   onCapitalizeFolders,
   onNumberExisting,
+  onNumberExistingSubfolder,
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
@@ -607,6 +609,7 @@ export function RuleWorkbench({
           onSaveOverride={onSaveSubfolderOverride}
           onResetOverride={onResetSubfolderOverride}
           onOpenSeriesOrganizer={onOpenSeriesOrganizer}
+          onNumberExistingSubfolder={onNumberExistingSubfolder}
           onRevealPath={onRevealPath}
           onSubfolderContextMenu={onSubfolderContextMenu}
         />
