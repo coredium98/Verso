@@ -385,6 +385,7 @@ final class DaemonController {
             case .directFolder:
                 result.insert(rule.folderPath)
             case .subfolders:
+                result.insert(rule.folderPath)
                 for rel in FileSystemRenamer.discoverSubfolders(in: rule.folderPath, includeNested: rule.includeNestedSubfolders) {
                     let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
                     result.insert(full)
@@ -952,6 +953,153 @@ final class DaemonController {
         return await buildSnapshot()
     }
 
+    func previewRootInbox(ruleID: String) async -> RootInboxPreviewDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }),
+              rule.targetMode == .subfolders else {
+            return RootInboxPreviewDTO(totalFiles: 0, groups: [], availableSubfolders: [])
+        }
+
+        return await Task.detached(priority: .userInitiated) {
+            let rootFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
+            let subfolders = FileSystemRenamer.discoverSubfolders(
+                in: rule.folderPath,
+                includeNested: rule.includeNestedSubfolders
+            )
+            let plan = InboxRouter.planRootInbox(
+                rootFilenames: rootFiles,
+                existingSubfolders: subfolders,
+                savedRoutes: rule.savedInboxRoutes,
+                mediaFilter: rule.mediaFilter
+            )
+            let groups = plan.pendingGroups.map {
+                InboxGroupDTO(
+                    normalizedKeyword: $0.normalizedKeyword,
+                    displayKeyword: $0.displayKeyword,
+                    filenames: $0.filenames,
+                    suggestedExistingSubfolder: $0.suggestedExistingSubfolder,
+                    suggestedNewFolderName: $0.suggestedNewFolderName
+                )
+            }
+            let total = groups.reduce(0) { $0 + $1.filenames.count }
+            return RootInboxPreviewDTO(
+                totalFiles: total,
+                groups: groups,
+                availableSubfolders: subfolders
+            )
+        }.value
+    }
+
+    func applyRootInboxRouting(_ payload: ApplyInboxRoutingPayloadDTO) async -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: payload.ruleID),
+              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return await buildSnapshot()
+        }
+
+        let ruleSnapshot = state.rules[ruleIdx]
+        let isEN = state.uiLanguage == "en"
+
+        let (touchedDirs, learnedRoutes, firstError) = await Task.detached(priority: .userInitiated) {
+            () -> (Set<String>, [String: String], String?) in
+            let fm = FileManager.default
+            let rootURL = URL(fileURLWithPath: ruleSnapshot.folderPath, isDirectory: true).standardizedFileURL
+            var dirs: Set<String> = []
+            var routes: [String: String] = [:]
+            var errMsg: String?
+
+            for decision in payload.decisions {
+                guard decision.mode == "moveToExisting" || decision.mode == "createAndMove" else {
+                    continue
+                }
+
+                let targetRel: String
+                if decision.mode == "createAndMove" {
+                    let cleanName = FilenameSanitizer.sanitizePrefix(
+                        CapitalizationPlanner.normalizeFolderName(decision.targetSubfolder)
+                    )
+                    guard !cleanName.isEmpty else { continue }
+                    targetRel = cleanName
+                } else {
+                    let cleanRel = decision.targetSubfolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+                    guard !cleanRel.isEmpty else { continue }
+                    targetRel = cleanRel
+                }
+
+                let targetDirURL = rootURL.appendingPathComponent(targetRel, isDirectory: true)
+                do {
+                    if !fm.fileExists(atPath: targetDirURL.path) {
+                        try fm.createDirectory(at: targetDirURL, withIntermediateDirectories: true)
+                    }
+                } catch {
+                    if errMsg == nil {
+                        errMsg = isEN
+                            ? "Could not create folder \(targetRel): \(error.localizedDescription)"
+                            : "Impossible de créer le dossier \(targetRel) : \(error.localizedDescription)"
+                    }
+                    continue
+                }
+
+                var movedAny = false
+                for filename in decision.filenames {
+                    let srcURL = rootURL.appendingPathComponent(filename)
+                    guard fm.fileExists(atPath: srcURL.path) else { continue }
+
+                    var dstURL = targetDirURL.appendingPathComponent(filename)
+                    if fm.fileExists(atPath: dstURL.path) {
+                        let ns = filename as NSString
+                        let ext = ns.pathExtension
+                        let stem = ext.isEmpty ? filename : ns.deletingPathExtension
+                        let unique = ext.isEmpty
+                            ? "\(stem)-\(UUID().uuidString.prefix(6))"
+                            : "\(stem)-\(UUID().uuidString.prefix(6)).\(ext)"
+                        dstURL = targetDirURL.appendingPathComponent(unique)
+                    }
+
+                    do {
+                        try fm.moveItem(at: srcURL, to: dstURL)
+                        movedAny = true
+                    } catch {
+                        if errMsg == nil {
+                            errMsg = isEN
+                                ? "Could not move \(filename): \(error.localizedDescription)"
+                                : "Impossible de déplacer \(filename) : \(error.localizedDescription)"
+                        }
+                    }
+                }
+
+                if movedAny {
+                    dirs.insert(targetDirURL.standardizedFileURL.path)
+                }
+                if decision.rememberRoute && !decision.normalizedKeyword.isEmpty {
+                    routes[decision.normalizedKeyword] = targetRel
+                }
+            }
+
+            return (dirs, routes, errMsg)
+        }.value
+
+        if let firstError {
+            lastError = firstError
+        }
+
+        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !learnedRoutes.isEmpty {
+            var updatedRule = state.rules[currentIdx]
+            for (k, v) in learnedRoutes {
+                updatedRule.savedInboxRoutes[k] = v
+            }
+            state.rules[currentIdx] = updatedRule
+            persistAndBroadcast(refreshFSEvents: false)
+        }
+
+        if !touchedDirs.isEmpty {
+            await processChangedDirectories(touchedDirs, bypassGlobalPause: true)
+        } else {
+            broadcastSnapshot()
+        }
+
+        return await buildSnapshot()
+    }
+
     func previewNumberExisting(ruleID: String, relativeSubfolderPath: String?) async -> NumberExistingPreviewDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
@@ -1439,6 +1587,7 @@ final class DaemonController {
 
         var didMutate = false
         var retryDirectories = Set<String>()
+        var routedTargetDirectories = Set<String>()
 
         for rawDirPath in directories.sorted() {
             var dirPath = rawDirPath
@@ -1448,6 +1597,67 @@ final class DaemonController {
 
             guard let matchingRule = bestMatchingRule(forDirectory: dirPath),
                   matchingRule.isEnabled else {
+                continue
+            }
+
+            // Auto-route files dropped directly in the parent root when a confirmed keyword route exists.
+            if matchingRule.targetMode == .subfolders,
+               let rel = SequencePlanner.relativeSubpath(rootPath: matchingRule.folderPath, targetDirectoryPath: dirPath),
+               rel.isEmpty {
+                let rootFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+                let subfolders = FileSystemRenamer.discoverSubfolders(
+                    in: matchingRule.folderPath,
+                    includeNested: matchingRule.includeNestedSubfolders
+                )
+                let inboxPlan = InboxRouter.planRootInbox(
+                    rootFilenames: rootFiles,
+                    existingSubfolders: subfolders,
+                    savedRoutes: matchingRule.savedInboxRoutes,
+                    mediaFilter: matchingRule.mediaFilter
+                )
+                if !inboxPlan.autoRoutes.isEmpty {
+                    let candidates = inboxPlan.autoRoutes.map(\.filename)
+                    let (stableSet, pendingSet) = await FileWriteStabilizer.partitionStableFiles(
+                        directoryPath: dirPath,
+                        candidateFilenames: candidates,
+                        windowMilliseconds: 220
+                    )
+                    if !pendingSet.isEmpty {
+                        retryDirectories.insert(dirPath)
+                    }
+                    let readyRoutes = inboxPlan.autoRoutes.filter { stableSet.contains($0.filename) }
+                    if !readyRoutes.isEmpty {
+                        let rootURL = URL(fileURLWithPath: dirPath, isDirectory: true)
+                        let movedDirs: Set<String> = await Task.detached(priority: .userInitiated) {
+                            let fm = FileManager.default
+                            var touched: Set<String> = []
+                            for route in readyRoutes {
+                                let srcURL = rootURL.appendingPathComponent(route.filename)
+                                let targetDirURL = rootURL.appendingPathComponent(route.targetRelativeSubfolder, isDirectory: true)
+                                guard fm.fileExists(atPath: srcURL.path),
+                                      fm.fileExists(atPath: targetDirURL.path) else { continue }
+                                var dstURL = targetDirURL.appendingPathComponent(route.filename)
+                                if fm.fileExists(atPath: dstURL.path) {
+                                    let ns = route.filename as NSString
+                                    let ext = ns.pathExtension
+                                    let stem = ext.isEmpty ? route.filename : ns.deletingPathExtension
+                                    let unique = ext.isEmpty
+                                        ? "\(stem)-\(UUID().uuidString.prefix(6))"
+                                        : "\(stem)-\(UUID().uuidString.prefix(6)).\(ext)"
+                                    dstURL = targetDirURL.appendingPathComponent(unique)
+                                }
+                                if (try? fm.moveItem(at: srcURL, to: dstURL)) != nil {
+                                    touched.insert(targetDirURL.standardizedFileURL.path)
+                                }
+                            }
+                            return touched
+                        }.value
+                        if !movedDirs.isEmpty {
+                            routedTargetDirectories.formUnion(movedDirs)
+                            didMutate = true
+                        }
+                    }
+                }
                 continue
             }
 
@@ -1562,6 +1772,10 @@ final class DaemonController {
             persistAndBroadcast(refreshFSEvents: false)
         } else {
             broadcastSnapshot()
+        }
+
+        if !routedTargetDirectories.isEmpty {
+            await processChangedDirectories(routedTargetDirectories, bypassGlobalPause: bypassGlobalPause)
         }
 
         if !retryDirectories.isEmpty {
@@ -1742,6 +1956,20 @@ final class DaemonController {
             }
         }
 
+        let rootInboxCount: Int
+        if rule.targetMode == .subfolders && isReadable {
+            let discoveredNames = subfolderDTOs.map(\.relativePath)
+            let inboxPlan = InboxRouter.planRootInbox(
+                rootFilenames: directFiles,
+                existingSubfolders: discoveredNames,
+                savedRoutes: rule.savedInboxRoutes,
+                mediaFilter: rule.mediaFilter
+            )
+            rootInboxCount = inboxPlan.pendingGroups.reduce(0) { $0 + $1.filenames.count }
+        } else {
+            rootInboxCount = 0
+        }
+
         return FolderRuleDTO(
             id: rule.id.uuidString,
             folderPath: rule.folderPath,
@@ -1762,6 +1990,7 @@ final class DaemonController {
             autoNormalizeSubfolders: rule.autoNormalizeSubfolders,
             knownPrefixes: rule.knownPrefixes.sorted(),
             directNextSequencePreview: directPreview,
+            rootInboxCount: rootInboxCount,
             discoveredSubfolders: subfolderDTOs
         )
     }

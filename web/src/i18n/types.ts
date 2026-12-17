@@ -96,6 +96,15 @@ export interface TranslationCatalog {
   numberExistingConfirmButton: string;
   numberExistingNoneFound: string;
   unnumberedBadgeSuffix: string;
+  inboxBannerAction: string;
+  inboxDialogTitle: string;
+  inboxDialogSubtitle: string;
+  inboxModeExisting: string;
+  inboxModeCreate: string;
+  inboxModeSkip: string;
+  inboxRememberRouteLabel: string;
+  inboxApplyButton: string;
+  inboxNewFolderPlaceholder: string;
   trimKindLeadingTitle: string;
   trimKindLeadingHint: string;
   trimKindTrailingTitle: string;

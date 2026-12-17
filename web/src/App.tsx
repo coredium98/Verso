@@ -4,6 +4,7 @@ import { ActivityAndInspector } from "./components/ActivityAndInspector";
 import { CapitalizeFoldersDialog } from "./components/CapitalizeFoldersDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
+import { InboxTriageDialog } from "./components/InboxTriageDialog";
 import { RuleWorkbench } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -14,9 +15,11 @@ import type {
   CapitalizationPreviewDTO,
   DiscoveredSubfolderDTO,
   FolderRuleDTO,
+  InboxRoutingDecisionDTO,
   MediaMetadataDTO,
   NumberExistingPreviewDTO,
   RenameRecordDTO,
+  RootInboxPreviewDTO,
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
@@ -92,6 +95,10 @@ export function App() {
     relativeSubfolderPath?: string | null;
     preview: NumberExistingPreviewDTO;
     fromAutoOffer?: boolean;
+  } | null>(null);
+  const [pendingRootInbox, setPendingRootInbox] = useState<{
+    ruleID: string;
+    preview: RootInboxPreviewDTO;
   } | null>(null);
   const queuedCapitalizeRuleIDRef = useRef<string | null>(null);
   const queuedNumberRuleIDRef = useRef<string | null>(null);
@@ -197,12 +204,43 @@ export function App() {
     void versoBridge.invoke("setWindowTitle", { title });
   }, [selectedRule]);
 
+  const handleOpenRootInbox = useCallback(async (ruleID: string) => {
+    try {
+      const preview = await versoBridge.invoke("previewRootInbox", { ruleID });
+      if (preview.totalFiles > 0) {
+        setPendingRootInbox({ ruleID, preview });
+      }
+    } catch (err: unknown) {
+      setClientError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const handleConfirmRootInbox = async (decisions: InboxRoutingDecisionDTO[]) => {
+    if (!pendingRootInbox) return;
+    const { ruleID } = pendingRootInbox;
+    setPendingRootInbox(null);
+    try {
+      const next = await versoBridge.invoke("applyRootInboxRouting", { ruleID, decisions });
+      applySnapshot(next);
+    } catch (err: unknown) {
+      setClientError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleScanNow = useCallback(
     async (ruleID: string) => {
       const next = await versoBridge.invoke("scanRuleNow", { ruleID });
       applySnapshot(next);
+      const scannedRule = next.rules.find((r) => r.id === ruleID);
+      if (
+        scannedRule &&
+        scannedRule.targetMode === "subfolders" &&
+        (scannedRule.rootInboxCount ?? 0) > 0
+      ) {
+        await handleOpenRootInbox(ruleID);
+      }
     },
-    [applySnapshot],
+    [applySnapshot, handleOpenRootInbox],
   );
 
   const handleReauthorizeFolder = useCallback(
@@ -914,6 +952,7 @@ export function App() {
         onCapitalizeFolders={(id) => void handleRequestCapitalizeFolders(id, false)}
         onNumberExisting={(id) => void handleRequestNumberExisting(id, null)}
         onNumberExistingSubfolder={(id, rel) => void handleRequestNumberExisting(id, rel)}
+        onOpenRootInbox={(id) => void handleOpenRootInbox(id)}
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
@@ -985,6 +1024,16 @@ export function App() {
             drainQueuedCapitalizeOffer();
           }}
           onConfirm={(kinds) => void handleConfirmTrimSpaces(kinds)}
+        />
+      )}
+
+      {pendingRootInbox && (
+        <InboxTriageDialog
+          preview={pendingRootInbox.preview}
+          language={snapshot.uiLanguage}
+          t={t}
+          onCancel={() => setPendingRootInbox(null)}
+          onConfirm={(decisions) => void handleConfirmRootInbox(decisions)}
         />
       )}
 

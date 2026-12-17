@@ -27,6 +27,7 @@ interface RuleWorkbenchProps {
   onCapitalizeFolders: (ruleID: string) => void;
   onNumberExisting: (ruleID: string) => void;
   onNumberExistingSubfolder: (ruleID: string, relativePath: string) => void;
+  onOpenRootInbox: (ruleID: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
@@ -106,6 +107,7 @@ export function RuleWorkbench({
   onCapitalizeFolders,
   onNumberExisting,
   onNumberExistingSubfolder,
+  onOpenRootInbox,
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
@@ -377,6 +379,23 @@ export function RuleWorkbench({
           </div>
         </div>
       )}
+
+      {!rule.needsPermission &&
+        rule.targetMode === "subfolders" &&
+        (rule.rootInboxCount ?? 0) > 0 && (
+          <div className="permission-banner" role="status">
+            <span className="muted-note" style={{ color: "var(--color-text-primary)" }}>
+              {t.inboxDialogTitle} ({rule.rootInboxCount})
+            </span>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onOpenRootInbox(rule.id)}
+            >
+              {t.inboxBannerAction}
+            </button>
+          </div>
+        )}
 
       <section className="section-block">
         <div className="section-heading-row">

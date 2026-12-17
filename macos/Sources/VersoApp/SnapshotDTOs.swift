@@ -47,6 +47,7 @@ struct FolderRuleDTO: Codable, Sendable {
     let autoNormalizeSubfolders: Bool
     let knownPrefixes: [String]
     let directNextSequencePreview: String
+    let rootInboxCount: Int
     let discoveredSubfolders: [DiscoveredSubfolderDTO]
 }
 
@@ -155,4 +156,31 @@ struct NumberExistingPreviewDTO: Codable, Sendable {
     let totalFiles: Int
     let affectedDirectories: Int
     let samples: [SeriesRenameSampleDTO]
+}
+
+struct InboxGroupDTO: Codable, Sendable {
+    let normalizedKeyword: String
+    let displayKeyword: String
+    let filenames: [String]
+    let suggestedExistingSubfolder: String?
+    let suggestedNewFolderName: String
+}
+
+struct RootInboxPreviewDTO: Codable, Sendable {
+    let totalFiles: Int
+    let groups: [InboxGroupDTO]
+    let availableSubfolders: [String]
+}
+
+struct InboxRoutingDecisionDTO: Codable, Sendable {
+    let normalizedKeyword: String
+    let filenames: [String]
+    let mode: String // "moveToExisting" | "createAndMove" | "skip"
+    let targetSubfolder: String
+    let rememberRoute: Bool
+}
+
+struct ApplyInboxRoutingPayloadDTO: Codable, Sendable {
+    let ruleID: String
+    let decisions: [InboxRoutingDecisionDTO]
 }
