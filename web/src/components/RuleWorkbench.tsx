@@ -139,40 +139,44 @@ export function RuleWorkbench({
   return (
     <main className="main-pane">
       <header className="pane-topbar">
-        <div className="pane-topbar-left">
+        <div className="pane-topbar-row">
+          <div className="pane-topbar-left">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              title={t.toggleSidebarTooltip}
+              aria-label={t.toggleSidebarTooltip}
+              aria-pressed={!sidebarCollapsed}
+              onClick={onToggleSidebar}
+            >
+              <SidebarToggleGlyph />
+            </button>
+            <div className="pane-title-block">
+              <div className="pane-title-line">
+                <h1 className="pane-title">{rule.folderName}</h1>
+                {rule.targetMode === "directFolder" && (
+                  <span className="verso-stamp">
+                    <span className="verso-stamp-label">{t.nextStampLabel}</span>
+                    <span>{rule.directNextSequencePreview}</span>
+                  </span>
+                )}
+              </div>
+              <div className="path-bar" title={rule.folderPath}>
+                {pathSegments.slice(-4).join(" / ")}
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
             className="btn btn-quiet"
-            title={t.toggleSidebarTooltip}
-            aria-label={t.toggleSidebarTooltip}
-            aria-pressed={!sidebarCollapsed}
-            onClick={onToggleSidebar}
+            title={t.toggleInspectorTooltip}
+            aria-label={t.toggleInspectorTooltip}
+            aria-pressed={!inspectorCollapsed}
+            onClick={onToggleInspector}
           >
-            <SidebarToggleGlyph />
+            <InspectorToggleGlyph />
           </button>
-          <div className="pane-title-block">
-            <div className="pane-title-line">
-              <h1 className="pane-title">{rule.folderName}</h1>
-              {rule.targetMode === "directFolder" && (
-                <span className="verso-stamp">
-                  <span className="verso-stamp-label">{t.nextStampLabel}</span>
-                  <span>{rule.directNextSequencePreview}</span>
-                </span>
-              )}
-            </div>
-            <div className="path-bar" title={rule.folderPath}>
-              {pathSegments.slice(-4).map((seg, idx, arr) => (
-                <span key={`${seg}-${idx}`}>
-                  {idx > 0 && <span className="path-sep">/ </span>}
-                  <span
-                    style={idx === arr.length - 1 ? { color: "var(--color-text-secondary)" } : {}}
-                  >
-                    {seg}
-                  </span>
-                </span>
-              ))}
-            </div>
-          </div>
         </div>
 
         <div className="pane-actions">
@@ -198,16 +202,6 @@ export function RuleWorkbench({
             onClick={() => onRequestRemoveRule(rule)}
           >
             {t.removeFolder}
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet"
-            title={t.toggleInspectorTooltip}
-            aria-label={t.toggleInspectorTooltip}
-            aria-pressed={!inspectorCollapsed}
-            onClick={onToggleInspector}
-          >
-            <InspectorToggleGlyph />
           </button>
         </div>
       </header>
