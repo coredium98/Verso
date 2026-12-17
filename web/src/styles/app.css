@@ -588,13 +588,39 @@ input[type="search"] {
 }
 
 .path-bar {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
   font-size: 11px;
   color: var(--color-text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: text;
+}
+
+.path-bar-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+}
+
+.path-bar-btn:hover {
+  color: var(--color-text-secondary);
+}
+
+.path-copy-hint {
+  opacity: 0;
+  font-size: 10px;
+  color: var(--color-accent-safelight);
+  flex-shrink: 0;
+  transition: opacity 100ms ease;
+}
+
+.path-bar-btn:hover .path-copy-hint {
+  opacity: 1;
 }
 
 .pane-actions {
@@ -810,6 +836,38 @@ input[type="search"] {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.subfolder-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.subfolder-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity 100ms ease;
+}
+
+.lot-table tbody tr:hover .subfolder-copy-btn,
+.subfolder-copy-btn:focus-visible {
+  opacity: 1;
+}
+
+.subfolder-copy-btn:hover {
+  background-color: rgba(245, 230, 237, 0.08);
+  color: var(--color-text-primary);
 }
 
 .subfolder-relpath {

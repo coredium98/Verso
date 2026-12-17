@@ -33,6 +33,7 @@ interface RuleWorkbenchProps {
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
+  onCopyPath: (path: string) => void;
   onSaveSubfolderOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetSubfolderOverride: (ruleID: string, relativePath: string) => void;
   onOpenSeriesOrganizer: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
@@ -115,6 +116,7 @@ export function RuleWorkbench({
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
+  onCopyPath,
   onSaveSubfolderOverride,
   onResetSubfolderOverride,
   onOpenSeriesOrganizer,
@@ -227,9 +229,15 @@ export function RuleWorkbench({
                 </span>
               )}
             </div>
-            <div className="path-bar" title={rule.folderPath}>
-              {pathSegments.slice(-4).join(" / ")}
-            </div>
+            <button
+              type="button"
+              className="path-bar path-bar-btn"
+              title={t.copyPathTooltip}
+              onClick={() => onCopyPath(rule.folderPath)}
+            >
+              <span>{pathSegments.slice(-4).join(" / ")}</span>
+              <span className="path-copy-hint">{t.copyPathAction}</span>
+            </button>
           </div>
         </div>
 
@@ -323,6 +331,17 @@ export function RuleWorkbench({
                   }}
                 >
                   {t.numberExistingAction}…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="context-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onCopyPath(rule.folderPath);
+                  }}
+                >
+                  {t.copyPathAction}
                 </button>
                 <button
                   type="button"
@@ -636,6 +655,7 @@ export function RuleWorkbench({
           onOpenSeriesOrganizer={onOpenSeriesOrganizer}
           onNumberExistingSubfolder={onNumberExistingSubfolder}
           onRevealPath={onRevealPath}
+          onCopyPath={onCopyPath}
           onSubfolderContextMenu={onSubfolderContextMenu}
         />
       )}

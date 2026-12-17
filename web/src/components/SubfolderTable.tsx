@@ -20,6 +20,7 @@ interface SubfolderTableProps {
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
   onNumberExistingSubfolder?: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
+  onCopyPath?: (fullPath: string) => void;
   onSubfolderContextMenu?: (
     event: React.MouseEvent,
     rule: FolderRuleDTO,
@@ -36,6 +37,7 @@ interface SubfolderRowProps {
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
   onNumberExistingSubfolder?: (ruleID: string, relativePath: string) => void;
   onRevealPath: (fullPath: string) => void;
+  onCopyPath?: (fullPath: string) => void;
   onSubfolderContextMenu?: (
     event: React.MouseEvent,
     rule: FolderRuleDTO,
@@ -52,6 +54,7 @@ function SubfolderRow({
   onOpenSeriesOrganizer,
   onNumberExistingSubfolder,
   onRevealPath,
+  onCopyPath,
   onSubfolderContextMenu,
 }: SubfolderRowProps) {
   // Pre-fill with the active/detected prefix so non-technical users can directly edit a single letter (e.g. 'e' -> 'd').
@@ -109,15 +112,46 @@ function SubfolderRow({
     >
       <td>
         <div className="subfolder-cell">
-          <button
-            type="button"
-            className="btn-quiet"
-            title={fullSubPath}
-            style={{ textAlign: "left", padding: 0, height: "auto" }}
-            onClick={() => onRevealPath(fullSubPath)}
-          >
-            <span className="subfolder-relpath">{sub.relativePath}</span>
-          </button>
+          <div className="subfolder-name-line">
+            <button
+              type="button"
+              className="btn-quiet"
+              title={fullSubPath}
+              style={{ textAlign: "left", padding: 0, height: "auto" }}
+              onClick={() => onRevealPath(fullSubPath)}
+            >
+              <span className="subfolder-relpath">{sub.relativePath}</span>
+            </button>
+            {onCopyPath && (
+              <button
+                type="button"
+                className="subfolder-copy-btn"
+                title={t.copyPathTooltip}
+                aria-label={`${t.copyPathAction} ${sub.relativePath}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCopyPath(fullSubPath);
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="7.5"
+                    height="8"
+                    rx="1.5"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                  />
+                  <path
+                    d="M10.5 5.5V4C10.5 3.17 9.83 2.5 9 2.5H4C3.17 2.5 2.5 3.17 2.5 4V9.5C2.5 10.33 3.17 11 4 11H5.5"
+                    stroke="currentColor"
+                    strokeWidth="1.25"
+                  />
+                </svg>
+              </button>
+            )}
+          </div>
           {sub.detectedSeries && sub.detectedSeries.length >= 2 ? (
             <div className="series-pills-row">
               {sub.detectedSeries.map((series) => {
@@ -276,6 +310,7 @@ export function SubfolderTable({
   onOpenSeriesOrganizer,
   onNumberExistingSubfolder,
   onRevealPath,
+  onCopyPath,
   onSubfolderContextMenu,
 }: SubfolderTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -494,6 +529,7 @@ export function SubfolderTable({
                   onOpenSeriesOrganizer={onOpenSeriesOrganizer}
                   onNumberExistingSubfolder={onNumberExistingSubfolder}
                   onRevealPath={onRevealPath}
+                  onCopyPath={onCopyPath}
                   onSubfolderContextMenu={onSubfolderContextMenu}
                 />
               ))}

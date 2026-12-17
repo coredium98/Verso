@@ -37,6 +37,7 @@ export type BridgeCommandMap = {
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   quickLookMedia: { payload: { filePath: string }; result: { ok: boolean } };
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
+  copyToClipboard: { payload: { text: string }; result: { ok: boolean } };
   clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
   dismissError: { payload?: Record<string, never>; result: AppSnapshot };
   reauthorizeFolder: { payload: { ruleID: string }; result: AppSnapshot };
@@ -284,6 +285,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
         } as BridgeCommandMap[K]["result"];
       case "quickLookMedia":
       case "revealInFinder":
+      case "copyToClipboard":
       case "setWindowTitle":
       case "openPrivacySettings":
         return { ok: true } as BridgeCommandMap[K]["result"];

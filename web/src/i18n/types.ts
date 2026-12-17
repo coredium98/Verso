@@ -18,6 +18,9 @@ export interface TranslationCatalog {
   resumeRuleAction: string;
   scanNow: string;
   revealInFinder: string;
+  copyPathAction: string;
+  copyPathTooltip: string;
+  pathCopiedNotice: string;
   removeFolder: string;
   confirmRemoveTitle: string;
   confirmRemoveBody: string;
