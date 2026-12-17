@@ -24,6 +24,7 @@ export interface TranslationCatalog {
   cancelAction: string;
   toggleSidebarTooltip: string;
   toggleInspectorTooltip: string;
+  moreActionsTooltip: string;
   quickLookAction: string;
   copyFilenameAction: string;
   sectionModeAndBatch: string;

@@ -53,6 +53,16 @@ function InspectorToggleGlyph() {
   );
 }
 
+function MoreActionsGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="3.5" cy="8" r="1.25" />
+      <circle cx="8" cy="8" r="1.25" />
+      <circle cx="12.5" cy="8" r="1.25" />
+    </svg>
+  );
+}
+
 export function RuleWorkbench({
   rule,
   t,
@@ -76,11 +86,32 @@ export function RuleWorkbench({
 }: RuleWorkbenchProps) {
   const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.effectiveDirectPrefix ?? "");
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const cancelledRef = useRef(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDirectPrefixDraft(rule?.effectiveDirectPrefix ?? "");
+    setMoreMenuOpen(false);
   }, [rule?.id, rule?.effectiveDirectPrefix]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreMenuOpen(false);
+    };
+    window.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      window.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [moreMenuOpen]);
 
   if (!rule) {
     return (
@@ -139,32 +170,107 @@ export function RuleWorkbench({
   return (
     <main className="main-pane">
       <header className="pane-topbar">
-        <div className="pane-topbar-row">
-          <div className="pane-topbar-left">
+        <div className="pane-topbar-left">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            title={t.toggleSidebarTooltip}
+            aria-label={t.toggleSidebarTooltip}
+            aria-pressed={!sidebarCollapsed}
+            onClick={onToggleSidebar}
+          >
+            <SidebarToggleGlyph />
+          </button>
+          <div className="pane-title-block">
+            <div className="pane-title-line">
+              <h1 className="pane-title">{rule.folderName}</h1>
+              {rule.targetMode === "directFolder" && (
+                <span className="verso-stamp">
+                  <span className="verso-stamp-label">{t.nextStampLabel}</span>
+                  <span>{rule.directNextSequencePreview}</span>
+                </span>
+              )}
+            </div>
+            <div className="path-bar" title={rule.folderPath}>
+              {pathSegments.slice(-4).join(" / ")}
+            </div>
+          </div>
+        </div>
+
+        <div className="pane-toolbar-right">
+          <label
+            className="toolbar-switch-group"
+            title={rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction}
+          >
+            <span className="toolbar-switch-label">
+              {rule.isEnabled ? t.ruleEnabled : t.ruleDisabled}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={rule.isEnabled}
+              aria-label={rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction}
+              className="mac-switch"
+              onClick={() => onUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled })}
+            >
+              <span className="mac-switch-thumb" />
+            </button>
+          </label>
+
+          <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
+            {t.scanNow}
+          </button>
+
+          <div className="toolbar-menu-anchor" ref={moreMenuRef}>
             <button
               type="button"
               className="btn btn-quiet"
-              title={t.toggleSidebarTooltip}
-              aria-label={t.toggleSidebarTooltip}
-              aria-pressed={!sidebarCollapsed}
-              onClick={onToggleSidebar}
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              aria-label={t.moreActionsTooltip}
+              title={t.moreActionsTooltip}
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
             >
-              <SidebarToggleGlyph />
+              <MoreActionsGlyph />
             </button>
-            <div className="pane-title-block">
-              <div className="pane-title-line">
-                <h1 className="pane-title">{rule.folderName}</h1>
-                {rule.targetMode === "directFolder" && (
-                  <span className="verso-stamp">
-                    <span className="verso-stamp-label">{t.nextStampLabel}</span>
-                    <span>{rule.directNextSequencePreview}</span>
-                  </span>
-                )}
+            {moreMenuOpen && (
+              <div className="toolbar-popover-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="context-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onTrimSpaces(rule.id);
+                  }}
+                >
+                  {t.trimSpacesAction}…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="context-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onRevealPath(rule.folderPath);
+                  }}
+                >
+                  {t.revealInFinder}
+                </button>
+                <div className="context-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="context-menu-item is-destructive"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onRequestRemoveRule(rule);
+                  }}
+                >
+                  {t.removeFolder}
+                </button>
               </div>
-              <div className="path-bar" title={rule.folderPath}>
-                {pathSegments.slice(-4).join(" / ")}
-              </div>
-            </div>
+            )}
           </div>
 
           <button
@@ -176,32 +282,6 @@ export function RuleWorkbench({
             onClick={onToggleInspector}
           >
             <InspectorToggleGlyph />
-          </button>
-        </div>
-
-        <div className="pane-actions">
-          <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
-            {t.scanNow}
-          </button>
-          <button type="button" className="btn" onClick={() => onTrimSpaces(rule.id)}>
-            {t.trimSpacesAction}
-          </button>
-          <button type="button" className="btn" onClick={() => onRevealPath(rule.folderPath)}>
-            {t.revealInFinder}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => onUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled })}
-          >
-            {rule.isEnabled ? t.ruleEnabled : t.ruleDisabled}
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet btn-destructive"
-            onClick={() => onRequestRemoveRule(rule)}
-          >
-            {t.removeFolder}
           </button>
         </div>
       </header>

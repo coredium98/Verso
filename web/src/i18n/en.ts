@@ -28,6 +28,7 @@ export const enCatalog: TranslationCatalog = {
   cancelAction: "Cancel",
   toggleSidebarTooltip: "Toggle Sidebar (Ctrl+Cmd+S)",
   toggleInspectorTooltip: "Toggle Inspector (Opt+Cmd+I)",
+  moreActionsTooltip: "More folder actions",
   quickLookAction: "Quick Look",
   copyFilenameAction: "Copy Stamped Filename",
   sectionModeAndBatch: "Naming Rule & Sequence",
