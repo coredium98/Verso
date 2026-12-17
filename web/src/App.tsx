@@ -6,6 +6,7 @@ import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { RuleWorkbench } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
 import { Sidebar } from "./components/Sidebar";
+import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
 import type {
   AppSnapshot,
@@ -17,6 +18,7 @@ import type {
   UILanguage,
   UpdateRulePayload,
   WhitespaceCleanupPreviewDTO,
+  WhitespaceIssueKind,
 } from "./types/domain";
 
 const STORAGE_KEYS = {
@@ -225,14 +227,15 @@ export function App() {
     [snapshot?.uiLanguage],
   );
 
-  const handleConfirmTrimSpaces = async () => {
-    if (!pendingTrimPreview) return;
+  const handleConfirmTrimSpaces = async (selectedKinds: WhitespaceIssueKind[]) => {
+    if (!pendingTrimPreview || selectedKinds.length === 0) return;
     const { ruleID, relativeSubfolderPath } = pendingTrimPreview;
     setPendingTrimPreview(null);
     try {
       const next = await versoBridge.invoke("executeWhitespaceCleanup", {
         ruleID,
         relativeSubfolderPath,
+        kinds: selectedKinds,
       });
       applySnapshot(next);
     } catch (err: unknown) {
@@ -721,49 +724,16 @@ export function App() {
       )}
 
       {pendingTrimPreview && (
-        <div
-          className="alert-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="trim-dialog-title"
-          onClick={() => setPendingTrimPreview(null)}
-        >
-          <div className="alert-dialog trim-dialog" onClick={(e) => e.stopPropagation()}>
-            <h2 id="trim-dialog-title" className="alert-title">
-              {pendingTrimPreview.fromAutoOffer
-                ? t.trimSpacesAutoOfferTitle
-                : t.trimSpacesConfirmTitle}
-            </h2>
-            <p className="alert-body">
-              {snapshot.uiLanguage === "en"
-                ? `${pendingTrimPreview.preview.totalFiles} file(s) across ${pendingTrimPreview.preview.affectedDirectories} folder(s) have extra leading, trailing, or double spaces.`
-                : `${pendingTrimPreview.preview.totalFiles} fichier(s) dans ${pendingTrimPreview.preview.affectedDirectories} dossier(s) ont des espaces superflus (au début, à la fin ou doublés).`}
-            </p>
-            {pendingTrimPreview.preview.samples.length > 0 && (
-              <div className="diff-preview-list">
-                {pendingTrimPreview.preview.samples.slice(0, 4).map((sample) => (
-                  <div key={sample.originalFilename} className="diff-preview-row">
-                    <span className="diff-old">{sample.originalFilename}</span>
-                    <span className="diff-arrow">→</span>
-                    <span className="diff-new">{sample.cleanedFilename}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="alert-buttons">
-              <button type="button" className="btn" onClick={() => setPendingTrimPreview(null)}>
-                {t.cancelAction}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handleConfirmTrimSpaces()}
-              >
-                {t.trimSpacesConfirmButton}
-              </button>
-            </div>
-          </div>
-        </div>
+        <WhitespaceCleanupDialog
+          ruleID={pendingTrimPreview.ruleID}
+          relativeSubfolderPath={pendingTrimPreview.relativeSubfolderPath}
+          initialPreview={pendingTrimPreview.preview}
+          fromAutoOffer={pendingTrimPreview.fromAutoOffer}
+          language={snapshot.uiLanguage}
+          t={t}
+          onCancel={() => setPendingTrimPreview(null)}
+          onConfirm={(kinds) => void handleConfirmTrimSpaces(kinds)}
+        />
       )}
 
       {organizingSeriesTarget &&

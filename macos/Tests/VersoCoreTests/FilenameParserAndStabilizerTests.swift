@@ -120,7 +120,17 @@ struct FilenameParserAndStabilizerTests {
         #expect(plan.count == 2)
         #expect(plan[0].originalFilename == " Sample-2.jpg")
         #expect(plan[0].cleanedFilename == "Sample-2.jpg")
+        #expect(plan[0].kinds == [.leading])
         #expect(plan[1].originalFilename == "Sample-3 .png")
         #expect(plan[1].cleanedFilename == "Sample-3.png")
+        #expect(plan[1].kinds == [.trailing])
+
+        let leadingOnly = WhitespaceCleaner.analyze(" Sample  Name .jpg", allowedKinds: [.leading])
+        #expect(leadingOnly.cleanedFilename == "Sample  Name .jpg")
+        #expect(leadingOnly.detectedKinds == [.leading])
+
+        let combined = WhitespaceCleaner.analyze(" Sample  Name .jpg")
+        #expect(combined.cleanedFilename == "Sample Name.jpg")
+        #expect(combined.detectedKinds == [.leading, .trailing, .doubleSpaces])
     }
 }

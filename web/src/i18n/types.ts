@@ -79,6 +79,14 @@ export interface TranslationCatalog {
   trimSpacesConfirmButton: string;
   trimSpacesNoneFound: string;
   trimSpacesAutoOfferTitle: string;
+  trimKindLeadingTitle: string;
+  trimKindLeadingHint: string;
+  trimKindTrailingTitle: string;
+  trimKindTrailingHint: string;
+  trimKindDoubleTitle: string;
+  trimKindDoubleHint: string;
+  diffBeforeLabel: string;
+  diffAfterLabel: string;
   seriesOrganizeAction: string;
   seriesDialogTitle: string;
   seriesDialogSubtitle: string;
