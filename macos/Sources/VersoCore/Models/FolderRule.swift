@@ -97,6 +97,8 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
     public var baselineFilenames: Set<String>
     /// Keyed by relative subfolder path.
     public var subfolderOverrides: [String: SubfolderOverride]
+    /// Confirmed auto-routing rules mapping normalized root filename keyword -> relative subfolder path.
+    public var savedInboxRoutes: [String: String]
     public var createdAt: Date
 
     public init(
@@ -116,6 +118,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         knownPrefixes: Set<String> = [],
         baselineFilenames: Set<String> = [],
         subfolderOverrides: [String: SubfolderOverride] = [:],
+        savedInboxRoutes: [String: String] = [:],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -134,6 +137,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         self.knownPrefixes = knownPrefixes
         self.baselineFilenames = baselineFilenames
         self.subfolderOverrides = subfolderOverrides
+        self.savedInboxRoutes = savedInboxRoutes
         self.createdAt = createdAt
     }
 
@@ -155,6 +159,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         knownPrefixes = try c.decode(Set<String>.self, forKey: .knownPrefixes)
         baselineFilenames = try c.decode(Set<String>.self, forKey: .baselineFilenames)
         subfolderOverrides = try c.decode([String: SubfolderOverride].self, forKey: .subfolderOverrides)
+        savedInboxRoutes = try c.decodeIfPresent([String: String].self, forKey: .savedInboxRoutes) ?? [:]
         createdAt = try c.decode(Date.self, forKey: .createdAt)
     }
 

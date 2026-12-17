@@ -49,6 +49,7 @@ export interface FolderRuleDTO {
   autoNormalizeSubfolders?: boolean;
   knownPrefixes: string[];
   directNextSequencePreview: string;
+  rootInboxCount?: number;
   discoveredSubfolders: DiscoveredSubfolderDTO[];
 }
 
@@ -172,6 +173,33 @@ export interface NumberExistingPreviewDTO {
   totalFiles: number;
   affectedDirectories: number;
   samples: SeriesRenameSampleDTO[];
+}
+
+export interface InboxGroupDTO {
+  normalizedKeyword: string;
+  displayKeyword: string;
+  filenames: string[];
+  suggestedExistingSubfolder?: string | null;
+  suggestedNewFolderName: string;
+}
+
+export interface RootInboxPreviewDTO {
+  totalFiles: number;
+  groups: InboxGroupDTO[];
+  availableSubfolders: string[];
+}
+
+export interface InboxRoutingDecisionDTO {
+  normalizedKeyword: string;
+  filenames: string[];
+  mode: "moveToExisting" | "createAndMove" | "skip";
+  targetSubfolder: string;
+  rememberRoute: boolean;
+}
+
+export interface ApplyInboxRoutingPayload {
+  ruleID: string;
+  decisions: InboxRoutingDecisionDTO[];
 }
 
 export interface NativeMenuActionEvent {

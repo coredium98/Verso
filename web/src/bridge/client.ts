@@ -1,9 +1,11 @@
 import type {
   AppSnapshot,
+  ApplyInboxRoutingPayload,
   CapitalizationPreviewDTO,
   MediaMetadataDTO,
   NativeMenuActionEvent,
   NumberExistingPreviewDTO,
+  RootInboxPreviewDTO,
   SeriesActionPayload,
   SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
@@ -77,6 +79,14 @@ export type BridgeCommandMap = {
   };
   executeNumberExisting: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: AppSnapshot;
+  };
+  previewRootInbox: {
+    payload: { ruleID: string };
+    result: RootInboxPreviewDTO;
+  };
+  applyRootInboxRouting: {
+    payload: ApplyInboxRoutingPayload;
     result: AppSnapshot;
   };
   undoRename: {
@@ -315,6 +325,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
           totalFiles: 0,
           affectedDirectories: 0,
           samples: [],
+        } as BridgeCommandMap[K]["result"];
+      case "previewRootInbox":
+        return {
+          totalFiles: 0,
+          groups: [],
+          availableSubfolders: [],
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];

@@ -109,6 +109,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 await daemon.executeNumberExisting(ruleID: ruleID, relativeSubfolderPath: rel)
             )
 
+        case "previewRootInbox":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            return try encodeSuccess(await daemon.previewRootInbox(ruleID: ruleID))
+
+        case "applyRootInboxRouting":
+            let dto = try decodePayload(ApplyInboxRoutingPayloadDTO.self, from: payload)
+            return try encodeSuccess(await daemon.applyRootInboxRouting(dto))
+
         case "undoRename":
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))
