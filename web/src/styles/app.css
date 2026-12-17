@@ -481,11 +481,18 @@ input[type="search"] {
 
 .pane-topbar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--color-hairline);
+}
+
+.pane-topbar-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
 }
 
 .pane-topbar-left {
@@ -493,6 +500,7 @@ input[type="search"] {
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
 .pane-title-block {
@@ -500,6 +508,7 @@ input[type="search"] {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  flex: 1;
 }
 
 .pane-title-line {
@@ -514,6 +523,9 @@ input[type="search"] {
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Signature Darkroom Verso Stamp */
@@ -540,24 +552,20 @@ input[type="search"] {
 }
 
 .path-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
+  display: block;
   font-size: 11px;
   color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   user-select: text;
-}
-
-.path-sep {
-  opacity: 0.5;
 }
 
 .pane-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  flex-shrink: 0;
 }
 
 /* Empty State */
