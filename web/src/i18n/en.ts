@@ -46,7 +46,7 @@ export const enCatalog: TranslationCatalog = {
     "Each series name keeps its own counter (e.g. SeriesA-1..5, then SeriesB-1..3)",
   counterScopePerFolder: "Keep counting across folder",
   counterScopePerFolderHint:
-    "One continuous counter across the folder even when the series name changes",
+    "One continuous counter across the folder (e.g. SeriesA-1..5, then SeriesB-6..8)",
   counterOptionPerPrefix: "Restart at 1 per series",
   counterOptionPerFolder: "Keep counting",
   separatorLabel: "Separator",
