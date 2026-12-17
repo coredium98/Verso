@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "./bridge/client";
 import { ActivityAndInspector } from "./components/ActivityAndInspector";
+import { CapitalizeFoldersDialog } from "./components/CapitalizeFoldersDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { RuleWorkbench } from "./components/RuleWorkbench";
@@ -10,6 +11,7 @@ import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
 import type {
   AppSnapshot,
+  CapitalizationPreviewDTO,
   DiscoveredSubfolderDTO,
   FolderRuleDTO,
   MediaMetadataDTO,
@@ -76,6 +78,12 @@ export function App() {
     preview: WhitespaceCleanupPreviewDTO;
     fromAutoOffer?: boolean;
   } | null>(null);
+  const [pendingCapitalizePreview, setPendingCapitalizePreview] = useState<{
+    ruleID: string;
+    preview: CapitalizationPreviewDTO;
+    fromAutoOffer?: boolean;
+  } | null>(null);
+  const queuedCapitalizeRuleIDRef = useRef<string | null>(null);
   const [organizingSeriesTarget, setOrganizingSeriesTarget] = useState<{
     ruleID: string;
     relativePath: string;
@@ -227,6 +235,62 @@ export function App() {
     [snapshot?.uiLanguage],
   );
 
+  const handleRequestCapitalizeFolders = useCallback(
+    async (ruleID: string, silentIfEmpty = false) => {
+      try {
+        const preview = await versoBridge.invoke("previewCapitalizeFolders", { ruleID });
+        if (preview.totalFolders === 0) {
+          if (!silentIfEmpty) {
+            const lang = snapshot?.uiLanguage ?? "fr";
+            setStatusNotice(getCatalog(lang).capitalizeFoldersNoneFound);
+          }
+          return;
+        }
+        setPendingCapitalizePreview({ ruleID, preview, fromAutoOffer: silentIfEmpty });
+      } catch (err: unknown) {
+        if (!silentIfEmpty) {
+          setClientError(err instanceof Error ? err.message : String(err));
+        }
+      }
+    },
+    [snapshot?.uiLanguage],
+  );
+
+  const handleOfferPostAddCleanups = useCallback(async (ruleID: string) => {
+    const [trimPreview, capPreview] = await Promise.all([
+      versoBridge
+        .invoke("previewWhitespaceCleanup", { ruleID, relativeSubfolderPath: null })
+        .catch(() => null),
+      versoBridge.invoke("previewCapitalizeFolders", { ruleID }).catch(() => null),
+    ]);
+
+    if (trimPreview && trimPreview.totalFiles > 0) {
+      if (capPreview && capPreview.totalFolders > 0) {
+        queuedCapitalizeRuleIDRef.current = ruleID;
+      }
+      setPendingTrimPreview({
+        ruleID,
+        relativeSubfolderPath: null,
+        preview: trimPreview,
+        fromAutoOffer: true,
+      });
+    } else if (capPreview && capPreview.totalFolders > 0) {
+      setPendingCapitalizePreview({
+        ruleID,
+        preview: capPreview,
+        fromAutoOffer: true,
+      });
+    }
+  }, []);
+
+  const drainQueuedCapitalizeOffer = () => {
+    const queuedID = queuedCapitalizeRuleIDRef.current;
+    queuedCapitalizeRuleIDRef.current = null;
+    if (queuedID) {
+      void handleRequestCapitalizeFolders(queuedID, true);
+    }
+  };
+
   const handleConfirmTrimSpaces = async (selectedKinds: WhitespaceIssueKind[]) => {
     if (!pendingTrimPreview || selectedKinds.length === 0) return;
     const { ruleID, relativeSubfolderPath } = pendingTrimPreview;
@@ -236,6 +300,23 @@ export function App() {
         ruleID,
         relativeSubfolderPath,
         kinds: selectedKinds,
+      });
+      applySnapshot(next);
+    } catch (err: unknown) {
+      setClientError(err instanceof Error ? err.message : String(err));
+    } finally {
+      drainQueuedCapitalizeOffer();
+    }
+  };
+
+  const handleConfirmCapitalizeFolders = async (syncFilenames: boolean) => {
+    if (!pendingCapitalizePreview) return;
+    const { ruleID } = pendingCapitalizePreview;
+    setPendingCapitalizePreview(null);
+    try {
+      const next = await versoBridge.invoke("executeCapitalizeFolders", {
+        ruleID,
+        syncFilenames,
       });
       applySnapshot(next);
     } catch (err: unknown) {
@@ -299,7 +380,7 @@ export function App() {
         case "selectRule":
           if (event.addedRuleID) {
             selectRuleAndPersist(event.addedRuleID);
-            void handleRequestTrimSpaces(event.addedRuleID, null, true);
+            void handleOfferPostAddCleanups(event.addedRuleID);
           }
           break;
         case "focusSubfolderSearch":
@@ -346,8 +427,8 @@ export function App() {
       window.removeEventListener("keydown", handleGlobalKeys);
     };
   }, [
+    handleOfferPostAddCleanups,
     handleQuickLook,
-    handleRequestTrimSpaces,
     handleRevealPath,
     handleScanNow,
     handleUndoRename,
@@ -391,7 +472,7 @@ export function App() {
     const created = next.rules.find((r) => !prevIDs.has(r.id));
     if (created) {
       selectRuleAndPersist(created.id);
-      void handleRequestTrimSpaces(created.id, null, true);
+      void handleOfferPostAddCleanups(created.id);
     }
   };
 
@@ -475,6 +556,15 @@ export function App() {
           label: t.trimSpacesAction,
           onSelect: () => void handleRequestTrimSpaces(rule.id, null),
         },
+        ...(rule.targetMode === "subfolders"
+          ? [
+              {
+                id: "capitalize",
+                label: t.capitalizeFoldersAction,
+                onSelect: () => void handleRequestCapitalizeFolders(rule.id, false),
+              },
+            ]
+          : []),
         {
           id: "reveal",
           label: t.revealInFinder,
@@ -665,6 +755,7 @@ export function App() {
         onRequestRemoveRule={setPendingRemoveRule}
         onScanNow={handleScanNow}
         onTrimSpaces={(id) => void handleRequestTrimSpaces(id, null)}
+        onCapitalizeFolders={(id) => void handleRequestCapitalizeFolders(id, false)}
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
@@ -731,8 +822,22 @@ export function App() {
           fromAutoOffer={pendingTrimPreview.fromAutoOffer}
           language={snapshot.uiLanguage}
           t={t}
-          onCancel={() => setPendingTrimPreview(null)}
+          onCancel={() => {
+            setPendingTrimPreview(null);
+            drainQueuedCapitalizeOffer();
+          }}
           onConfirm={(kinds) => void handleConfirmTrimSpaces(kinds)}
+        />
+      )}
+
+      {pendingCapitalizePreview && (
+        <CapitalizeFoldersDialog
+          preview={pendingCapitalizePreview.preview}
+          fromAutoOffer={pendingCapitalizePreview.fromAutoOffer}
+          language={snapshot.uiLanguage}
+          t={t}
+          onCancel={() => setPendingCapitalizePreview(null)}
+          onConfirm={(syncFilenames) => void handleConfirmCapitalizeFolders(syncFilenames)}
         />
       )}
 

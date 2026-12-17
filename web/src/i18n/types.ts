@@ -80,6 +80,15 @@ export interface TranslationCatalog {
   trimSpacesConfirmButton: string;
   trimSpacesNoneFound: string;
   trimSpacesAutoOfferTitle: string;
+  capitalizeFoldersAction: string;
+  capitalizeFoldersTitle: string;
+  capitalizeFoldersAutoTitle: string;
+  capitalizeFoldersNoneFound: string;
+  capitalizeSyncFilesLabel: string;
+  capitalizeSyncFilesHint: string;
+  capitalizeFoldersConfirmButton: string;
+  capitalizeFoldersSectionLabel: string;
+  capitalizeFilesSectionLabel: string;
   trimKindLeadingTitle: string;
   trimKindLeadingHint: string;
   trimKindTrailingTitle: string;

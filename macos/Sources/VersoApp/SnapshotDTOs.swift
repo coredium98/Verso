@@ -134,3 +134,15 @@ struct SeriesActionPreviewDTO: Codable, Sendable {
     let totalFiles: Int
     let samples: [SeriesRenameSampleDTO]
 }
+
+struct CapitalizationSampleDTO: Codable, Sendable {
+    let original: String
+    let capitalized: String
+}
+
+struct CapitalizationPreviewDTO: Codable, Sendable {
+    let totalFolders: Int
+    let totalFiles: Int
+    let folderSamples: [CapitalizationSampleDTO]
+    let fileSamples: [CapitalizationSampleDTO]
+}

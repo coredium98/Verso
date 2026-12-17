@@ -152,6 +152,18 @@ export interface SeriesActionPreviewDTO {
   samples: SeriesRenameSampleDTO[];
 }
 
+export interface CapitalizationSampleDTO {
+  original: string;
+  capitalized: string;
+}
+
+export interface CapitalizationPreviewDTO {
+  totalFolders: number;
+  totalFiles: number;
+  folderSamples: CapitalizationSampleDTO[];
+  fileSamples: CapitalizationSampleDTO[];
+}
+
 export interface NativeMenuActionEvent {
   action:
     | "toggleSidebar"
