@@ -117,6 +117,16 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let dto = try decodePayload(ApplyInboxRoutingPayloadDTO.self, from: payload)
             return try encodeSuccess(await daemon.applyRootInboxRouting(dto))
 
+        case "addIgnoredRootPrefix":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let prefix = (payload["prefix"] as? String) ?? ""
+            return try encodeSuccess(await daemon.addIgnoredRootPrefix(ruleID: ruleID, prefix: prefix))
+
+        case "removeIgnoredRootPrefix":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let prefix = (payload["prefix"] as? String) ?? ""
+            return try encodeSuccess(await daemon.removeIgnoredRootPrefix(ruleID: ruleID, prefix: prefix))
+
         case "undoRename":
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))

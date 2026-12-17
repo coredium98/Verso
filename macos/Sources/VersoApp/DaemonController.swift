@@ -957,7 +957,13 @@ final class DaemonController {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }),
               rule.targetMode == .subfolders else {
-            return RootInboxPreviewDTO(totalFiles: 0, groups: [], availableSubfolders: [])
+            return RootInboxPreviewDTO(
+                totalFiles: 0,
+                groups: [],
+                availableSubfolders: [],
+                suggestedNoisePrefix: nil,
+                ignoredRootPrefixes: []
+            )
         }
 
         return await Task.detached(priority: .userInitiated) {
@@ -970,6 +976,12 @@ final class DaemonController {
                 rootFilenames: rootFiles,
                 existingSubfolders: subfolders,
                 savedRoutes: rule.savedInboxRoutes,
+                customNoisePrefixes: rule.ignoredRootPrefixes,
+                mediaFilter: rule.mediaFilter
+            )
+            let suggested = InboxRouter.detectSuggestedNoisePrefix(
+                rootFilenames: rootFiles,
+                customNoisePrefixes: rule.ignoredRootPrefixes,
                 mediaFilter: rule.mediaFilter
             )
             let groups = plan.pendingGroups.map {
@@ -985,9 +997,41 @@ final class DaemonController {
             return RootInboxPreviewDTO(
                 totalFiles: total,
                 groups: groups,
-                availableSubfolders: subfolders
+                availableSubfolders: subfolders,
+                suggestedNoisePrefix: suggested,
+                ignoredRootPrefixes: rule.ignoredRootPrefixes
             )
         }.value
+    }
+
+    func addIgnoredRootPrefix(ruleID: String, prefix: String) async -> RootInboxPreviewDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return await previewRootInbox(ruleID: ruleID)
+        }
+        let clean = prefix.trimmingCharacters(in: .newlines)
+        if !clean.isEmpty {
+            let alreadyExists = state.rules[idx].ignoredRootPrefixes.contains {
+                $0.caseInsensitiveCompare(clean) == .orderedSame
+            }
+            if !alreadyExists {
+                state.rules[idx].ignoredRootPrefixes.append(clean)
+                persistAndBroadcast(refreshFSEvents: false)
+            }
+        }
+        return await previewRootInbox(ruleID: ruleID)
+    }
+
+    func removeIgnoredRootPrefix(ruleID: String, prefix: String) async -> RootInboxPreviewDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return await previewRootInbox(ruleID: ruleID)
+        }
+        state.rules[idx].ignoredRootPrefixes.removeAll {
+            $0.caseInsensitiveCompare(prefix) == .orderedSame
+        }
+        persistAndBroadcast(refreshFSEvents: false)
+        return await previewRootInbox(ruleID: ruleID)
     }
 
     func applyRootInboxRouting(_ payload: ApplyInboxRoutingPayloadDTO) async -> AppSnapshotDTO {
@@ -1613,6 +1657,7 @@ final class DaemonController {
                     rootFilenames: rootFiles,
                     existingSubfolders: subfolders,
                     savedRoutes: matchingRule.savedInboxRoutes,
+                    customNoisePrefixes: matchingRule.ignoredRootPrefixes,
                     mediaFilter: matchingRule.mediaFilter
                 )
                 if !inboxPlan.autoRoutes.isEmpty {
@@ -1963,6 +2008,7 @@ final class DaemonController {
                 rootFilenames: directFiles,
                 existingSubfolders: discoveredNames,
                 savedRoutes: rule.savedInboxRoutes,
+                customNoisePrefixes: rule.ignoredRootPrefixes,
                 mediaFilter: rule.mediaFilter
             )
             rootInboxCount = inboxPlan.pendingGroups.reduce(0) { $0 + $1.filenames.count }

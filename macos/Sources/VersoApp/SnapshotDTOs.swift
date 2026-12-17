@@ -170,6 +170,8 @@ struct RootInboxPreviewDTO: Codable, Sendable {
     let totalFiles: Int
     let groups: [InboxGroupDTO]
     let availableSubfolders: [String]
+    let suggestedNoisePrefix: String?
+    let ignoredRootPrefixes: [String]
 }
 
 struct InboxRoutingDecisionDTO: Codable, Sendable {

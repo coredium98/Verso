@@ -50,4 +50,23 @@ struct InboxRouterTests {
         #expect(plan.autoRoutes[0].targetRelativeSubfolder == "BenjiBachman")
         #expect(plan.autoRoutes[1].targetRelativeSubfolder == "BenjiBachman")
     }
+
+    @Test("Detects unknown shared downloader prefix and strips user-confirmed custom prefixes")
+    func detectsAndAppliesCustomNoisePrefix() {
+        let files = [
+            "savefrom__alice (1).jpg",
+            "savefrom__bob.png",
+        ]
+
+        let suggested = InboxRouter.detectSuggestedNoisePrefix(rootFilenames: files)
+        #expect(suggested == "savefrom__")
+
+        let plan = InboxRouter.planRootInbox(
+            rootFilenames: files,
+            existingSubfolders: ["Alice", "Bob"],
+            savedRoutes: [:],
+            customNoisePrefixes: ["savefrom__"]
+        )
+        #expect(plan.pendingGroups.map(\.suggestedExistingSubfolder) == ["Alice", "Bob"])
+    }
 }

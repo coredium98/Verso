@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import type { InboxRoutingDecisionDTO, RootInboxPreviewDTO, UILanguage } from "../types/domain";
 
@@ -6,6 +6,8 @@ interface InboxTriageDialogProps {
   preview: RootInboxPreviewDTO;
   language: UILanguage;
   t: TranslationCatalog;
+  onAddIgnoredPrefix: (prefix: string) => Promise<void>;
+  onRemoveIgnoredPrefix: (prefix: string) => Promise<void>;
   onCancel: () => void;
   onConfirm: (decisions: InboxRoutingDecisionDTO[]) => void;
 }
@@ -21,9 +23,12 @@ export function InboxTriageDialog({
   preview,
   language,
   t,
+  onAddIgnoredPrefix,
+  onRemoveIgnoredPrefix,
   onCancel,
   onConfirm,
 }: InboxTriageDialogProps) {
+  const [customPrefixInput, setCustomPrefixInput] = useState("");
   const [drafts, setDrafts] = useState<Record<string, GroupDraft>>(() => {
     const initial: Record<string, GroupDraft> = {};
     for (const g of preview.groups) {
@@ -37,6 +42,21 @@ export function InboxTriageDialog({
     }
     return initial;
   });
+
+  // Re-initialize group suggestions whenever the user strips/removes a prefix and groups recompute.
+  useEffect(() => {
+    const next: Record<string, GroupDraft> = {};
+    for (const g of preview.groups) {
+      const hasMatch = Boolean(g.suggestedExistingSubfolder);
+      next[g.normalizedKeyword] = {
+        mode: hasMatch ? "moveToExisting" : "createAndMove",
+        existingTarget: g.suggestedExistingSubfolder ?? preview.availableSubfolders[0] ?? "",
+        newFolderName: g.suggestedNewFolderName,
+        rememberRoute: true,
+      };
+    }
+    setDrafts(next);
+  }, [preview.availableSubfolders, preview.groups]);
 
   const updateDraft = (key: string, patch: Partial<GroupDraft>) => {
     setDrafts((prev) => ({
@@ -99,7 +119,72 @@ export function InboxTriageDialog({
           </button>
         </div>
 
-        <div className="grouped-tray" style={{ maxHeight: "360px", overflowY: "auto" }}>
+        {preview.suggestedNoisePrefix && (
+          <div className="permission-banner" style={{ padding: "8px 12px" }}>
+            <span className="muted-note" style={{ color: "var(--color-text-primary)" }}>
+              {t.inboxSuggestedPrefixLabel}:{" "}
+              <strong style={{ fontFamily: "var(--font-mono)" }}>
+                {preview.suggestedNoisePrefix}
+              </strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void onAddIgnoredPrefix(preview.suggestedNoisePrefix ?? "")}
+            >
+              {t.inboxStripAndSavePrefix}
+            </button>
+          </div>
+        )}
+
+        <div className="series-inline-controls">
+          <input
+            type="text"
+            className="input-field is-mono"
+            style={{ flex: 1 }}
+            value={customPrefixInput}
+            placeholder={t.inboxCustomPrefixPlaceholder}
+            onChange={(e) => setCustomPrefixInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && customPrefixInput.trim()) {
+                const val = customPrefixInput;
+                setCustomPrefixInput("");
+                void onAddIgnoredPrefix(val);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn"
+            disabled={!customPrefixInput.trim()}
+            onClick={() => {
+              const val = customPrefixInput;
+              setCustomPrefixInput("");
+              void onAddIgnoredPrefix(val);
+            }}
+          >
+            {t.inboxAddPrefixAction}
+          </button>
+        </div>
+
+        {preview.ignoredRootPrefixes && preview.ignoredRootPrefixes.length > 0 && (
+          <div className="series-pills-row" style={{ marginTop: "-2px" }}>
+            {preview.ignoredRootPrefixes.map((pref) => (
+              <button
+                key={pref}
+                type="button"
+                className="series-pill"
+                title={t.cancelAction}
+                onClick={() => void onRemoveIgnoredPrefix(pref)}
+              >
+                <span>{pref}</span>
+                <span className="series-pill-count">×</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="grouped-tray" style={{ maxHeight: "320px", overflowY: "auto" }}>
           {preview.groups.map((g) => {
             const d = drafts[g.normalizedKeyword];
             if (!d) return null;

@@ -187,6 +187,8 @@ export interface RootInboxPreviewDTO {
   totalFiles: number;
   groups: InboxGroupDTO[];
   availableSubfolders: string[];
+  suggestedNoisePrefix?: string | null;
+  ignoredRootPrefixes?: string[];
 }
 
 export interface InboxRoutingDecisionDTO {

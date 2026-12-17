@@ -105,6 +105,10 @@ export interface TranslationCatalog {
   inboxRememberRouteLabel: string;
   inboxApplyButton: string;
   inboxNewFolderPlaceholder: string;
+  inboxSuggestedPrefixLabel: string;
+  inboxStripAndSavePrefix: string;
+  inboxCustomPrefixPlaceholder: string;
+  inboxAddPrefixAction: string;
   trimKindLeadingTitle: string;
   trimKindLeadingHint: string;
   trimKindTrailingTitle: string;
