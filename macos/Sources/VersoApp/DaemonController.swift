@@ -726,6 +726,7 @@ final class DaemonController {
         }
 
         return await Task.detached(priority: .userInitiated) {
+            let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
             let discovered = FileSystemRenamer.discoverSubfolders(
                 in: rule.folderPath,
                 includeNested: rule.includeNestedSubfolders
@@ -735,15 +736,16 @@ final class DaemonController {
                 relativeSubfolders: discovered
             )
             var allFilePlans: [PlannedFileCapitalization] = []
-            for fp in folderPlans {
-                let dirPath = URL(fileURLWithPath: fp.parentPath, isDirectory: true)
-                    .appendingPathComponent(fp.originalFolderName, isDirectory: true).path
-                let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            for rel in discovered {
+                let dirURL = rootURL.appendingPathComponent(rel, isDirectory: true)
+                let folderName = dirURL.lastPathComponent
+                let capitalizedName = CapitalizationPlanner.capitalizeFirstLetter(folderName)
+                let files = FileSystemRenamer.listDirectRegularFilenames(in: dirURL.path)
                 let matching = CapitalizationPlanner.planMatchingFiles(
-                    directoryPath: dirPath,
-                    relativeSubfolderPath: fp.relativePath,
-                    folderName: fp.originalFolderName,
-                    capitalizedFolderName: fp.capitalizedFolderName,
+                    directoryPath: dirURL.path,
+                    relativeSubfolderPath: rel,
+                    folderName: folderName,
+                    capitalizedFolderName: capitalizedName,
                     filenames: files
                 )
                 allFilePlans.append(contentsOf: matching)
@@ -777,6 +779,7 @@ final class DaemonController {
             () -> ([(oldRel: String, newRel: String, oldName: String, newName: String)], [RenameRecord], String?) in
             let fm = FileManager.default
             let now = Date()
+            let rootURL = URL(fileURLWithPath: ruleSnapshot.folderPath, isDirectory: true).standardizedFileURL
             let discovered = FileSystemRenamer.discoverSubfolders(
                 in: ruleSnapshot.folderPath,
                 includeNested: ruleSnapshot.includeNestedSubfolders
@@ -785,28 +788,40 @@ final class DaemonController {
                 rootPath: ruleSnapshot.folderPath,
                 relativeSubfolders: discovered
             )
-            guard !folderPlans.isEmpty else { return ([], [], nil) }
+            let folderPlanByRel = Dictionary(uniqueKeysWithValues: folderPlans.map { ($0.relativePath, $0) })
 
             var folderMoves: [(oldRel: String, newRel: String, oldName: String, newName: String)] = []
             var fileRecords: [RenameRecord] = []
             var errMsg: String?
 
-            // Execute bottom-up (deepest subfolders first) so parent renames never break child paths.
-            for fp in folderPlans {
-                let parentURL = URL(fileURLWithPath: fp.parentPath, isDirectory: true)
-                let oldDirURL = parentURL.appendingPathComponent(fp.originalFolderName, isDirectory: true)
-                let newDirURL = parentURL.appendingPathComponent(fp.capitalizedFolderName, isDirectory: true)
+            // Process deepest subfolders first so parent renames never invalidate child paths.
+            let orderedSubfolders = discovered.sorted { lhs, rhs in
+                let lhsDepth = lhs.split(separator: "/").count
+                let rhsDepth = rhs.split(separator: "/").count
+                if lhsDepth != rhsDepth {
+                    return lhsDepth > rhsDepth
+                }
+                return lhs.localizedStandardCompare(rhs) == .orderedAscending
+            }
 
+            for rel in orderedSubfolders {
+                let oldDirURL = rootURL.appendingPathComponent(rel, isDirectory: true)
                 guard fm.fileExists(atPath: oldDirURL.path) else { continue }
 
+                let folderName = oldDirURL.lastPathComponent
+                let capitalizedName = CapitalizationPlanner.capitalizeFirstLetter(folderName)
+                let parentURL = oldDirURL.deletingLastPathComponent()
+                let newDirURL = parentURL.appendingPathComponent(capitalizedName, isDirectory: true)
+                let needsFolderRename = folderPlanByRel[rel] != nil
+
                 var pendingRecordsForDir: [RenameRecord] = []
-                if syncFilenames {
+                if syncFilenames || !needsFolderRename {
                     let files = FileSystemRenamer.listDirectRegularFilenames(in: oldDirURL.path)
                     let filePlans = CapitalizationPlanner.planMatchingFiles(
                         directoryPath: oldDirURL.path,
-                        relativeSubfolderPath: fp.relativePath,
-                        folderName: fp.originalFolderName,
-                        capitalizedFolderName: fp.capitalizedFolderName,
+                        relativeSubfolderPath: rel,
+                        folderName: folderName,
+                        capitalizedFolderName: capitalizedName,
                         filenames: files
                     )
                     for item in filePlans {
@@ -825,10 +840,10 @@ final class DaemonController {
                             pendingRecordsForDir.append(
                                 RenameRecord(
                                     ruleID: ruleSnapshot.id,
-                                    directoryPath: newDirURL.path,
+                                    directoryPath: needsFolderRename ? newDirURL.path : oldDirURL.path,
                                     originalFilename: item.originalFilename,
                                     newFilename: item.capitalizedFilename,
-                                    appliedPrefix: fp.capitalizedFolderName,
+                                    appliedPrefix: capitalizedName,
                                     sequenceNumber: 0,
                                     timestamp: now
                                 )
@@ -843,31 +858,35 @@ final class DaemonController {
                     }
                 }
 
-                do {
-                    let tmpDirURL = parentURL.appendingPathComponent(".verso-capdir-\(UUID().uuidString)", isDirectory: true)
-                    try fm.moveItem(at: oldDirURL, to: tmpDirURL)
+                if needsFolderRename {
                     do {
-                        try fm.moveItem(at: tmpDirURL, to: newDirURL)
-                    } catch {
-                        try? fm.moveItem(at: tmpDirURL, to: oldDirURL)
-                        throw error
-                    }
+                        let tmpDirURL = parentURL.appendingPathComponent(".verso-capdir-\(UUID().uuidString)", isDirectory: true)
+                        try fm.moveItem(at: oldDirURL, to: tmpDirURL)
+                        do {
+                            try fm.moveItem(at: tmpDirURL, to: newDirURL)
+                        } catch {
+                            try? fm.moveItem(at: tmpDirURL, to: oldDirURL)
+                            throw error
+                        }
 
-                    let relComponents = fp.relativePath.split(separator: "/").map(String.init)
-                    let newRel: String
-                    if relComponents.count <= 1 {
-                        newRel = fp.capitalizedFolderName
-                    } else {
-                        newRel = (relComponents.dropLast() + [fp.capitalizedFolderName]).joined(separator: "/")
+                        let relComponents = rel.split(separator: "/").map(String.init)
+                        let newRel: String
+                        if relComponents.count <= 1 {
+                            newRel = capitalizedName
+                        } else {
+                            newRel = (relComponents.dropLast() + [capitalizedName]).joined(separator: "/")
+                        }
+                        folderMoves.append((rel, newRel, folderName, capitalizedName))
+                        fileRecords.append(contentsOf: pendingRecordsForDir)
+                    } catch {
+                        if errMsg == nil {
+                            errMsg = isEN
+                                ? "Could not capitalize folder \(folderName): \(error.localizedDescription)"
+                                : "Impossible de mettre en majuscule le dossier \(folderName) : \(error.localizedDescription)"
+                        }
                     }
-                    folderMoves.append((fp.relativePath, newRel, fp.originalFolderName, fp.capitalizedFolderName))
+                } else {
                     fileRecords.append(contentsOf: pendingRecordsForDir)
-                } catch {
-                    if errMsg == nil {
-                        errMsg = isEN
-                            ? "Could not capitalize folder \(fp.originalFolderName): \(error.localizedDescription)"
-                            : "Impossible de mettre en majuscule le dossier \(fp.originalFolderName) : \(error.localizedDescription)"
-                    }
                 }
             }
 
@@ -878,7 +897,7 @@ final class DaemonController {
             lastError = firstError
         }
 
-        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !renamedFolders.isEmpty {
+        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), (!renamedFolders.isEmpty || !completedFiles.isEmpty) {
             var updatedRule = state.rules[currentIdx]
             var migratedOverrides: [String: SubfolderOverride] = [:]
 

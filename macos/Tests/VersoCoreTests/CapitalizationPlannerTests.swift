@@ -38,4 +38,18 @@ struct CapitalizationPlannerTests {
         #expect(Set(plans.map(\.originalFilename)) == Set(["trip-1.jpg", "trip_2.mp4"]))
         #expect(Set(plans.map(\.capitalizedFilename)) == Set(["Trip-1.jpg", "Trip_2.mp4"]))
     }
+
+    @Test("Detects lowercase filenames even when the folder itself is already capitalized")
+    func updatesLowercaseFilesInsideCapitalizedFolder() {
+        let plans = CapitalizationPlanner.planMatchingFiles(
+            directoryPath: "/tmp/Archive/Trip",
+            relativeSubfolderPath: "Trip",
+            folderName: "Trip",
+            capitalizedFolderName: "Trip",
+            filenames: ["trip-1.jpg", "Trip-2.jpg", "trip-3.png"]
+        )
+
+        #expect(Set(plans.map(\.originalFilename)) == Set(["trip-1.jpg", "trip-3.png"]))
+        #expect(Set(plans.map(\.capitalizedFilename)) == Set(["Trip-1.jpg", "Trip-3.png"]))
+    }
 }
