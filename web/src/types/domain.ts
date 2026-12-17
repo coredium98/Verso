@@ -212,6 +212,7 @@ export interface NativeMenuActionEvent {
     | "revealSelectedRule"
     | "quickLookSelected"
     | "selectRule"
-    | "focusSubfolderSearch";
+    | "focusSubfolderSearch"
+    | "newSubfolder";
   addedRuleID?: string | null;
 }

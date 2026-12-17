@@ -953,6 +953,52 @@ final class DaemonController {
         return await buildSnapshot()
     }
 
+    func createSubfolder(ruleID: String, folderName: String) async -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return await buildSnapshot()
+        }
+
+        let isEN = state.uiLanguage == "en"
+        let sanitized = FilenameSanitizer.sanitizePrefix(folderName)
+        let finalName = rule.autoNormalizeSubfolders
+            ? CapitalizationPlanner.normalizeFolderName(sanitized)
+            : sanitized
+
+        guard !finalName.isEmpty else {
+            return await buildSnapshot()
+        }
+
+        let errorMsg: String? = await Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            let targetURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
+                .appendingPathComponent(finalName, isDirectory: true)
+
+            if fm.fileExists(atPath: targetURL.path) {
+                return isEN
+                    ? "Folder \"\(finalName)\" already exists."
+                    : "Le dossier « \(finalName) » existe déjà."
+            }
+
+            do {
+                try fm.createDirectory(at: targetURL, withIntermediateDirectories: false)
+                return nil
+            } catch {
+                return isEN
+                    ? "Could not create folder \"\(finalName)\": \(error.localizedDescription)"
+                    : "Impossible de créer le dossier « \(finalName) » : \(error.localizedDescription)"
+            }
+        }.value
+
+        if let errorMsg {
+            lastError = errorMsg
+        } else {
+            lastError = nil
+        }
+        broadcastSnapshot()
+        return await buildSnapshot()
+    }
+
     func previewRootInbox(ruleID: String) async -> RootInboxPreviewDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }),

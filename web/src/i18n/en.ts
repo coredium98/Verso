@@ -66,7 +66,10 @@ export const enCatalog: TranslationCatalog = {
   nextStampLabel: "Next stamp",
   subfoldersTitle: "Subfolders & Active Print Lots",
   subfoldersEmpty:
-    "No subfolders detected yet. Create any subfolder inside this directory and Verso will pick it up automatically.",
+    "No subfolders detected yet. Create a subfolder here or in Finder and Verso will pick it up automatically.",
+  newSubfolderAction: "New Folder",
+  newSubfolderPlaceholder: "New subfolder name…",
+  createAction: "Create",
   filterSubfoldersPlaceholder: "Filter subfolders… (⌘F)",
   filterAll: "All",
   filterCustom: "Custom",

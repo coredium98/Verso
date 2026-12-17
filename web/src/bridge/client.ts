@@ -85,6 +85,10 @@ export type BridgeCommandMap = {
     payload: { ruleID: string };
     result: RootInboxPreviewDTO;
   };
+  createSubfolder: {
+    payload: { ruleID: string; folderName: string };
+    result: AppSnapshot;
+  };
   applyRootInboxRouting: {
     payload: ApplyInboxRoutingPayload;
     result: AppSnapshot;

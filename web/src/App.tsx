@@ -100,6 +100,7 @@ export function App() {
     ruleID: string;
     preview: RootInboxPreviewDTO;
   } | null>(null);
+  const [newFolderTrigger, setNewFolderTrigger] = useState(0);
   const queuedCapitalizeRuleIDRef = useRef<string | null>(null);
   const queuedNumberRuleIDRef = useRef<string | null>(null);
   const [organizingSeriesTarget, setOrganizingSeriesTarget] = useState<{
@@ -203,6 +204,18 @@ export function App() {
     const title = selectedRule ? selectedRule.folderName : "";
     void versoBridge.invoke("setWindowTitle", { title });
   }, [selectedRule]);
+
+  const handleCreateSubfolder = useCallback(
+    async (ruleID: string, folderName: string) => {
+      try {
+        const next = await versoBridge.invoke("createSubfolder", { ruleID, folderName });
+        applySnapshot(next);
+      } catch (err: unknown) {
+        setClientError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [applySnapshot],
+  );
 
   const handleOpenRootInbox = useCallback(async (ruleID: string) => {
     try {
@@ -555,6 +568,9 @@ export function App() {
         case "focusSubfolderSearch":
           subfolderSearchRef.current?.focus();
           subfolderSearchRef.current?.select();
+          break;
+        case "newSubfolder":
+          setNewFolderTrigger((n) => n + 1);
           break;
       }
     });
@@ -930,6 +946,7 @@ export function App() {
         rule={selectedRule}
         t={t}
         searchInputRef={subfolderSearchRef}
+        newFolderTrigger={newFolderTrigger}
         sidebarCollapsed={sidebarCollapsed}
         inspectorCollapsed={inspectorCollapsed}
         undoBatchCount={
@@ -953,6 +970,7 @@ export function App() {
         onNumberExisting={(id) => void handleRequestNumberExisting(id, null)}
         onNumberExistingSubfolder={(id, rel) => void handleRequestNumberExisting(id, rel)}
         onOpenRootInbox={(id) => void handleOpenRootInbox(id)}
+        onCreateSubfolder={(id, name) => void handleCreateSubfolder(id, name)}
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}

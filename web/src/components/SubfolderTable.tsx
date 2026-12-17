@@ -13,6 +13,8 @@ interface SubfolderTableProps {
   rule: FolderRuleDTO;
   t: TranslationCatalog;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  newFolderTrigger?: number;
+  onCreateSubfolder?: (ruleID: string, folderName: string) => void;
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
@@ -267,6 +269,8 @@ export function SubfolderTable({
   rule,
   t,
   searchInputRef,
+  newFolderTrigger,
+  onCreateSubfolder,
   onSaveOverride,
   onResetOverride,
   onOpenSeriesOrganizer,
@@ -276,11 +280,31 @@ export function SubfolderTable({
 }: SubfolderTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<SubfolderFilterMode>("all");
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const newFolderInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setSearchQuery("");
     setFilterMode("all");
+    setIsCreatingFolder(false);
+    setNewFolderName("");
   }, [rule.id]);
+
+  useEffect(() => {
+    if (newFolderTrigger && newFolderTrigger > 0) {
+      setIsCreatingFolder(true);
+      setTimeout(() => newFolderInputRef.current?.focus(), 0);
+    }
+  }, [newFolderTrigger]);
+
+  const submitNewFolder = () => {
+    const trimmed = newFolderName.trim();
+    if (!trimmed || !onCreateSubfolder) return;
+    onCreateSubfolder(rule.id, trimmed);
+    setNewFolderName("");
+    setIsCreatingFolder(false);
+  };
 
   const filteredSubfolders = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -320,56 +344,112 @@ export function SubfolderTable({
           </span>
         </div>
 
-        {totalCount > 0 && (
-          <div className="subfolder-toolbar">
-            <input
-              ref={searchInputRef}
-              type="search"
-              className="input-field subfolder-search-input"
-              value={searchQuery}
-              placeholder={t.filterSubfoldersPlaceholder}
-              aria-label={t.filterSubfoldersPlaceholder}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  if (searchQuery) {
-                    e.preventDefault();
-                    setSearchQuery("");
-                  } else {
-                    e.currentTarget.blur();
+        <div className="subfolder-toolbar">
+          {onCreateSubfolder && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setIsCreatingFolder(true);
+                setTimeout(() => newFolderInputRef.current?.focus(), 0);
+              }}
+            >
+              + {t.newSubfolderAction}
+            </button>
+          )}
+          {totalCount > 0 && (
+            <>
+              <input
+                ref={searchInputRef}
+                type="search"
+                className="input-field subfolder-search-input"
+                value={searchQuery}
+                placeholder={t.filterSubfoldersPlaceholder}
+                aria-label={t.filterSubfoldersPlaceholder}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    if (searchQuery) {
+                      e.preventDefault();
+                      setSearchQuery("");
+                    } else {
+                      e.currentTarget.blur();
+                    }
                   }
+                }}
+              />
+              <div className="segmented" role="group" aria-label={t.subfoldersTitle}>
+                <button
+                  type="button"
+                  aria-pressed={filterMode === "all"}
+                  className={`segment-btn ${filterMode === "all" ? "is-active" : ""}`}
+                  onClick={() => setFilterMode("all")}
+                >
+                  {t.filterAll}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filterMode === "custom"}
+                  className={`segment-btn ${filterMode === "custom" ? "is-active" : ""}`}
+                  onClick={() => setFilterMode("custom")}
+                >
+                  {t.filterCustom}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filterMode === "paused"}
+                  className={`segment-btn ${filterMode === "paused" ? "is-active" : ""}`}
+                  onClick={() => setFilterMode("paused")}
+                >
+                  {t.filterPaused}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {isCreatingFolder && (
+        <div className="grouped-tray" style={{ padding: "8px 12px" }}>
+          <div className="series-inline-controls">
+            <input
+              ref={newFolderInputRef}
+              type="text"
+              className="input-field is-mono"
+              style={{ flex: 1 }}
+              value={newFolderName}
+              placeholder={t.newSubfolderPlaceholder}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  submitNewFolder();
+                } else if (e.key === "Escape") {
+                  setIsCreatingFolder(false);
+                  setNewFolderName("");
                 }
               }}
             />
-            <div className="segmented" role="group" aria-label={t.subfoldersTitle}>
-              <button
-                type="button"
-                aria-pressed={filterMode === "all"}
-                className={`segment-btn ${filterMode === "all" ? "is-active" : ""}`}
-                onClick={() => setFilterMode("all")}
-              >
-                {t.filterAll}
-              </button>
-              <button
-                type="button"
-                aria-pressed={filterMode === "custom"}
-                className={`segment-btn ${filterMode === "custom" ? "is-active" : ""}`}
-                onClick={() => setFilterMode("custom")}
-              >
-                {t.filterCustom}
-              </button>
-              <button
-                type="button"
-                aria-pressed={filterMode === "paused"}
-                className={`segment-btn ${filterMode === "paused" ? "is-active" : ""}`}
-                onClick={() => setFilterMode("paused")}
-              >
-                {t.filterPaused}
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!newFolderName.trim()}
+              onClick={submitNewFolder}
+            >
+              {t.createAction}
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                setIsCreatingFolder(false);
+                setNewFolderName("");
+              }}
+            >
+              {t.cancelAction}
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="grouped-tray">
         {totalCount === 0 ? (
