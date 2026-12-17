@@ -15,6 +15,7 @@ import type {
   DiscoveredSubfolderDTO,
   FolderRuleDTO,
   MediaMetadataDTO,
+  NumberExistingPreviewDTO,
   RenameRecordDTO,
   SetSubfolderOverridePayload,
   UILanguage,
@@ -85,6 +86,11 @@ export function App() {
     ruleID: string;
     preview: CapitalizationPreviewDTO;
     fromAutoOffer?: boolean;
+  } | null>(null);
+  const [pendingNumberExisting, setPendingNumberExisting] = useState<{
+    ruleID: string;
+    relativeSubfolderPath?: string | null;
+    preview: NumberExistingPreviewDTO;
   } | null>(null);
   const queuedCapitalizeRuleIDRef = useRef<string | null>(null);
   const [organizingSeriesTarget, setOrganizingSeriesTarget] = useState<{
@@ -323,6 +329,53 @@ export function App() {
       setClientError(err instanceof Error ? err.message : String(err));
     } finally {
       drainQueuedCapitalizeOffer();
+    }
+  };
+
+  const handleRequestNumberExisting = useCallback(
+    async (ruleID: string, relativeSubfolderPath: string | null = null) => {
+      try {
+        const preview = await versoBridge.invoke("previewNumberExisting", {
+          ruleID,
+          relativeSubfolderPath,
+        });
+        if (preview.totalFiles === 0) {
+          const lang = snapshot?.uiLanguage ?? "fr";
+          setStatusNotice({ message: getCatalog(lang).numberExistingNoneFound });
+          return;
+        }
+        setPendingNumberExisting({ ruleID, relativeSubfolderPath, preview });
+      } catch (err: unknown) {
+        setClientError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [snapshot?.uiLanguage],
+  );
+
+  const handleConfirmNumberExisting = async () => {
+    if (!pendingNumberExisting) return;
+    const { ruleID, relativeSubfolderPath } = pendingNumberExisting;
+    const prevTopID = snapshot?.recentActivity[0]?.id ?? null;
+    setPendingNumberExisting(null);
+    try {
+      const next = await versoBridge.invoke("executeNumberExisting", {
+        ruleID,
+        relativeSubfolderPath,
+      });
+      applySnapshot(next);
+      if (next.recentActivity[0] && next.recentActivity[0].id !== prevTopID) {
+        const batchID = next.recentActivity[0].batchID;
+        const count = batchID ? next.recentActivity.filter((r) => r.batchID === batchID).length : 1;
+        setStatusNotice({
+          message:
+            next.uiLanguage === "en"
+              ? `Numbered ${count} existing file(s).`
+              : `${count} fichier(s) existant(s) numéroté(s).`,
+          canUndo: true,
+        });
+      }
+    } catch (err: unknown) {
+      setClientError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -608,6 +661,11 @@ export function App() {
             ]
           : []),
         {
+          id: "number-existing",
+          label: t.numberExistingAction,
+          onSelect: () => void handleRequestNumberExisting(rule.id, null),
+        },
+        {
           id: "reveal",
           label: t.revealInFinder,
           onSelect: () => void handleRevealPath(rule.folderPath),
@@ -656,6 +714,11 @@ export function App() {
         id: "trim-sub",
         label: t.trimSpacesAction,
         onSelect: () => void handleRequestTrimSpaces(rule.id, sub.relativePath),
+      },
+      {
+        id: "number-existing-sub",
+        label: t.numberExistingAction,
+        onSelect: () => void handleRequestNumberExisting(rule.id, sub.relativePath),
       },
       {
         id: "pause-sub",
@@ -813,6 +876,7 @@ export function App() {
         onScanNow={handleScanNow}
         onTrimSpaces={(id) => void handleRequestTrimSpaces(id, null)}
         onCapitalizeFolders={(id) => void handleRequestCapitalizeFolders(id, false)}
+        onNumberExisting={(id) => void handleRequestNumberExisting(id, null)}
         onReauthorizeFolder={handleReauthorizeFolder}
         onOpenPrivacySettings={handleOpenPrivacySettings}
         onRevealPath={handleRevealPath}
@@ -896,6 +960,61 @@ export function App() {
           onCancel={() => setPendingCapitalizePreview(null)}
           onConfirm={(syncFilenames) => void handleConfirmCapitalizeFolders(syncFilenames)}
         />
+      )}
+
+      {pendingNumberExisting && (
+        <div
+          className="alert-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="number-existing-title"
+          onClick={() => setPendingNumberExisting(null)}
+        >
+          <div className="alert-dialog trim-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="series-dialog-header">
+              <div>
+                <h2 id="number-existing-title" className="alert-title">
+                  {t.numberExistingTitle}
+                </h2>
+                <p className="alert-body" style={{ marginTop: "3px" }}>
+                  {snapshot.uiLanguage === "en"
+                    ? `${pendingNumberExisting.preview.totalFiles} unnumbered file(s) across ${pendingNumberExisting.preview.affectedDirectories} folder(s). Already-numbered files stay untouched.`
+                    : `${pendingNumberExisting.preview.totalFiles} fichier(s) non numéroté(s) dans ${pendingNumberExisting.preview.affectedDirectories} dossier(s). Les fichiers déjà numérotés restent intacts.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => setPendingNumberExisting(null)}
+              >
+                ✕
+              </button>
+            </div>
+            {pendingNumberExisting.preview.samples.length > 0 && (
+              <div className="diff-preview-list">
+                {pendingNumberExisting.preview.samples.slice(0, 5).map((sample) => (
+                  <div key={sample.originalFilename} className="diff-preview-row">
+                    <span className="diff-old">{sample.originalFilename}</span>
+                    <span className="diff-arrow">→</span>
+                    <span className="diff-new">{sample.newFilename}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="alert-buttons">
+              <button type="button" className="btn" onClick={() => setPendingNumberExisting(null)}>
+                {t.cancelAction}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleConfirmNumberExisting()}
+              >
+                {t.numberExistingConfirmButton} ({pendingNumberExisting.preview.totalFiles})
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {organizingSeriesTarget &&

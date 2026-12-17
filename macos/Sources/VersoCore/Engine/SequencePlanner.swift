@@ -80,10 +80,12 @@ public enum SequencePlanner {
     }
 
     /// Plans deterministic sequential renames for a single directory governed by `rule`.
+    /// When `includeBaseline` is `true`, existing unnumbered baseline media files are also planned (used by explicit batch numbering).
     public static func planDirectory(
         rule: FolderRule,
         directoryPath: String,
-        existingFilenames: [String]
+        existingFilenames: [String],
+        includeBaseline: Bool = false
     ) -> DirectoryRenamePlan {
         let standardizedDir = URL(fileURLWithPath: directoryPath).standardizedFileURL.path
         let folderDisplayName = URL(fileURLWithPath: standardizedDir).lastPathComponent
@@ -229,7 +231,7 @@ public enum SequencePlanner {
                 continue
             }
 
-            if baselineLowercased.contains(filename.lowercased()) {
+            if !includeBaseline && baselineLowercased.contains(filename.lowercased()) {
                 skips.append(PlannedSkip(filename: filename, reason: .protectedBaselineFile))
                 continue
             }

@@ -290,6 +290,9 @@ final class DaemonController {
         if let includeNestedSubfolders = payload.includeNestedSubfolders {
             rule.includeNestedSubfolders = includeNestedSubfolders
         }
+        if let autoNormalizeSubfolders = payload.autoNormalizeSubfolders {
+            rule.autoNormalizeSubfolders = autoNormalizeSubfolders
+        }
 
         state.rules[idx] = rule
         persistAndBroadcast(refreshFSEvents: wasEnabled != rule.isEnabled)
@@ -949,6 +952,120 @@ final class DaemonController {
         return await buildSnapshot()
     }
 
+    func previewNumberExisting(ruleID: String, relativeSubfolderPath: String?) async -> NumberExistingPreviewDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return NumberExistingPreviewDTO(totalFiles: 0, affectedDirectories: 0, samples: [])
+        }
+
+        let plans = await Task.detached(priority: .userInitiated) {
+            Self.collectNumberExistingPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
+        }.value
+
+        let uniqueDirs = Set(plans.map(\.directoryPath))
+        let samples = plans.prefix(6).map {
+            SeriesRenameSampleDTO(originalFilename: $0.originalFilename, newFilename: $0.newFilename)
+        }
+        return NumberExistingPreviewDTO(
+            totalFiles: plans.count,
+            affectedDirectories: uniqueDirs.count,
+            samples: Array(samples)
+        )
+    }
+
+    func executeNumberExisting(ruleID: String, relativeSubfolderPath: String?) async -> AppSnapshotDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+            return await buildSnapshot()
+        }
+
+        let ruleSnapshot = state.rules[ruleIdx]
+        let isEN = state.uiLanguage == "en"
+
+        let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
+            let plans = Self.collectNumberExistingPlans(for: ruleSnapshot, relativeSubfolderPath: relativeSubfolderPath)
+            guard !plans.isEmpty else { return ([], nil) }
+
+            let batchID = UUID()
+            let execResult = FileSystemRenamer.execute(plans)
+            let stamped = execResult.completed.map { rec -> RenameRecord in
+                var copy = rec
+                copy.batchID = batchID
+                return copy
+            }
+            let errMsg = execResult.failures.first.map { failure in
+                isEN
+                    ? "Could not rename \(failure.planned.originalFilename): \(failure.detail)"
+                    : "Impossible de renommer \(failure.planned.originalFilename) : \(failure.detail)"
+            }
+            return (stamped, errMsg)
+        }.value
+
+        if let firstError {
+            lastError = firstError
+        }
+
+        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !completed.isEmpty {
+            var updatedRule = state.rules[currentIdx]
+            for rec in completed {
+                if let rel = SequencePlanner.relativeSubpath(rootPath: updatedRule.folderPath, targetDirectoryPath: rec.directoryPath) {
+                    if rel.isEmpty {
+                        updatedRule.baselineFilenames.remove(rec.originalFilename)
+                    } else if var override = updatedRule.subfolderOverrides[rel] {
+                        override.baselineFilenames.remove(rec.originalFilename)
+                        updatedRule.subfolderOverrides[rel] = override
+                    }
+                }
+            }
+            state.rules[currentIdx] = updatedRule
+            state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
+            if state.recentActivity.count > 200 {
+                state.recentActivity = Array(state.recentActivity.prefix(200))
+            }
+            persistAndBroadcast(refreshFSEvents: false)
+        } else {
+            broadcastSnapshot()
+        }
+
+        return await buildSnapshot()
+    }
+
+    private nonisolated static func collectNumberExistingPlans(
+        for rule: FolderRule,
+        relativeSubfolderPath: String?
+    ) -> [PlannedRename] {
+        var targetDirectories: [String] = []
+
+        if let rel = relativeSubfolderPath, !rel.isEmpty {
+            let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
+            targetDirectories.append(full)
+        } else if rule.targetMode == .directFolder {
+            targetDirectories.append(rule.folderPath)
+        } else {
+            let discovered = FileSystemRenamer.discoverSubfolders(
+                in: rule.folderPath,
+                includeNested: rule.includeNestedSubfolders
+            )
+            for rel in discovered {
+                let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
+                targetDirectories.append(full)
+            }
+        }
+
+        var allPlans: [PlannedRename] = []
+        for dirPath in targetDirectories {
+            let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            let plan = SequencePlanner.planDirectory(
+                rule: rule,
+                directoryPath: dirPath,
+                existingFilenames: files,
+                includeBaseline: true
+            )
+            allPlans.append(contentsOf: plan.renames)
+        }
+        return allPlans
+    }
+
     /// Reverts the entire most recent batch of renames (or the single latest rename if unbatched) in one atomic step.
     func undoLatestBatch() async -> AppSnapshotDTO {
         guard let latest = state.recentActivity.first else {
@@ -1323,7 +1440,8 @@ final class DaemonController {
         var didMutate = false
         var retryDirectories = Set<String>()
 
-        for dirPath in directories.sorted() {
+        for rawDirPath in directories.sorted() {
+            var dirPath = rawDirPath
             if inFlightDirectories.contains(dirPath) {
                 continue
             }
@@ -1331,6 +1449,50 @@ final class DaemonController {
             guard let matchingRule = bestMatchingRule(forDirectory: dirPath),
                   matchingRule.isEnabled else {
                 continue
+            }
+
+            // Optionally auto-normalize newly added subfolder names (capitalize first letter + trim stray spaces).
+            if matchingRule.targetMode == .subfolders,
+               matchingRule.autoNormalizeSubfolders,
+               let rel = SequencePlanner.relativeSubpath(rootPath: matchingRule.folderPath, targetDirectoryPath: dirPath),
+               !rel.isEmpty {
+                let currentURL = URL(fileURLWithPath: dirPath, isDirectory: true).standardizedFileURL
+                let currentName = currentURL.lastPathComponent
+                let normalizedName = CapitalizationPlanner.normalizeFolderName(currentName)
+                if normalizedName != currentName {
+                    let parentURL = currentURL.deletingLastPathComponent()
+                    let targetURL = parentURL.appendingPathComponent(normalizedName, isDirectory: true)
+                    let renamedPath: String? = await Task.detached(priority: .userInitiated) {
+                        let fm = FileManager.default
+                        guard fm.fileExists(atPath: currentURL.path) else { return nil }
+                        let caseOnly = currentName.caseInsensitiveCompare(normalizedName) == .orderedSame
+                        if !caseOnly && fm.fileExists(atPath: targetURL.path) {
+                            return nil
+                        }
+                        do {
+                            if caseOnly {
+                                let tmpURL = parentURL.appendingPathComponent(".verso-autonorm-\(UUID().uuidString)", isDirectory: true)
+                                try fm.moveItem(at: currentURL, to: tmpURL)
+                                do {
+                                    try fm.moveItem(at: tmpURL, to: targetURL)
+                                } catch {
+                                    try? fm.moveItem(at: tmpURL, to: currentURL)
+                                    return nil
+                                }
+                            } else {
+                                try fm.moveItem(at: currentURL, to: targetURL)
+                            }
+                            return targetURL.path
+                        } catch {
+                            return nil
+                        }
+                    }.value
+
+                    if let updatedPath = renamedPath {
+                        dirPath = updatedPath
+                        didMutate = true
+                    }
+                }
             }
 
             inFlightDirectories.insert(dirPath)
@@ -1589,6 +1751,7 @@ final class DaemonController {
             mediaFilter: rule.mediaFilter,
             lowercaseExtension: rule.lowercaseExtension,
             includeNestedSubfolders: rule.includeNestedSubfolders,
+            autoNormalizeSubfolders: rule.autoNormalizeSubfolders,
             knownPrefixes: rule.knownPrefixes.sorted(),
             directNextSequencePreview: directPreview,
             discoveredSubfolders: subfolderDTOs
