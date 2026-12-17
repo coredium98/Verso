@@ -60,6 +60,7 @@ export interface RenameRecordDTO {
   sequenceNumber: number;
   timestamp: string;
   destinationPath: string;
+  batchID?: string | null;
 }
 
 export interface GPSCoordinateDTO {

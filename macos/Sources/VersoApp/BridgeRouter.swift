@@ -99,6 +99,9 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))
 
+        case "undoLatestBatch":
+            return try encodeSuccess(await daemon.undoLatestBatch())
+
         case "pickAndAddFolder":
             let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders
             return try encodeSuccess(await daemon.pickAndAddFolder(defaultMode: rawMode))

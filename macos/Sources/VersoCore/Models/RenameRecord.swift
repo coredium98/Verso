@@ -38,6 +38,7 @@ public struct RenameRecord: Codable, Sendable, Equatable, Identifiable {
     public var appliedPrefix: String
     public var sequenceNumber: Int
     public var timestamp: Date
+    public var batchID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -47,7 +48,8 @@ public struct RenameRecord: Codable, Sendable, Equatable, Identifiable {
         newFilename: String,
         appliedPrefix: String,
         sequenceNumber: Int,
-        timestamp: Date = Date()
+        timestamp: Date = Date(),
+        batchID: UUID? = nil
     ) {
         self.id = id
         self.ruleID = ruleID
@@ -57,6 +59,7 @@ public struct RenameRecord: Codable, Sendable, Equatable, Identifiable {
         self.appliedPrefix = appliedPrefix
         self.sequenceNumber = sequenceNumber
         self.timestamp = timestamp
+        self.batchID = batchID
     }
 
     public var destinationPath: String {

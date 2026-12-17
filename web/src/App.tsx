@@ -70,7 +70,10 @@ export function App() {
   const [isWindowActive, setIsWindowActive] = useState(true);
   const [isDragHovering, setIsDragHovering] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<{
+    message: string;
+    canUndo?: boolean;
+  } | null>(null);
   const [pendingRemoveRule, setPendingRemoveRule] = useState<FolderRuleDTO | null>(null);
   const [pendingTrimPreview, setPendingTrimPreview] = useState<{
     ruleID: string;
@@ -216,7 +219,7 @@ export function App() {
         if (preview.totalFiles === 0) {
           if (!silentIfEmpty) {
             const lang = snapshot?.uiLanguage ?? "fr";
-            setStatusNotice(getCatalog(lang).trimSpacesNoneFound);
+            setStatusNotice({ message: getCatalog(lang).trimSpacesNoneFound });
           }
           return;
         }
@@ -242,7 +245,7 @@ export function App() {
         if (preview.totalFolders === 0 && preview.totalFiles === 0) {
           if (!silentIfEmpty) {
             const lang = snapshot?.uiLanguage ?? "fr";
-            setStatusNotice(getCatalog(lang).capitalizeFoldersNoneFound);
+            setStatusNotice({ message: getCatalog(lang).capitalizeFoldersNoneFound });
           }
           return;
         }
@@ -296,6 +299,7 @@ export function App() {
   const handleConfirmTrimSpaces = async (selectedKinds: WhitespaceIssueKind[]) => {
     if (!pendingTrimPreview || selectedKinds.length === 0) return;
     const { ruleID, relativeSubfolderPath } = pendingTrimPreview;
+    const prevTopID = snapshot?.recentActivity[0]?.id ?? null;
     setPendingTrimPreview(null);
     try {
       const next = await versoBridge.invoke("executeWhitespaceCleanup", {
@@ -304,6 +308,17 @@ export function App() {
         kinds: selectedKinds,
       });
       applySnapshot(next);
+      if (next.recentActivity[0] && next.recentActivity[0].id !== prevTopID) {
+        const batchID = next.recentActivity[0].batchID;
+        const count = batchID ? next.recentActivity.filter((r) => r.batchID === batchID).length : 1;
+        setStatusNotice({
+          message:
+            next.uiLanguage === "en"
+              ? `Cleaned ${count} filename(s).`
+              : `${count} nom(s) de fichier nettoyé(s).`,
+          canUndo: true,
+        });
+      }
     } catch (err: unknown) {
       setClientError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -314,6 +329,7 @@ export function App() {
   const handleConfirmCapitalizeFolders = async (syncFilenames: boolean) => {
     if (!pendingCapitalizePreview) return;
     const { ruleID } = pendingCapitalizePreview;
+    const prevTopID = snapshot?.recentActivity[0]?.id ?? null;
     setPendingCapitalizePreview(null);
     try {
       const next = await versoBridge.invoke("executeCapitalizeFolders", {
@@ -321,6 +337,17 @@ export function App() {
         syncFilenames,
       });
       applySnapshot(next);
+      if (next.recentActivity[0] && next.recentActivity[0].id !== prevTopID) {
+        const batchID = next.recentActivity[0].batchID;
+        const count = batchID ? next.recentActivity.filter((r) => r.batchID === batchID).length : 1;
+        setStatusNotice({
+          message:
+            next.uiLanguage === "en"
+              ? `Capitalized folders and synced ${count} filename(s).`
+              : `Dossiers uniformisés et ${count} fichier(s) synchronisé(s).`,
+          canUndo: true,
+        });
+      }
     } catch (err: unknown) {
       setClientError(err instanceof Error ? err.message : String(err));
     }
@@ -334,9 +361,22 @@ export function App() {
     await versoBridge.invoke("quickLookMedia", { filePath });
   }, []);
 
+  const handleUndoLatestBatch = useCallback(async () => {
+    try {
+      setStatusNotice(null);
+      const next = await versoBridge.invoke("undoLatestBatch");
+      applySnapshot(next);
+      setSelectedActivityID(null);
+      setInspectedMetadata(null);
+    } catch (err: unknown) {
+      setClientError(err instanceof Error ? err.message : String(err));
+    }
+  }, [applySnapshot]);
+
   const handleUndoRename = useCallback(
     async (recordID?: string | null) => {
       try {
+        setStatusNotice(null);
         const next = await versoBridge.invoke("undoRename", { recordID: recordID ?? null });
         applySnapshot(next);
         if (recordID && selectedActivityID === recordID) {
@@ -408,7 +448,7 @@ export function App() {
       if (!inEditable && e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
         if (snapshot?.recentActivity.length) {
           e.preventDefault();
-          void handleUndoRename(null);
+          void handleUndoLatestBatch();
         }
         return;
       }
@@ -433,7 +473,7 @@ export function App() {
     handleQuickLook,
     handleRevealPath,
     handleScanNow,
-    handleUndoRename,
+    handleUndoLatestBatch,
     selectRuleAndPersist,
     selectedActivityID,
     selectedRule,
@@ -704,7 +744,12 @@ export function App() {
           style={{ borderColor: "var(--color-hairline-strong)" }}
           role="status"
         >
-          <span>{statusNotice}</span>
+          <span>{statusNotice.message}</span>
+          {statusNotice.canUndo && snapshot.recentActivity.length > 0 && (
+            <button type="button" className="btn" onClick={() => void handleUndoLatestBatch()}>
+              {t.undoRenameAction}
+            </button>
+          )}
           <button type="button" className="btn btn-quiet" onClick={() => setStatusNotice(null)}>
             ✕
           </button>
@@ -750,6 +795,16 @@ export function App() {
         searchInputRef={subfolderSearchRef}
         sidebarCollapsed={sidebarCollapsed}
         inspectorCollapsed={inspectorCollapsed}
+        undoBatchCount={
+          snapshot.recentActivity.length === 0
+            ? 0
+            : snapshot.recentActivity[0].batchID
+              ? snapshot.recentActivity.filter(
+                  (r) => r.batchID === snapshot.recentActivity[0].batchID,
+                ).length
+              : 1
+        }
+        onUndoLatest={() => void handleUndoLatestBatch()}
         onToggleSidebar={toggleSidebar}
         onToggleInspector={toggleInspector}
         onAddFolder={handleAddFolder}

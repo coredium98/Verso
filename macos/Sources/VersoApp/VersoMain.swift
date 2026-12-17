@@ -323,7 +323,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     @objc private func handleMenuUndoLastRename() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.daemon.undoRename(recordID: nil)
+            _ = await self.daemon.undoLatestBatch()
         }
     }
 

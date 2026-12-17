@@ -58,6 +58,7 @@ struct RenameRecordDTO: Codable, Sendable {
     let sequenceNumber: Int
     let timestamp: String
     let destinationPath: String
+    let batchID: String?
 }
 
 struct AppSnapshotDTO: Codable, Sendable {
