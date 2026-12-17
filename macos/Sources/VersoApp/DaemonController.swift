@@ -393,17 +393,58 @@ final class DaemonController {
         return await buildSnapshot()
     }
 
-    func previewWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) async -> WhitespaceCleanupPreviewDTO {
+    func previewWhitespaceCleanup(
+        ruleID: String,
+        relativeSubfolderPath: String?,
+        allowedKindNames: [String]? = nil
+    ) async -> WhitespaceCleanupPreviewDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return WhitespaceCleanupPreviewDTO(totalFiles: 0, affectedDirectories: 0, samples: [])
+            return WhitespaceCleanupPreviewDTO(totalFiles: 0, affectedDirectories: 0, categories: [], samples: [])
         }
 
+        let allowedKinds = Self.parseWhitespaceKinds(allowedKindNames)
         let plans = await Task.detached(priority: .userInitiated) {
-            Self.collectWhitespaceCleanupPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
+            Self.collectWhitespaceCleanupPlans(
+                for: rule,
+                relativeSubfolderPath: relativeSubfolderPath,
+                allowedKinds: allowedKinds
+            )
         }.value
 
         let uniqueDirs = Set(plans.map(\.directoryPath))
+        let orderedKinds: [WhitespaceIssueKind] = [.leading, .trailing, .doubleSpaces]
+        var categories: [WhitespaceCategorySummaryDTO] = []
+
+        for kind in orderedKinds {
+            let matching = plans.filter { $0.kinds.contains(kind) }
+            guard !matching.isEmpty else { continue }
+            // Pick the clearest example for this category: prefer single-issue files, then shortest filename.
+            let best = matching.min { lhs, rhs in
+                let lhsPure = lhs.kinds.count == 1
+                let rhsPure = rhs.kinds.count == 1
+                if lhsPure != rhsPure {
+                    return lhsPure && !rhsPure
+                }
+                if lhs.originalFilename.count != rhs.originalFilename.count {
+                    return lhs.originalFilename.count < rhs.originalFilename.count
+                }
+                return lhs.originalFilename.localizedStandardCompare(rhs.originalFilename) == .orderedAscending
+            } ?? matching[0]
+
+            let singleKindClean = WhitespaceCleaner.analyze(best.originalFilename, allowedKinds: [kind]).cleanedFilename
+            categories.append(
+                WhitespaceCategorySummaryDTO(
+                    kind: kind.rawValue,
+                    fileCount: matching.count,
+                    sample: WhitespaceCleanupSampleDTO(
+                        originalFilename: best.originalFilename,
+                        cleanedFilename: singleKindClean
+                    )
+                )
+            )
+        }
+
         let samples = plans.prefix(6).map {
             WhitespaceCleanupSampleDTO(
                 originalFilename: $0.originalFilename,
@@ -413,11 +454,16 @@ final class DaemonController {
         return WhitespaceCleanupPreviewDTO(
             totalFiles: plans.count,
             affectedDirectories: uniqueDirs.count,
+            categories: categories,
             samples: Array(samples)
         )
     }
 
-    func executeWhitespaceCleanup(ruleID: String, relativeSubfolderPath: String?) async -> AppSnapshotDTO {
+    func executeWhitespaceCleanup(
+        ruleID: String,
+        relativeSubfolderPath: String?,
+        allowedKindNames: [String]? = nil
+    ) async -> AppSnapshotDTO {
         guard let uuid = UUID(uuidString: ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -425,9 +471,14 @@ final class DaemonController {
 
         let ruleSnapshot = state.rules[ruleIdx]
         let isEN = state.uiLanguage == "en"
+        let allowedKinds = Self.parseWhitespaceKinds(allowedKindNames)
 
         let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
-            let plans = Self.collectWhitespaceCleanupPlans(for: ruleSnapshot, relativeSubfolderPath: relativeSubfolderPath)
+            let plans = Self.collectWhitespaceCleanupPlans(
+                for: ruleSnapshot,
+                relativeSubfolderPath: relativeSubfolderPath,
+                allowedKinds: allowedKinds
+            )
             guard !plans.isEmpty else { return ([], nil) }
 
             let fm = FileManager.default
@@ -773,9 +824,17 @@ final class DaemonController {
         case ioError(String)
     }
 
+    private nonisolated static func parseWhitespaceKinds(_ names: [String]?) -> Set<WhitespaceIssueKind> {
+        guard let names else {
+            return Set(WhitespaceIssueKind.allCases)
+        }
+        return Set(names.compactMap(WhitespaceIssueKind.init(rawValue:)))
+    }
+
     private nonisolated static func collectWhitespaceCleanupPlans(
         for rule: FolderRule,
-        relativeSubfolderPath: String?
+        relativeSubfolderPath: String?,
+        allowedKinds: Set<WhitespaceIssueKind> = Set(WhitespaceIssueKind.allCases)
     ) -> [PlannedWhitespaceCleanup] {
         var targetDirectories: [String] = []
 
@@ -797,7 +856,11 @@ final class DaemonController {
         var allPlans: [PlannedWhitespaceCleanup] = []
         for dirPath in targetDirectories {
             let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
-            let dirPlans = WhitespaceCleaner.planDirectoryCleanup(directoryPath: dirPath, filenames: files)
+            let dirPlans = WhitespaceCleaner.planDirectoryCleanup(
+                directoryPath: dirPath,
+                filenames: files,
+                allowedKinds: allowedKinds
+            )
             allPlans.append(contentsOf: dirPlans)
         }
         return allPlans

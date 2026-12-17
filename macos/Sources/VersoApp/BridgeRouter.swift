@@ -55,12 +55,26 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "previewWhitespaceCleanup":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(await daemon.previewWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+            let rawKinds = payload["kinds"] as? [String]
+            return try encodeSuccess(
+                await daemon.previewWhitespaceCleanup(
+                    ruleID: ruleID,
+                    relativeSubfolderPath: rel,
+                    allowedKindNames: rawKinds
+                )
+            )
 
         case "executeWhitespaceCleanup":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(await daemon.executeWhitespaceCleanup(ruleID: ruleID, relativeSubfolderPath: rel))
+            let rawKinds = payload["kinds"] as? [String]
+            return try encodeSuccess(
+                await daemon.executeWhitespaceCleanup(
+                    ruleID: ruleID,
+                    relativeSubfolderPath: rel,
+                    allowedKindNames: rawKinds
+                )
+            )
 
         case "previewSeriesAction":
             let dto = try decodePayload(SeriesActionPayloadDTO.self, from: payload)

@@ -103,9 +103,16 @@ struct WhitespaceCleanupSampleDTO: Codable, Sendable {
     let cleanedFilename: String
 }
 
+struct WhitespaceCategorySummaryDTO: Codable, Sendable {
+    let kind: String
+    let fileCount: Int
+    let sample: WhitespaceCleanupSampleDTO
+}
+
 struct WhitespaceCleanupPreviewDTO: Codable, Sendable {
     let totalFiles: Int
     let affectedDirectories: Int
+    let categories: [WhitespaceCategorySummaryDTO]
     let samples: [WhitespaceCleanupSampleDTO]
 }
 

@@ -8,6 +8,7 @@ import type {
   UILanguage,
   UpdateRulePayload,
   WhitespaceCleanupPreviewDTO,
+  WhitespaceIssueKind,
 } from "../types/domain";
 
 export type BridgeCommandMap = {
@@ -37,11 +38,19 @@ export type BridgeCommandMap = {
   reauthorizeFolder: { payload: { ruleID: string }; result: AppSnapshot };
   openPrivacySettings: { payload?: Record<string, never>; result: { ok: boolean } };
   previewWhitespaceCleanup: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    payload: {
+      ruleID: string;
+      relativeSubfolderPath?: string | null;
+      kinds?: WhitespaceIssueKind[];
+    };
     result: WhitespaceCleanupPreviewDTO;
   };
   executeWhitespaceCleanup: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    payload: {
+      ruleID: string;
+      relativeSubfolderPath?: string | null;
+      kinds?: WhitespaceIssueKind[];
+    };
     result: AppSnapshot;
   };
   previewSeriesAction: {
@@ -253,6 +262,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return {
           totalFiles: 0,
           affectedDirectories: 0,
+          categories: [],
           samples: [],
         } as BridgeCommandMap[K]["result"];
       case "previewSeriesAction":

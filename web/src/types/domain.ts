@@ -113,14 +113,23 @@ export interface SetSubfolderOverridePayload {
   counterScopeOverride: CounterScope | null;
 }
 
+export type WhitespaceIssueKind = "leading" | "trailing" | "doubleSpaces";
+
 export interface WhitespaceCleanupSampleDTO {
   originalFilename: string;
   cleanedFilename: string;
 }
 
+export interface WhitespaceCategorySummaryDTO {
+  kind: WhitespaceIssueKind;
+  fileCount: number;
+  sample: WhitespaceCleanupSampleDTO;
+}
+
 export interface WhitespaceCleanupPreviewDTO {
   totalFiles: number;
   affectedDirectories: number;
+  categories?: WhitespaceCategorySummaryDTO[];
   samples: WhitespaceCleanupSampleDTO[];
 }
 
