@@ -1032,6 +1032,20 @@ export function App() {
           preview={pendingRootInbox.preview}
           language={snapshot.uiLanguage}
           t={t}
+          onAddIgnoredPrefix={async (prefix) => {
+            const updated = await versoBridge.invoke("addIgnoredRootPrefix", {
+              ruleID: pendingRootInbox.ruleID,
+              prefix,
+            });
+            setPendingRootInbox({ ruleID: pendingRootInbox.ruleID, preview: updated });
+          }}
+          onRemoveIgnoredPrefix={async (prefix) => {
+            const updated = await versoBridge.invoke("removeIgnoredRootPrefix", {
+              ruleID: pendingRootInbox.ruleID,
+              prefix,
+            });
+            setPendingRootInbox({ ruleID: pendingRootInbox.ruleID, preview: updated });
+          }}
           onCancel={() => setPendingRootInbox(null)}
           onConfirm={(decisions) => void handleConfirmRootInbox(decisions)}
         />

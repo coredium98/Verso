@@ -99,6 +99,8 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
     public var subfolderOverrides: [String: SubfolderOverride]
     /// Confirmed auto-routing rules mapping normalized root filename keyword -> relative subfolder path.
     public var savedInboxRoutes: [String: String]
+    /// User-confirmed noisy download prefixes stripped automatically before keyword extraction.
+    public var ignoredRootPrefixes: [String]
     public var createdAt: Date
 
     public init(
@@ -119,6 +121,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         baselineFilenames: Set<String> = [],
         subfolderOverrides: [String: SubfolderOverride] = [:],
         savedInboxRoutes: [String: String] = [:],
+        ignoredRootPrefixes: [String] = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -138,6 +141,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         self.baselineFilenames = baselineFilenames
         self.subfolderOverrides = subfolderOverrides
         self.savedInboxRoutes = savedInboxRoutes
+        self.ignoredRootPrefixes = ignoredRootPrefixes
         self.createdAt = createdAt
     }
 
@@ -160,6 +164,7 @@ public struct FolderRule: Codable, Sendable, Equatable, Identifiable {
         baselineFilenames = try c.decode(Set<String>.self, forKey: .baselineFilenames)
         subfolderOverrides = try c.decode([String: SubfolderOverride].self, forKey: .subfolderOverrides)
         savedInboxRoutes = try c.decodeIfPresent([String: String].self, forKey: .savedInboxRoutes) ?? [:]
+        ignoredRootPrefixes = try c.decodeIfPresent([String].self, forKey: .ignoredRootPrefixes) ?? []
         createdAt = try c.decode(Date.self, forKey: .createdAt)
     }
 

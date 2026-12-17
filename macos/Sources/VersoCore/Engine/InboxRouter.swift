@@ -58,15 +58,22 @@ public enum InboxRouter {
     ]
 
     /// Extracts a clean human-readable keyword from a raw downloaded filename (e.g. "imageye___-_benjibachman (1).jpg" -> "benjibachman").
-    public static func extractDisplayKeyword(from filename: String) -> String {
+    public static func extractDisplayKeyword(
+        from filename: String,
+        customNoisePrefixes: [String] = []
+    ) -> String {
         let stem = (filename as NSString).deletingPathExtension
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !stem.isEmpty else { return "" }
 
         var working = stem
+        let allNoise = (customNoisePrefixes + noisePrefixes)
+            .filter { !$0.isEmpty }
+            .sorted { $0.count > $1.count }
+
         let lower = working.lowercased()
-        for prefix in noisePrefixes {
-            if lower.hasPrefix(prefix) {
+        for prefix in allNoise {
+            if lower.hasPrefix(prefix.lowercased()) {
                 working = String(working.dropFirst(prefix.count))
                 break
             }
@@ -117,11 +124,81 @@ public enum InboxRouter {
         return nil
     }
 
+    /// Detects a likely unknown downloader prefix across root filenames so the user can confirm stripping and saving it.
+    public static func detectSuggestedNoisePrefix(
+        rootFilenames: [String],
+        customNoisePrefixes: [String] = [],
+        mediaFilter: MediaFilterMode = .photosAndVideos
+    ) -> String? {
+        let allKnown = (customNoisePrefixes + noisePrefixes).map { $0.lowercased() }
+        let stems: [String] = rootFilenames.compactMap { file in
+            guard !MediaKind.isHiddenOrTemporary(filename: file),
+                  mediaFilter.matches(MediaKind.classify(filename: file)) else {
+                return nil
+            }
+            let stem = (file as NSString).deletingPathExtension
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !stem.isEmpty else { return nil }
+            let lower = stem.lowercased()
+            if allKnown.contains(where: { lower.hasPrefix($0) }) {
+                return nil
+            }
+            return stripTrailingCopyMarkers(stem)
+        }
+
+        // 1. If 2+ distinct stems share a common prefix ending in a delimiter (_, -, ., space) with different tails, suggest it.
+        let uniqueStems = Array(Set(stems))
+        if uniqueStems.count >= 2 {
+            var common = uniqueStems[0]
+            for s in uniqueStems.dropFirst() {
+                common = longestCaseInsensitivePrefix(common, s)
+                if common.isEmpty { break }
+            }
+            if let cutIdx = common.lastIndex(where: { $0 == "_" || $0 == "-" || $0 == " " || $0 == "." }) {
+                let candidate = String(common[...cutIdx])
+                if candidate.count >= 3 && uniqueStems.allSatisfy({ $0.count > candidate.count + 1 }) {
+                    return candidate
+                }
+            }
+        }
+
+        // 2. Otherwise, check for an explicit compound delimiter (e.g. "___-_", "__-_", "--", " - ") in any stem.
+        let compoundDelimiters = ["___-_", "__-_", "_-_", "__", "--", " - "]
+        for stem in uniqueStems {
+            for delim in compoundDelimiters {
+                if let range = stem.range(of: delim) {
+                    let prefixEnd = range.upperBound
+                    let candidate = String(stem[..<prefixEnd])
+                    let remainder = String(stem[prefixEnd...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if candidate.count >= 4 && remainder.count >= 2 {
+                        return candidate
+                    }
+                }
+            }
+        }
+
+        return nil
+    }
+
+    private static func longestCaseInsensitivePrefix(_ a: String, _ b: String) -> String {
+        var idxA = a.startIndex
+        var idxB = b.startIndex
+        while idxA < a.endIndex && idxB < b.endIndex {
+            if String(a[idxA]).lowercased() != String(b[idxB]).lowercased() {
+                break
+            }
+            idxA = a.index(after: idxA)
+            idxB = b.index(after: idxB)
+        }
+        return String(a[..<idxA])
+    }
+
     /// Classifies root media files into automatic confirmed routes and grouped pending triage suggestions.
     public static func planRootInbox(
         rootFilenames: [String],
         existingSubfolders: [String],
         savedRoutes: [String: String],
+        customNoisePrefixes: [String] = [],
         mediaFilter: MediaFilterMode = .photosAndVideos
     ) -> RootInboxPlan {
         let existingSet = Set(existingSubfolders.map { $0.lowercased() })
@@ -135,7 +212,7 @@ public enum InboxRouter {
             guard !MediaKind.isHiddenOrTemporary(filename: file) else { continue }
             guard mediaFilter.matches(MediaKind.classify(filename: file)) else { continue }
 
-            let display = extractDisplayKeyword(from: file)
+            let display = extractDisplayKeyword(from: file, customNoisePrefixes: customNoisePrefixes)
             let normalized = normalizeForMatching(display)
             guard !normalized.isEmpty else { continue }
 

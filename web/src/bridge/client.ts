@@ -89,6 +89,14 @@ export type BridgeCommandMap = {
     payload: ApplyInboxRoutingPayload;
     result: AppSnapshot;
   };
+  addIgnoredRootPrefix: {
+    payload: { ruleID: string; prefix: string };
+    result: RootInboxPreviewDTO;
+  };
+  removeIgnoredRootPrefix: {
+    payload: { ruleID: string; prefix: string };
+    result: RootInboxPreviewDTO;
+  };
   undoRename: {
     payload?: { recordID?: string | null };
     result: AppSnapshot;
@@ -327,10 +335,14 @@ class NativeOrPreviewTransport implements BridgeTransport {
           samples: [],
         } as BridgeCommandMap[K]["result"];
       case "previewRootInbox":
+      case "addIgnoredRootPrefix":
+      case "removeIgnoredRootPrefix":
         return {
           totalFiles: 0,
           groups: [],
           availableSubfolders: [],
+          suggestedNoisePrefix: null,
+          ignoredRootPrefixes: [],
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
