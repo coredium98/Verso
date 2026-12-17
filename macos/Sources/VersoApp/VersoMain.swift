@@ -53,7 +53,8 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         switch menuItem.action {
         case #selector(handleMenuScanActiveFolder),
              #selector(handleMenuRevealActiveFolder),
-             #selector(handleMenuFocusSearch):
+             #selector(handleMenuFocusSearch),
+             #selector(handleMenuNewSubfolder):
             return !daemon.rules.isEmpty
         case #selector(handleMenuUndoLastRename):
             return daemon.hasUndoableActivity
@@ -154,6 +155,15 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         )
         addFolderItem.target = self
         fileMenu.addItem(addFolderItem)
+
+        let newSubfolderItem = NSMenuItem(
+            title: isEN ? "New Subfolder…" : "Nouveau sous-dossier…",
+            action: #selector(handleMenuNewSubfolder),
+            keyEquivalent: "N"
+        )
+        newSubfolderItem.keyEquivalentModifierMask = [.command, .shift]
+        newSubfolderItem.target = self
+        fileMenu.addItem(newSubfolderItem)
 
         let scanItem = NSMenuItem(
             title: isEN ? "Scan Selected Folder" : "Analyser le dossier sélectionné",
@@ -329,6 +339,10 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
 
     @objc private func handleMenuFocusSearch() {
         windowController.sendMenuAction("focusSubfolderSearch")
+    }
+
+    @objc private func handleMenuNewSubfolder() {
+        windowController.sendMenuAction("newSubfolder")
     }
 
     @objc private func handleMenuScanActiveFolder() {

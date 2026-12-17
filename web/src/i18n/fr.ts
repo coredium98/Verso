@@ -66,7 +66,10 @@ export const frCatalog: TranslationCatalog = {
   nextStampLabel: "Prochaine cote",
   subfoldersTitle: "Sous-dossiers et lots actifs",
   subfoldersEmpty:
-    "Aucun sous-dossier détecté pour l'instant. Crée un sous-dossier dans Finder et Verso le prendra en charge automatiquement.",
+    "Aucun sous-dossier détecté pour l'instant. Crée un sous-dossier ici ou dans Finder et Verso le prendra en charge automatiquement.",
+  newSubfolderAction: "Nouveau dossier",
+  newSubfolderPlaceholder: "Nom du nouveau sous-dossier…",
+  createAction: "Créer",
   filterSubfoldersPlaceholder: "Filtrer les sous-dossiers… (⌘F)",
   filterAll: "Tous",
   filterCustom: "Personnalisés",

@@ -59,6 +59,9 @@ export interface TranslationCatalog {
   nextStampLabel: string;
   subfoldersTitle: string;
   subfoldersEmpty: string;
+  newSubfolderAction: string;
+  newSubfolderPlaceholder: string;
+  createAction: string;
   filterSubfoldersPlaceholder: string;
   filterAll: string;
   filterCustom: string;

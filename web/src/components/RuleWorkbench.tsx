@@ -13,6 +13,7 @@ interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
   t: TranslationCatalog;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  newFolderTrigger?: number;
   sidebarCollapsed: boolean;
   inspectorCollapsed: boolean;
   undoBatchCount: number;
@@ -28,6 +29,7 @@ interface RuleWorkbenchProps {
   onNumberExisting: (ruleID: string) => void;
   onNumberExistingSubfolder: (ruleID: string, relativePath: string) => void;
   onOpenRootInbox: (ruleID: string) => void;
+  onCreateSubfolder: (ruleID: string, folderName: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
   onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
@@ -93,6 +95,7 @@ export function RuleWorkbench({
   rule,
   t,
   searchInputRef,
+  newFolderTrigger,
   sidebarCollapsed,
   inspectorCollapsed,
   undoBatchCount,
@@ -108,6 +111,7 @@ export function RuleWorkbench({
   onNumberExisting,
   onNumberExistingSubfolder,
   onOpenRootInbox,
+  onCreateSubfolder,
   onReauthorizeFolder,
   onOpenPrivacySettings,
   onRevealPath,
@@ -625,6 +629,8 @@ export function RuleWorkbench({
           rule={rule}
           t={t}
           searchInputRef={searchInputRef}
+          newFolderTrigger={newFolderTrigger}
+          onCreateSubfolder={onCreateSubfolder}
           onSaveOverride={onSaveSubfolderOverride}
           onResetOverride={onResetSubfolderOverride}
           onOpenSeriesOrganizer={onOpenSeriesOrganizer}
