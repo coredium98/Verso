@@ -131,6 +131,7 @@ export const enCatalog: TranslationCatalog = {
   clearActivity: "Clear",
   undoRenameAction: "Undo",
   undoRenameTooltip: "Undo this rename and restore original filename",
+  undoLastActionTooltip: "Undo last action (⌘Z)",
   inspectorTitle: "Media Verso Inspector",
   inspectorEmpty: "Select a stamped file from recent activity (or press Space for Quick Look).",
   metaKind: "Type",

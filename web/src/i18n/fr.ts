@@ -132,6 +132,7 @@ export const frCatalog: TranslationCatalog = {
   clearActivity: "Vider",
   undoRenameAction: "Annuler",
   undoRenameTooltip: "Annuler ce renommage et restaurer le nom d'origine",
+  undoLastActionTooltip: "Annuler la dernière action (⌘Z)",
   inspectorTitle: "Inspecteur verso (EXIF / GPS)",
   inspectorEmpty: "Sélectionne un fichier (ou appuie sur Espace pour Coup d'œil).",
   metaKind: "Nature",

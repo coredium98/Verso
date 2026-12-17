@@ -119,6 +119,7 @@ export interface TranslationCatalog {
   clearActivity: string;
   undoRenameAction: string;
   undoRenameTooltip: string;
+  undoLastActionTooltip: string;
   inspectorTitle: string;
   inspectorEmpty: string;
   metaKind: string;

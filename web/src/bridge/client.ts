@@ -74,6 +74,10 @@ export type BridgeCommandMap = {
     payload?: { recordID?: string | null };
     result: AppSnapshot;
   };
+  undoLatestBatch: {
+    payload?: Record<string, never>;
+    result: AppSnapshot;
+  };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -261,6 +265,17 @@ class NativeOrPreviewTransport implements BridgeTransport {
         this.mockState = {
           ...this.mockState,
           recentActivity: this.mockState.recentActivity.filter((r) => r.id !== targetID),
+        };
+        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+      }
+      case "undoLatestBatch": {
+        const first = this.mockState.recentActivity[0];
+        if (!first) return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        this.mockState = {
+          ...this.mockState,
+          recentActivity: first.batchID
+            ? this.mockState.recentActivity.filter((r) => r.batchID !== first.batchID)
+            : this.mockState.recentActivity.slice(1),
         };
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
       }

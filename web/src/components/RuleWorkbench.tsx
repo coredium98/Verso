@@ -15,6 +15,8 @@ interface RuleWorkbenchProps {
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   sidebarCollapsed: boolean;
   inspectorCollapsed: boolean;
+  undoBatchCount: number;
+  onUndoLatest: () => void;
   onToggleSidebar: () => void;
   onToggleInspector: () => void;
   onAddFolder: () => void;
@@ -64,12 +66,34 @@ function MoreActionsGlyph() {
   );
 }
 
+function UndoGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M5.5 3.5L2.5 6.5L5.5 9.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 6.5H9.5C11.7 6.5 13.5 8.1 13.5 10.25C13.5 12.1 12.1 13.25 10.2 13.25H7.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function RuleWorkbench({
   rule,
   t,
   searchInputRef,
   sidebarCollapsed,
   inspectorCollapsed,
+  undoBatchCount,
+  onUndoLatest,
   onToggleSidebar,
   onToggleInspector,
   onAddFolder,
@@ -221,6 +245,24 @@ export function RuleWorkbench({
 
           <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
             {t.scanNow}
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            disabled={undoBatchCount === 0}
+            title={
+              undoBatchCount > 1
+                ? `${t.undoLastActionTooltip} (${undoBatchCount})`
+                : t.undoLastActionTooltip
+            }
+            onClick={onUndoLatest}
+          >
+            <UndoGlyph />
+            <span>
+              {t.undoRenameAction}
+              {undoBatchCount > 1 ? ` (${undoBatchCount})` : ""}
+            </span>
           </button>
 
           <div className="toolbar-menu-anchor" ref={moreMenuRef}>

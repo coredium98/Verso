@@ -96,7 +96,8 @@ final class DaemonController {
                 appliedPrefix: rec.appliedPrefix,
                 sequenceNumber: rec.sequenceNumber,
                 timestamp: iso.string(from: rec.timestamp),
-                destinationPath: rec.destinationPath
+                destinationPath: rec.destinationPath,
+                batchID: rec.batchID?.uuidString
             )
         }
 
@@ -483,6 +484,7 @@ final class DaemonController {
 
             let fm = FileManager.default
             let now = Date()
+            let batchID = UUID()
             var done: [RenameRecord] = []
             var errMsg: String?
 
@@ -505,7 +507,8 @@ final class DaemonController {
                             newFilename: item.cleanedFilename,
                             appliedPrefix: "trim",
                             sequenceNumber: 0,
-                            timestamp: now
+                            timestamp: now,
+                            batchID: batchID
                         )
                     )
                 } catch {
@@ -585,6 +588,7 @@ final class DaemonController {
 
             let fm = FileManager.default
             let now = Date()
+            let batchID = UUID()
             var done: [RenameRecord] = []
             var errMsg: String?
 
@@ -613,7 +617,8 @@ final class DaemonController {
                             newFilename: item.newFilename,
                             appliedPrefix: item.appliedPrefix,
                             sequenceNumber: item.sequenceNumber,
-                            timestamp: now
+                            timestamp: now,
+                            batchID: batchID
                         )
                     )
                 } catch {
@@ -779,6 +784,7 @@ final class DaemonController {
             () -> ([(oldRel: String, newRel: String, oldName: String, newName: String)], [RenameRecord], String?) in
             let fm = FileManager.default
             let now = Date()
+            let batchID = UUID()
             let rootURL = URL(fileURLWithPath: ruleSnapshot.folderPath, isDirectory: true).standardizedFileURL
             let discovered = FileSystemRenamer.discoverSubfolders(
                 in: ruleSnapshot.folderPath,
@@ -845,7 +851,8 @@ final class DaemonController {
                                     newFilename: item.capitalizedFilename,
                                     appliedPrefix: capitalizedName,
                                     sequenceNumber: 0,
-                                    timestamp: now
+                                    timestamp: now,
+                                    batchID: batchID
                                 )
                             )
                         } catch {
@@ -934,6 +941,119 @@ final class DaemonController {
                     state.recentActivity = Array(state.recentActivity.prefix(200))
                 }
             }
+            persistAndBroadcast(refreshFSEvents: false)
+        } else {
+            broadcastSnapshot()
+        }
+
+        return await buildSnapshot()
+    }
+
+    /// Reverts the entire most recent batch of renames (or the single latest rename if unbatched) in one atomic step.
+    func undoLatestBatch() async -> AppSnapshotDTO {
+        guard let latest = state.recentActivity.first else {
+            return await buildSnapshot()
+        }
+
+        let targetRecords: [RenameRecord]
+        if let batchID = latest.batchID {
+            targetRecords = state.recentActivity.filter { $0.batchID == batchID }
+        } else {
+            targetRecords = [latest]
+        }
+
+        if targetRecords.count <= 1 {
+            return await undoRename(recordID: latest.id.uuidString)
+        }
+
+        let isEN = state.uiLanguage == "en"
+        let (revertedIDs, revertedRecords, firstError) = await Task.detached(priority: .userInitiated) {
+            () -> (Set<UUID>, [RenameRecord], String?) in
+            let fm = FileManager.default
+            var doneIDs = Set<UUID>()
+            var doneRecords: [RenameRecord] = []
+            var errMsg: String?
+
+            for record in targetRecords {
+                let existingFiles = FileSystemRenamer.listDirectRegularFilenames(in: record.directoryPath)
+                let validation = UndoPlanner.validate(
+                    currentFilename: record.newFilename,
+                    targetOriginalFilename: record.originalFilename,
+                    existingFilenamesInDirectory: existingFiles
+                )
+
+                switch validation {
+                case .unchanged:
+                    doneIDs.insert(record.id)
+                    doneRecords.append(record)
+                case .sourceMissing:
+                    if errMsg == nil {
+                        errMsg = isEN
+                            ? "Could not undo \(record.newFilename): file no longer exists."
+                            : "Impossible d'annuler \(record.newFilename) : fichier introuvable."
+                    }
+                case .destinationConflict:
+                    if errMsg == nil {
+                        errMsg = isEN
+                            ? "Could not undo \(record.newFilename): \(record.originalFilename) already exists."
+                            : "Impossible d'annuler \(record.newFilename) : \(record.originalFilename) existe déjà."
+                    }
+                case .ready(let requiresTwoStepCaseRename):
+                    let dirURL = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
+                    let srcURL = dirURL.appendingPathComponent(record.newFilename)
+                    let dstURL = dirURL.appendingPathComponent(record.originalFilename)
+                    do {
+                        if requiresTwoStepCaseRename {
+                            let tmpURL = dirURL.appendingPathComponent(".verso-undo-\(UUID().uuidString)")
+                            try fm.moveItem(at: srcURL, to: tmpURL)
+                            do {
+                                try fm.moveItem(at: tmpURL, to: dstURL)
+                            } catch {
+                                try? fm.moveItem(at: tmpURL, to: srcURL)
+                                throw error
+                            }
+                        } else {
+                            try fm.moveItem(at: srcURL, to: dstURL)
+                        }
+                        doneIDs.insert(record.id)
+                        doneRecords.append(record)
+                    } catch {
+                        if errMsg == nil {
+                            errMsg = isEN
+                                ? "Undo failed for \(record.newFilename): \(error.localizedDescription)"
+                                : "Échec de l'annulation pour \(record.newFilename) : \(error.localizedDescription)"
+                        }
+                    }
+                }
+            }
+            return (doneIDs, doneRecords, errMsg)
+        }.value
+
+        if let firstError {
+            lastError = firstError
+        } else {
+            lastError = nil
+        }
+
+        if !revertedRecords.isEmpty {
+            for record in revertedRecords {
+                if let ruleIdx = state.rules.firstIndex(where: { $0.id == record.ruleID }) ?? state.rules.firstIndex(where: {
+                    SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: record.directoryPath) != nil
+                }) {
+                    var rule = state.rules[ruleIdx]
+                    if let rel = SequencePlanner.relativeSubpath(rootPath: rule.folderPath, targetDirectoryPath: record.directoryPath) {
+                        if rel.isEmpty {
+                            rule.baselineFilenames.insert(record.originalFilename)
+                        } else {
+                            var override = rule.subfolderOverrides[rel] ?? SubfolderOverride(relativePath: rel)
+                            override.baselineFilenames.insert(record.originalFilename)
+                            rule.subfolderOverrides[rel] = override
+                        }
+                    }
+                    state.rules[ruleIdx] = rule
+                }
+            }
+            state.recentActivity.removeAll { revertedIDs.contains($0.id) }
             persistAndBroadcast(refreshFSEvents: false)
         } else {
             broadcastSnapshot()
@@ -1262,7 +1382,13 @@ final class DaemonController {
                     : "Échec du renommage de \(firstFailure.planned.originalFilename) : \(firstFailure.detail)"
             }
             if !execResult.completed.isEmpty {
-                state.recentActivity.insert(contentsOf: execResult.completed.reversed(), at: 0)
+                let batchID = execResult.completed.count > 1 ? UUID() : nil
+                let stampedRecords = execResult.completed.map { rec -> RenameRecord in
+                    var copy = rec
+                    copy.batchID = batchID
+                    return copy
+                }
+                state.recentActivity.insert(contentsOf: stampedRecords.reversed(), at: 0)
                 if state.recentActivity.count > 200 {
                     state.recentActivity = Array(state.recentActivity.prefix(200))
                 }
