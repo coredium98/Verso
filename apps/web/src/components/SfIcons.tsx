@@ -1,0 +1,176 @@
+export type SfIconName =
+  | "sidebar.left"
+  | "sidebar.right"
+  | "square.grid.2x2"
+  | "photo.on.rectangle"
+  | "folder"
+  | "slider.horizontal.3"
+  | "arrow.clockwise"
+  | "arrow.uturn.backward"
+  | "ellipsis"
+  | "plus"
+  | "calendar"
+  | "mappin.and.ellipse"
+  | "person.crop.circle"
+  | "sparkles"
+  | "chevron.right"
+  | "xmark"
+  | "doc.on.doc";
+
+export function SfIcon({
+  name,
+  size = 15,
+  className,
+}: {
+  name: SfIconName;
+  size?: number;
+  className?: string;
+}) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 20 20",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className,
+    "aria-hidden": true,
+  };
+
+  switch (name) {
+    case "sidebar.left":
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="3.5" width="15" height="13" rx="2.4" />
+          <line x1="7.4" y1="3.5" x2="7.4" y2="16.5" />
+          <line x1="4.6" y1="6.8" x2="5.8" y2="6.8" />
+          <line x1="4.6" y1="9.5" x2="5.8" y2="9.5" />
+        </svg>
+      );
+    case "sidebar.right":
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="3.5" width="15" height="13" rx="2.4" />
+          <line x1="12.6" y1="3.5" x2="12.6" y2="16.5" />
+          <line x1="14.2" y1="6.8" x2="15.4" y2="6.8" />
+          <line x1="14.2" y1="9.5" x2="15.4" y2="9.5" />
+        </svg>
+      );
+    case "square.grid.2x2":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="5.8" height="5.8" rx="1.5" />
+          <rect x="11.2" y="3" width="5.8" height="5.8" rx="1.5" />
+          <rect x="3" y="11.2" width="5.8" height="5.8" rx="1.5" />
+          <rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.5" />
+        </svg>
+      );
+    case "photo.on.rectangle":
+      return (
+        <svg {...common}>
+          <rect x="2.6" y="4" width="14.8" height="12" rx="2.2" />
+          <circle cx="7" cy="8" r="1.2" />
+          <path d="M3.4 14l3.8-3.6 2.7 2.5 2.4-2.2 4.3 3.3" />
+        </svg>
+      );
+    case "folder":
+      return (
+        <svg {...common}>
+          <path d="M2.5 5.4A1.9 1.9 0 0 1 4.4 3.5h3.2l1.6 1.8h6.4a1.9 1.9 0 0 1 1.9 1.9v7.4a1.9 1.9 0 0 1-1.9 1.9H4.4a1.9 1.9 0 0 1-1.9-1.9V5.4z" />
+        </svg>
+      );
+    case "slider.horizontal.3":
+      return (
+        <svg {...common}>
+          <line x1="3" y1="5.5" x2="17" y2="5.5" />
+          <circle cx="7.5" cy="5.5" r="1.6" fill="var(--color-bg-tray)" />
+          <line x1="3" y1="10" x2="17" y2="10" />
+          <circle cx="13" cy="10" r="1.6" fill="var(--color-bg-tray)" />
+          <line x1="3" y1="14.5" x2="17" y2="14.5" />
+          <circle cx="8.5" cy="14.5" r="1.6" fill="var(--color-bg-tray)" />
+        </svg>
+      );
+    case "arrow.clockwise":
+      return (
+        <svg {...common}>
+          <path d="M16.2 10a6.2 6.2 0 1 1-1.6-4.2" />
+          <path d="M15.8 3.6v2.8h-2.8" />
+        </svg>
+      );
+    case "arrow.uturn.backward":
+      return (
+        <svg {...common}>
+          <path d="M6.4 4.8L3.4 7.8l3 3" />
+          <path d="M3.8 7.8h8.1a4.1 4.1 0 1 1 0 8.2H8.2" />
+        </svg>
+      );
+    case "ellipsis":
+      return (
+        <svg {...common}>
+          <circle cx="4.5" cy="10" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="10" cy="10" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="15.5" cy="10" r="1.2" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "plus":
+      return (
+        <svg {...common}>
+          <line x1="10" y1="4" x2="10" y2="16" />
+          <line x1="4" y1="10" x2="16" y2="10" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg {...common}>
+          <rect x="2.8" y="4" width="14.4" height="13" rx="2.2" />
+          <line x1="6.4" y1="2.4" x2="6.4" y2="5.2" />
+          <line x1="13.6" y1="2.4" x2="13.6" y2="5.2" />
+          <line x1="2.8" y1="8.2" x2="17.2" y2="8.2" />
+        </svg>
+      );
+    case "mappin.and.ellipse":
+      return (
+        <svg {...common}>
+          <path d="M10 15.8s4.4-3.7 4.4-7.4a4.4 4.4 0 1 0-8.8 0c0 3.7 4.4 7.4 4.4 7.4z" />
+          <circle cx="10" cy="8.4" r="1.5" />
+        </svg>
+      );
+    case "person.crop.circle":
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="10" r="7.2" />
+          <circle cx="10" cy="8" r="2.3" />
+          <path d="M5.4 15.2a5.4 5.4 0 0 1 9.2 0" />
+        </svg>
+      );
+    case "sparkles":
+      return (
+        <svg {...common}>
+          <path d="M10 2.6l1.4 4.2 4.2 1.4-4.2 1.4L10 13.8l-1.4-4.2-4.2-1.4 4.2-1.4L10 2.6z" />
+          <path d="M15.4 13.4l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6.6-1.8z" />
+        </svg>
+      );
+    case "chevron.right":
+      return (
+        <svg {...common}>
+          <path d="M7.5 5l5 5-5 5" />
+        </svg>
+      );
+    case "xmark":
+      return (
+        <svg {...common}>
+          <line x1="5" y1="5" x2="15" y2="15" />
+          <line x1="15" y1="5" x2="5" y2="15" />
+        </svg>
+      );
+    case "doc.on.doc":
+      return (
+        <svg {...common}>
+          <rect x="6.5" y="6.5" width="9.5" height="10.5" rx="1.8" />
+          <path d="M4.8 13.5H4.2A1.7 1.7 0 0 1 2.5 11.8V4.2A1.7 1.7 0 0 1 4.2 2.5h6.6a1.7 1.7 0 0 1 1.7 1.7v.6" />
+        </svg>
+      );
+  }
+}

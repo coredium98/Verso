@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
+import { SfIcon } from "./SfIcons";
 import type {
   AppSnapshot,
   DiscoveredSubfolderDTO,
@@ -67,16 +68,7 @@ function buildSubfolderTree(subfolders: DiscoveredSubfolderDTO[]): SubfolderTree
 }
 
 function FolderGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M2 4.25C2 3.56 2.56 3 3.25 3H6.1L7.5 4.5H12.75C13.44 4.5 14 5.06 14 5.75V11.75C14 12.44 13.44 13 12.75 13H3.25C2.56 13 2 12.44 2 11.75V4.25Z"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <SfIcon name="folder" size={15} />;
 }
 
 function ChevronGlyph({ expanded }: { expanded: boolean }) {
@@ -220,12 +212,12 @@ export function Sidebar({
           <span className="sidebar-section-title">{t.watchedFolders}</span>
           <button
             type="button"
-            className="btn btn-quiet"
+            className="glass-icon-btn"
             title={t.addFolder}
             aria-label={t.addFolder}
             onClick={onAddFolder}
           >
-            +
+            <SfIcon name="plus" size={15} />
           </button>
         </div>
 

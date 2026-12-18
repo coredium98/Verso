@@ -1,51 +1,64 @@
-/* Verso · Apple HIG (macOS) & Fluent Design (Windows 11) Adaptive Design Tokens */
+/* Verso · Apple macOS 27 Liquid Glass & Windows 11 Fluent Adaptive Design Tokens */
 :root {
-  /* Obsidian darkroom surfaces: calm neutral depth so Safelight rose acts as a surgical accent */
-  --color-bg-canvas: #0d0d0d;
-  --color-bg-sidebar: #130b0f;
-  --color-bg-tray: #160d12;
-  --color-bg-popover: #1f1419;
-  --color-bg-control: #1f1319;
-  --color-bg-control-hover: #281820;
-  --color-bg-input: #0f080b;
-  --color-bg-row-alt: rgba(245, 230, 237, 0.022);
-  --color-bg-selected: rgba(255, 45, 120, 0.14);
-  --color-bg-backdrop: rgba(10, 8, 9, 0.72);
+  color-scheme: dark;
 
-  /* Surgical Safelight accents (no neon haze) */
-  --color-accent-safelight: #ff2d78;
-  --color-accent-safelight-hover: #ff4f8e;
-  --color-accent-safelight-tint: rgba(255, 45, 120, 0.12);
-  --color-accent-destructive: #ff453a;
-  --color-accent-warning: #fbbf24;
-  --color-accent-success: #86efac;
-  --color-accent-success-tint: rgba(74, 222, 128, 0.12);
-  --color-accent-success-border: rgba(74, 222, 128, 0.3);
-  --shadow-popover: 0 12px 28px rgba(0, 0, 0, 0.65);
-  --shadow-dialog: 0 18px 44px rgba(0, 0, 0, 0.72);
+  /* Slate Dark Canvas (calm neutral depth, zero muddy tint, zero blur in content layer) */
+  --color-bg-canvas: #1e1e22;
+  --color-bg-elevated: #24262c;
+  --color-bg-sidebar: rgba(30, 32, 38, 0.76);
+  --color-bg-tray: #282b32;
+  --color-bg-popover: rgba(40, 43, 50, 0.94);
+  --color-bg-control: #2f333c;
+  --color-bg-control-hover: #373c47;
+  --color-bg-input: #1b1d22;
+  --color-bg-row-alt: rgba(255, 255, 255, 0.025);
+  --color-bg-selected: rgba(255, 55, 127, 0.16);
+  --color-bg-backdrop: rgba(6, 8, 12, 0.56);
+
+  /* Liquid Glass Navigation & Floating Toolbar Capsules */
+  --glass-bg: rgba(30, 32, 38, 0.76);
+  --glass-capsule-bg: rgba(44, 48, 57, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-rim-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 8px 20px rgba(0, 0, 0, 0.24);
+
+  /* Signature Safelight Rose Accent (WCAG AA compliant) */
+  --color-accent-safelight: #ff377f;
+  --color-accent-safelight-hover: #ff5593;
+  --color-accent-safelight-tint: rgba(255, 55, 127, 0.16);
+  --color-accent-destructive: #ff5c57;
+  --color-accent-warning: #f7c47e;
+  --color-accent-success: #85dca9;
+  --color-accent-success-tint: rgba(133, 220, 169, 0.15);
+  --color-accent-success-border: rgba(133, 220, 169, 0.32);
+  --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.54), 0 0 0 1px rgba(255, 255, 255, 0.14);
 
   /* Typography colors */
-  --color-text-primary: #f5eff2;
-  --color-text-secondary: #a8959e;
-  --color-text-tertiary: #75636b;
+  --color-text-primary: #eceae4;
+  --color-text-secondary: #bdbbb4;
+  --color-text-tertiary: #969590;
   --color-text-on-accent: #ffffff;
 
-  /* Crisp macOS 1px hairlines */
-  --color-hairline: rgba(245, 230, 237, 0.09);
-  --color-hairline-strong: rgba(245, 230, 237, 0.16);
-  --color-border-accent: rgba(255, 45, 120, 0.48);
-  --color-focus-ring: rgba(255, 45, 120, 0.85);
+  /* Crisp macOS 1pt hairlines */
+  --color-hairline: rgba(255, 255, 255, 0.1);
+  --color-hairline-strong: rgba(255, 255, 255, 0.16);
+  --color-border-accent: rgba(255, 55, 127, 0.48);
+  --color-focus-ring: rgba(255, 55, 127, 0.85);
 
-  /* Native Apple Typography (macOS default) */
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
-  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /* Native Apple Typography */
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui,
+    sans-serif;
+  --font-text:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Platform chrome geometry */
   --titlebar-leading-inset: 76px;
-  --radius-control: 6px;
-  --radius-tray: 10px;
-  --radius-dialog: 12px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+  --radius-tray: 12px;
+  --radius-dialog: 14px;
 }
 
 /* Windows 11 Fluent Design adaptation (Segoe UI Variable, Fluent radii, right caption controls) */
@@ -56,63 +69,71 @@
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   --titlebar-leading-inset: 0px;
-  --radius-control: 4px;
+  --radius-control: 6px;
   --radius-tray: 8px;
-  --radius-dialog: 8px;
+  --radius-dialog: 10px;
 }
 
-/* Apple HIG Light Appearance + Fluent Light Mode */
+/* Apple macOS 27 Warm Matte Paper Light Appearance (zero harsh #FFFFFF glare) */
 @media (prefers-color-scheme: light) {
   :root {
-    --color-bg-canvas: #faf8f9;
-    --color-bg-sidebar: #f2ecef;
-    --color-bg-tray: #ffffff;
-    --color-bg-popover: #ffffff;
-    --color-bg-control: #f4eff1;
-    --color-bg-control-hover: #eae2e6;
-    --color-bg-input: #ffffff;
-    --color-bg-row-alt: rgba(34, 20, 28, 0.025);
+    color-scheme: light;
+
+    --color-bg-canvas: #faf8f5;
+    --color-bg-elevated: #f3efe8;
+    --color-bg-sidebar: rgba(247, 245, 240, 0.78);
+    --color-bg-tray: #fdfbf7;
+    --color-bg-popover: rgba(253, 251, 247, 0.96);
+    --color-bg-control: #f2eee6;
+    --color-bg-control-hover: #e8e2d7;
+    --color-bg-input: #fdfbf7;
+    --color-bg-row-alt: rgba(28, 29, 32, 0.024);
     --color-bg-selected: rgba(214, 31, 105, 0.11);
-    --color-bg-backdrop: rgba(24, 16, 20, 0.36);
+    --color-bg-backdrop: rgba(15, 18, 24, 0.36);
 
-    --color-accent-safelight: #d61f69;
-    --color-accent-safelight-hover: #b81858;
-    --color-accent-safelight-tint: rgba(214, 31, 105, 0.09);
-    --color-accent-destructive: #d70015;
-    --color-accent-warning: #b45309;
-    --color-accent-success: #15803d;
-    --color-accent-success-tint: rgba(21, 128, 61, 0.1);
-    --color-accent-success-border: rgba(21, 128, 61, 0.28);
-    --shadow-popover: 0 10px 26px rgba(29, 21, 25, 0.16);
-    --shadow-dialog: 0 18px 42px rgba(29, 21, 25, 0.22);
+    --glass-bg: rgba(247, 245, 240, 0.78);
+    --glass-capsule-bg: rgba(253, 251, 247, 0.86);
+    --glass-border: rgba(255, 255, 255, 0.8);
+    --glass-rim-shadow: 0 1px 2px rgba(15, 18, 24, 0.08), 0 6px 18px rgba(15, 18, 24, 0.05);
 
-    --color-text-primary: #1d1519;
-    --color-text-secondary: #5e4e56;
-    --color-text-tertiary: #7d6d75;
+    --color-accent-safelight: #c81b62;
+    --color-accent-safelight-hover: #a91552;
+    --color-accent-safelight-tint: rgba(200, 27, 98, 0.11);
+    --color-accent-destructive: #c42318;
+    --color-accent-warning: #8f5300;
+    --color-accent-success: #157347;
+    --color-accent-success-tint: #e6f5ed;
+    --color-accent-success-border: rgba(21, 115, 71, 0.28);
+    --shadow-popover: 0 10px 28px rgba(15, 18, 24, 0.14), 0 0 0 1px rgba(28, 29, 32, 0.08);
+    --shadow-dialog: 0 22px 54px rgba(15, 18, 24, 0.24), 0 0 0 1px rgba(28, 29, 32, 0.1);
+
+    --color-text-primary: #1c1d20;
+    --color-text-secondary: #484c56;
+    --color-text-tertiary: #636874;
     --color-text-on-accent: #ffffff;
 
-    --color-hairline: rgba(29, 21, 25, 0.1);
-    --color-hairline-strong: rgba(29, 21, 25, 0.19);
-    --color-border-accent: rgba(214, 31, 105, 0.45);
-    --color-focus-ring: rgba(214, 31, 105, 0.78);
+    --color-hairline: rgba(28, 29, 32, 0.1);
+    --color-hairline-strong: rgba(28, 29, 32, 0.16);
+    --color-border-accent: rgba(200, 27, 98, 0.42);
+    --color-focus-ring: rgba(200, 27, 98, 0.8);
   }
 }
 
 /* Apple HIG Increase Contrast Accessibility Support */
 @media (prefers-contrast: more) {
   :root {
-    --color-text-secondary: #d4c4cb;
-    --color-text-tertiary: #b39fa8;
-    --color-hairline: rgba(245, 230, 237, 0.24);
-    --color-hairline-strong: rgba(245, 230, 237, 0.42);
+    --color-text-secondary: #d4d2cc;
+    --color-text-tertiary: #b3b1aa;
+    --color-hairline: rgba(255, 255, 255, 0.24);
+    --color-hairline-strong: rgba(255, 255, 255, 0.42);
   }
 }
 
 @media (prefers-color-scheme: light) and (prefers-contrast: more) {
   :root {
-    --color-text-secondary: #3b2d34;
-    --color-text-tertiary: #4e3f46;
-    --color-hairline: rgba(29, 21, 25, 0.26);
-    --color-hairline-strong: rgba(29, 21, 25, 0.48);
+    --color-text-secondary: #2e3138;
+    --color-text-tertiary: #424650;
+    --color-hairline: rgba(28, 29, 32, 0.26);
+    --color-hairline-strong: rgba(28, 29, 32, 0.48);
   }
 }
