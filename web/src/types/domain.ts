@@ -83,6 +83,31 @@ export interface MediaMetadataDTO {
   cameraMake?: string | null;
   cameraModel?: string | null;
   gps?: GPSCoordinateDTO | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  sublocation?: string | null;
+  caption?: string | null;
+  people?: string[];
+}
+
+export interface MediaMetadataPatchDTO {
+  exifDateString?: string | null;
+  iptcDateString?: string | null;
+  gps?: GPSCoordinateDTO | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  sublocation?: string | null;
+  caption?: string | null;
+  people?: string[] | null;
+}
+
+export interface ApplyMetadataBatchResultDTO {
+  updatedCount: number;
+  failedCount: number;
+  firstError?: string | null;
+  canUndoMetadata: boolean;
 }
 
 export interface AppSnapshot {

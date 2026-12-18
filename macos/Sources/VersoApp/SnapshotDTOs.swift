@@ -186,3 +186,15 @@ struct ApplyInboxRoutingPayloadDTO: Codable, Sendable {
     let ruleID: String
     let decisions: [InboxRoutingDecisionDTO]
 }
+
+struct ApplyMetadataBatchPayloadDTO: Codable, Sendable {
+    let filePaths: [String]
+    let patch: MediaMetadataPatch
+}
+
+struct ApplyMetadataBatchResultDTO: Codable, Sendable {
+    let updatedCount: Int
+    let failedCount: Int
+    let firstError: String?
+    let canUndoMetadata: Bool
+}

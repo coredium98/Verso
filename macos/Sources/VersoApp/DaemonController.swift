@@ -15,6 +15,7 @@ final class DaemonController {
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
     private var stateChangeObservers: [UUID: () -> Void] = [:]
     private var snapshotBroadcastTask: Task<Void, Never>?
+    private var lastMetadataUndoBatch: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
     private var lastError: String?
 
     init(store: RuleStore = RuleStore()) {
@@ -1612,6 +1613,130 @@ final class DaemonController {
         await Task.detached(priority: .userInitiated) {
             MediaMetadataInspector.inspect(filePath: filePath)
         }.value
+    }
+
+    /// Lists all photos/videos in a watched folder or subfolder with lightweight EXIF/IPTC metadata for Studio Verso.
+    func listFolderMedia(ruleID: String, relativeSubfolderPath: String?) async -> [MediaMetadataSummary] {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return []
+        }
+
+        let targetDirURL: URL
+        if let rel = relativeSubfolderPath, !rel.isEmpty {
+            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
+                .appendingPathComponent(rel, isDirectory: true)
+        } else {
+            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
+        }
+        let dirPath = targetDirURL.standardizedFileURL.path
+
+        return await Task.detached(priority: .userInitiated) {
+            let filenames = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+                .filter { !MediaKind.isHiddenOrTemporary(filename: $0) }
+                .filter { MediaKind.classify(filename: $0) == .photo || MediaKind.classify(filename: $0) == .video }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+
+            return filenames.compactMap { name in
+                let fullPath = URL(fileURLWithPath: dirPath, isDirectory: true)
+                    .appendingPathComponent(name).path
+                return MediaMetadataInspector.inspect(filePath: fullPath)
+            }
+        }.value
+    }
+
+    /// Applies a metadata patch (date, GPS, location, people, caption) across multiple selected photos with Undo capture.
+    func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
+        let paths = payload.filePaths
+        let patch = payload.patch
+
+        let (updated, failed, firstErr, undoItems) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)]) in
+            var okCount = 0
+            var failCount = 0
+            var errText: String?
+            var backups: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
+
+            for path in paths {
+                let before = MediaMetadataInspector.inspect(filePath: path)
+                let prevPatch = MediaMetadataPatch(
+                    exifDateString: before?.captureDateRaw ?? "",
+                    iptcDateString: nil,
+                    gps: before?.gps,
+                    city: before?.city ?? "",
+                    state: before?.state ?? "",
+                    country: before?.country ?? "",
+                    sublocation: before?.sublocation ?? "",
+                    caption: before?.caption ?? "",
+                    people: before?.people ?? []
+                )
+                do {
+                    try MediaMetadataWriter.apply(patch, toFilePath: path)
+                    okCount += 1
+                    backups.append((path, prevPatch))
+                } catch {
+                    failCount += 1
+                    if errText == nil {
+                        errText = error.localizedDescription
+                    }
+                }
+            }
+            return (okCount, failCount, errText, backups)
+        }.value
+
+        if !undoItems.isEmpty {
+            lastMetadataUndoBatch = undoItems
+        }
+        if let firstErr {
+            lastError = firstErr
+            broadcastSnapshot()
+        }
+
+        return ApplyMetadataBatchResultDTO(
+            updatedCount: updated,
+            failedCount: failed,
+            firstError: firstErr,
+            canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+        )
+    }
+
+    func undoMetadataBatch() async -> ApplyMetadataBatchResultDTO {
+        let items = lastMetadataUndoBatch
+        guard !items.isEmpty else {
+            return ApplyMetadataBatchResultDTO(
+                updatedCount: 0,
+                failedCount: 0,
+                firstError: nil,
+                canUndoMetadata: false
+            )
+        }
+        lastMetadataUndoBatch = []
+
+        let (updated, failed, firstErr) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?) in
+            var okCount = 0
+            var failCount = 0
+            var errText: String?
+            for item in items {
+                do {
+                    try MediaMetadataWriter.apply(item.previousPatch, toFilePath: item.filePath)
+                    okCount += 1
+                } catch {
+                    failCount += 1
+                    if errText == nil {
+                        errText = error.localizedDescription
+                    }
+                }
+            }
+            return (okCount, failCount, errText)
+        }.value
+
+        return ApplyMetadataBatchResultDTO(
+            updatedCount: updated,
+            failedCount: failed,
+            firstError: firstErr,
+            canUndoMetadata: false
+        )
     }
 
     func revealInFinder(path: String) {

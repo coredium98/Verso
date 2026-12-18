@@ -1,0 +1,254 @@
+import Foundation
+import ImageIO
+import VersoCore
+
+public enum MetadataWriteError: Error, LocalizedError, Sendable {
+    case fileNotFound(String)
+    case unsupportedFormat(String)
+    case imageIOFailed(String)
+    case exifToolFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .fileNotFound(let path): return "File not found: \(path)"
+        case .unsupportedFormat(let ext): return "Metadata writing is not supported for .\(ext) without ExifTool"
+        case .imageIOFailed(let msg): return "ImageIO metadata write failed: \(msg)"
+        case .exifToolFailed(let msg): return "ExifTool metadata write failed: \(msg)"
+        }
+    }
+}
+
+/// Lossless, atomic metadata writer supporting ExifTool (when installed/bundled) with a zero-dependency Apple ImageIO fallback.
+public enum MediaMetadataWriter {
+    public static func locateExifTool() -> String? {
+        let candidates = [
+            Bundle.main.resourceURL?.appendingPathComponent("exiftool").path,
+            "/opt/homebrew/bin/exiftool",
+            "/usr/local/bin/exiftool",
+            "/usr/bin/exiftool",
+        ].compactMap { $0 }
+
+        let fm = FileManager.default
+        return candidates.first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    /// Writes `patch` to `filePath` without re-encoding image pixels. Uses ExifTool when available, otherwise lossless Apple ImageIO.
+    public static func apply(_ patch: MediaMetadataPatch, toFilePath filePath: String) throws {
+        let url = URL(fileURLWithPath: filePath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw MetadataWriteError.fileNotFound(url.path)
+        }
+
+        if let exifToolPath = locateExifTool() {
+            try applyWithExifTool(exifToolPath: exifToolPath, patch: patch, filePath: url.path)
+            return
+        }
+
+        try applyWithImageIO(patch: patch, fileURL: url)
+    }
+
+    /// Generates a fast, EXIF-oriented JPEG thumbnail (max `maxPixelSize` px) without loading full-resolution bitmaps into WebKit.
+    public static func createThumbnailJPEG(forFilePath filePath: String, maxPixelSize: Int = 320) -> Data? {
+        let url = URL(fileURLWithPath: filePath)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return nil
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
+            return nil
+        }
+        let destOpts: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.78]
+        CGImageDestinationAddImage(dest, cgImage, destOpts as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else {
+            return nil
+        }
+        return data as Data
+    }
+
+    // MARK: - Lossless ImageIO Writer (copies compressed image stream without pixel re-encoding)
+
+    private static func applyWithImageIO(patch: MediaMetadataPatch, fileURL: URL) throws {
+        guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil),
+              let uti = CGImageSourceGetType(source) else {
+            throw MetadataWriteError.unsupportedFormat(fileURL.pathExtension)
+        }
+
+        let mutableMeta: CGMutableImageMetadata
+        if let existing = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+           let copy = CGImageMetadataCreateMutableCopy(existing) {
+            mutableMeta = copy
+        } else {
+            mutableMeta = CGImageMetadataCreateMutable()
+        }
+
+        // Register IPTC Core namespace for Sublocation / Location support.
+        var regErr: Unmanaged<CFError>?
+        CGImageMetadataRegisterNamespaceForPrefix(
+            mutableMeta,
+            "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" as CFString,
+            "Iptc4xmpCore" as CFString,
+            &regErr
+        )
+
+        if let exifDate = patch.exifDateString, !exifDate.isEmpty {
+            // Convert "YYYY:MM:DD HH:MM:SS" -> ISO "YYYY-MM-DDTHH:MM:SS" for XMP/CGImageMetadata.
+            let isoDate = Self.exifToXMPDate(exifDate)
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "exif:DateTimeOriginal" as CFString, isoDate as CFString)
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "photoshop:DateCreated" as CFString, isoDate as CFString)
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "xmp:CreateDate" as CFString, isoDate as CFString)
+        }
+
+        if let gps = patch.gps {
+            let latStr = Self.formatEXIFGPS(abs(gps.latitude), positive: gps.latitude >= 0, posRef: "N", negRef: "S")
+            let lonStr = Self.formatEXIFGPS(abs(gps.longitude), positive: gps.longitude >= 0, posRef: "E", negRef: "W")
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "exif:GPSLatitude" as CFString, latStr as CFString)
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "exif:GPSLongitude" as CFString, lonStr as CFString)
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "exif:GPSLatitudeRef" as CFString, (gps.latitude < 0 ? "S" : "N") as CFString)
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "exif:GPSLongitudeRef" as CFString, (gps.longitude < 0 ? "W" : "E") as CFString)
+        }
+
+        if let city = patch.city {
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "photoshop:City" as CFString, city as CFString)
+        }
+        if let state = patch.state {
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "photoshop:State" as CFString, state as CFString)
+        }
+        if let country = patch.country {
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "photoshop:Country" as CFString, country as CFString)
+        }
+        if let sublocation = patch.sublocation {
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "Iptc4xmpCore:Location" as CFString, sublocation as CFString)
+        }
+        if let caption = patch.caption {
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "dc:description" as CFString, caption as CFString)
+        }
+        if let people = patch.people {
+            let cleaned = people.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            CGImageMetadataSetValueWithPath(mutableMeta, nil, "dc:subject" as CFString, cleaned as CFArray)
+        }
+
+        let dirURL = fileURL.deletingLastPathComponent()
+        let tmpName = ".verso-meta-\(UUID().uuidString).\(fileURL.pathExtension)"
+        let tmpURL = dirURL.appendingPathComponent(tmpName)
+        defer { try? FileManager.default.removeItem(at: tmpURL) }
+
+        guard let destination = CGImageDestinationCreateWithURL(tmpURL as CFURL, uti, 1, nil) else {
+            throw MetadataWriteError.imageIOFailed("Could not open destination for \(fileURL.lastPathComponent)")
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageDestinationMetadata: mutableMeta,
+            kCGImageDestinationMergeMetadata: true,
+        ]
+        var cfError: Unmanaged<CFError>?
+        let ok = CGImageDestinationCopyImageSource(
+            destination,
+            source,
+            options as CFDictionary,
+            &cfError
+        )
+        guard ok else {
+            let errDesc = cfError?.takeRetainedValue().localizedDescription ?? "Unknown ImageIO error"
+            throw MetadataWriteError.imageIOFailed(errDesc)
+        }
+
+        _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tmpURL)
+    }
+
+    private static func exifToXMPDate(_ exifDate: String) -> String {
+        let parts = exifDate.split(separator: " ", maxSplits: 1)
+        let datePart = parts.first.map { String($0).replacingOccurrences(of: ":", with: "-") } ?? exifDate
+        if parts.count == 2 {
+            return "\(datePart)T\(parts[1])"
+        }
+        return "\(datePart)T12:00:00"
+    }
+
+    /// Formats decimal degrees into XMP/EXIF `DD,MM.mmmmN` string accepted by Apple ImageIO.
+    private static func formatEXIFGPS(_ absDegrees: Double, positive: Bool, posRef: String, negRef: String) -> String {
+        let deg = Int(absDegrees)
+        let minutes = (absDegrees - Double(deg)) * 60.0
+        let ref = positive ? posRef : negRef
+        return String(format: "%d,%.6f%@", deg, minutes, ref)
+    }
+
+    // MARK: - ExifTool Writer (EXIF + IPTC + XMP across JPEG, PNG, TIFF, HEIC, MP4, MOV)
+
+    private static func applyWithExifTool(
+        exifToolPath: String,
+        patch: MediaMetadataPatch,
+        filePath: String
+    ) throws {
+        var args: [String] = ["-overwrite_original", "-charset", "utf8"]
+
+        if let exifDate = patch.exifDateString, !exifDate.isEmpty {
+            args.append("-EXIF:DateTimeOriginal=\(exifDate)")
+            args.append("-XMP-photoshop:DateCreated=\(exifDate)")
+        }
+        if let iptcDate = patch.iptcDateString, !iptcDate.isEmpty {
+            args.append("-IPTC:DateCreated=\(iptcDate)")
+        }
+        if let gps = patch.gps {
+            args.append("-GPSLatitude=\(abs(gps.latitude))")
+            args.append("-GPSLatitudeRef=\(gps.latitude < 0 ? "South" : "North")")
+            args.append("-GPSLongitude=\(abs(gps.longitude))")
+            args.append("-GPSLongitudeRef=\(gps.longitude < 0 ? "West" : "East")")
+        }
+        if let city = patch.city {
+            args.append("-IPTC:City=\(city)")
+            args.append("-XMP-photoshop:City=\(city)")
+        }
+        if let state = patch.state {
+            args.append("-IPTC:Province-State=\(state)")
+            args.append("-XMP-photoshop:State=\(state)")
+        }
+        if let country = patch.country {
+            args.append("-IPTC:Country-PrimaryLocationName=\(country)")
+            args.append("-XMP-photoshop:Country=\(country)")
+        }
+        if let sublocation = patch.sublocation {
+            args.append("-IPTC:Sub-location=\(sublocation)")
+            args.append("-XMP-iptcCore:Location=\(sublocation)")
+        }
+        if let caption = patch.caption {
+            args.append("-IPTC:Caption-Abstract=\(caption)")
+            args.append("-XMP-dc:Description=\(caption)")
+        }
+        if let people = patch.people {
+            args.append("-XMP-iptcExt:PersonInImage=")
+            args.append("-IPTC:Keywords=")
+            for person in people where !person.trimmingCharacters(in: .whitespaces).isEmpty {
+                args.append("-XMP-iptcExt:PersonInImage+=\(person)")
+                args.append("-IPTC:Keywords+=\(person)")
+            }
+        }
+
+        args.append(filePath)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: exifToolPath)
+        process.arguments = args
+        let stderrPipe = Pipe()
+        process.standardError = stderrPipe
+        process.standardOutput = Pipe()
+        try process.run()
+        process.waitUntilExit()
+
+        if process.terminationStatus != 0 {
+            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            let errText = String(decoding: errData, as: UTF8.self)
+            throw MetadataWriteError.exifToolFailed(errText.isEmpty ? "Exit status \(process.terminationStatus)" : errText)
+        }
+    }
+}

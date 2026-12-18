@@ -186,6 +186,18 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let path = (payload["filePath"] as? String) ?? ""
             return try encodeSuccess(await daemon.inspectMedia(filePath: path))
 
+        case "listFolderMedia":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(await daemon.listFolderMedia(ruleID: ruleID, relativeSubfolderPath: rel))
+
+        case "applyMetadataBatch":
+            let dto = try decodePayload(ApplyMetadataBatchPayloadDTO.self, from: payload)
+            return try encodeSuccess(await daemon.applyMetadataBatch(dto))
+
+        case "undoMetadataBatch":
+            return try encodeSuccess(await daemon.undoMetadataBatch())
+
         case "quickLookMedia":
             let path = (payload["filePath"] as? String) ?? ""
             QuickLookController.shared.togglePreview(forFilePath: path)

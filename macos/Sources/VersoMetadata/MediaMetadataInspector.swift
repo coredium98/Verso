@@ -25,6 +25,12 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
     public var cameraMake: String?
     public var cameraModel: String?
     public var gps: GPSCoordinate?
+    public var city: String?
+    public var state: String?
+    public var country: String?
+    public var sublocation: String?
+    public var caption: String?
+    public var people: [String]
 
     public init(
         filePath: String,
@@ -36,7 +42,13 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
         captureDateRaw: String? = nil,
         cameraMake: String? = nil,
         cameraModel: String? = nil,
-        gps: GPSCoordinate? = nil
+        gps: GPSCoordinate? = nil,
+        city: String? = nil,
+        state: String? = nil,
+        country: String? = nil,
+        sublocation: String? = nil,
+        caption: String? = nil,
+        people: [String] = []
     ) {
         self.filePath = filePath
         self.filename = filename
@@ -48,17 +60,47 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
         self.cameraMake = cameraMake
         self.cameraModel = cameraModel
         self.gps = gps
+        self.city = city
+        self.state = state
+        self.country = country
+        self.sublocation = sublocation
+        self.caption = caption
+        self.people = people
     }
 }
 
-/// Extension hook for Phase 2 metadata writing (EXIF capture date, GPS coordinates, IPTC caption).
+/// Structured metadata patch for writing capture date, GPS, IPTC location, people, and caption.
 public struct MediaMetadataPatch: Codable, Sendable, Equatable {
-    public var captureDateISO8601: String?
+    public var exifDateString: String?
+    public var iptcDateString: String?
     public var gps: GPSCoordinate?
+    public var city: String?
+    public var state: String?
+    public var country: String?
+    public var sublocation: String?
+    public var caption: String?
+    public var people: [String]?
 
-    public init(captureDateISO8601: String? = nil, gps: GPSCoordinate? = nil) {
-        self.captureDateISO8601 = captureDateISO8601
+    public init(
+        exifDateString: String? = nil,
+        iptcDateString: String? = nil,
+        gps: GPSCoordinate? = nil,
+        city: String? = nil,
+        state: String? = nil,
+        country: String? = nil,
+        sublocation: String? = nil,
+        caption: String? = nil,
+        people: [String]? = nil
+    ) {
+        self.exifDateString = exifDateString
+        self.iptcDateString = iptcDateString
         self.gps = gps
+        self.city = city
+        self.state = state
+        self.country = country
+        self.sublocation = sublocation
+        self.caption = caption
+        self.people = people
     }
 }
 
@@ -81,6 +123,12 @@ public enum MediaMetadataInspector {
         var make: String?
         var model: String?
         var gpsCoord: GPSCoordinate?
+        var city: String?
+        var state: String?
+        var country: String?
+        var sublocation: String?
+        var caption: String?
+        var people: [String] = []
 
         if kind == .photo,
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -111,6 +159,44 @@ public enum MediaMetadataInspector {
                 let altitude = gps[kCGImagePropertyGPSAltitude] as? Double
                 gpsCoord = GPSCoordinate(latitude: signedLat, longitude: signedLon, altitude: altitude)
             }
+
+            if let iptc = props[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
+                city = iptc[kCGImagePropertyIPTCCity] as? String
+                state = iptc[kCGImagePropertyIPTCProvinceState] as? String
+                country = iptc[kCGImagePropertyIPTCCountryPrimaryLocationName] as? String
+                sublocation = iptc[kCGImagePropertyIPTCSubLocation] as? String
+                caption = iptc[kCGImagePropertyIPTCCaptionAbstract] as? String
+                if let kw = iptc[kCGImagePropertyIPTCKeywords] as? [String] {
+                    people = kw
+                } else if let single = iptc[kCGImagePropertyIPTCKeywords] as? String, !single.isEmpty {
+                    people = [single]
+                }
+            }
+
+            // Fallback to XMP metadata tree when written via CGImageMetadata / ExifTool XMP tags.
+            if let xmpMeta = CGImageSourceCopyMetadataAtIndex(source, 0, nil) {
+                if city == nil {
+                    city = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "photoshop:City" as CFString) as String?
+                }
+                if state == nil {
+                    state = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "photoshop:State" as CFString) as String?
+                }
+                if country == nil {
+                    country = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "photoshop:Country" as CFString) as String?
+                }
+                if sublocation == nil {
+                    sublocation = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "Iptc4xmpCore:Location" as CFString) as String?
+                }
+                if caption == nil {
+                    caption = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "dc:description[1]" as CFString) as String?
+                        ?? CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "dc:description" as CFString) as String?
+                }
+                if people.isEmpty,
+                   let tag = CGImageMetadataCopyTagWithPath(xmpMeta, nil, "dc:subject" as CFString),
+                   let rawVal = CGImageMetadataTagCopyValue(tag) as? [CGImageMetadataTag] {
+                    people = rawVal.compactMap { CGImageMetadataTagCopyValue($0) as? String }
+                }
+            }
         }
 
         return MediaMetadataSummary(
@@ -123,7 +209,13 @@ public enum MediaMetadataInspector {
             captureDateRaw: captureDate,
             cameraMake: make,
             cameraModel: model,
-            gps: gpsCoord
+            gps: gpsCoord,
+            city: city,
+            state: state,
+            country: country,
+            sublocation: sublocation,
+            caption: caption,
+            people: people
         )
     }
 }
