@@ -1,0 +1,57 @@
+import Foundation
+import ImageIO
+import Vision
+
+/// On-device Apple Vision face detector that returns MWG-RS normalized face regions (top-left center coordinates).
+public enum FaceDetector {
+    public static func detectFaces(inFilePath filePath: String) -> [FaceRegion] {
+        let url = URL(fileURLWithPath: filePath)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return []
+        }
+
+        // Decode a reasonably sized upright image so detection is fast and matches displayed orientation.
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1600,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return []
+        }
+
+        let request = VNDetectFaceRectanglesRequest()
+        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
+        do {
+            try handler.perform([request])
+        } catch {
+            return []
+        }
+
+        guard let observations = request.results, !observations.isEmpty else {
+            return []
+        }
+
+        // Convert Vision bottom-left boundingBox to MWG-RS top-left center coordinates.
+        let regions: [FaceRegion] = observations.enumerated().map { idx, obs in
+            let box = obs.boundingBox
+            let cx = min(max(Double(box.midX), 0.0), 1.0)
+            let cy = min(max(1.0 - Double(box.midY), 0.0), 1.0)
+            let w = min(max(Double(box.width), 0.02), 1.0)
+            let h = min(max(Double(box.height), 0.02), 1.0)
+            return FaceRegion(
+                id: "vision-\(idx + 1)-\(UUID().uuidString.prefix(6))",
+                name: "",
+                x: cx,
+                y: cy,
+                width: w,
+                height: h,
+                source: "vision"
+            )
+        }
+
+        // Sort left-to-right for predictable numbering.
+        return regions.sorted { $0.x < $1.x }
+    }
+}

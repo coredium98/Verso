@@ -3,6 +3,7 @@ import type {
   ApplyInboxRoutingPayload,
   ApplyMetadataBatchResultDTO,
   CapitalizationPreviewDTO,
+  FaceRegionDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   NativeMenuActionEvent,
@@ -38,7 +39,7 @@ export type BridgeCommandMap = {
   setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   listFolderMedia: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    payload: { ruleID: string; relativeSubfolderPath?: string | null; recursive?: boolean };
     result: MediaMetadataDTO[];
   };
   applyMetadataBatch: {
@@ -137,6 +138,14 @@ export type BridgeCommandMap = {
       longitude: number;
       source: "local" | "openstreetmap";
     }>;
+  };
+  detectFaces: {
+    payload: { filePath: string };
+    result: FaceRegionDTO[];
+  };
+  searchContacts: {
+    payload: { query: string };
+    result: string[];
   };
 };
 

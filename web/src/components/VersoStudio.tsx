@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
+  FaceRegionDTO,
   FolderRuleDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
@@ -13,8 +14,10 @@ import {
   searchOpenStreetMapPlaces,
   type PlaceSuggestion,
 } from "../utils/placeSearch";
+import { FaceTagModal } from "./FaceTagModal";
 
 type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
+const ALL_FOLDERS_VALUE = "__all__";
 
 interface VersoStudioProps {
   rule: FolderRuleDTO;
@@ -45,7 +48,10 @@ function hasPhotoPlace(item: MediaMetadataDTO): boolean {
 }
 
 function hasPhotoPeople(item: MediaMetadataDTO): boolean {
-  return Boolean(item.people && item.people.length > 0);
+  return Boolean(
+    (item.people && item.people.length > 0) ||
+    (item.faceRegions && item.faceRegions.some((f) => f.name.trim().length > 0)),
+  );
 }
 
 function hasPhotoCaption(item: MediaMetadataDTO): boolean {
@@ -96,11 +102,7 @@ export function VersoStudio({
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
-  const [selectedSubfolder, setSelectedSubfolder] = useState<string>(() =>
-    rule.targetMode === "subfolders" && rule.discoveredSubfolders.length > 0
-      ? rule.discoveredSubfolders[0].relativePath
-      : "",
-  );
+  const [selectedFolder, setSelectedFolder] = useState<string>(ALL_FOLDERS_VALUE);
   const [items, setItems] = useState<MediaMetadataDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<StudioFilter>("all");
@@ -108,17 +110,19 @@ export function VersoStudio({
   const lastClickedIndexRef = useRef<number | null>(null);
   const calendarInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Face tagging modal state
+  const [faceModalPhoto, setFaceModalPhoto] = useState<MediaMetadataDTO | null>(null);
+
   // Single smart date state
   const [dateInput, setDateInput] = useState("");
   const parsedDate = useMemo(() => parseNaturalDate(dateInput, language), [dateInput, language]);
 
-  // Single hybrid location search state
+  // Single hybrid location search state (one unified box for city, museum, or free-form spot)
   const [placeQuery, setPlaceQuery] = useState("");
   const [localResults, setLocalResults] = useState<PlaceSuggestion[]>([]);
   const [osmResults, setOsmResults] = useState<PlaceSuggestion[]>([]);
   const [searchingOsm, setSearchingOsm] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<PlaceSuggestion | null>(null);
-  const [sublocationInput, setSublocationInput] = useState("");
 
   // People & story state
   const [peopleInput, setPeopleInput] = useState("");
@@ -127,22 +131,21 @@ export function VersoStudio({
   const [applying, setApplying] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
 
-  const firstSubfolderPath = rule.discoveredSubfolders[0]?.relativePath ?? "";
-
-  // Reset selected subfolder when switching parent rule
+  // Reset folder filter & selection when switching parent rule
   useEffect(() => {
-    const defaultSub = rule.targetMode === "subfolders" ? firstSubfolderPath : "";
-    setSelectedSubfolder(defaultSub);
+    setSelectedFolder(ALL_FOLDERS_VALUE);
     setSelectedPaths(new Set());
     lastClickedIndexRef.current = null;
-  }, [rule.id, rule.targetMode, firstSubfolderPath]);
+  }, [rule.id]);
 
+  // Always load recursively so nested subfolders ("Numérisation / 1970 / Boîte 1") appear immediately
   const loadMedia = useCallback(async () => {
     setLoading(true);
     try {
       const list = await versoBridge.invoke("listFolderMedia", {
         ruleID: rule.id,
-        relativeSubfolderPath: selectedSubfolder || null,
+        relativeSubfolderPath: null,
+        recursive: true,
       });
       setItems(list);
       setSelectedPaths((prev) => {
@@ -158,37 +161,100 @@ export function VersoStudio({
     } finally {
       setLoading(false);
     }
-  }, [rule.id, selectedSubfolder, onError]);
+  }, [rule.id, onError]);
 
   useEffect(() => {
     void loadMedia();
   }, [loadMedia]);
+
+  // Discovered folders that actually contain media (supports arbitrary nesting depth)
+  const folderOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      const key = item.relativeFolder ?? "";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([path, count]) => ({ path, count }));
+  }, [items]);
+
+  // Known people across the entire parent folder for fast face-name autocomplete
+  const knownPeople = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const item of items) {
+      for (const p of item.people ?? []) {
+        const trimmed = p.trim();
+        if (trimmed && !seen.has(trimmed.toLowerCase())) {
+          seen.add(trimmed.toLowerCase());
+          names.push(trimmed);
+        }
+      }
+      for (const f of item.faceRegions ?? []) {
+        const trimmed = f.name.trim();
+        if (trimmed && !seen.has(trimmed.toLowerCase())) {
+          seen.add(trimmed.toLowerCase());
+          names.push(trimmed);
+        }
+      }
+    }
+    return names.sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
+  // Filter by selected folder first
+  const folderScopedItems = useMemo(() => {
+    if (selectedFolder === ALL_FOLDERS_VALUE) return items;
+    return items.filter((item) => (item.relativeFolder ?? "") === selectedFolder);
+  }, [items, selectedFolder]);
 
   // Filter counts & visible items
   const filterCounts = useMemo(() => {
     let missingDate = 0;
     let missingPlace = 0;
     let incomplete = 0;
-    for (const item of items) {
+    for (const item of folderScopedItems) {
       if (!hasPhotoDate(item)) missingDate += 1;
       if (!hasPhotoPlace(item)) missingPlace += 1;
       if (isPhotoIncomplete(item)) incomplete += 1;
     }
-    return { all: items.length, missingDate, missingPlace, incomplete };
-  }, [items]);
+    return { all: folderScopedItems.length, missingDate, missingPlace, incomplete };
+  }, [folderScopedItems]);
 
   const visibleItems = useMemo(() => {
     switch (filter) {
       case "missingDate":
-        return items.filter((i) => !hasPhotoDate(i));
+        return folderScopedItems.filter((i) => !hasPhotoDate(i));
       case "missingPlace":
-        return items.filter((i) => !hasPhotoPlace(i));
+        return folderScopedItems.filter((i) => !hasPhotoPlace(i));
       case "incomplete":
-        return items.filter(isPhotoIncomplete);
+        return folderScopedItems.filter(isPhotoIncomplete);
       default:
-        return items;
+        return folderScopedItems;
     }
-  }, [items, filter]);
+  }, [folderScopedItems, filter]);
+
+  // Group visible items by relativeFolder when viewing All Subfolders with multiple folders
+  const groupedSections = useMemo(() => {
+    const groups: Array<{
+      folder: string;
+      entries: Array<{ item: MediaMetadataDTO; flatIndex: number }>;
+    }> = [];
+    const byFolder = new Map<string, Array<{ item: MediaMetadataDTO; flatIndex: number }>>();
+    visibleItems.forEach((item, flatIndex) => {
+      const key = item.relativeFolder ?? "";
+      let list = byFolder.get(key);
+      if (!list) {
+        list = [];
+        byFolder.set(key, list);
+        groups.push({ folder: key, entries: list });
+      }
+      list.push({ item, flatIndex });
+    });
+    return groups;
+  }, [visibleItems]);
+
+  const showFolderHeaders = selectedFolder === ALL_FOLDERS_VALUE && groupedSections.length > 1;
 
   // Hybrid place search: instant offline local database + debounced OpenStreetMap enrichment
   useEffect(() => {
@@ -264,7 +330,15 @@ export function VersoStudio({
         t.studioValueMixed,
       ),
       people: summarizeField(
-        selectedItems.map((i) => (i.people && i.people.length > 0 ? i.people.join(", ") : null)),
+        selectedItems.map((i) => {
+          const names = Array.from(
+            new Set([
+              ...(i.people ?? []),
+              ...(i.faceRegions ?? []).map((f) => f.name.trim()).filter(Boolean),
+            ]),
+          );
+          return names.length > 0 ? names.join(", ") : null;
+        }),
         t.studioValueNone,
         t.studioValueMixed,
       ),
@@ -321,16 +395,18 @@ export function VersoStudio({
       hasAnyField = true;
     }
 
-    // 2. Location (selected place or free-form museum/spot)
+    // 2. Location (single unified field: selected place OR free-form venue/city)
     if (selectedPlace) {
       patch.gps = { latitude: selectedPlace.latitude, longitude: selectedPlace.longitude };
       patch.city = selectedPlace.city;
       patch.state = selectedPlace.state;
       patch.country = selectedPlace.country;
+      if (selectedPlace.sublocation) {
+        patch.sublocation = selectedPlace.sublocation;
+      }
       hasAnyField = true;
-    }
-    if (sublocationInput.trim()) {
-      patch.sublocation = sublocationInput.trim();
+    } else if (placeQuery.trim()) {
+      patch.sublocation = placeQuery.trim();
       hasAnyField = true;
     }
 
@@ -381,6 +457,28 @@ export function VersoStudio({
     }
   };
 
+  const handleSaveFaces = async (photoPath: string, faces: FaceRegionDTO[]) => {
+    setApplying(true);
+    try {
+      const res = await versoBridge.invoke("applyMetadataBatch", {
+        filePaths: [photoPath],
+        patch: { faceRegions: faces },
+      });
+      setCanUndoMetadata(res.canUndoMetadata);
+      const namedCount = faces.filter((f) => f.name.trim().length > 0).length;
+      onStatusNotice(
+        language === "en"
+          ? `Saved ${faces.length} face(s) (${namedCount} named).`
+          : `${faces.length} visage(s) enregistré(s) (${namedCount} nommé(s)).`,
+      );
+      await loadMedia();
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setApplying(false);
+    }
+  };
+
   const handleUndoMetadata = async () => {
     setApplying(true);
     try {
@@ -407,35 +505,93 @@ export function VersoStudio({
     visibleItems.length > 0 && visibleItems.every((item) => selectedPaths.has(item.filePath));
   const canApply = selectedCount > 0 && buildPatch() !== null && !applying;
 
+  const renderTile = (item: MediaMetadataDTO, flatIndex: number) => {
+    const isSelected = selectedPaths.has(item.filePath);
+    const dateText = formatExistingExifDate(item.captureDateRaw, language);
+    const placeText = formatPhotoPlace(item);
+    const hasPeople = hasPhotoPeople(item);
+    const hasStory = hasPhotoCaption(item);
+    const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
+
+    return (
+      <button
+        key={item.filePath}
+        type="button"
+        className={`studio-tile ${isSelected ? "is-selected" : ""}`}
+        onClick={(e) => handleTileClick(flatIndex, item.filePath, e)}
+        onDoubleClick={() => onQuickLook(item.filePath)}
+      >
+        <div className="studio-tile-thumb-wrap">
+          <img src={thumbUrl} alt={item.filename} loading="lazy" className="studio-tile-thumb" />
+          <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
+            {isSelected ? "✓" : ""}
+          </span>
+          <div className="studio-tile-dots" aria-hidden="true">
+            <span
+              className={`studio-dot ${dateText ? "is-filled" : "is-missing"}`}
+              title={`${t.studioFieldDate}: ${dateText ?? t.studioValueMissing}`}
+            />
+            <span
+              className={`studio-dot ${placeText ? "is-filled" : "is-missing"}`}
+              title={`${t.studioFieldPlace}: ${placeText ?? t.studioValueMissing}`}
+            />
+            <span
+              className={`studio-dot ${hasPeople ? "is-filled" : "is-missing"}`}
+              title={`${t.studioFieldPeople}: ${hasPeople ? (item.people?.join(", ") ?? "") : t.studioValueNone}`}
+            />
+            <span
+              className={`studio-dot ${hasStory ? "is-filled" : "is-missing"}`}
+              title={`${t.studioFieldStory}: ${hasStory ? item.caption : t.studioValueNone}`}
+            />
+          </div>
+        </div>
+        <div className="studio-tile-meta">
+          <span className="studio-tile-name" title={item.filename}>
+            {item.filename}
+          </span>
+          <span
+            className={`studio-tile-sub ${dateText ? "" : "is-missing-text"}`}
+            title={dateText ?? t.studioNoDateBadge}
+          >
+            {dateText ?? t.studioNoDateBadge}
+            {placeText ? ` · ${item.sublocation ?? item.city ?? placeText}` : ""}
+          </span>
+        </div>
+      </button>
+    );
+  };
+
   return (
     <div className="studio-layout">
-      {/* LEFT: Contact Sheet Grid */}
+      {/* LEFT: Contact Sheet Grid (supports recursive parent + nested subfolders) */}
       <div className="studio-grid-pane">
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
-            {rule.targetMode === "subfolders" && (
+            {folderOptions.length > 1 && (
               <label className="studio-folder-picker">
                 <span className="inspector-label">{t.studioFolderLabel}</span>
                 <select
                   className="select-field"
-                  value={selectedSubfolder}
+                  value={selectedFolder}
                   onChange={(e) => {
-                    setSelectedSubfolder(e.target.value);
+                    setSelectedFolder(e.target.value);
                     setSelectedPaths(new Set());
                     lastClickedIndexRef.current = null;
                   }}
                 >
-                  <option value="">{t.studioRootFolderOption}</option>
-                  {rule.discoveredSubfolders.map((sub) => (
-                    <option key={sub.relativePath} value={sub.relativePath}>
-                      {sub.relativePath} ({sub.mediaFileCount})
+                  <option value={ALL_FOLDERS_VALUE}>
+                    {t.studioAllFoldersOption} ({items.length})
+                  </option>
+                  {folderOptions.map((opt) => (
+                    <option key={opt.path || "__root__"} value={opt.path}>
+                      {opt.path || t.studioRootFolderOption} ({opt.count})
                     </option>
                   ))}
                 </select>
               </label>
             )}
             <span className="meta-muted">
-              {visibleItems.length}/{items.length} {language === "en" ? "photo(s)" : "photo(s)"}
+              {visibleItems.length}/{folderScopedItems.length} photo(s)
             </span>
           </div>
 
@@ -469,7 +625,7 @@ export function VersoStudio({
         </div>
 
         {/* Missing-metadata quick filters for fast batch work */}
-        {items.length > 0 && (
+        {folderScopedItems.length > 0 && (
           <div className="studio-filter-bar">
             {(
               [
@@ -508,68 +664,47 @@ export function VersoStudio({
           <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>
         ) : visibleItems.length === 0 ? (
           <div className="studio-empty">{t.studioEmptyFolder}</div>
-        ) : (
-          <div className="studio-grid">
-            {visibleItems.map((item, idx) => {
-              const isSelected = selectedPaths.has(item.filePath);
-              const dateText = formatExistingExifDate(item.captureDateRaw, language);
-              const placeText = formatPhotoPlace(item);
-              const hasPeople = hasPhotoPeople(item);
-              const hasStory = hasPhotoCaption(item);
-              const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
-
+        ) : showFolderHeaders ? (
+          <div className="studio-grouped-sections">
+            {groupedSections.map((section) => {
+              const allSectionSelected = section.entries.every((e) =>
+                selectedPaths.has(e.item.filePath),
+              );
               return (
-                <button
-                  key={item.filePath}
-                  type="button"
-                  className={`studio-tile ${isSelected ? "is-selected" : ""}`}
-                  onClick={(e) => handleTileClick(idx, item.filePath, e)}
-                  onDoubleClick={() => onQuickLook(item.filePath)}
-                >
-                  <div className="studio-tile-thumb-wrap">
-                    <img
-                      src={thumbUrl}
-                      alt={item.filename}
-                      loading="lazy"
-                      className="studio-tile-thumb"
-                    />
-                    <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
-                      {isSelected ? "✓" : ""}
+                <div key={section.folder || "__root__"} className="studio-folder-section">
+                  <div className="studio-folder-section-header">
+                    <span className="studio-folder-section-title">
+                      {section.folder || t.studioRootFolderOption}
+                      <span className="meta-muted"> ({section.entries.length})</span>
                     </span>
-                    <div className="studio-tile-dots" aria-hidden="true">
-                      <span
-                        className={`studio-dot ${dateText ? "is-filled" : "is-missing"}`}
-                        title={`${t.studioFieldDate}: ${dateText ?? t.studioValueMissing}`}
-                      />
-                      <span
-                        className={`studio-dot ${placeText ? "is-filled" : "is-missing"}`}
-                        title={`${t.studioFieldPlace}: ${placeText ?? t.studioValueMissing}`}
-                      />
-                      <span
-                        className={`studio-dot ${hasPeople ? "is-filled" : "is-missing"}`}
-                        title={`${t.studioFieldPeople}: ${hasPeople ? item.people?.join(", ") : t.studioValueNone}`}
-                      />
-                      <span
-                        className={`studio-dot ${hasStory ? "is-filled" : "is-missing"}`}
-                        title={`${t.studioFieldStory}: ${hasStory ? item.caption : t.studioValueNone}`}
-                      />
-                    </div>
-                  </div>
-                  <div className="studio-tile-meta">
-                    <span className="studio-tile-name" title={item.filename}>
-                      {item.filename}
-                    </span>
-                    <span
-                      className={`studio-tile-sub ${dateText ? "" : "is-missing-text"}`}
-                      title={dateText ?? t.studioNoDateBadge}
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={() => {
+                        setSelectedPaths((prev) => {
+                          const next = new Set(prev);
+                          if (allSectionSelected) {
+                            for (const e of section.entries) next.delete(e.item.filePath);
+                          } else {
+                            for (const e of section.entries) next.add(e.item.filePath);
+                          }
+                          return next;
+                        });
+                      }}
                     >
-                      {dateText ?? t.studioNoDateBadge}
-                      {placeText ? ` · ${item.sublocation ?? item.city ?? placeText}` : ""}
-                    </span>
+                      {allSectionSelected ? t.studioDeselectAll : t.studioSelectFolderButton}
+                    </button>
                   </div>
-                </button>
+                  <div className="studio-grid">
+                    {section.entries.map((entry) => renderTile(entry.item, entry.flatIndex))}
+                  </div>
+                </div>
               );
             })}
+          </div>
+        ) : (
+          <div className="studio-grid">
+            {visibleItems.map((item, idx) => renderTile(item, idx))}
           </div>
         )}
       </div>
@@ -599,7 +734,7 @@ export function VersoStudio({
               </button>
             </div>
 
-            {/* CURRENT METADATA INSPECTOR (shows all 4 fields + missing badges) */}
+            {/* CURRENT METADATA INSPECTOR */}
             {currentSummary && (
               <div className="grouped-tray studio-card studio-current-card">
                 <div className="studio-card-title">{t.studioCurrentHeading}</div>
@@ -635,12 +770,24 @@ export function VersoStudio({
                       ? `${singleSelected.pixelWidth} × ${singleSelected.pixelHeight} px · `
                       : ""}
                     {formatBytes(singleSelected.fileSizeBytes)}
-                    {singleSelected.cameraModel
-                      ? ` · ${singleSelected.cameraMake ? `${singleSelected.cameraMake} ` : ""}${singleSelected.cameraModel}`
-                      : ""}
+                    {singleSelected.relativeFolder ? ` · ${singleSelected.relativeFolder}` : ""}
                   </div>
                 )}
               </div>
+            )}
+
+            {/* FACE TAGGING BUTTON (single photo, Apple Vision + manual circle + Contacts) */}
+            {singleSelected && singleSelected.mediaKind === "photo" && (
+              <button
+                type="button"
+                className="btn btn-secondary studio-faces-btn"
+                onClick={() => setFaceModalPhoto(singleSelected)}
+              >
+                <span>{t.studioTagFacesButton}</span>
+                {singleSelected.faceRegions && singleSelected.faceRegions.length > 0 && (
+                  <span className="studio-filter-count">({singleSelected.faceRegions.length})</span>
+                )}
+              </button>
             )}
 
             {/* 1. WHEN (Single smart natural-language field + optional calendar picker) */}
@@ -713,7 +860,7 @@ export function VersoStudio({
               <span className="form-row-hint">{t.studioScanPreservedNote}</span>
             </div>
 
-            {/* 2. WHERE (Single hybrid Local + OpenStreetMap bar with museums & landmarks) */}
+            {/* 2. WHERE (Single unified hybrid Local + OpenStreetMap + free-form field) */}
             <div className="grouped-tray studio-card studio-card-places">
               <div className="studio-card-title">{t.studioWhereHeading}</div>
 
@@ -761,9 +908,6 @@ export function VersoStudio({
                           onClick={() => {
                             setSelectedPlace(place);
                             setPlaceQuery(place.label);
-                            if (place.sublocation && !sublocationInput.trim()) {
-                              setSublocationInput(place.sublocation);
-                            }
                             setLocalResults([]);
                             setOsmResults([]);
                           }}
@@ -790,14 +934,6 @@ export function VersoStudio({
                   )}
                 </div>
               )}
-
-              <input
-                type="text"
-                className="input-field"
-                placeholder={t.studioSublocationPlaceholder}
-                value={sublocationInput}
-                onChange={(e) => setSublocationInput(e.target.value)}
-              />
             </div>
 
             {/* 3. WHO & STORY */}
@@ -835,6 +971,17 @@ export function VersoStudio({
           </div>
         )}
       </aside>
+
+      {faceModalPhoto && (
+        <FaceTagModal
+          photo={faceModalPhoto}
+          knownPeople={knownPeople}
+          language={language}
+          t={t}
+          onClose={() => setFaceModalPhoto(null)}
+          onSave={(faces) => handleSaveFaces(faceModalPhoto.filePath, faces)}
+        />
+      )}
     </div>
   );
 }
