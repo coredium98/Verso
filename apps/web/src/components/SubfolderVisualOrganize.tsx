@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { versoBridge } from "../bridge/client";
+import type { TranslationCatalog } from "../i18n/types";
+import type {
+  DiscoveredSubfolderDTO,
+  FolderRuleDTO,
+  MediaMetadataDTO,
+  SetSubfolderOverridePayload,
+  UILanguage,
+} from "../types/domain";
+
+interface SubfolderVisualOrganizeProps {
+  rule: FolderRuleDTO;
+  subfolder: DiscoveredSubfolderDTO;
+  language: UILanguage;
+  t: TranslationCatalog;
+  onBackToParent: () => void;
+  onQuickLook: (filePath: string) => void;
+  onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
+  onNumberExisting: (ruleID: string, relativePath: string) => void;
+  onOpenSeriesOrganizer: (rule: FolderRuleDTO, subfolder: DiscoveredSubfolderDTO) => void;
+  onRevealPath: (path: string) => void;
+  onCopyPath: (path: string) => void;
+  onError: (message: string) => void;
+}
+
+function isFilenameNumbered(filename: string, prefixes: string[], separator: string): boolean {
+  const dotIdx = filename.lastIndexOf(".");
+  const stem = dotIdx > 0 ? filename.slice(0, dotIdx) : filename;
+  const stemLower = stem.toLowerCase();
+  for (const prefix of prefixes) {
+    if (!prefix) continue;
+    const expected = `${prefix}${separator}`.toLowerCase();
+    if (stemLower.startsWith(expected)) {
+      const tail = stem.slice(expected.length);
+      if (tail.length > 0 && /^\d+$/.test(tail)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function SubfolderVisualOrganize({
+  rule,
+  subfolder,
+  language,
+  t,
+  onBackToParent,
+  onQuickLook,
+  onSaveOverride,
+  onNumberExisting,
+  onOpenSeriesOrganizer,
+  onRevealPath,
+  onCopyPath,
+  onError,
+}: SubfolderVisualOrganizeProps) {
+  const [items, setItems] = useState<MediaMetadataDTO[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [prefixDraft, setPrefixDraft] = useState(subfolder.effectivePrefix);
+
+  useEffect(() => {
+    setPrefixDraft(subfolder.effectivePrefix);
+  }, [subfolder.relativePath, subfolder.effectivePrefix]);
+
+  const loadMedia = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await versoBridge.invoke("listFolderMedia", {
+        ruleID: rule.id,
+        relativeSubfolderPath: subfolder.relativePath,
+        recursive: true,
+      });
+      setItems(list);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [rule.id, subfolder.relativePath, onError]);
+
+  useEffect(() => {
+    void loadMedia();
+  }, [loadMedia]);
+
+  const activePrefixes = useMemo(() => {
+    const set = new Set<string>([subfolder.effectivePrefix, ...(subfolder.knownPrefixes ?? [])]);
+    return Array.from(set).filter(Boolean);
+  }, [subfolder.effectivePrefix, subfolder.knownPrefixes]);
+
+  const fullSubfolderPath = `${rule.folderPath}/${subfolder.relativePath}`;
+
+  const commitPrefix = () => {
+    const cleaned = prefixDraft.trim();
+    if (cleaned === subfolder.effectivePrefix) return;
+    onSaveOverride({
+      ruleID: rule.id,
+      relativePath: subfolder.relativePath,
+      customPrefix: cleaned === subfolder.folderName ? "" : cleaned,
+      isPaused: subfolder.isPaused,
+      counterScopeOverride: subfolder.counterScopeOverride,
+    });
+  };
+
+  const unnumberedCount = subfolder.unnumberedFileCount ?? 0;
+  const hasMultipleSeries = (subfolder.detectedSeries?.length ?? 0) > 1;
+
+  return (
+    <div className="org-subfolder-view">
+      {/* Top breadcrumb & quick folder actions */}
+      <div className="overview-drilldown-bar">
+        <div className="org-subfolder-heading">
+          <button type="button" className="btn btn-secondary" onClick={onBackToParent}>
+            {language === "en" ? "← All subfolders" : "← Tous les sous-dossiers"}
+          </button>
+          <div>
+            <strong className="org-subfolder-name">{subfolder.relativePath}</strong>
+            <span className="meta-muted"> · {items.length} photo(s)</span>
+          </div>
+        </div>
+        <div className="pane-actions">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => onCopyPath(fullSubfolderPath)}
+          >
+            {t.copyPathAction}
+          </button>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => onRevealPath(fullSubfolderPath)}
+          >
+            {t.revealInFinder}
+          </button>
+        </div>
+      </div>
+
+      {/* Compact single-row naming strip */}
+      <div className="grouped-tray org-naming-strip">
+        <div className="org-naming-left">
+          <label className="org-naming-field">
+            <span className="inspector-label">{language === "en" ? "Prefix" : "Préfixe"}</span>
+            <input
+              type="text"
+              className="input-field is-mono"
+              style={{ width: "190px" }}
+              value={prefixDraft}
+              onChange={(e) => setPrefixDraft(e.target.value)}
+              onBlur={commitPrefix}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  setPrefixDraft(subfolder.effectivePrefix);
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+          </label>
+          <div className="org-naming-preview">
+            <span className="inspector-label">
+              {language === "en" ? "Next file" : "Prochain fichier"}
+            </span>
+            <span className="preview-pill is-mono">{subfolder.nextSequencePreview}</span>
+          </div>
+        </div>
+
+        <div className="pane-actions">
+          {unnumberedCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onNumberExisting(rule.id, subfolder.relativePath)}
+            >
+              {language === "en"
+                ? `Number ${unnumberedCount} photo(s)`
+                : `Numéroter ${unnumberedCount} photo(s)`}
+            </button>
+          )}
+          {hasMultipleSeries && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onOpenSeriesOrganizer(rule, subfolder)}
+            >
+              {language === "en" ? "Organize series…" : "Organiser les séries…"}
+            </button>
+          )}
+          <label className="toolbar-switch-group">
+            <span className="toolbar-switch-label">
+              {subfolder.isPaused
+                ? language === "en"
+                  ? "Paused"
+                  : "En pause"
+                : language === "en"
+                  ? "Active"
+                  : "Actif"}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!subfolder.isPaused}
+              className="mac-switch"
+              onClick={() =>
+                onSaveOverride({
+                  ruleID: rule.id,
+                  relativePath: subfolder.relativePath,
+                  customPrefix: subfolder.customPrefix,
+                  isPaused: !subfolder.isPaused,
+                  counterScopeOverride: subfolder.counterScopeOverride,
+                })
+              }
+            >
+              <span className="mac-switch-thumb" />
+            </button>
+          </label>
+        </div>
+      </div>
+
+      {/* Individual visual photo contact sheet */}
+      {loading && items.length === 0 ? (
+        <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>
+      ) : items.length === 0 ? (
+        <div className="studio-empty">{t.studioEmptyFolder}</div>
+      ) : (
+        <div className="studio-grid">
+          {items.map((item) => {
+            const numbered = isFilenameNumbered(item.filename, activePrefixes, rule.separator);
+            const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
+            return (
+              <button
+                key={item.filePath}
+                type="button"
+                className="studio-tile"
+                onClick={() => onQuickLook(item.filePath)}
+                onDoubleClick={() => onQuickLook(item.filePath)}
+              >
+                <div className="studio-tile-thumb-wrap">
+                  <img
+                    src={thumbUrl}
+                    alt={item.filename}
+                    loading="lazy"
+                    className="studio-tile-thumb"
+                  />
+                  <span className={`org-tile-badge ${numbered ? "is-numbered" : "is-unnumbered"}`}>
+                    {numbered
+                      ? language === "en"
+                        ? "Numbered"
+                        : "Numérotée"
+                      : language === "en"
+                        ? "Unnumbered"
+                        : "À numéroter"}
+                  </span>
+                </div>
+                <div className="studio-tile-meta">
+                  <span className="studio-tile-name is-mono" title={item.filename}>
+                    {item.filename}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
