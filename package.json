@@ -1,6 +1,6 @@
 {
   "name": "verso-monorepo",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "workspaces": [
     "apps/web"
@@ -12,7 +12,8 @@
     "typecheck": "npm --workspace apps/web run typecheck",
     "test": "npm --workspace apps/web run test",
     "format": "prettier --write \"**/*.{ts,tsx,js,css,json,md,yml}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,js,css,json,md,yml}\""
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,css,json,md,yml}\"",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
     "prettier": "^3.4.2"

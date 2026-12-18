@@ -49,6 +49,6 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Verso v__VERSION__"
           releaseBody: "Cross-platform macOS and Windows release of Verso."
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
