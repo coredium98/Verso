@@ -13,6 +13,7 @@ final class DaemonController {
     private var state: PersistedAppState
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
     private var inFlightDirectories: Set<String> = []
+    private var suppressedMetadataDirectories: [String: Date] = [:]
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
     private var stateChangeObservers: [UUID: () -> Void] = [:]
     private var snapshotBroadcastTask: Task<Void, Never>?
@@ -181,10 +182,12 @@ final class DaemonController {
                 return (rootFiles, overrides)
             }.value
 
+            let hasNestedSubfolders = initialOverrides.keys.contains { $0.contains("/") }
             let newRule = FolderRule(
                 folderPath: standardizedPath,
                 isEnabled: true,
                 targetMode: defaultMode,
+                includeNestedSubfolders: hasNestedSubfolders,
                 bookmarkData: bookmark,
                 knownPrefixes: [selectedURL.lastPathComponent],
                 baselineFilenames: rootBaseline,
@@ -1708,6 +1711,17 @@ final class DaemonController {
     func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
         let paths = payload.filePaths
         let basePatch = payload.patch
+        let affectedDirs = Set(paths.map {
+            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
+        })
+        inFlightDirectories.formUnion(affectedDirs)
+        defer {
+            let suppressUntil = Date().addingTimeInterval(2.5)
+            for dir in affectedDirs {
+                inFlightDirectories.remove(dir)
+                suppressedMetadataDirectories[dir] = suppressUntil
+            }
+        }
 
         let (updated, failed, firstErr, undoItems) = await Task.detached(priority: .userInitiated) {
             () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)]) in
@@ -1787,6 +1801,17 @@ final class DaemonController {
             )
         }
         lastMetadataUndoBatch = []
+        let affectedDirs = Set(items.map {
+            URL(fileURLWithPath: $0.filePath).deletingLastPathComponent().standardizedFileURL.path
+        })
+        inFlightDirectories.formUnion(affectedDirs)
+        defer {
+            let suppressUntil = Date().addingTimeInterval(2.5)
+            for dir in affectedDirs {
+                inFlightDirectories.remove(dir)
+                suppressedMetadataDirectories[dir] = suppressUntil
+            }
+        }
 
         let (updated, failed, firstErr) = await Task.detached(priority: .userInitiated) {
             () -> (Int, Int, String?) in
@@ -1880,9 +1905,17 @@ final class DaemonController {
         var retryDirectories = Set<String>()
         var routedTargetDirectories = Set<String>()
 
+        let now = Date()
+        suppressedMetadataDirectories = suppressedMetadataDirectories.filter { $0.value > now }
+
         for rawDirPath in directories.sorted() {
             var dirPath = rawDirPath
             if inFlightDirectories.contains(dirPath) {
+                continue
+            }
+            if !bypassGlobalPause,
+               let suppressedUntil = suppressedMetadataDirectories[dirPath],
+               suppressedUntil > now {
                 continue
             }
 
