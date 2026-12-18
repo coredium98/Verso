@@ -4,6 +4,7 @@ import type {
   ApplyMetadataBatchResultDTO,
   CapitalizationPreviewDTO,
   FaceRegionDTO,
+  FaceSuggestionDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   NativeMenuActionEvent,
@@ -146,6 +147,14 @@ export type BridgeCommandMap = {
   searchContacts: {
     payload: { query: string };
     result: string[];
+  };
+  suggestFaces: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: FaceSuggestionDTO[];
+  };
+  approveFaceSuggestions: {
+    payload: { approvals: Array<{ filePath: string; faceRegion: FaceRegionDTO }> };
+    result: ApplyMetadataBatchResultDTO;
   };
 };
 

@@ -82,6 +82,16 @@ export interface FaceRegionDTO {
   source: string;
 }
 
+export interface FaceSuggestionDTO {
+  id: string;
+  filePath: string;
+  filename: string;
+  relativeFolder: string;
+  faceRegion: FaceRegionDTO;
+  suggestedName: string;
+  confidence: number;
+}
+
 export interface MediaMetadataDTO {
   filePath: string;
   filename: string;

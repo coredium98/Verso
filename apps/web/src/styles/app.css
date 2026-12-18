@@ -2053,3 +2053,249 @@ input[type="search"] {
   cursor: nwse-resize;
   transform: translate(50%, 50%);
 }
+
+/* Folder Overview Dashboard (stats, Apple Photos People avatars, Vision batch suggestions) */
+.overview-container {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.overview-scope-header,
+.overview-drilldown-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.overview-scope-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.overview-drilldown-title {
+  font-size: 14px;
+  color: var(--color-text-primary);
+}
+
+.overview-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.overview-kpi-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.overview-kpi-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.overview-kpi-value {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.overview-progress {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--color-hairline);
+  overflow: hidden;
+}
+
+.overview-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--color-accent-safelight);
+}
+
+.overview-section {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overview-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.overview-people-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 12px;
+}
+
+.overview-person-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.overview-person-card:hover {
+  background-color: var(--color-bg-control);
+  border-color: var(--color-hairline);
+}
+
+.overview-person-avatar-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--color-hairline-strong);
+  background-color: var(--color-bg-control);
+}
+
+.overview-person-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.overview-person-name {
+  font-size: 12px;
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-person-count {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-suggestion-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overview-suggestion-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.overview-suggestion-group-header {
+  font-size: 12px;
+  color: var(--color-text-primary);
+}
+
+.overview-suggestion-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.overview-suggestion-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--color-hairline);
+  background-color: var(--color-bg-control);
+  cursor: pointer;
+}
+
+.overview-suggestion-tile.is-checked {
+  border-color: var(--color-border-accent);
+  background-color: var(--color-accent-safelight-tint);
+}
+
+.overview-suggestion-face {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.overview-suggestion-meta {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.overview-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.overview-bar-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  font-size: 12px;
+}
+
+.overview-bar-row:hover {
+  background-color: var(--color-bg-control);
+}
+
+.overview-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--color-hairline);
+  overflow: hidden;
+}
+
+.overview-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--color-accent-safelight);
+}
+
+.overview-bar-count {
+  text-align: right;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}

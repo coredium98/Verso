@@ -2548,4 +2548,118 @@ final class DaemonController {
             return names
         }.value
     }
+
+    func suggestFaces(ruleID: String, relativeSubfolderPath: String?) async -> [FaceSuggestion] {
+        let items = await listFolderMedia(ruleID: ruleID, relativeSubfolderPath: relativeSubfolderPath, recursive: true)
+        return await Task.detached(priority: .userInitiated) { () -> [FaceSuggestion] in
+            FaceMatcher.suggestFaces(for: items)
+        }.value
+    }
+
+    /// Merges approved face suggestions into each photo's existing XMP face regions and IPTC/XMP keywords with Undo capture.
+    func approveFaceSuggestions(_ payload: ApproveFaceSuggestionsPayloadDTO) async -> ApplyMetadataBatchResultDTO {
+        guard !payload.approvals.isEmpty else {
+            return ApplyMetadataBatchResultDTO(
+                updatedCount: 0,
+                failedCount: 0,
+                firstError: nil,
+                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+            )
+        }
+
+        // Group approvals by filePath so each photo is written atomically once.
+        var grouped: [String: [FaceRegion]] = [:]
+        for item in payload.approvals {
+            grouped[item.filePath, default: []].append(item.faceRegion)
+        }
+
+        let affectedDirs = Set(grouped.keys.map {
+            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
+        })
+        inFlightDirectories.formUnion(affectedDirs)
+        defer {
+            let suppressUntil = Date().addingTimeInterval(2.5)
+            for dir in affectedDirs {
+                inFlightDirectories.remove(dir)
+                suppressedMetadataDirectories[dir] = suppressUntil
+            }
+        }
+
+        let groupedCopy = grouped
+        let (updated, failed, firstErr, undoItems) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)]) in
+            var okCount = 0
+            var failCount = 0
+            var errText: String?
+            var backups: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
+
+            for (path, newFaces) in groupedCopy {
+                let before = MediaMetadataInspector.inspect(filePath: path)
+                let prevPatch = MediaMetadataPatch(
+                    exifDateString: before?.captureDateRaw ?? "",
+                    iptcDateString: nil,
+                    gps: before?.gps,
+                    city: before?.city ?? "",
+                    state: before?.state ?? "",
+                    country: before?.country ?? "",
+                    sublocation: before?.sublocation ?? "",
+                    caption: before?.caption ?? "",
+                    people: before?.people ?? [],
+                    faceRegions: before?.faceRegions ?? []
+                )
+
+                var mergedFaces = before?.faceRegions ?? []
+                for incoming in newFaces {
+                    if let existingIdx = mergedFaces.firstIndex(where: { existing in
+                        abs(existing.x - incoming.x) < (existing.width + incoming.width) * 0.35 &&
+                        abs(existing.y - incoming.y) < (existing.height + incoming.height) * 0.35
+                    }) {
+                        mergedFaces[existingIdx].name = incoming.name
+                    } else {
+                        mergedFaces.append(incoming)
+                    }
+                }
+
+                var mergedPeople = before?.people ?? []
+                for face in mergedFaces {
+                    let clean = face.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty, !mergedPeople.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
+                        mergedPeople.append(clean)
+                    }
+                }
+
+                let patch = MediaMetadataPatch(
+                    people: mergedPeople,
+                    faceRegions: mergedFaces
+                )
+
+                do {
+                    try MediaMetadataWriter.apply(patch, toFilePath: path)
+                    okCount += 1
+                    backups.append((path, prevPatch))
+                } catch {
+                    failCount += 1
+                    if errText == nil {
+                        errText = error.localizedDescription
+                    }
+                }
+            }
+            return (okCount, failCount, errText, backups)
+        }.value
+
+        if !undoItems.isEmpty {
+            lastMetadataUndoBatch = undoItems
+        }
+        if let firstErr {
+            lastError = firstErr
+            broadcastSnapshot()
+        }
+
+        return ApplyMetadataBatchResultDTO(
+            updatedCount: updated,
+            failedCount: failed,
+            firstError: firstErr,
+            canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+        )
+    }
 }

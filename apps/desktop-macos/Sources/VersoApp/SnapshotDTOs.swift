@@ -210,3 +210,12 @@ struct PlaceSuggestionDTO: Codable, Sendable {
     let longitude: Double
     let source: String
 }
+
+struct FaceApprovalItemDTO: Codable, Sendable {
+    let filePath: String
+    let faceRegion: FaceRegion
+}
+
+struct ApproveFaceSuggestionsPayloadDTO: Codable, Sendable {
+    let approvals: [FaceApprovalItemDTO]
+}
