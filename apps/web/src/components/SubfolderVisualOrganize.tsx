@@ -9,9 +9,14 @@ import type {
   UILanguage,
 } from "../types/domain";
 
+import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
+import { MediaViewRenderer } from "./MediaViewRenderer";
+
 interface SubfolderVisualOrganizeProps {
   rule: FolderRuleDTO;
   subfolder: DiscoveredSubfolderDTO;
+  viewMode: FinderViewMode;
+  onChangeViewMode: (mode: FinderViewMode) => void;
   language: UILanguage;
   t: TranslationCatalog;
   onBackToParent: () => void;
@@ -44,6 +49,8 @@ function isFilenameNumbered(filename: string, prefixes: string[], separator: str
 export function SubfolderVisualOrganize({
   rule,
   subfolder,
+  viewMode,
+  onChangeViewMode,
   language,
   t,
   onBackToParent,
@@ -119,6 +126,7 @@ export function SubfolderVisualOrganize({
           </div>
         </div>
         <div className="pane-actions">
+          <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
           <button
             type="button"
             className="btn btn-quiet"
@@ -222,6 +230,27 @@ export function SubfolderVisualOrganize({
         <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>
       ) : items.length === 0 ? (
         <div className="studio-empty">{t.studioEmptyFolder}</div>
+      ) : viewMode !== "icons" ? (
+        <MediaViewRenderer
+          viewMode={viewMode}
+          items={items}
+          language={language}
+          t={t}
+          getBadge={(item) => {
+            const numbered = isFilenameNumbered(item.filename, activePrefixes, rule.separator);
+            return {
+              label: numbered
+                ? language === "en"
+                  ? "Numbered"
+                  : "Numérotée"
+                : language === "en"
+                  ? "Unnumbered"
+                  : "À numéroter",
+              tone: numbered ? "numbered" : "unnumbered",
+            };
+          }}
+          onQuickLook={onQuickLook}
+        />
       ) : (
         <div className="studio-grid">
           {items.map((item) => {

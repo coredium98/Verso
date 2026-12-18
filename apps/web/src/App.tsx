@@ -4,6 +4,7 @@ import { ActivityAndInspector } from "./components/ActivityAndInspector";
 import { CapitalizeFoldersDialog } from "./components/CapitalizeFoldersDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
+import { type FinderViewMode } from "./components/FinderViewSwitcher";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
 import { RuleWorkbench, type WorkbenchTab } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
@@ -37,6 +38,7 @@ const STORAGE_KEYS = {
   inspectorCollapsed: "verso.inspectorCollapsed",
   appearance: "verso.appearance",
   autoCheckUpdates: "verso.autoCheckUpdates",
+  viewMode: "verso.viewMode",
 } as const;
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
@@ -61,6 +63,11 @@ export function App() {
   );
   const [selectedSubfolderPath, setSelectedSubfolderPath] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("overview");
+  const [viewMode, setViewMode] = useState<FinderViewMode>(() => {
+    if (typeof window === "undefined") return "icons";
+    const stored = window.localStorage.getItem(STORAGE_KEYS.viewMode);
+    return stored === "list" || stored === "columns" || stored === "gallery" ? stored : "icons";
+  });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearance, setAppearance] = useState<AppearanceMode>(() => {
     if (typeof window === "undefined") return "system";
@@ -1088,6 +1095,11 @@ export function App() {
         rule={selectedRule}
         activeTab={activeTab}
         onChangeTab={setActiveTab}
+        viewMode={viewMode}
+        onChangeViewMode={(next) => {
+          setViewMode(next);
+          window.localStorage.setItem(STORAGE_KEYS.viewMode, next);
+        }}
         selectedSubfolderPath={selectedSubfolderPath}
         onSelectSubfolderPath={setSelectedSubfolderPath}
         language={snapshot.uiLanguage}
