@@ -2299,3 +2299,81 @@ input[type="search"] {
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
+
+/* Visual Subfolder Organization view & calm collapsible Rule summary bar */
+.org-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
+}
+
+.org-summary-copy {
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.org-subfolder-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 24px;
+}
+
+.org-subfolder-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.org-subfolder-name {
+  font-size: 15px;
+  color: var(--color-text-primary);
+}
+
+.org-naming-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
+}
+
+.org-naming-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.org-naming-field,
+.org-naming-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.org-tile-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+
+.org-tile-badge.is-numbered {
+  background-color: rgba(21, 128, 61, 0.85);
+  color: #ffffff;
+}
+
+.org-tile-badge.is-unnumbered {
+  background-color: rgba(180, 83, 9, 0.88);
+  color: #ffffff;
+}
