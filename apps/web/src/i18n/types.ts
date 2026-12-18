@@ -231,4 +231,18 @@ export interface TranslationCatalog {
   overviewSuggestionsNeedNamed: string;
   overviewApproveSelected: string;
   overviewBackToSummary: string;
+  smartSearchPlaceholder: string;
+  smartSearchAddMore: string;
+  smartSearchSuggestions: string;
+  searchKindPerson: string;
+  searchKindPlace: string;
+  searchKindYear: string;
+  searchKindMonth: string;
+  searchScopeLabel: string;
+  searchResultSingular: string;
+  searchResultPlural: string;
+  clearSearchAction: string;
+  removeFilterLabel: string;
+  searchNoResultsTitle: string;
+  searchExpandToParentAction: string;
 }

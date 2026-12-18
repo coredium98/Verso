@@ -15,7 +15,8 @@ export type SfIconName =
   | "sparkles"
   | "chevron.right"
   | "xmark"
-  | "doc.on.doc";
+  | "doc.on.doc"
+  | "magnifyingglass";
 
 export function SfIcon({
   name,
@@ -170,6 +171,13 @@ export function SfIcon({
         <svg {...common}>
           <rect x="6.5" y="6.5" width="9.5" height="10.5" rx="1.8" />
           <path d="M4.8 13.5H4.2A1.7 1.7 0 0 1 2.5 11.8V4.2A1.7 1.7 0 0 1 4.2 2.5h6.6a1.7 1.7 0 0 1 1.7 1.7v.6" />
+        </svg>
+      );
+    case "magnifyingglass":
+      return (
+        <svg {...common}>
+          <circle cx="8.8" cy="8.8" r="5.3" />
+          <path d="M12.8 12.8L16.8 16.8" />
         </svg>
       );
   }
