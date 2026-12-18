@@ -13,6 +13,8 @@ import { VersoStudio } from "./VersoStudio";
 
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
+  selectedSubfolderPath: string | null;
+  onSelectSubfolderPath: (path: string | null) => void;
   language: UILanguage;
   t: TranslationCatalog;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -100,6 +102,8 @@ function UndoGlyph() {
 
 export function RuleWorkbench({
   rule,
+  selectedSubfolderPath,
+  onSelectSubfolderPath,
   language,
   t,
   searchInputRef,
@@ -455,6 +459,8 @@ export function RuleWorkbench({
       {activeTab === "studio" ? (
         <VersoStudio
           rule={rule}
+          selectedSubfolderPath={selectedSubfolderPath}
+          onSelectSubfolderPath={onSelectSubfolderPath}
           language={language}
           t={t}
           onQuickLook={onQuickLook}

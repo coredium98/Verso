@@ -21,6 +21,8 @@ const ALL_FOLDERS_VALUE = "__all__";
 
 interface VersoStudioProps {
   rule: FolderRuleDTO;
+  selectedSubfolderPath: string | null;
+  onSelectSubfolderPath: (path: string | null) => void;
   language: UILanguage;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
@@ -96,13 +98,14 @@ function summarizeField(
 
 export function VersoStudio({
   rule,
+  selectedSubfolderPath,
+  onSelectSubfolderPath,
   language,
   t,
   onQuickLook,
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
-  const [selectedFolder, setSelectedFolder] = useState<string>(ALL_FOLDERS_VALUE);
   const [items, setItems] = useState<MediaMetadataDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<StudioFilter>("all");
@@ -131,20 +134,19 @@ export function VersoStudio({
   const [applying, setApplying] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
 
-  // Reset folder filter & selection when switching parent rule
+  // Reset selection when switching parent rule or sidebar subfolder
   useEffect(() => {
-    setSelectedFolder(ALL_FOLDERS_VALUE);
     setSelectedPaths(new Set());
     lastClickedIndexRef.current = null;
-  }, [rule.id]);
+  }, [rule.id, selectedSubfolderPath]);
 
-  // Always load recursively so nested subfolders ("Numérisation / 1970 / Boîte 1") appear immediately
+  // Load directly from the selected subfolder (fast!) or recursively from parent when none selected
   const loadMedia = useCallback(async () => {
     setLoading(true);
     try {
       const list = await versoBridge.invoke("listFolderMedia", {
         ruleID: rule.id,
-        relativeSubfolderPath: null,
+        relativeSubfolderPath: selectedSubfolderPath,
         recursive: true,
       });
       setItems(list);
@@ -161,23 +163,18 @@ export function VersoStudio({
     } finally {
       setLoading(false);
     }
-  }, [rule.id, onError]);
+  }, [rule.id, selectedSubfolderPath, onError]);
 
   useEffect(() => {
     void loadMedia();
   }, [loadMedia]);
 
-  // Discovered folders that actually contain media (supports arbitrary nesting depth)
+  // Folder options come from rule.discoveredSubfolders so the picker always stays synced with the Sidebar
   const folderOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of items) {
-      const key = item.relativeFolder ?? "";
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return Array.from(counts.entries())
-      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-      .map(([path, count]) => ({ path, count }));
-  }, [items]);
+    return rule.discoveredSubfolders
+      .map((s) => ({ path: s.relativePath, count: s.mediaFileCount }))
+      .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  }, [rule.discoveredSubfolders]);
 
   // Known people across the entire parent folder for fast face-name autocomplete
   const knownPeople = useMemo(() => {
@@ -202,11 +199,8 @@ export function VersoStudio({
     return names.sort((a, b) => a.localeCompare(b));
   }, [items]);
 
-  // Filter by selected folder first
-  const folderScopedItems = useMemo(() => {
-    if (selectedFolder === ALL_FOLDERS_VALUE) return items;
-    return items.filter((item) => (item.relativeFolder ?? "") === selectedFolder);
-  }, [items, selectedFolder]);
+  // Items are already scoped by selectedSubfolderPath at the native layer
+  const folderScopedItems = items;
 
   // Filter counts & visible items
   const filterCounts = useMemo(() => {
@@ -254,7 +248,7 @@ export function VersoStudio({
     return groups;
   }, [visibleItems]);
 
-  const showFolderHeaders = selectedFolder === ALL_FOLDERS_VALUE && groupedSections.length > 1;
+  const showFolderHeaders = groupedSections.length > 1;
 
   // Hybrid place search: instant offline local database + debounced OpenStreetMap enrichment
   useEffect(() => {
@@ -567,24 +561,21 @@ export function VersoStudio({
       <div className="studio-grid-pane">
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
-            {folderOptions.length > 1 && (
+            {folderOptions.length > 0 && (
               <label className="studio-folder-picker">
                 <span className="inspector-label">{t.studioFolderLabel}</span>
                 <select
                   className="select-field"
-                  value={selectedFolder}
+                  value={selectedSubfolderPath ?? ALL_FOLDERS_VALUE}
                   onChange={(e) => {
-                    setSelectedFolder(e.target.value);
-                    setSelectedPaths(new Set());
-                    lastClickedIndexRef.current = null;
+                    const nextVal = e.target.value;
+                    onSelectSubfolderPath(nextVal === ALL_FOLDERS_VALUE ? null : nextVal);
                   }}
                 >
-                  <option value={ALL_FOLDERS_VALUE}>
-                    {t.studioAllFoldersOption} ({items.length})
-                  </option>
+                  <option value={ALL_FOLDERS_VALUE}>{t.studioAllFoldersOption}</option>
                   {folderOptions.map((opt) => (
-                    <option key={opt.path || "__root__"} value={opt.path}>
-                      {opt.path || t.studioRootFolderOption} ({opt.count})
+                    <option key={opt.path} value={opt.path}>
+                      {opt.path} ({opt.count})
                     </option>
                   ))}
                 </select>

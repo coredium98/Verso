@@ -55,6 +55,7 @@ export function App() {
   const [selectedRuleID, setSelectedRuleID] = useState<string | null>(() =>
     typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEYS.selectedRuleID) : null,
   );
+  const [selectedSubfolderPath, setSelectedSubfolderPath] = useState<string | null>(null);
   const [selectedActivityID, setSelectedActivityID] = useState<string | null>(null);
   const [inspectedMetadata, setInspectedMetadata] = useState<MediaMetadataDTO | null>(null);
 
@@ -118,6 +119,7 @@ export function App() {
 
   const selectRuleAndPersist = useCallback((id: string | null) => {
     setSelectedRuleID(id);
+    setSelectedSubfolderPath(null);
     if (typeof window !== "undefined") {
       if (id) {
         window.localStorage.setItem(STORAGE_KEYS.selectedRuleID, id);
@@ -945,7 +947,14 @@ export function App() {
             snapshot={snapshot}
             t={t}
             selectedRuleID={selectedRule?.id ?? null}
+            selectedSubfolderPath={selectedSubfolderPath}
             onSelectRule={selectRuleAndPersist}
+            onSelectSubfolder={(ruleID, relPath) => {
+              if (ruleID !== selectedRuleID) {
+                selectRuleAndPersist(ruleID);
+              }
+              setSelectedSubfolderPath(relPath);
+            }}
             onRuleContextMenu={openRuleContextMenu}
             onAddFolder={handleAddFolder}
             onToggleGlobalPause={handleToggleGlobalPause}
@@ -967,6 +976,8 @@ export function App() {
 
       <RuleWorkbench
         rule={selectedRule}
+        selectedSubfolderPath={selectedSubfolderPath}
+        onSelectSubfolderPath={setSelectedSubfolderPath}
         language={snapshot.uiLanguage}
         t={t}
         searchInputRef={subfolderSearchRef}
