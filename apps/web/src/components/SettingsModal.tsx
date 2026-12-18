@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import type { TranslationCatalog } from "../i18n/types";
 import type { UILanguage } from "../types/domain";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
@@ -63,7 +64,7 @@ export function SettingsModal({
     { keys: "⌘N", label: t.shortcutNewFolder },
   ];
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       role="dialog"
@@ -246,6 +247,7 @@ export function SettingsModal({
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
