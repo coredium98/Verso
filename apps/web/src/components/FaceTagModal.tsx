@@ -41,7 +41,7 @@ export function FaceTagModal({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const dragFaceIDRef = useRef<string | null>(null);
+  const dragStateRef = useRef<{ faceID: string; mode: "move" | "resize" } | null>(null);
   const didAutoDetectRef = useRef(false);
 
   const selectedFace = useMemo(
@@ -182,17 +182,35 @@ export function FaceTagModal({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const faceID = dragFaceIDRef.current;
-    if (!faceID || !stageRef.current) return;
+    const drag = dragStateRef.current;
+    if (!drag || !stageRef.current) return;
     const rect = stageRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const x = clamp((e.clientX - rect.left) / rect.width, 0.04, 0.96);
-    const y = clamp((e.clientY - rect.top) / rect.height, 0.04, 0.96);
-    updateFace(faceID, { x, y });
+
+    const px = clamp((e.clientX - rect.left) / rect.width, 0.02, 0.98);
+    const py = clamp((e.clientY - rect.top) / rect.height, 0.02, 0.98);
+
+    if (drag.mode === "move") {
+      updateFace(drag.faceID, { x: clamp(px, 0.04, 0.96), y: clamp(py, 0.04, 0.96) });
+      return;
+    }
+
+    // Resize circle smoothly from its center as the user drags the edge handle outward/inward
+    setFaces((prev) =>
+      prev.map((f) => {
+        if (f.id !== drag.faceID) return f;
+        const dxPx = (px - f.x) * rect.width;
+        const dyPx = (py - f.y) * rect.height;
+        const radiusPx = Math.max(14, Math.hypot(dxPx, dyPx));
+        const nextWidth = clamp((radiusPx * 2) / rect.width, 0.05, 0.85);
+        const nextHeight = clamp((radiusPx * 2) / rect.height, 0.05, 0.85);
+        return { ...f, width: nextWidth, height: nextHeight };
+      }),
+    );
   };
 
   const handlePointerUp = () => {
-    dragFaceIDRef.current = null;
+    dragStateRef.current = null;
   };
 
   const handleSave = async () => {
@@ -274,9 +292,21 @@ export function FaceTagModal({
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       setSelectedFaceID(face.id);
-                      dragFaceIDRef.current = face.id;
+                      dragStateRef.current = { faceID: face.id, mode: "move" };
                     }}
                   >
+                    {isSelected && (
+                      <span
+                        className="face-resize-handle"
+                        title={t.faceModalSizeLabel}
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setSelectedFaceID(face.id);
+                          dragStateRef.current = { faceID: face.id, mode: "resize" };
+                        }}
+                      />
+                    )}
                     <span className="face-box-label">{face.name.trim() || `#${index + 1}`}</span>
                   </div>
                 );

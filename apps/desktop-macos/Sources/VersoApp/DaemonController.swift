@@ -2457,29 +2457,59 @@ final class DaemonController {
             return []
         }
 
-        return await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: .userInitiated) { () -> [String] in
             let localStore = CNContactStore()
             let keys: [CNKeyDescriptor] = [
                 CNContactGivenNameKey as CNKeyDescriptor,
                 CNContactFamilyNameKey as CNKeyDescriptor,
                 CNContactNicknameKey as CNKeyDescriptor,
+                CNContactOrganizationNameKey as CNKeyDescriptor,
+                CNContactRelationsKey as CNKeyDescriptor,
             ]
-            let predicate = CNContact.predicateForContacts(matchingName: trimmed)
-            guard let contacts = try? localStore.unifiedContacts(matching: predicate, keysToFetch: keys) else {
-                return []
-            }
+            let needle = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            let request = CNContactFetchRequest(keysToFetch: keys)
             var seen = Set<String>()
             var names: [String] = []
-            for c in contacts {
-                let full = [c.givenName, c.familyName]
+
+            let appendUnique: (String) -> Void = { value in
+                let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { return }
+                if seen.insert(clean.lowercased()).inserted {
+                    names.append(clean)
+                }
+            }
+
+            try? localStore.enumerateContacts(with: request) { contact, stop in
+                let full = [contact.givenName, contact.familyName]
                     .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
-                let candidate = full.isEmpty ? c.nickname.trimmingCharacters(in: .whitespacesAndNewlines) : full
-                if !candidate.isEmpty, seen.insert(candidate.lowercased()).inserted {
-                    names.append(candidate)
+                let nick = contact.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+                let org = contact.organizationName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let relationStrings = contact.contactRelations.map { rel in
+                    let lbl = CNLabeledValue<NSString>.localizedString(forLabel: rel.label ?? "")
+                    return "\(lbl) \(rel.value.name)"
                 }
-                if names.count >= 10 { break }
+
+                let searchable = ([full, nick, org] + relationStrings)
+                    .joined(separator: " ")
+                    .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+
+                guard searchable.contains(needle) else { return }
+
+                if !full.isEmpty {
+                    appendUnique(full)
+                }
+                if !nick.isEmpty, nick.caseInsensitiveCompare(full) != .orderedSame {
+                    appendUnique(nick)
+                }
+                if full.isEmpty && nick.isEmpty && !org.isEmpty {
+                    appendUnique(org)
+                }
+
+                if names.count >= 12 {
+                    stop.pointee = true
+                }
             }
             return names
         }.value
