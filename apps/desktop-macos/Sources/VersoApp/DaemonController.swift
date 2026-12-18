@@ -2356,7 +2356,7 @@ final class DaemonController {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 3 else { return [] }
 
-        return await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: .userInitiated) { () async -> [PlaceSuggestionDTO] in
             guard var components = URLComponents(string: "https://nominatim.openstreetmap.org/search") else {
                 return []
             }

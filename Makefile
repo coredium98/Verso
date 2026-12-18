@@ -36,4 +36,4 @@ setup-signing:
 
 clean:
 	swift package clean
-	rm -rf dist dist.noindex web/dist
+	rm -rf dist dist.noindex apps/web/dist

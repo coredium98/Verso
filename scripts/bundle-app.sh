@@ -24,8 +24,8 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}/web"
 
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
-cp "${ROOT_DIR}/macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
-cp -R "${ROOT_DIR}/web/dist/"* "${RESOURCES_DIR}/web/"
+cp "${ROOT_DIR}/apps/desktop-macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+cp -R "${ROOT_DIR}/apps/web/dist/"* "${RESOURCES_DIR}/web/"
 
 ICON_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verso-icon.XXXXXX")"
 trap 'rm -rf "${ICON_WORK_DIR}"' EXIT

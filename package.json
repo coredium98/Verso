@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "workspaces": [
-    "web"
+    "apps/web"
   ],
   "scripts": {
-    "dev": "npm --workspace web run dev",
-    "build": "npm --workspace web run build",
-    "lint": "npm --workspace web run lint",
-    "typecheck": "npm --workspace web run typecheck",
-    "test": "npm --workspace web run test",
+    "dev": "npm --workspace apps/web run dev",
+    "build": "npm --workspace apps/web run build",
+    "lint": "npm --workspace apps/web run lint",
+    "typecheck": "npm --workspace apps/web run typecheck",
+    "test": "npm --workspace apps/web run test",
     "format": "prettier --write \"**/*.{ts,tsx,js,css,json,md,yml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,css,json,md,yml}\""
   },

@@ -45,7 +45,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: src-tauri
+          projectPath: apps/desktop-tauri
           tagName: v__VERSION__
           releaseName: "Verso v__VERSION__"
           releaseBody: "Cross-platform macOS and Windows release of Verso."

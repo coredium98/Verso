@@ -16,17 +16,17 @@ let package = Package(
     targets: [
         .target(
             name: "VersoCore",
-            path: "macos/Sources/VersoCore"
+            path: "apps/desktop-macos/Sources/VersoCore"
         ),
         .target(
             name: "VersoMetadata",
             dependencies: ["VersoCore"],
-            path: "macos/Sources/VersoMetadata"
+            path: "apps/desktop-macos/Sources/VersoMetadata"
         ),
         .target(
             name: "VersoSystem",
             dependencies: ["VersoCore"],
-            path: "macos/Sources/VersoSystem"
+            path: "apps/desktop-macos/Sources/VersoSystem"
         ),
         .executableTarget(
             name: "VersoApp",
@@ -35,7 +35,7 @@ let package = Package(
                 "VersoMetadata",
                 "VersoSystem"
             ],
-            path: "macos/Sources/VersoApp"
+            path: "apps/desktop-macos/Sources/VersoApp"
         ),
         .testTarget(
             name: "VersoCoreTests",
@@ -44,7 +44,7 @@ let package = Package(
                 "VersoMetadata",
                 "VersoSystem"
             ],
-            path: "macos/Tests/VersoCoreTests"
+            path: "apps/desktop-macos/Tests/VersoCoreTests"
         )
     ]
 )
