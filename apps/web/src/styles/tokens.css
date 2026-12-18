@@ -76,7 +76,7 @@
 
 /* Apple macOS 27 Warm Matte Paper Light Appearance (zero harsh #FFFFFF glare) */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     color-scheme: light;
 
     --color-bg-canvas: #faf8f5;
@@ -117,6 +117,48 @@
     --color-border-accent: rgba(200, 27, 98, 0.42);
     --color-focus-ring: rgba(200, 27, 98, 0.8);
   }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-bg-canvas: #faf8f5;
+  --color-bg-elevated: #f3efe8;
+  --color-bg-sidebar: rgba(247, 245, 240, 0.78);
+  --color-bg-tray: #fdfbf7;
+  --color-bg-popover: rgba(253, 251, 247, 0.96);
+  --color-bg-control: #f2eee6;
+  --color-bg-control-hover: #e8e2d7;
+  --color-bg-input: #fdfbf7;
+  --color-bg-row-alt: rgba(28, 29, 32, 0.024);
+  --color-bg-selected: rgba(214, 31, 105, 0.11);
+  --color-bg-backdrop: rgba(15, 18, 24, 0.36);
+
+  --glass-bg: rgba(247, 245, 240, 0.78);
+  --glass-capsule-bg: rgba(253, 251, 247, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.8);
+  --glass-rim-shadow: 0 1px 2px rgba(15, 18, 24, 0.08), 0 6px 18px rgba(15, 18, 24, 0.05);
+
+  --color-accent-safelight: #c81b62;
+  --color-accent-safelight-hover: #a91552;
+  --color-accent-safelight-tint: rgba(200, 27, 98, 0.11);
+  --color-accent-destructive: #c42318;
+  --color-accent-warning: #8f5300;
+  --color-accent-success: #157347;
+  --color-accent-success-tint: #e6f5ed;
+  --color-accent-success-border: rgba(21, 115, 71, 0.28);
+  --shadow-popover: 0 10px 28px rgba(15, 18, 24, 0.14), 0 0 0 1px rgba(28, 29, 32, 0.08);
+  --shadow-dialog: 0 22px 54px rgba(15, 18, 24, 0.24), 0 0 0 1px rgba(28, 29, 32, 0.1);
+
+  --color-text-primary: #1c1d20;
+  --color-text-secondary: #484c56;
+  --color-text-tertiary: #636874;
+  --color-text-on-accent: #ffffff;
+
+  --color-hairline: rgba(28, 29, 32, 0.1);
+  --color-hairline-strong: rgba(28, 29, 32, 0.16);
+  --color-border-accent: rgba(200, 27, 98, 0.42);
+  --color-focus-ring: rgba(200, 27, 98, 0.8);
 }
 
 /* Apple HIG Increase Contrast Accessibility Support */

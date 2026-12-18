@@ -16,7 +16,10 @@ export type SfIconName =
   | "chevron.right"
   | "xmark"
   | "doc.on.doc"
-  | "magnifyingglass";
+  | "magnifyingglass"
+  | "gearshape"
+  | "arrow.down.circle"
+  | "info.circle";
 
 export function SfIcon({
   name,
@@ -178,6 +181,28 @@ export function SfIcon({
         <svg {...common}>
           <circle cx="8.8" cy="8.8" r="5.3" />
           <path d="M12.8 12.8L16.8 16.8" />
+        </svg>
+      );
+    case "gearshape":
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="10" r="2.8" />
+          <path d="M10 2.6v2.1M10 15.3v2.1M2.6 10h2.1M15.3 10h2.1M4.8 4.8l1.5 1.5M13.7 13.7l1.5 1.5M15.2 4.8l-1.5 1.5M6.3 13.7l-1.5 1.5" />
+        </svg>
+      );
+    case "arrow.down.circle":
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="10" r="7.2" />
+          <path d="M10 6.5v6.5M7.2 10.4L10 13.2l2.8-2.8" />
+        </svg>
+      );
+    case "info.circle":
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="10" r="7.2" />
+          <line x1="10" y1="9" x2="10" y2="13.8" />
+          <circle cx="10" cy="6.5" r="0.6" fill="currentColor" stroke="none" />
         </svg>
       );
   }

@@ -1,12 +1,8 @@
 import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
+import { APP_VERSION } from "../utils/updateChecker";
 import { SfIcon } from "./SfIcons";
-import type {
-  AppSnapshot,
-  DiscoveredSubfolderDTO,
-  FolderRuleDTO,
-  UILanguage,
-} from "../types/domain";
+import type { AppSnapshot, DiscoveredSubfolderDTO, FolderRuleDTO } from "../types/domain";
 
 interface SidebarProps {
   width: number;
@@ -14,14 +10,13 @@ interface SidebarProps {
   t: TranslationCatalog;
   selectedRuleID: string | null;
   selectedSubfolderPath: string | null;
+  hasUpdateAvailable: boolean;
   onSelectRule: (id: string) => void;
   onSelectSubfolder: (ruleID: string, relativePath: string | null) => void;
   onRuleContextMenu: (event: React.MouseEvent, rule: FolderRuleDTO) => void;
   onAddFolder: () => void;
   onToggleGlobalPause: () => void;
-  onToggleShowMenuBarExtra: (visible: boolean) => void;
-  onToggleLaunchAtLogin: (enabled: boolean) => void;
-  onChangeLanguage: (lang: UILanguage) => void;
+  onOpenSettings: () => void;
 }
 
 interface SubfolderTreeNode {
@@ -98,14 +93,13 @@ export function Sidebar({
   t,
   selectedRuleID,
   selectedSubfolderPath,
+  hasUpdateAvailable,
   onSelectRule,
   onSelectSubfolder,
   onRuleContextMenu,
   onAddFolder,
   onToggleGlobalPause,
-  onToggleShowMenuBarExtra,
-  onToggleLaunchAtLogin,
-  onChangeLanguage,
+  onOpenSettings,
 }: SidebarProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() =>
     selectedRuleID ? new Set([`rule:${selectedRuleID}`]) : new Set(),
@@ -284,53 +278,21 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
-        <div className="footer-row">
-          <span>{t.showMenuBarExtra}</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={snapshot.showMenuBarExtra}
-            aria-label={t.showMenuBarExtra}
-            className="mac-switch"
-            onClick={() => onToggleShowMenuBarExtra(!snapshot.showMenuBarExtra)}
-          >
-            <span className="mac-switch-thumb" />
-          </button>
-        </div>
-
-        <div className="footer-row">
-          <span>{t.launchAtLogin}</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={snapshot.launchAtLoginEnabled}
-            aria-label={t.launchAtLogin}
-            className="mac-switch"
-            onClick={() => onToggleLaunchAtLogin(!snapshot.launchAtLoginEnabled)}
-          >
-            <span className="mac-switch-thumb" />
-          </button>
-        </div>
-
-        <div className="footer-row">
-          <span>{snapshot.uiLanguage === "en" ? "Language" : "Langue"}</span>
-          <div className="segmented" role="group" aria-label="Language">
-            <button
-              type="button"
-              className={`segment-btn ${snapshot.uiLanguage === "fr" ? "is-active" : ""}`}
-              onClick={() => onChangeLanguage("fr")}
-            >
-              FR
-            </button>
-            <button
-              type="button"
-              className={`segment-btn ${snapshot.uiLanguage === "en" ? "is-active" : ""}`}
-              onClick={() => onChangeLanguage("en")}
-            >
-              EN
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          className="sidebar-settings-btn"
+          title={`${t.settingsTitle} (⌘,)`}
+          onClick={onOpenSettings}
+        >
+          <span className="sidebar-settings-left">
+            <SfIcon name="gearshape" size={15} />
+            <span>{t.settingsTitle}</span>
+            {hasUpdateAvailable && (
+              <span className="sidebar-update-dot" aria-label={t.updateDownloadAction} />
+            )}
+          </span>
+          <span className="sidebar-version-pill">v{APP_VERSION}</span>
+        </button>
       </div>
     </aside>
   );

@@ -5,11 +5,13 @@ import { CapitalizeFoldersDialog } from "./components/CapitalizeFoldersDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
-import { RuleWorkbench } from "./components/RuleWorkbench";
+import { RuleWorkbench, type WorkbenchTab } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
+import { SettingsModal, type AppearanceMode } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
+import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
 import type {
   AppSnapshot,
   CapitalizationPreviewDTO,
@@ -33,6 +35,8 @@ const STORAGE_KEYS = {
   inspectorWidth: "verso.inspectorWidth",
   sidebarCollapsed: "verso.sidebarCollapsed",
   inspectorCollapsed: "verso.inspectorCollapsed",
+  appearance: "verso.appearance",
+  autoCheckUpdates: "verso.autoCheckUpdates",
 } as const;
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
@@ -56,6 +60,19 @@ export function App() {
     typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEYS.selectedRuleID) : null,
   );
   const [selectedSubfolderPath, setSelectedSubfolderPath] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>("overview");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appearance, setAppearance] = useState<AppearanceMode>(() => {
+    if (typeof window === "undefined") return "system";
+    const stored = window.localStorage.getItem(STORAGE_KEYS.appearance);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  });
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState(() =>
+    readStoredBoolean(STORAGE_KEYS.autoCheckUpdates, true),
+  );
+  const [updateState, setUpdateState] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [selectedActivityID, setSelectedActivityID] = useState<string | null>(null);
   const [inspectedMetadata, setInspectedMetadata] = useState<MediaMetadataDTO | null>(null);
 
@@ -200,6 +217,35 @@ export function App() {
 
   const selectedRule =
     snapshot?.rules.find((r) => r.id === selectedRuleID) ?? snapshot?.rules[0] ?? null;
+
+  // Apply explicit Light / Dark / System appearance preference to document root
+  useEffect(() => {
+    if (appearance === "system") {
+      delete document.documentElement.dataset.theme;
+    } else {
+      document.documentElement.dataset.theme = appearance;
+    }
+    window.localStorage.setItem(STORAGE_KEYS.appearance, appearance);
+  }, [appearance]);
+
+  const handleCheckUpdatesNow = useCallback(async () => {
+    setCheckingUpdate(true);
+    try {
+      const result = await checkForVersoUpdate();
+      setUpdateState(result);
+      if (result.status === "update_available") {
+        setUpdateBannerDismissed(false);
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  // Optional non-blocking GitHub Release update check on launch
+  useEffect(() => {
+    if (!autoCheckUpdates) return;
+    void handleCheckUpdatesNow();
+  }, [autoCheckUpdates, handleCheckUpdatesNow]);
 
   // Keep native macOS NSWindow title synced with active content (Apple HIG Toolbars/Windows).
   useEffect(() => {
@@ -581,8 +627,16 @@ export function App() {
           }
           break;
         case "focusSubfolderSearch":
-          subfolderSearchRef.current?.focus();
-          subfolderSearchRef.current?.select();
+          if (activeTab === "overview") {
+            setActiveTab("studio");
+            requestAnimationFrame(() => {
+              subfolderSearchRef.current?.focus();
+              subfolderSearchRef.current?.select();
+            });
+          } else {
+            subfolderSearchRef.current?.focus();
+            subfolderSearchRef.current?.select();
+          }
           break;
         case "newSubfolder":
           setNewFolderTrigger((n) => n + 1);
@@ -593,17 +647,50 @@ export function App() {
     const handleGlobalKeys = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inEditable = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+      const mod = e.metaKey || e.ctrlKey;
 
-      if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-        if (subfolderSearchRef.current) {
-          e.preventDefault();
+      // Cmd/Ctrl+F: Always opens/focuses Smart Search (switches to Photos Studio if on Overview)
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        if (activeTab === "overview") {
+          setActiveTab("studio");
+          requestAnimationFrame(() => {
+            subfolderSearchRef.current?.focus();
+            subfolderSearchRef.current?.select();
+          });
+        } else if (subfolderSearchRef.current) {
           subfolderSearchRef.current.focus();
           subfolderSearchRef.current.select();
         }
         return;
       }
 
-      if (!inEditable && e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+      // Cmd/Ctrl+,: Standard Apple Settings shortcut
+      if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((prev) => !prev);
+        return;
+      }
+
+      // Cmd/Ctrl+1 / 2 / 3: Quick tab switching
+      if (mod && !e.shiftKey && !e.altKey && (e.key === "1" || e.key === "2" || e.key === "3")) {
+        e.preventDefault();
+        if (e.key === "1") setActiveTab("overview");
+        if (e.key === "2") setActiveTab("studio");
+        if (e.key === "3") setActiveTab("organize");
+        return;
+      }
+
+      // Cmd/Ctrl+R: Scan active folder
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "r") {
+        if (selectedRule) {
+          e.preventDefault();
+          void handleScanNow(selectedRule.id);
+        }
+        return;
+      }
+
+      if (!inEditable && mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
         if (snapshot?.recentActivity.length) {
           e.preventDefault();
           void handleUndoLatestBatch();
@@ -627,6 +714,7 @@ export function App() {
       window.removeEventListener("keydown", handleGlobalKeys);
     };
   }, [
+    activeTab,
     handleOfferPostAddCleanups,
     handleQuickLook,
     handleRevealPath,
@@ -934,6 +1022,29 @@ export function App() {
         </div>
       )}
 
+      {updateState?.status === "update_available" && !updateBannerDismissed && !activeError && (
+        <div className="error-toast update-toast" role="status">
+          <span>
+            {t.updateAvailableBanner.replace("{version}", updateState.latestVersion ?? "")}
+          </span>
+          <a
+            href={updateState.releaseUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-primary"
+          >
+            {t.updateDownloadAction}
+          </a>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => setUpdateBannerDismissed(true)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {isDragHovering && (
         <div className="drop-overlay">
           <div className="drop-overlay-card">{t.dropFoldersPrompt}</div>
@@ -948,6 +1059,7 @@ export function App() {
             t={t}
             selectedRuleID={selectedRule?.id ?? null}
             selectedSubfolderPath={selectedSubfolderPath}
+            hasUpdateAvailable={updateState?.status === "update_available"}
             onSelectRule={selectRuleAndPersist}
             onSelectSubfolder={(ruleID, relPath) => {
               if (ruleID !== selectedRuleID) {
@@ -958,9 +1070,7 @@ export function App() {
             onRuleContextMenu={openRuleContextMenu}
             onAddFolder={handleAddFolder}
             onToggleGlobalPause={handleToggleGlobalPause}
-            onToggleShowMenuBarExtra={handleToggleShowMenuBarExtra}
-            onToggleLaunchAtLogin={handleToggleLaunchAtLogin}
-            onChangeLanguage={handleChangeLanguage}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
           <div
             className="split-divider"
@@ -976,6 +1086,8 @@ export function App() {
 
       <RuleWorkbench
         rule={selectedRule}
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
         selectedSubfolderPath={selectedSubfolderPath}
         onSelectSubfolderPath={setSelectedSubfolderPath}
         language={snapshot.uiLanguage}
@@ -1210,6 +1322,28 @@ export function App() {
             />
           );
         })()}
+      {settingsOpen && (
+        <SettingsModal
+          t={t}
+          language={snapshot.uiLanguage}
+          appearance={appearance}
+          autoCheckUpdates={autoCheckUpdates}
+          showMenuBarExtra={snapshot.showMenuBarExtra}
+          launchAtLogin={snapshot.launchAtLoginEnabled}
+          updateState={updateState}
+          checkingUpdate={checkingUpdate}
+          onChangeLanguage={handleChangeLanguage}
+          onChangeAppearance={setAppearance}
+          onToggleAutoCheckUpdates={(enabled) => {
+            setAutoCheckUpdates(enabled);
+            window.localStorage.setItem(STORAGE_KEYS.autoCheckUpdates, String(enabled));
+          }}
+          onToggleShowMenuBarExtra={handleToggleShowMenuBarExtra}
+          onToggleLaunchAtLogin={handleToggleLaunchAtLogin}
+          onCheckUpdatesNow={() => void handleCheckUpdatesNow()}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }

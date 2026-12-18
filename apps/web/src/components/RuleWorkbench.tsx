@@ -14,8 +14,12 @@ import { SubfolderTable } from "./SubfolderTable";
 import { SubfolderVisualOrganize } from "./SubfolderVisualOrganize";
 import { VersoStudio } from "./VersoStudio";
 
+export type WorkbenchTab = "overview" | "organize" | "studio";
+
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
+  activeTab: WorkbenchTab;
+  onChangeTab: (tab: WorkbenchTab) => void;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath: (path: string | null) => void;
   language: UILanguage;
@@ -57,6 +61,8 @@ interface RuleWorkbenchProps {
 
 export function RuleWorkbench({
   rule,
+  activeTab,
+  onChangeTab,
   selectedSubfolderPath,
   onSelectSubfolderPath,
   language,
@@ -92,7 +98,6 @@ export function RuleWorkbench({
   onSubfolderContextMenu,
 }: RuleWorkbenchProps) {
   const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.effectiveDirectPrefix ?? "");
-  const [activeTab, setActiveTab] = useState<"overview" | "organize" | "studio">("overview");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showRuleSettings, setShowRuleSettings] = useState(false);
 
@@ -230,7 +235,7 @@ export function RuleWorkbench({
               role="tab"
               aria-selected={activeTab === "overview"}
               className={`glass-tab-btn ${activeTab === "overview" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("overview")}
+              onClick={() => onChangeTab("overview")}
             >
               <SfIcon name="square.grid.2x2" size={14} />
               <span>{t.tabOverview}</span>
@@ -240,7 +245,7 @@ export function RuleWorkbench({
               role="tab"
               aria-selected={activeTab === "studio"}
               className={`glass-tab-btn ${activeTab === "studio" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("studio")}
+              onClick={() => onChangeTab("studio")}
             >
               <SfIcon name="photo.on.rectangle" size={14} />
               <span>{t.tabVersoStudio}</span>
@@ -250,7 +255,7 @@ export function RuleWorkbench({
               role="tab"
               aria-selected={activeTab === "organize"}
               className={`glass-tab-btn ${activeTab === "organize" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("organize")}
+              onClick={() => onChangeTab("organize")}
             >
               <SfIcon name="slider.horizontal.3" size={14} />
               <span>{t.tabOrganization}</span>
@@ -448,7 +453,7 @@ export function RuleWorkbench({
           language={language}
           t={t}
           onQuickLook={onQuickLook}
-          onOpenStudio={() => setActiveTab("studio")}
+          onOpenStudio={() => onChangeTab("studio")}
           onStatusNotice={onStatusNotice}
           onError={onError}
         />
