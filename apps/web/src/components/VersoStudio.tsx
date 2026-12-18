@@ -16,6 +16,7 @@ import {
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import { FaceTagModal } from "./FaceTagModal";
+import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 
 type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
@@ -515,6 +516,42 @@ export function VersoStudio({
   const singleSelected = selectedItems.length === 1 ? selectedItems[0] : null;
   const allVisibleSelected =
     visibleItems.length > 0 && visibleItems.every((item) => selectedPaths.has(item.filePath));
+
+  // Standard Apple photo-grid keyboard shortcuts (Cmd/Ctrl+A, Space Quick Look, Escape)
+  useEffect(() => {
+    const handleStudioKeys = (event: KeyboardEvent) => {
+      if (faceModalPhoto) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const inEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (inEditable) return;
+
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "a") {
+        if (visibleItems.length > 0) {
+          event.preventDefault();
+          setSelectedPaths(new Set(visibleItems.map((i) => i.filePath)));
+        }
+        return;
+      }
+
+      if (event.code === "Space" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const firstSelected = visibleItems.find((i) => selectedPaths.has(i.filePath));
+        if (firstSelected) {
+          event.preventDefault();
+          onQuickLook(firstSelected.filePath);
+        }
+        return;
+      }
+
+      if (event.key === "Escape" && selectedPaths.size > 0) {
+        event.preventDefault();
+        setSelectedPaths(new Set());
+      }
+    };
+
+    window.addEventListener("keydown", handleStudioKeys);
+    return () => window.removeEventListener("keydown", handleStudioKeys);
+  }, [faceModalPhoto, onQuickLook, selectedPaths, visibleItems]);
   const canApply = selectedCount > 0 && buildPatch() !== null && !applying;
 
   const renderTile = (item: MediaMetadataDTO, flatIndex: number) => {
@@ -755,7 +792,7 @@ export function VersoStudio({
         ) : (
           <div className="studio-editor-form">
             <div className="studio-selection-banner">
-              <strong>
+              <strong className="studio-selection-title">
                 {singleSelected
                   ? singleSelected.filename
                   : language === "en"
@@ -764,7 +801,7 @@ export function VersoStudio({
               </strong>
               <button
                 type="button"
-                className="btn btn-quiet"
+                className="studio-deselect-btn"
                 onClick={() => setSelectedPaths(new Set())}
               >
                 {t.studioDeselectAll}
@@ -774,7 +811,10 @@ export function VersoStudio({
             {/* CURRENT METADATA INSPECTOR */}
             {currentSummary && (
               <div className="grouped-tray studio-card studio-current-card">
-                <div className="studio-card-title">{t.studioCurrentHeading}</div>
+                <div className="studio-card-title">
+                  <SfIcon name="info.circle" size={14} />
+                  <span>{t.studioCurrentHeading}</span>
+                </div>
                 <div className="studio-current-rows">
                   {(
                     [
@@ -817,19 +857,23 @@ export function VersoStudio({
             {singleSelected && singleSelected.mediaKind === "photo" && (
               <button
                 type="button"
-                className="btn btn-secondary studio-faces-btn"
+                className="studio-faces-pill-btn"
                 onClick={() => setFaceModalPhoto(singleSelected)}
               >
+                <SfIcon name="person.crop.circle" size={16} />
                 <span>{t.studioTagFacesButton}</span>
                 {singleSelected.faceRegions && singleSelected.faceRegions.length > 0 && (
-                  <span className="studio-filter-count">({singleSelected.faceRegions.length})</span>
+                  <span className="studio-faces-badge">{singleSelected.faceRegions.length}</span>
                 )}
               </button>
             )}
 
             {/* 1. WHEN (Single smart natural-language field + optional calendar picker) */}
             <div className="grouped-tray studio-card">
-              <div className="studio-card-title">{t.studioWhenHeading}</div>
+              <div className="studio-card-title">
+                <SfIcon name="calendar" size={14} />
+                <span>{t.studioWhenHeading}</span>
+              </div>
               <div className="studio-date-row">
                 <input
                   type="text"
@@ -841,7 +885,7 @@ export function VersoStudio({
                 />
                 <button
                   type="button"
-                  className="btn btn-secondary studio-calendar-btn"
+                  className="glass-icon-btn studio-calendar-icon-btn"
                   title={t.studioPickDateCalendarTitle}
                   aria-label={t.studioPickDateCalendarTitle}
                   onClick={() => {
@@ -855,17 +899,7 @@ export function VersoStudio({
                     }
                   }}
                 >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                  >
-                    <rect x="2" y="3" width="12" height="11" rx="2" />
-                    <path d="M5 1.8v2.4M11 1.8v2.4M2 6.5h12" />
-                  </svg>
+                  <SfIcon name="calendar" size={15} />
                 </button>
                 <input
                   ref={calendarInputRef}
@@ -892,14 +926,18 @@ export function VersoStudio({
                   <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
                 )
               ) : (
-                <span className="form-row-hint">{t.studioDateExamplesHint}</span>
+                <span className="form-row-hint" title={t.studioScanPreservedNote}>
+                  {t.studioDateExamplesHint}
+                </span>
               )}
-              <span className="form-row-hint">{t.studioScanPreservedNote}</span>
             </div>
 
             {/* 2. WHERE (Single unified hybrid Local + OpenStreetMap + free-form field) */}
             <div className="grouped-tray studio-card studio-card-places">
-              <div className="studio-card-title">{t.studioWhereHeading}</div>
+              <div className="studio-card-title">
+                <SfIcon name="mappin.and.ellipse" size={14} />
+                <span>{t.studioWhereHeading}</span>
+              </div>
 
               {selectedPlace ? (
                 <div className="studio-selected-place">
@@ -975,7 +1013,10 @@ export function VersoStudio({
 
             {/* 3. WHO & STORY */}
             <div className="grouped-tray studio-card">
-              <div className="studio-card-title">{t.studioWhoWhatHeading}</div>
+              <div className="studio-card-title">
+                <SfIcon name="person.crop.circle" size={14} />
+                <span>{t.studioWhoWhatHeading}</span>
+              </div>
               <input
                 type="text"
                 className="input-field"
@@ -996,15 +1037,16 @@ export function VersoStudio({
               <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>
             )}
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ height: "34px", fontSize: "13px" }}
-              disabled={!canApply}
-              onClick={() => void handleApplyBatch()}
-            >
-              {t.studioApplyButton} ({selectedCount})
-            </button>
+            <div className="studio-apply-footer">
+              <button
+                type="button"
+                className="btn btn-primary studio-apply-pill-btn"
+                disabled={!canApply}
+                onClick={() => void handleApplyBatch()}
+              >
+                {t.studioApplyButton} ({selectedCount})
+              </button>
+            </div>
           </div>
         )}
       </aside>
