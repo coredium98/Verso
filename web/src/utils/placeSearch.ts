@@ -1,9 +1,12 @@
+import { versoBridge } from "../bridge/client";
+
 export interface PlaceSuggestion {
   id: string;
   label: string;
   city: string;
   state: string;
   country: string;
+  sublocation?: string;
   latitude: number;
   longitude: number;
   source: "local" | "openstreetmap";
@@ -204,10 +207,17 @@ export function searchLocalPlaces(query: string, limit = 6): PlaceSuggestion[] {
 
 interface NominatimItem {
   place_id: number;
+  name?: string;
   display_name: string;
   lat: string;
   lon: string;
   address?: {
+    tourism?: string;
+    museum?: string;
+    historic?: string;
+    amenity?: string;
+    leisure?: string;
+    building?: string;
     city?: string;
     town?: string;
     village?: string;
@@ -225,7 +235,17 @@ export async function searchOpenStreetMapPlaces(
   const trimmed = query.trim();
   if (trimmed.length < 3) return [];
 
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=${encodeURIComponent(trimmed)}`;
+  // Inside native macOS / Tauri shell, proxy through native URLSession/reqwest to avoid WKWebView CORS limits.
+  if (
+    typeof window !== "undefined" &&
+    (window.webkit?.messageHandlers?.verso || window.__TAURI_INTERNALS__)
+  ) {
+    const results = await versoBridge.invoke("searchPlaces", { query: trimmed, language });
+    if (signal?.aborted) return [];
+    return results;
+  }
+
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(trimmed)}`;
   const response = await fetch(url, {
     signal,
     headers: {
@@ -239,15 +259,30 @@ export async function searchOpenStreetMapPlaces(
   const items = (await response.json()) as NominatimItem[];
   return items.map((item) => {
     const addr = item.address ?? {};
-    const city = addr.city ?? addr.town ?? addr.village ?? addr.municipality ?? trimmed;
+    const city = addr.city ?? addr.town ?? addr.village ?? addr.municipality ?? "";
     const state = addr.state ?? "";
     const country = addr.country ?? "";
+    const poiCandidate =
+      item.name?.trim() ??
+      addr.museum ??
+      addr.tourism ??
+      addr.historic ??
+      addr.amenity ??
+      addr.leisure ??
+      addr.building;
+    const sublocation =
+      poiCandidate &&
+      poiCandidate.toLowerCase() !== city.toLowerCase() &&
+      poiCandidate.toLowerCase() !== country.toLowerCase()
+        ? poiCandidate
+        : undefined;
     return {
       id: `osm:${item.place_id}`,
       label: item.display_name,
-      city,
+      city: city || sublocation || trimmed,
       state,
       country,
+      sublocation,
       latitude: Number(item.lat),
       longitude: Number(item.lon),
       source: "openstreetmap",

@@ -198,3 +198,15 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
     let firstError: String?
     let canUndoMetadata: Bool
 }
+
+struct PlaceSuggestionDTO: Codable, Sendable {
+    let id: String
+    let label: String
+    let city: String
+    let state: String
+    let country: String
+    let sublocation: String?
+    let latitude: Double
+    let longitude: Double
+    let source: String
+}

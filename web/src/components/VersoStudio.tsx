@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
-import type { TranslationCatalog } from "../i18n";
+import type { TranslationCatalog } from "../i18n/types";
 import type {
   FolderRuleDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   UILanguage,
 } from "../types/domain";
+import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
 import {
   searchLocalPlaces,
   searchOpenStreetMapPlaces,
   type PlaceSuggestion,
 } from "../utils/placeSearch";
 
-type DatePrecision = "exact" | "monthYear" | "year" | "circa";
+type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
 
 interface VersoStudioProps {
   rule: FolderRuleDTO;
@@ -24,47 +25,67 @@ interface VersoStudioProps {
   onError: (message: string) => void;
 }
 
-const MONTHS_FR = [
-  "Janvier",
-  "Février",
-  "Mars",
-  "Avril",
-  "Mai",
-  "Juin",
-  "Juillet",
-  "Août",
-  "Septembre",
-  "Octobre",
-  "Novembre",
-  "Décembre",
-];
-
-const MONTHS_EN = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
+function formatPhotoPlace(item: MediaMetadataDTO): string | null {
+  const parts = [item.sublocation, item.city, item.state, item.country].filter((v): v is string =>
+    Boolean(v && v.trim().length > 0),
+  );
+  if (parts.length > 0) return parts.join(", ");
+  if (item.gps) {
+    return `${item.gps.latitude.toFixed(4)}, ${item.gps.longitude.toFixed(4)}`;
+  }
+  return null;
 }
 
-function formatShortDateBadge(raw?: string | null): string | null {
-  if (!raw) return null;
-  const match = /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(raw);
-  if (!match) return raw.slice(0, 10);
-  const [, y, m, d] = match;
-  if (m === "01" && d === "01") return y;
-  return `${y}-${m}-${d}`;
+function hasPhotoDate(item: MediaMetadataDTO): boolean {
+  return Boolean(item.captureDateRaw && item.captureDateRaw.trim().length > 0);
+}
+
+function hasPhotoPlace(item: MediaMetadataDTO): boolean {
+  return Boolean(formatPhotoPlace(item));
+}
+
+function hasPhotoPeople(item: MediaMetadataDTO): boolean {
+  return Boolean(item.people && item.people.length > 0);
+}
+
+function hasPhotoCaption(item: MediaMetadataDTO): boolean {
+  return Boolean(item.caption && item.caption.trim().length > 0);
+}
+
+function isPhotoIncomplete(item: MediaMetadataDTO): boolean {
+  return (
+    !hasPhotoDate(item) || !hasPhotoPlace(item) || !hasPhotoPeople(item) || !hasPhotoCaption(item)
+  );
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+interface FieldSummary {
+  status: "value" | "missing" | "mixed";
+  display: string;
+}
+
+function summarizeField(
+  values: Array<string | null>,
+  missingLabel: string,
+  mixedLabel: string,
+): FieldSummary {
+  const present = values.filter((v): v is string => Boolean(v && v.trim().length > 0));
+  if (present.length === 0) {
+    return { status: "missing", display: missingLabel };
+  }
+  const unique = Array.from(new Set(present));
+  if (present.length === values.length && unique.length === 1) {
+    return { status: "value", display: unique[0] };
+  }
+  return {
+    status: "mixed",
+    display: `${mixedLabel} (${present.length}/${values.length})`,
+  };
 }
 
 export function VersoStudio({
@@ -82,19 +103,20 @@ export function VersoStudio({
   );
   const [items, setItems] = useState<MediaMetadataDTO[]>([]);
   const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState<StudioFilter>("all");
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const lastClickedIndexRef = useRef<number | null>(null);
+  const calendarInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Date editor state
-  const [datePrecision, setDatePrecision] = useState<DatePrecision>("year");
-  const [exactDate, setExactDate] = useState("");
-  const [yearInput, setYearInput] = useState("");
-  const [monthInput, setMonthInput] = useState(6);
+  // Single smart date state
+  const [dateInput, setDateInput] = useState("");
+  const parsedDate = useMemo(() => parseNaturalDate(dateInput, language), [dateInput, language]);
 
-  // Hybrid single-bar location search state
+  // Single hybrid location search state
   const [placeQuery, setPlaceQuery] = useState("");
   const [localResults, setLocalResults] = useState<PlaceSuggestion[]>([]);
   const [osmResults, setOsmResults] = useState<PlaceSuggestion[]>([]);
+  const [searchingOsm, setSearchingOsm] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<PlaceSuggestion | null>(null);
   const [sublocationInput, setSublocationInput] = useState("");
 
@@ -125,48 +147,85 @@ export function VersoStudio({
       setItems(list);
       setSelectedPaths((prev) => {
         const valid = new Set(list.map((i) => i.filePath));
-        const kept = new Set<string>();
+        const next = new Set<string>();
         for (const p of prev) {
-          if (valid.has(p)) kept.add(p);
+          if (valid.has(p)) next.add(p);
         }
-        return kept;
+        return next;
       });
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, [onError, rule.id, selectedSubfolder]);
+  }, [rule.id, selectedSubfolder, onError]);
 
   useEffect(() => {
     void loadMedia();
   }, [loadMedia]);
 
+  // Filter counts & visible items
+  const filterCounts = useMemo(() => {
+    let missingDate = 0;
+    let missingPlace = 0;
+    let incomplete = 0;
+    for (const item of items) {
+      if (!hasPhotoDate(item)) missingDate += 1;
+      if (!hasPhotoPlace(item)) missingPlace += 1;
+      if (isPhotoIncomplete(item)) incomplete += 1;
+    }
+    return { all: items.length, missingDate, missingPlace, incomplete };
+  }, [items]);
+
+  const visibleItems = useMemo(() => {
+    switch (filter) {
+      case "missingDate":
+        return items.filter((i) => !hasPhotoDate(i));
+      case "missingPlace":
+        return items.filter((i) => !hasPhotoPlace(i));
+      case "incomplete":
+        return items.filter(isPhotoIncomplete);
+      default:
+        return items;
+    }
+  }, [items, filter]);
+
   // Hybrid place search: instant offline local database + debounced OpenStreetMap enrichment
   useEffect(() => {
-    if (selectedPlace || placeQuery.trim().length < 2) {
+    const trimmed = placeQuery.trim();
+    if (selectedPlace || trimmed.length < 2) {
       setLocalResults([]);
       setOsmResults([]);
+      setSearchingOsm(false);
       return;
     }
 
-    setLocalResults(searchLocalPlaces(placeQuery, 5));
+    setLocalResults(searchLocalPlaces(trimmed, 5));
 
-    if (placeQuery.trim().length < 3) {
+    if (trimmed.length < 3) {
       setOsmResults([]);
+      setSearchingOsm(false);
       return;
     }
 
     const controller = new AbortController();
+    setSearchingOsm(true);
     const timer = window.setTimeout(() => {
-      void searchOpenStreetMapPlaces(placeQuery, language, controller.signal)
+      void searchOpenStreetMapPlaces(trimmed, language, controller.signal)
         .then((remote) => {
-          setOsmResults(remote);
+          if (!controller.signal.aborted) {
+            setOsmResults(remote);
+          }
         })
         .catch(() => {
-          // Offline or aborted: local results remain available with zero error noise
+          // Offline or aborted: local results remain available
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setSearchingOsm(false);
+          }
         });
-    }, 400);
+    }, 350);
 
     return () => {
       window.clearTimeout(timer);
@@ -174,15 +233,48 @@ export function VersoStudio({
     };
   }, [language, placeQuery, selectedPlace]);
 
+  // Keep OpenStreetMap POIs (museums, parks, streets) even when the city itself is in localResults
   const mergedSuggestions = useMemo(() => {
-    const seen = new Set(
+    const localCityKeys = new Set(
       localResults.map((r) => `${r.city.toLowerCase()}|${r.country.toLowerCase()}`),
     );
-    const filteredOsm = osmResults.filter(
-      (r) => !seen.has(`${r.city.toLowerCase()}|${r.country.toLowerCase()}`),
-    );
+    const filteredOsm = osmResults.filter((r) => {
+      if (r.sublocation) return true;
+      return !localCityKeys.has(`${r.city.toLowerCase()}|${r.country.toLowerCase()}`);
+    });
     return [...localResults, ...filteredOsm].slice(0, 8);
   }, [localResults, osmResults]);
+
+  const selectedItems = useMemo(
+    () => items.filter((item) => selectedPaths.has(item.filePath)),
+    [items, selectedPaths],
+  );
+
+  const currentSummary = useMemo(() => {
+    if (selectedItems.length === 0) return null;
+    return {
+      date: summarizeField(
+        selectedItems.map((i) => formatExistingExifDate(i.captureDateRaw, language)),
+        t.studioValueMissing,
+        t.studioValueMixed,
+      ),
+      place: summarizeField(
+        selectedItems.map((i) => formatPhotoPlace(i)),
+        t.studioValueMissing,
+        t.studioValueMixed,
+      ),
+      people: summarizeField(
+        selectedItems.map((i) => (i.people && i.people.length > 0 ? i.people.join(", ") : null)),
+        t.studioValueNone,
+        t.studioValueMixed,
+      ),
+      story: summarizeField(
+        selectedItems.map((i) => (i.caption && i.caption.trim() ? i.caption.trim() : null)),
+        t.studioValueNone,
+        t.studioValueMixed,
+      ),
+    };
+  }, [selectedItems, language, t]);
 
   const handleTileClick = (index: number, filePath: string, event: React.MouseEvent) => {
     if (event.shiftKey && lastClickedIndexRef.current !== null) {
@@ -191,7 +283,9 @@ export function VersoStudio({
       setSelectedPaths((prev) => {
         const next = new Set(prev);
         for (let i = start; i <= end; i += 1) {
-          next.add(items[i].filePath);
+          if (visibleItems[i]) {
+            next.add(visibleItems[i].filePath);
+          }
         }
         return next;
       });
@@ -220,29 +314,14 @@ export function VersoStudio({
     const patch: MediaMetadataPatchDTO = {};
     let hasAnyField = false;
 
-    // 1. Date
-    if (datePrecision === "exact" && /^\d{4}-\d{2}-\d{2}$/.test(exactDate)) {
-      const [y, m, d] = exactDate.split("-");
-      patch.exifDateString = `${y}:${m}:${d} 12:00:00`;
-      patch.iptcDateString = `${y}${m}${d}`;
-      hasAnyField = true;
-    } else if (datePrecision === "monthYear" && /^\d{4}$/.test(yearInput.trim())) {
-      const y = yearInput.trim();
-      const m = pad2(monthInput);
-      patch.exifDateString = `${y}:${m}:01 12:00:00`;
-      patch.iptcDateString = `${y}${m}01`;
-      hasAnyField = true;
-    } else if (
-      (datePrecision === "year" || datePrecision === "circa") &&
-      /^\d{4}$/.test(yearInput.trim())
-    ) {
-      const y = yearInput.trim();
-      patch.exifDateString = `${y}:01:01 12:00:00`;
-      patch.iptcDateString = `${y}0101`;
+    // 1. Date (single smart field)
+    if (parsedDate) {
+      patch.exifDateString = parsedDate.exifDateString;
+      patch.iptcDateString = parsedDate.iptcDateString;
       hasAnyField = true;
     }
 
-    // 2. Location
+    // 2. Location (selected place or free-form museum/spot)
     if (selectedPlace) {
       patch.gps = { latitude: selectedPlace.latitude, longitude: selectedPlace.longitude };
       patch.city = selectedPlace.city;
@@ -268,8 +347,8 @@ export function VersoStudio({
     if (trimmedCaption) {
       patch.caption = trimmedCaption;
       hasAnyField = true;
-    } else if (datePrecision === "circa" && /^\d{4}$/.test(yearInput.trim())) {
-      patch.caption = language === "en" ? `Circa ${yearInput.trim()}` : `Vers ${yearInput.trim()}`;
+    } else if (parsedDate?.circaCaption) {
+      patch.caption = parsedDate.circaCaption;
     }
 
     return hasAnyField ? patch : null;
@@ -311,7 +390,7 @@ export function VersoStudio({
         onStatusNotice(
           language === "en"
             ? `Reverted metadata on ${res.updatedCount} photo(s).`
-            : `Métadonnées restaurées sur ${res.updatedCount} photo(s).`,
+            : `Métadonnées annulées sur ${res.updatedCount} photo(s).`,
         );
       }
       await loadMedia();
@@ -322,81 +401,123 @@ export function VersoStudio({
     }
   };
 
-  const months = language === "en" ? MONTHS_EN : MONTHS_FR;
   const selectedCount = selectedPaths.size;
+  const singleSelected = selectedItems.length === 1 ? selectedItems[0] : null;
+  const allVisibleSelected =
+    visibleItems.length > 0 && visibleItems.every((item) => selectedPaths.has(item.filePath));
   const canApply = selectedCount > 0 && buildPatch() !== null && !applying;
 
   return (
     <div className="studio-layout">
+      {/* LEFT: Contact Sheet Grid */}
       <div className="studio-grid-pane">
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
-            <select
-              aria-label={t.studioFolderLabel}
-              className="select-field"
-              value={selectedSubfolder}
-              onChange={(e) => {
-                setSelectedSubfolder(e.target.value);
-                setSelectedPaths(new Set());
-              }}
-            >
-              <option value="">{t.studioRootFolderOption}</option>
-              {rule.discoveredSubfolders.map((sub) => (
-                <option key={sub.relativePath} value={sub.relativePath}>
-                  {sub.relativePath} ({sub.mediaFileCount})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="btn"
-              disabled={items.length === 0}
-              onClick={() => setSelectedPaths(new Set(items.map((i) => i.filePath)))}
-            >
-              {t.studioSelectAll}
-            </button>
-            {selectedCount > 0 && (
-              <button
-                type="button"
-                className="btn btn-quiet"
-                onClick={() => setSelectedPaths(new Set())}
-              >
-                {t.studioDeselectAll}
-              </button>
+            {rule.targetMode === "subfolders" && (
+              <label className="studio-folder-picker">
+                <span className="inspector-label">{t.studioFolderLabel}</span>
+                <select
+                  className="select-field"
+                  value={selectedSubfolder}
+                  onChange={(e) => {
+                    setSelectedSubfolder(e.target.value);
+                    setSelectedPaths(new Set());
+                    lastClickedIndexRef.current = null;
+                  }}
+                >
+                  <option value="">{t.studioRootFolderOption}</option>
+                  {rule.discoveredSubfolders.map((sub) => (
+                    <option key={sub.relativePath} value={sub.relativePath}>
+                      {sub.relativePath} ({sub.mediaFileCount})
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
+            <span className="meta-muted">
+              {visibleItems.length}/{items.length} {language === "en" ? "photo(s)" : "photo(s)"}
+            </span>
           </div>
 
           <div className="studio-toolbar-right">
             {canUndoMetadata && (
               <button
                 type="button"
-                className="btn"
+                className="btn btn-secondary"
                 disabled={applying}
                 onClick={() => void handleUndoMetadata()}
               >
                 ↩ {t.studioUndoMetadataButton}
               </button>
             )}
-            <span className="section-count">
-              {selectedCount > 0 ? `${selectedCount} / ${items.length}` : items.length}
-            </span>
+            {visibleItems.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  if (allVisibleSelected) {
+                    setSelectedPaths(new Set());
+                  } else {
+                    setSelectedPaths(new Set(visibleItems.map((i) => i.filePath)));
+                  }
+                }}
+              >
+                {allVisibleSelected ? t.studioDeselectAll : t.studioSelectAll}
+              </button>
+            )}
           </div>
         </div>
 
-        {loading ? (
-          <p className="muted-note" style={{ padding: "12px 2px" }}>
-            …
-          </p>
-        ) : items.length === 0 ? (
-          <div className="grouped-tray" style={{ padding: "16px" }}>
-            <p className="muted-note">{t.studioEmptyFolder}</p>
+        {/* Missing-metadata quick filters for fast batch work */}
+        {items.length > 0 && (
+          <div className="studio-filter-bar">
+            {(
+              [
+                { id: "all", label: t.studioFilterAll, count: filterCounts.all },
+                {
+                  id: "missingDate",
+                  label: t.studioFilterMissingDate,
+                  count: filterCounts.missingDate,
+                },
+                {
+                  id: "missingPlace",
+                  label: t.studioFilterMissingPlace,
+                  count: filterCounts.missingPlace,
+                },
+                {
+                  id: "incomplete",
+                  label: t.studioFilterIncomplete,
+                  count: filterCounts.incomplete,
+                },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`studio-filter-pill ${filter === f.id ? "is-active" : ""}`}
+                onClick={() => setFilter(f.id)}
+              >
+                <span>{f.label}</span>
+                <span className="studio-filter-count">{f.count}</span>
+              </button>
+            ))}
           </div>
+        )}
+
+        {loading && items.length === 0 ? (
+          <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>
+        ) : visibleItems.length === 0 ? (
+          <div className="studio-empty">{t.studioEmptyFolder}</div>
         ) : (
           <div className="studio-grid">
-            {items.map((item, idx) => {
+            {visibleItems.map((item, idx) => {
               const isSelected = selectedPaths.has(item.filePath);
-              const dateBadge = formatShortDateBadge(item.captureDateRaw);
-              const placeBadge = item.city || item.country;
+              const dateText = formatExistingExifDate(item.captureDateRaw, language);
+              const placeText = formatPhotoPlace(item);
+              const hasPeople = hasPhotoPeople(item);
+              const hasStory = hasPhotoCaption(item);
+              const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
+
               return (
                 <button
                   key={item.filePath}
@@ -405,26 +526,45 @@ export function VersoStudio({
                   onClick={(e) => handleTileClick(idx, item.filePath, e)}
                   onDoubleClick={() => onQuickLook(item.filePath)}
                 >
-                  <div className="studio-thumb-wrap">
-                    {item.mediaKind === "photo" ? (
-                      <img
-                        src={`verso://thumb?path=${encodeURIComponent(item.filePath)}`}
-                        alt={item.filename}
-                        loading="lazy"
-                        className="studio-thumb-img"
+                  <div className="studio-tile-thumb-wrap">
+                    <img
+                      src={thumbUrl}
+                      alt={item.filename}
+                      loading="lazy"
+                      className="studio-tile-thumb"
+                    />
+                    <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
+                      {isSelected ? "✓" : ""}
+                    </span>
+                    <div className="studio-tile-dots" aria-hidden="true">
+                      <span
+                        className={`studio-dot ${dateText ? "is-filled" : "is-missing"}`}
+                        title={`${t.studioFieldDate}: ${dateText ?? t.studioValueMissing}`}
                       />
-                    ) : (
-                      <span className="studio-video-tag">{t.kindVideo}</span>
-                    )}
-                    {isSelected && <span className="studio-check-badge">✓</span>}
+                      <span
+                        className={`studio-dot ${placeText ? "is-filled" : "is-missing"}`}
+                        title={`${t.studioFieldPlace}: ${placeText ?? t.studioValueMissing}`}
+                      />
+                      <span
+                        className={`studio-dot ${hasPeople ? "is-filled" : "is-missing"}`}
+                        title={`${t.studioFieldPeople}: ${hasPeople ? item.people?.join(", ") : t.studioValueNone}`}
+                      />
+                      <span
+                        className={`studio-dot ${hasStory ? "is-filled" : "is-missing"}`}
+                        title={`${t.studioFieldStory}: ${hasStory ? item.caption : t.studioValueNone}`}
+                      />
+                    </div>
                   </div>
                   <div className="studio-tile-meta">
                     <span className="studio-tile-name" title={item.filename}>
                       {item.filename}
                     </span>
-                    <span className="studio-tile-sub">
-                      {dateBadge ?? t.studioNoDateBadge}
-                      {placeBadge ? ` · ${placeBadge}` : ""}
+                    <span
+                      className={`studio-tile-sub ${dateText ? "" : "is-missing-text"}`}
+                      title={dateText ?? t.studioNoDateBadge}
+                    >
+                      {dateText ?? t.studioNoDateBadge}
+                      {placeText ? ` · ${item.sublocation ?? item.city ?? placeText}` : ""}
                     </span>
                   </div>
                 </button>
@@ -434,105 +574,157 @@ export function VersoStudio({
         )}
       </div>
 
+      {/* RIGHT: Current Metadata Summary + Batch Editor */}
       <aside className="studio-editor-pane">
         {selectedCount === 0 ? (
-          <div className="grouped-tray" style={{ padding: "16px" }}>
-            <p className="muted-note">{t.studioNoSelection}</p>
+          <div className="studio-editor-empty">
+            <p className="empty-body">{t.studioNoSelection}</p>
           </div>
         ) : (
-          <div className="studio-editor-stack">
-            <div className="studio-selection-title">
-              {selectedCount === 1
-                ? items.find((i) => selectedPaths.has(i.filePath))?.filename
-                : language === "en"
-                  ? `${selectedCount} photos selected`
-                  : `${selectedCount} photos sélectionnées`}
+          <div className="studio-editor-form">
+            <div className="studio-selection-banner">
+              <strong>
+                {singleSelected
+                  ? singleSelected.filename
+                  : language === "en"
+                    ? `${selectedCount} photos selected`
+                    : `${selectedCount} photos sélectionnées`}
+              </strong>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => setSelectedPaths(new Set())}
+              >
+                {t.studioDeselectAll}
+              </button>
             </div>
 
-            {/* 1. WHEN */}
+            {/* CURRENT METADATA INSPECTOR (shows all 4 fields + missing badges) */}
+            {currentSummary && (
+              <div className="grouped-tray studio-card studio-current-card">
+                <div className="studio-card-title">{t.studioCurrentHeading}</div>
+                <div className="studio-current-rows">
+                  {(
+                    [
+                      { label: t.studioFieldDate, summary: currentSummary.date },
+                      { label: t.studioFieldPlace, summary: currentSummary.place },
+                      { label: t.studioFieldPeople, summary: currentSummary.people },
+                      { label: t.studioFieldStory, summary: currentSummary.story },
+                    ] as const
+                  ).map((row) => (
+                    <div key={row.label} className="studio-current-row">
+                      <span className="studio-current-label">{row.label}</span>
+                      <span
+                        className={`studio-current-val ${
+                          row.summary.status === "missing"
+                            ? "is-missing"
+                            : row.summary.status === "mixed"
+                              ? "is-mixed"
+                              : ""
+                        }`}
+                        title={row.summary.display}
+                      >
+                        {row.summary.display}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {singleSelected && (
+                  <div className="studio-tech-footer">
+                    {singleSelected.pixelWidth && singleSelected.pixelHeight
+                      ? `${singleSelected.pixelWidth} × ${singleSelected.pixelHeight} px · `
+                      : ""}
+                    {formatBytes(singleSelected.fileSizeBytes)}
+                    {singleSelected.cameraModel
+                      ? ` · ${singleSelected.cameraMake ? `${singleSelected.cameraMake} ` : ""}${singleSelected.cameraModel}`
+                      : ""}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 1. WHEN (Single smart natural-language field + optional calendar picker) */}
             <div className="grouped-tray studio-card">
               <div className="studio-card-title">{t.studioWhenHeading}</div>
-              <div className="segmented" style={{ width: "100%" }}>
-                {(["exact", "monthYear", "year", "circa"] as DatePrecision[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    style={{ flex: 1, padding: "0 6px", fontSize: "11px" }}
-                    className={`segment-btn ${datePrecision === mode ? "is-active" : ""}`}
-                    onClick={() => setDatePrecision(mode)}
-                  >
-                    {mode === "exact"
-                      ? t.studioDateExact
-                      : mode === "monthYear"
-                        ? t.studioDateMonthYear
-                        : mode === "year"
-                          ? t.studioDateYear
-                          : t.studioDateCirca}
-                  </button>
-                ))}
-              </div>
-
-              {datePrecision === "exact" && (
-                <input
-                  type="date"
-                  className="input-field"
-                  min="1850-01-01"
-                  max="2099-12-31"
-                  value={exactDate}
-                  onChange={(e) => setExactDate(e.target.value)}
-                />
-              )}
-
-              {datePrecision === "monthYear" && (
-                <div className="series-inline-controls">
-                  <select
-                    className="select-field"
-                    style={{ flex: 1 }}
-                    value={monthInput}
-                    onChange={(e) => setMonthInput(Number(e.target.value))}
-                  >
-                    {months.map((m, i) => (
-                      <option key={m} value={i + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    className="input-field is-mono"
-                    style={{ width: "86px" }}
-                    placeholder={t.studioYearPlaceholder}
-                    value={yearInput}
-                    onChange={(e) => setYearInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                  />
-                </div>
-              )}
-
-              {(datePrecision === "year" || datePrecision === "circa") && (
+              <div className="studio-date-row">
                 <input
                   type="text"
-                  inputMode="numeric"
-                  maxLength={4}
-                  className="input-field is-mono"
-                  placeholder={t.studioYearPlaceholder}
-                  value={yearInput}
-                  onChange={(e) => setYearInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className="input-field"
+                  style={{ flex: 1 }}
+                  placeholder={t.studioDateInputPlaceholder}
+                  value={dateInput}
+                  onChange={(e) => setDateInput(e.target.value)}
                 />
-              )}
+                <button
+                  type="button"
+                  className="btn btn-secondary studio-calendar-btn"
+                  title={t.studioPickDateCalendarTitle}
+                  aria-label={t.studioPickDateCalendarTitle}
+                  onClick={() => {
+                    const input = calendarInputRef.current;
+                    if (!input) return;
+                    if (typeof input.showPicker === "function") {
+                      input.showPicker();
+                    } else {
+                      input.focus();
+                      input.click();
+                    }
+                  }}
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                  >
+                    <rect x="2" y="3" width="12" height="11" rx="2" />
+                    <path d="M5 1.8v2.4M11 1.8v2.4M2 6.5h12" />
+                  </svg>
+                </button>
+                <input
+                  ref={calendarInputRef}
+                  type="date"
+                  className="studio-hidden-date"
+                  min="1850-01-01"
+                  max="2099-12-31"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setDateInput(e.target.value);
+                    }
+                  }}
+                />
+              </div>
 
+              {dateInput.trim().length > 0 ? (
+                parsedDate ? (
+                  <div className="studio-date-parsed">
+                    <span>✓ {parsedDate.displayLabel}</span>
+                    <span className="studio-date-precision">{parsedDate.precisionLabel}</span>
+                  </div>
+                ) : (
+                  <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
+                )
+              ) : (
+                <span className="form-row-hint">{t.studioDateExamplesHint}</span>
+              )}
               <span className="form-row-hint">{t.studioScanPreservedNote}</span>
             </div>
 
-            {/* 2. WHERE (Single hybrid Local + OpenStreetMap bar) */}
-            <div className="grouped-tray studio-card">
+            {/* 2. WHERE (Single hybrid Local + OpenStreetMap bar with museums & landmarks) */}
+            <div className="grouped-tray studio-card studio-card-places">
               <div className="studio-card-title">{t.studioWhereHeading}</div>
 
               {selectedPlace ? (
                 <div className="studio-selected-place">
                   <div className="studio-selected-place-copy">
-                    <span className="studio-place-main">{selectedPlace.label}</span>
+                    <span className="studio-place-main">
+                      {selectedPlace.sublocation
+                        ? `${selectedPlace.sublocation}, ${selectedPlace.city}`
+                        : selectedPlace.label}
+                    </span>
                     <span className="form-row-hint">
                       {selectedPlace.source === "local" ? t.studioSourceLocal : t.studioSourceOsm} ·{" "}
                       {selectedPlace.latitude.toFixed(4)}, {selectedPlace.longitude.toFixed(4)}
@@ -559,7 +751,7 @@ export function VersoStudio({
                     value={placeQuery}
                     onChange={(e) => setPlaceQuery(e.target.value)}
                   />
-                  {mergedSuggestions.length > 0 && (
+                  {(mergedSuggestions.length > 0 || searchingOsm) && (
                     <div className="studio-place-dropdown">
                       {mergedSuggestions.map((place) => (
                         <button
@@ -569,16 +761,31 @@ export function VersoStudio({
                           onClick={() => {
                             setSelectedPlace(place);
                             setPlaceQuery(place.label);
+                            if (place.sublocation && !sublocationInput.trim()) {
+                              setSublocationInput(place.sublocation);
+                            }
                             setLocalResults([]);
                             setOsmResults([]);
                           }}
                         >
-                          <span className="studio-place-option-label">{place.label}</span>
+                          <span className="studio-place-option-label" title={place.label}>
+                            {place.sublocation ? (
+                              <>
+                                <strong>{place.sublocation}</strong> · {place.city}
+                                {place.country ? `, ${place.country}` : ""}
+                              </>
+                            ) : (
+                              place.label
+                            )}
+                          </span>
                           <span className="studio-place-source">
                             {place.source === "local" ? t.studioSourceLocal : t.studioSourceOsm}
                           </span>
                         </button>
                       ))}
+                      {searchingOsm && (
+                        <div className="studio-place-loading">{t.studioPlaceSearchingOsm}</div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -611,6 +818,10 @@ export function VersoStudio({
                 onChange={(e) => setCaptionInput(e.target.value)}
               />
             </div>
+
+            {selectedCount > 1 && (
+              <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>
+            )}
 
             <button
               type="button"
