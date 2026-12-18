@@ -967,6 +967,7 @@ export function App() {
 
       <RuleWorkbench
         rule={selectedRule}
+        language={snapshot.uiLanguage}
         t={t}
         searchInputRef={subfolderSearchRef}
         newFolderTrigger={newFolderTrigger}
@@ -982,6 +983,9 @@ export function App() {
               : 1
         }
         onUndoLatest={() => void handleUndoLatestBatch()}
+        onQuickLook={(path) => void handleQuickLook(path)}
+        onStatusNotice={(message) => setStatusNotice({ message })}
+        onError={(message) => setClientError(message)}
         onToggleSidebar={toggleSidebar}
         onToggleInspector={toggleInspector}
         onAddFolder={handleAddFolder}

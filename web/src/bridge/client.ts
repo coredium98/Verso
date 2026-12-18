@@ -1,8 +1,10 @@
 import type {
   AppSnapshot,
   ApplyInboxRoutingPayload,
+  ApplyMetadataBatchResultDTO,
   CapitalizationPreviewDTO,
   MediaMetadataDTO,
+  MediaMetadataPatchDTO,
   NativeMenuActionEvent,
   NumberExistingPreviewDTO,
   RootInboxPreviewDTO,
@@ -35,6 +37,18 @@ export type BridgeCommandMap = {
   setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
   setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
+  listFolderMedia: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: MediaMetadataDTO[];
+  };
+  applyMetadataBatch: {
+    payload: { filePaths: string[]; patch: MediaMetadataPatchDTO };
+    result: ApplyMetadataBatchResultDTO;
+  };
+  undoMetadataBatch: {
+    payload?: Record<string, never>;
+    result: ApplyMetadataBatchResultDTO;
+  };
   quickLookMedia: { payload: { filePath: string }; result: { ok: boolean } };
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
   copyToClipboard: { payload: { text: string }; result: { ok: boolean } };
@@ -349,6 +363,16 @@ class NativeOrPreviewTransport implements BridgeTransport {
           availableSubfolders: [],
           suggestedNoisePrefix: null,
           ignoredRootPrefixes: [],
+        } as BridgeCommandMap[K]["result"];
+      case "listFolderMedia":
+        return [] as BridgeCommandMap[K]["result"];
+      case "applyMetadataBatch":
+      case "undoMetadataBatch":
+        return {
+          updatedCount: 0,
+          failedCount: 0,
+          firstError: null,
+          canUndoMetadata: false,
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import UniformTypeIdentifiers
+import VersoMetadata
 import WebKit
 
 /// Serves static frontend assets over `verso://app/...` so ES modules load cleanly without `file://` CORS limits or local TCP ports.
@@ -15,6 +16,27 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         guard let requestURL = urlSchemeTask.request.url else {
             urlSchemeTask.didFailWithError(URLError(.badURL))
+            return
+        }
+
+        // Fast native thumbnail endpoint: `verso://thumb?path=<percent-encoded-file-path>`
+        if requestURL.host == "thumb" {
+            let comps = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)
+            guard let filePath = comps?.queryItems?.first(where: { $0.name == "path" })?.value,
+                  !filePath.isEmpty,
+                  let thumbData = MediaMetadataWriter.createThumbnailJPEG(forFilePath: filePath, maxPixelSize: 320) else {
+                urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+                return
+            }
+            let response = URLResponse(
+                url: requestURL,
+                mimeType: "image/jpeg",
+                expectedContentLength: thumbData.count,
+                textEncodingName: nil
+            )
+            urlSchemeTask.didReceive(response)
+            urlSchemeTask.didReceive(thumbData)
+            urlSchemeTask.didFinish()
             return
         }
 
