@@ -13,13 +13,31 @@ Thank you for contributing to Verso. This repository is public and designed arou
 
    This runs Prettier formatting checks, ESLint, TypeScript typechecking, Vitest unit tests, and Swift unit tests.
 
-3. For Rust / Tauri cross-platform changes (`src-tauri/`):
+3. For Rust / Tauri cross-platform changes (`apps/desktop-tauri/`):
 
    ```bash
-   cargo test --manifest-path src-tauri/Cargo.toml
+   cargo test --manifest-path apps/desktop-tauri/Cargo.toml
    ```
 
 4. Keep pull requests focused, small, and backed by unit tests for any core file-system, naming, date-parsing, or metadata logic.
+
+## Versioning & Automatic Releases (SemVer 2.0.0)
+
+Verso follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** driven automatically by **Conventional Commits** on every merged pull request:
+
+| Commit / PR Prefix                       | Bump      | Example            | When to Use                                                               |
+| ---------------------------------------- | --------- | ------------------ | ------------------------------------------------------------------------- |
+| `fix:`, `perf:`, `refactor:`, `docs:`    | **PATCH** | `1.1.0` -> `1.1.1` | Bug fixes, performance improvements, UI polish, documentation             |
+| `feat:`                                  | **MINOR** | `1.1.0` -> `1.2.0` | New backward-compatible features (e.g., new view mode, new search filter) |
+| `feat!:`, `fix!:`, or `BREAKING CHANGE:` | **MAJOR** | `1.2.0` -> `2.0.0` | Breaking architectural, file-format, or workflow changes                  |
+
+- Before opening a feature/fix PR, synchronize all monorepo manifests (`package.json`, `apps/web/package.json`, `apps/desktop-tauri/tauri.conf.json`, `apps/desktop-tauri/Cargo.toml`, and `apps/desktop-macos/Resources/Info.plist`) with:
+
+  ```bash
+  npm run version:bump -- minor   # or patch / major / auto
+  ```
+
+- On every merge into `main`, `.github/workflows/auto-release.yml` computes the next SemVer tag, publishes a GitHub Release, and immediately triggers in-app update notifications for existing Verso users.
 
 ## Privacy and Repository Hygiene
 

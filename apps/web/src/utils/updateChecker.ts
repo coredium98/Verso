@@ -1,4 +1,6 @@
-export const APP_VERSION = "0.2.0";
+declare const __APP_VERSION__: string | undefined;
+
+export const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.3.0";
 export const RELEASES_PAGE_URL = "https://github.com/coredium98/Verso/releases";
 const LATEST_RELEASE_API = "https://api.github.com/repos/coredium98/Verso/releases/latest";
 
