@@ -54,13 +54,32 @@ public enum MediaMetadataWriter {
             return nil
         }
 
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        // For grid thumbnails (<= 360px), prefer embedded EXIF thumbnails first for near-instant decoding.
+        var cgImage: CGImage?
+        if maxPixelSize <= 360 {
+            let fastOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceShouldCache: false,
+            ]
+            if let fastImg = CGImageSourceCreateThumbnailAtIndex(source, 0, fastOptions as CFDictionary),
+               max(fastImg.width, fastImg.height) >= 120 {
+                cgImage = fastImg
+            }
+        }
+
+        if cgImage == nil {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceShouldCache: false,
+            ]
+            cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }
+
+        guard let finalImage = cgImage else {
             return nil
         }
 
@@ -68,8 +87,9 @@ public enum MediaMetadataWriter {
         guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
             return nil
         }
-        let destOpts: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.78]
-        CGImageDestinationAddImage(dest, cgImage, destOpts as CFDictionary)
+        let quality: Double = maxPixelSize <= 360 ? 0.72 : 0.84
+        let destOpts: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        CGImageDestinationAddImage(dest, finalImage, destOpts as CFDictionary)
         guard CGImageDestinationFinalize(dest) else {
             return nil
         }

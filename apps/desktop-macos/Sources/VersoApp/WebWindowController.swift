@@ -4,9 +4,17 @@ import UniformTypeIdentifiers
 import VersoMetadata
 import WebKit
 
-/// Serves static frontend assets over `verso://app/...` so ES modules load cleanly without `file://` CORS limits or local TCP ports.
+/// Serves static frontend assets over `verso://app/...` and fast parallel cached thumbnails over `verso://thumb?...`.
+@MainActor
 final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     private let rootDirectory: URL
+    private let thumbCache: NSCache<NSString, NSData> = {
+        let cache = NSCache<NSString, NSData>()
+        cache.countLimit = 500
+        cache.totalCostLimit = 40 * 1024 * 1024
+        return cache
+    }()
+    private var activeTasks: [ObjectIdentifier: any WKURLSchemeTask] = [:]
 
     init(rootDirectory: URL) {
         self.rootDirectory = rootDirectory.standardizedFileURL
@@ -25,20 +33,55 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             let requestedSize = comps?.queryItems?.first(where: { $0.name == "size" })?.value.flatMap(Int.init) ?? 320
             let clampedSize = min(max(requestedSize, 120), 1600)
             guard let filePath = comps?.queryItems?.first(where: { $0.name == "path" })?.value,
-                  !filePath.isEmpty,
-                  let thumbData = MediaMetadataWriter.createThumbnailJPEG(forFilePath: filePath, maxPixelSize: clampedSize) else {
+                  !filePath.isEmpty else {
                 urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
                 return
             }
-            let response = URLResponse(
-                url: requestURL,
-                mimeType: "image/jpeg",
-                expectedContentLength: thumbData.count,
-                textEncodingName: nil
-            )
-            urlSchemeTask.didReceive(response)
-            urlSchemeTask.didReceive(thumbData)
-            urlSchemeTask.didFinish()
+
+            let cacheKey = "\(filePath)|\(clampedSize)" as NSString
+            if let cached = thumbCache.object(forKey: cacheKey) {
+                let data = cached as Data
+                let response = URLResponse(
+                    url: requestURL,
+                    mimeType: "image/jpeg",
+                    expectedContentLength: data.count,
+                    textEncodingName: nil
+                )
+                urlSchemeTask.didReceive(response)
+                urlSchemeTask.didReceive(data)
+                urlSchemeTask.didFinish()
+                return
+            }
+
+            let taskID = ObjectIdentifier(urlSchemeTask as AnyObject)
+            activeTasks[taskID] = urlSchemeTask
+            let cacheKeyString = cacheKey as String
+
+            Task.detached(priority: .userInitiated) {
+                let thumbData = MediaMetadataWriter.createThumbnailJPEG(
+                    forFilePath: filePath,
+                    maxPixelSize: clampedSize
+                )
+                await MainActor.run { [weak self] in
+                    guard let self, let task = self.activeTasks.removeValue(forKey: taskID) else {
+                        return
+                    }
+                    guard let thumbData else {
+                        task.didFailWithError(URLError(.fileDoesNotExist))
+                        return
+                    }
+                    self.thumbCache.setObject(thumbData as NSData, forKey: cacheKeyString as NSString, cost: thumbData.count)
+                    let response = URLResponse(
+                        url: requestURL,
+                        mimeType: "image/jpeg",
+                        expectedContentLength: thumbData.count,
+                        textEncodingName: nil
+                    )
+                    task.didReceive(response)
+                    task.didReceive(thumbData)
+                    task.didFinish()
+                }
+            }
             return
         }
 
@@ -67,7 +110,10 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         urlSchemeTask.didFinish()
     }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
+        let taskID = ObjectIdentifier(urlSchemeTask as AnyObject)
+        activeTasks.removeValue(forKey: taskID)
+    }
 
     private static func mimeType(forExtension ext: String) -> String {
         switch ext.lowercased() {
