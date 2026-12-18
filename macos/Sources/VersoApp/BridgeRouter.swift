@@ -189,7 +189,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "listFolderMedia":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(await daemon.listFolderMedia(ruleID: ruleID, relativeSubfolderPath: rel))
+            let recursive = (payload["recursive"] as? Bool) ?? (rel == nil || rel?.isEmpty == true)
+            return try encodeSuccess(await daemon.listFolderMedia(ruleID: ruleID, relativeSubfolderPath: rel, recursive: recursive))
 
         case "applyMetadataBatch":
             let dto = try decodePayload(ApplyMetadataBatchPayloadDTO.self, from: payload)
@@ -226,6 +227,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let query = (payload["query"] as? String) ?? ""
             let language = (payload["language"] as? String) ?? "fr"
             return try encodeSuccess(await daemon.searchPlaces(query: query, language: language))
+
+        case "detectFaces":
+            let filePath = (payload["filePath"] as? String) ?? ""
+            return try encodeSuccess(await daemon.detectFaces(filePath: filePath))
+
+        case "searchContacts":
+            let query = (payload["query"] as? String) ?? ""
+            return try encodeSuccess(await daemon.searchContacts(query: query))
 
         default:
             return encodeError("Unknown command: \(command)")

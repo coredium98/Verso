@@ -1,4 +1,5 @@
 import AppKit
+import Contacts
 import Foundation
 import ServiceManagement
 import VersoCore
@@ -1616,39 +1617,97 @@ final class DaemonController {
     }
 
     /// Lists all photos/videos in a watched folder or subfolder with lightweight EXIF/IPTC metadata for Studio Verso.
-    func listFolderMedia(ruleID: String, relativeSubfolderPath: String?) async -> [MediaMetadataSummary] {
+    func listFolderMedia(ruleID: String, relativeSubfolderPath: String?, recursive: Bool = true) async -> [MediaMetadataSummary] {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
             return []
         }
 
+        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
         let targetDirURL: URL
         if let rel = relativeSubfolderPath, !rel.isEmpty {
-            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
-                .appendingPathComponent(rel, isDirectory: true)
+            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
         } else {
-            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
+            targetDirURL = rootURL
         }
-        let dirPath = targetDirURL.standardizedFileURL.path
+        let dirPath = targetDirURL.path
+        let rootPath = rootURL.path
 
         return await Task.detached(priority: .userInitiated) {
+            if recursive {
+                return Self.collectMediaRecursively(under: targetDirURL, rootPath: rootPath)
+            }
+
             let filenames = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
                 .filter { !MediaKind.isHiddenOrTemporary(filename: $0) }
                 .filter { MediaKind.classify(filename: $0) == .photo || MediaKind.classify(filename: $0) == .video }
                 .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
+            let relFolder = relativeSubfolderPath ?? ""
             return filenames.compactMap { name in
                 let fullPath = URL(fileURLWithPath: dirPath, isDirectory: true)
                     .appendingPathComponent(name).path
-                return MediaMetadataInspector.inspect(filePath: fullPath)
+                guard var summary = MediaMetadataInspector.inspect(filePath: fullPath) else {
+                    return nil
+                }
+                summary.relativeFolder = relFolder
+                return summary
             }
         }.value
     }
 
-    /// Applies a metadata patch (date, GPS, location, people, caption) across multiple selected photos with Undo capture.
+    private nonisolated static func collectMediaRecursively(
+        under targetDirURL: URL,
+        rootPath: String
+    ) -> [MediaMetadataSummary] {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: targetDirURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
+            return []
+        }
+
+        var results: [MediaMetadataSummary] = []
+        for case let fileURL as URL in enumerator {
+            guard let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey]),
+                  vals.isRegularFile == true else {
+                continue
+            }
+            let name = fileURL.lastPathComponent
+            if MediaKind.isHiddenOrTemporary(filename: name) { continue }
+            let kind = MediaKind.classify(filename: name)
+            if kind != .photo && kind != .video { continue }
+
+            let standardized = fileURL.standardizedFileURL
+            guard var summary = MediaMetadataInspector.inspect(filePath: standardized.path) else {
+                continue
+            }
+            let parentDir = standardized.deletingLastPathComponent().path
+            if parentDir == rootPath {
+                summary.relativeFolder = ""
+            } else if parentDir.hasPrefix(rootPath + "/") {
+                summary.relativeFolder = String(parentDir.dropFirst(rootPath.count + 1))
+            } else {
+                summary.relativeFolder = ""
+            }
+            results.append(summary)
+        }
+
+        results.sort { lhs, rhs in
+            if lhs.relativeFolder != rhs.relativeFolder {
+                return lhs.relativeFolder.localizedStandardCompare(rhs.relativeFolder) == .orderedAscending
+            }
+            return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
+        }
+        return results
+    }
+
+    /// Applies a metadata patch (date, GPS, location, people, face regions, caption) across multiple selected photos with Undo capture.
     func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
         let paths = payload.filePaths
-        let patch = payload.patch
+        let basePatch = payload.patch
 
         let (updated, failed, firstErr, undoItems) = await Task.detached(priority: .userInitiated) {
             () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)]) in
@@ -1668,10 +1727,27 @@ final class DaemonController {
                     country: before?.country ?? "",
                     sublocation: before?.sublocation ?? "",
                     caption: before?.caption ?? "",
-                    people: before?.people ?? []
+                    people: before?.people ?? [],
+                    faceRegions: before?.faceRegions ?? []
                 )
+
+                // If faceRegions were updated without an explicit people list, merge named faces into keywords automatically.
+                var effectivePatch = basePatch
+                if let faces = basePatch.faceRegions, basePatch.people == nil {
+                    let faceNames = faces
+                        .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                    if !faceNames.isEmpty {
+                        var merged = before?.people ?? []
+                        for name in faceNames where !merged.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                            merged.append(name)
+                        }
+                        effectivePatch.people = merged
+                    }
+                }
+
                 do {
-                    try MediaMetadataWriter.apply(patch, toFilePath: path)
+                    try MediaMetadataWriter.apply(effectivePatch, toFilePath: path)
                     okCount += 1
                     backups.append((path, prevPatch))
                 } catch {
@@ -2325,6 +2401,54 @@ final class DaemonController {
             } catch {
                 return []
             }
+        }.value
+    }
+
+    func detectFaces(filePath: String) async -> [FaceRegion] {
+        return await Task.detached(priority: .userInitiated) {
+            FaceDetector.detectFaces(inFilePath: filePath)
+        }.value
+    }
+
+    func searchContacts(query: String) async -> [String] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else { return [] }
+
+        let status = CNContactStore.authorizationStatus(for: .contacts)
+        let store = CNContactStore()
+
+        if status == .notDetermined {
+            let granted = (try? await store.requestAccess(for: .contacts)) ?? false
+            if !granted { return [] }
+        } else if status != .authorized {
+            return []
+        }
+
+        return await Task.detached(priority: .userInitiated) {
+            let localStore = CNContactStore()
+            let keys: [CNKeyDescriptor] = [
+                CNContactGivenNameKey as CNKeyDescriptor,
+                CNContactFamilyNameKey as CNKeyDescriptor,
+                CNContactNicknameKey as CNKeyDescriptor,
+            ]
+            let predicate = CNContact.predicateForContacts(matchingName: trimmed)
+            guard let contacts = try? localStore.unifiedContacts(matching: predicate, keysToFetch: keys) else {
+                return []
+            }
+            var seen = Set<String>()
+            var names: [String] = []
+            for c in contacts {
+                let full = [c.givenName, c.familyName]
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                let candidate = full.isEmpty ? c.nickname.trimmingCharacters(in: .whitespacesAndNewlines) : full
+                if !candidate.isEmpty, seen.insert(candidate.lowercased()).inserted {
+                    names.append(candidate)
+                }
+                if names.count >= 10 { break }
+            }
+            return names
         }.value
     }
 }

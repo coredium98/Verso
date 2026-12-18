@@ -163,7 +163,9 @@ export interface TranslationCatalog {
   tabOrganization: string;
   tabVersoStudio: string;
   studioFolderLabel: string;
+  studioAllFoldersOption: string;
   studioRootFolderOption: string;
+  studioSelectFolderButton: string;
   studioSelectAll: string;
   studioDeselectAll: string;
   studioEmptyFolder: string;
@@ -199,4 +201,16 @@ export interface TranslationCatalog {
   studioFilterMissingPlace: string;
   studioFilterIncomplete: string;
   studioBatchLeaveBlankHint: string;
+  studioTagFacesButton: string;
+  faceModalTitle: string;
+  faceModalDetectButton: string;
+  faceModalDetecting: string;
+  faceModalAddManualButton: string;
+  faceModalAddManualActive: string;
+  faceModalHint: string;
+  faceModalNamePlaceholder: string;
+  faceModalNoFaces: string;
+  faceModalSaveButton: string;
+  faceModalSizeLabel: string;
+  faceModalContactsHint: string;
 }

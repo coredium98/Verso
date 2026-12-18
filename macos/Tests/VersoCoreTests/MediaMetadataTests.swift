@@ -75,7 +75,11 @@ struct MediaMetadataTests {
             country: "Canada",
             sublocation: "Vieux-Québec",
             caption: "Photo de famille été 1954",
-            people: ["Jeanne", "Paul"]
+            people: ["Jeanne", "Paul"],
+            faceRegions: [
+                FaceRegion(id: "f1", name: "Jeanne", x: 0.35, y: 0.42, width: 0.18, height: 0.24, source: "vision"),
+                FaceRegion(id: "f2", name: "Paul", x: 0.68, y: 0.40, width: 0.16, height: 0.22, source: "manual"),
+            ]
         )
 
         try MediaMetadataWriter.apply(patch, toFilePath: fileURL.path)
@@ -87,6 +91,10 @@ struct MediaMetadataTests {
         #expect(inspected?.sublocation == "Vieux-Québec")
         #expect(inspected?.caption == "Photo de famille été 1954")
         #expect(inspected?.people == ["Jeanne", "Paul"])
+        #expect(inspected?.faceRegions.count == 2)
+        #expect(inspected?.faceRegions.first?.name == "Jeanne")
+        #expect(abs((inspected?.faceRegions.first?.x ?? 0) - 0.35) < 0.001)
+        #expect(inspected?.faceRegions.last?.name == "Paul")
         #expect(abs((inspected?.gps?.latitude ?? 0) - 46.8139) < 0.001)
         #expect(abs((inspected?.gps?.longitude ?? 0) - (-71.2080)) < 0.001)
 

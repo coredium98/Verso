@@ -30,5 +30,7 @@
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSContactsUsageDescription</key>
+    <string>Verso can read your Contacts names to autocomplete people when tagging faces on your photos locally.</string>
 </dict>
 </plist>

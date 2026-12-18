@@ -72,6 +72,16 @@ export interface GPSCoordinateDTO {
   altitude?: number | null;
 }
 
+export interface FaceRegionDTO {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  source: string;
+}
+
 export interface MediaMetadataDTO {
   filePath: string;
   filename: string;
@@ -89,6 +99,8 @@ export interface MediaMetadataDTO {
   sublocation?: string | null;
   caption?: string | null;
   people?: string[];
+  faceRegions?: FaceRegionDTO[];
+  relativeFolder?: string;
 }
 
 export interface MediaMetadataPatchDTO {
@@ -101,6 +113,7 @@ export interface MediaMetadataPatchDTO {
   sublocation?: string | null;
   caption?: string | null;
   people?: string[] | null;
+  faceRegions?: FaceRegionDTO[] | null;
 }
 
 export interface ApplyMetadataBatchResultDTO {

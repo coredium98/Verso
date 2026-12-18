@@ -92,12 +92,30 @@ public enum MediaMetadataWriter {
             mutableMeta = CGImageMetadataCreateMutable()
         }
 
-        // Register IPTC Core namespace for Sublocation / Location support.
+        // Register IPTC Core + MWG Regions namespaces for Sublocation and Face Regions support.
         var regErr: Unmanaged<CFError>?
         CGImageMetadataRegisterNamespaceForPrefix(
             mutableMeta,
             "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" as CFString,
             "Iptc4xmpCore" as CFString,
+            &regErr
+        )
+        CGImageMetadataRegisterNamespaceForPrefix(
+            mutableMeta,
+            "http://www.metadataworkinggroup.com/schemas/regions/" as CFString,
+            "mwg-rs" as CFString,
+            &regErr
+        )
+        CGImageMetadataRegisterNamespaceForPrefix(
+            mutableMeta,
+            "http://ns.adobe.com/xmp/sType/Area#" as CFString,
+            "stArea" as CFString,
+            &regErr
+        )
+        CGImageMetadataRegisterNamespaceForPrefix(
+            mutableMeta,
+            "http://ns.adobe.com/xmp/sType/Dimensions#" as CFString,
+            "stDim" as CFString,
             &regErr
         )
 
@@ -138,6 +156,14 @@ public enum MediaMetadataWriter {
             CGImageMetadataSetValueWithPath(mutableMeta, nil, "dc:subject" as CFString, cleaned as CFArray)
         }
 
+        if let faceRegions = patch.faceRegions {
+            // Replace existing MWG-RS region tree cleanly before writing updated regions.
+            CGImageMetadataRemoveTagWithPath(mutableMeta, nil, "mwg-rs:Regions" as CFString)
+            if !faceRegions.isEmpty, let regionsTag = Self.buildMWGRegionsTag(faceRegions) {
+                CGImageMetadataSetTagWithPath(mutableMeta, nil, "mwg-rs:Regions" as CFString, regionsTag)
+            }
+        }
+
         let dirURL = fileURL.deletingLastPathComponent()
         let tmpName = ".verso-meta-\(UUID().uuidString).\(fileURL.pathExtension)"
         let tmpURL = dirURL.appendingPathComponent(tmpName)
@@ -164,6 +190,56 @@ public enum MediaMetadataWriter {
         }
 
         _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tmpURL)
+    }
+
+    private static func buildMWGRegionsTag(_ regions: [FaceRegion]) -> CGImageMetadataTag? {
+        let mwgNS = "http://www.metadataworkinggroup.com/schemas/regions/" as CFString
+        let mwgPrefix = "mwg-rs" as CFString
+        let areaNS = "http://ns.adobe.com/xmp/sType/Area#" as CFString
+        let areaPrefix = "stArea" as CFString
+
+        var regionTags: [CGImageMetadataTag] = []
+        for region in regions {
+            guard let xTag = CGImageMetadataTagCreate(areaNS, areaPrefix, "x" as CFString, .string, String(format: "%.5f", region.x) as CFString),
+                  let yTag = CGImageMetadataTagCreate(areaNS, areaPrefix, "y" as CFString, .string, String(format: "%.5f", region.y) as CFString),
+                  let wTag = CGImageMetadataTagCreate(areaNS, areaPrefix, "w" as CFString, .string, String(format: "%.5f", region.width) as CFString),
+                  let hTag = CGImageMetadataTagCreate(areaNS, areaPrefix, "h" as CFString, .string, String(format: "%.5f", region.height) as CFString),
+                  let unitTag = CGImageMetadataTagCreate(areaNS, areaPrefix, "unit" as CFString, .string, "normalized" as CFString) else {
+                continue
+            }
+            let areaDict: [CFString: CGImageMetadataTag] = [
+                "stArea:x" as CFString: xTag,
+                "stArea:y" as CFString: yTag,
+                "stArea:w" as CFString: wTag,
+                "stArea:h" as CFString: hTag,
+                "stArea:unit" as CFString: unitTag,
+            ]
+            guard let areaTag = CGImageMetadataTagCreate(mwgNS, mwgPrefix, "Area" as CFString, .structure, areaDict as CFDictionary),
+                  let typeTag = CGImageMetadataTagCreate(mwgNS, mwgPrefix, "Type" as CFString, .string, "Face" as CFString) else {
+                continue
+            }
+            var regionDict: [CFString: CGImageMetadataTag] = [
+                "mwg-rs:Area" as CFString: areaTag,
+                "mwg-rs:Type" as CFString: typeTag,
+            ]
+            let trimmedName = region.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedName.isEmpty,
+               let nameTag = CGImageMetadataTagCreate(mwgNS, mwgPrefix, "Name" as CFString, .string, trimmedName as CFString) {
+                regionDict["mwg-rs:Name" as CFString] = nameTag
+            }
+            if let itemTag = CGImageMetadataTagCreate(mwgNS, mwgPrefix, "" as CFString, .structure, regionDict as CFDictionary) {
+                regionTags.append(itemTag)
+            }
+        }
+
+        guard !regionTags.isEmpty,
+              let listTag = CGImageMetadataTagCreate(mwgNS, mwgPrefix, "RegionList" as CFString, .arrayOrdered, regionTags as CFArray) else {
+            return nil
+        }
+        let rootDict: [CFString: CGImageMetadataTag] = [
+            "mwg-rs:RegionList" as CFString: listTag,
+        ]
+        return CGImageMetadataTagCreate(mwgNS, mwgPrefix, "Regions" as CFString, .structure, rootDict as CFDictionary)
     }
 
     private static func exifToXMPDate(_ exifDate: String) -> String {

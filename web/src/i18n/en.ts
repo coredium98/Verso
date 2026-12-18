@@ -176,7 +176,9 @@ export const enCatalog: TranslationCatalog = {
   tabOrganization: "Organization",
   tabVersoStudio: "Photos (Verso)",
   studioFolderLabel: "Folder",
+  studioAllFoldersOption: "All subfolders",
   studioRootFolderOption: "Folder root",
+  studioSelectFolderButton: "Select folder",
   studioSelectAll: "Select All",
   studioDeselectAll: "Deselect",
   studioEmptyFolder: "No photos in this folder.",
@@ -215,4 +217,18 @@ export const enCatalog: TranslationCatalog = {
   studioFilterMissingPlace: "No place",
   studioFilterIncomplete: "Incomplete",
   studioBatchLeaveBlankHint: "Leave any field blank to keep existing values untouched.",
+  studioTagFacesButton: "Tag faces",
+  faceModalTitle: "Tag faces",
+  faceModalDetectButton: "Detect (Apple Vision)",
+  faceModalDetecting: "Detecting faces…",
+  faceModalAddManualButton: "+ Add face circle",
+  faceModalAddManualActive: "Click on the photo to place a circle",
+  faceModalHint:
+    "Click any face to type a name (suggestions from Apple Contacts and your photos). Drag a circle to reposition it.",
+  faceModalNamePlaceholder: "Person's name (e.g. Jeanne Tremblay)",
+  faceModalNoFaces:
+    'No faces detected automatically. Click "+ Add face circle" to place one manually.',
+  faceModalSaveButton: "Save faces",
+  faceModalSizeLabel: "Circle size",
+  faceModalContactsHint: "Apple Contacts",
 };

@@ -19,12 +19,14 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
-        // Fast native thumbnail endpoint: `verso://thumb?path=<percent-encoded-file-path>`
+        // Fast native thumbnail endpoint: `verso://thumb?path=<percent-encoded-file-path>&size=320`
         if requestURL.host == "thumb" {
             let comps = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)
+            let requestedSize = comps?.queryItems?.first(where: { $0.name == "size" })?.value.flatMap(Int.init) ?? 320
+            let clampedSize = min(max(requestedSize, 120), 1600)
             guard let filePath = comps?.queryItems?.first(where: { $0.name == "path" })?.value,
                   !filePath.isEmpty,
-                  let thumbData = MediaMetadataWriter.createThumbnailJPEG(forFilePath: filePath, maxPixelSize: 320) else {
+                  let thumbData = MediaMetadataWriter.createThumbnailJPEG(forFilePath: filePath, maxPixelSize: clampedSize) else {
                 urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
                 return
             }

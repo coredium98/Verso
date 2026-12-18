@@ -178,7 +178,9 @@ export const frCatalog: TranslationCatalog = {
   tabOrganization: "Organisation",
   tabVersoStudio: "Photos (Verso)",
   studioFolderLabel: "Dossier",
+  studioAllFoldersOption: "Tous les sous-dossiers",
   studioRootFolderOption: "Racine du dossier",
+  studioSelectFolderButton: "Sélectionner ce dossier",
   studioSelectAll: "Tout sélectionner",
   studioDeselectAll: "Désélectionner",
   studioEmptyFolder: "Aucune photo dans ce dossier.",
@@ -217,4 +219,18 @@ export const frCatalog: TranslationCatalog = {
   studioFilterMissingPlace: "Sans lieu",
   studioFilterIncomplete: "Incomplètes",
   studioBatchLeaveBlankHint: "Laisse un champ vide pour conserver les valeurs existantes.",
+  studioTagFacesButton: "Identifier les visages",
+  faceModalTitle: "Identifier les visages",
+  faceModalDetectButton: "Détecter (Apple Vision)",
+  faceModalDetecting: "Analyse des visages…",
+  faceModalAddManualButton: "+ Ajouter un cercle",
+  faceModalAddManualActive: "Clique sur la photo pour placer un cercle",
+  faceModalHint:
+    "Clique sur un visage pour écrire son nom (suggestions depuis Apple Contacts et tes photos). Glisse un cercle pour le déplacer.",
+  faceModalNamePlaceholder: "Nom de la personne (ex. Jeanne Tremblay)",
+  faceModalNoFaces:
+    "Aucun visage détecté automatiquement. Clique sur « + Ajouter un cercle » pour en placer un manuellement.",
+  faceModalSaveButton: "Enregistrer les visages",
+  faceModalSizeLabel: "Taille du cercle",
+  faceModalContactsHint: "Contacts Apple",
 };
