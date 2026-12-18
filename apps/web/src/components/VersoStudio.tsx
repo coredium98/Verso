@@ -22,7 +22,6 @@ import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 
 type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
-const ALL_FOLDERS_VALUE = "__all__";
 
 interface VersoStudioProps {
   rule: FolderRuleDTO;
@@ -185,13 +184,6 @@ export function VersoStudio({
   useEffect(() => {
     void loadMedia();
   }, [loadMedia]);
-
-  // Folder options come from rule.discoveredSubfolders so the picker always stays synced with the Sidebar
-  const folderOptions = useMemo(() => {
-    return rule.discoveredSubfolders
-      .map((s) => ({ path: s.relativePath, count: s.mediaFileCount }))
-      .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
-  }, [rule.discoveredSubfolders]);
 
   // Known people across the entire parent folder for fast face-name autocomplete
   const knownPeople = useMemo(() => {
@@ -638,28 +630,46 @@ export function VersoStudio({
 
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
-            {folderOptions.length > 0 && (
-              <label className="studio-folder-picker">
-                <span className="inspector-label">{t.studioFolderLabel}</span>
-                <select
-                  className="select-field"
-                  value={selectedSubfolderPath ?? ALL_FOLDERS_VALUE}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    onSelectSubfolderPath(nextVal === ALL_FOLDERS_VALUE ? null : nextVal);
-                  }}
-                >
-                  <option value={ALL_FOLDERS_VALUE}>{t.studioAllFoldersOption}</option>
-                  {folderOptions.map((opt) => (
-                    <option key={opt.path} value={opt.path}>
-                      {opt.path} ({opt.count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <span className="meta-muted">
-              {visibleItems.length}/{folderScopedItems.length} photo(s)
+            <nav
+              className="finder-path-bar"
+              aria-label={t.studioFolderLabel}
+              title={
+                effectiveSubfolderPath
+                  ? `${rule.folderName}/${effectiveSubfolderPath}`
+                  : rule.folderName
+              }
+            >
+              <button
+                type="button"
+                className={`finder-path-crumb ${!effectiveSubfolderPath ? "is-current" : ""}`}
+                onClick={() => onSelectSubfolderPath(null)}
+              >
+                <SfIcon name="folder" size={13} />
+                <span>{rule.folderName}</span>
+              </button>
+              {effectiveSubfolderPath &&
+                effectiveSubfolderPath
+                  .split("/")
+                  .filter(Boolean)
+                  .map((seg, idx, arr) => {
+                    const partialPath = arr.slice(0, idx + 1).join("/");
+                    const isLast = idx === arr.length - 1;
+                    return (
+                      <span key={partialPath} className="finder-path-segment">
+                        <SfIcon name="chevron.right" size={10} />
+                        <button
+                          type="button"
+                          className={`finder-path-crumb ${isLast ? "is-current" : ""}`}
+                          onClick={() => onSelectSubfolderPath(partialPath)}
+                        >
+                          <span>{seg}</span>
+                        </button>
+                      </span>
+                    );
+                  })}
+            </nav>
+            <span className="studio-count-pill">
+              {visibleItems.length}/{folderScopedItems.length}
             </span>
           </div>
 
@@ -668,7 +678,7 @@ export function VersoStudio({
             {canUndoMetadata && (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary studio-compact-btn"
                 disabled={applying}
                 onClick={() => void handleUndoMetadata()}
               >
@@ -678,7 +688,7 @@ export function VersoStudio({
             {visibleItems.length > 0 && (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary studio-compact-btn"
                 onClick={() => {
                   if (allVisibleSelected) {
                     setSelectedPaths(new Set());
@@ -749,6 +759,8 @@ export function VersoStudio({
           <MediaViewRenderer
             viewMode={viewMode}
             items={visibleItems}
+            rootFolderName={rule.folderName}
+            currentSubfolderPath={effectiveSubfolderPath}
             selectedPaths={selectedPaths}
             language={language}
             t={t}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
@@ -13,6 +13,8 @@ export interface MediaBadgeInfo {
 interface MediaViewRendererProps {
   viewMode: Exclude<FinderViewMode, "icons">;
   items: MediaMetadataDTO[];
+  rootFolderName: string;
+  currentSubfolderPath?: string | null;
   selectedPaths?: Set<string>;
   language: UILanguage;
   t: TranslationCatalog;
@@ -45,9 +47,35 @@ function formatBytesCompact(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function DirectoryPathStrip({
+  rootFolderName,
+  subPath,
+}: {
+  rootFolderName: string;
+  subPath?: string | null;
+}) {
+  const segments = (subPath ?? "").split("/").filter(Boolean);
+  return (
+    <div className="finder-dir-strip" title={[rootFolderName, ...segments].join(" / ")}>
+      <span className="finder-dir-crumb">
+        <SfIcon name="folder" size={12} />
+        <span>{rootFolderName}</span>
+      </span>
+      {segments.map((seg, idx) => (
+        <span key={`${seg}-${idx}`} className="finder-dir-crumb">
+          <SfIcon name="chevron.right" size={10} />
+          <span className={idx === segments.length - 1 ? "is-leaf" : ""}>{seg}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function MediaViewRenderer({
   viewMode,
   items,
+  rootFolderName,
+  currentSubfolderPath,
   selectedPaths,
   language,
   t,
@@ -56,7 +84,6 @@ export function MediaViewRenderer({
   onQuickLook,
 }: MediaViewRendererProps) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [selectedFolderKey, setSelectedFolderKey] = useState<string | null>(null);
 
   // Sync activeIndex when selection changes or items list shrinks
   useEffect(() => {
@@ -92,35 +119,14 @@ export function MediaViewRenderer({
     return () => window.removeEventListener("keydown", handleKeys);
   }, [viewMode, items.length]);
 
-  const folderGroups = useMemo(() => {
-    const map = new Map<string, Array<{ item: MediaMetadataDTO; flatIndex: number }>>();
-    items.forEach((item, flatIndex) => {
-      const key = item.relativeFolder?.trim() || "";
-      let list = map.get(key);
-      if (!list) {
-        list = [];
-        map.set(key, list);
-      }
-      list.push({ item, flatIndex });
-    });
-    return Array.from(map.entries()).map(([folder, entries]) => ({ folder, entries }));
-  }, [items]);
-
-  const activeFolderGroup = useMemo(() => {
-    if (folderGroups.length === 0) return null;
-    if (selectedFolderKey !== null) {
-      const found = folderGroups.find((g) => g.folder === selectedFolderKey);
-      if (found) return found;
-    }
-    return folderGroups[0];
-  }, [folderGroups, selectedFolderKey]);
-
   const activeItem = items[activeIndex] ?? items[0] ?? null;
+  const activeDirectorySubPath = activeItem?.relativeFolder || currentSubfolderPath || null;
 
-  // 1. LIST VIEW (Finder List)
+  // 1. LIST VIEW (Finder List with Directory Path header)
   if (viewMode === "list") {
     return (
       <div className="finder-list-view" role="table" aria-label={t.viewModeList}>
+        <DirectoryPathStrip rootFolderName={rootFolderName} subPath={activeDirectorySubPath} />
         <div className="finder-list-header" role="row">
           <span role="columnheader">{t.viewColName}</span>
           <span role="columnheader">{t.viewColDate}</span>
@@ -182,128 +188,96 @@ export function MediaViewRenderer({
     );
   }
 
-  // 2. COLUMNS VIEW (Finder Miller Columns)
+  // 2. COLUMNS VIEW (Clean 2-pane Files + Live Preview with Directory Path header; Sidebar handles folder tree)
   if (viewMode === "columns") {
-    const showFolderCol = folderGroups.length > 1;
-    const colEntries = showFolderCol
-      ? (activeFolderGroup?.entries ?? [])
-      : items.map((item, flatIndex) => ({ item, flatIndex }));
-    const previewItem =
-      colEntries.find((e) => e.flatIndex === activeIndex)?.item ??
-      colEntries[0]?.item ??
-      activeItem;
-
     return (
-      <div className={`finder-columns-view ${showFolderCol ? "has-3-cols" : "has-2-cols"}`}>
-        {showFolderCol && (
+      <div className="finder-columns-shell">
+        <DirectoryPathStrip rootFolderName={rootFolderName} subPath={activeDirectorySubPath} />
+        <div className="finder-columns-view has-2-cols">
           <div className="finder-col-pane">
-            {folderGroups.map((group) => {
-              const isCurrent = activeFolderGroup?.folder === group.folder;
-              const label = group.folder || (language === "en" ? "Root folder" : "Dossier racine");
+            {items.map((item, flatIndex) => {
+              const isSelected = selectedPaths
+                ? selectedPaths.has(item.filePath)
+                : flatIndex === activeIndex;
+              const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=80`;
+              const badge = getBadge ? getBadge(item) : null;
               return (
                 <button
-                  key={group.folder || "__root__"}
+                  key={item.filePath}
                   type="button"
-                  className={`finder-col-row ${isCurrent ? "is-selected" : ""}`}
-                  onClick={() => {
-                    setSelectedFolderKey(group.folder);
-                    if (group.entries[0]) {
-                      setActiveIndex(group.entries[0].flatIndex);
-                    }
+                  className={`finder-col-row ${isSelected ? "is-selected" : ""}`}
+                  onClick={(e) => {
+                    setActiveIndex(flatIndex);
+                    onItemClick?.(flatIndex, item.filePath, e);
                   }}
+                  onDoubleClick={() => onQuickLook(item.filePath)}
                 >
                   <span className="finder-col-row-left">
-                    <SfIcon name="folder" size={14} />
-                    <span className="finder-col-row-label">{label}</span>
+                    <img src={thumbUrl} alt="" className="finder-col-thumb" loading="lazy" />
+                    <span className="finder-col-row-label" title={item.filename}>
+                      {item.filename}
+                    </span>
                   </span>
-                  <span className="finder-col-row-meta">
-                    <span>{group.entries.length}</span>
-                    <SfIcon name="chevron.right" size={11} />
-                  </span>
+                  {badge && (
+                    <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
+                  )}
                 </button>
               );
             })}
           </div>
-        )}
 
-        <div className="finder-col-pane">
-          {colEntries.map(({ item, flatIndex }) => {
-            const isSelected = selectedPaths
-              ? selectedPaths.has(item.filePath)
-              : flatIndex === activeIndex;
-            const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=80`;
-            return (
-              <button
-                key={item.filePath}
-                type="button"
-                className={`finder-col-row ${isSelected ? "is-selected" : ""}`}
-                onClick={(e) => {
-                  setActiveIndex(flatIndex);
-                  onItemClick?.(flatIndex, item.filePath, e);
-                }}
-                onDoubleClick={() => onQuickLook(item.filePath)}
-              >
-                <span className="finder-col-row-left">
-                  <img src={thumbUrl} alt="" className="finder-col-thumb" loading="lazy" />
-                  <span className="finder-col-row-label" title={item.filename}>
-                    {item.filename}
+          <div className="finder-col-preview">
+            {activeItem && (
+              <>
+                <div
+                  className="finder-col-preview-stage"
+                  onDoubleClick={() => onQuickLook(activeItem.filePath)}
+                >
+                  <img
+                    src={`verso://thumb?path=${encodeURIComponent(activeItem.filePath)}&size=900`}
+                    alt={activeItem.filename}
+                    className="finder-col-preview-img"
+                  />
+                </div>
+                <div className="finder-col-preview-meta">
+                  <strong className="finder-col-preview-name">{activeItem.filename}</strong>
+                  <span className="meta-muted">
+                    {activeItem.pixelWidth && activeItem.pixelHeight
+                      ? `${activeItem.pixelWidth} × ${activeItem.pixelHeight} px · `
+                      : ""}
+                    {formatBytesCompact(activeItem.fileSizeBytes)}
                   </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="finder-col-preview">
-          {previewItem && (
-            <>
-              <div
-                className="finder-col-preview-stage"
-                onDoubleClick={() => onQuickLook(previewItem.filePath)}
-              >
-                <img
-                  src={`verso://thumb?path=${encodeURIComponent(previewItem.filePath)}&size=900`}
-                  alt={previewItem.filename}
-                  className="finder-col-preview-img"
-                />
-              </div>
-              <div className="finder-col-preview-meta">
-                <strong className="finder-col-preview-name">{previewItem.filename}</strong>
-                <span className="meta-muted">
-                  {previewItem.pixelWidth && previewItem.pixelHeight
-                    ? `${previewItem.pixelWidth} × ${previewItem.pixelHeight} px · `
-                    : ""}
-                  {formatBytesCompact(previewItem.fileSizeBytes)}
-                </span>
-                <div className="finder-col-preview-rows">
-                  <div>
-                    <span className="meta-muted">{t.viewColDate}: </span>
-                    <span>
-                      {formatExistingExifDate(previewItem.captureDateRaw, language) ?? "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="meta-muted">{t.viewColPlace}: </span>
-                    <span>{formatPlaceShort(previewItem) ?? "—"}</span>
-                  </div>
-                  <div>
-                    <span className="meta-muted">{t.viewColPeople}: </span>
-                    <span>{formatPeopleShort(previewItem) ?? "—"}</span>
+                  <div className="finder-col-preview-rows">
+                    <div>
+                      <span className="meta-muted">{t.viewColDate}: </span>
+                      <span>
+                        {formatExistingExifDate(activeItem.captureDateRaw, language) ?? "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="meta-muted">{t.viewColPlace}: </span>
+                      <span>{formatPlaceShort(activeItem) ?? "—"}</span>
+                    </div>
+                    <div>
+                      <span className="meta-muted">{t.viewColPeople}: </span>
+                      <span>{formatPeopleShort(activeItem) ?? "—"}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     );
   }
 
-  // 3. GALLERY VIEW (Finder Gallery: large hero preview + bottom filmstrip)
+  // 3. GALLERY VIEW (Finder Gallery: Directory Path + large hero preview + bottom filmstrip)
   return (
     <div className="finder-gallery-view">
       {activeItem && (
         <div className="finder-gallery-stage">
+          <DirectoryPathStrip rootFolderName={rootFolderName} subPath={activeDirectorySubPath} />
           <div
             className="finder-gallery-hero"
             onDoubleClick={() => onQuickLook(activeItem.filePath)}

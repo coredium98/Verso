@@ -234,6 +234,8 @@ export function SubfolderVisualOrganize({
         <MediaViewRenderer
           viewMode={viewMode}
           items={items}
+          rootFolderName={rule.folderName}
+          currentSubfolderPath={subfolder.relativePath}
           language={language}
           t={t}
           getBadge={(item) => {
