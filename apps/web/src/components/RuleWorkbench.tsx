@@ -8,6 +8,7 @@ import type {
   UpdateRulePayload,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
+import { FolderOverview } from "./FolderOverview";
 import { SubfolderTable } from "./SubfolderTable";
 import { VersoStudio } from "./VersoStudio";
 
@@ -137,7 +138,7 @@ export function RuleWorkbench({
   onSubfolderContextMenu,
 }: RuleWorkbenchProps) {
   const [directPrefixDraft, setDirectPrefixDraft] = useState(rule?.effectiveDirectPrefix ?? "");
-  const [activeTab, setActiveTab] = useState<"organize" | "studio">("organize");
+  const [activeTab, setActiveTab] = useState<"overview" | "organize" | "studio">("overview");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const cancelledRef = useRef(false);
@@ -261,11 +262,11 @@ export function RuleWorkbench({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "organize"}
-              className={`segment-btn ${activeTab === "organize" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("organize")}
+              aria-selected={activeTab === "overview"}
+              className={`segment-btn ${activeTab === "overview" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("overview")}
             >
-              {t.tabOrganization}
+              {t.tabOverview}
             </button>
             <button
               type="button"
@@ -275,6 +276,15 @@ export function RuleWorkbench({
               onClick={() => setActiveTab("studio")}
             >
               {t.tabVersoStudio}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "organize"}
+              className={`segment-btn ${activeTab === "organize" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("organize")}
+            >
+              {t.tabOrganization}
             </button>
           </div>
 
@@ -456,7 +466,18 @@ export function RuleWorkbench({
           </div>
         )}
 
-      {activeTab === "studio" ? (
+      {activeTab === "overview" ? (
+        <FolderOverview
+          rule={rule}
+          selectedSubfolderPath={selectedSubfolderPath}
+          language={language}
+          t={t}
+          onQuickLook={onQuickLook}
+          onOpenStudio={() => setActiveTab("studio")}
+          onStatusNotice={onStatusNotice}
+          onError={onError}
+        />
+      ) : activeTab === "studio" ? (
         <VersoStudio
           rule={rule}
           selectedSubfolderPath={selectedSubfolderPath}

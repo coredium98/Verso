@@ -160,6 +160,7 @@ export interface TranslationCatalog {
   kindPhoto: string;
   kindVideo: string;
   kindOther: string;
+  tabOverview: string;
   tabOrganization: string;
   tabVersoStudio: string;
   studioFolderLabel: string;
@@ -213,4 +214,21 @@ export interface TranslationCatalog {
   faceModalSaveButton: string;
   faceModalSizeLabel: string;
   faceModalContactsHint: string;
+  overviewPhotosTotal: string;
+  overviewDatedLabel: string;
+  overviewLocatedLabel: string;
+  overviewPeopleLabel: string;
+  overviewPeopleHeading: string;
+  overviewNoPeopleYet: string;
+  overviewDatesHeading: string;
+  overviewNoDatesYet: string;
+  overviewPlacesHeading: string;
+  overviewNoPlacesYet: string;
+  overviewSuggestionsHeading: string;
+  overviewSuggestionsScanButton: string;
+  overviewSuggestionsScanning: string;
+  overviewSuggestionsEmpty: string;
+  overviewSuggestionsNeedNamed: string;
+  overviewApproveSelected: string;
+  overviewBackToSummary: string;
 }

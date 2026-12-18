@@ -27,18 +27,19 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
-        // Fast native thumbnail endpoint: `verso://thumb?path=<percent-encoded-file-path>&size=320`
+        // Fast native thumbnail endpoint: `verso://thumb?path=<encoded>&size=320&crop=x,y,w,h`
         if requestURL.host == "thumb" {
             let comps = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)
             let requestedSize = comps?.queryItems?.first(where: { $0.name == "size" })?.value.flatMap(Int.init) ?? 320
-            let clampedSize = min(max(requestedSize, 120), 1600)
+            let clampedSize = min(max(requestedSize, 80), 1600)
+            let cropParam = comps?.queryItems?.first(where: { $0.name == "crop" })?.value
             guard let filePath = comps?.queryItems?.first(where: { $0.name == "path" })?.value,
                   !filePath.isEmpty else {
                 urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
                 return
             }
 
-            let cacheKey = "\(filePath)|\(clampedSize)" as NSString
+            let cacheKey = "\(filePath)|\(clampedSize)|\(cropParam ?? "")" as NSString
             if let cached = thumbCache.object(forKey: cacheKey) {
                 let data = cached as Data
                 let response = URLResponse(
@@ -58,10 +59,30 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             let cacheKeyString = cacheKey as String
 
             Task.detached(priority: .userInitiated) {
-                let thumbData = MediaMetadataWriter.createThumbnailJPEG(
-                    forFilePath: filePath,
-                    maxPixelSize: clampedSize
-                )
+                let thumbData: Data?
+                if let cropStr = cropParam {
+                    let parts = cropStr.split(separator: ",").compactMap { Double($0) }
+                    if parts.count == 4 {
+                        thumbData = FaceMatcher.createCroppedFaceJPEG(
+                            forFilePath: filePath,
+                            x: parts[0],
+                            y: parts[1],
+                            width: parts[2],
+                            height: parts[3],
+                            maxPixelSize: clampedSize
+                        )
+                    } else {
+                        thumbData = MediaMetadataWriter.createThumbnailJPEG(
+                            forFilePath: filePath,
+                            maxPixelSize: clampedSize
+                        )
+                    }
+                } else {
+                    thumbData = MediaMetadataWriter.createThumbnailJPEG(
+                        forFilePath: filePath,
+                        maxPixelSize: clampedSize
+                    )
+                }
                 await MainActor.run { [weak self] in
                     guard let self, let task = self.activeTasks.removeValue(forKey: taskID) else {
                         return
