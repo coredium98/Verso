@@ -17,6 +17,12 @@
   --color-accent-safelight-hover: #ff4f8e;
   --color-accent-safelight-tint: rgba(255, 45, 120, 0.12);
   --color-accent-destructive: #ff453a;
+  --color-accent-warning: #fbbf24;
+  --color-accent-success: #86efac;
+  --color-accent-success-tint: rgba(74, 222, 128, 0.12);
+  --color-accent-success-border: rgba(74, 222, 128, 0.3);
+  --shadow-popover: 0 12px 28px rgba(0, 0, 0, 0.65);
+  --shadow-dialog: 0 18px 44px rgba(0, 0, 0, 0.72);
 
   /* Typography colors */
   --color-text-primary: #f5eff2;
@@ -73,6 +79,12 @@
     --color-accent-safelight-hover: #b81858;
     --color-accent-safelight-tint: rgba(214, 31, 105, 0.09);
     --color-accent-destructive: #d70015;
+    --color-accent-warning: #b45309;
+    --color-accent-success: #15803d;
+    --color-accent-success-tint: rgba(21, 128, 61, 0.1);
+    --color-accent-success-border: rgba(21, 128, 61, 0.28);
+    --shadow-popover: 0 10px 26px rgba(29, 21, 25, 0.16);
+    --shadow-dialog: 0 18px 42px rgba(29, 21, 25, 0.22);
 
     --color-text-primary: #1d1519;
     --color-text-secondary: #5e4e56;
