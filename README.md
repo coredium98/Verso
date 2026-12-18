@@ -1,55 +1,69 @@
 # Verso
 
-Verso is a lightweight macOS media folder watcher and sequential batch stamper with an on-demand React workbench.
+Verso is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and lossless metadata studio for **macOS** (Apple macOS 27 Liquid Glass) and **Windows** (Windows 11 Fluent / Tauri 2).
 
-It watches configured folders through macOS `FSEvents` at zero idle CPU cost, stamps incoming photos and videos sequentially (`ABC-1.heic`, `ABC-2.mov`, `ABC-3.jpg`), supports switching active batch prefixes inside any subfolder without altering previously catalogued files, and reads EXIF and GPS metadata natively through Apple `ImageIO`.
+Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, on-device Apple Vision face tagging, smart Finder-style search, and all four canonical macOS Finder views.
 
-## Highlights
+## Key Features
 
-- **Zero idle WebView or GPU overhead**: While running in the macOS menu bar, Verso keeps no window or `WKWebView` instance in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU). Opening the workbench instantiates the `WKWebView` on demand; closing the window (`Cmd+W`) tears it down immediately and returns memory to the system.
-- **Single-instance & clean Spotlight hygiene**: Local builds stage in `dist.noindex/` or `$TMPDIR`, and `make install` atomically installs `/Applications/Verso.app` via `ditto` while pruning stale LaunchServices entries and enforcing `LSMultipleInstancesProhibited`.
-- **Recursive subfolder discovery**: Point Verso at a parent directory once. Every existing and newly created subfolder automatically stamps incoming files with that subfolder's name (`ABC-1`, `CDE-1`), or with a custom active batch prefix configured per subfolder.
-- **Flexible batch switching**: Switch a folder's active prefix (for example `XYZ` to `CDE`) at any time. Previously stamped batches remain untouched, and you can choose per-prefix counters (`CDE-1`, resuming `XYZ-4` if selected again) or continuous folder-wide numbering (`CDE-4`).
-- **Write stabilization**: Large video copies and progressive image writes are checked for size and modification stability before renaming, preventing mid-write mutations.
-- **Transport-agnostic UI bridge**: All React UI state flows through a typed JSON-RPC bridge (`web/src/bridge/client.ts`) designed to work unchanged over Swift `WKWebView` today or a Rust/Tauri backend later.
+### Photo Metadata Studio (`Photos (Verso)`)
 
-## Repository layout
+- **Lossless EXIF / IPTC / XMP writing**: Updates capture dates (including pre-1970 archival dates), GPS coordinates, city/venue/country, captions, keywords, and face regions without re-encoding image pixels. Original scan dates are preserved automatically.
+- **Single smart natural-language date input**: Type dates naturally in English or French (`September 12, 1978`, `juillet 1978`, `1978`, `circa 1965`, `1978-09-12`) or pick from a calendar.
+- **Hybrid offline + OpenStreetMap location search**: Instant offline city database enriched with OpenStreetMap Nominatim for museums, parks, and landmarks, plus free-form venue entry.
+- **On-device Apple Vision face tagging**: Detects faces locally (`VNDetectFaceRectanglesRequest`), supports manual draggable/resizable face circles, autocompletes read-only from Apple Contacts, and writes standard `XMP mwg-rs:Regions` (Lightroom) alongside searchable `IPTC:Keywords` (Apple Photos).
+- **Smart Search & Finder-style Scope Bar (`⌘F`)**: Search by person, place, year, or month (FR/EN) with clickable filter tokens and one-click scope switching between the active subfolder and the entire parent folder.
+- **All 4 Apple Finder Views**: Switch seamlessly between **Icons**, **List**, **Columns (Miller)**, and **Gallery** views across both Photos and Organization tabs.
+
+### Folder Overview (`Aperçu`)
+
+- **Adaptive parent & subfolder analytics**: Instant breakdown of total photos, dated/located/tagged coverage, top places, and yearly timeline.
+- **People browser & Apple Vision batch suggestions**: Browse circular portraits of identified people, view all photos of a person, and batch-approve on-device Apple Vision face matches (`VNGenerateImageFeaturePrintRequest`) with full Undo support.
+
+### Automated Folder Organization (`Organisation`)
+
+- **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no `WKWebView` in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU).
+- **Recursive subfolder discovery & visual management**: Automatically discovers nested subfolders, displays individual photo grids with `Numbered` / `Unnumbered` status badges, and supports switching active batch prefixes (`ABC-1`, `CDE-1`) without altering previously catalogued files.
+- **Safe cleanup & inbox routing**: Built-in whitespace trimming, folder capitalization, multi-series organizer, generic unknown-prefix inbox routing, write stabilization for large files, and batch Undo.
+
+### Native Desktop Experience
+
+- **Apple macOS 27 Liquid Glass & Windows 11 Fluent**: Warm Matte Paper light mode, Slate Dark mode, System/Light/Dark appearance preference, bilingual EN/FR interface, standard keyboard shortcuts (`⌘F`, `⌘,`, `⌘1/2/3`, `⌘A`, `Space`, `⌘Z`, `⌘R`), and automatic GitHub Releases update notifications in **Settings (`⌘,`)**.
+
+## Repository Layout
 
 ```text
 Verso/
-├── Package.swift                 # Swift 6 package manifest
-├── package.json                  # Workspace scripts (lint, typecheck, test, build, format)
-├── Makefile                      # Unified developer commands (make check, make install)
-├── macos/
-│   ├── Resources/Info.plist
-│   ├── Sources/
-│   │   ├── VersoCore/            # Pure deterministic sequence planner & domain models
-│   │   ├── VersoMetadata/        # Native ImageIO EXIF / GPS / dimensions inspector
-│   │   ├── VersoSystem/          # FSEvents stream, write stabilizer, atomic JSON store
-│   │   └── VersoApp/             # Menu bar daemon, custom URL scheme & WKWebView bridge
-│   └── Tests/VersoCoreTests/     # Swift Testing unit suite
-├── web/
-│   ├── eslint.config.js          # ESLint 9 strict TypeScript + React Hooks rules
-│   ├── src/
-│   │   ├── bridge/client.ts      # Transport-agnostic IPC client
-│   │   ├── components/           # Safelight workbench React components
-│   │   ├── i18n/                 # Bilingual EN / FR catalogs
-│   │   ├── styles/               # Safelight design tokens & layout CSS
-│   │   └── __tests__/            # Vitest & React Testing Library unit tests
-│   └── vite.config.ts
-├── shared/schema/commands.json   # Shared IPC command contract
-├── docs/                         # Architecture & IPC protocol documentation
-└── scripts/                      # bundle-app.sh, install-app.sh & generate-icon.swift
+├── Package.swift                      # Swift 6 package manifest (macOS native daemon)
+├── package.json                       # Workspace scripts (lint, typecheck, test, build, format)
+├── Makefile                           # Unified developer commands (make check, make install)
+├── apps/
+│   ├── web/                           # React + TypeScript workbench UI (Vite + Vitest)
+│   │   ├── src/bridge/                # Transport-agnostic IPC client (WKWebView & Tauri)
+│   │   ├── src/components/            # Overview, Studio, Smart Search, 4 Finder Views, Settings
+│   │   ├── src/i18n/                  # Bilingual EN / FR catalogs with parity tests
+│   │   ├── src/styles/                # macOS 27 Liquid Glass & Windows 11 Fluent tokens
+│   │   └── src/utils/                 # Natural date parser, media search, place search, updates
+│   ├── desktop-macos/                 # Native Swift 6 macOS app & tests
+│   │   ├── Sources/VersoCore/         # Deterministic sequence planner, cleaners & domain models
+│   │   ├── Sources/VersoMetadata/     # Lossless ImageIO EXIF/IPTC/XMP writer & Apple Vision
+│   │   ├── Sources/VersoSystem/       # FSEvents watcher, write stabilizer & atomic JSON store
+│   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
+│   │   └── Tests/VersoCoreTests/      # Swift Testing unit suite
+│   └── desktop-tauri/                 # Cross-platform Rust + Tauri 2 backend (Windows & macOS)
+├── shared/schema/commands.json        # Shared IPC command contract
+├── docs/                              # Architecture, IPC protocol & ADRs
+└── scripts/                           # bundle-app.sh, install-app.sh & icon generator
 ```
 
 ## Quickstart
 
 ### Prerequisites
 
-- macOS 14 or newer with Swift 6 (`Xcode` or Command Line Tools)
-- Node.js 20 or newer
+- **macOS**: macOS 14+ with Swift 6 (`Xcode` or Command Line Tools) and Node.js 20+
+- **Windows (Tauri)**: Rust toolchain + WebView2 + Node.js 20+
 
-### Build and install `Verso.app`
+### Build and Install `Verso.app` (macOS)
 
 ```bash
 npm install
@@ -57,13 +71,13 @@ make check
 make install
 ```
 
-`make check` verifies Prettier formatting, strict ESLint rules, TypeScript types, Vitest frontend tests, and Swift Testing suites. `make install` packages a standalone release bundle in `$TMPDIR` and installs it cleanly to `/Applications/Verso.app`.
+`make check` runs Prettier formatting checks, strict ESLint rules, TypeScript type checking, Vitest frontend unit tests, and Swift Testing suites. `make install` packages a release bundle and installs `/Applications/Verso.app`.
 
-### Development commands
+### Development Commands
 
 ```bash
 npm run dev            # Start Vite UI preview in browser
-make check             # Run all formatting, lint, typecheck, web, and Swift tests
+make check             # Run format, lint, typecheck, web tests, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app
 make install           # Atomically build, replace, and register /Applications/Verso.app
 ```
