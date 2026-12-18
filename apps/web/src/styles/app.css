@@ -2479,3 +2479,301 @@ input[type="search"] {
   background-color: rgba(180, 83, 9, 0.88);
   color: #ffffff;
 }
+
+/* ============================================================================
+ * Smart Search Bar & Finder-Style Scope Bar (macOS 27 Liquid Glass)
+ * ============================================================================ */
+
+.smart-search-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  z-index: 15;
+}
+
+.smart-search-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--glass-capsule-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim-shadow);
+  cursor: text;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.smart-search-pill.is-focused {
+  border-color: var(--color-accent-safelight);
+  box-shadow:
+    0 0 0 3px var(--color-accent-safelight-tint),
+    var(--glass-rim-shadow);
+  background: var(--color-bg-tray);
+}
+
+.smart-search-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+}
+
+.smart-search-pill.is-focused .smart-search-icon {
+  color: var(--color-accent-safelight);
+}
+
+.smart-search-tokens {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.smart-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px 0 8px;
+  border-radius: 999px;
+  background: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid color-mix(in srgb, var(--color-accent-safelight) 26%, transparent);
+}
+
+.smart-token-kind {
+  opacity: 0.72;
+  font-size: 11px;
+}
+
+.smart-token-label {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.smart-token-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 0;
+}
+
+.smart-token-remove:hover {
+  background: rgba(0, 0, 0, 0.12);
+  color: var(--color-text-primary);
+}
+
+.smart-search-input {
+  flex: 1;
+  min-width: 150px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  height: 28px;
+  padding: 0;
+}
+
+.smart-search-input::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.smart-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.smart-search-clear:hover {
+  color: var(--color-text-primary);
+  background: var(--color-accent-safelight-tint);
+}
+
+.smart-search-kbd {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--color-hairline);
+  background: var(--color-bg-elevated);
+  flex-shrink: 0;
+}
+
+.smart-search-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--color-bg-popover);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 30;
+}
+
+.smart-search-popover-header {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
+  padding: 4px 10px 6px;
+}
+
+.smart-search-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 100ms ease;
+}
+
+.smart-search-option.is-highlighted,
+.smart-search-option:hover {
+  background: var(--color-accent-safelight-tint);
+}
+
+.smart-search-option-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.smart-search-option-icon {
+  display: inline-flex;
+  color: var(--color-accent-safelight);
+  flex-shrink: 0;
+}
+
+.smart-search-option-label {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.smart-search-option-kind {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
+
+.smart-search-option-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-bg-elevated);
+}
+
+.finder-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-hairline);
+}
+
+.finder-scope-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.finder-scope-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.finder-scope-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.finder-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.finder-scope-btn:hover {
+  color: var(--color-text-primary);
+  background: var(--color-accent-safelight-tint);
+}
+
+.finder-scope-btn.is-active {
+  background: var(--color-bg-tray);
+  color: var(--color-accent-safelight);
+  font-weight: 600;
+  border-color: var(--color-hairline-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.finder-scope-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}

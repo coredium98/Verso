@@ -14,7 +14,9 @@ import {
   searchOpenStreetMapPlaces,
   type PlaceSuggestion,
 } from "../utils/placeSearch";
+import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import { FaceTagModal } from "./FaceTagModal";
+import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 
 type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
 const ALL_FOLDERS_VALUE = "__all__";
@@ -25,6 +27,7 @@ interface VersoStudioProps {
   onSelectSubfolderPath: (path: string | null) => void;
   language: UILanguage;
   t: TranslationCatalog;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onQuickLook: (filePath: string) => void;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
@@ -102,6 +105,7 @@ export function VersoStudio({
   onSelectSubfolderPath,
   language,
   t,
+  searchInputRef,
   onQuickLook,
   onStatusNotice,
   onError,
@@ -109,6 +113,9 @@ export function VersoStudio({
   const [items, setItems] = useState<MediaMetadataDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<StudioFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchTokens, setSearchTokens] = useState<SearchToken[]>([]);
+  const [searchScope, setSearchScope] = useState<SearchScope>("current");
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const lastClickedIndexRef = useRef<number | null>(null);
   const calendarInputRef = useRef<HTMLInputElement | null>(null);
@@ -134,19 +141,22 @@ export function VersoStudio({
   const [applying, setApplying] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
 
-  // Reset selection when switching parent rule or sidebar subfolder
+  // Reset selection & scope when switching parent rule or sidebar subfolder
   useEffect(() => {
     setSelectedPaths(new Set());
     lastClickedIndexRef.current = null;
+    setSearchScope("current");
   }, [rule.id, selectedSubfolderPath]);
 
-  // Load directly from the selected subfolder (fast!) or recursively from parent when none selected
+  const effectiveSubfolderPath = searchScope === "parent" ? null : selectedSubfolderPath;
+
+  // Load directly from the selected subfolder (fast!) or recursively from parent when parent scope is active
   const loadMedia = useCallback(async () => {
     setLoading(true);
     try {
       const list = await versoBridge.invoke("listFolderMedia", {
         ruleID: rule.id,
-        relativeSubfolderPath: selectedSubfolderPath,
+        relativeSubfolderPath: effectiveSubfolderPath,
         recursive: true,
       });
       setItems(list);
@@ -163,7 +173,7 @@ export function VersoStudio({
     } finally {
       setLoading(false);
     }
-  }, [rule.id, selectedSubfolderPath, onError]);
+  }, [rule.id, effectiveSubfolderPath, onError]);
 
   useEffect(() => {
     void loadMedia();
@@ -215,18 +225,26 @@ export function VersoStudio({
     return { all: folderScopedItems.length, missingDate, missingPlace, incomplete };
   }, [folderScopedItems]);
 
+  const hasActiveSearch = searchQuery.trim().length > 0 || searchTokens.length > 0;
+
   const visibleItems = useMemo(() => {
+    let base: MediaMetadataDTO[];
     switch (filter) {
       case "missingDate":
-        return folderScopedItems.filter((i) => !hasPhotoDate(i));
+        base = folderScopedItems.filter((i) => !hasPhotoDate(i));
+        break;
       case "missingPlace":
-        return folderScopedItems.filter((i) => !hasPhotoPlace(i));
+        base = folderScopedItems.filter((i) => !hasPhotoPlace(i));
+        break;
       case "incomplete":
-        return folderScopedItems.filter(isPhotoIncomplete);
+        base = folderScopedItems.filter(isPhotoIncomplete);
+        break;
       default:
-        return folderScopedItems;
+        base = folderScopedItems;
+        break;
     }
-  }, [folderScopedItems, filter]);
+    return filterMediaBySearch(base, searchQuery, searchTokens);
+  }, [folderScopedItems, filter, searchQuery, searchTokens]);
 
   // Group visible items by relativeFolder when viewing All Subfolders with multiple folders
   const groupedSections = useMemo(() => {
@@ -559,6 +577,22 @@ export function VersoStudio({
     <div className="studio-layout">
       {/* LEFT: Contact Sheet Grid (supports recursive parent + nested subfolders) */}
       <div className="studio-grid-pane">
+        <SmartSearchBar
+          query={searchQuery}
+          tokens={searchTokens}
+          scope={searchScope}
+          parentFolderName={rule.folderName}
+          currentSubfolderPath={selectedSubfolderPath}
+          items={folderScopedItems}
+          resultCount={visibleItems.length}
+          language={language}
+          t={t}
+          inputRef={searchInputRef}
+          onQueryChange={setSearchQuery}
+          onTokensChange={setSearchTokens}
+          onScopeChange={setSearchScope}
+        />
+
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
             {folderOptions.length > 0 && (
@@ -654,7 +688,19 @@ export function VersoStudio({
         {loading && items.length === 0 ? (
           <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>
         ) : visibleItems.length === 0 ? (
-          <div className="studio-empty">{t.studioEmptyFolder}</div>
+          <div className="studio-empty">
+            <div>{hasActiveSearch ? t.searchNoResultsTitle : t.studioEmptyFolder}</div>
+            {hasActiveSearch && selectedSubfolderPath !== null && searchScope === "current" && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ marginTop: "10px" }}
+                onClick={() => setSearchScope("parent")}
+              >
+                {t.searchExpandToParentAction} « {rule.folderName} »
+              </button>
+            )}
+          </div>
         ) : showFolderHeaders ? (
           <div className="studio-grouped-sections">
             {groupedSections.map((section) => {

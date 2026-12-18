@@ -459,6 +459,7 @@ export function RuleWorkbench({
           onSelectSubfolderPath={onSelectSubfolderPath}
           language={language}
           t={t}
+          searchInputRef={searchInputRef}
           onQuickLook={onQuickLook}
           onStatusNotice={onStatusNotice}
           onError={onError}
