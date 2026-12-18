@@ -9,6 +9,7 @@ import type {
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 import { FolderOverview } from "./FolderOverview";
+import { SfIcon } from "./SfIcons";
 import { SubfolderTable } from "./SubfolderTable";
 import { SubfolderVisualOrganize } from "./SubfolderVisualOrganize";
 import { VersoStudio } from "./VersoStudio";
@@ -52,54 +53,6 @@ interface RuleWorkbenchProps {
     rule: FolderRuleDTO,
     sub: DiscoveredSubfolderDTO,
   ) => void;
-}
-
-function SidebarToggleGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.25" />
-      <line x1="6" y1="3" x2="6" y2="13" stroke="currentColor" strokeWidth="1.25" />
-    </svg>
-  );
-}
-
-function InspectorToggleGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.25" />
-      <line x1="10" y1="3" x2="10" y2="13" stroke="currentColor" strokeWidth="1.25" />
-    </svg>
-  );
-}
-
-function MoreActionsGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="3.5" cy="8" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="12.5" cy="8" r="1.25" />
-    </svg>
-  );
-}
-
-function UndoGlyph() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M5.5 3.5L2.5 6.5L5.5 9.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M3 6.5H9.5C11.7 6.5 13.5 8.1 13.5 10.25C13.5 12.1 12.1 13.25 10.2 13.25H7.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 export function RuleWorkbench({
@@ -178,24 +131,28 @@ export function RuleWorkbench({
     return (
       <main className="main-pane">
         <div className="pane-topbar">
-          <button
-            type="button"
-            className="btn btn-quiet"
-            title={t.toggleSidebarTooltip}
-            aria-label={t.toggleSidebarTooltip}
-            onClick={onToggleSidebar}
-          >
-            <SidebarToggleGlyph />
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet"
-            title={t.toggleInspectorTooltip}
-            aria-label={t.toggleInspectorTooltip}
-            onClick={onToggleInspector}
-          >
-            <InspectorToggleGlyph />
-          </button>
+          <div className="glass-capsule">
+            <button
+              type="button"
+              className={`glass-icon-btn ${!sidebarCollapsed ? "is-active" : ""}`}
+              title={t.toggleSidebarTooltip}
+              aria-label={t.toggleSidebarTooltip}
+              onClick={onToggleSidebar}
+            >
+              <SfIcon name="sidebar.left" size={16} />
+            </button>
+          </div>
+          <div className="glass-capsule">
+            <button
+              type="button"
+              className={`glass-icon-btn ${!inspectorCollapsed ? "is-active" : ""}`}
+              title={t.toggleInspectorTooltip}
+              aria-label={t.toggleInspectorTooltip}
+              onClick={onToggleInspector}
+            >
+              <SfIcon name="sidebar.right" size={16} />
+            </button>
+          </div>
         </div>
         <div className="empty-workbench">
           <h2>{t.noFoldersTitle}</h2>
@@ -232,16 +189,18 @@ export function RuleWorkbench({
     <main className="main-pane">
       <header className="pane-topbar">
         <div className="pane-topbar-left">
-          <button
-            type="button"
-            className="btn btn-quiet"
-            title={t.toggleSidebarTooltip}
-            aria-label={t.toggleSidebarTooltip}
-            aria-pressed={!sidebarCollapsed}
-            onClick={onToggleSidebar}
-          >
-            <SidebarToggleGlyph />
-          </button>
+          <div className="glass-capsule">
+            <button
+              type="button"
+              className={`glass-icon-btn ${!sidebarCollapsed ? "is-active" : ""}`}
+              title={t.toggleSidebarTooltip}
+              aria-label={t.toggleSidebarTooltip}
+              aria-pressed={!sidebarCollapsed}
+              onClick={onToggleSidebar}
+            >
+              <SfIcon name="sidebar.left" size={16} />
+            </button>
+          </div>
           <div className="pane-title-block">
             <div className="pane-title-line">
               <h1 className="pane-title">{rule.folderName}</h1>
@@ -265,33 +224,36 @@ export function RuleWorkbench({
         </div>
 
         <div className="pane-toolbar-right">
-          <div className="segmented" role="tablist" aria-label="Verso mode">
+          <div className="glass-capsule" role="tablist" aria-label="Verso mode">
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "overview"}
-              className={`segment-btn ${activeTab === "overview" ? "is-active" : ""}`}
+              className={`glass-tab-btn ${activeTab === "overview" ? "is-active" : ""}`}
               onClick={() => setActiveTab("overview")}
             >
-              {t.tabOverview}
+              <SfIcon name="square.grid.2x2" size={14} />
+              <span>{t.tabOverview}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "studio"}
-              className={`segment-btn ${activeTab === "studio" ? "is-active" : ""}`}
+              className={`glass-tab-btn ${activeTab === "studio" ? "is-active" : ""}`}
               onClick={() => setActiveTab("studio")}
             >
-              {t.tabVersoStudio}
+              <SfIcon name="photo.on.rectangle" size={14} />
+              <span>{t.tabVersoStudio}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "organize"}
-              className={`segment-btn ${activeTab === "organize" ? "is-active" : ""}`}
+              className={`glass-tab-btn ${activeTab === "organize" ? "is-active" : ""}`}
               onClick={() => setActiveTab("organize")}
             >
-              {t.tabOrganization}
+              <SfIcon name="slider.horizontal.3" size={14} />
+              <span>{t.tabOrganization}</span>
             </button>
           </div>
 
@@ -314,125 +276,131 @@ export function RuleWorkbench({
             </button>
           </label>
 
-          <button type="button" className="btn" onClick={() => onScanNow(rule.id)}>
-            {t.scanNow}
-          </button>
-
-          <button
-            type="button"
-            className="btn"
-            disabled={undoBatchCount === 0}
-            title={
-              undoBatchCount > 1
-                ? `${t.undoLastActionTooltip} (${undoBatchCount})`
-                : t.undoLastActionTooltip
-            }
-            onClick={onUndoLatest}
-          >
-            <UndoGlyph />
-            <span>
-              {t.undoRenameAction}
-              {undoBatchCount > 1 ? ` (${undoBatchCount})` : ""}
-            </span>
-          </button>
-
-          <div className="toolbar-menu-anchor" ref={moreMenuRef}>
+          <div className="glass-capsule">
             <button
               type="button"
-              className="btn btn-quiet"
-              aria-haspopup="menu"
-              aria-expanded={moreMenuOpen}
-              aria-label={t.moreActionsTooltip}
-              title={t.moreActionsTooltip}
-              onClick={() => setMoreMenuOpen((prev) => !prev)}
+              className="glass-icon-btn"
+              title={t.scanNow}
+              aria-label={t.scanNow}
+              onClick={() => onScanNow(rule.id)}
             >
-              <MoreActionsGlyph />
+              <SfIcon name="arrow.clockwise" size={15} />
             </button>
-            {moreMenuOpen && (
-              <div className="toolbar-popover-menu" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="context-menu-item"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onTrimSpaces(rule.id);
-                  }}
-                >
-                  {t.trimSpacesAction}…
-                </button>
-                {rule.targetMode === "subfolders" && (
+
+            <button
+              type="button"
+              className="glass-icon-btn"
+              disabled={undoBatchCount === 0}
+              title={
+                undoBatchCount > 1
+                  ? `${t.undoLastActionTooltip} (${undoBatchCount})`
+                  : t.undoLastActionTooltip
+              }
+              aria-label={t.undoRenameAction}
+              onClick={onUndoLatest}
+            >
+              <SfIcon name="arrow.uturn.backward" size={15} />
+              {undoBatchCount > 1 && <span>{undoBatchCount}</span>}
+            </button>
+
+            <div className="toolbar-menu-anchor" ref={moreMenuRef}>
+              <button
+                type="button"
+                className={`glass-icon-btn ${moreMenuOpen ? "is-active" : ""}`}
+                aria-haspopup="menu"
+                aria-expanded={moreMenuOpen}
+                aria-label={t.moreActionsTooltip}
+                title={t.moreActionsTooltip}
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+              >
+                <SfIcon name="ellipsis" size={15} />
+              </button>
+              {moreMenuOpen && (
+                <div className="toolbar-popover-menu" role="menu">
                   <button
                     type="button"
                     role="menuitem"
                     className="context-menu-item"
                     onClick={() => {
                       setMoreMenuOpen(false);
-                      onCapitalizeFolders(rule.id);
+                      onTrimSpaces(rule.id);
                     }}
                   >
-                    {t.capitalizeFoldersAction}…
+                    {t.trimSpacesAction}…
                   </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="context-menu-item"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onNumberExisting(rule.id);
-                  }}
-                >
-                  {t.numberExistingAction}…
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="context-menu-item"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onCopyPath(rule.folderPath);
-                  }}
-                >
-                  {t.copyPathAction}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="context-menu-item"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onRevealPath(rule.folderPath);
-                  }}
-                >
-                  {t.revealInFinder}
-                </button>
-                <div className="context-menu-sep" role="separator" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="context-menu-item is-destructive"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onRequestRemoveRule(rule);
-                  }}
-                >
-                  {t.removeFolder}
-                </button>
-              </div>
-            )}
-          </div>
+                  {rule.targetMode === "subfolders" && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="context-menu-item"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onCapitalizeFolders(rule.id);
+                      }}
+                    >
+                      {t.capitalizeFoldersAction}…
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="context-menu-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onNumberExisting(rule.id);
+                    }}
+                  >
+                    {t.numberExistingAction}…
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="context-menu-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onCopyPath(rule.folderPath);
+                    }}
+                  >
+                    {t.copyPathAction}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="context-menu-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onRevealPath(rule.folderPath);
+                    }}
+                  >
+                    {t.revealInFinder}
+                  </button>
+                  <div className="context-menu-sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="context-menu-item is-destructive"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onRequestRemoveRule(rule);
+                    }}
+                  >
+                    {t.removeFolder}
+                  </button>
+                </div>
+              )}
+            </div>
 
-          <button
-            type="button"
-            className="btn btn-quiet"
-            title={t.toggleInspectorTooltip}
-            aria-label={t.toggleInspectorTooltip}
-            aria-pressed={!inspectorCollapsed}
-            onClick={onToggleInspector}
-          >
-            <InspectorToggleGlyph />
-          </button>
+            <button
+              type="button"
+              className={`glass-icon-btn ${!inspectorCollapsed ? "is-active" : ""}`}
+              title={t.toggleInspectorTooltip}
+              aria-label={t.toggleInspectorTooltip}
+              aria-pressed={!inspectorCollapsed}
+              onClick={onToggleInspector}
+            >
+              <SfIcon name="sidebar.right" size={16} />
+            </button>
+          </div>
         </div>
       </header>
 

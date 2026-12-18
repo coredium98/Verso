@@ -8,6 +8,7 @@ import type {
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
+import { SfIcon } from "./SfIcons";
 
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
@@ -446,8 +447,11 @@ export function FolderOverview({
       {/* 2. People (Apple Photos style circular portraits) */}
       <section className="grouped-tray overview-section">
         <div className="overview-section-header">
-          <h3 className="studio-card-title">
-            {t.overviewPeopleHeading} ({stats.people.length})
+          <h3 className="studio-card-title overview-heading-with-icon">
+            <SfIcon name="person.crop.circle" size={16} />
+            <span>
+              {t.overviewPeopleHeading} ({stats.people.length})
+            </span>
           </h3>
         </div>
 
@@ -483,7 +487,10 @@ export function FolderOverview({
       {/* 3. Apple Vision Batch Face Suggestions */}
       <section className="grouped-tray overview-section">
         <div className="overview-section-header">
-          <h3 className="studio-card-title">{t.overviewSuggestionsHeading}</h3>
+          <h3 className="studio-card-title overview-heading-with-icon">
+            <SfIcon name="sparkles" size={16} />
+            <span>{t.overviewSuggestionsHeading}</span>
+          </h3>
           <div className="pane-actions">
             {checkedSuggestionIDs.size > 0 && (
               <button
@@ -559,7 +566,10 @@ export function FolderOverview({
       {/* 4. Dates & Places Side-by-Side Breakdown */}
       <div className="overview-two-col">
         <section className="grouped-tray overview-section">
-          <h3 className="studio-card-title">{t.overviewDatesHeading}</h3>
+          <h3 className="studio-card-title overview-heading-with-icon">
+            <SfIcon name="calendar" size={16} />
+            <span>{t.overviewDatesHeading}</span>
+          </h3>
           {stats.years.length === 0 ? (
             <p className="form-row-hint">{t.overviewNoDatesYet}</p>
           ) : (
@@ -586,7 +596,10 @@ export function FolderOverview({
         </section>
 
         <section className="grouped-tray overview-section">
-          <h3 className="studio-card-title">{t.overviewPlacesHeading}</h3>
+          <h3 className="studio-card-title overview-heading-with-icon">
+            <SfIcon name="mappin.and.ellipse" size={16} />
+            <span>{t.overviewPlacesHeading}</span>
+          </h3>
           {stats.places.length === 0 ? (
             <p className="form-row-hint">{t.overviewNoPlacesYet}</p>
           ) : (

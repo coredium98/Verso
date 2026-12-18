@@ -149,12 +149,14 @@ input[type="search"] {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
 }
 
-/* macOS Source List Sidebar */
+/* macOS 27 Liquid Glass Source List Sidebar */
 .sidebar {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  background-color: var(--color-bg-sidebar);
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   padding: 38px 10px 12px;
   gap: 14px;
   user-select: none;
@@ -226,31 +228,30 @@ input[type="search"] {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  min-height: 30px;
   text-align: left;
-  padding: 6px 8px 6px 10px;
-  border-radius: var(--radius-control);
+  padding: 5px 10px;
+  border-radius: 7px;
   border: none;
   background: transparent;
   color: var(--color-text-primary);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .source-row:hover {
-  background-color: rgba(245, 230, 237, 0.05);
+  background-color: var(--color-accent-safelight-tint);
 }
 
 .source-row.is-selected {
-  background-color: var(--color-bg-selected);
+  background-color: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
 }
 
-.source-row.is-selected::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2.5px;
-  border-radius: 2px;
-  background-color: var(--color-accent-safelight);
+.source-row.is-selected .source-name {
+  font-weight: 600;
 }
 
 .source-row-leading {
@@ -480,12 +481,113 @@ input[type="search"] {
 }
 
 .pane-topbar {
+  position: sticky;
+  top: -36px;
+  z-index: 25;
+  margin: -36px -28px 0;
+  padding: 36px 28px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding-bottom: 14px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border-bottom: 1px solid var(--color-hairline);
+}
+
+/* macOS 27 Liquid Glass Floating Capsules */
+.glass-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--glass-capsule-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim-shadow);
+  flex-shrink: 0;
+}
+
+.glass-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.glass-tab-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.glass-tab-btn.is-active {
+  background: var(--color-bg-tray);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.glass-tab-btn.is-active svg {
+  color: var(--color-accent-safelight);
+}
+
+.glass-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.glass-icon-btn:hover:not(:disabled) {
+  background: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
+}
+
+.glass-icon-btn.is-active {
+  background: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
+}
+
+.glass-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.overview-heading-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.overview-heading-with-icon svg {
+  color: var(--color-accent-safelight);
 }
 
 .pane-topbar-left {
