@@ -124,6 +124,20 @@ export type BridgeCommandMap = {
     payload?: Record<string, never>;
     result: AppSnapshot;
   };
+  searchPlaces: {
+    payload: { query: string; language: "fr" | "en" };
+    result: Array<{
+      id: string;
+      label: string;
+      city: string;
+      state: string;
+      country: string;
+      sublocation?: string;
+      latitude: number;
+      longitude: number;
+      source: "local" | "openstreetmap";
+    }>;
+  };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;

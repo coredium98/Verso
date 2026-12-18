@@ -222,6 +222,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "clearActivity":
             return try encodeSuccess(await daemon.clearActivity())
 
+        case "searchPlaces":
+            let query = (payload["query"] as? String) ?? ""
+            let language = (payload["language"] as? String) ?? "fr"
+            return try encodeSuccess(await daemon.searchPlaces(query: query, language: language))
+
         default:
             return encodeError("Unknown command: \(command)")
         }

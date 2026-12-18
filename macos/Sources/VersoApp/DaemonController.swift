@@ -2242,4 +2242,89 @@ final class DaemonController {
         let nextFormatted = SequencePlanner.formatSequence(maxSeq + 1, zeroPadDigits: zeroPadDigits)
         return "\(activePrefix)\(separator)\(nextFormatted)"
     }
+
+    func searchPlaces(query: String, language: String) async -> [PlaceSuggestionDTO] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 3 else { return [] }
+
+        return await Task.detached(priority: .userInitiated) {
+            guard var components = URLComponents(string: "https://nominatim.openstreetmap.org/search") else {
+                return []
+            }
+            components.queryItems = [
+                URLQueryItem(name: "format", value: "jsonv2"),
+                URLQueryItem(name: "addressdetails", value: "1"),
+                URLQueryItem(name: "limit", value: "6"),
+                URLQueryItem(name: "q", value: trimmed)
+            ]
+            guard let url = components.url else { return [] }
+
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 8
+            request.setValue("Verso/1.0 (https://github.com/coredium98/Verso)", forHTTPHeaderField: "User-Agent")
+            request.setValue(language == "en" ? "en" : "fr", forHTTPHeaderField: "Accept-Language")
+
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    return []
+                }
+                struct NominatimAddress: Decodable {
+                    let tourism: String?
+                    let museum: String?
+                    let amenity: String?
+                    let leisure: String?
+                    let historic: String?
+                    let building: String?
+                    let neighbourhood: String?
+                    let suburb: String?
+                    let city: String?
+                    let town: String?
+                    let village: String?
+                    let municipality: String?
+                    let state: String?
+                    let country: String?
+                }
+                struct NominatimResult: Decodable {
+                    let place_id: Int
+                    let name: String?
+                    let display_name: String
+                    let lat: String
+                    let lon: String
+                    let address: NominatimAddress?
+                }
+
+                let decoded = try JSONDecoder().decode([NominatimResult].self, from: data)
+                return decoded.compactMap { item in
+                    guard let lat = Double(item.lat), let lon = Double(item.lon) else { return nil }
+                    let addr = item.address
+                    let city = addr?.city ?? addr?.town ?? addr?.village ?? addr?.municipality ?? ""
+                    let state = addr?.state ?? ""
+                    let country = addr?.country ?? ""
+                    let poiCandidate = item.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        ?? addr?.museum ?? addr?.tourism ?? addr?.historic ?? addr?.amenity ?? addr?.leisure ?? addr?.building
+                    let sublocation: String?
+                    if let poi = poiCandidate, !poi.isEmpty, poi.caseInsensitiveCompare(city) != .orderedSame, poi.caseInsensitiveCompare(country) != .orderedSame {
+                        sublocation = poi
+                    } else {
+                        sublocation = nil
+                    }
+                    let resolvedCity = city.isEmpty ? (sublocation ?? trimmed) : city
+                    return PlaceSuggestionDTO(
+                        id: "osm:\(item.place_id)",
+                        label: item.display_name,
+                        city: resolvedCity,
+                        state: state,
+                        country: country,
+                        sublocation: sublocation,
+                        latitude: lat,
+                        longitude: lon,
+                        source: "openstreetmap"
+                    )
+                }
+            } catch {
+                return []
+            }
+        }.value
+    }
 }

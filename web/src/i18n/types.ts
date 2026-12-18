@@ -169,14 +169,14 @@ export interface TranslationCatalog {
   studioEmptyFolder: string;
   studioNoSelection: string;
   studioWhenHeading: string;
-  studioDateExact: string;
-  studioDateMonthYear: string;
-  studioDateYear: string;
-  studioDateCirca: string;
-  studioYearPlaceholder: string;
+  studioDateInputPlaceholder: string;
+  studioDateExamplesHint: string;
+  studioDateInvalidHint: string;
+  studioPickDateCalendarTitle: string;
   studioScanPreservedNote: string;
   studioWhereHeading: string;
   studioPlacePlaceholder: string;
+  studioPlaceSearchingOsm: string;
   studioSourceLocal: string;
   studioSourceOsm: string;
   studioSublocationPlaceholder: string;
@@ -186,4 +186,17 @@ export interface TranslationCatalog {
   studioApplyButton: string;
   studioUndoMetadataButton: string;
   studioNoDateBadge: string;
+  studioCurrentHeading: string;
+  studioFieldDate: string;
+  studioFieldPlace: string;
+  studioFieldPeople: string;
+  studioFieldStory: string;
+  studioValueMissing: string;
+  studioValueNone: string;
+  studioValueMixed: string;
+  studioFilterAll: string;
+  studioFilterMissingDate: string;
+  studioFilterMissingPlace: string;
+  studioFilterIncomplete: string;
+  studioBatchLeaveBlankHint: string;
 }
