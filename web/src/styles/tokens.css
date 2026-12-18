@@ -1,9 +1,10 @@
-/* Verso · Safelight Darkroom Design Tokens (Apple SF Typography) */
+/* Verso · Apple HIG (macOS) & Fluent Design (Windows 11) Adaptive Design Tokens */
 :root {
   /* Obsidian darkroom surfaces: calm neutral depth so Safelight rose acts as a surgical accent */
   --color-bg-canvas: #0d0d0d;
   --color-bg-sidebar: #130b0f;
   --color-bg-tray: #160d12;
+  --color-bg-popover: #1f1419;
   --color-bg-control: #1f1319;
   --color-bg-control-hover: #281820;
   --color-bg-input: #0f080b;
@@ -29,21 +30,77 @@
   --color-border-accent: rgba(255, 45, 120, 0.48);
   --color-focus-ring: rgba(255, 45, 120, 0.85);
 
-  /* Native Apple Typography */
+  /* Native Apple Typography (macOS default) */
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
   --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
+  /* Platform chrome geometry */
+  --titlebar-leading-inset: 76px;
   --radius-control: 6px;
   --radius-tray: 10px;
   --radius-dialog: 12px;
 }
 
+/* Windows 11 Fluent Design adaptation (Segoe UI Variable, Fluent radii, right caption controls) */
+:root[data-platform="windows"] {
+  --font-display:
+    "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --titlebar-leading-inset: 0px;
+  --radius-control: 4px;
+  --radius-tray: 8px;
+  --radius-dialog: 8px;
+}
+
+/* Apple HIG Light Appearance + Fluent Light Mode */
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-bg-canvas: #faf8f9;
+    --color-bg-sidebar: #f2ecef;
+    --color-bg-tray: #ffffff;
+    --color-bg-popover: #ffffff;
+    --color-bg-control: #f4eff1;
+    --color-bg-control-hover: #eae2e6;
+    --color-bg-input: #ffffff;
+    --color-bg-row-alt: rgba(34, 20, 28, 0.025);
+    --color-bg-selected: rgba(214, 31, 105, 0.11);
+    --color-bg-backdrop: rgba(24, 16, 20, 0.36);
+
+    --color-accent-safelight: #d61f69;
+    --color-accent-safelight-hover: #b81858;
+    --color-accent-safelight-tint: rgba(214, 31, 105, 0.09);
+    --color-accent-destructive: #d70015;
+
+    --color-text-primary: #1d1519;
+    --color-text-secondary: #5e4e56;
+    --color-text-tertiary: #7d6d75;
+    --color-text-on-accent: #ffffff;
+
+    --color-hairline: rgba(29, 21, 25, 0.1);
+    --color-hairline-strong: rgba(29, 21, 25, 0.19);
+    --color-border-accent: rgba(214, 31, 105, 0.45);
+    --color-focus-ring: rgba(214, 31, 105, 0.78);
+  }
+}
+
+/* Apple HIG Increase Contrast Accessibility Support */
 @media (prefers-contrast: more) {
   :root {
     --color-text-secondary: #d4c4cb;
     --color-text-tertiary: #b39fa8;
     --color-hairline: rgba(245, 230, 237, 0.24);
     --color-hairline-strong: rgba(245, 230, 237, 0.42);
+  }
+}
+
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {
+  :root {
+    --color-text-secondary: #3b2d34;
+    --color-text-tertiary: #4e3f46;
+    --color-hairline: rgba(29, 21, 25, 0.26);
+    --color-hairline-strong: rgba(29, 21, 25, 0.48);
   }
 }

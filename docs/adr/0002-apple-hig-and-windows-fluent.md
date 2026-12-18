@@ -1,0 +1,17 @@
+# ADR 0002: Apple macOS HIG and Windows 11 Fluent Design Parity
+
+## Status
+
+Accepted
+
+## Context
+
+Verso serves both technical users managing large media folders and non-technical users (including seniors organizing decades of scanned paper photos) on macOS and Windows 11. The interface must feel native on each operating system rather than forcing macOS chrome onto Windows or vice versa.
+
+## Decision
+
+1. **Appearance & Accessibility**: Provide explicit Light and Dark semantic color tokens plus `@media (prefers-contrast: more)` overrides in `web/src/styles/tokens.css`, keeping the Safelight rose accent strictly surgical and WCAG AA compliant.
+2. **Platform Adaptation (`data-platform`)**:
+   - **macOS (Apple HIG)**: `SF Pro` / `SF Mono` typography, `76px` leading traffic-light inset, translucent sidebar surface, `6px`/`10px`/`12px` radii, `⌘` shortcuts, max-3-group toolbar with `•••` overflow before destructive actions.
+   - **Windows 11 (Fluent 2)**: `Segoe UI Variable` / `Cascadia Code` typography, `0px` leading inset (native right-side caption controls), Fluent `4px`/`8px` radii, `Ctrl` shortcuts, and consistent `CommandBar` / `NavigationView` structure.
+3. **Non-Destructive Clarity**: Destructive actions never receive primary button styling; batch metadata fields left blank never overwrite existing values; every rename and metadata batch supports 1-click Undo.

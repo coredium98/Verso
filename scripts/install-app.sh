@@ -22,12 +22,12 @@ done
 WAS_RUNNING=0
 if pgrep -x "${APP_NAME}" >/dev/null 2>&1; then
     WAS_RUNNING=1
-    osascript -e "tell application id \"io.github.coredium98.Verso\" to quit" >/dev/null 2>&1 || true
+    pkill -TERM -x "${APP_NAME}" >/dev/null 2>&1 || true
     for _ in {1..20}; do
         pgrep -x "${APP_NAME}" >/dev/null 2>&1 || break
         sleep 0.1
     done
-    pkill -x "${APP_NAME}" >/dev/null 2>&1 || true
+    pkill -KILL -x "${APP_NAME}" >/dev/null 2>&1 || true
 fi
 
 rm -rf "${TARGET_APP}"
