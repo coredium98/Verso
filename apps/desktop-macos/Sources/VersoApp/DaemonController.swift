@@ -1638,7 +1638,8 @@ final class DaemonController {
 
         return await Task.detached(priority: .userInitiated) {
             if recursive {
-                return Self.collectMediaRecursively(under: targetDirURL, rootPath: rootPath)
+                let candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootPath)
+                return await Self.inspectMediaConcurrently(candidates)
             }
 
             let filenames = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
@@ -1647,22 +1648,19 @@ final class DaemonController {
                 .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
             let relFolder = relativeSubfolderPath ?? ""
-            return filenames.compactMap { name in
+            let candidates = filenames.map { name -> (path: String, relativeFolder: String) in
                 let fullPath = URL(fileURLWithPath: dirPath, isDirectory: true)
                     .appendingPathComponent(name).path
-                guard var summary = MediaMetadataInspector.inspect(filePath: fullPath) else {
-                    return nil
-                }
-                summary.relativeFolder = relFolder
-                return summary
+                return (fullPath, relFolder)
             }
+            return await Self.inspectMediaConcurrently(candidates)
         }.value
     }
 
-    private nonisolated static func collectMediaRecursively(
+    private nonisolated static func collectMediaPathsRecursively(
         under targetDirURL: URL,
         rootPath: String
-    ) -> [MediaMetadataSummary] {
+    ) -> [(path: String, relativeFolder: String)] {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: targetDirURL,
@@ -1672,7 +1670,7 @@ final class DaemonController {
             return []
         }
 
-        var results: [MediaMetadataSummary] = []
+        var items: [(path: String, relativeFolder: String)] = []
         for case let fileURL as URL in enumerator {
             guard let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey]),
                   vals.isRegularFile == true else {
@@ -1684,27 +1682,63 @@ final class DaemonController {
             if kind != .photo && kind != .video { continue }
 
             let standardized = fileURL.standardizedFileURL
-            guard var summary = MediaMetadataInspector.inspect(filePath: standardized.path) else {
-                continue
-            }
             let parentDir = standardized.deletingLastPathComponent().path
+            let relFolder: String
             if parentDir == rootPath {
-                summary.relativeFolder = ""
+                relFolder = ""
             } else if parentDir.hasPrefix(rootPath + "/") {
-                summary.relativeFolder = String(parentDir.dropFirst(rootPath.count + 1))
+                relFolder = String(parentDir.dropFirst(rootPath.count + 1))
             } else {
-                summary.relativeFolder = ""
+                relFolder = ""
             }
-            results.append(summary)
+            items.append((standardized.path, relFolder))
+        }
+        return items
+    }
+
+    private nonisolated static func inspectMediaConcurrently(
+        _ candidates: [(path: String, relativeFolder: String)]
+    ) async -> [MediaMetadataSummary] {
+        guard !candidates.isEmpty else { return [] }
+        let results: [MediaMetadataSummary] = await withTaskGroup(of: MediaMetadataSummary?.self) { group in
+            let maxConcurrency = 8
+            var nextIdx = 0
+            var collected: [MediaMetadataSummary] = []
+            collected.reserveCapacity(candidates.count)
+
+            while nextIdx < min(maxConcurrency, candidates.count) {
+                let item = candidates[nextIdx]
+                nextIdx += 1
+                group.addTask {
+                    guard var summary = MediaMetadataInspector.inspect(filePath: item.path) else { return nil }
+                    summary.relativeFolder = item.relativeFolder
+                    return summary
+                }
+            }
+
+            while let maybe = await group.next() {
+                if let summary = maybe {
+                    collected.append(summary)
+                }
+                if nextIdx < candidates.count {
+                    let item = candidates[nextIdx]
+                    nextIdx += 1
+                    group.addTask {
+                        guard var summary = MediaMetadataInspector.inspect(filePath: item.path) else { return nil }
+                        summary.relativeFolder = item.relativeFolder
+                        return summary
+                    }
+                }
+            }
+            return collected
         }
 
-        results.sort { lhs, rhs in
+        return results.sorted { lhs, rhs in
             if lhs.relativeFolder != rhs.relativeFolder {
                 return lhs.relativeFolder.localizedStandardCompare(rhs.relativeFolder) == .orderedAscending
             }
             return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
         }
-        return results
     }
 
     /// Applies a metadata patch (date, GPS, location, people, face regions, caption) across multiple selected photos with Undo capture.
