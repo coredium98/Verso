@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
@@ -225,7 +226,7 @@ export function FaceTagModal({
 
   const previewUrl = `verso://thumb?path=${encodeURIComponent(photo.filePath)}&size=1200`;
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet face-modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="face-modal-header">
@@ -427,6 +428,7 @@ export function FaceTagModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
