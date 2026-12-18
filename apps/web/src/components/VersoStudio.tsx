@@ -16,6 +16,8 @@ import {
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import { FaceTagModal } from "./FaceTagModal";
+import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
+import { MediaViewRenderer } from "./MediaViewRenderer";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 
@@ -26,6 +28,8 @@ interface VersoStudioProps {
   rule: FolderRuleDTO;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath: (path: string | null) => void;
+  viewMode: FinderViewMode;
+  onChangeViewMode: (mode: FinderViewMode) => void;
   language: UILanguage;
   t: TranslationCatalog;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -104,6 +108,8 @@ export function VersoStudio({
   rule,
   selectedSubfolderPath,
   onSelectSubfolderPath,
+  viewMode,
+  onChangeViewMode,
   language,
   t,
   searchInputRef,
@@ -658,6 +664,7 @@ export function VersoStudio({
           </div>
 
           <div className="studio-toolbar-right">
+            <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
             {canUndoMetadata && (
               <button
                 type="button"
@@ -738,6 +745,16 @@ export function VersoStudio({
               </button>
             )}
           </div>
+        ) : viewMode !== "icons" ? (
+          <MediaViewRenderer
+            viewMode={viewMode}
+            items={visibleItems}
+            selectedPaths={selectedPaths}
+            language={language}
+            t={t}
+            onItemClick={handleTileClick}
+            onQuickLook={onQuickLook}
+          />
         ) : showFolderHeaders ? (
           <div className="studio-grouped-sections">
             {groupedSections.map((section) => {

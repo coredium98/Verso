@@ -8,6 +8,7 @@ import type {
   UpdateRulePayload,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
+import { type FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SfIcon } from "./SfIcons";
 import { SubfolderTable } from "./SubfolderTable";
@@ -20,6 +21,8 @@ interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
   activeTab: WorkbenchTab;
   onChangeTab: (tab: WorkbenchTab) => void;
+  viewMode: FinderViewMode;
+  onChangeViewMode: (mode: FinderViewMode) => void;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath: (path: string | null) => void;
   language: UILanguage;
@@ -63,6 +66,8 @@ export function RuleWorkbench({
   rule,
   activeTab,
   onChangeTab,
+  viewMode,
+  onChangeViewMode,
   selectedSubfolderPath,
   onSelectSubfolderPath,
   language,
@@ -462,6 +467,8 @@ export function RuleWorkbench({
           rule={rule}
           selectedSubfolderPath={selectedSubfolderPath}
           onSelectSubfolderPath={onSelectSubfolderPath}
+          viewMode={viewMode}
+          onChangeViewMode={onChangeViewMode}
           language={language}
           t={t}
           searchInputRef={searchInputRef}
@@ -473,6 +480,8 @@ export function RuleWorkbench({
         <SubfolderVisualOrganize
           rule={rule}
           subfolder={activeSubfolder}
+          viewMode={viewMode}
+          onChangeViewMode={onChangeViewMode}
           language={language}
           t={t}
           onBackToParent={() => onSelectSubfolderPath(null)}

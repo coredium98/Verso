@@ -19,7 +19,10 @@ export type SfIconName =
   | "magnifyingglass"
   | "gearshape"
   | "arrow.down.circle"
-  | "info.circle";
+  | "info.circle"
+  | "list.bullet"
+  | "rectangle.split.3x1"
+  | "squares.below.rectangle";
 
 export function SfIcon({
   name,
@@ -203,6 +206,67 @@ export function SfIcon({
           <circle cx="10" cy="10" r="7.2" />
           <line x1="10" y1="9" x2="10" y2="13.8" />
           <circle cx="10" cy="6.5" r="0.6" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "list.bullet":
+      return (
+        <svg {...common}>
+          <circle cx="4" cy="5.5" r="0.9" fill="currentColor" stroke="none" />
+          <circle cx="4" cy="10" r="0.9" fill="currentColor" stroke="none" />
+          <circle cx="4" cy="14.5" r="0.9" fill="currentColor" stroke="none" />
+          <line x1="7.2" y1="5.5" x2="16.8" y2="5.5" />
+          <line x1="7.2" y1="10" x2="16.8" y2="10" />
+          <line x1="7.2" y1="14.5" x2="16.8" y2="14.5" />
+        </svg>
+      );
+    case "rectangle.split.3x1":
+      return (
+        <svg {...common}>
+          <rect x="2.6" y="4" width="14.8" height="12" rx="2.2" />
+          <line x1="7.6" y1="4" x2="7.6" y2="16" />
+          <line x1="12.4" y1="4" x2="12.4" y2="16" />
+        </svg>
+      );
+    case "squares.below.rectangle":
+      return (
+        <svg {...common}>
+          <rect x="3.2" y="3.5" width="13.6" height="8.5" rx="2" />
+          <rect
+            x="3.2"
+            y="14.5"
+            width="2.2"
+            height="2"
+            rx="0.5"
+            fill="currentColor"
+            stroke="none"
+          />
+          <rect
+            x="6.7"
+            y="14.5"
+            width="2.2"
+            height="2"
+            rx="0.5"
+            fill="currentColor"
+            stroke="none"
+          />
+          <rect
+            x="10.2"
+            y="14.5"
+            width="2.2"
+            height="2"
+            rx="0.5"
+            fill="currentColor"
+            stroke="none"
+          />
+          <rect
+            x="13.7"
+            y="14.5"
+            width="2.2"
+            height="2"
+            rx="0.5"
+            fill="currentColor"
+            stroke="none"
+          />
         </svg>
       );
   }

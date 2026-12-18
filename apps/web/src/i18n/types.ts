@@ -272,4 +272,14 @@ export interface TranslationCatalog {
   shortcutUndo: string;
   shortcutScan: string;
   shortcutNewFolder: string;
+  viewModeAriaLabel: string;
+  viewModeIcons: string;
+  viewModeList: string;
+  viewModeColumns: string;
+  viewModeGallery: string;
+  viewColName: string;
+  viewColDate: string;
+  viewColPlace: string;
+  viewColPeople: string;
+  viewColSize: string;
 }
