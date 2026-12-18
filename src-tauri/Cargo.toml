@@ -1,0 +1,19 @@
+[package]
+name = "verso-desktop"
+version = "0.2.0"
+description = "Verso cross-platform local-first photo organizer and batch metadata studio"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "verso_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+walkdir = "2"
