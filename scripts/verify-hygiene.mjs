@@ -14,6 +14,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const IGNORED_DIRS = new Set([
   "node_modules",
   ".git",
+  ".cache",
   "dist",
   "dist.noindex",
   ".build",

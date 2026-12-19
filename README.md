@@ -1,59 +1,59 @@
 # Verso
 
-Verso is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and lossless metadata studio for **macOS** (Apple macOS 27 Liquid Glass) and **Windows** (Windows 11 Fluent / Tauri 2).
+Verso `v1.0` is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
 
-Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, on-device Apple Vision face tagging, smart Finder-style search, and all four canonical macOS Finder views.
+Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a virtualized visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, 100% offline biometric face clustering, verifiable scan OCR suggestions, natural-language visual search, on-device voice storytelling, and share-ready export.
 
 ## Key Features
+
+### 100% On-Device AI Engine (Zero Cloud Risk)
+
+- **Biometric Face Clustering (`ArcFace-R100` on Apple Neural Engine)**: Aligns detected faces to a canonical `112x112` frame and computes 512-D L2-normalized biometric embeddings locally (`~18 ms/face`), grouping recurring unknown faces into one-click batch-assignable clusters (`Who is this?`) and actively matching known people across entire archives.
+- **Verifiable Film Date & Verso OCR (`VNRecognizeTextRequest`)**: Detects printed 35mm/APS analog quartz date stamps (`'95 7 30`, `30 7 '95`, including 90°/270° rotated portrait scans) and pairs `_verso` / `_back` / `_dos` back-of-photo notes. Suggestions are **never written automatically**: they appear solely as verifiable, dismissible cards in the side panel when metadata is missing.
+- **Roll-Series Neighbor Inference**: Suggests missing dates and places from adjacent numbered frames (`+/- 4` photos in the same scanned roll) for human confirmation before saving.
+- **Bilingual Visual Scene Search (`⌘F`)**: Classifies 1,300+ visual scene concepts locally so searching terms like `plage`, `beach`, `chien`, `montagne`, `neige`, or `mariage` finds matching photos even before a single tag is typed.
+- **On-Device Voice Storyteller**: Dictate the story of a photo naturally in French or English (`requiresOnDeviceRecognition = true`); Verso extracts the date, place (with offline GPS lookup), people, and story into the side panel for review before clicking `Apply`.
+- **Scan Hygiene & Lossless Orientation**: Detects rotated scans for 1-click lossless EXIF orientation updates and groups visual duplicates via 64-bit perceptual difference hashing (`dHash`), recommending the highest-resolution lossless master (`.tif` / `.png`).
+- **Persistent SQLite3 WAL Index**: Stores face embeddings, scene tags, OCR candidates, and negative dismissals locally in `~/Library/Application Support/Verso/verso-index.sqlite`, inspectable and resettable anytime from **Settings (`⌘,`)**.
 
 ### Photo Metadata Studio (`Photos (Verso)`)
 
 - **Lossless EXIF / IPTC / XMP writing**: Updates capture dates (including pre-1970 archival dates), GPS coordinates, city/venue/country, captions, keywords, and face regions without re-encoding image pixels. Original scan dates are preserved automatically.
 - **Single smart natural-language date input**: Type dates naturally in English or French (`September 12, 1978`, `juillet 1978`, `1978`, `circa 1965`, `1978-09-12`) or pick from a calendar.
 - **Hybrid offline + OpenStreetMap location search**: Instant offline city database enriched with OpenStreetMap Nominatim for museums, parks, and landmarks, plus free-form venue entry.
-- **On-device Apple Vision face tagging**: Detects faces locally (`VNDetectFaceRectanglesRequest`), supports manual draggable/resizable face circles, autocompletes read-only from Apple Contacts, and writes standard `XMP mwg-rs:Regions` (Lightroom) alongside searchable `IPTC:Keywords` (Apple Photos).
-- **Smart Search & Finder-style Scope Bar (`⌘F`)**: Search by person, place, year, or month (FR/EN) with clickable filter tokens and one-click scope switching between the active subfolder and the entire parent folder.
+- **Full-Resolution Loupe Lightbox (`Space` / Double-Click) & Share-Ready Export**: Inspect 2048px Retina previews with `1x / 1.75x / 2.5x` zoom, pan, face-box overlays, and lossless rotation, or export lightweight JPEG / HEIC copies (`Full`, `4K`, `2048px`) with 100% metadata preserved and filesystem creation/modification dates aligned to historical photo dates.
 - **All 4 Apple Finder Views**: Switch seamlessly between **Icons**, **List**, **Columns (Miller)**, and **Gallery** views across both Photos and Organization tabs.
 
-### Folder Overview (`Aperçu`)
+### Folder Overview (`Aperçu`) & Automated Organization (`Organisation`)
 
-- **Adaptive parent & subfolder analytics**: Instant breakdown of total photos, dated/located/tagged coverage, top places, and yearly timeline.
-- **People browser & Apple Vision batch suggestions**: Browse circular portraits of identified people, view all photos of a person, and batch-approve on-device Apple Vision face matches (`VNGenerateImageFeaturePrintRequest`) with full Undo support.
-
-### Automated Folder Organization (`Organisation`)
-
+- **Adaptive parent & subfolder analytics**: Instant breakdown of total photos, dated/located/tagged coverage, top places, yearly timeline, circular people portraits, biometric face clusters, and visual duplicate groups.
 - **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no `WKWebView` in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU).
-- **Recursive subfolder discovery & visual management**: Automatically discovers nested subfolders, displays individual photo grids with `Numbered` / `Unnumbered` status badges, and supports switching active batch prefixes (`ABC-1`, `CDE-1`) without altering previously catalogued files.
-- **Safe cleanup & inbox routing**: Built-in whitespace trimming, folder capitalization, multi-series organizer, generic unknown-prefix inbox routing, write stabilization for large files, and batch Undo.
-
-### Native Desktop Experience
-
-- **Apple macOS 27 Liquid Glass & Windows 11 Fluent**: Warm Matte Paper light mode, Slate Dark mode, System/Light/Dark appearance preference, bilingual EN/FR interface, standard keyboard shortcuts (`⌘F`, `⌘,`, `⌘1/2/3`, `⌘A`, `Space`, `⌘Z`, `⌘R`), and automatic GitHub Releases update notifications in **Settings (`⌘,`)**.
+- **Recursive subfolder discovery & safe batch stamping**: Automatically discovers nested subfolders, displays individual photo grids with `Numbered` / `Unnumbered` status badges, supports whitespace trimming, folder capitalization, multi-series organization, smart root inbox routing, and full batch Undo.
 
 ## Repository Layout
 
 ```text
 Verso/
 ├── Package.swift                      # Swift 6 package manifest (macOS native daemon)
-├── package.json                       # Workspace scripts (lint, typecheck, test, build, format)
+├── package.json                       # Workspace scripts (lint, typecheck, test, build, hygiene)
 ├── Makefile                           # Unified developer commands (make check, make install)
 ├── apps/
-│   ├── web/                           # React + TypeScript workbench UI (Vite + Vitest)
+│   ├── web/                           # React 19 + TypeScript workbench UI (Vite + Vitest)
 │   │   ├── src/bridge/                # Transport-agnostic IPC client (WKWebView & Tauri)
-│   │   ├── src/components/            # Overview, Studio, Smart Search, 4 Finder Views, Settings
+│   │   ├── src/components/            # Overview, Studio, People Clusters, Loupe, Export, Settings
 │   │   ├── src/i18n/                  # Bilingual EN / FR catalogs with parity tests
 │   │   ├── src/styles/                # macOS 27 Liquid Glass & Windows 11 Fluent tokens
-│   │   └── src/utils/                 # Natural date parser, media search, place search, updates
+│   │   └── src/utils/                 # Date parser, visual concepts, voice story parser, search
 │   ├── desktop-macos/                 # Native Swift 6 macOS app & tests
 │   │   ├── Sources/VersoCore/         # Deterministic sequence planner, cleaners & domain models
-│   │   ├── Sources/VersoMetadata/     # Lossless ImageIO EXIF/IPTC/XMP writer & Apple Vision
-│   │   ├── Sources/VersoSystem/       # FSEvents watcher, write stabilizer & atomic JSON store
+│   │   ├── Sources/VersoMetadata/     # ImageIO EXIF/IPTC/XMP, SQLite AI index, ArcFace ANE, OCR, Export
+│   │   ├── Sources/VersoSystem/       # FSEvents watcher, on-device Speech dictation & JSON store
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
-│   │   └── Tests/VersoCoreTests/      # Swift Testing unit suite
+│   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
 │   └── desktop-tauri/                 # Cross-platform Rust + Tauri 2 backend (Windows & macOS)
-├── shared/schema/commands.json        # Shared IPC command contract
+├── shared/schema/commands.json        # Shared 54-command / 7-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs
-└── scripts/                           # bundle-app.sh, install-app.sh & icon generator
+└── scripts/                           # fetch-models.sh, bundle-app.sh, verify-hygiene.mjs
 ```
 
 ## Quickstart
@@ -71,15 +71,15 @@ make check
 make install
 ```
 
-`make check` runs Prettier formatting checks, strict ESLint rules, TypeScript type checking, Vitest frontend unit tests, and Swift Testing suites. `make install` packages a release bundle and installs `/Applications/Verso.app`.
+`make check` enforces zero-mock repository hygiene, SemVer manifest parity, Prettier formatting, strict ESLint rules, TypeScript type checking, Vitest frontend suites, and Swift Testing suites. `make install` fetches and SHA-256-verifies the compiled on-device Apple Neural Engine face model (`FaceEmbedding.mlmodelc`), builds a signed release bundle, and installs `/Applications/Verso.app`.
 
 ### Development Commands
 
 ```bash
 npm run dev            # Start Vite UI preview in browser
-make check             # Run format, lint, typecheck, web tests, and Swift tests
+make check             # Run hygiene, format, lint, typecheck, web tests, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app
-make install           # Atomically build, replace, and register /Applications/Verso.app
+make install           # Atomically build, bundle ANE model, and install /Applications/Verso.app
 ```
 
 ## License

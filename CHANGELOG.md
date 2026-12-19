@@ -2,15 +2,35 @@
 
 All notable changes to Verso are documented in this file.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-18
 
 ### Added
 
-- Cross-platform Rust + Tauri 2 backend scaffold (`src-tauri/`) for Windows 11 and macOS parity (`verso-core` sequence planner, atomic metadata writer via ExifTool, and file watcher).
-- Adaptive Apple HIG (macOS Light/Dark + Increase Contrast) and Windows 11 Fluent Design (`Segoe UI Variable`, Fluent radii, platform shortcut conventions) design tokens.
-- Enterprise repository governance (`CONTRIBUTING.md`, `SECURITY.md`, `docs/adr/`, Dependabot, and multi-OS CI + Release workflows).
-- Studio Verso batch metadata editor (`Photos (Verso)`): visual contact sheet across recursive nested subfolders, single natural-language date input (supporting pre-1970 scanned photos), unified local + OpenStreetMap place/museum search, current metadata inspector with missing-field filters, and lossless EXIF/IPTC/XMP writing with batch Undo.
-- Apple Vision on-device face detection, manual draggable face circles, read-only Apple Contacts autocomplete, and lossless XMP `mwg-rs` face region persistence.
+- **100% On-Device Biometric Face Clustering (`ArcFace-R100` ANE + SQLite3 WAL Index)**:
+  - Bundled SHA-256-verified Apple Neural Engine `FaceEmbedding.mlmodelc` inside `Verso.app` (`scripts/fetch-models.sh` + `scripts/bundle-app.sh`) for 100% air-gapped 512-D face embeddings (`~18 ms/face`), paired with persistent local SQLite3 WAL storage (`VersoIndexDB` on macOS, `rusqlite` on Windows).
+  - Unsupervised cold-start face clustering (`Who is this?`) with same-photo cannot-link constraints, active known-person matching, persistent negative dismissal learning, and `PeopleClusterBanner` in both `Photos (Verso)` and `Overview`.
+- **Verifiable Film Date & Verso OCR, Roll Neighbor Inference & Visual Scene Search**:
+  - Local `ScanIntelligenceEngine` detecting printed 35mm/APS quartz date stamps (including 90°/270° portrait edges) and `_verso` / `_back` / `_dos` back-of-photo notes, surfaced strictly as human-verified side-panel suggestions when metadata is missing (never written automatically).
+  - Roll-series neighbor date/place inference (`+/- 4` frames), bilingual FR/EN visual concept search across 1,300+ `VNClassifyImageRequest` scene tags, lossless EXIF orientation rotation (`rotateMediaLossless`), and 64-bit `dHash` visual duplicate detection in `Overview`.
+- **On-Device Voice Storyteller, Full-Res Loupe Lightbox & Share-Ready Export**:
+  - Strict offline voice dictation (`SFSpeechRecognizer` with `requiresOnDeviceRecognition = true`) and bilingual `storyVoiceParser` pre-filling verifiable Date, Place (with offline GPS), People, and Story in the side panel.
+  - Full-resolution `PhotoLoupeModal` (`Space` or double-click) with 2048px Retina previews, `1x / 1.75x / 2.5x` zoom + drag pan, keyboard navigation, face-box toggle, and lossless rotation.
+  - Non-destructive `PhotoExportEngine` (`exportPhotosNormalized`) exporting JPEG, HEIC, or Original copies (`Full`, `4K`, `2048px`) with 100% EXIF/IPTC/XMP/GPS/People/FaceRegions preserved and optional filesystem creation/modification date alignment to historical capture dates (including pre-1970 scans).
+- **Local AI Settings Panel**:
+  - Added an **On-Device AI Engine (100% Offline)** section in `Settings (⌘,)` displaying active biometric model status, indexed photo/face counts, dismissed suggestion count, SQLite index size, and one-click local index reset.
+
+### Fixed
+
+- Fixed broken `[?]` thumbnails on folder/file paths containing spaces via strict RFC 3986 percent-encoding and direct in-process `ImageIO` decoding for large 70+ MB `.tif` archival scans.
+- Restored native macOS WindowServer titlebar dragging across the top `36pt` window chrome strip in non-fullscreen mode while preserving traffic-light buttons, resize borders, and double-click zoom.
+
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- Non-blocking two-phase folder loading (`fastOnly` directory listing + progressive native metadata streaming), `VirtualizedPhotoGrid`, memory+disk `verso://thumb` caching, and strict zero-mock verification (`scripts/verify-hygiene.mjs`).
+- Finder-style 4-view switcher (`Icons`, `List`, `Columns`, `Gallery`), smart `⌘F` search bar with scope bar, `Overview` analytics tab, and `Settings (⌘,)` with GitHub Releases update checker.
+- Cross-platform Rust + Tauri 2 backend (`apps/desktop-tauri/`) for Windows 11 and macOS parity, adaptive macOS 27 Liquid Glass + Windows 11 Fluent design tokens, and multi-OS CI/Release pipelines.
 
 ## [0.1.0] - 2026-12-16
 
