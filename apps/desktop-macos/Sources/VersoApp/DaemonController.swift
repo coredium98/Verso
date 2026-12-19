@@ -2927,7 +2927,7 @@ final class DaemonController {
                 if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
                     return true
                 }
-                if row.dhash == nil {
+                if row.dhash == nil || row.sharpnessScore == nil || row.featurePrint.isEmpty {
                     return true
                 }
                 let storedFaces = existingFacesAllModels[photo.filePath] ?? []
@@ -2978,7 +2978,10 @@ final class DaemonController {
                 let prevFaces = existingFacesAllModels[photo.filePath] ?? []
                 let sameFile = prevMedia?.fileSize == photo.fileSizeBytes && prevMedia?.mtimeMs == photo.modifiedAtUnixMs
                 let hasCurrentFaces = sameFile && prevMedia != nil && (prevFaces.isEmpty || prevFaces.allSatisfy { $0.embeddingModel == activeModel })
-                let hasCurrentScan = sameFile && prevMedia?.dhash != nil
+                let hasCurrentScan = sameFile
+                    && prevMedia?.dhash != nil
+                    && prevMedia?.sharpnessScore != nil
+                    && !(prevMedia?.featurePrint.isEmpty ?? true)
 
                 let faces: [IndexedFaceRow]
                 let rot: Int
@@ -3004,7 +3007,10 @@ final class DaemonController {
                         ocrDateISO: pm.ocrDateISO,
                         ocrDateRaw: pm.ocrDateRaw,
                         ocrText: pm.ocrText,
-                        sceneTags: pm.sceneTags
+                        sceneTags: pm.sceneTags,
+                        sharpnessScore: pm.sharpnessScore,
+                        detectedColorCast: pm.detectedColorCast,
+                        featurePrint: pm.featurePrint
                     )
                 } else if let scanned = ScanIntelligenceEngine.extractSinglePhotoMediaRow(
                     photo: photo,
@@ -3021,7 +3027,10 @@ final class DaemonController {
                         ocrDateISO: nil,
                         ocrDateRaw: nil,
                         ocrText: nil,
-                        sceneTags: []
+                        sceneTags: [],
+                        sharpnessScore: nil,
+                        detectedColorCast: nil,
+                        featurePrint: []
                     )
                 }
                 return (mediaRow, faces, photo.filename)
@@ -3195,6 +3204,43 @@ final class DaemonController {
         }.value
     }
 
+    func findVisuallySimilarPhotos(
+        ruleID: String,
+        anchorFilePath: String,
+        relativeSubfolderPath: String?,
+        maxResults: Int = 24,
+        minSimilarityPct: Int = 74
+    ) async -> SimilarPhotosResultDTO {
+        guard !anchorFilePath.isEmpty,
+              let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
+        }
+        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+        let targetDirURL: URL
+        if let rel = relativeSubfolderPath, !rel.isEmpty {
+            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
+        } else {
+            targetDirURL = rootURL
+        }
+
+        return await Task.detached(priority: .userInitiated) {
+            let candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootURL.path)
+            let items: [MediaMetadataSummary] = candidates.compactMap { cand in
+                MediaMetadataInspector.fastSummary(
+                    fileURL: URL(fileURLWithPath: cand.path),
+                    relativeFolder: cand.relativeFolder
+                )
+            }
+            return ScanIntelligenceEngine.findVisuallySimilar(
+                anchorFilePath: anchorFilePath,
+                items: items,
+                maxResults: maxResults,
+                minSimilarityPct: minSimilarityPct
+            )
+        }.value
+    }
+
     func rotateMediaLossless(filePaths: [String], degreesClockwise: Int) async -> ApplyMetadataBatchResultDTO {
         let cleanPaths = filePaths.filter { !$0.isEmpty }
         if state.masterFilesLocked {
@@ -3240,6 +3286,7 @@ final class DaemonController {
                 do {
                     _ = try MediaMetadataWriter.rotateLossless(filePath: path, degreesClockwise: degreesClockwise)
                     ok += 1
+                    VersoIndexDB.shared.clearSuggestedRotation(forPaths: [path])
                     if let after = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true) {
                         out.append(after)
                     }

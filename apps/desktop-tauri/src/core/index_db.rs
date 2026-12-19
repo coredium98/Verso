@@ -75,6 +75,8 @@ pub struct PhotoScanInsightDTO {
     pub suggested_rotation_deg: i32,
     pub scene_tags: Vec<String>,
     pub dhash_hex: Option<String>,
+    pub detected_color_cast: Option<String>,
+    pub sharpness_score: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -88,6 +90,25 @@ pub struct DuplicateScanMemberDTO {
     pub pixel_height: Option<u32>,
     pub modified_at_unix_ms: i64,
     pub is_recommended_master: bool,
+    pub sharpness_score: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarPhotoMatchDTO {
+    pub file_path: String,
+    pub filename: String,
+    pub relative_folder: String,
+    pub similarity_pct: i32,
+    pub has_date: bool,
+    pub has_place: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarPhotosResultDTO {
+    pub anchor_file_path: String,
+    pub matches: Vec<SimilarPhotoMatchDTO>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -116,6 +137,9 @@ pub struct IndexedMediaRow {
     pub ocr_date_raw: Option<String>,
     pub ocr_text: Option<String>,
     pub scene_tags: Vec<String>,
+    pub sharpness_score: Option<f64>,
+    pub detected_color_cast: Option<String>,
+    pub feature_print: Vec<f32>,
 }
 
 #[derive(Debug, Clone)]
@@ -179,6 +203,9 @@ impl VersoIndexDB {
                      ocr_date_raw TEXT,
                      ocr_text TEXT,
                      scene_tags_json TEXT NOT NULL DEFAULT '[]',
+                     sharpness_score REAL,
+                     detected_color_cast TEXT,
+                     feature_print_blob BLOB,
                      indexed_at_ms INTEGER NOT NULL
                  );
 
@@ -204,6 +231,10 @@ impl VersoIndexDB {
                      created_at_ms INTEGER NOT NULL
                  );",
             );
+            // Safe additive migrations for existing verso-index.sqlite databases
+            let _ = c.execute("ALTER TABLE indexed_media ADD COLUMN sharpness_score REAL;", []);
+            let _ = c.execute("ALTER TABLE indexed_media ADD COLUMN detected_color_cast TEXT;", []);
+            let _ = c.execute("ALTER TABLE indexed_media ADD COLUMN feature_print_blob BLOB;", []);
         }
         Self {
             db_path: resolved,
@@ -526,21 +557,34 @@ impl VersoIndexDB {
             .unwrap_or(0);
         let scene_json = serde_json::to_string(&row.scene_tags).unwrap_or_else(|_| "[]".to_string());
         let dhash_i64 = row.dhash.map(|h| h as i64);
+        let fp_blob: Option<Vec<u8>> = if row.feature_print.is_empty() {
+            None
+        } else {
+            let mut buf = Vec::with_capacity(row.feature_print.len() * 4);
+            for val in &row.feature_print {
+                buf.extend_from_slice(&val.to_le_bytes());
+            }
+            Some(buf)
+        };
 
         let _ = tx.execute(
             "INSERT INTO indexed_media (
                 file_path, file_size, mtime_ms, dhash, suggested_rotation_deg,
-                ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json, indexed_at_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json,
+                sharpness_score, detected_color_cast, feature_print_blob, indexed_at_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
              ON CONFLICT(file_path) DO UPDATE SET
                  file_size = excluded.file_size,
                  mtime_ms = excluded.mtime_ms,
-                 dhash = excluded.dhash,
+                 dhash = COALESCE(excluded.dhash, indexed_media.dhash),
                  suggested_rotation_deg = excluded.suggested_rotation_deg,
-                 ocr_date_iso = excluded.ocr_date_iso,
-                 ocr_date_raw = excluded.ocr_date_raw,
-                 ocr_text = excluded.ocr_text,
+                 ocr_date_iso = COALESCE(excluded.ocr_date_iso, indexed_media.ocr_date_iso),
+                 ocr_date_raw = COALESCE(excluded.ocr_date_raw, indexed_media.ocr_date_raw),
+                 ocr_text = COALESCE(excluded.ocr_text, indexed_media.ocr_text),
                  scene_tags_json = excluded.scene_tags_json,
+                 sharpness_score = COALESCE(excluded.sharpness_score, indexed_media.sharpness_score),
+                 detected_color_cast = COALESCE(excluded.detected_color_cast, indexed_media.detected_color_cast),
+                 feature_print_blob = COALESCE(excluded.feature_print_blob, indexed_media.feature_print_blob),
                  indexed_at_ms = excluded.indexed_at_ms;",
             params![
                 row.file_path,
@@ -552,6 +596,9 @@ impl VersoIndexDB {
                 row.ocr_date_raw,
                 row.ocr_text,
                 scene_json,
+                row.sharpness_score,
+                row.detected_color_cast,
+                fp_blob,
                 now_ms
             ],
         );
@@ -591,6 +638,28 @@ impl VersoIndexDB {
         let _ = tx.commit();
     }
 
+    pub fn clear_suggested_rotation(&self, paths: &[String]) {
+        if paths.is_empty() {
+            return;
+        }
+        let Ok(mut guard) = self.conn.lock() else {
+            return;
+        };
+        let Some(ref mut conn) = *guard else {
+            return;
+        };
+        let Ok(tx) = conn.transaction() else {
+            return;
+        };
+        for path in paths {
+            let _ = tx.execute(
+                "UPDATE indexed_media SET suggested_rotation_deg = 0 WHERE file_path = ?1;",
+                params![path],
+            );
+        }
+        let _ = tx.commit();
+    }
+
     pub fn lookup_media(&self, paths: &[String]) -> HashMap<String, IndexedMediaRow> {
         let mut out = HashMap::new();
         if paths.is_empty() {
@@ -604,7 +673,8 @@ impl VersoIndexDB {
         };
         let Ok(mut stmt) = conn.prepare(
             "SELECT file_path, file_size, mtime_ms, dhash, suggested_rotation_deg,
-                    ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json
+                    ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json,
+                    sharpness_score, detected_color_cast, feature_print_blob
              FROM indexed_media
              WHERE file_path = ?1;",
         ) else {
@@ -622,7 +692,21 @@ impl VersoIndexDB {
                 let d_raw: Option<String> = r.get(6)?;
                 let ocr_txt: Option<String> = r.get(7)?;
                 let tags_json: String = r.get(8)?;
+                let sharpness: Option<f64> = r.get(9)?;
+                let color_cast: Option<String> = r.get(10)?;
+                let fp_blob: Option<Vec<u8>> = r.get(11)?;
                 let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                let mut feature_print = Vec::new();
+                if let Some(blob) = fp_blob {
+                    if !blob.is_empty() && blob.len() % 4 == 0 {
+                        feature_print.reserve(blob.len() / 4);
+                        for chunk in blob.chunks_exact(4) {
+                            feature_print.push(f32::from_le_bytes([
+                                chunk[0], chunk[1], chunk[2], chunk[3],
+                            ]));
+                        }
+                    }
+                }
                 Ok(IndexedMediaRow {
                     file_path: fp,
                     file_size: sz.max(0) as u64,
@@ -633,6 +717,9 @@ impl VersoIndexDB {
                     ocr_date_raw: d_raw,
                     ocr_text: ocr_txt,
                     scene_tags: tags,
+                    sharpness_score: sharpness,
+                    detected_color_cast: color_cast,
+                    feature_print,
                 })
             }) {
                 out.insert(p.clone(), row);
@@ -672,6 +759,8 @@ pub fn analyze_folder_scans_rust(
                 r.file_size == photo.file_size_bytes
                     && r.mtime_ms == photo.modified_at_unix_ms
                     && r.dhash.is_some()
+                    && r.sharpness_score.is_some()
+                    && !r.feature_print.is_empty()
             });
             if !up_to_date {
                 if let Some((row, faces)) = crate::core::ai_engine::index_single_photo_rust(photo) {
@@ -716,6 +805,7 @@ pub fn analyze_folder_scans_rust(
         let date_dismissed = dismissed.contains(&format!("ocr_date:{}", photo.file_path));
         let story_dismissed = dismissed.contains(&format!("ocr_story:{}", photo.file_path));
         let rot_dismissed = dismissed.contains(&format!("rotation:{}", photo.file_path));
+        let cast_dismissed = dismissed.contains(&format!("color_cast:{}", photo.file_path));
 
         let stem_key = crate::core::ai_engine::canonical_photo_stem_key(
             &photo.filename,
@@ -759,6 +849,12 @@ pub fn analyze_folder_scans_rust(
                 },
                 scene_tags: row.scene_tags.clone(),
                 dhash_hex: dh_hex,
+                detected_color_cast: if cast_dismissed {
+                    None
+                } else {
+                    row.detected_color_cast.clone()
+                },
+                sharpness_score: row.sharpness_score,
             },
         );
     }
@@ -815,14 +911,41 @@ pub fn analyze_folder_scans_rust(
                 let b_lossless = b.filename.to_lowercase().ends_with(".tif")
                     || b.filename.to_lowercase().ends_with(".tiff")
                     || b.filename.to_lowercase().ends_with(".png");
+                let a_pixels =
+                    (a.pixel_width.unwrap_or(0) as u64) * (a.pixel_height.unwrap_or(0) as u64);
+                let b_pixels =
+                    (b.pixel_width.unwrap_or(0) as u64) * (b.pixel_height.unwrap_or(0) as u64);
+                let max_p = a_pixels.max(b_pixels);
+                let min_p = a_pixels.min(b_pixels);
+                let similar_res = max_p == 0 || (min_p as f64) / (max_p as f64) >= 0.90;
+                let a_sharp = media_rows
+                    .get(&a.file_path)
+                    .and_then(|r| r.sharpness_score)
+                    .unwrap_or(0.0);
+                let b_sharp = media_rows
+                    .get(&b.file_path)
+                    .and_then(|r| r.sharpness_score)
+                    .unwrap_or(0.0);
+
                 b_lossless
                     .cmp(&a_lossless)
                     .then_with(|| {
-                        let ap =
-                            (a.pixel_width.unwrap_or(0) as u64) * (a.pixel_height.unwrap_or(0) as u64);
-                        let bp =
-                            (b.pixel_width.unwrap_or(0) as u64) * (b.pixel_height.unwrap_or(0) as u64);
-                        bp.cmp(&ap)
+                        if similar_res && (b_sharp - a_sharp).abs() >= 2.0 {
+                            b_sharp
+                                .partial_cmp(&a_sharp)
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        } else {
+                            b_pixels.cmp(&a_pixels)
+                        }
+                    })
+                    .then_with(|| {
+                        if (b_sharp - a_sharp).abs() >= 0.5 {
+                            b_sharp
+                                .partial_cmp(&a_sharp)
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        } else {
+                            std::cmp::Ordering::Equal
+                        }
                     })
                     .then_with(|| b.file_size_bytes.cmp(&a.file_size_bytes))
             });
@@ -839,6 +962,7 @@ pub fn analyze_folder_scans_rust(
                     pixel_height: m.pixel_height,
                     modified_at_unix_ms: m.modified_at_unix_ms,
                     is_recommended_master: idx == 0,
+                    sharpness_score: media_rows.get(&m.file_path).and_then(|r| r.sharpness_score),
                 })
                 .collect();
             let dist = if min_dist[root_idx] == u32::MAX {
@@ -858,6 +982,105 @@ pub fn analyze_folder_scans_rust(
     FolderScanAnalysisDTO {
         insights,
         duplicate_groups,
+    }
+}
+
+/// Finds visually similar same-scene photos within `items` purely read-only against SQLite cached feature prints.
+pub fn find_visually_similar_photos_rust(
+    anchor_file_path: &str,
+    items: &[MediaMetadataDTO],
+    index_db: &VersoIndexDB,
+    max_results: usize,
+    min_similarity_pct: i32,
+) -> SimilarPhotosResultDTO {
+    let local_photos: Vec<&MediaMetadataDTO> = items
+        .iter()
+        .filter(|i| i.media_kind == MediaKind::Photo && !i.is_cloud_evicted)
+        .collect();
+    if local_photos.is_empty() {
+        return SimilarPhotosResultDTO {
+            anchor_file_path: anchor_file_path.to_string(),
+            matches: Vec::new(),
+        };
+    }
+
+    let mut all_paths: Vec<String> = local_photos.iter().map(|p| p.file_path.clone()).collect();
+    if !all_paths.iter().any(|p| p == anchor_file_path) {
+        all_paths.push(anchor_file_path.to_string());
+    }
+    let media_rows = index_db.lookup_media(&all_paths);
+
+    let mut anchor_fp: Vec<f32> = media_rows
+        .get(anchor_file_path)
+        .map(|r| r.feature_print.clone())
+        .unwrap_or_default();
+    if anchor_fp.is_empty() {
+        if let Ok(img) = image::open(std::path::Path::new(anchor_file_path)) {
+            anchor_fp = crate::core::ai_engine::extract_scene_feature_print(&img);
+        }
+    }
+    if anchor_fp.is_empty() {
+        return SimilarPhotosResultDTO {
+            anchor_file_path: anchor_file_path.to_string(),
+            matches: Vec::new(),
+        };
+    }
+
+    let mut matches = Vec::new();
+    for photo in &local_photos {
+        if photo.file_path == anchor_file_path {
+            continue;
+        }
+        let Some(row) = media_rows.get(&photo.file_path) else {
+            continue;
+        };
+        if row.feature_print.len() != anchor_fp.len() {
+            continue;
+        }
+        let cos = cosine_similarity(&anchor_fp, &row.feature_print);
+        let pct = ((cos as f64) * 100.0).round().clamp(0.0, 100.0) as i32;
+        if pct < min_similarity_pct {
+            continue;
+        }
+        let has_date = photo
+            .capture_date_raw
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
+        let has_place = photo.gps.is_some()
+            || photo
+                .city
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty())
+            || photo
+                .sublocation
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty());
+
+        matches.push(SimilarPhotoMatchDTO {
+            file_path: photo.file_path.clone(),
+            filename: photo.filename.clone(),
+            relative_folder: photo.relative_folder.clone(),
+            similarity_pct: pct,
+            has_date,
+            has_place,
+        });
+    }
+
+    matches.sort_by(|a, b| {
+        b.similarity_pct
+            .cmp(&a.similarity_pct)
+            .then_with(|| a.filename.cmp(&b.filename))
+    });
+    if max_results > 0 && matches.len() > max_results {
+        matches.truncate(max_results);
+    }
+
+    SimilarPhotosResultDTO {
+        anchor_file_path: anchor_file_path.to_string(),
+        matches,
     }
 }
 

@@ -14,6 +14,9 @@ public struct IndexedMediaRow: Sendable, Equatable {
     public let ocrDateRaw: String?
     public let ocrText: String?
     public let sceneTags: [String]
+    public let sharpnessScore: Double?
+    public let detectedColorCast: String?
+    public let featurePrint: [Float]
 
     public init(
         filePath: String,
@@ -24,7 +27,10 @@ public struct IndexedMediaRow: Sendable, Equatable {
         ocrDateISO: String? = nil,
         ocrDateRaw: String? = nil,
         ocrText: String? = nil,
-        sceneTags: [String] = []
+        sceneTags: [String] = [],
+        sharpnessScore: Double? = nil,
+        detectedColorCast: String? = nil,
+        featurePrint: [Float] = []
     ) {
         self.filePath = filePath
         self.fileSize = fileSize
@@ -35,6 +41,9 @@ public struct IndexedMediaRow: Sendable, Equatable {
         self.ocrDateRaw = ocrDateRaw
         self.ocrText = ocrText
         self.sceneTags = sceneTags
+        self.sharpnessScore = sharpnessScore
+        self.detectedColorCast = detectedColorCast
+        self.featurePrint = featurePrint
     }
 }
 
@@ -155,6 +164,9 @@ public final class VersoIndexDB: @unchecked Sendable {
             ocr_date_raw TEXT,
             ocr_text TEXT,
             scene_tags_json TEXT NOT NULL DEFAULT '[]',
+            sharpness_score REAL,
+            detected_color_cast TEXT,
+            feature_print_blob BLOB,
             indexed_at_ms INTEGER NOT NULL
         );
 
@@ -181,6 +193,16 @@ public final class VersoIndexDB: @unchecked Sendable {
         );
         """
         sqlite3_exec(handle, schemaSQL, nil, nil, nil)
+
+        // Safe additive column migrations for existing verso-index.sqlite databases (ignored when column already exists)
+        let additiveMigrations = [
+            "ALTER TABLE indexed_media ADD COLUMN sharpness_score REAL;",
+            "ALTER TABLE indexed_media ADD COLUMN detected_color_cast TEXT;",
+            "ALTER TABLE indexed_media ADD COLUMN feature_print_blob BLOB;",
+        ]
+        for sql in additiveMigrations {
+            sqlite3_exec(handle, sql, nil, nil, nil)
+        }
     }
 
     /// Returns cached media rows keyed by `filePath` for the requested paths.
@@ -202,7 +224,8 @@ public final class VersoIndexDB: @unchecked Sendable {
             let placeholders = Array(repeating: "?", count: slice.count).joined(separator: ",")
             let sql = """
             SELECT file_path, file_size, mtime_ms, dhash, suggested_rotation_deg,
-                   ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json
+                   ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json,
+                   sharpness_score, detected_color_cast, feature_print_blob
             FROM indexed_media
             WHERE file_path IN (\(placeholders));
             """
@@ -228,6 +251,18 @@ public final class VersoIndexDB: @unchecked Sendable {
                 let ocrText = sqlite3_column_text(stmt, 7).map { String(cString: $0) }
                 let tagsJSON = sqlite3_column_text(stmt, 8).map { String(cString: $0) } ?? "[]"
                 let tags = (try? JSONDecoder().decode([String].self, from: Data(tagsJSON.utf8))) ?? []
+                let sharpness: Double? = sqlite3_column_type(stmt, 9) == SQLITE_NULL
+                    ? nil
+                    : sqlite3_column_double(stmt, 9)
+                let colorCast = sqlite3_column_text(stmt, 10).map { String(cString: $0) }
+                var featurePrint: [Float] = []
+                let fpBytes = Int(sqlite3_column_bytes(stmt, 11))
+                if fpBytes > 0, fpBytes % MemoryLayout<Float>.size == 0,
+                   let blobPtr = sqlite3_column_blob(stmt, 11) {
+                    let count = fpBytes / MemoryLayout<Float>.size
+                    let floatPtr = blobPtr.bindMemory(to: Float.self, capacity: count)
+                    featurePrint = Array(UnsafeBufferPointer(start: floatPtr, count: count))
+                }
 
                 result[filePath] = IndexedMediaRow(
                     filePath: filePath,
@@ -238,7 +273,10 @@ public final class VersoIndexDB: @unchecked Sendable {
                     ocrDateISO: ocrDateISO,
                     ocrDateRaw: ocrDateRaw,
                     ocrText: ocrText,
-                    sceneTags: tags
+                    sceneTags: tags,
+                    sharpnessScore: sharpness,
+                    detectedColorCast: colorCast,
+                    featurePrint: featurePrint
                 )
             }
         }
@@ -332,8 +370,9 @@ public final class VersoIndexDB: @unchecked Sendable {
         let mediaSQL = """
         INSERT INTO indexed_media (
             file_path, file_size, mtime_ms, dhash, suggested_rotation_deg,
-            ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json, indexed_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json,
+            sharpness_score, detected_color_cast, feature_print_blob, indexed_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(file_path) DO UPDATE SET
             file_size = excluded.file_size,
             mtime_ms = excluded.mtime_ms,
@@ -346,6 +385,9 @@ public final class VersoIndexDB: @unchecked Sendable {
                 WHEN excluded.scene_tags_json = '[]' THEN indexed_media.scene_tags_json
                 ELSE excluded.scene_tags_json
             END,
+            sharpness_score = COALESCE(excluded.sharpness_score, indexed_media.sharpness_score),
+            detected_color_cast = COALESCE(excluded.detected_color_cast, indexed_media.detected_color_cast),
+            feature_print_blob = COALESCE(excluded.feature_print_blob, indexed_media.feature_print_blob),
             indexed_at_ms = excluded.indexed_at_ms;
         """
         let deleteFacesSQL = "DELETE FROM indexed_faces WHERE file_path = ?;"
@@ -409,7 +451,30 @@ public final class VersoIndexDB: @unchecked Sendable {
             }
             let tagsJSON = (try? JSONEncoder().encode(m.sceneTags)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
             sqlite3_bind_text(mediaStmt, 9, tagsJSON, -1, SQLITE_TRANSIENT_DESTRUCTOR)
-            sqlite3_bind_int64(mediaStmt, 10, nowMs)
+            if let sharp = m.sharpnessScore {
+                sqlite3_bind_double(mediaStmt, 10, sharp)
+            } else {
+                sqlite3_bind_null(mediaStmt, 10)
+            }
+            if let cast = m.detectedColorCast {
+                sqlite3_bind_text(mediaStmt, 11, cast, -1, SQLITE_TRANSIENT_DESTRUCTOR)
+            } else {
+                sqlite3_bind_null(mediaStmt, 11)
+            }
+            if !m.featurePrint.isEmpty {
+                m.featurePrint.withUnsafeBytes { rawBuf in
+                    _ = sqlite3_bind_blob(
+                        mediaStmt,
+                        12,
+                        rawBuf.baseAddress,
+                        Int32(rawBuf.count),
+                        SQLITE_TRANSIENT_DESTRUCTOR
+                    )
+                }
+            } else {
+                sqlite3_bind_null(mediaStmt, 12)
+            }
+            sqlite3_bind_int64(mediaStmt, 13, nowMs)
             _ = sqlite3_step(mediaStmt)
 
             sqlite3_reset(delStmt)
@@ -442,6 +507,31 @@ public final class VersoIndexDB: @unchecked Sendable {
             }
         }
 
+        sqlite3_exec(db, "COMMIT;", nil, nil, nil)
+    }
+
+    /// Resets `suggested_rotation_deg` to `0` after lossless rotation so the UI clears rotation hints immediately.
+    public func clearSuggestedRotation(forPaths paths: [String]) {
+        guard !paths.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let db else { return }
+
+        sqlite3_exec(db, "BEGIN IMMEDIATE TRANSACTION;", nil, nil, nil)
+        let sql = "UPDATE indexed_media SET suggested_rotation_deg = 0 WHERE file_path = ?;"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+            sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            return
+        }
+        defer { sqlite3_finalize(stmt) }
+
+        for path in paths {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            sqlite3_bind_text(stmt, 1, path, -1, SQLITE_TRANSIENT_DESTRUCTOR)
+            _ = sqlite3_step(stmt)
+        }
         sqlite3_exec(db, "COMMIT;", nil, nil, nil)
     }
 

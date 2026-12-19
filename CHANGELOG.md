@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.7.0] - 2026-12-19
+
+### Added
+
+- **Local Visual Scene Embeddings (`findVisuallySimilarPhotos`)**: Extracts and caches L2-normalized scene feature prints directly into SQLite WAL during the low-priority startup indexing pass (Apple Vision `VNGenerateImageFeaturePrintRequest` on macOS, 96-D spatial color and gradient scene prints in Rust on Windows), enabling instant offline same-scene similarity queries across a folder without re-decoding photos during navigation.
+- **Automatic Local AI Hygiene (Sharpness, Orientation & Vintage Cast)**: Computes a deterministic 0 to 100 2D Laplacian optical sharpness score (used to pick the sharpest master in duplicate groups when resolutions match), classifies yellowed/magenta/faded vintage prints (`warm_yellow`, `magenta`, `faded`, `neutral`), and probes sideways/upside-down scanned portraits to surface verifiable lossless rotation suggestions that clear immediately upon rotation.
+
 ## [1.6.0] - 2026-12-19
 
 ### Added

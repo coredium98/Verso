@@ -1,5 +1,6 @@
 use crate::core::index_db::{l2_normalize, IndexedFaceRow, IndexedMediaRow};
 use crate::core::metadata::{FaceRegion, MediaMetadataDTO};
+use crate::core::scan_restoration::classify_color_cast_image;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbImage};
 use std::collections::VecDeque;
@@ -21,6 +22,157 @@ pub fn compute_dhash64_image(img: &DynamicImage) -> u64 {
         }
     }
     hash
+}
+
+/// Computes a deterministic 0..100 optical sharpness score from the 2D Laplacian variance of a 256x256 grayscale plane.
+pub fn compute_sharpness_score(img: &DynamicImage) -> f64 {
+    let gray = img.resize_exact(256, 256, FilterType::Triangle).to_luma8();
+    let w = 256usize;
+    let h = 256usize;
+    let raw = gray.as_raw();
+
+    let mut sum = 0.0f64;
+    let mut sum_sq = 0.0f64;
+    let mut count = 0usize;
+
+    for y in 1..(h - 1) {
+        let row = y * w;
+        let row_up = (y - 1) * w;
+        let row_down = (y + 1) * w;
+        for x in 1..(w - 1) {
+            let c = raw[row + x] as f64;
+            let lap = 4.0 * c
+                - raw[row + x - 1] as f64
+                - raw[row + x + 1] as f64
+                - raw[row_up + x] as f64
+                - raw[row_down + x] as f64;
+            sum += lap;
+            sum_sq += lap * lap;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    let mean = sum / (count as f64);
+    let variance = ((sum_sq / (count as f64)) - (mean * mean)).max(0.0);
+    let scaled = (((1.0 + variance).log10() / 4.2) * 100.0).min(100.0);
+    (scaled * 10.0).round() / 10.0
+}
+
+/// Extracts a 96-D L2-normalized spatial scene feature print (4x4 RGB color layout + 4x4 luminance gradients + 16-bin tonal/chroma energy)
+/// enabling 100% offline same-scene similarity lookup on Windows and Linux with parity to macOS Vision feature prints.
+pub fn extract_scene_feature_print(img: &DynamicImage) -> Vec<f32> {
+    let small = img.resize_exact(64, 64, FilterType::Triangle).to_rgb8();
+    let mut features = Vec::with_capacity(96);
+
+    let mut lum = [[0.0f32; 64]; 64];
+    let mut lum_hist = [0.0f32; 8];
+    let mut sat_hist = [0.0f32; 8];
+
+    for y in 0..64usize {
+        for x in 0..64usize {
+            let p = small.get_pixel(x as u32, y as u32);
+            let r = p[0] as f32 / 255.0;
+            let g = p[1] as f32 / 255.0;
+            let b = p[2] as f32 / 255.0;
+            let l = 0.299 * r + 0.587 * g + 0.114 * b;
+            let max_c = r.max(g).max(b);
+            let min_c = r.min(g).min(b);
+            let sat = if max_c > 1e-4 {
+                (max_c - min_c) / max_c
+            } else {
+                0.0
+            };
+            lum[y][x] = l;
+            let lb = ((l * 8.0).floor() as usize).min(7);
+            let sb = ((sat * 8.0).floor() as usize).min(7);
+            lum_hist[lb] += 1.0;
+            sat_hist[sb] += 1.0;
+        }
+    }
+
+    // 1) 4x4 spatial RGB layout (48 dims)
+    for by in 0..4usize {
+        for bx in 0..4usize {
+            let mut sr = 0.0f32;
+            let mut sg = 0.0f32;
+            let mut sb = 0.0f32;
+            for dy in 0..16 {
+                for dx in 0..16 {
+                    let p = small.get_pixel((bx * 16 + dx) as u32, (by * 16 + dy) as u32);
+                    sr += p[0] as f32 / 255.0;
+                    sg += p[1] as f32 / 255.0;
+                    sb += p[2] as f32 / 255.0;
+                }
+            }
+            features.push((sr / 256.0) - 0.5);
+            features.push((sg / 256.0) - 0.5);
+            features.push((sb / 256.0) - 0.5);
+        }
+    }
+
+    // 2) 4x4 horizontal & vertical luminance gradient energy (32 dims)
+    for by in 0..4usize {
+        for bx in 0..4usize {
+            let mut gx = 0.0f32;
+            let mut gy = 0.0f32;
+            for dy in 0..16 {
+                for dx in 0..16 {
+                    let y0 = by * 16 + dy;
+                    let x0 = bx * 16 + dx;
+                    gx += lum[y0][(x0 + 1).min(63)] - lum[y0][x0.saturating_sub(1)];
+                    gy += lum[(y0 + 1).min(63)][x0] - lum[y0.saturating_sub(1)][x0];
+                }
+            }
+            features.push(gx / 64.0);
+            features.push(gy / 64.0);
+        }
+    }
+
+    // 3) 8-bin luminance + 8-bin saturation distribution (16 dims)
+    for v in lum_hist {
+        features.push(v / 4096.0);
+    }
+    for v in sat_hist {
+        features.push(v / 4096.0);
+    }
+
+    l2_normalize(&features)
+}
+
+/// Checks if a portrait photo with 0 upright faces yields a valid upright face when rotated 90 CW or 270 CW.
+pub fn detect_suggested_rotation_deg(
+    file_path: &str,
+    img: &DynamicImage,
+    upright_faces: &[IndexedFaceRow],
+) -> i32 {
+    if !upright_faces.is_empty() {
+        return 0;
+    }
+    let small = img.resize(200, 200, FilterType::Triangle);
+    let rot90 = small.rotate90();
+    let f90 = detect_and_embed_faces(file_path, &rot90);
+    let rot270 = small.rotate270();
+    let f270 = detect_and_embed_faces(file_path, &rot270);
+
+    if f90.is_empty() && f270.is_empty() {
+        return 0;
+    }
+    if !f90.is_empty() && f270.is_empty() {
+        return 90;
+    }
+    if f90.is_empty() && !f270.is_empty() {
+        return 270;
+    }
+    // Prefer orientation where the detected face sits in the upper half of the frame
+    let y90 = f90.first().map(|f| f.y).unwrap_or(1.0);
+    let y270 = f270.first().map(|f| f.y).unwrap_or(1.0);
+    if y90 <= y270 {
+        90
+    } else {
+        270
+    }
 }
 
 // MARK: - 35mm / APS Quartz Film Date Stamp Parser
@@ -753,11 +905,16 @@ pub fn index_single_photo_rust(
     let img = image::open(path).ok()?;
 
     let dhash = compute_dhash64_image(&img);
+    let sharpness_score = compute_sharpness_score(&img);
+    let detected_color_cast = classify_color_cast_image(&img);
+    let feature_print = extract_scene_feature_print(&img);
+
     let mut scene_tags = classify_scene_tags(&img);
     let faces = detect_and_embed_faces(&photo.file_path, &img);
     if !faces.is_empty() && !scene_tags.iter().any(|t| t == "people") {
         scene_tags.push("people".to_string());
     }
+    let suggested_rotation_deg = detect_suggested_rotation_deg(&photo.file_path, &img, &faces);
 
     let ocr_lines = recognize_text_lines_local(path);
     let parsed_date = parse_film_date_stamp(&ocr_lines);
@@ -776,11 +933,14 @@ pub fn index_single_photo_rust(
         file_size: photo.file_size_bytes,
         mtime_ms: photo.modified_at_unix_ms,
         dhash: Some(dhash),
-        suggested_rotation_deg: 0,
+        suggested_rotation_deg,
         ocr_date_iso: parsed_date.as_ref().map(|d| d.0.clone()),
         ocr_date_raw: parsed_date.as_ref().map(|d| d.1.clone()),
         ocr_text,
         scene_tags,
+        sharpness_score: Some(sharpness_score),
+        detected_color_cast: Some(detected_color_cast),
+        feature_print,
     };
 
     Some((row, faces))
@@ -943,7 +1103,37 @@ mod tests {
         let loaded_media = db.lookup_media(&paths);
         assert_eq!(loaded_media.len(), 2);
         assert!(loaded_media[&paths[0]].scene_tags.iter().any(|t| t == "sky"));
+        assert!(loaded_media[&paths[0]].sharpness_score.unwrap_or(0.0) > 10.0);
+        assert_eq!(loaded_media[&paths[0]].feature_print.len(), 96);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn computes_sharpness_color_cast_and_scene_similarity_in_rust() {
+        let mut sharp_buf = RgbImage::new(256, 256);
+        for y in 0..256u32 {
+            for x in 0..256u32 {
+                let light = ((x / 16) + (y / 16)) % 2 == 0;
+                let px = if light { [235, 240, 248] } else { [20, 28, 42] };
+                sharp_buf.put_pixel(x, y, Rgb(px));
+            }
+        }
+        let sharp_img = DynamicImage::ImageRgb8(sharp_buf);
+        let soft_img = DynamicImage::ImageRgb8(RgbImage::from_pixel(256, 256, Rgb([140, 138, 136])));
+        let yellow_img = DynamicImage::ImageRgb8(RgbImage::from_pixel(256, 256, Rgb([225, 200, 110])));
+
+        let s_sharp = compute_sharpness_score(&sharp_img);
+        let s_soft = compute_sharpness_score(&soft_img);
+        assert!(s_sharp > 75.0);
+        assert!(s_soft < 5.0);
+        assert_eq!(classify_color_cast_image(&yellow_img), "warm_yellow");
+
+        let fp_a = extract_scene_feature_print(&sharp_img);
+        let fp_b = extract_scene_feature_print(&sharp_img);
+        let fp_c = extract_scene_feature_print(&yellow_img);
+        assert_eq!(fp_a.len(), 96);
+        assert!(cosine_similarity(&fp_a, &fp_b) > 0.99);
+        assert!(cosine_similarity(&fp_a, &fp_c) < 0.70);
     }
 }

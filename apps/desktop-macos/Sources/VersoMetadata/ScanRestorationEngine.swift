@@ -267,6 +267,11 @@ public enum ScanRestorationEngine {
         )
     }
 
+    /// Fast zero-mutation vintage color cast classifier (`"warm_yellow"`, `"magenta"`, `"faded"`, or `"neutral"`).
+    public static func classifyColorCast(cgImage: CGImage) -> String {
+        restoreColorChannels(cgImage: cgImage, strength: 0.0).detectedCast
+    }
+
     /// Deterministic percentile per-channel white balance + faded contrast restoration (pure RGBA buffer, GPU-independent).
     public static func restoreColorChannels(
         cgImage: CGImage,

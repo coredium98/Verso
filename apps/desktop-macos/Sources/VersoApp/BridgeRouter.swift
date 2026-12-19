@@ -359,6 +359,22 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 )
             )
 
+        case "findVisuallySimilarPhotos":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let anchorFilePath = (payload["anchorFilePath"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            let maxResults = (payload["maxResults"] as? Int) ?? 24
+            let minSimilarityPct = (payload["minSimilarityPct"] as? Int) ?? 74
+            return try encodeSuccess(
+                await daemon.findVisuallySimilarPhotos(
+                    ruleID: ruleID,
+                    anchorFilePath: anchorFilePath,
+                    relativeSubfolderPath: rel,
+                    maxResults: maxResults,
+                    minSimilarityPct: minSimilarityPct
+                )
+            )
+
         case "rotateMediaLossless":
             let filePaths = (payload["filePaths"] as? [String]) ?? []
             let degrees = (payload["degreesClockwise"] as? Int) ?? 90
