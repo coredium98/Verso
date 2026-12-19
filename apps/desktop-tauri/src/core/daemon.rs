@@ -2973,7 +2973,10 @@ mod tests {
                 Arc::clone(&noop),
             )
             .unwrap();
-        let p1_key = p1.to_string_lossy().to_string();
+        let p1_key = fs::canonicalize(&p1)
+            .unwrap_or_else(|_| p1.clone())
+            .to_string_lossy()
+            .to_string();
         assert!(scans["insights"][&p1_key]["sceneTags"]
             .as_array()
             .unwrap()
