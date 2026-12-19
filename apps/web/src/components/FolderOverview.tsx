@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   FaceSuggestionDTO,
@@ -8,7 +9,9 @@ import type {
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
+import { buildThumbUrl } from "../utils/thumbUrl";
 import { SfIcon } from "./SfIcons";
+import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
@@ -78,8 +81,11 @@ export function FolderOverview({
   onStatusNotice,
   onError,
 }: FolderOverviewProps) {
-  const [items, setItems] = useState<MediaMetadataDTO[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { items, loading, streamingMetadata, reload, applyUpdatedItemsInPlace } = useFolderMedia(
+    rule.id,
+    selectedSubfolderPath,
+    onError,
+  );
   const [drilldown, setDrilldown] = useState<DrilldownFilter | null>(null);
 
   // Apple Vision batch face suggestions
@@ -90,29 +96,12 @@ export function FolderOverview({
   const [approving, setApproving] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
 
-  const loadMedia = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await versoBridge.invoke("listFolderMedia", {
-        ruleID: rule.id,
-        relativeSubfolderPath: selectedSubfolderPath,
-        recursive: true,
-      });
-      setItems(list);
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [rule.id, selectedSubfolderPath, onError]);
-
   useEffect(() => {
     setDrilldown(null);
     setSuggestions([]);
     setCheckedSuggestionIDs(new Set());
     setHasScannedSuggestions(false);
-    void loadMedia();
-  }, [loadMedia]);
+  }, [rule.id, selectedSubfolderPath]);
 
   // Compute dynamic stats adapted to the active parent or subfolder scope
   const stats = useMemo(() => {
@@ -156,8 +145,11 @@ export function FolderOverview({
           (f) => f.name.trim().toLowerCase() === key,
         );
         const croppedUrl = matchingFace
-          ? `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=180&crop=${matchingFace.x.toFixed(4)},${matchingFace.y.toFixed(4)},${matchingFace.width.toFixed(4)},${matchingFace.height.toFixed(4)}`
-          : `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=220`;
+          ? buildThumbUrl(item.filePath, 96, {
+              mtime: item.modifiedAtUnixMs,
+              crop: `${matchingFace.x.toFixed(4)},${matchingFace.y.toFixed(4)},${matchingFace.width.toFixed(4)},${matchingFace.height.toFixed(4)}`,
+            })
+          : buildThumbUrl(item.filePath, 110, { mtime: item.modifiedAtUnixMs });
 
         const existing = peopleMap.get(key);
         if (!existing) {
@@ -275,7 +267,11 @@ export function FolderOverview({
       );
       setSuggestions((prev) => prev.filter((s) => !checkedSuggestionIDs.has(s.id)));
       setCheckedSuggestionIDs(new Set());
-      await loadMedia();
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -295,7 +291,11 @@ export function FolderOverview({
             : `Approbations annulées sur ${res.updatedCount} photo(s).`,
         );
       }
-      await loadMedia();
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -335,11 +335,17 @@ export function FolderOverview({
           </button>
         </div>
 
-        <div className="studio-grid">
-          {drilldownItems.map((item) => {
+        <VirtualizedPhotoGrid
+          sections={[
+            {
+              key: "__drilldown__",
+              entries: drilldownItems.map((item, flatIndex) => ({ item, flatIndex })),
+            },
+          ]}
+          renderTile={(item) => {
             const dateText = formatExistingExifDate(item.captureDateRaw, language);
             const placeText = extractPlaceLabel(item);
-            const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
+            const thumbUrl = buildThumbUrl(item.filePath, 180, { mtime: item.modifiedAtUnixMs });
             return (
               <button
                 key={item.filePath}
@@ -352,9 +358,13 @@ export function FolderOverview({
                   <img
                     src={thumbUrl}
                     alt={item.filename}
+                    width={240}
+                    height={180}
                     loading="lazy"
+                    decoding="async"
                     className="studio-tile-thumb"
                   />
+                  {item.isCloudEvicted && <span className="studio-cloud-badge">iCloud</span>}
                 </div>
                 <div className="studio-tile-meta">
                   <span className="studio-tile-name" title={item.filename}>
@@ -367,8 +377,8 @@ export function FolderOverview({
                 </div>
               </button>
             );
-          })}
-        </div>
+          }}
+        />
       </div>
     );
   }
@@ -379,11 +389,11 @@ export function FolderOverview({
       <div className="overview-scope-header">
         <div>
           <h2 className="overview-scope-title">{scopeTitle}</h2>
-          {stats.dateRange && (
-            <span className="form-row-hint">
-              {stats.dateRange} · {stats.total} photo(s)
-            </span>
-          )}
+          <span className="form-row-hint">
+            {stats.dateRange ? `${stats.dateRange} · ` : ""}
+            {stats.total} photo(s)
+            {streamingMetadata ? (language === "en" ? " · Reading EXIF…" : " · Lecture EXIF…") : ""}
+          </span>
         </div>
         <div className="pane-actions">
           {canUndoMetadata && (
@@ -531,7 +541,9 @@ export function FolderOverview({
                 <div className="overview-suggestion-strip">
                   {group.items.map((s) => {
                     const checked = checkedSuggestionIDs.has(s.id);
-                    const cropUrl = `verso://thumb?path=${encodeURIComponent(s.filePath)}&size=160&crop=${s.faceRegion.x.toFixed(4)},${s.faceRegion.y.toFixed(4)},${s.faceRegion.width.toFixed(4)},${s.faceRegion.height.toFixed(4)}`;
+                    const cropUrl = buildThumbUrl(s.filePath, 96, {
+                      crop: `${s.faceRegion.x.toFixed(4)},${s.faceRegion.y.toFixed(4)},${s.faceRegion.width.toFixed(4)},${s.faceRegion.height.toFixed(4)}`,
+                    });
                     return (
                       <label
                         key={s.id}
@@ -549,7 +561,13 @@ export function FolderOverview({
                             });
                           }}
                         />
-                        <img src={cropUrl} alt={s.filename} className="overview-suggestion-face" />
+                        <img
+                          src={cropUrl}
+                          alt={s.filename}
+                          loading="lazy"
+                          decoding="async"
+                          className="overview-suggestion-face"
+                        />
                         <span className="overview-suggestion-meta" title={s.filename}>
                           {s.confidence}%
                         </span>

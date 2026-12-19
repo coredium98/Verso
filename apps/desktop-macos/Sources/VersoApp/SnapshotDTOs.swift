@@ -197,6 +197,13 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
     let failedCount: Int
     let firstError: String?
     let canUndoMetadata: Bool
+    var updatedItems: [MediaMetadataSummary] = []
+}
+
+struct MediaMetadataBatchEventDTO: Codable, Sendable {
+    let ruleID: String
+    let items: [MediaMetadataSummary]
+    let isComplete: Bool
 }
 
 struct PlaceSuggestionDTO: Codable, Sendable {

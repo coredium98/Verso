@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { versoBridge } from "../bridge/client";
+import { useEffect, useMemo, useState } from "react";
+import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   DiscoveredSubfolderDTO,
   FolderRuleDTO,
-  MediaMetadataDTO,
   SetSubfolderOverridePayload,
   UILanguage,
 } from "../types/domain";
-
+import { buildThumbUrl } from "../utils/thumbUrl";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
+import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 
 interface SubfolderVisualOrganizeProps {
   rule: FolderRuleDTO;
@@ -62,33 +62,12 @@ export function SubfolderVisualOrganize({
   onCopyPath,
   onError,
 }: SubfolderVisualOrganizeProps) {
-  const [items, setItems] = useState<MediaMetadataDTO[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { items, loading } = useFolderMedia(rule.id, subfolder.relativePath, onError);
   const [prefixDraft, setPrefixDraft] = useState(subfolder.effectivePrefix);
 
   useEffect(() => {
     setPrefixDraft(subfolder.effectivePrefix);
   }, [subfolder.relativePath, subfolder.effectivePrefix]);
-
-  const loadMedia = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await versoBridge.invoke("listFolderMedia", {
-        ruleID: rule.id,
-        relativeSubfolderPath: subfolder.relativePath,
-        recursive: true,
-      });
-      setItems(list);
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [rule.id, subfolder.relativePath, onError]);
-
-  useEffect(() => {
-    void loadMedia();
-  }, [loadMedia]);
 
   const activePrefixes = useMemo(() => {
     const set = new Set<string>([subfolder.effectivePrefix, ...(subfolder.knownPrefixes ?? [])]);
@@ -254,10 +233,17 @@ export function SubfolderVisualOrganize({
           onQuickLook={onQuickLook}
         />
       ) : (
-        <div className="studio-grid">
-          {items.map((item) => {
+        <VirtualizedPhotoGrid
+          sections={[
+            {
+              key: "__org_sub__",
+              entries: items.map((item, flatIndex) => ({ item, flatIndex })),
+            },
+          ]}
+          metaHeight={26}
+          renderTile={(item) => {
             const numbered = isFilenameNumbered(item.filename, activePrefixes, rule.separator);
-            const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
+            const thumbUrl = buildThumbUrl(item.filePath, 180, { mtime: item.modifiedAtUnixMs });
             return (
               <button
                 key={item.filePath}
@@ -270,9 +256,13 @@ export function SubfolderVisualOrganize({
                   <img
                     src={thumbUrl}
                     alt={item.filename}
+                    width={240}
+                    height={180}
                     loading="lazy"
+                    decoding="async"
                     className="studio-tile-thumb"
                   />
+                  {item.isCloudEvicted && <span className="studio-cloud-badge">iCloud</span>}
                   <span className={`org-tile-badge ${numbered ? "is-numbered" : "is-unnumbered"}`}>
                     {numbered
                       ? language === "en"
@@ -290,8 +280,8 @@ export function SubfolderVisualOrganize({
                 </div>
               </button>
             );
-          })}
-        </div>
+          }}
+        />
       )}
     </div>
   );

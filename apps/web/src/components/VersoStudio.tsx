@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   FaceRegionDTO,
@@ -15,11 +16,13 @@ import {
   type PlaceSuggestion,
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
+import { buildThumbUrl } from "../utils/thumbUrl";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
+import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 
 type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
 
@@ -116,8 +119,6 @@ export function VersoStudio({
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
-  const [items, setItems] = useState<MediaMetadataDTO[]>([]);
-  const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<StudioFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>([]);
@@ -156,34 +157,32 @@ export function VersoStudio({
 
   const effectiveSubfolderPath = searchScope === "parent" ? null : selectedSubfolderPath;
 
-  // Load directly from the selected subfolder (fast!) or recursively from parent when parent scope is active
-  const loadMedia = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await versoBridge.invoke("listFolderMedia", {
-        ruleID: rule.id,
-        relativeSubfolderPath: effectiveSubfolderPath,
-        recursive: true,
-      });
-      setItems(list);
-      setSelectedPaths((prev) => {
-        const valid = new Set(list.map((i) => i.filePath));
-        const next = new Set<string>();
-        for (const p of prev) {
-          if (valid.has(p)) next.add(p);
-        }
-        return next;
-      });
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [rule.id, effectiveSubfolderPath, onError]);
+  const { items, loading, streamingMetadata, reload, applyUpdatedItemsInPlace } = useFolderMedia(
+    rule.id,
+    effectiveSubfolderPath,
+    onError,
+  );
 
+  // Prune stale selections if folder contents changed
   useEffect(() => {
-    void loadMedia();
-  }, [loadMedia]);
+    setSelectedPaths((prev) => {
+      if (prev.size === 0) return prev;
+      const valid = new Set(items.map((i) => i.filePath));
+      let dropped = false;
+      for (const p of prev) {
+        if (!valid.has(p)) {
+          dropped = true;
+          break;
+        }
+      }
+      if (!dropped) return prev;
+      const next = new Set<string>();
+      for (const p of prev) {
+        if (valid.has(p)) next.add(p);
+      }
+      return next;
+    });
+  }, [items]);
 
   // Known people across the entire parent folder for fast face-name autocomplete
   const knownPeople = useMemo(() => {
@@ -460,7 +459,11 @@ export function VersoStudio({
             : `Métadonnées enregistrées sur ${res.updatedCount} photo(s).`,
         );
       }
-      await loadMedia();
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -482,7 +485,11 @@ export function VersoStudio({
           ? `Saved ${faces.length} face(s) (${namedCount} named).`
           : `${faces.length} visage(s) enregistré(s) (${namedCount} nommé(s)).`,
       );
-      await loadMedia();
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -502,7 +509,11 @@ export function VersoStudio({
             : `Métadonnées annulées sur ${res.updatedCount} photo(s).`,
         );
       }
-      await loadMedia();
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -558,7 +569,7 @@ export function VersoStudio({
     const placeText = formatPhotoPlace(item);
     const hasPeople = hasPhotoPeople(item);
     const hasStory = hasPhotoCaption(item);
-    const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}`;
+    const thumbUrl = buildThumbUrl(item.filePath, 180, { mtime: item.modifiedAtUnixMs });
 
     return (
       <button
@@ -569,7 +580,16 @@ export function VersoStudio({
         onDoubleClick={() => onQuickLook(item.filePath)}
       >
         <div className="studio-tile-thumb-wrap">
-          <img src={thumbUrl} alt={item.filename} loading="lazy" className="studio-tile-thumb" />
+          <img
+            src={thumbUrl}
+            alt={item.filename}
+            width={240}
+            height={180}
+            loading="lazy"
+            decoding="async"
+            className="studio-tile-thumb"
+          />
+          {item.isCloudEvicted && <span className="studio-cloud-badge">iCloud</span>}
           <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
             {isSelected ? "✓" : ""}
           </span>
@@ -670,6 +690,7 @@ export function VersoStudio({
             </nav>
             <span className="studio-count-pill">
               {visibleItems.length}/{folderScopedItems.length}
+              {streamingMetadata ? " …" : ""}
             </span>
           </div>
 
@@ -767,48 +788,53 @@ export function VersoStudio({
             onItemClick={handleTileClick}
             onQuickLook={onQuickLook}
           />
-        ) : showFolderHeaders ? (
-          <div className="studio-grouped-sections">
-            {groupedSections.map((section) => {
-              const allSectionSelected = section.entries.every((e) =>
-                selectedPaths.has(e.item.filePath),
-              );
-              return (
-                <div key={section.folder || "__root__"} className="studio-folder-section">
-                  <div className="studio-folder-section-header">
-                    <span className="studio-folder-section-title">
-                      {section.folder || t.studioRootFolderOption}
-                      <span className="meta-muted"> ({section.entries.length})</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-quiet"
-                      onClick={() => {
-                        setSelectedPaths((prev) => {
-                          const next = new Set(prev);
-                          if (allSectionSelected) {
-                            for (const e of section.entries) next.delete(e.item.filePath);
-                          } else {
-                            for (const e of section.entries) next.add(e.item.filePath);
-                          }
-                          return next;
-                        });
-                      }}
-                    >
-                      {allSectionSelected ? t.studioDeselectAll : t.studioSelectFolderButton}
-                    </button>
-                  </div>
-                  <div className="studio-grid">
-                    {section.entries.map((entry) => renderTile(entry.item, entry.flatIndex))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         ) : (
-          <div className="studio-grid">
-            {visibleItems.map((item, idx) => renderTile(item, idx))}
-          </div>
+          <VirtualizedPhotoGrid
+            sections={
+              showFolderHeaders
+                ? groupedSections.map((section) => {
+                    const allSectionSelected = section.entries.every((e) =>
+                      selectedPaths.has(e.item.filePath),
+                    );
+                    return {
+                      key: section.folder || "__root__",
+                      entries: section.entries,
+                      header: (
+                        <div className="studio-folder-section-header">
+                          <span className="studio-folder-section-title">
+                            {section.folder || t.studioRootFolderOption}
+                            <span className="meta-muted"> ({section.entries.length})</span>
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-quiet"
+                            onClick={() => {
+                              setSelectedPaths((prev) => {
+                                const next = new Set(prev);
+                                if (allSectionSelected) {
+                                  for (const e of section.entries) next.delete(e.item.filePath);
+                                } else {
+                                  for (const e of section.entries) next.add(e.item.filePath);
+                                }
+                                return next;
+                              });
+                            }}
+                          >
+                            {allSectionSelected ? t.studioDeselectAll : t.studioSelectFolderButton}
+                          </button>
+                        </div>
+                      ),
+                    };
+                  })
+                : [
+                    {
+                      key: "__single__",
+                      entries: visibleItems.map((item, flatIndex) => ({ item, flatIndex })),
+                    },
+                  ]
+            }
+            renderTile={renderTile}
+          />
         )}
       </div>
 

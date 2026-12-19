@@ -4,23 +4,36 @@ import Vision
 
 /// On-device Apple Vision face detector that returns MWG-RS normalized face regions (top-left center coordinates).
 public enum FaceDetector {
-    public static func detectFaces(inFilePath filePath: String) -> [FaceRegion] {
+    /// Standard MWG-RS center-box overlap tolerance shared across detection and suggestion merging.
+    public static let duplicateOverlapRatio: Double = 0.35
+
+    public static func regionsOverlap(_ a: FaceRegion, _ b: FaceRegion) -> Bool {
+        abs(a.x - b.x) < (a.width + b.width) * duplicateOverlapRatio &&
+        abs(a.y - b.y) < (a.height + b.height) * duplicateOverlapRatio
+    }
+
+    public static func decodeUprightCGImage(inFilePath filePath: String, maxPixelSize: Int = 1400) -> CGImage? {
         let url = URL(fileURLWithPath: filePath)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            return []
+            return nil
         }
-
-        // Decode a reasonably sized upright image so detection is fast and matches displayed orientation.
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 1600,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    public static func detectFaces(inFilePath filePath: String) -> [FaceRegion] {
+        guard let cgImage = decodeUprightCGImage(inFilePath: filePath, maxPixelSize: 1600) else {
             return []
         }
+        return detectFaces(inCGImage: cgImage)
+    }
 
+    public static func detectFaces(inCGImage cgImage: CGImage) -> [FaceRegion] {
         let request = VNDetectFaceRectanglesRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
         do {

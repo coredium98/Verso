@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
+import { buildThumbUrl } from "../utils/thumbUrl";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { SfIcon } from "./SfIcons";
 
@@ -54,7 +56,7 @@ function DirectoryPathStrip({
   rootFolderName: string;
   subPath?: string | null;
 }) {
-  const segments = (subPath ?? "").split("/").filter(Boolean);
+  const segments = (subPath ?? "").split(/[/\\]/).filter(Boolean);
   return (
     <div className="finder-dir-strip" title={[rootFolderName, ...segments].join(" / ")}>
       <span className="finder-dir-crumb">
@@ -84,8 +86,10 @@ export function MediaViewRenderer({
   onQuickLook,
 }: MediaViewRendererProps) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const colScrollRef = useRef<HTMLDivElement | null>(null);
+  const stripScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync activeIndex when selection changes or items list shrinks
   useEffect(() => {
     if (items.length === 0) {
       setActiveIndex(0);
@@ -101,7 +105,6 @@ export function MediaViewRenderer({
     setActiveIndex((prev) => Math.min(prev, items.length - 1));
   }, [items, selectedPaths]);
 
-  // Arrow key navigation in Gallery view
   useEffect(() => {
     if (viewMode !== "gallery" || items.length <= 1) return;
     const handleKeys = (event: KeyboardEvent) => {
@@ -119,10 +122,39 @@ export function MediaViewRenderer({
     return () => window.removeEventListener("keydown", handleKeys);
   }, [viewMode, items.length]);
 
+  const listVirtualizer = useVirtualizer({
+    count: viewMode === "list" ? items.length : 0,
+    getScrollElement: () => listScrollRef.current,
+    estimateSize: () => 40,
+    overscan: 6,
+  });
+
+  const colVirtualizer = useVirtualizer({
+    count: viewMode === "columns" ? items.length : 0,
+    getScrollElement: () => colScrollRef.current,
+    estimateSize: () => 34,
+    overscan: 8,
+  });
+
+  const stripVirtualizer = useVirtualizer({
+    horizontal: true,
+    count: viewMode === "gallery" ? items.length : 0,
+    getScrollElement: () => stripScrollRef.current,
+    estimateSize: () => 76,
+    overscan: 5,
+  });
+
+  // Keep active gallery thumb scrolled into view
+  useEffect(() => {
+    if (viewMode === "gallery" && items.length > 0) {
+      stripVirtualizer.scrollToIndex(activeIndex, { align: "auto" });
+    }
+  }, [viewMode, activeIndex, items.length, stripVirtualizer]);
+
   const activeItem = items[activeIndex] ?? items[0] ?? null;
   const activeDirectorySubPath = activeItem?.relativeFolder || currentSubfolderPath || null;
 
-  // 1. LIST VIEW (Finder List with Directory Path header)
+  // 1. VIRTUALIZED LIST VIEW
   if (viewMode === "list") {
     return (
       <div className="finder-list-view" role="table" aria-label={t.viewModeList}>
@@ -130,100 +162,147 @@ export function MediaViewRenderer({
         <div className="finder-list-header" role="row">
           <span role="columnheader">{t.viewColName}</span>
           <span role="columnheader">{t.viewColDate}</span>
-          <span role="columnheader">{t.viewColPlace}</span>
-          <span role="columnheader">{t.viewColPeople}</span>
+          <span role="columnheader" className="col-optional-md">
+            {t.viewColPlace}
+          </span>
+          <span role="columnheader" className="col-optional-lg">
+            {t.viewColPeople}
+          </span>
           <span role="columnheader" className="is-right">
             {t.viewColSize}
           </span>
         </div>
-        <div className="finder-list-body">
-          {items.map((item, idx) => {
-            const isSelected = selectedPaths
-              ? selectedPaths.has(item.filePath)
-              : idx === activeIndex;
-            const dateText = formatExistingExifDate(item.captureDateRaw, language);
-            const placeText = formatPlaceShort(item);
-            const peopleText = formatPeopleShort(item);
-            const badge = getBadge ? getBadge(item) : null;
-            const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=96`;
+        <div ref={listScrollRef} className="finder-list-body">
+          <div
+            className="virtual-list-inner"
+            style={{ height: `${listVirtualizer.getTotalSize()}px` }}
+          >
+            {listVirtualizer.getVirtualItems().map((vRow) => {
+              const idx = vRow.index;
+              const item = items[idx];
+              if (!item) return null;
+              const isSelected = selectedPaths
+                ? selectedPaths.has(item.filePath)
+                : idx === activeIndex;
+              const dateText = formatExistingExifDate(item.captureDateRaw, language);
+              const placeText = formatPlaceShort(item);
+              const peopleText = formatPeopleShort(item);
+              const badge = getBadge ? getBadge(item) : null;
+              const thumbUrl = buildThumbUrl(item.filePath, 40, { mtime: item.modifiedAtUnixMs });
 
-            return (
-              <button
-                key={item.filePath}
-                type="button"
-                role="row"
-                className={`finder-list-row ${isSelected ? "is-selected" : ""}`}
-                onClick={(e) => {
-                  setActiveIndex(idx);
-                  onItemClick?.(idx, item.filePath, e);
-                }}
-                onDoubleClick={() => onQuickLook(item.filePath)}
-              >
-                <span className="finder-list-name-cell">
-                  <img src={thumbUrl} alt="" className="finder-list-thumb" loading="lazy" />
-                  <span className="finder-list-filename" title={item.filename}>
-                    {item.filename}
+              return (
+                <button
+                  key={item.filePath}
+                  type="button"
+                  role="row"
+                  className={`finder-list-row ${idx % 2 === 1 ? "is-even" : ""} ${
+                    isSelected ? "is-selected" : ""
+                  }`}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: `${vRow.size}px`,
+                    transform: `translateY(${vRow.start}px)`,
+                  }}
+                  onClick={(e) => {
+                    setActiveIndex(idx);
+                    onItemClick?.(idx, item.filePath, e);
+                  }}
+                  onDoubleClick={() => onQuickLook(item.filePath)}
+                >
+                  <span className="finder-list-name-cell">
+                    <img src={thumbUrl} alt="" className="finder-list-thumb" loading="lazy" />
+                    <span className="finder-list-filename" title={item.filename}>
+                      {item.filename}
+                    </span>
+                    {item.isCloudEvicted && <span className="cloud-pill-inline">iCloud</span>}
+                    {badge && (
+                      <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
+                    )}
                   </span>
-                  {badge && (
-                    <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
-                  )}
-                </span>
-                <span className={`finder-list-cell ${dateText ? "" : "is-muted"}`}>
-                  {dateText ?? "—"}
-                </span>
-                <span className={`finder-list-cell ${placeText ? "" : "is-muted"}`}>
-                  {placeText ?? "—"}
-                </span>
-                <span className={`finder-list-cell ${peopleText ? "" : "is-muted"}`}>
-                  {peopleText ?? "—"}
-                </span>
-                <span className="finder-list-cell is-right is-muted">
-                  {formatBytesCompact(item.fileSizeBytes)}
-                </span>
-              </button>
-            );
-          })}
+                  <span className={`finder-list-cell ${dateText ? "" : "is-muted"}`}>
+                    {dateText ?? "-"}
+                  </span>
+                  <span
+                    className={`finder-list-cell col-optional-md ${placeText ? "" : "is-muted"}`}
+                  >
+                    {placeText ?? "-"}
+                  </span>
+                  <span
+                    className={`finder-list-cell col-optional-lg ${peopleText ? "" : "is-muted"}`}
+                  >
+                    {peopleText ?? "-"}
+                  </span>
+                  <span className="finder-list-cell is-right is-muted">
+                    {formatBytesCompact(item.fileSizeBytes)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
   }
 
-  // 2. COLUMNS VIEW (Clean 2-pane Files + Live Preview with Directory Path header; Sidebar handles folder tree)
+  // 2. VIRTUALIZED COLUMNS VIEW
   if (viewMode === "columns") {
     return (
       <div className="finder-columns-shell">
         <DirectoryPathStrip rootFolderName={rootFolderName} subPath={activeDirectorySubPath} />
         <div className="finder-columns-view has-2-cols">
-          <div className="finder-col-pane">
-            {items.map((item, flatIndex) => {
-              const isSelected = selectedPaths
-                ? selectedPaths.has(item.filePath)
-                : flatIndex === activeIndex;
-              const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=80`;
-              const badge = getBadge ? getBadge(item) : null;
-              return (
-                <button
-                  key={item.filePath}
-                  type="button"
-                  className={`finder-col-row ${isSelected ? "is-selected" : ""}`}
-                  onClick={(e) => {
-                    setActiveIndex(flatIndex);
-                    onItemClick?.(flatIndex, item.filePath, e);
-                  }}
-                  onDoubleClick={() => onQuickLook(item.filePath)}
-                >
-                  <span className="finder-col-row-left">
-                    <img src={thumbUrl} alt="" className="finder-col-thumb" loading="lazy" />
-                    <span className="finder-col-row-label" title={item.filename}>
-                      {item.filename}
+          <div ref={colScrollRef} className="finder-col-pane">
+            <div
+              className="virtual-list-inner"
+              style={{ height: `${colVirtualizer.getTotalSize()}px` }}
+            >
+              {colVirtualizer.getVirtualItems().map((vRow) => {
+                const flatIndex = vRow.index;
+                const item = items[flatIndex];
+                if (!item) return null;
+                const isSelected = selectedPaths
+                  ? selectedPaths.has(item.filePath)
+                  : flatIndex === activeIndex;
+                const thumbUrl = buildThumbUrl(item.filePath, 36, { mtime: item.modifiedAtUnixMs });
+                const badge = getBadge ? getBadge(item) : null;
+                return (
+                  <button
+                    key={item.filePath}
+                    type="button"
+                    className={`finder-col-row ${isSelected ? "is-selected" : ""}`}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      height: `${vRow.size}px`,
+                      transform: `translateY(${vRow.start}px)`,
+                    }}
+                    onClick={(e) => {
+                      setActiveIndex(flatIndex);
+                      onItemClick?.(flatIndex, item.filePath, e);
+                    }}
+                    onDoubleClick={() => onQuickLook(item.filePath)}
+                  >
+                    <span className="finder-col-row-left">
+                      <img src={thumbUrl} alt="" className="finder-col-thumb" loading="lazy" />
+                      <span className="finder-col-row-label" title={item.filename}>
+                        {item.filename}
+                      </span>
                     </span>
-                  </span>
-                  {badge && (
-                    <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
-                  )}
-                </button>
-              );
-            })}
+                    {item.isCloudEvicted ? (
+                      <span className="cloud-pill-inline">iCloud</span>
+                    ) : (
+                      badge && (
+                        <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
+                      )
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="finder-col-preview">
@@ -234,13 +313,18 @@ export function MediaViewRenderer({
                   onDoubleClick={() => onQuickLook(activeItem.filePath)}
                 >
                   <img
-                    src={`verso://thumb?path=${encodeURIComponent(activeItem.filePath)}&size=900`}
+                    src={buildThumbUrl(activeItem.filePath, 600, {
+                      mtime: activeItem.modifiedAtUnixMs,
+                    })}
                     alt={activeItem.filename}
                     className="finder-col-preview-img"
                   />
                 </div>
                 <div className="finder-col-preview-meta">
-                  <strong className="finder-col-preview-name">{activeItem.filename}</strong>
+                  <strong className="finder-col-preview-name">
+                    {activeItem.filename}{" "}
+                    {activeItem.isCloudEvicted && <span className="cloud-pill-inline">iCloud</span>}
+                  </strong>
                   <span className="meta-muted">
                     {activeItem.pixelWidth && activeItem.pixelHeight
                       ? `${activeItem.pixelWidth} × ${activeItem.pixelHeight} px · `
@@ -251,16 +335,16 @@ export function MediaViewRenderer({
                     <div>
                       <span className="meta-muted">{t.viewColDate}: </span>
                       <span>
-                        {formatExistingExifDate(activeItem.captureDateRaw, language) ?? "—"}
+                        {formatExistingExifDate(activeItem.captureDateRaw, language) ?? "-"}
                       </span>
                     </div>
                     <div>
                       <span className="meta-muted">{t.viewColPlace}: </span>
-                      <span>{formatPlaceShort(activeItem) ?? "—"}</span>
+                      <span>{formatPlaceShort(activeItem) ?? "-"}</span>
                     </div>
                     <div>
                       <span className="meta-muted">{t.viewColPeople}: </span>
-                      <span>{formatPeopleShort(activeItem) ?? "—"}</span>
+                      <span>{formatPeopleShort(activeItem) ?? "-"}</span>
                     </div>
                   </div>
                 </div>
@@ -272,7 +356,7 @@ export function MediaViewRenderer({
     );
   }
 
-  // 3. GALLERY VIEW (Finder Gallery: Directory Path + large hero preview + bottom filmstrip)
+  // 3. VIRTUALIZED GALLERY VIEW
   return (
     <div className="finder-gallery-view">
       {activeItem && (
@@ -283,7 +367,9 @@ export function MediaViewRenderer({
             onDoubleClick={() => onQuickLook(activeItem.filePath)}
           >
             <img
-              src={`verso://thumb?path=${encodeURIComponent(activeItem.filePath)}&size=1200`}
+              src={buildThumbUrl(activeItem.filePath, 800, {
+                mtime: activeItem.modifiedAtUnixMs,
+              })}
               alt={activeItem.filename}
               className="finder-gallery-img"
             />
@@ -291,6 +377,7 @@ export function MediaViewRenderer({
           <div className="finder-gallery-caption">
             <div className="finder-gallery-caption-main">
               <strong>{activeItem.filename}</strong>
+              {activeItem.isCloudEvicted && <span className="cloud-pill-inline">iCloud</span>}
               <span className="meta-muted">
                 {formatExistingExifDate(activeItem.captureDateRaw, language) ?? t.studioNoDateBadge}
                 {formatPlaceShort(activeItem) ? ` · ${formatPlaceShort(activeItem)}` : ""}
@@ -303,31 +390,52 @@ export function MediaViewRenderer({
         </div>
       )}
 
-      <div className="finder-gallery-strip" role="listbox" aria-label={t.viewModeGallery}>
-        {items.map((item, idx) => {
-          const isSelected = selectedPaths ? selectedPaths.has(item.filePath) : idx === activeIndex;
-          const isHero = idx === activeIndex;
-          const thumbUrl = `verso://thumb?path=${encodeURIComponent(item.filePath)}&size=220`;
-          return (
-            <button
-              key={item.filePath}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              className={`finder-gallery-thumb-btn ${isHero ? "is-hero" : ""} ${
-                isSelected ? "is-selected" : ""
-              }`}
-              title={item.filename}
-              onClick={(e) => {
-                setActiveIndex(idx);
-                onItemClick?.(idx, item.filePath, e);
-              }}
-              onDoubleClick={() => onQuickLook(item.filePath)}
-            >
-              <img src={thumbUrl} alt={item.filename} loading="lazy" />
-            </button>
-          );
-        })}
+      <div
+        ref={stripScrollRef}
+        className="finder-gallery-strip"
+        role="listbox"
+        aria-label={t.viewModeGallery}
+      >
+        <div
+          className="virtual-strip-inner"
+          style={{ width: `${stripVirtualizer.getTotalSize()}px` }}
+        >
+          {stripVirtualizer.getVirtualItems().map((vCol) => {
+            const idx = vCol.index;
+            const item = items[idx];
+            if (!item) return null;
+            const isSelected = selectedPaths
+              ? selectedPaths.has(item.filePath)
+              : idx === activeIndex;
+            const isHero = idx === activeIndex;
+            const thumbUrl = buildThumbUrl(item.filePath, 96, { mtime: item.modifiedAtUnixMs });
+            return (
+              <button
+                key={item.filePath}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className={`finder-gallery-thumb-btn ${isHero ? "is-hero" : ""} ${
+                  isSelected ? "is-selected" : ""
+                }`}
+                style={{
+                  position: "absolute",
+                  top: "6px",
+                  left: 0,
+                  transform: `translateX(${vCol.start}px)`,
+                }}
+                title={item.filename}
+                onClick={(e) => {
+                  setActiveIndex(idx);
+                  onItemClick?.(idx, item.filePath, e);
+                }}
+                onDoubleClick={() => onQuickLook(item.filePath)}
+              >
+                <img src={thumbUrl} alt={item.filename} loading="lazy" />
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

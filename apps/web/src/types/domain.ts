@@ -111,6 +111,9 @@ export interface MediaMetadataDTO {
   people?: string[];
   faceRegions?: FaceRegionDTO[];
   relativeFolder?: string;
+  modifiedAtUnixMs?: number;
+  isCloudEvicted?: boolean;
+  metadataLoaded?: boolean;
 }
 
 export interface MediaMetadataPatchDTO {
@@ -131,6 +134,13 @@ export interface ApplyMetadataBatchResultDTO {
   failedCount: number;
   firstError?: string | null;
   canUndoMetadata: boolean;
+  updatedItems?: MediaMetadataDTO[];
+}
+
+export interface MediaMetadataBatchEventDTO {
+  ruleID: string;
+  items: MediaMetadataDTO[];
+  isComplete: boolean;
 }
 
 export interface AppSnapshot {

@@ -15,8 +15,10 @@ final class DaemonController {
     private var inFlightDirectories: Set<String> = []
     private var suppressedMetadataDirectories: [String: Date] = [:]
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
+    private var mediaBatchObservers: [UUID: (MediaMetadataBatchEventDTO) -> Void] = [:]
     private var stateChangeObservers: [UUID: () -> Void] = [:]
     private var snapshotBroadcastTask: Task<Void, Never>?
+    private var mediaStreamTask: Task<Void, Never>?
     private var lastMetadataUndoBatch: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
     private var lastError: String?
 
@@ -30,6 +32,8 @@ final class DaemonController {
     func shutdown() {
         snapshotBroadcastTask?.cancel()
         snapshotBroadcastTask = nil
+        mediaStreamTask?.cancel()
+        mediaStreamTask = nil
         watcher.stop()
         for url in activeSecurityScopedURLs.values {
             url.stopAccessingSecurityScopedResource()
@@ -39,8 +43,7 @@ final class DaemonController {
 
     func dismissError() async -> AppSnapshotDTO {
         lastError = nil
-        broadcastSnapshot()
-        return await buildSnapshot()
+        return await buildAndBroadcastSnapshot()
     }
 
     var isGloballyPaused: Bool { state.isGloballyPaused }
@@ -58,6 +61,17 @@ final class DaemonController {
 
     func removeObserver(_ token: UUID) {
         snapshotObservers.removeValue(forKey: token)
+    }
+
+    @discardableResult
+    func addMediaBatchObserver(_ handler: @escaping (MediaMetadataBatchEventDTO) -> Void) -> UUID {
+        let token = UUID()
+        mediaBatchObservers[token] = handler
+        return token
+    }
+
+    func removeMediaBatchObserver(_ token: UUID) {
+        mediaBatchObservers.removeValue(forKey: token)
     }
 
     @discardableResult
@@ -238,8 +252,7 @@ final class DaemonController {
             activeSecurityScopedURLs[uuid] = grantedURL
         }
         lastError = nil
-        persistAndBroadcast(refreshFSEvents: true)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: true)
     }
 
     func openFullDiskAccessSettings() {
@@ -300,8 +313,7 @@ final class DaemonController {
         }
 
         state.rules[idx] = rule
-        persistAndBroadcast(refreshFSEvents: wasEnabled != rule.isEnabled)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: wasEnabled != rule.isEnabled)
     }
 
     func removeRule(ruleID: String) async -> AppSnapshotDTO {
@@ -312,8 +324,7 @@ final class DaemonController {
             scopedURL.stopAccessingSecurityScopedResource()
         }
         state.rules.removeAll { $0.id == uuid }
-        persistAndBroadcast(refreshFSEvents: true)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: true)
     }
 
     func setSubfolderOverride(_ payload: SetSubfolderOverridePayloadDTO) async -> AppSnapshotDTO {
@@ -350,8 +361,7 @@ final class DaemonController {
 
         rule.subfolderOverrides[payload.relativePath] = existing
         state.rules[idx] = rule
-        persistAndBroadcast(refreshFSEvents: false)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: false)
     }
 
     func removeSubfolderOverride(ruleID: String, relativePath: String) async -> AppSnapshotDTO {
@@ -374,8 +384,7 @@ final class DaemonController {
             rule.subfolderOverrides[relativePath] = cleaned
         }
         state.rules[idx] = rule
-        persistAndBroadcast(refreshFSEvents: false)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: false)
     }
 
     func scanRuleNow(ruleID: String) async -> AppSnapshotDTO {
@@ -1571,8 +1580,7 @@ final class DaemonController {
 
     func setGlobalPause(_ paused: Bool) async -> AppSnapshotDTO {
         state.isGloballyPaused = paused
-        persistAndBroadcast(refreshFSEvents: true)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: true)
     }
 
     func setShowMenuBarExtra(_ visible: Bool) async -> AppSnapshotDTO {
@@ -1581,14 +1589,12 @@ final class DaemonController {
             // Ensure app remains accessible in the Dock whenever menu bar extra is hidden.
             NSApp.setActivationPolicy(.regular)
         }
-        persistAndBroadcast(refreshFSEvents: false)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: false)
     }
 
     func setLanguage(_ language: String) async -> AppSnapshotDTO {
         state.uiLanguage = language == "en" ? "en" : "fr"
-        persistAndBroadcast(refreshFSEvents: false)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: false)
     }
 
     func setLaunchAtLogin(_ enabled: Bool) async -> AppSnapshotDTO {
@@ -1609,8 +1615,7 @@ final class DaemonController {
 
     func clearActivity() async -> AppSnapshotDTO {
         state.recentActivity.removeAll()
-        persistAndBroadcast(refreshFSEvents: false)
-        return await buildSnapshot()
+        return await persistAndReturnSnapshot(refreshFSEvents: false)
     }
 
     func inspectMedia(filePath: String) async -> MediaMetadataSummary? {
@@ -1619,8 +1624,15 @@ final class DaemonController {
         }.value
     }
 
-    /// Lists all photos/videos in a watched folder or subfolder with lightweight EXIF/IPTC metadata for Studio Verso.
-    func listFolderMedia(ruleID: String, relativeSubfolderPath: String?, recursive: Bool = true) async -> [MediaMetadataSummary] {
+    /// Lists all photos/videos in a watched folder or subfolder.
+    /// When `fastOnly` is true, returns Phase-1 entries + cached metadata in <15 ms (never downloading iCloud-evicted files)
+    /// and streams uncached local EXIF/XMP metadata in background batches over `__VERSO_PUSH_MEDIA_BATCH__`.
+    func listFolderMedia(
+        ruleID: String,
+        relativeSubfolderPath: String?,
+        recursive: Bool = true,
+        fastOnly: Bool = false
+    ) async -> [MediaMetadataSummary] {
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
             return []
@@ -1636,25 +1648,101 @@ final class DaemonController {
         let dirPath = targetDirURL.path
         let rootPath = rootURL.path
 
-        return await Task.detached(priority: .userInitiated) {
-            if recursive {
-                let candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootPath)
-                return await Self.inspectMediaConcurrently(candidates)
+        if fastOnly {
+            mediaStreamTask?.cancel()
+            let (fastItems, uncachedCandidates) = await Task.detached(priority: .userInitiated) {
+                () -> ([MediaMetadataSummary], [(path: String, relativeFolder: String)]) in
+                let candidates: [(path: String, relativeFolder: String)]
+                if recursive {
+                    candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootPath)
+                } else {
+                    candidates = Self.collectDirectMediaPaths(in: dirPath, relativeFolder: relativeSubfolderPath ?? "")
+                }
+
+                var items: [MediaMetadataSummary] = []
+                var misses: [(path: String, relativeFolder: String)] = []
+                items.reserveCapacity(candidates.count)
+
+                for cand in candidates {
+                    let url = URL(fileURLWithPath: cand.path)
+                    if let summary = MediaMetadataInspector.fastSummary(fileURL: url, relativeFolder: cand.relativeFolder) {
+                        items.append(summary)
+                        if !summary.metadataLoaded && !summary.isCloudEvicted {
+                            misses.append(cand)
+                        }
+                    }
+                }
+                let sorted = Self.sortMediaSummaries(items)
+                return (sorted, misses)
+            }.value
+
+            if !uncachedCandidates.isEmpty {
+                startBackgroundMetadataStream(ruleID: ruleID, candidates: uncachedCandidates)
             }
+            return fastItems
+        }
 
-            let filenames = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
-                .filter { !MediaKind.isHiddenOrTemporary(filename: $0) }
-                .filter { MediaKind.classify(filename: $0) == .photo || MediaKind.classify(filename: $0) == .video }
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-
-            let relFolder = relativeSubfolderPath ?? ""
-            let candidates = filenames.map { name -> (path: String, relativeFolder: String) in
-                let fullPath = URL(fileURLWithPath: dirPath, isDirectory: true)
-                    .appendingPathComponent(name).path
-                return (fullPath, relFolder)
+        return await Task.detached(priority: .userInitiated) {
+            let candidates: [(path: String, relativeFolder: String)]
+            if recursive {
+                candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootPath)
+            } else {
+                candidates = Self.collectDirectMediaPaths(in: dirPath, relativeFolder: relativeSubfolderPath ?? "")
             }
             return await Self.inspectMediaConcurrently(candidates)
         }.value
+    }
+
+    private func startBackgroundMetadataStream(
+        ruleID: String,
+        candidates: [(path: String, relativeFolder: String)]
+    ) {
+        mediaStreamTask?.cancel()
+        mediaStreamTask = Task { @MainActor [weak self] in
+            let chunkSize = 24
+            var offset = 0
+            while offset < candidates.count {
+                if Task.isCancelled { return }
+                let end = min(offset + chunkSize, candidates.count)
+                let slice = Array(candidates[offset..<end])
+                offset = end
+
+                let inspected = await Task.detached(priority: .utility) {
+                    await Self.inspectMediaConcurrently(slice, maxConcurrency: 6)
+                }.value
+
+                if Task.isCancelled { return }
+                guard let self else { return }
+                let event = MediaMetadataBatchEventDTO(
+                    ruleID: ruleID,
+                    items: inspected,
+                    isComplete: offset >= candidates.count
+                )
+                for observer in self.mediaBatchObservers.values {
+                    observer(event)
+                }
+            }
+        }
+    }
+
+    private nonisolated static func collectDirectMediaPaths(
+        in dirPath: String,
+        relativeFolder: String
+    ) -> [(path: String, relativeFolder: String)] {
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: dirPath) else {
+            return []
+        }
+        var results: [(path: String, relativeFolder: String)] = []
+        for rawName in entries {
+            let displayName = MediaMetadataInspector.extractICloudStubRealName(rawName) ?? rawName
+            if MediaKind.isHiddenOrTemporary(filename: displayName) { continue }
+            let kind = MediaKind.classify(filename: displayName)
+            if kind != .photo && kind != .video { continue }
+            let fullPath = URL(fileURLWithPath: dirPath, isDirectory: true)
+                .appendingPathComponent(rawName).standardizedFileURL.path
+            results.append((fullPath, relativeFolder))
+        }
+        return results
     }
 
     private nonisolated static func collectMediaPathsRecursively(
@@ -1665,20 +1753,31 @@ final class DaemonController {
         guard let enumerator = fm.enumerator(
             at: targetDirURL,
             includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsPackageDescendants]
         ) else {
             return []
         }
 
         var items: [(path: String, relativeFolder: String)] = []
         for case let fileURL as URL in enumerator {
+            let rawName = fileURL.lastPathComponent
+            let stubRealName = MediaMetadataInspector.extractICloudStubRealName(rawName)
+
+            // Skip hidden directories & dot-files EXCEPT legacy `.filename.ext.icloud` placeholders
+            if rawName.hasPrefix(".") && stubRealName == nil {
+                if (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+
             guard let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey]),
                   vals.isRegularFile == true else {
                 continue
             }
-            let name = fileURL.lastPathComponent
-            if MediaKind.isHiddenOrTemporary(filename: name) { continue }
-            let kind = MediaKind.classify(filename: name)
+            let displayName = stubRealName ?? rawName
+            if MediaKind.isHiddenOrTemporary(filename: displayName) { continue }
+            let kind = MediaKind.classify(filename: displayName)
             if kind != .photo && kind != .video { continue }
 
             let standardized = fileURL.standardizedFileURL
@@ -1696,12 +1795,21 @@ final class DaemonController {
         return items
     }
 
+    private nonisolated static func sortMediaSummaries(_ list: [MediaMetadataSummary]) -> [MediaMetadataSummary] {
+        list.sorted { lhs, rhs in
+            if lhs.relativeFolder != rhs.relativeFolder {
+                return lhs.relativeFolder.localizedStandardCompare(rhs.relativeFolder) == .orderedAscending
+            }
+            return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
+        }
+    }
+
     private nonisolated static func inspectMediaConcurrently(
-        _ candidates: [(path: String, relativeFolder: String)]
+        _ candidates: [(path: String, relativeFolder: String)],
+        maxConcurrency: Int = 8
     ) async -> [MediaMetadataSummary] {
         guard !candidates.isEmpty else { return [] }
         let results: [MediaMetadataSummary] = await withTaskGroup(of: MediaMetadataSummary?.self) { group in
-            let maxConcurrency = 8
             var nextIdx = 0
             var collected: [MediaMetadataSummary] = []
             collected.reserveCapacity(candidates.count)
@@ -1710,9 +1818,7 @@ final class DaemonController {
                 let item = candidates[nextIdx]
                 nextIdx += 1
                 group.addTask {
-                    guard var summary = MediaMetadataInspector.inspect(filePath: item.path) else { return nil }
-                    summary.relativeFolder = item.relativeFolder
-                    return summary
+                    MediaMetadataInspector.inspect(filePath: item.path, relativeFolder: item.relativeFolder)
                 }
             }
 
@@ -1724,21 +1830,14 @@ final class DaemonController {
                     let item = candidates[nextIdx]
                     nextIdx += 1
                     group.addTask {
-                        guard var summary = MediaMetadataInspector.inspect(filePath: item.path) else { return nil }
-                        summary.relativeFolder = item.relativeFolder
-                        return summary
+                        MediaMetadataInspector.inspect(filePath: item.path, relativeFolder: item.relativeFolder)
                     }
                 }
             }
             return collected
         }
 
-        return results.sorted { lhs, rhs in
-            if lhs.relativeFolder != rhs.relativeFolder {
-                return lhs.relativeFolder.localizedStandardCompare(rhs.relativeFolder) == .orderedAscending
-            }
-            return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
-        }
+        return sortMediaSummaries(results)
     }
 
     /// Applies a metadata patch (date, GPS, location, people, face regions, caption) across multiple selected photos with Undo capture.
@@ -1757,15 +1856,54 @@ final class DaemonController {
             }
         }
 
-        let (updated, failed, firstErr, undoItems) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)]) in
+        let (updated, failed, firstErr, undoItems, refreshedItems) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)], [MediaMetadataSummary]) in
             var okCount = 0
             var failCount = 0
             var errText: String?
             var backups: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
+            var refreshed: [MediaMetadataSummary] = []
+
+            // Fast batch path when applying a uniform non-face metadata patch across multiple photos
+            if paths.count > 1 && basePatch.faceRegions == nil {
+                var prePatches: [(filePath: String, previousPatch: MediaMetadataPatch, relFolder: String)] = []
+                for path in paths {
+                    let before = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
+                    let prevPatch = MediaMetadataPatch(
+                        exifDateString: before?.captureDateRaw ?? "",
+                        iptcDateString: nil,
+                        gps: before?.gps,
+                        city: before?.city ?? "",
+                        state: before?.state ?? "",
+                        country: before?.country ?? "",
+                        sublocation: before?.sublocation ?? "",
+                        caption: before?.caption ?? "",
+                        people: before?.people ?? [],
+                        faceRegions: before?.faceRegions ?? []
+                    )
+                    prePatches.append((path, prevPatch, before?.relativeFolder ?? ""))
+                }
+                do {
+                    try MediaMetadataWriter.applyBatch(basePatch, toFilePaths: paths)
+                    okCount = paths.count
+                    backups = prePatches.map { ($0.filePath, $0.previousPatch) }
+                    for item in prePatches {
+                        if let after = MediaMetadataInspector.inspect(
+                            filePath: item.filePath,
+                            relativeFolder: item.relFolder,
+                            allowCloudDownload: true
+                        ) {
+                            refreshed.append(after)
+                        }
+                    }
+                    return (okCount, 0, nil, backups, refreshed)
+                } catch {
+                    // Fall through to per-file writes so partial progress and exact errors are captured
+                }
+            }
 
             for path in paths {
-                let before = MediaMetadataInspector.inspect(filePath: path)
+                let before = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
                 let prevPatch = MediaMetadataPatch(
                     exifDateString: before?.captureDateRaw ?? "",
                     iptcDateString: nil,
@@ -1798,6 +1936,13 @@ final class DaemonController {
                     try MediaMetadataWriter.apply(effectivePatch, toFilePath: path)
                     okCount += 1
                     backups.append((path, prevPatch))
+                    if let after = MediaMetadataInspector.inspect(
+                        filePath: path,
+                        relativeFolder: before?.relativeFolder ?? "",
+                        allowCloudDownload: true
+                    ) {
+                        refreshed.append(after)
+                    }
                 } catch {
                     failCount += 1
                     if errText == nil {
@@ -1805,7 +1950,7 @@ final class DaemonController {
                     }
                 }
             }
-            return (okCount, failCount, errText, backups)
+            return (okCount, failCount, errText, backups, refreshed)
         }.value
 
         if !undoItems.isEmpty {
@@ -1820,7 +1965,8 @@ final class DaemonController {
             updatedCount: updated,
             failedCount: failed,
             firstError: firstErr,
-            canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+            canUndoMetadata: !lastMetadataUndoBatch.isEmpty,
+            updatedItems: refreshedItems
         )
     }
 
@@ -1847,15 +1993,19 @@ final class DaemonController {
             }
         }
 
-        let (updated, failed, firstErr) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?) in
+        let (updated, failed, firstErr, refreshedItems) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?, [MediaMetadataSummary]) in
             var okCount = 0
             var failCount = 0
             var errText: String?
+            var refreshed: [MediaMetadataSummary] = []
             for item in items {
                 do {
                     try MediaMetadataWriter.apply(item.previousPatch, toFilePath: item.filePath)
                     okCount += 1
+                    if let after = MediaMetadataInspector.inspect(filePath: item.filePath, allowCloudDownload: true) {
+                        refreshed.append(after)
+                    }
                 } catch {
                     failCount += 1
                     if errText == nil {
@@ -1863,14 +2013,15 @@ final class DaemonController {
                     }
                 }
             }
-            return (okCount, failCount, errText)
+            return (okCount, failCount, errText, refreshed)
         }.value
 
         return ApplyMetadataBatchResultDTO(
             updatedCount: updated,
             failedCount: failed,
             firstError: firstErr,
-            canUndoMetadata: false
+            canUndoMetadata: false,
+            updatedItems: refreshedItems
         )
     }
 
@@ -2156,6 +2307,33 @@ final class DaemonController {
         state.rules
             .filter { SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: dirPath) != nil }
             .max { $0.folderPath.count < $1.folderPath.count }
+    }
+
+    private func persistAndReturnSnapshot(refreshFSEvents: Bool) async -> AppSnapshotDTO {
+        do {
+            try store.save(state)
+        } catch {
+            lastError = state.uiLanguage == "en"
+                ? "Failed to save Verso settings: \(error.localizedDescription)"
+                : "Impossible d'enregistrer les réglages Verso : \(error.localizedDescription)"
+        }
+        if refreshFSEvents {
+            refreshWatchers()
+        }
+        return await buildAndBroadcastSnapshot()
+    }
+
+    private func buildAndBroadcastSnapshot() async -> AppSnapshotDTO {
+        snapshotBroadcastTask?.cancel()
+        snapshotBroadcastTask = nil
+        for observer in stateChangeObservers.values {
+            observer()
+        }
+        let snap = await buildSnapshot()
+        for observer in snapshotObservers.values {
+            observer(snap)
+        }
+        return snap
     }
 
     private func persistAndBroadcast(refreshFSEvents: Bool) {
@@ -2586,15 +2764,16 @@ final class DaemonController {
         }
 
         let groupedCopy = grouped
-        let (updated, failed, firstErr, undoItems) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)]) in
+        let (updated, failed, firstErr, undoItems, refreshedItems) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)], [MediaMetadataSummary]) in
             var okCount = 0
             var failCount = 0
             var errText: String?
             var backups: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
+            var refreshed: [MediaMetadataSummary] = []
 
             for (path, newFaces) in groupedCopy {
-                let before = MediaMetadataInspector.inspect(filePath: path)
+                let before = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
                 let prevPatch = MediaMetadataPatch(
                     exifDateString: before?.captureDateRaw ?? "",
                     iptcDateString: nil,
@@ -2611,8 +2790,7 @@ final class DaemonController {
                 var mergedFaces = before?.faceRegions ?? []
                 for incoming in newFaces {
                     if let existingIdx = mergedFaces.firstIndex(where: { existing in
-                        abs(existing.x - incoming.x) < (existing.width + incoming.width) * 0.35 &&
-                        abs(existing.y - incoming.y) < (existing.height + incoming.height) * 0.35
+                        FaceDetector.regionsOverlap(existing, incoming)
                     }) {
                         mergedFaces[existingIdx].name = incoming.name
                     } else {
@@ -2637,6 +2815,9 @@ final class DaemonController {
                     try MediaMetadataWriter.apply(patch, toFilePath: path)
                     okCount += 1
                     backups.append((path, prevPatch))
+                    if let after = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true) {
+                        refreshed.append(after)
+                    }
                 } catch {
                     failCount += 1
                     if errText == nil {
@@ -2644,7 +2825,7 @@ final class DaemonController {
                     }
                 }
             }
-            return (okCount, failCount, errText, backups)
+            return (okCount, failCount, errText, backups, refreshed)
         }.value
 
         if !undoItems.isEmpty {
@@ -2659,7 +2840,8 @@ final class DaemonController {
             updatedCount: updated,
             failedCount: failed,
             firstError: firstErr,
-            canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+            canUndoMetadata: !lastMetadataUndoBatch.isEmpty,
+            updatedItems: refreshedItems
         )
     }
 }

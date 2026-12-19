@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import { buildThumbUrl } from "../utils/thumbUrl";
 
 interface FaceTagModalProps {
   photo: MediaMetadataDTO;
@@ -224,7 +225,7 @@ export function FaceTagModal({
     }
   };
 
-  const previewUrl = `verso://thumb?path=${encodeURIComponent(photo.filePath)}&size=1200`;
+  const previewUrl = buildThumbUrl(photo.filePath, 960, { mtime: photo.modifiedAtUnixMs });
 
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
