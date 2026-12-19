@@ -106,6 +106,19 @@ pub struct FolderScanAnalysisDTO {
 }
 
 #[derive(Debug, Clone)]
+pub struct IndexedMediaRow {
+    pub file_path: String,
+    pub file_size: u64,
+    pub mtime_ms: i64,
+    pub dhash: Option<u64>,
+    pub suggested_rotation_deg: i32,
+    pub ocr_date_iso: Option<String>,
+    pub ocr_date_raw: Option<String>,
+    pub ocr_text: Option<String>,
+    pub scene_tags: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct IndexedFaceRow {
     pub face_key: String,
     pub file_path: String,
@@ -496,24 +509,142 @@ impl VersoIndexDB {
             params![file_path, file_size as i64, mtime_ms, dhash as i64, now_ms],
         );
     }
+
+    pub fn upsert_photo_full(&self, row: &IndexedMediaRow, faces: &[IndexedFaceRow]) {
+        let Ok(mut guard) = self.conn.lock() else {
+            return;
+        };
+        let Some(ref mut conn) = *guard else {
+            return;
+        };
+        let Ok(tx) = conn.transaction() else {
+            return;
+        };
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let scene_json = serde_json::to_string(&row.scene_tags).unwrap_or_else(|_| "[]".to_string());
+        let dhash_i64 = row.dhash.map(|h| h as i64);
+
+        let _ = tx.execute(
+            "INSERT INTO indexed_media (
+                file_path, file_size, mtime_ms, dhash, suggested_rotation_deg,
+                ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json, indexed_at_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(file_path) DO UPDATE SET
+                 file_size = excluded.file_size,
+                 mtime_ms = excluded.mtime_ms,
+                 dhash = excluded.dhash,
+                 suggested_rotation_deg = excluded.suggested_rotation_deg,
+                 ocr_date_iso = excluded.ocr_date_iso,
+                 ocr_date_raw = excluded.ocr_date_raw,
+                 ocr_text = excluded.ocr_text,
+                 scene_tags_json = excluded.scene_tags_json,
+                 indexed_at_ms = excluded.indexed_at_ms;",
+            params![
+                row.file_path,
+                row.file_size as i64,
+                row.mtime_ms,
+                dhash_i64,
+                row.suggested_rotation_deg,
+                row.ocr_date_iso,
+                row.ocr_date_raw,
+                row.ocr_text,
+                scene_json,
+                now_ms
+            ],
+        );
+
+        let _ = tx.execute(
+            "DELETE FROM indexed_faces WHERE file_path = ?1;",
+            params![row.file_path],
+        );
+
+        for f in faces {
+            if f.embedding.is_empty() {
+                continue;
+            }
+            let mut blob = Vec::with_capacity(f.embedding.len() * 4);
+            for val in &f.embedding {
+                blob.extend_from_slice(&val.to_le_bytes());
+            }
+            let _ = tx.execute(
+                "INSERT INTO indexed_faces (
+                    face_key, file_path, x, y, width, height, roll_deg, embedding_model, embedding_dim, embedding_blob
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
+                params![
+                    f.face_key,
+                    f.file_path,
+                    f.x,
+                    f.y,
+                    f.width,
+                    f.height,
+                    f.roll_deg,
+                    f.embedding_model,
+                    f.embedding.len() as i64,
+                    blob
+                ],
+            );
+        }
+
+        let _ = tx.commit();
+    }
+
+    pub fn lookup_media(&self, paths: &[String]) -> HashMap<String, IndexedMediaRow> {
+        let mut out = HashMap::new();
+        if paths.is_empty() {
+            return out;
+        }
+        let Ok(guard) = self.conn.lock() else {
+            return out;
+        };
+        let Some(ref conn) = *guard else {
+            return out;
+        };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT file_path, file_size, mtime_ms, dhash, suggested_rotation_deg,
+                    ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json
+             FROM indexed_media
+             WHERE file_path = ?1;",
+        ) else {
+            return out;
+        };
+
+        for p in paths {
+            if let Ok(row) = stmt.query_row(params![p], |r| {
+                let fp: String = r.get(0)?;
+                let sz: i64 = r.get(1)?;
+                let mt: i64 = r.get(2)?;
+                let dh: Option<i64> = r.get(3)?;
+                let rot: i32 = r.get(4)?;
+                let d_iso: Option<String> = r.get(5)?;
+                let d_raw: Option<String> = r.get(6)?;
+                let ocr_txt: Option<String> = r.get(7)?;
+                let tags_json: String = r.get(8)?;
+                let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+                Ok(IndexedMediaRow {
+                    file_path: fp,
+                    file_size: sz.max(0) as u64,
+                    mtime_ms: mt,
+                    dhash: dh.map(|v| v as u64),
+                    suggested_rotation_deg: rot,
+                    ocr_date_iso: d_iso,
+                    ocr_date_raw: d_raw,
+                    ocr_text: ocr_txt,
+                    scene_tags: tags,
+                })
+            }) {
+                out.insert(p.clone(), row);
+            }
+        }
+        out
+    }
 }
 
 pub fn compute_dhash64_file(path: &std::path::Path) -> Option<u64> {
     let img = image::open(path).ok()?;
-    let gray = img
-        .resize_exact(9, 8, image::imageops::FilterType::Triangle)
-        .to_luma8();
-    let mut hash: u64 = 0;
-    let mut bit: u64 = 0;
-    for y in 0..8 {
-        for x in 0..8 {
-            if gray.get_pixel(x, y)[0] > gray.get_pixel(x + 1, y)[0] {
-                hash |= 1u64 << bit;
-            }
-            bit += 1;
-        }
-    }
-    Some(hash)
+    Some(crate::core::ai_engine::compute_dhash64_image(&img))
 }
 
 pub fn analyze_folder_scans_rust(
@@ -533,41 +664,100 @@ pub fn analyze_folder_scans_rust(
     }
 
     let paths: Vec<String> = local_photos.iter().map(|i| i.file_path.clone()).collect();
-    let cached = index_db.lookup_dhashes(&paths);
-    let mut hashes: HashMap<String, u64> = HashMap::new();
+    let mut media_rows = index_db.lookup_media(&paths);
 
-    for photo in &local_photos {
-        if let Some(&(sz, mt, Some(dh))) = cached.get(&photo.file_path) {
-            if sz == photo.file_size_bytes && mt == photo.modified_at_unix_ms {
-                hashes.insert(photo.file_path.clone(), dh);
-                continue;
-            }
-        }
-        if force_index {
-            if let Some(dh) = compute_dhash64_file(std::path::Path::new(&photo.file_path)) {
-                index_db.upsert_dhash(
-                    &photo.file_path,
-                    photo.file_size_bytes,
-                    photo.modified_at_unix_ms,
-                    dh,
-                );
-                hashes.insert(photo.file_path.clone(), dh);
+    if force_index {
+        for photo in &local_photos {
+            let up_to_date = media_rows.get(&photo.file_path).is_some_and(|r| {
+                r.file_size == photo.file_size_bytes
+                    && r.mtime_ms == photo.modified_at_unix_ms
+                    && r.dhash.is_some()
+            });
+            if !up_to_date {
+                if let Some((row, faces)) = crate::core::ai_engine::index_single_photo_rust(photo) {
+                    index_db.upsert_photo_full(&row, &faces);
+                    media_rows.insert(photo.file_path.clone(), row);
+                }
             }
         }
     }
 
-    let mut insights = HashMap::with_capacity(local_photos.len());
+    let dismissed = index_db.load_dismissed_keys();
+
+    // Map companion `_verso` / `_back` / `_dos` OCR texts to their front photo stem
+    let mut verso_text_by_front: HashMap<String, String> = HashMap::new();
     for photo in &local_photos {
-        let dh_hex = hashes.get(&photo.file_path).map(|h| format!("{:016x}", h));
+        if let Some(front_stem) = crate::core::ai_engine::extract_front_stem_from_verso_filename(
+            &photo.filename,
+            &photo.relative_folder,
+        ) {
+            if let Some(text) = media_rows
+                .get(&photo.file_path)
+                .and_then(|r| r.ocr_text.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                verso_text_by_front.insert(front_stem, text.to_string());
+            }
+        }
+    }
+
+    let mut hashes: HashMap<String, u64> = HashMap::new();
+    let mut insights = HashMap::with_capacity(local_photos.len());
+
+    for photo in &local_photos {
+        let Some(row) = media_rows.get(&photo.file_path) else {
+            continue;
+        };
+        if let Some(dh) = row.dhash {
+            hashes.insert(photo.file_path.clone(), dh);
+        }
+
+        let date_dismissed = dismissed.contains(&format!("ocr_date:{}", photo.file_path));
+        let story_dismissed = dismissed.contains(&format!("ocr_story:{}", photo.file_path));
+        let rot_dismissed = dismissed.contains(&format!("rotation:{}", photo.file_path));
+
+        let stem_key = crate::core::ai_engine::canonical_photo_stem_key(
+            &photo.filename,
+            &photo.relative_folder,
+        );
+        let paired_verso = verso_text_by_front.get(&stem_key);
+        let direct_text = row
+            .ocr_text
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.len() >= 12);
+
+        let candidate_story = if story_dismissed {
+            None
+        } else if let Some(paired) = paired_verso {
+            Some(paired.clone())
+        } else {
+            direct_text.map(|s| s.to_string())
+        };
+
+        let dh_hex = row.dhash.map(|h| format!("{:016x}", h));
         insights.insert(
             photo.file_path.clone(),
             PhotoScanInsightDTO {
                 file_path: photo.file_path.clone(),
-                suggested_date_iso: None,
-                suggested_date_raw: None,
-                suggested_story_text: None,
-                suggested_rotation_deg: 0,
-                scene_tags: Vec::new(),
+                suggested_date_iso: if date_dismissed {
+                    None
+                } else {
+                    row.ocr_date_iso.clone()
+                },
+                suggested_date_raw: if date_dismissed {
+                    None
+                } else {
+                    row.ocr_date_raw.clone()
+                },
+                suggested_story_text: candidate_story,
+                suggested_rotation_deg: if rot_dismissed {
+                    0
+                } else {
+                    row.suggested_rotation_deg
+                },
+                scene_tags: row.scene_tags.clone(),
                 dhash_hex: dh_hex,
             },
         );
@@ -750,7 +940,31 @@ pub fn cluster_indexed_faces(
     active_model_id: &str,
     is_biometric_loaded: bool,
 ) -> PeopleAnalysisDTO {
-    let local_photos: Vec<&MediaMetadataDTO> = items
+    cluster_indexed_faces_with_gallery(
+        items,
+        items,
+        faces_by_path,
+        dismissed_keys,
+        active_model_id,
+        is_biometric_loaded,
+    )
+}
+
+/// Clusters faces in `target_items` while matching against named face exemplars across `gallery_items`
+/// (allowing subfolder views to match people named elsewhere in the parent folder without re-indexing).
+pub fn cluster_indexed_faces_with_gallery(
+    target_items: &[MediaMetadataDTO],
+    gallery_items: &[MediaMetadataDTO],
+    faces_by_path: &HashMap<String, Vec<IndexedFaceRow>>,
+    dismissed_keys: &HashSet<String>,
+    active_model_id: &str,
+    is_biometric_loaded: bool,
+) -> PeopleAnalysisDTO {
+    let local_photos: Vec<&MediaMetadataDTO> = target_items
+        .iter()
+        .filter(|i| i.media_kind == MediaKind::Photo && !i.is_cloud_evicted)
+        .collect();
+    let gallery_photos: Vec<&MediaMetadataDTO> = gallery_items
         .iter()
         .filter(|i| i.media_kind == MediaKind::Photo && !i.is_cloud_evicted)
         .collect();
@@ -769,6 +983,32 @@ pub fn cluster_indexed_faces(
     let mut unnamed_candidates: Vec<Candidate<'_>> = Vec::new();
     let mut already_named_in_photo: HashMap<String, HashSet<String>> = HashMap::new();
 
+    // First harvest all named face exemplars from the full gallery (parent rule)
+    for photo in &gallery_photos {
+        let named_meta: Vec<&FaceRegion> = photo
+            .face_regions
+            .iter()
+            .filter(|r| !r.name.trim().is_empty())
+            .collect();
+        if named_meta.is_empty() {
+            continue;
+        }
+        if let Some(rows) = faces_by_path.get(&photo.file_path) {
+            for row in rows {
+                let region = row.as_face_region();
+                if let Some(matched) = named_meta.iter().find(|ex| regions_overlap(ex, &region)) {
+                    let clean = matched.name.trim().to_string();
+                    let key = clean.to_lowercase();
+                    let entry = named_by_person
+                        .entry(key)
+                        .or_insert_with(|| (clean, Vec::new()));
+                    entry.1.push(row.embedding.clone());
+                }
+            }
+        }
+    }
+
+    // Collect unnamed candidates strictly within the active target folder/subfolder
     for photo in &local_photos {
         let named_meta: Vec<&FaceRegion> = photo
             .face_regions
@@ -791,22 +1031,16 @@ pub fn cluster_indexed_faces(
         if let Some(rows) = faces_by_path.get(&photo.file_path) {
             for row in rows {
                 let region = row.as_face_region();
-                if let Some(matched) = named_meta.iter().find(|ex| regions_overlap(ex, &region)) {
-                    let clean = matched.name.trim().to_string();
-                    let key = clean.to_lowercase();
-                    let entry = named_by_person
-                        .entry(key)
-                        .or_insert_with(|| (clean, Vec::new()));
-                    entry.1.push(row.embedding.clone());
-                } else {
-                    let c_dismiss = make_cluster_dismiss_key(&row.file_path, row.x, row.y);
-                    if !dismissed_keys.contains(&c_dismiss) {
-                        unnamed_candidates.push(Candidate {
-                            row: row.clone(),
-                            item: photo,
-                            cluster_dismiss_key: c_dismiss,
-                        });
-                    }
+                if named_meta.iter().any(|ex| regions_overlap(ex, &region)) {
+                    continue;
+                }
+                let c_dismiss = make_cluster_dismiss_key(&row.file_path, row.x, row.y);
+                if !dismissed_keys.contains(&c_dismiss) {
+                    unnamed_candidates.push(Candidate {
+                        row: row.clone(),
+                        item: photo,
+                        cluster_dismiss_key: c_dismiss,
+                    });
                 }
             }
         }

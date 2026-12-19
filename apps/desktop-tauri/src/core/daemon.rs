@@ -1,4 +1,9 @@
-use crate::core::index_db::{analyze_folder_scans_rust, cluster_indexed_faces, VersoIndexDB};
+use crate::core::ai_engine::{
+    detect_faces_in_file_rust, index_single_photo_rust, LOCAL_AI_MODEL_ID,
+};
+use crate::core::index_db::{
+    analyze_folder_scans_rust, cluster_indexed_faces_with_gallery, VersoIndexDB,
+};
 use crate::core::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
 };
@@ -24,7 +29,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
@@ -231,13 +236,17 @@ pub struct AIIndexProgressDTO {
     pub current_filename: Option<String>,
 }
 
+type AIProgressCallback = Arc<dyn Fn(AIIndexProgressDTO) + Send + Sync>;
+
 pub struct VersoDaemon {
     state_file: Option<PathBuf>,
     state: Mutex<PersistedState>,
     pub metadata_cache: Arc<MetadataCache>,
     pub index_db: Arc<VersoIndexDB>,
     metadata_undo: Mutex<Option<MetadataUndoBackup>>,
-    ai_progress: Mutex<AIIndexProgressDTO>,
+    ai_progress: Arc<Mutex<AIIndexProgressDTO>>,
+    ai_progress_callback: Arc<Mutex<Option<AIProgressCallback>>>,
+    ai_indexer_running: Arc<AtomicBool>,
 }
 
 impl VersoDaemon {
@@ -256,7 +265,212 @@ impl VersoDaemon {
             metadata_cache: Arc::new(MetadataCache::new(metadata_cache_file)),
             index_db: Arc::new(VersoIndexDB::new(index_db_path)),
             metadata_undo: Mutex::new(None),
-            ai_progress: Mutex::new(AIIndexProgressDTO::default()),
+            ai_progress: Arc::new(Mutex::new(AIIndexProgressDTO::default())),
+            ai_progress_callback: Arc::new(Mutex::new(None)),
+            ai_indexer_running: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn set_ai_progress_callback(&self, cb: AIProgressCallback) {
+        if let Ok(mut guard) = self.ai_progress_callback.lock() {
+            *guard = Some(cb);
+        }
+    }
+
+    fn emit_ai_progress_to(
+        cb_slot: &Arc<Mutex<Option<AIProgressCallback>>>,
+        progress: &AIIndexProgressDTO,
+    ) {
+        if let Ok(guard) = cb_slot.lock() {
+            if let Some(ref cb) = *guard {
+                cb(progress.clone());
+            }
+        }
+    }
+
+    fn collect_pending_ai_photos(
+        rule_roots: &[PathBuf],
+        metadata_cache: &Arc<MetadataCache>,
+        index_db: &Arc<VersoIndexDB>,
+    ) -> Vec<MediaMetadataDTO> {
+        let mut seen = HashSet::new();
+        let mut all_local = Vec::new();
+        for root in rule_roots {
+            if !root.is_dir() {
+                continue;
+            }
+            for (fp, rf) in collect_folder_media_paths(root, root, true) {
+                let fp_str = fp.to_string_lossy().to_string();
+                if !seen.insert(fp_str) {
+                    continue;
+                }
+                if let Some(dto) = inspect_media_file(&fp, rf, Some(metadata_cache)) {
+                    if dto.media_kind == crate::core::naming::MediaKind::Photo
+                        && !dto.is_cloud_evicted
+                    {
+                        all_local.push(dto);
+                    }
+                }
+            }
+        }
+        if all_local.is_empty() {
+            return Vec::new();
+        }
+        let all_paths: Vec<String> = all_local.iter().map(|i| i.file_path.clone()).collect();
+        let existing_media = index_db.lookup_media(&all_paths);
+
+        all_local
+            .into_iter()
+            .filter(|photo| {
+                !existing_media.get(&photo.file_path).is_some_and(|row| {
+                    row.file_size == photo.file_size_bytes
+                        && row.mtime_ms == photo.modified_at_unix_ms
+                        && row.dhash.is_some()
+                })
+            })
+            .collect()
+    }
+
+    fn execute_ai_indexing_loop(
+        rule_roots: Vec<PathBuf>,
+        metadata_cache: Arc<MetadataCache>,
+        index_db: Arc<VersoIndexDB>,
+        ai_progress: Arc<Mutex<AIIndexProgressDTO>>,
+        cb_slot: Arc<Mutex<Option<AIProgressCallback>>>,
+        throttle_ms: u64,
+    ) {
+        let pending = Self::collect_pending_ai_photos(&rule_roots, &metadata_cache, &index_db);
+        if pending.is_empty() {
+            if let Ok(mut g) = ai_progress.lock() {
+                g.is_indexing = false;
+                g.current_filename = None;
+                Self::emit_ai_progress_to(&cb_slot, &g);
+            }
+            return;
+        }
+
+        let total = pending.len();
+        if let Ok(mut g) = ai_progress.lock() {
+            if g.is_paused {
+                g.is_indexing = false;
+                g.total_count = total;
+                Self::emit_ai_progress_to(&cb_slot, &g);
+                return;
+            }
+            g.is_indexing = true;
+            g.processed_count = 0;
+            g.total_count = total;
+            g.current_filename = pending.first().map(|p| p.filename.clone());
+            Self::emit_ai_progress_to(&cb_slot, &g);
+        }
+
+        for (idx, photo) in pending.iter().enumerate() {
+            let is_paused = ai_progress
+                .lock()
+                .map(|g| g.is_paused)
+                .unwrap_or(false);
+            if is_paused {
+                if let Ok(mut g) = ai_progress.lock() {
+                    g.is_indexing = false;
+                    g.current_filename = None;
+                    Self::emit_ai_progress_to(&cb_slot, &g);
+                }
+                return;
+            }
+
+            if let Some((row, faces)) = index_single_photo_rust(photo) {
+                index_db.upsert_photo_full(&row, &faces);
+            }
+
+            if let Ok(mut g) = ai_progress.lock() {
+                g.processed_count = idx + 1;
+                g.total_count = total;
+                g.current_filename = pending.get(idx + 1).map(|p| p.filename.clone());
+                Self::emit_ai_progress_to(&cb_slot, &g);
+            }
+
+            if throttle_ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(throttle_ms));
+            }
+        }
+
+        if let Ok(mut g) = ai_progress.lock() {
+            g.is_indexing = false;
+            g.processed_count = total;
+            g.total_count = total;
+            g.current_filename = None;
+            Self::emit_ai_progress_to(&cb_slot, &g);
+        }
+    }
+
+    /// Synchronous single-pass local AI indexer used by deterministic tests and explicit refreshes.
+    pub fn run_ai_indexing_pass_sync(&self) {
+        let rule_roots: Vec<PathBuf> = self
+            .state
+            .lock()
+            .map(|g| g.rules.iter().map(|r| PathBuf::from(&r.folder_path)).collect())
+            .unwrap_or_default();
+        Self::execute_ai_indexing_loop(
+            rule_roots,
+            Arc::clone(&self.metadata_cache),
+            Arc::clone(&self.index_db),
+            Arc::clone(&self.ai_progress),
+            Arc::clone(&self.ai_progress_callback),
+            0,
+        );
+    }
+
+    /// Launches a single low-priority background thread on startup (or when resuming / adding a folder)
+    /// to index all missing photos into local SQLite WAL without blocking subfolder navigation.
+    pub fn schedule_startup_ai_indexing(&self) {
+        if self.ai_progress.lock().map(|g| g.is_paused).unwrap_or(false) {
+            return;
+        }
+        if self
+            .ai_indexer_running
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+
+        let rule_roots: Vec<PathBuf> = self
+            .state
+            .lock()
+            .map(|g| g.rules.iter().map(|r| PathBuf::from(&r.folder_path)).collect())
+            .unwrap_or_default();
+        let metadata_cache = Arc::clone(&self.metadata_cache);
+        let index_db = Arc::clone(&self.index_db);
+        let ai_progress = Arc::clone(&self.ai_progress);
+        let cb_slot = Arc::clone(&self.ai_progress_callback);
+        let running_flag = Arc::clone(&self.ai_indexer_running);
+
+        let spawned = std::thread::Builder::new()
+            .name("verso-ai-indexer".to_string())
+            .spawn(move || {
+                Self::execute_ai_indexing_loop(
+                    rule_roots,
+                    metadata_cache,
+                    index_db,
+                    ai_progress,
+                    cb_slot,
+                    12,
+                );
+                running_flag.store(false, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            self.ai_indexer_running.store(false, Ordering::SeqCst);
+        }
+    }
+
+    fn schedule_startup_ai_indexing_if_attached(&self) {
+        let has_cb = self
+            .ai_progress_callback
+            .lock()
+            .map(|g| g.is_some())
+            .unwrap_or(false);
+        if has_cb {
+            self.schedule_startup_ai_indexing();
         }
     }
 
@@ -851,8 +1065,9 @@ impl VersoDaemon {
                     _ => RuleTargetMode::Subfolders,
                 };
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                    serde_json::to_value(self.add_folder_path(folder, target_mode))
-                        .map_err(|e| e.to_string())
+                    let snap = self.add_folder_path(folder, target_mode);
+                    self.schedule_startup_ai_indexing_if_attached();
+                    serde_json::to_value(snap).map_err(|e| e.to_string())
                 } else {
                     serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
                 }
@@ -2010,11 +2225,58 @@ impl VersoDaemon {
                 serde_json::to_value(suggestions).map_err(|e| e.to_string())
             }
 
-            "detectFaces" => Ok(json!([])),
+            "detectFaces" => {
+                let file_path = str_field("filePath");
+                let faces = detect_faces_in_file_rust(&file_path);
+                serde_json::to_value(faces).map_err(|e| e.to_string())
+            }
 
             "searchContacts" => Ok(json!([])),
 
-            "suggestFaces" => Ok(json!([])),
+            "suggestFaces" => {
+                let file_path = str_field("filePath");
+                let rule_id = str_field("ruleID");
+                let folder_path = {
+                    let guard = self.state.lock().map_err(|e| e.to_string())?;
+                    guard
+                        .rules
+                        .iter()
+                        .find(|r| r.id == rule_id)
+                        .map(|r| PathBuf::from(&r.folder_path))
+                };
+                let Some(rule_root) = folder_path else {
+                    return Ok(json!([]));
+                };
+                let mut gallery_items = Vec::new();
+                if rule_root.is_dir() {
+                    for (fp, rf) in collect_folder_media_paths(&rule_root, &rule_root, true) {
+                        if let Some(item) = inspect_media_file(&fp, rf, Some(&self.metadata_cache)) {
+                            gallery_items.push(item);
+                        }
+                    }
+                }
+                let target_items: Vec<MediaMetadataDTO> = gallery_items
+                    .iter()
+                    .filter(|i| i.file_path == file_path)
+                    .cloned()
+                    .collect();
+                if target_items.is_empty() {
+                    return Ok(json!([]));
+                }
+                let all_paths: Vec<String> =
+                    gallery_items.iter().map(|i| i.file_path.clone()).collect();
+                let faces_map = self.index_db.lookup_faces(&all_paths);
+                let dismissed = self.index_db.load_dismissed_keys();
+                let analysis = cluster_indexed_faces_with_gallery(
+                    &target_items,
+                    &gallery_items,
+                    &faces_map,
+                    &dismissed,
+                    LOCAL_AI_MODEL_ID,
+                    true,
+                );
+                serde_json::to_value(analysis.known_suggestions).map_err(|e| e.to_string())
+            }
 
             "approveFaceSuggestions" => {
                 #[derive(Deserialize)]
@@ -2099,38 +2361,51 @@ impl VersoDaemon {
                         .map(|r| PathBuf::from(&r.folder_path))
                 };
                 let Some(rule_root) = folder_path else {
-                    return serde_json::to_value(cluster_indexed_faces(
+                    return serde_json::to_value(cluster_indexed_faces_with_gallery(
+                        &[],
                         &[],
                         &HashMap::new(),
                         &HashSet::new(),
-                        "sface-local",
-                        false,
+                        LOCAL_AI_MODEL_ID,
+                        true,
                     ))
                     .map_err(|e| e.to_string());
                 };
-                let target_dir = match rel.as_deref() {
-                    Some(r) if !r.is_empty() => rule_root.join(r),
-                    _ => rule_root.clone(),
-                };
-                let mut items = Vec::new();
-                if target_dir.is_dir() {
-                    for (fp, rf) in collect_folder_media_paths(&rule_root, &target_dir, true) {
-                        if let Some(item) =
-                            inspect_media_file(&fp, rf, Some(&self.metadata_cache))
+                let mut gallery_items = Vec::new();
+                if rule_root.is_dir() {
+                    for (fp, rf) in collect_folder_media_paths(&rule_root, &rule_root, true) {
+                        if let Some(item) = inspect_media_file(&fp, rf, Some(&self.metadata_cache))
                         {
-                            items.push(item);
+                            gallery_items.push(item);
                         }
                     }
                 }
-                let paths: Vec<String> = items.iter().map(|i| i.file_path.clone()).collect();
-                let faces_map = self.index_db.lookup_faces(&paths);
+                let target_items: Vec<MediaMetadataDTO> = match rel.as_deref() {
+                    Some(r) if !r.is_empty() => {
+                        let norm_prefix = r.replace('\\', "/").trim_matches('/').to_string();
+                        gallery_items
+                            .iter()
+                            .filter(|i| {
+                                let rf = i.relative_folder.replace('\\', "/");
+                                rf == norm_prefix
+                                    || rf.starts_with(&format!("{}/", norm_prefix))
+                            })
+                            .cloned()
+                            .collect()
+                    }
+                    _ => gallery_items.clone(),
+                };
+                let all_paths: Vec<String> =
+                    gallery_items.iter().map(|i| i.file_path.clone()).collect();
+                let faces_map = self.index_db.lookup_faces(&all_paths);
                 let dismissed = self.index_db.load_dismissed_keys();
-                let analysis = cluster_indexed_faces(
-                    &items,
+                let analysis = cluster_indexed_faces_with_gallery(
+                    &target_items,
+                    &gallery_items,
                     &faces_map,
                     &dismissed,
-                    "sface-local",
-                    false,
+                    LOCAL_AI_MODEL_ID,
+                    true,
                 );
                 serde_json::to_value(analysis).map_err(|e| e.to_string())
             }
@@ -2146,13 +2421,14 @@ impl VersoDaemon {
             }
 
             "getAIIndexStats" => {
-                let stats = self.index_db.stats("sface-local");
+                let stats = self.index_db.stats(LOCAL_AI_MODEL_ID);
                 serde_json::to_value(stats).map_err(|e| e.to_string())
             }
 
             "clearAIIndex" => {
                 self.index_db.clear_all();
-                let stats = self.index_db.stats("sface-local");
+                let stats = self.index_db.stats(LOCAL_AI_MODEL_ID);
+                self.schedule_startup_ai_indexing_if_attached();
                 serde_json::to_value(stats).map_err(|e| e.to_string())
             }
 
@@ -2166,12 +2442,20 @@ impl VersoDaemon {
                     .get("paused")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
-                let mut guard = self.ai_progress.lock().map_err(|e| e.to_string())?;
-                guard.is_paused = paused;
-                if paused {
-                    guard.is_indexing = false;
+                let snapshot = {
+                    let mut guard = self.ai_progress.lock().map_err(|e| e.to_string())?;
+                    guard.is_paused = paused;
+                    if paused {
+                        guard.is_indexing = false;
+                        guard.current_filename = None;
+                    }
+                    Self::emit_ai_progress_to(&self.ai_progress_callback, &guard);
+                    guard.clone()
+                };
+                if !paused {
+                    self.schedule_startup_ai_indexing_if_attached();
                 }
-                serde_json::to_value(&*guard).map_err(|e| e.to_string())
+                serde_json::to_value(snapshot).map_err(|e| e.to_string())
             }
 
             "splitFlatbedScan" => {
@@ -2589,6 +2873,127 @@ mod tests {
             .dispatch("undoLatestBatch", json!({}), Arc::clone(&noop))
             .unwrap();
         assert!(cap_sub.join("new drop.png").is_file());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn startup_ai_indexer_populates_sqlite_and_feeds_people_and_scan_insights() {
+        let tmp = std::env::temp_dir().join(format!(
+            "verso-daemon-ai-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let root = tmp.join("Album");
+        let sub = root.join("1985");
+        fs::create_dir_all(&sub).unwrap();
+
+        let make_portrait = |path: &Path| {
+            let mut img = image::RgbImage::from_pixel(240, 240, image::Rgb([70, 145, 225]));
+            for y in 55..165u32 {
+                for x in 76..164u32 {
+                    let dx = (x as f64 - 120.0) / 38.0;
+                    let dy = (y as f64 - 110.0) / 48.0;
+                    if dx * dx + dy * dy <= 1.0 {
+                        img.put_pixel(x, y, image::Rgb([220, 168, 138]));
+                    }
+                }
+            }
+            for y in 92..102u32 {
+                for x in 98..110u32 {
+                    img.put_pixel(x, y, image::Rgb([28, 22, 18]));
+                }
+                for x in 130..142u32 {
+                    img.put_pixel(x, y, image::Rgb([28, 22, 18]));
+                }
+            }
+            for y in 130..138u32 {
+                for x in 106..134u32 {
+                    img.put_pixel(x, y, image::Rgb([110, 48, 42]));
+                }
+            }
+            img.save(path).unwrap();
+        };
+
+        let p1 = sub.join("family_01.png");
+        let p2 = sub.join("family_02.png");
+        make_portrait(&p1);
+        make_portrait(&p2);
+
+        let daemon = VersoDaemon::new(
+            Some(tmp.join("state.json")),
+            Some(tmp.join("meta.json")),
+        );
+        let snap = daemon.add_folder_path(root, RuleTargetMode::Subfolders);
+        let rule_id = snap.rules[0].id.clone();
+
+        let progress_events = Arc::new(Mutex::new(Vec::new()));
+        let pe_clone = Arc::clone(&progress_events);
+        daemon.set_ai_progress_callback(Arc::new(move |evt| {
+            pe_clone.lock().unwrap().push(evt);
+        }));
+
+        daemon.run_ai_indexing_pass_sync();
+
+        let noop: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> = Arc::new(|_| {});
+        let prog = daemon
+            .dispatch("getAIIndexProgress", json!({}), Arc::clone(&noop))
+            .unwrap();
+        assert_eq!(prog["processedCount"], 2);
+        assert_eq!(prog["totalCount"], 2);
+        assert_eq!(prog["isIndexing"], false);
+        assert!(!progress_events.lock().unwrap().is_empty());
+
+        let detected = daemon
+            .dispatch(
+                "detectFaces",
+                json!({ "filePath": p1.to_string_lossy().to_string() }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        assert_eq!(detected.as_array().unwrap().len(), 1);
+
+        let people = daemon
+            .dispatch(
+                "analyzeFolderPeople",
+                json!({ "ruleID": rule_id, "relativeSubfolderPath": "1985" }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        assert_eq!(people["isBiometricModelLoaded"], true);
+        assert_eq!(people["engineName"], LOCAL_AI_MODEL_ID);
+        assert_eq!(people["unknownClusters"].as_array().unwrap().len(), 1);
+
+        let scans = daemon
+            .dispatch(
+                "analyzeFolderScans",
+                json!({ "ruleID": rule_id, "relativeSubfolderPath": "1985" }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        let p1_key = p1.to_string_lossy().to_string();
+        assert!(scans["insights"][&p1_key]["sceneTags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == "sky"));
+        assert_eq!(scans["duplicateGroups"].as_array().unwrap().len(), 1);
+
+        let paused = daemon
+            .dispatch(
+                "setAIIndexPaused",
+                json!({ "paused": true }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        assert_eq!(paused["isPaused"], true);
+
+        let cleared = daemon
+            .dispatch("clearAIIndex", json!({}), Arc::clone(&noop))
+            .unwrap();
+        assert_eq!(cleared["indexedPhotoCount"], 0);
 
         let _ = fs::remove_dir_all(&tmp);
     }
