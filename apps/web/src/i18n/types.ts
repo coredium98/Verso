@@ -398,4 +398,20 @@ export interface TranslationCatalog {
   similarSceneApplyButton: string;
   similarSceneDismissButton: string;
   similarSceneAppliedNotice: string;
+  aiQueueHeading: string;
+  aiQueueSubtitle: string;
+  aiQueueApproveAllSafeButton: string;
+  aiQueueApplyingLabel: string;
+  aiQueueSectionEventsDates: string;
+  aiQueueSectionRollPlaces: string;
+  aiQueueSectionCaptions: string;
+  aiQueueSectionRotations: string;
+  aiQueueSectionColorCast: string;
+  aiQueueApplyBatchButton: string;
+  aiQueueRotateBatchButton: string;
+  aiQueueRestoreBatchButton: string;
+  aiQueueRestoringProgress: string;
+  aiQueueSafeAppliedNotice: string;
+  aiQueueRestoredBatchNotice: string;
+  overviewDuplicateSharpnessLabel: string;
 }

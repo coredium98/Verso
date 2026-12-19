@@ -4253,6 +4253,164 @@ input[type="search"] {
   flex-shrink: 0;
 }
 
+/* Global On-Device AI Triage Queue in FolderOverview (v1.9.0) */
+.ai-queue-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-queue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ai-queue-heading-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-queue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.ai-queue-bucket {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-queue-bucket-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.ai-queue-bucket-title svg {
+  color: var(--color-accent-safelight);
+}
+
+.ai-queue-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background-color: var(--color-bg-input);
+  border: 1px solid var(--color-hairline);
+}
+
+.ai-queue-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-queue-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ai-queue-thumb-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 6px;
+  overflow: hidden;
+  display: block;
+}
+
+.ai-queue-thumb {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  display: block;
+  border-radius: 6px;
+  border: 1px solid var(--color-hairline);
+}
+
+.ai-queue-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ai-queue-card-headline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.ai-queue-card-headline strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-queue-confidence-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
+  flex-shrink: 0;
+}
+
+.ai-queue-card-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.ai-queue-caption-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-queue-caption-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-queue-caption-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.ai-queue-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .overview-dup-groups {
   display: flex;
   flex-direction: column;
