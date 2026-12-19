@@ -5,6 +5,7 @@ import VersoCore
 public struct PersistedAppState: Codable, Sendable, Equatable {
     public var schemaVersion: Int
     public var isGloballyPaused: Bool
+    public var masterFilesLocked: Bool
     public var showMenuBarExtra: Bool
     public var uiLanguage: String
     public var rules: [FolderRule]
@@ -13,6 +14,7 @@ public struct PersistedAppState: Codable, Sendable, Equatable {
     public init(
         schemaVersion: Int = 1,
         isGloballyPaused: Bool = false,
+        masterFilesLocked: Bool = false,
         showMenuBarExtra: Bool = true,
         uiLanguage: String = "fr",
         rules: [FolderRule] = [],
@@ -20,6 +22,7 @@ public struct PersistedAppState: Codable, Sendable, Equatable {
     ) {
         self.schemaVersion = schemaVersion
         self.isGloballyPaused = isGloballyPaused
+        self.masterFilesLocked = masterFilesLocked
         self.showMenuBarExtra = showMenuBarExtra
         self.uiLanguage = uiLanguage
         self.rules = rules
@@ -30,6 +33,7 @@ public struct PersistedAppState: Codable, Sendable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         self.isGloballyPaused = try container.decodeIfPresent(Bool.self, forKey: .isGloballyPaused) ?? false
+        self.masterFilesLocked = try container.decodeIfPresent(Bool.self, forKey: .masterFilesLocked) ?? false
         self.showMenuBarExtra = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
         self.uiLanguage = try container.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "fr"
         self.rules = try container.decodeIfPresent([FolderRule].self, forKey: .rules) ?? []

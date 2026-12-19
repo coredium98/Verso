@@ -1,6 +1,7 @@
 pub mod ai_engine;
 pub mod daemon;
 pub mod index_db;
+pub mod inventory_export;
 pub mod metadata;
 pub mod naming;
 pub mod scan_restoration;

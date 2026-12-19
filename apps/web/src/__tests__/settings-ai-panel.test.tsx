@@ -89,6 +89,8 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
     expect(screen.getByTestId("ai-indexed-faces").textContent).toBe("0");
     expect(screen.getByTestId("ai-dismissed-count").textContent).toBe("0");
     expect(screen.getByTestId("ai-db-size").textContent).toBe("0 KB");
-    expect(invokedCommands).toEqual(["getAIIndexStats", "clearAIIndex"]);
+    expect(invokedCommands).toContain("getAIIndexStats");
+    expect(invokedCommands).toContain("getMasterFilesLocked");
+    expect(invokedCommands).toContain("clearAIIndex");
   });
 });

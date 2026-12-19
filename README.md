@@ -1,6 +1,6 @@
 # Verso
 
-Verso `v1.0` is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
+Verso `v1.5` is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
 
 Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a virtualized visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, 100% offline biometric face clustering, verifiable scan OCR suggestions, natural-language visual search, on-device voice storytelling, and share-ready export.
 
@@ -14,7 +14,8 @@ Designed for both automated media folders and large family photo digitization ar
 - **Bilingual Visual Scene Search (`⌘F`)**: Classifies 1,300+ visual scene concepts locally so searching terms like `plage`, `beach`, `chien`, `montagne`, `neige`, or `mariage` finds matching photos even before a single tag is typed.
 - **On-Device Voice Storyteller**: Dictate the story of a photo naturally in French or English (`requiresOnDeviceRecognition = true`); Verso extracts the date, place (with offline GPS lookup), people, and story into the side panel for review before clicking `Apply`.
 - **Scan Hygiene & Lossless Orientation**: Detects rotated scans for 1-click lossless EXIF orientation updates and groups visual duplicates via 64-bit perceptual difference hashing (`dHash`), recommending the highest-resolution lossless master (`.tif` / `.png`).
-- **Persistent SQLite3 WAL Index**: Stores face embeddings, scene tags, OCR candidates, and negative dismissals locally in `~/Library/Application Support/Verso/verso-index.sqlite`, inspectable and resettable anytime from **Settings (`⌘,`)**.
+- **Persistent SQLite3 WAL Index & Live Startup Progress**: Runs one gentle low-priority indexing pass on startup (on both macOS Swift and Windows Rust), showing a pausable progress pill in the sidebar while keeping subfolder navigation 100% read-only against local SQLite (`verso-index.sqlite`).
+- **Multi-Photo Flatbed Scan Splitting & Vintage Color Restoration**: Automatically detects and straightens multiple paper prints scanned on a single flatbed (`splitFlatbedScan`) and neutralizes faded yellow/magenta casts via an interactive Before/After split-curtain modal (`previewPhotoRestoration` / `saveRestoredPhotoCopy`), leaving master files byte-for-byte untouched.
 
 ### Photo Metadata Studio (`Photos (Verso)`)
 
@@ -22,6 +23,9 @@ Designed for both automated media folders and large family photo digitization ar
 - **Single smart natural-language date input**: Type dates naturally in English or French (`September 12, 1978`, `juillet 1978`, `1978`, `circa 1965`, `1978-09-12`) or pick from a calendar.
 - **Hybrid offline + OpenStreetMap location search**: Instant offline city database enriched with OpenStreetMap Nominatim for museums, parks, and landmarks, plus free-form venue entry.
 - **Full-Resolution Loupe Lightbox (`Space` / Double-Click) & Share-Ready Export**: Inspect 2048px Retina previews with `1x / 1.75x / 2.5x` zoom, pan, face-box overlays, and lossless rotation, or export lightweight JPEG / HEIC copies (`Full`, `4K`, `2048px`) with 100% metadata preserved and filesystem creation/modification dates aligned to historical photo dates.
+- **Rapid Archival Triage & Accessibility Modes**: Stamp metadata and jump to the next undated photo in one keystroke (**Apply & Next `⌘↵`**), reuse the previous date & place in one click, and enable **Large Text** or **High Contrast** modes from **Settings (`⌘,`)**.
+- **Master Files Read-Only Lock & Archival Inventory Backup**: Lock all master files against accidental edits, rotations, or renames from Settings while continuing to export copies, restored prints, PDF books, and complete Excel-ready UTF-8 BOM CSV + lossless JSON inventories (`Verso-Inventory.csv` / `Verso-Inventory.json`).
+- **Offline Memory Map, Decade Timeline & Print-Ready PDF Souvenir Album**: Browse clustered GPS pins on a 100% offline SVG map, filter by decade, and generate US Letter Warm Matte Paper PDF family souvenir albums (`1` or `2` photos per page) locally on macOS and Windows.
 - **All 4 Apple Finder Views**: Switch seamlessly between **Icons**, **List**, **Columns (Miller)**, and **Gallery** views across both Photos and Organization tabs.
 
 ### Folder Overview (`Aperçu`) & Automated Organization (`Organisation`)
@@ -51,9 +55,9 @@ Verso/
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
 │   └── desktop-tauri/                 # Cross-platform Rust + Tauri 2 backend (Windows & macOS)
-├── shared/schema/commands.json        # Shared 54-command / 7-event IPC contract
+├── shared/schema/commands.json        # Shared 63-command / 8-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs
-└── scripts/                           # fetch-models.sh, bundle-app.sh, verify-hygiene.mjs
+└── scripts/                           # fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```
 
 ## Quickstart
@@ -79,6 +83,7 @@ make install
 npm run dev            # Start Vite UI preview in browser
 make check             # Run hygiene, format, lint, typecheck, web tests, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app
+make dmg               # Build a drag-and-drop macOS Verso-macOS-arm64.dmg + SHA-256 checksums
 make install           # Atomically build, bundle ANE model, and install /Applications/Verso.app
 ```
 

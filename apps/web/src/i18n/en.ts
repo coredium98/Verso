@@ -405,4 +405,14 @@ export const enCatalog: TranslationCatalog = {
   exportBookLayoutTwo: "2 photos per page (compact)",
   exportBookConfirmButton: "Choose file & create PDF",
   exportBookGenerating: "Creating PDF…",
+  settingsProtectionSection: "Protection & Archival Backup",
+  settingsMasterLockLabel: "Lock master files (read-only)",
+  settingsMasterLockNote:
+    "Prevents any metadata writes, rotations, or renames on original files. Exports, restored copies, and PDF albums stay enabled.",
+  settingsInventoryExportLabel: "Complete archival inventory (Excel CSV + JSON)",
+  settingsInventoryExportNote:
+    "Backs up all dates, places, GPS coordinates, tagged people, and stories into a UTF-8 CSV spreadsheet and a local JSON file.",
+  settingsInventoryExportButton: "Export inventory…",
+  settingsInventoryExporting: "Exporting…",
+  settingsInventoryExportSuccess: "Inventory exported: {count} photo(s) backed up.",
 };

@@ -407,4 +407,14 @@ export const frCatalog: TranslationCatalog = {
   exportBookLayoutTwo: "2 photos par page (compact)",
   exportBookConfirmButton: "Choisir le fichier et créer le PDF",
   exportBookGenerating: "Création du PDF…",
+  settingsProtectionSection: "Protection et sauvegarde",
+  settingsMasterLockLabel: "Verrouiller les fichiers maîtres (lecture seule)",
+  settingsMasterLockNote:
+    "Empêche toute écriture ou renommage sur les originaux. Les exports, copies restaurées et albums PDF restent disponibles.",
+  settingsInventoryExportLabel: "Inventaire complet (CSV Excel + JSON)",
+  settingsInventoryExportNote:
+    "Sauvegarde toutes les dates, lieux, coordonnées GPS, personnes et récits dans un tableur CSV UTF-8 et un fichier JSON local.",
+  settingsInventoryExportButton: "Exporter l'inventaire…",
+  settingsInventoryExporting: "Export en cours…",
+  settingsInventoryExportSuccess: "Inventaire exporté : {count} photo(s) sauvegardée(s).",
 };

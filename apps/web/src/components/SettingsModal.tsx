@@ -30,6 +30,9 @@ function formatFaceModelName(activeFaceModel: string | undefined, t: Translation
   if (activeFaceModel.startsWith("sface")) {
     return t.settingsAIModelSFace;
   }
+  if (activeFaceModel.startsWith("verso-local-vision")) {
+    return "Verso Local Vision (128-D)";
+  }
   return activeFaceModel;
 }
 
@@ -78,17 +81,25 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [aiStats, setAiStats] = useState<VersoIndexStatsDTO | null>(null);
   const [resettingAI, setResettingAI] = useState(false);
+  const [masterFilesLocked, setMasterFilesLocked] = useState(false);
+  const [togglingLock, setTogglingLock] = useState(false);
+  const [exportingInventory, setExportingInventory] = useState(false);
+  const [inventoryExportMessage, setInventoryExportMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void versoBridge
-      .invoke("getAIIndexStats")
-      .then((stats) => {
-        if (!cancelled) {
-          setAiStats(stats);
-        }
-      })
-      .catch(() => {});
+    void Promise.all([
+      versoBridge.invoke("getAIIndexStats").catch(() => null),
+      versoBridge.invoke("getMasterFilesLocked").catch(() => null),
+    ]).then(([stats, lockState]) => {
+      if (cancelled) return;
+      if (stats) {
+        setAiStats(stats);
+      }
+      if (lockState) {
+        setMasterFilesLocked(Boolean(lockState.masterFilesLocked));
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -114,6 +125,36 @@ export function SettingsModal({
       // Non-fatal: retain last displayed stats if native reset fails
     } finally {
       setResettingAI(false);
+    }
+  };
+
+  const handleToggleMasterLock = async () => {
+    const nextLocked = !masterFilesLocked;
+    setTogglingLock(true);
+    try {
+      const res = await versoBridge.invoke("setMasterFilesLocked", { locked: nextLocked });
+      setMasterFilesLocked(Boolean(res.masterFilesLocked));
+    } catch {
+      // Non-fatal: retain current lock state
+    } finally {
+      setTogglingLock(false);
+    }
+  };
+
+  const handleExportInventory = async () => {
+    setExportingInventory(true);
+    setInventoryExportMessage(null);
+    try {
+      const res = await versoBridge.invoke("exportArchivalInventory", {});
+      if (!res.cancelled) {
+        setInventoryExportMessage(
+          t.settingsInventoryExportSuccess.replace("{count}", String(res.photoCount)),
+        );
+      }
+    } catch {
+      // Non-fatal: native error banner surfaces any write error
+    } finally {
+      setExportingInventory(false);
     }
   };
 
@@ -335,6 +376,57 @@ export function SettingsModal({
                   <span>{resettingAI ? t.settingsAIResetting : t.settingsAIResetButton}</span>
                 </button>
               </div>
+            </div>
+          </section>
+
+          {/* Protection & Archival Backup */}
+          <section className="settings-group">
+            <h3 className="settings-group-title">{t.settingsProtectionSection}</h3>
+            <div className="grouped-tray settings-card">
+              <div className="settings-row">
+                <div className="settings-version-block">
+                  <span className="settings-row-label">{t.settingsMasterLockLabel}</span>
+                  <span className="meta-muted">{t.settingsMasterLockNote}</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={masterFilesLocked}
+                  disabled={togglingLock}
+                  data-testid="master-lock-switch"
+                  className="mac-switch"
+                  onClick={() => void handleToggleMasterLock()}
+                >
+                  <span className="mac-switch-thumb" />
+                </button>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-version-block">
+                  <span className="settings-row-label">{t.settingsInventoryExportLabel}</span>
+                  <span className="meta-muted">{t.settingsInventoryExportNote}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={exportingInventory}
+                  data-testid="export-inventory-btn"
+                  onClick={() => void handleExportInventory()}
+                >
+                  <SfIcon name="square.and.arrow.up" size={14} />
+                  <span>
+                    {exportingInventory
+                      ? t.settingsInventoryExporting
+                      : t.settingsInventoryExportButton}
+                  </span>
+                </button>
+              </div>
+
+              {inventoryExportMessage && (
+                <div className="settings-update-status" data-testid="export-inventory-status">
+                  <span>{inventoryExportMessage}</span>
+                </div>
+              )}
             </div>
           </section>
 

@@ -25,12 +25,11 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
-      - name: Bundle native Swift macOS Verso.app
+      - name: Bundle native Swift macOS Verso.app & drag-and-drop DMG
         run: |
-          ./scripts/bundle-app.sh dist.noindex
-          ditto -c -k --sequesterRsrc --keepParent dist.noindex/Verso.app Verso-macOS-arm64.zip
+          ./scripts/package-dmg.sh dist.noindex
 
-      - name: Upload macOS asset to GitHub Release
+      - name: Upload macOS assets & SHA-256 checksums to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -39,7 +38,11 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "Verso ${TAG}" --generate-notes
           fi
-          gh release upload "$TAG" Verso-macOS-arm64.zip --clobber
+          gh release upload "$TAG" \
+            dist.noindex/Verso-macOS-arm64.dmg \
+            dist.noindex/Verso-macOS-arm64.zip \
+            dist.noindex/SHA256SUMS-macos.txt \
+            --clobber
 
   build-windows-tauri:
     runs-on: windows-latest
@@ -69,6 +72,23 @@ jobs:
           projectPath: apps/desktop-tauri
           tagName: v__VERSION__
           releaseName: "Verso v__VERSION__"
-          releaseBody: "Cross-platform macOS (native Swift) and Windows (Tauri 2 Rust) release of Verso."
+          releaseBody: "Cross-platform macOS (native Swift DMG/ZIP) and Windows (Tauri 2 Rust MSI/NSIS) release of Verso."
           releaseDraft: false
           prerelease: false
+
+      - name: Generate & upload Windows SHA-256 checksums
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF -replace '^refs/tags/', ''
+          $bundles = Get-ChildItem -Path "apps/desktop-tauri/target/release/bundle" -Recurse -Include *.msi,*.exe
+          if ($bundles.Count -gt 0) {
+            $lines = foreach ($f in $bundles) {
+              $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLowerInvariant()
+              "$h  $($f.Name)"
+            }
+            $lines | Out-File -Encoding ascii -FilePath "SHA256SUMS-windows.txt"
+            gh release upload $tag "SHA256SUMS-windows.txt" --clobber
+          }

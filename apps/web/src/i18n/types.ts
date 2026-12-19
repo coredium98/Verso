@@ -377,4 +377,12 @@ export interface TranslationCatalog {
   exportBookLayoutTwo: string;
   exportBookConfirmButton: string;
   exportBookGenerating: string;
+  settingsProtectionSection: string;
+  settingsMasterLockLabel: string;
+  settingsMasterLockNote: string;
+  settingsInventoryExportLabel: string;
+  settingsInventoryExportNote: string;
+  settingsInventoryExportButton: string;
+  settingsInventoryExporting: string;
+  settingsInventoryExportSuccess: string;
 }

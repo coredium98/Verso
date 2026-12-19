@@ -1,4 +1,4 @@
-.PHONY: dev build check test lint format app install setup-signing clean
+.PHONY: dev build check test lint format app dmg install setup-signing clean
 
 dev:
 	npm run dev
@@ -28,6 +28,9 @@ format:
 
 app:
 	./scripts/bundle-app.sh
+
+dmg:
+	./scripts/package-dmg.sh
 
 install:
 	./scripts/install-app.sh
