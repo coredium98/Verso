@@ -324,6 +324,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 try await daemon.saveRestoredPhotoCopy(filePath: filePath, strength: strength)
             )
 
+        case "exportSouvenirBookPdf":
+            let dto = try decodePayload(SouvenirBookPayloadDTO.self, from: payload)
+            return try encodeSuccess(try await daemon.exportSouvenirBookPdf(dto))
+
         case "analyzeFolderScans":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String

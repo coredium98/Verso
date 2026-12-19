@@ -21,6 +21,8 @@ import type {
   SeriesActionPayload,
   SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
+  SouvenirBookPayloadDTO,
+  SouvenirBookResultDTO,
   SplitFlatbedScanResultDTO,
   UILanguage,
   UpdateRulePayload,
@@ -231,6 +233,10 @@ export type BridgeCommandMap = {
   saveRestoredPhotoCopy: {
     payload: { filePath: string; strength?: number };
     result: SaveRestoredCopyResultDTO;
+  };
+  exportSouvenirBookPdf: {
+    payload: SouvenirBookPayloadDTO;
+    result: SouvenirBookResultDTO;
   };
 };
 
@@ -576,6 +582,13 @@ class NativeOrPreviewTransport implements BridgeTransport {
           outputPath: "",
           masterPreserved: true,
           updatedItem: null,
+        } as BridgeCommandMap[K]["result"];
+      case "exportSouvenirBookPdf":
+        return {
+          outputPath: null,
+          pageCount: 0,
+          photoCount: 0,
+          cancelled: true,
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];

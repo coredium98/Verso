@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.3.0] - 2026-12-19
+
+### Added
+
+- **Offline Memory Map & Interactive Decade Timeline**: Added a 100% offline SVG geographic map (`OfflineGeoMap`) plotting clustered GPS photo pins (with world/focus viewport toggle and click-to-drilldown) alongside a clickable decade timeline bar chart (`1900s` to `2020s`) in `Overview`.
+- **Print-Ready Family Souvenir PDF Album Export (`exportSouvenirBookPdf`)**: Added native zero-dependency PDF book generation (`SouvenirBookExporter` on macOS via CoreGraphics + CoreText, `souvenir_pdf.rs` on Windows/Rust) with a Warm Matte Paper cover page, `1 photo / page` or `2 photos / page` spreads, dates, places, identified people, and verso stories.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added

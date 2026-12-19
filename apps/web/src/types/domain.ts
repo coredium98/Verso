@@ -220,6 +220,23 @@ export interface SaveRestoredCopyResultDTO {
   updatedItem?: MediaMetadataDTO | null;
 }
 
+export type SouvenirBookLayout = "onePerPage" | "twoPerPage";
+
+export interface SouvenirBookPayloadDTO {
+  filePaths: string[];
+  title: string;
+  subtitle?: string | null;
+  layout: SouvenirBookLayout;
+  outputPath?: string | null;
+}
+
+export interface SouvenirBookResultDTO {
+  outputPath?: string | null;
+  pageCount: number;
+  photoCount: number;
+  cancelled: boolean;
+}
+
 export interface MediaMetadataDTO {
   filePath: string;
   filename: string;

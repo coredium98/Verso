@@ -2,6 +2,9 @@ use crate::core::index_db::{analyze_folder_scans_rust, cluster_indexed_faces, Ve
 use crate::core::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
 };
+use crate::core::souvenir_pdf::{
+    export_souvenir_book_pdf_rust, SouvenirBookPayloadDTO, SouvenirBookResultDTO,
+};
 use crate::core::metadata::{
     apply_metadata_with_exiftool, collect_folder_media_paths, fast_media_summary,
     inspect_media_file, locate_exiftool, merge_patch_into_dto, search_places_nominatim,
@@ -2195,6 +2198,55 @@ impl VersoDaemon {
                     .unwrap_or(0.75);
                 let res =
                     save_restored_photo_copy_rust(&file_path, strength, Some(&self.metadata_cache))?;
+                serde_json::to_value(res).map_err(|e| e.to_string())
+            }
+
+            "exportSouvenirBookPdf" => {
+                let dto: SouvenirBookPayloadDTO =
+                    serde_json::from_value(payload).map_err(|e| e.to_string())?;
+                let dest = if let Some(ref explicit) = dto.output_path {
+                    if !explicit.is_empty() {
+                        PathBuf::from(explicit)
+                    } else {
+                        let Some(picked) = rfd::FileDialog::new()
+                            .add_filter("PDF", &["pdf"])
+                            .set_file_name("Album-Verso.pdf")
+                            .save_file()
+                        else {
+                            return serde_json::to_value(SouvenirBookResultDTO {
+                                output_path: None,
+                                page_count: 0,
+                                photo_count: 0,
+                                cancelled: true,
+                            })
+                            .map_err(|e| e.to_string());
+                        };
+                        picked
+                    }
+                } else {
+                    let safe_name = dto.title.trim().replace(['/', '\\'], "-");
+                    let default_name = if safe_name.is_empty() {
+                        "Album-Verso.pdf".to_string()
+                    } else {
+                        format!("{}.pdf", safe_name)
+                    };
+                    let Some(picked) = rfd::FileDialog::new()
+                        .add_filter("PDF", &["pdf"])
+                        .set_file_name(&default_name)
+                        .save_file()
+                    else {
+                        return serde_json::to_value(SouvenirBookResultDTO {
+                            output_path: None,
+                            page_count: 0,
+                            photo_count: 0,
+                            cancelled: true,
+                        })
+                        .map_err(|e| e.to_string());
+                    };
+                    picked
+                };
+                let res =
+                    export_souvenir_book_pdf_rust(&dto, &dest, Some(&self.metadata_cache))?;
                 serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
