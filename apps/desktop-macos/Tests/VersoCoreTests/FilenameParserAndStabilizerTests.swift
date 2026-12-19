@@ -33,25 +33,74 @@ struct FilenameParserAndStabilizerTests {
         let stableURL = tempDir.appendingPathComponent("ready.jpg")
         let growingURL = tempDir.appendingPathComponent("copying.mov")
         try Data("complete-image-bytes".utf8).write(to: stableURL)
-        try Data("chunk-1".utf8).write(to: growingURL)
+        try Data("chunk-0".utf8).write(to: growingURL)
 
-        let writerTask = Task {
-            for idx in 1...6 {
-                try? await Task.sleep(nanoseconds: 55_000_000)
-                if let handle = try? FileHandle(forWritingTo: growingURL) {
-                    _ = try? handle.seekToEnd()
-                    try? handle.write(contentsOf: Data("-chunk-\(idx)".utf8))
-                    try? handle.close()
+        final class StopFlag: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = false
+            private var doneContinuation: CheckedContinuation<Void, Never>?
+            private var isFinished = false
+
+            func stop() {
+                lock.lock()
+                value = true
+                lock.unlock()
+            }
+
+            var isStopped: Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+
+            func markFinished() {
+                lock.lock()
+                isFinished = true
+                let cont = doneContinuation
+                doneContinuation = nil
+                lock.unlock()
+                cont?.resume()
+            }
+
+            func waitUntilFinished() async {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    lock.lock()
+                    if isFinished {
+                        lock.unlock()
+                        cont.resume()
+                    } else {
+                        doneContinuation = cont
+                        lock.unlock()
+                    }
                 }
+            }
+        }
+        let stopFlag = StopFlag()
+
+        await withCheckedContinuation { (startedCont: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global(qos: .userInteractive).async {
+                startedCont.resume()
+                var idx = 1
+                while !stopFlag.isStopped && idx <= 80 {
+                    Thread.sleep(forTimeInterval: 0.025)
+                    if let handle = try? FileHandle(forWritingTo: growingURL) {
+                        _ = try? handle.seekToEnd()
+                        try? handle.write(contentsOf: Data("-chunk-\(idx)".utf8))
+                        try? handle.close()
+                    }
+                    idx += 1
+                }
+                stopFlag.markFinished()
             }
         }
 
         let (stable, pending) = await FileWriteStabilizer.partitionStableFiles(
             directoryPath: tempDir.path,
             candidateFilenames: ["ready.jpg", "copying.mov"],
-            windowMilliseconds: 240
+            windowMilliseconds: 260
         )
-        await writerTask.value
+        stopFlag.stop()
+        await stopFlag.waitUntilFinished()
 
         #expect(stable == ["ready.jpg"])
         #expect(pending == ["copying.mov"])

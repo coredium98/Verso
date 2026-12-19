@@ -1,6 +1,6 @@
 pub mod core;
 
-use crate::core::daemon::{MediaMetadataBatchEventDTO, VersoDaemon};
+use crate::core::daemon::{AIIndexProgressDTO, MediaMetadataBatchEventDTO, VersoDaemon};
 use crate::core::thumbnails::ThumbnailService;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -68,6 +68,19 @@ fn emit_media_batch_to_webview(app: &AppHandle, event: &MediaMetadataBatchEventD
     }
 }
 
+fn emit_ai_progress_to_webview(app: &AppHandle, event: &AIIndexProgressDTO) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if let Ok(serialized) = serde_json::to_string(event) {
+        let js = format!(
+            "if (window.__VERSO_AI_PROGRESS__) {{ window.__VERSO_AI_PROGRESS__({}); }}",
+            serialized
+        );
+        let _ = window.eval(&js);
+    }
+}
+
 #[tauri::command]
 async fn verso_ipc(
     app: AppHandle,
@@ -126,9 +139,19 @@ pub fn run() {
     let thumbs = Arc::new(ThumbnailService::new(ThumbnailService::default_disk_dir()));
     let thumbs_for_protocol = Arc::clone(&thumbs);
 
+    let daemon_for_setup = Arc::clone(&daemon);
+
     tauri::Builder::default()
         .manage(daemon)
         .manage(thumbs)
+        .setup(move |app| {
+            let app_handle = app.handle().clone();
+            daemon_for_setup.set_ai_progress_callback(Arc::new(move |progress| {
+                emit_ai_progress_to_webview(&app_handle, &progress);
+            }));
+            daemon_for_setup.schedule_startup_ai_indexing();
+            Ok(())
+        })
         .register_asynchronous_uri_scheme_protocol("verso", move |_ctx, request, responder| {
             let service = Arc::clone(&thumbs_for_protocol);
             std::thread::spawn(move || {

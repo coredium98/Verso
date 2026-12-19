@@ -2,6 +2,15 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.4.0] - 2026-12-19
+
+### Added
+
+- **Windows/Rust Local AI Engine Parity (`ai_engine.rs`)**: Implemented 100% offline cross-platform local AI indexing in the Tauri/Rust desktop backend matching the macOS startup indexing architecture:
+  - **Low-Priority Startup Indexer**: Runs once in a single background thread at launch (and on folder add or resume), pushing live pausable progress to `window.__VERSO_AI_PROGRESS__` while keeping subfolder navigation read-only against SQLite WAL.
+  - **Local Face Detection & 128-D Descriptor Extraction**: Detects face candidate regions and extracts 128-D L2-normalized descriptors persisted in `VersoIndexDB`, powering `detectFaces`, `suggestFaces`, and `analyzeFolderPeople` with parent-gallery exemplar matching.
+  - **Quartz Film Date Stamp Parser, `_verso`/`_back`/`_dos` Pairing & Windows Runtime OCR**: Parses analog 35mm/APS film date stamps, pairs back-of-photo OCR notes (invoking native offline `Windows.Media.Ocr` on Windows), classifies offline bilingual-compatible scene tags (`sky`, `beach`, `snow`, `forest`, `indoor`, `people`), and persists all insights into SQLite WAL.
+
 ## [1.3.0] - 2026-12-19
 
 ### Added

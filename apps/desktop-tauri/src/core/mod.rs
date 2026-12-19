@@ -1,3 +1,4 @@
+pub mod ai_engine;
 pub mod daemon;
 pub mod index_db;
 pub mod metadata;
