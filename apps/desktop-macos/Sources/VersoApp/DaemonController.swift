@@ -61,6 +61,7 @@ final class DaemonController {
     }
 
     var isGloballyPaused: Bool { state.isGloballyPaused }
+    var masterFilesLocked: Bool { state.masterFilesLocked }
     var showMenuBarExtra: Bool { state.showMenuBarExtra }
     var uiLanguage: String { state.uiLanguage }
     var rules: [FolderRule] { state.rules }
@@ -446,7 +447,27 @@ final class DaemonController {
         return await persistAndReturnSnapshot(refreshFSEvents: false)
     }
 
+    private func masterLockErrorMessage() -> String {
+        state.uiLanguage == "en"
+            ? "Master files lock is enabled. Disable Read-Only Master Protection in Settings to modify original files."
+            : "Le verrouillage des fichiers maîtres est actif. Désactivez la protection lecture seule dans Réglages pour modifier les originaux."
+    }
+
+    func getMasterFilesLocked() -> [String: Bool] {
+        ["masterFilesLocked": state.masterFilesLocked]
+    }
+
+    func setMasterFilesLocked(_ locked: Bool) async -> [String: Bool] {
+        state.masterFilesLocked = locked
+        persistAndBroadcast(refreshFSEvents: false)
+        return ["masterFilesLocked": state.masterFilesLocked]
+    }
+
     func scanRuleNow(ruleID: String) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let uuid = UUID(uuidString: ruleID),
               let rule = state.rules.first(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -542,6 +563,10 @@ final class DaemonController {
         relativeSubfolderPath: String?,
         allowedKindNames: [String]? = nil
     ) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let uuid = UUID(uuidString: ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -651,6 +676,10 @@ final class DaemonController {
     }
 
     func executeSeriesAction(_ payload: SeriesActionPayloadDTO) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let uuid = UUID(uuidString: payload.ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -849,6 +878,10 @@ final class DaemonController {
     }
 
     func executeCapitalizeFolders(ruleID: String, syncFilenames: Bool) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let uuid = UUID(uuidString: ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -1154,6 +1187,10 @@ final class DaemonController {
     }
 
     func applyRootInboxRouting(_ payload: ApplyInboxRoutingPayloadDTO) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let uuid = UUID(uuidString: payload.ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -1285,6 +1322,10 @@ final class DaemonController {
     }
 
     func executeNumberExisting(ruleID: String, relativeSubfolderPath: String?) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let uuid = UUID(uuidString: ruleID),
               let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
             return await buildSnapshot()
@@ -1901,6 +1942,17 @@ final class DaemonController {
 
     /// Applies a metadata patch (date, GPS, location, people, face regions, caption) across multiple selected photos with Undo capture.
     func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
+        if state.masterFilesLocked {
+            let msg = masterLockErrorMessage()
+            lastError = msg
+            broadcastSnapshot()
+            return ApplyMetadataBatchResultDTO(
+                updatedCount: 0,
+                failedCount: payload.filePaths.count,
+                firstError: msg,
+                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+            )
+        }
         let paths = payload.filePaths
         let basePatch = payload.patch
         let affectedDirs = Set(paths.map {
@@ -2141,6 +2193,9 @@ final class DaemonController {
     }
 
     private func processChangedDirectories(_ directories: Set<String>, bypassGlobalPause: Bool) async {
+        if state.masterFilesLocked {
+            return
+        }
         if state.isGloballyPaused && !bypassGlobalPause {
             return
         }
@@ -3142,6 +3197,17 @@ final class DaemonController {
 
     func rotateMediaLossless(filePaths: [String], degreesClockwise: Int) async -> ApplyMetadataBatchResultDTO {
         let cleanPaths = filePaths.filter { !$0.isEmpty }
+        if state.masterFilesLocked {
+            let msg = masterLockErrorMessage()
+            lastError = msg
+            broadcastSnapshot()
+            return ApplyMetadataBatchResultDTO(
+                updatedCount: 0,
+                failedCount: cleanPaths.count,
+                firstError: msg,
+                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+            )
+        }
         guard !cleanPaths.isEmpty else {
             return ApplyMetadataBatchResultDTO(
                 updatedCount: 0,
@@ -3258,6 +3324,66 @@ final class DaemonController {
 
         return try await Task.detached(priority: .userInitiated) {
             try SouvenirBookExporter.exportPDF(payload: payload, destinationURL: destURL)
+        }.value
+    }
+
+    func exportArchivalInventory(
+        ruleID: String?,
+        relativeSubfolderPath: String?,
+        outputDirectory: String?
+    ) async throws -> ArchivalInventoryResultDTO {
+        let destDirURL: URL
+        if let explicit = outputDirectory, !explicit.isEmpty {
+            destDirURL = URL(fileURLWithPath: explicit, isDirectory: true)
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = state.uiLanguage == "en" ? "Export Inventory" : "Exporter l'inventaire"
+            NSApp.activate(ignoringOtherApps: true)
+            guard panel.runModal() == .OK, let picked = panel.url else {
+                return ArchivalInventoryResultDTO(
+                    csvPath: nil,
+                    jsonPath: nil,
+                    photoCount: 0,
+                    cancelled: true
+                )
+            }
+            destDirURL = picked
+        }
+
+        let targetRules: [FolderRule]
+        if let rid = ruleID, !rid.isEmpty, let uuid = UUID(uuidString: rid) {
+            targetRules = state.rules.filter { $0.id == uuid }
+        } else {
+            targetRules = state.rules
+        }
+        let relClean = relativeSubfolderPath?.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+
+        return try await Task.detached(priority: .userInitiated) {
+            var allCandidates: [(path: String, relativeFolder: String)] = []
+            var seen = Set<String>()
+
+            for rule in targetRules {
+                let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+                let targetURL: URL
+                if let rel = relClean, !rel.isEmpty {
+                    targetURL = rootURL.appendingPathComponent(rel, isDirectory: true)
+                } else {
+                    targetURL = rootURL
+                }
+                let found = Self.collectMediaPathsRecursively(under: targetURL, rootPath: rootURL.path)
+                for item in found {
+                    if seen.insert(item.path).inserted {
+                        allCandidates.append(item)
+                    }
+                }
+            }
+
+            let items = await Self.inspectMediaConcurrently(allCandidates, maxConcurrency: 6)
+            return try ArchivalInventoryExporter.export(items: items, toDirectory: destDirURL)
         }.value
     }
 

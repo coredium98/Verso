@@ -419,3 +419,20 @@ export interface NativeMenuActionEvent {
     | "newSubfolder";
   addedRuleID?: string | null;
 }
+
+export interface MasterFilesLockStateDTO {
+  masterFilesLocked: boolean;
+}
+
+export interface ArchivalInventoryPayloadDTO {
+  ruleID?: string | null;
+  relativeSubfolderPath?: string | null;
+  outputDirectory?: string | null;
+}
+
+export interface ArchivalInventoryResultDTO {
+  csvPath: string | null;
+  jsonPath: string | null;
+  photoCount: number;
+  cancelled: boolean;
+}

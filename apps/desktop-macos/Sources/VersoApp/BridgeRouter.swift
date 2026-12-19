@@ -328,6 +328,25 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let dto = try decodePayload(SouvenirBookPayloadDTO.self, from: payload)
             return try encodeSuccess(try await daemon.exportSouvenirBookPdf(dto))
 
+        case "getMasterFilesLocked":
+            return try encodeSuccess(daemon.getMasterFilesLocked())
+
+        case "setMasterFilesLocked":
+            let locked = (payload["locked"] as? Bool) ?? false
+            return try encodeSuccess(await daemon.setMasterFilesLocked(locked))
+
+        case "exportArchivalInventory":
+            let ruleID = payload["ruleID"] as? String
+            let rel = payload["relativeSubfolderPath"] as? String
+            let outDir = payload["outputDirectory"] as? String
+            return try encodeSuccess(
+                try await daemon.exportArchivalInventory(
+                    ruleID: ruleID,
+                    relativeSubfolderPath: rel,
+                    outputDirectory: outDir
+                )
+            )
+
         case "analyzeFolderScans":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String

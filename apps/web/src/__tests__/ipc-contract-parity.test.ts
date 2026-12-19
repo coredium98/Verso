@@ -54,7 +54,7 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
     const swiftCommands = extractSwiftCommands(swiftSource);
     const rustTokens = extractRustCommands(rustDaemonSource, rustLibSource);
 
-    expect(schemaCommands.length).toBe(60);
+    expect(schemaCommands.length).toBe(63);
     expect(tsCommands).toEqual(schemaCommands);
     expect(swiftCommands).toEqual(schemaCommands);
 

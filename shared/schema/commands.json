@@ -62,7 +62,10 @@
     "splitFlatbedScan",
     "previewPhotoRestoration",
     "saveRestoredPhotoCopy",
-    "exportSouvenirBookPdf"
+    "exportSouvenirBookPdf",
+    "getMasterFilesLocked",
+    "setMasterFilesLocked",
+    "exportArchivalInventory"
   ],
   "events": [
     "snapshotUpdated",

@@ -3,10 +3,13 @@ import type {
   AppSnapshot,
   ApplyInboxRoutingPayload,
   ApplyMetadataBatchResultDTO,
+  ArchivalInventoryPayloadDTO,
+  ArchivalInventoryResultDTO,
   CapitalizationPreviewDTO,
   FaceRegionDTO,
   FaceSuggestionDTO,
   FolderScanAnalysisDTO,
+  MasterFilesLockStateDTO,
   MediaMetadataBatchEventDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
@@ -237,6 +240,18 @@ export type BridgeCommandMap = {
   exportSouvenirBookPdf: {
     payload: SouvenirBookPayloadDTO;
     result: SouvenirBookResultDTO;
+  };
+  getMasterFilesLocked: {
+    payload?: Record<string, never>;
+    result: MasterFilesLockStateDTO;
+  };
+  setMasterFilesLocked: {
+    payload: { locked: boolean };
+    result: MasterFilesLockStateDTO;
+  };
+  exportArchivalInventory: {
+    payload?: ArchivalInventoryPayloadDTO;
+    result: ArchivalInventoryResultDTO;
   };
 };
 
@@ -587,6 +602,19 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return {
           outputPath: null,
           pageCount: 0,
+          photoCount: 0,
+          cancelled: true,
+        } as BridgeCommandMap[K]["result"];
+      case "getMasterFilesLocked":
+        return { masterFilesLocked: false } as BridgeCommandMap[K]["result"];
+      case "setMasterFilesLocked": {
+        const locked = Boolean((payload as { locked?: boolean } | undefined)?.locked);
+        return { masterFilesLocked: locked } as BridgeCommandMap[K]["result"];
+      }
+      case "exportArchivalInventory":
+        return {
+          csvPath: null,
+          jsonPath: null,
           photoCount: 0,
           cancelled: true,
         } as BridgeCommandMap[K]["result"];

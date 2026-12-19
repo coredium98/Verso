@@ -4,6 +4,7 @@ use crate::core::ai_engine::{
 use crate::core::index_db::{
     analyze_folder_scans_rust, cluster_indexed_faces_with_gallery, VersoIndexDB,
 };
+use crate::core::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::core::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
 };
@@ -124,6 +125,8 @@ pub struct RenameRecordDTO {
 #[serde(rename_all = "camelCase")]
 pub struct PersistedState {
     pub is_globally_paused: bool,
+    #[serde(default)]
+    pub master_files_locked: bool,
     pub launch_at_login_enabled: bool,
     pub show_menu_bar_extra: bool,
     pub ui_language: String,
@@ -136,6 +139,7 @@ impl Default for PersistedState {
     fn default() -> Self {
         Self {
             is_globally_paused: false,
+            master_files_locked: false,
             launch_at_login_enabled: false,
             show_menu_bar_extra: true,
             ui_language: "fr".to_string(),
@@ -812,8 +816,28 @@ impl VersoDaemon {
         Self::snapshot_from_locked(&guard)
     }
 
+    fn is_master_locked_with_msg(&self) -> Option<String> {
+        let guard = self.state.lock().ok()?;
+        if !guard.master_files_locked {
+            return None;
+        }
+        Some(if guard.ui_language == "en" {
+            "Master files lock is enabled. Disable Read-Only Master Protection in Settings to modify original files.".to_string()
+        } else {
+            "Le verrouillage des fichiers maîtres est actif. Désactivez la protection lecture seule dans Réglages pour modifier les originaux.".to_string()
+        })
+    }
+
     pub fn scan_rule_now(&self, rule_id: &str) -> AppSnapshotDTO {
         let mut guard = self.state.lock().expect("daemon state poisoned");
+        if guard.master_files_locked {
+            guard.last_error = Some(if guard.ui_language == "en" {
+                "Master files lock is enabled. Disable Read-Only Master Protection in Settings to modify original files.".to_string()
+            } else {
+                "Le verrouillage des fichiers maîtres est actif. Désactivez la protection lecture seule dans Réglages pour modifier les originaux.".to_string()
+            });
+            return Self::snapshot_from_locked(&guard);
+        }
         if guard.is_globally_paused {
             return Self::snapshot_from_locked(&guard);
         }
@@ -1338,6 +1362,19 @@ impl VersoDaemon {
                     .get("filePaths")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or_default();
+                if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                    if let Ok(mut g) = self.state.lock() {
+                        g.last_error = Some(lock_msg.clone());
+                    }
+                    return serde_json::to_value(ApplyMetadataBatchResultDTO {
+                        updated_count: 0,
+                        failed_count: file_paths.len(),
+                        first_error: Some(lock_msg),
+                        can_undo_metadata: false,
+                        updated_items: Vec::new(),
+                    })
+                    .map_err(|e| e.to_string());
+                }
                 let patch: MediaMetadataPatch = payload
                     .get("patch")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1470,6 +1507,14 @@ impl VersoDaemon {
 
             "previewWhitespaceCleanup" | "executeWhitespaceCleanup" => {
                 let is_exec = command == "executeWhitespaceCleanup";
+                if is_exec {
+                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+                        guard.last_error = Some(lock_msg);
+                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
+                            .map_err(|e| e.to_string());
+                    }
+                }
                 let rule_id = str_field("ruleID");
                 let rel = opt_str_field("relativeSubfolderPath");
                 let allowed_kinds: HashSet<WhitespaceIssueKind> = payload
@@ -1605,6 +1650,14 @@ impl VersoDaemon {
 
             "previewSeriesAction" | "executeSeriesAction" => {
                 let is_exec = command == "executeSeriesAction";
+                if is_exec {
+                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+                        guard.last_error = Some(lock_msg);
+                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
+                            .map_err(|e| e.to_string());
+                    }
+                }
                 let rule_id = str_field("ruleID");
                 let rel = str_field("relativeSubfolderPath");
                 let mode = str_field("mode");
@@ -1711,6 +1764,14 @@ impl VersoDaemon {
 
             "previewCapitalizeFolders" | "executeCapitalizeFolders" => {
                 let is_exec = command == "executeCapitalizeFolders";
+                if is_exec {
+                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+                        guard.last_error = Some(lock_msg);
+                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
+                            .map_err(|e| e.to_string());
+                    }
+                }
                 let rule_id = str_field("ruleID");
                 let sync_files = payload
                     .get("syncFilenames")
@@ -1842,6 +1903,14 @@ impl VersoDaemon {
 
             "previewNumberExisting" | "executeNumberExisting" => {
                 let is_exec = command == "executeNumberExisting";
+                if is_exec {
+                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+                        guard.last_error = Some(lock_msg);
+                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
+                            .map_err(|e| e.to_string());
+                    }
+                }
                 let rule_id = str_field("ruleID");
                 let rel = opt_str_field("relativeSubfolderPath");
 
@@ -2088,6 +2157,12 @@ impl VersoDaemon {
             }
 
             "applyRootInboxRouting" => {
+                if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                    let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+                    guard.last_error = Some(lock_msg);
+                    return serde_json::to_value(Self::snapshot_from_locked(&guard))
+                        .map_err(|e| e.to_string());
+                }
                 let rule_id = str_field("ruleID");
                 let decisions = payload
                     .get("decisions")
@@ -2534,6 +2609,85 @@ impl VersoDaemon {
                 serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
+            "getMasterFilesLocked" => {
+                let guard = self.state.lock().map_err(|e| e.to_string())?;
+                Ok(json!({ "masterFilesLocked": guard.master_files_locked }))
+            }
+
+            "setMasterFilesLocked" => {
+                let locked = payload
+                    .get("locked")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
+                guard.master_files_locked = locked;
+                self.persist_locked(&guard);
+                Ok(json!({ "masterFilesLocked": guard.master_files_locked }))
+            }
+
+            "exportArchivalInventory" => {
+                let rule_id = opt_str_field("ruleID");
+                let rel = opt_str_field("relativeSubfolderPath");
+                let explicit_dir = opt_str_field("outputDirectory");
+
+                let dest_dir = if let Some(d) = explicit_dir {
+                    PathBuf::from(d)
+                } else if let Some(picked) = rfd::FileDialog::new().pick_folder() {
+                    picked
+                } else {
+                    return serde_json::to_value(ArchivalInventoryResultDTO {
+                        csv_path: None,
+                        json_path: None,
+                        photo_count: 0,
+                        cancelled: true,
+                    })
+                    .map_err(|e| e.to_string());
+                };
+
+                let rule_roots: Vec<PathBuf> = {
+                    let guard = self.state.lock().map_err(|e| e.to_string())?;
+                    if let Some(ref rid) = rule_id {
+                        guard
+                            .rules
+                            .iter()
+                            .filter(|r| &r.id == rid)
+                            .map(|r| PathBuf::from(&r.folder_path))
+                            .collect()
+                    } else {
+                        guard
+                            .rules
+                            .iter()
+                            .map(|r| PathBuf::from(&r.folder_path))
+                            .collect()
+                    }
+                };
+
+                let mut items = Vec::new();
+                let mut seen = HashSet::new();
+                for root in rule_roots {
+                    let target_dir = match rel.as_deref() {
+                        Some(r) if !r.is_empty() => root.join(r),
+                        _ => root.clone(),
+                    };
+                    if target_dir.is_dir() {
+                        for (fp, rf) in collect_folder_media_paths(&root, &target_dir, true) {
+                            let fp_str = fp.to_string_lossy().to_string();
+                            if !seen.insert(fp_str) {
+                                continue;
+                            }
+                            if let Some(item) =
+                                inspect_media_file(&fp, rf, Some(&self.metadata_cache))
+                            {
+                                items.push(item);
+                            }
+                        }
+                    }
+                }
+
+                let res = export_archival_inventory_rust(&items, &dest_dir)?;
+                serde_json::to_value(res).map_err(|e| e.to_string())
+            }
+
             "analyzeFolderScans" => {
                 let rule_id = str_field("ruleID");
                 let rel = opt_str_field("relativeSubfolderPath");
@@ -2580,6 +2734,19 @@ impl VersoDaemon {
                     .get("filePaths")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or_default();
+                if let Some(lock_msg) = self.is_master_locked_with_msg() {
+                    if let Ok(mut g) = self.state.lock() {
+                        g.last_error = Some(lock_msg.clone());
+                    }
+                    return serde_json::to_value(ApplyMetadataBatchResultDTO {
+                        updated_count: 0,
+                        failed_count: file_paths.len(),
+                        first_error: Some(lock_msg),
+                        can_undo_metadata: false,
+                        updated_items: Vec::new(),
+                    })
+                    .map_err(|e| e.to_string());
+                }
                 let deg = payload
                     .get("degreesClockwise")
                     .and_then(|v| v.as_i64())
@@ -2997,6 +3164,36 @@ mod tests {
             .dispatch("clearAIIndex", json!({}), Arc::clone(&noop))
             .unwrap();
         assert_eq!(cleared["indexedPhotoCount"], 0);
+
+        // Master files read-only lock blocks mutations while permitting archival CSV/JSON inventory export
+        let locked = daemon
+            .dispatch("setMasterFilesLocked", json!({ "locked": true }), Arc::clone(&noop))
+            .unwrap();
+        assert_eq!(locked["masterFilesLocked"], true);
+
+        let blocked_meta = daemon
+            .dispatch(
+                "applyMetadataBatch",
+                json!({ "filePaths": [p1_key], "patch": { "city": "Montréal" } }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        assert_eq!(blocked_meta["updatedCount"], 0);
+        assert_eq!(blocked_meta["failedCount"], 1);
+        assert!(blocked_meta["firstError"].as_str().is_some());
+
+        let inv_dir = tmp.join("InventoryOut");
+        let inv = daemon
+            .dispatch(
+                "exportArchivalInventory",
+                json!({ "ruleID": rule_id, "outputDirectory": inv_dir.to_string_lossy().to_string() }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        assert_eq!(inv["cancelled"], false);
+        assert_eq!(inv["photoCount"], 2);
+        assert!(inv_dir.join("Verso-Inventory.csv").is_file());
+        assert!(inv_dir.join("Verso-Inventory.json").is_file());
 
         let _ = fs::remove_dir_all(&tmp);
     }

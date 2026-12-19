@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.5.0] - 2026-12-19
+
+### Added
+
+- **Master Files Read-Only Lock (`getMasterFilesLocked` / `setMasterFilesLocked`)**: Added a persistent Read-Only Master Protection toggle in `Settings (⌘,)` that blocks all metadata writes, rotations, background watcher renames, and folder reorganization commands on original master files while keeping non-destructive exports, restored copies, flatbed split copies, PDF books, and archival backups enabled on both macOS and Windows.
+- **Complete Archival Inventory Export (`exportArchivalInventory`)**: Exports every archived photo's dates, locations, GPS coordinates, people, face regions, and verso stories into an Excel-compatible UTF-8 BOM CSV (`Verso-Inventory.csv`) and a lossless JSON backup (`Verso-Inventory.json`) locally on macOS (`ArchivalInventoryExporter.swift`) and Windows (`inventory_export.rs`).
+- **Turnkey Distribution Packaging (`scripts/package-dmg.sh` & SHA-256 Checksums)**: Added `make dmg` producing a drag-and-drop `Verso-macOS-arm64.dmg` with `/Applications` symlink alongside `SHA256SUMS-macos.txt` and `SHA256SUMS-windows.txt` in `.github/workflows/release.yml`.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
