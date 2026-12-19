@@ -4566,3 +4566,127 @@ input[type="search"] {
 .studio-apply-footer .studio-apply-pill-btn {
   flex: 1 1 110px;
 }
+
+.restore-modal {
+  width: min(760px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.restore-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.restore-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.restore-cast-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
+  border: 1px solid var(--color-border-accent);
+}
+
+.restore-compare-stage {
+  position: relative;
+  width: 100%;
+  height: min(440px, 52vh);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d0e11;
+  border: 1px solid var(--color-hairline-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.restore-compare-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.restore-compare-before-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.restore-compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.restore-corner-pill {
+  position: absolute;
+  top: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(16, 18, 22, 0.78);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.restore-corner-pill.is-left {
+  left: 10px;
+}
+
+.restore-corner-pill.is-right {
+  right: 10px;
+}
+
+.restore-split-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 5;
+}
+
+.restore-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.restore-strength-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  font-size: 12.5px;
+  color: var(--color-text-primary);
+}

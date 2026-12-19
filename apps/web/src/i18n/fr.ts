@@ -377,4 +377,18 @@ export const frCatalog: TranslationCatalog = {
   studioApplyAndNextButton: "Appliquer et suivante",
   studioReusePrevDatePlaceButton: "Reprendre date et lieu précédents",
   shortcutApplyNext: "Appliquer et photo suivante",
+  scanRestoreColorButton: "Restaurer couleurs",
+  scanSplitFlatbedButton: "Découper scan",
+  restoreModalTitle: "Restauration couleur (non destructive)",
+  restoreModalSubtitle:
+    "Ton fichier original reste intact. Compare avant/après puis enregistre une copie restaurée avec toutes les métadonnées.",
+  restoreStrengthLabel: "Intensité de la correction",
+  restoreBeforeLabel: "Original",
+  restoreAfterLabel: "Restaurée",
+  restoreSaveCopyButton: "Enregistrer une copie restaurée",
+  restoreSavingLabel: "Enregistrement…",
+  restoreCastWarmYellow: "Dominante jaune détectée (tirage ancien)",
+  restoreCastMagenta: "Dominante magenta détectée",
+  restoreCastFaded: "Contraste atténué détecté",
+  restoreCastNeutral: "Équilibre neutre",
 };

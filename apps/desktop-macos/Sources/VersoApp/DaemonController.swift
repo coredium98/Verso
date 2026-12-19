@@ -3200,6 +3200,36 @@ final class DaemonController {
         )
     }
 
+    func splitFlatbedScan(filePath: String) async throws -> SplitFlatbedScanResultDTO {
+        let dir = URL(fileURLWithPath: filePath).deletingLastPathComponent().standardizedFileURL.path
+        inFlightDirectories.insert(dir)
+        defer {
+            inFlightDirectories.remove(dir)
+            suppressedMetadataDirectories[dir] = Date().addingTimeInterval(2.5)
+        }
+        return try await Task.detached(priority: .userInitiated) {
+            try ScanRestorationEngine.splitFlatbedScan(filePath: filePath)
+        }.value
+    }
+
+    func previewPhotoRestoration(filePath: String, strength: Double) async throws -> PhotoRestorationPreviewDTO {
+        try await Task.detached(priority: .userInitiated) {
+            try ScanRestorationEngine.previewRestoration(filePath: filePath, strength: strength)
+        }.value
+    }
+
+    func saveRestoredPhotoCopy(filePath: String, strength: Double) async throws -> SaveRestoredCopyResultDTO {
+        let dir = URL(fileURLWithPath: filePath).deletingLastPathComponent().standardizedFileURL.path
+        inFlightDirectories.insert(dir)
+        defer {
+            inFlightDirectories.remove(dir)
+            suppressedMetadataDirectories[dir] = Date().addingTimeInterval(2.5)
+        }
+        return try await Task.detached(priority: .userInitiated) {
+            try ScanRestorationEngine.saveRestoredCopy(filePath: filePath, strength: strength)
+        }.value
+    }
+
     @MainActor
     func exportPhotosNormalized(_ request: PhotoExportRequestDTO) async -> PhotoExportResultDTO {
         let cleanPaths = request.filePaths.filter { !$0.isEmpty }

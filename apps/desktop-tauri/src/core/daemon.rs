@@ -1,4 +1,7 @@
 use crate::core::index_db::{analyze_folder_scans_rust, cluster_indexed_faces, VersoIndexDB};
+use crate::core::scan_restoration::{
+    preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
+};
 use crate::core::metadata::{
     apply_metadata_with_exiftool, collect_folder_media_paths, fast_media_summary,
     inspect_media_file, locate_exiftool, merge_patch_into_dto, search_places_nominatim,
@@ -2166,6 +2169,33 @@ impl VersoDaemon {
                     guard.is_indexing = false;
                 }
                 serde_json::to_value(&*guard).map_err(|e| e.to_string())
+            }
+
+            "splitFlatbedScan" => {
+                let file_path = str_field("filePath");
+                let res = split_flatbed_scan_rust(&file_path)?;
+                serde_json::to_value(res).map_err(|e| e.to_string())
+            }
+
+            "previewPhotoRestoration" => {
+                let file_path = str_field("filePath");
+                let strength = payload
+                    .get("strength")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.75);
+                let res = preview_photo_restoration_rust(&file_path, strength)?;
+                serde_json::to_value(res).map_err(|e| e.to_string())
+            }
+
+            "saveRestoredPhotoCopy" => {
+                let file_path = str_field("filePath");
+                let strength = payload
+                    .get("strength")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.75);
+                let res =
+                    save_restored_photo_copy_rust(&file_path, strength, Some(&self.metadata_cache))?;
+                serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
             "analyzeFolderScans" => {

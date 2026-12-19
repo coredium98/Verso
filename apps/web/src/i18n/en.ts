@@ -375,4 +375,18 @@ export const enCatalog: TranslationCatalog = {
   studioApplyAndNextButton: "Apply & Next",
   studioReusePrevDatePlaceButton: "Reuse previous date & place",
   shortcutApplyNext: "Apply & advance to next photo",
+  scanRestoreColorButton: "Restore colors",
+  scanSplitFlatbedButton: "Split scan",
+  restoreModalTitle: "Color Restoration (Non-Destructive)",
+  restoreModalSubtitle:
+    "Your original master file stays untouched. Compare before/after and save a restored copy preserving all metadata.",
+  restoreStrengthLabel: "Restoration strength",
+  restoreBeforeLabel: "Original",
+  restoreAfterLabel: "Restored",
+  restoreSaveCopyButton: "Save restored copy",
+  restoreSavingLabel: "Saving…",
+  restoreCastWarmYellow: "Yellow vintage cast detected",
+  restoreCastMagenta: "Magenta cast detected",
+  restoreCastFaded: "Faded contrast detected",
+  restoreCastNeutral: "Balanced neutral tone",
 };

@@ -306,6 +306,24 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let paused = (payload["paused"] as? Bool) ?? false
             return try encodeSuccess(daemon.setAIIndexPaused(paused))
 
+        case "splitFlatbedScan":
+            let filePath = (payload["filePath"] as? String) ?? ""
+            return try encodeSuccess(try await daemon.splitFlatbedScan(filePath: filePath))
+
+        case "previewPhotoRestoration":
+            let filePath = (payload["filePath"] as? String) ?? ""
+            let strength = (payload["strength"] as? Double) ?? 0.75
+            return try encodeSuccess(
+                try await daemon.previewPhotoRestoration(filePath: filePath, strength: strength)
+            )
+
+        case "saveRestoredPhotoCopy":
+            let filePath = (payload["filePath"] as? String) ?? ""
+            let strength = (payload["strength"] as? Double) ?? 0.75
+            return try encodeSuccess(
+                try await daemon.saveRestoredPhotoCopy(filePath: filePath, strength: strength)
+            )
+
         case "analyzeFolderScans":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String

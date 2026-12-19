@@ -36,18 +36,20 @@ struct FilenameParserAndStabilizerTests {
         try Data("chunk-1".utf8).write(to: growingURL)
 
         let writerTask = Task {
-            try? await Task.sleep(nanoseconds: 60_000_000)
-            if let handle = try? FileHandle(forWritingTo: growingURL) {
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: Data("-chunk-2-appended".utf8))
-                try? handle.close()
+            for idx in 1...6 {
+                try? await Task.sleep(nanoseconds: 55_000_000)
+                if let handle = try? FileHandle(forWritingTo: growingURL) {
+                    _ = try? handle.seekToEnd()
+                    try? handle.write(contentsOf: Data("-chunk-\(idx)".utf8))
+                    try? handle.close()
+                }
             }
         }
 
         let (stable, pending) = await FileWriteStabilizer.partitionStableFiles(
             directoryPath: tempDir.path,
             candidateFilenames: ["ready.jpg", "copying.mov"],
-            windowMilliseconds: 180
+            windowMilliseconds: 240
         )
         await writerTask.value
 
