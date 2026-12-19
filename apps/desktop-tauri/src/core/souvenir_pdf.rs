@@ -363,10 +363,11 @@ pub fn export_souvenir_book_pdf_rust(
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_lowercase();
+            let sort_key = format!("{}|{}", sort_date, fname);
             Entry {
                 path: fp,
                 meta,
-                sort_key: format!("{}|{}", sort_date, fname),
+                sort_key,
             }
         })
         .collect();
