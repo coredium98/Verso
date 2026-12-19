@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SettingsModal } from "../components/SettingsModal";
 import { getCatalog } from "../i18n";
 import type { VersoIndexStatsDTO } from "../types/domain";
+import { APP_VERSION } from "../utils/updateChecker";
 
 afterEach(() => {
   cleanup();
@@ -77,7 +78,7 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
     expect(screen.getByTestId("ai-indexed-faces").textContent).toBe("912");
     expect(screen.getByTestId("ai-dismissed-count").textContent).toBe("14");
     expect(screen.getByTestId("ai-db-size").textContent).toBe("3.5 MB");
-    expect(screen.getByText("Verso v1.0.0")).toBeTruthy();
+    expect(screen.getByText(`Verso v${APP_VERSION}`)).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("ai-reset-index-btn"));
 

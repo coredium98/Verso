@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { MediaMetadataDTO } from "../types/domain";
 
@@ -45,6 +45,10 @@ export function clearMediaScopeCacheForRule(ruleID: string): void {
   }
 }
 
+export function clearAllMediaScopeCaches(): void {
+  mediaScopeCache.clear();
+}
+
 export function patchCachedMediaItems(updatedItems: MediaMetadataDTO[]): void {
   if (updatedItems.length === 0) return;
   const byPath = new Map(updatedItems.map((item) => [item.filePath, item]));
@@ -61,7 +65,11 @@ export function patchCachedMediaItems(updatedItems: MediaMetadataDTO[]): void {
       };
     });
     if (touched) {
-      mediaScopeCache.set(key, { ...entry, items: nextItems });
+      const stillPending = nextItems.some((i) => i.metadataLoaded === false);
+      mediaScopeCache.set(key, {
+        items: nextItems,
+        streaming: entry.streaming && stillPending,
+      });
     }
   }
 }
@@ -76,11 +84,27 @@ export function useFolderMedia(
   const scopeKey = makeScopeKey(ruleID, relativeSubfolderPath);
   const initialCached = mediaScopeCache.get(scopeKey);
 
+  const [renderedScopeKey, setRenderedScopeKey] = useState<string>(scopeKey);
   const [items, setItems] = useState<MediaMetadataDTO[]>(() => initialCached?.items ?? []);
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [streamingMetadata, setStreamingMetadata] = useState<boolean>(
     () => initialCached?.streaming ?? false,
   );
+
+  const activeScopeKeyRef = useRef<string>(scopeKey);
+  activeScopeKeyRef.current = scopeKey;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  const requestSeqRef = useRef<number>(0);
+
+  // Synchronous render-phase adaptation: never show a previous subfolder's items for even 1 frame
+  if (renderedScopeKey !== scopeKey) {
+    const cached = mediaScopeCache.get(scopeKey);
+    setRenderedScopeKey(scopeKey);
+    setItems(cached?.items ?? []);
+    setLoading(!cached);
+    setStreamingMetadata(cached?.streaming ?? false);
+  }
 
   const reload = useCallback(
     async (forceRefresh = false) => {
@@ -94,9 +118,11 @@ export function useFolderMedia(
           return;
         }
       } else if (!cached) {
+        setItems((prev) => (prev.length === 0 ? prev : []));
         setLoading(true);
       }
 
+      const seq = ++requestSeqRef.current;
       try {
         const fastList = await versoBridge.invoke("listFolderMedia", {
           ruleID,
@@ -106,15 +132,23 @@ export function useFolderMedia(
         });
         const hasPendingStream = fastList.some((i) => i.metadataLoaded === false);
         mediaScopeCache.set(key, { items: fastList, streaming: hasPendingStream });
+
+        if (seq !== requestSeqRef.current || activeScopeKeyRef.current !== key) {
+          return;
+        }
         setItems(fastList);
         setStreamingMetadata(hasPendingStream);
       } catch (err: unknown) {
-        onError(err instanceof Error ? err.message : String(err));
+        if (seq === requestSeqRef.current && activeScopeKeyRef.current === key) {
+          onErrorRef.current(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setLoading(false);
+        if (seq === requestSeqRef.current && activeScopeKeyRef.current === key) {
+          setLoading(false);
+        }
       }
     },
-    [ruleID, relativeSubfolderPath, onError],
+    [ruleID, relativeSubfolderPath],
   );
 
   useEffect(() => {
@@ -138,6 +172,11 @@ export function useFolderMedia(
     return versoBridge.onMediaBatch((event) => {
       if (event.ruleID !== ruleID || event.items.length === 0) {
         if (event.ruleID === ruleID && event.isComplete) {
+          const key = makeScopeKey(ruleID, relativeSubfolderPath);
+          const current = mediaScopeCache.get(key);
+          if (current) {
+            mediaScopeCache.set(key, { ...current, streaming: false });
+          }
           setStreamingMetadata(false);
         }
         return;
@@ -157,6 +196,9 @@ export function useFolderMedia(
             relativeFolder: existing.relativeFolder ?? incoming.relativeFolder,
           };
         });
+        if (changed && !next.some((i) => i.metadataLoaded === false)) {
+          setStreamingMetadata(false);
+        }
         return changed ? next : prev;
       });
 

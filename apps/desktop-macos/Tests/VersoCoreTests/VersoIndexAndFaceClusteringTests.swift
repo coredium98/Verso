@@ -245,4 +245,114 @@ struct VersoIndexAndFaceClusteringTests {
         )
         #expect(afterDismiss.knownSuggestions.count == 1)
     }
+
+    @Test("Subfolder navigation read-only mode (indexMissing: false) skips Vision/CoreML extraction while matching named exemplars from parent gallery")
+    func subfolderNavigationSkipsIndexingAndUsesParentGallery() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("verso-nav-readonly-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let db = VersoIndexDB(databaseURL: tempDir.appendingPathComponent("verso-index.sqlite"))
+        let activeModel = FaceEmbeddingEngine.shared.activeModelID
+
+        var rawPapaA = [Float](repeating: 0.01, count: 512)
+        rawPapaA[4] = 0.96; rawPapaA[5] = 0.21
+        var rawPapaB = [Float](repeating: 0.01, count: 512)
+        rawPapaB[4] = 0.94; rawPapaB[5] = 0.23
+        let vecPapaA = FaceEmbeddingEngine.l2Normalize(rawPapaA)
+        let vecPapaB = FaceEmbeddingEngine.l2Normalize(rawPapaB)
+
+        // Pre-populate startup SQLite index for 1980s/papa.tif and 1995/beach.tif, leaving 1995/unindexed.tif unindexed
+        db.upsertPhotoBatch([
+            (
+                media: IndexedMediaRow(
+                    filePath: "/archive/1980s/papa.tif",
+                    fileSize: 4096,
+                    mtimeMs: 1_700_000_000_000,
+                    dhash: 0x1234,
+                    suggestedRotationDeg: 0,
+                    ocrDateISO: nil,
+                    ocrDateRaw: nil,
+                    ocrText: nil,
+                    sceneTags: []
+                ),
+                faces: [
+                    IndexedFaceRow(
+                        faceKey: "/archive/1980s/papa.tif#0",
+                        filePath: "/archive/1980s/papa.tif",
+                        x: 0.40,
+                        y: 0.35,
+                        width: 0.18,
+                        height: 0.18,
+                        rollDeg: 0,
+                        embeddingModel: activeModel,
+                        embedding: vecPapaA
+                    )
+                ]
+            ),
+            (
+                media: IndexedMediaRow(
+                    filePath: "/archive/1995/beach.tif",
+                    fileSize: 4096,
+                    mtimeMs: 1_700_000_000_000,
+                    dhash: 0x5678,
+                    suggestedRotationDeg: 0,
+                    ocrDateISO: nil,
+                    ocrDateRaw: nil,
+                    ocrText: nil,
+                    sceneTags: []
+                ),
+                faces: [
+                    IndexedFaceRow(
+                        faceKey: "/archive/1995/beach.tif#0",
+                        filePath: "/archive/1995/beach.tif",
+                        x: 0.52,
+                        y: 0.38,
+                        width: 0.17,
+                        height: 0.17,
+                        rollDeg: 0,
+                        embeddingModel: activeModel,
+                        embedding: vecPapaB
+                    )
+                ]
+            ),
+        ])
+
+        let parentNamedPhoto = makePhotoSummary(
+            path: "/archive/1980s/papa.tif",
+            filename: "papa.tif",
+            namedFaces: [
+                FaceRegion(
+                    id: "papa-ref",
+                    name: "Papa",
+                    x: 0.40,
+                    y: 0.35,
+                    width: 0.18,
+                    height: 0.18,
+                    source: "manual"
+                )
+            ]
+        )
+        let subIndexedPhoto = makePhotoSummary(path: "/archive/1995/beach.tif", filename: "beach.tif")
+        let subUnindexedPhoto = makePhotoSummary(path: "/archive/1995/unindexed.tif", filename: "unindexed.tif")
+
+        let navAnalysis = await FaceClusterer.analyze(
+            items: [subIndexedPhoto, subUnindexedPhoto],
+            galleryItems: [parentNamedPhoto, subIndexedPhoto, subUnindexedPhoto],
+            indexDB: db,
+            indexMissing: false
+        )
+
+        // Unindexed photo was NOT inserted into SQLite during subfolder navigation
+        let storedMedia = db.lookupMedia(forPaths: ["/archive/1995/unindexed.tif"])
+        #expect(storedMedia["/archive/1995/unindexed.tif"] == nil)
+
+        // Pre-indexed photo in 1995 subfolder still matched "Papa" from 1980s parent gallery
+        #expect(navAnalysis.indexedPhotoCount == 1)
+        #expect(navAnalysis.totalLocalPhotoCount == 2)
+        #expect(navAnalysis.knownSuggestions.count == 1)
+        #expect(navAnalysis.knownSuggestions[0].suggestedName == "Papa")
+        #expect(navAnalysis.knownSuggestions[0].filePath == "/archive/1995/beach.tif")
+    }
 }

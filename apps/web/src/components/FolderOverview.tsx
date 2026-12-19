@@ -105,6 +105,7 @@ export function FolderOverview({
       .invoke("analyzeFolderScans", {
         ruleID: rule.id,
         relativeSubfolderPath: selectedSubfolderPath,
+        forceIndex: false,
       })
       .then((res) => {
         if (!cancelled) setDuplicateGroups(res.duplicateGroups);

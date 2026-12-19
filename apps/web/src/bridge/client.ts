@@ -173,7 +173,7 @@ export type BridgeCommandMap = {
     result: ApplyMetadataBatchResultDTO;
   };
   analyzeFolderPeople: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    payload: { ruleID: string; relativeSubfolderPath?: string | null; forceIndex?: boolean };
     result: PeopleAnalysisDTO;
   };
   dismissAISuggestions: {
@@ -189,7 +189,7 @@ export type BridgeCommandMap = {
     result: VersoIndexStatsDTO;
   };
   analyzeFolderScans: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    payload: { ruleID: string; relativeSubfolderPath?: string | null; forceIndex?: boolean };
     result: FolderScanAnalysisDTO;
   };
   rotateMediaLossless: {

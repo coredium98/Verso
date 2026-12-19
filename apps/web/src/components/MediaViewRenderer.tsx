@@ -90,6 +90,14 @@ export function MediaViewRenderer({
   const colScrollRef = useRef<HTMLDivElement | null>(null);
   const stripScrollRef = useRef<HTMLDivElement | null>(null);
 
+  // Snap scroll position and active preview back to top/first item when switching subfolders
+  useEffect(() => {
+    setActiveIndex(0);
+    if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
+    if (colScrollRef.current) colScrollRef.current.scrollTop = 0;
+    if (stripScrollRef.current) stripScrollRef.current.scrollLeft = 0;
+  }, [rootFolderName, currentSubfolderPath]);
+
   useEffect(() => {
     if (items.length === 0) {
       setActiveIndex(0);

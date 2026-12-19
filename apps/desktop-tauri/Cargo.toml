@@ -1,6 +1,6 @@
 [package]
 name = "verso-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Verso cross-platform local-first photo organizer and batch metadata studio"
 edition = "2021"
 license = "MIT"

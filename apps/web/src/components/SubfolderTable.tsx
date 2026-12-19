@@ -13,6 +13,8 @@ type SubfolderFilterMode = "all" | "custom" | "paused";
 interface SubfolderTableProps {
   rule: FolderRuleDTO;
   t: TranslationCatalog;
+  selectedSubfolderPrefix?: string | null;
+  onSelectSubfolder?: (relativePath: string | null) => void;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   newFolderTrigger?: number;
   onCreateSubfolder?: (ruleID: string, folderName: string) => void;
@@ -33,6 +35,7 @@ interface SubfolderRowProps {
   rule: FolderRuleDTO;
   sub: DiscoveredSubfolderDTO;
   t: TranslationCatalog;
+  onSelectSubfolder?: (relativePath: string | null) => void;
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
@@ -50,6 +53,7 @@ function SubfolderRow({
   rule,
   sub,
   t,
+  onSelectSubfolder,
   onSaveOverride,
   onResetOverride,
   onOpenSeriesOrganizer,
@@ -119,7 +123,13 @@ function SubfolderRow({
               className="btn-quiet"
               title={fullSubPath}
               style={{ textAlign: "left", padding: 0, height: "auto" }}
-              onClick={() => onRevealPath(fullSubPath)}
+              onClick={() => {
+                if (onSelectSubfolder) {
+                  onSelectSubfolder(sub.relativePath);
+                } else {
+                  onRevealPath(fullSubPath);
+                }
+              }}
             >
               <span className="subfolder-relpath">{sub.relativePath}</span>
             </button>
@@ -303,6 +313,8 @@ function SubfolderRow({
 export function SubfolderTable({
   rule,
   t,
+  selectedSubfolderPrefix,
+  onSelectSubfolder,
   searchInputRef,
   newFolderTrigger,
   onCreateSubfolder,
@@ -344,7 +356,17 @@ export function SubfolderTable({
 
   const filteredSubfolders = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
+    const cleanPrefix = selectedSubfolderPrefix?.trim() || null;
     return rule.discoveredSubfolders.filter((sub) => {
+      if (cleanPrefix) {
+        const matchesPrefix =
+          sub.relativePath === cleanPrefix ||
+          sub.relativePath.startsWith(`${cleanPrefix}/`) ||
+          sub.relativePath.startsWith(`${cleanPrefix}\\`);
+        if (!matchesPrefix) {
+          return false;
+        }
+      }
       if (filterMode === "paused" && !sub.isPaused) {
         return false;
       }
@@ -365,16 +387,32 @@ export function SubfolderTable({
       }
       return sub.knownPrefixes.some((p) => p.toLowerCase().includes(normalizedQuery));
     });
-  }, [filterMode, rule.discoveredSubfolders, searchQuery]);
+  }, [filterMode, rule.discoveredSubfolders, searchQuery, selectedSubfolderPrefix]);
 
   const totalCount = rule.discoveredSubfolders.length;
-  const isFiltered = searchQuery.trim().length > 0 || filterMode !== "all";
+  const isFiltered =
+    searchQuery.trim().length > 0 ||
+    filterMode !== "all" ||
+    Boolean(selectedSubfolderPrefix?.trim());
 
   return (
     <section className="section-block">
       <div className="section-heading-row">
-        <div style={{ display: "flex", alignItems: "baseline", gap: "8px" }}>
-          <h3 className="section-heading">{t.subfoldersTitle}</h3>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          {selectedSubfolderPrefix && onSelectSubfolder && (
+            <button
+              type="button"
+              className="btn btn-secondary studio-compact-btn"
+              onClick={() => onSelectSubfolder(null)}
+            >
+              ← {t.studioAllFoldersOption}
+            </button>
+          )}
+          <h3 className="section-heading">
+            {selectedSubfolderPrefix
+              ? `${t.subfoldersTitle} · ${selectedSubfolderPrefix}`
+              : t.subfoldersTitle}
+          </h3>
           <span className="section-count">
             {isFiltered ? `${filteredSubfolders.length} / ${totalCount}` : totalCount}
           </span>
@@ -525,6 +563,7 @@ export function SubfolderTable({
                   rule={rule}
                   sub={sub}
                   t={t}
+                  onSelectSubfolder={onSelectSubfolder}
                   onSaveOverride={onSaveOverride}
                   onResetOverride={onResetOverride}
                   onOpenSeriesOrganizer={onOpenSeriesOrganizer}

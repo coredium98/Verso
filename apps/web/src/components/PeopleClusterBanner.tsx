@@ -58,31 +58,37 @@ export function PeopleClusterBanner({
 
   const reqSeqRef = useRef(0);
   const lastScopeKeyRef = useRef<string>("");
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   const hasLocalPhotos = useMemo(
     () => items.some((i) => i.mediaKind === "photo" && !i.isCloudEvicted),
     [items],
   );
 
-  const runAnalysis = useCallback(async () => {
-    const seq = ++reqSeqRef.current;
-    setAnalyzing(true);
-    try {
-      const res = await versoBridge.invoke("analyzeFolderPeople", {
-        ruleID,
-        relativeSubfolderPath,
-      });
-      if (seq !== reqSeqRef.current) return;
-      setAnalysis(res);
-    } catch (err: unknown) {
-      if (seq !== reqSeqRef.current) return;
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (seq === reqSeqRef.current) {
-        setAnalyzing(false);
+  const runAnalysis = useCallback(
+    async (forceIndex = false) => {
+      const seq = ++reqSeqRef.current;
+      setAnalyzing(true);
+      try {
+        const res = await versoBridge.invoke("analyzeFolderPeople", {
+          ruleID,
+          relativeSubfolderPath,
+          forceIndex,
+        });
+        if (seq !== reqSeqRef.current) return;
+        setAnalysis(res);
+      } catch (err: unknown) {
+        if (seq !== reqSeqRef.current) return;
+        onErrorRef.current(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (seq === reqSeqRef.current) {
+          setAnalyzing(false);
+        }
       }
-    }
-  }, [onError, relativeSubfolderPath, ruleID]);
+    },
+    [relativeSubfolderPath, ruleID],
+  );
 
   // Reset when folder scope changes
   useEffect(() => {
@@ -97,12 +103,12 @@ export function PeopleClusterBanner({
     }
   }, [ruleID, relativeSubfolderPath]);
 
-  // Automatically trigger local face indexing & clustering once EXIF metadata streaming settles
+  // Read already-indexed startup embeddings from local SQLite (forceIndex: false -> 0 ms Vision/CoreML during navigation)
   useEffect(() => {
     if (!hasLocalPhotos || streamingMetadata || analysis !== null || analyzing) {
       return;
     }
-    void runAnalysis();
+    void runAnalysis(false);
   }, [analysis, analyzing, hasLocalPhotos, runAnalysis, streamingMetadata]);
 
   // Apple Contacts + existing folder people autocomplete when typing a cluster name
@@ -298,8 +304,8 @@ export function PeopleClusterBanner({
 
   const totalPills = knownGroups.length + unknownClusters.length;
 
-  // In compact mode (inside Photos Studio), hide completely when idle with 0 clusters so we never waste vertical space
-  if (variant === "compact" && !analyzing && totalPills === 0) {
+  // In compact mode (inside Photos Studio), never flash an indexing banner during subfolder navigation (prevents vertical layout jump)
+  if (variant === "compact" && totalPills === 0 && !busy) {
     return null;
   }
 
@@ -323,7 +329,7 @@ export function PeopleClusterBanner({
           type="button"
           className="btn btn-quiet studio-compact-btn"
           disabled={analyzing || busy || !hasLocalPhotos}
-          onClick={() => void runAnalysis()}
+          onClick={() => void runAnalysis(true)}
         >
           {t.peopleClusterRescanButton}
         </button>
