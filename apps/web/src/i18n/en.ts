@@ -422,4 +422,10 @@ export const enCatalog: TranslationCatalog = {
   settingsInventoryExportButton: "Export inventory…",
   settingsInventoryExporting: "Exporting…",
   settingsInventoryExportSuccess: "Inventory exported: {count} photo(s) backed up.",
+  suggestionEventDateLabel: "Suggested date (local AI):",
+  suggestionCaptionLabel: "Suggested caption (local AI):",
+  similarSceneBannerTitle: "{count} more photo(s) from the same visual scene missing date/place",
+  similarSceneApplyButton: "Apply to {count} similar photos",
+  similarSceneDismissButton: "Dismiss",
+  similarSceneAppliedNotice: "Propagated date/place to {count} visually similar photo(s).",
 };

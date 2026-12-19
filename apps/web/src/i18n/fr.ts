@@ -424,4 +424,10 @@ export const frCatalog: TranslationCatalog = {
   settingsInventoryExportButton: "Exporter l'inventaire…",
   settingsInventoryExporting: "Export en cours…",
   settingsInventoryExportSuccess: "Inventaire exporté : {count} photo(s) sauvegardée(s).",
+  suggestionEventDateLabel: "Date suggérée (IA locale) :",
+  suggestionCaptionLabel: "Légende suggérée (IA locale) :",
+  similarSceneBannerTitle: "{count} autre(s) photo(s) de la même scène sans date/lieu",
+  similarSceneApplyButton: "Appliquer aux {count} photos similaires",
+  similarSceneDismissButton: "Ignorer",
+  similarSceneAppliedNotice: "Date/lieu propagé sur {count} photo(s) de la même scène.",
 };

@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.8.0] - 2026-12-19
+
+### Added
+
+- **Smart Event, Holiday, Season & Film-Roll Date/Place Predictions (`aiPredictions.ts`)**: Automatically infers verifiable historical dates from filenames, subfolders, holidays (`Noël 1997`, `Halloween`, `Saint-Jean`), seasons (`1995 - Été`), and sibling photos sharing the same analog scanner roll ID (`596295`, `675757`, `ZDIRECTFILM`) with explicit confidence scores and persistent dismissals.
+- **100% Offline Bilingual FR/EN Caption Composer**: Generates verifiable natural-language souvenir captions combining local Vision scene tags, identified people, clean event titles, places, and dates whenever a photo's story field is empty.
+- **1-Click Visual Same-Scene Propagation Banner in `VersoStudio`**: Immediately after stamping a date or location on a photo, queries cached local scene embeddings (`findVisuallySimilarPhotos`) and offers 1-click undoable propagation to visually similar undated/unlocated photos from the same scene.
+
 ## [1.7.0] - 2026-12-19
 
 ### Added
