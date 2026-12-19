@@ -7,6 +7,7 @@ import type {
   FolderRuleDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
+  PhotoExportFormat,
   PhotoScanInsightDTO,
   UILanguage,
 } from "../types/domain";
@@ -17,12 +18,15 @@ import {
   type PlaceSuggestion,
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
+import { parseSpokenPhotoStory } from "../utils/storyVoiceParser";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { computeRollNeighborSuggestions } from "../utils/visualConcepts";
+import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
+import { PhotoLoupeModal } from "./PhotoLoupeModal";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
@@ -152,6 +156,13 @@ export function VersoStudio({
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const scanReqSeqRef = useRef(0);
+
+  // Loupe lightbox, Export dialog, and 100% On-Device Voice Storyteller state
+  const [loupeIndex, setLoupeIndex] = useState<number | null>(null);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportingPhotos, setExportingPhotos] = useState(false);
+  const [isDictating, setIsDictating] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState("");
 
   // Reset selection & scope when switching parent rule or sidebar subfolder
   useEffect(() => {
@@ -622,6 +633,107 @@ export function VersoStudio({
     await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey], kind }).catch(() => {});
   };
 
+  // Subscribe to live partial transcripts from native on-device speech engine
+  useEffect(() => {
+    const unsub = versoBridge.onVoiceTranscript((evt) => {
+      setLiveTranscript(evt.transcript);
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  const applyVoiceStoryFields = (transcriptText: string) => {
+    const extracted = parseSpokenPhotoStory(transcriptText, knownPeople, language);
+    if (!extracted.storyText) return;
+
+    setCaptionInput(extracted.storyText);
+    if (!dateInput.trim() && extracted.dateText) {
+      setDateInput(extracted.dateText);
+    }
+    if (!selectedPlace && !placeQuery.trim()) {
+      if (extracted.place) {
+        setSelectedPlace(extracted.place);
+        setPlaceQuery(extracted.place.label);
+      } else if (extracted.placeText) {
+        setPlaceQuery(extracted.placeText);
+      }
+    }
+    if (!peopleInput.trim() && extracted.people.length > 0) {
+      setPeopleInput(extracted.people.join(", "));
+    }
+    onStatusNotice(t.voiceDictateAppliedNotice);
+  };
+
+  const handleToggleVoiceDictation = async () => {
+    if (isDictating) {
+      setIsDictating(false);
+      try {
+        const res = await versoBridge.invoke("stopVoiceDictation");
+        const finalText = res.transcript.trim() || liveTranscript.trim();
+        setLiveTranscript("");
+        if (finalText) {
+          applyVoiceStoryFields(finalText);
+        }
+      } catch (err: unknown) {
+        onError(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+
+    setLiveTranscript("");
+    try {
+      const startRes = await versoBridge.invoke("startVoiceDictation", { language });
+      if (!startRes.started) {
+        onError(startRes.error ?? "Voice dictation unavailable");
+        return;
+      }
+      setIsDictating(true);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const exportTargetItems = useMemo(
+    () =>
+      selectedItems.length > 0
+        ? selectedItems.filter((i) => i.mediaKind === "photo" && !i.isCloudEvicted)
+        : visibleItems.filter((i) => i.mediaKind === "photo" && !i.isCloudEvicted),
+    [selectedItems, visibleItems],
+  );
+
+  const handleConfirmExport = async (options: {
+    format: PhotoExportFormat;
+    maxDimensionPx: number | null;
+    alignFilesystemDates: boolean;
+  }) => {
+    const filePaths = exportTargetItems.map((i) => i.filePath);
+    if (filePaths.length === 0) return;
+    setExportingPhotos(true);
+    try {
+      const res = await versoBridge.invoke("exportPhotosNormalized", {
+        filePaths,
+        format: options.format,
+        maxDimensionPx: options.maxDimensionPx,
+        alignFilesystemDates: options.alignFilesystemDates,
+      });
+      setExportDialogOpen(false);
+      if (res.exportedCount > 0) {
+        onStatusNotice(
+          language === "en"
+            ? `Exported ${res.exportedCount} photo(s) to ${res.destinationDirectory ?? "folder"}.`
+            : `${res.exportedCount} photo(s) exportée(s) vers ${res.destinationDirectory ?? "le dossier choisi"}.`,
+        );
+      } else if (res.firstError) {
+        onError(res.firstError);
+      }
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportingPhotos(false);
+    }
+  };
+
   const handleRotateSelected = async (degreesClockwise: number) => {
     const targets = selectedItems.filter((i) => i.mediaKind === "photo").map((i) => i.filePath);
     if (targets.length === 0) return;
@@ -659,7 +771,7 @@ export function VersoStudio({
   // Standard Apple photo-grid keyboard shortcuts (Cmd/Ctrl+A, Space Quick Look, Escape)
   useEffect(() => {
     const handleStudioKeys = (event: KeyboardEvent) => {
-      if (faceModalPhoto) return;
+      if (faceModalPhoto || loupeIndex !== null || exportDialogOpen) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
       const inEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
@@ -674,10 +786,10 @@ export function VersoStudio({
       }
 
       if (event.code === "Space" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        const firstSelected = visibleItems.find((i) => selectedPaths.has(i.filePath));
-        if (firstSelected) {
+        const firstSelectedIdx = visibleItems.findIndex((i) => selectedPaths.has(i.filePath));
+        if (firstSelectedIdx !== -1) {
           event.preventDefault();
-          onQuickLook(firstSelected.filePath);
+          setLoupeIndex(firstSelectedIdx);
         }
         return;
       }
@@ -690,7 +802,7 @@ export function VersoStudio({
 
     window.addEventListener("keydown", handleStudioKeys);
     return () => window.removeEventListener("keydown", handleStudioKeys);
-  }, [faceModalPhoto, onQuickLook, selectedPaths, visibleItems]);
+  }, [exportDialogOpen, faceModalPhoto, loupeIndex, selectedPaths, visibleItems]);
   const canApply = selectedCount > 0 && buildPatch() !== null && !applying;
 
   const renderTile = (item: MediaMetadataDTO, flatIndex: number) => {
@@ -707,7 +819,7 @@ export function VersoStudio({
         type="button"
         className={`studio-tile ${isSelected ? "is-selected" : ""}`}
         onClick={(e) => handleTileClick(flatIndex, item.filePath, e)}
-        onDoubleClick={() => onQuickLook(item.filePath)}
+        onDoubleClick={() => setLoupeIndex(flatIndex)}
       >
         <div className="studio-tile-thumb-wrap">
           <img
@@ -836,6 +948,18 @@ export function VersoStudio({
                 ↩ {t.studioUndoMetadataButton}
               </button>
             )}
+            {exportTargetItems.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary studio-compact-btn"
+                onClick={() => setExportDialogOpen(true)}
+              >
+                <SfIcon name="square.and.arrow.up" size={13} />
+                <span>
+                  {t.exportToolbarButton} ({exportTargetItems.length})
+                </span>
+              </button>
+            )}
             {visibleItems.length > 0 && (
               <button
                 type="button"
@@ -940,7 +1064,11 @@ export function VersoStudio({
             language={language}
             t={t}
             onItemClick={handleTileClick}
-            onQuickLook={onQuickLook}
+            onQuickLook={(fp) => {
+              const idx = visibleItems.findIndex((i) => i.filePath === fp);
+              if (idx !== -1) setLoupeIndex(idx);
+              else onQuickLook(fp);
+            }}
           />
         ) : (
           <VirtualizedPhotoGrid
@@ -1062,44 +1190,76 @@ export function VersoStudio({
               </div>
             )}
 
-            {/* FACE TAGGING + LOSSLESS ROTATION TOOLBAR */}
+            {/* FACE TAGGING + LOUPE + LOSSLESS ROTATION + VOICE STORYTELLER */}
             {selectedItems.some((i) => i.mediaKind === "photo") && (
-              <div className="studio-quick-tools-row">
-                {singleSelected && singleSelected.mediaKind === "photo" && (
+              <>
+                <div className="studio-quick-tools-row">
+                  {singleSelected && singleSelected.mediaKind === "photo" && (
+                    <>
+                      <button
+                        type="button"
+                        className="studio-faces-pill-btn"
+                        style={{ flex: 1 }}
+                        onClick={() => setFaceModalPhoto(singleSelected)}
+                      >
+                        <SfIcon name="person.crop.circle" size={16} />
+                        <span>{t.studioTagFacesButton}</span>
+                        {singleSelected.faceRegions && singleSelected.faceRegions.length > 0 && (
+                          <span className="studio-faces-badge">
+                            {singleSelected.faceRegions.length}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        onClick={() => {
+                          const idx = visibleItems.findIndex(
+                            (i) => i.filePath === singleSelected.filePath,
+                          );
+                          if (idx !== -1) setLoupeIndex(idx);
+                        }}
+                      >
+                        {t.loupeOpenButton}
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    className="studio-faces-pill-btn"
-                    style={{ flex: 1 }}
-                    onClick={() => setFaceModalPhoto(singleSelected)}
+                    className="btn btn-secondary studio-compact-btn"
+                    title={t.rotateLeftTooltip}
+                    disabled={applying}
+                    onClick={() => void handleRotateSelected(270)}
                   >
-                    <SfIcon name="person.crop.circle" size={16} />
-                    <span>{t.studioTagFacesButton}</span>
-                    {singleSelected.faceRegions && singleSelected.faceRegions.length > 0 && (
-                      <span className="studio-faces-badge">
-                        {singleSelected.faceRegions.length}
-                      </span>
-                    )}
+                    ↺ 90°
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-secondary studio-compact-btn"
-                  title={t.rotateLeftTooltip}
-                  disabled={applying}
-                  onClick={() => void handleRotateSelected(270)}
-                >
-                  ↺ 90°
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary studio-compact-btn"
-                  title={t.rotateRightTooltip}
-                  disabled={applying}
-                  onClick={() => void handleRotateSelected(90)}
-                >
-                  ↻ 90°
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary studio-compact-btn"
+                    title={t.rotateRightTooltip}
+                    disabled={applying}
+                    onClick={() => void handleRotateSelected(90)}
+                  >
+                    ↻ 90°
+                  </button>
+                </div>
+
+                <div className="studio-voice-box">
+                  <button
+                    type="button"
+                    className={`studio-voice-btn ${isDictating ? "is-recording" : ""}`}
+                    onClick={() => void handleToggleVoiceDictation()}
+                  >
+                    <SfIcon name="mic" size={15} />
+                    <span>{isDictating ? t.voiceDictateStopButton : t.voiceDictateButton}</span>
+                  </button>
+                  {isDictating && (
+                    <span className="studio-voice-live">
+                      {liveTranscript || t.voiceDictateListeningHint}
+                    </span>
+                  )}
+                </div>
+              </>
             )}
 
             {pendingRotationSuggestion && (
@@ -1451,6 +1611,40 @@ export function VersoStudio({
           t={t}
           onClose={() => setFaceModalPhoto(null)}
           onSave={(faces) => handleSaveFaces(faceModalPhoto.filePath, faces)}
+        />
+      )}
+
+      {loupeIndex !== null && (
+        <PhotoLoupeModal
+          items={visibleItems}
+          activeIndex={loupeIndex}
+          language={language}
+          t={t}
+          onChangeIndex={(nextIdx) => {
+            setLoupeIndex(nextIdx);
+            const nextItem = visibleItems[nextIdx];
+            if (nextItem) {
+              setSelectedPaths(new Set([nextItem.filePath]));
+            }
+          }}
+          onRotatePhoto={(fp, deg) => {
+            setSelectedPaths(new Set([fp]));
+            void handleRotateSelected(deg);
+          }}
+          onOpenFaceTagModal={(photo) => setFaceModalPhoto(photo)}
+          onNativeQuickLook={onQuickLook}
+          onClose={() => setLoupeIndex(null)}
+        />
+      )}
+
+      {exportDialogOpen && (
+        <ExportPhotosDialog
+          photoCount={exportTargetItems.length}
+          language={language}
+          t={t}
+          exporting={exportingPhotos}
+          onConfirm={(opts) => void handleConfirmExport(opts)}
+          onClose={() => setExportDialogOpen(false)}
         />
       )}
     </div>

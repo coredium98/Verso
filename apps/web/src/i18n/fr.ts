@@ -328,4 +328,31 @@ export const frCatalog: TranslationCatalog = {
   rotateRightTooltip: "Pivoter 90° à droite sans perte",
   overviewDuplicatesHeading: "Doublons visuels détectés",
   overviewDuplicateMasterBadge: "Original recommandé",
+  voiceDictateButton: "Raconte la photo (local)",
+  voiceDictateStopButton: "Arrêter la dictée",
+  voiceDictateListeningHint:
+    "Parle naturellement (ex. « Juillet 1978 à Montréal avec Jeanne et Paul »). 100 % hors-ligne.",
+  voiceDictateAppliedNotice:
+    "Récit vocal pré-rempli dans le panneau latéral : vérifie les champs puis clique sur Appliquer.",
+  loupeOpenButton: "Loupe",
+  loupeShowFacesToggle: "Cadres visages",
+  loupeZoomReset: "Réinitialiser le zoom",
+  exportToolbarButton: "Exporter…",
+  exportDialogTitle: "Exporter des copies prêtes à partager",
+  exportDialogSubtitle:
+    "Tes fichiers originaux (.tif / .jpg) restent intacts. Toutes les métadonnées (date, GPS, lieu, personnes, visages) sont conservées.",
+  exportFormatLabel: "Format d'exportation",
+  exportFormatJpeg: "JPEG haute qualité (universel, Apple Photos et partage)",
+  exportFormatHeic: "HEIC compact (Apple Mac, iPhone et iPad)",
+  exportFormatOriginal: "Copie du format original sans conversion",
+  exportResolutionLabel: "Dimensions maximales",
+  exportResFull: "Pleine résolution d'origine",
+  exportRes4k: "4K Ultra HD (max 3840 px)",
+  exportRes2k: "Partage léger / Courriel (max 2048 px)",
+  exportAlignDatesCheckbox:
+    "Aligner la date du fichier (Finder / Explorateur) sur la date historique de la photo",
+  exportAlignDatesHint:
+    "Exemple : une photo datée de 1995 affichera 1995 aussi bien dans Apple Photos que dans les colonnes Date du Finder.",
+  exportConfirmButton: "Choisir le dossier et exporter",
+  exportingProgressLabel: "Exportation en cours…",
 };

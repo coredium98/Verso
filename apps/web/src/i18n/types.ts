@@ -306,4 +306,26 @@ export interface TranslationCatalog {
   rotateRightTooltip: string;
   overviewDuplicatesHeading: string;
   overviewDuplicateMasterBadge: string;
+  voiceDictateButton: string;
+  voiceDictateStopButton: string;
+  voiceDictateListeningHint: string;
+  voiceDictateAppliedNotice: string;
+  loupeOpenButton: string;
+  loupeShowFacesToggle: string;
+  loupeZoomReset: string;
+  exportToolbarButton: string;
+  exportDialogTitle: string;
+  exportDialogSubtitle: string;
+  exportFormatLabel: string;
+  exportFormatJpeg: string;
+  exportFormatHeic: string;
+  exportFormatOriginal: string;
+  exportResolutionLabel: string;
+  exportResFull: string;
+  exportRes4k: string;
+  exportRes2k: string;
+  exportAlignDatesCheckbox: string;
+  exportAlignDatesHint: string;
+  exportConfirmButton: string;
+  exportingProgressLabel: string;
 }

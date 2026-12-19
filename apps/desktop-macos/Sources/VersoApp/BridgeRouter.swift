@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 import VersoCore
+import VersoMetadata
+import VersoSystem
 import WebKit
 
 @MainActor
@@ -305,6 +307,28 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             return try encodeSuccess(
                 await daemon.rotateMediaLossless(filePaths: filePaths, degreesClockwise: degrees)
             )
+
+        case "startVoiceDictation":
+            let language = (payload["language"] as? String) ?? "fr"
+            return try encodeSuccess(await VoiceStoryController.shared.startDictation(language: language))
+
+        case "stopVoiceDictation":
+            return try encodeSuccess(VoiceStoryController.shared.stopDictation())
+
+        case "exportPhotosNormalized":
+            let filePaths = (payload["filePaths"] as? [String]) ?? []
+            let destDir = payload["destinationDirectory"] as? String
+            let format = (payload["format"] as? String) ?? "jpeg"
+            let maxDim = payload["maxDimensionPx"] as? Int
+            let alignDates = (payload["alignFilesystemDates"] as? Bool) ?? true
+            let req = PhotoExportRequestDTO(
+                filePaths: filePaths,
+                destinationDirectory: destDir,
+                format: format,
+                maxDimensionPx: maxDim,
+                alignFilesystemDates: alignDates
+            )
+            return try encodeSuccess(await daemon.exportPhotosNormalized(req))
 
         default:
             return encodeError("Unknown command: \(command)")

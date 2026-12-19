@@ -161,6 +161,37 @@ export interface FolderScanAnalysisDTO {
   duplicateGroups: DuplicateScanGroupDTO[];
 }
 
+export interface VoiceDictationStartResultDTO {
+  started: boolean;
+  error?: string | null;
+}
+
+export interface VoiceDictationStopResultDTO {
+  transcript: string;
+}
+
+export interface VoiceTranscriptEventDTO {
+  transcript: string;
+  isFinal: boolean;
+}
+
+export type PhotoExportFormat = "jpeg" | "heic" | "original";
+
+export interface PhotoExportPayloadDTO {
+  filePaths: string[];
+  destinationDirectory?: string | null;
+  format: PhotoExportFormat;
+  maxDimensionPx?: number | null;
+  alignFilesystemDates: boolean;
+}
+
+export interface PhotoExportResultDTO {
+  exportedCount: number;
+  failedCount: number;
+  destinationDirectory?: string | null;
+  firstError?: string | null;
+}
+
 export interface MediaMetadataDTO {
   filePath: string;
   filename: string;

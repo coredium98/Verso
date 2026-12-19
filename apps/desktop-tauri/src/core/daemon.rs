@@ -2230,6 +2230,141 @@ impl VersoDaemon {
                 .map_err(|e| e.to_string())
             }
 
+            "startVoiceDictation" => Ok(json!({
+                "started": false,
+                "error": "Native offline voice dictation requires macOS Speech framework or Windows Speech Recognition."
+            })),
+
+            "stopVoiceDictation" => Ok(json!({
+                "transcript": ""
+            })),
+
+            "exportPhotosNormalized" => {
+                let file_paths: Vec<String> = payload
+                    .get("filePaths")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                if file_paths.is_empty() {
+                    return Ok(json!({
+                        "exportedCount": 0,
+                        "failedCount": 0,
+                        "destinationDirectory": Value::Null,
+                        "firstError": Value::Null
+                    }));
+                }
+
+                let explicit_dir = opt_str_field("destinationDirectory");
+                let dest_dir = if let Some(d) = explicit_dir {
+                    PathBuf::from(d)
+                } else if let Some(picked) = rfd::FileDialog::new().pick_folder() {
+                    picked
+                } else {
+                    return Ok(json!({
+                        "exportedCount": 0,
+                        "failedCount": 0,
+                        "destinationDirectory": Value::Null,
+                        "firstError": Value::Null
+                    }));
+                };
+
+                let _ = fs::create_dir_all(&dest_dir);
+                let format = opt_str_field("format")
+                    .unwrap_or_else(|| "jpeg".to_string())
+                    .to_lowercase();
+                let max_dim = payload
+                    .get("maxDimensionPx")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32);
+
+                let mut exported = 0usize;
+                let mut failed = 0usize;
+                let mut first_err: Option<String> = None;
+
+                for fp in file_paths {
+                    let src = Path::new(&fp);
+                    if !src.is_file() {
+                        failed += 1;
+                        if first_err.is_none() {
+                            first_err = Some(format!("File not found: {}", fp));
+                        }
+                        continue;
+                    }
+                    let stem = src
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("photo");
+                    let src_ext = src
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("jpg");
+
+                    if format == "original" {
+                        let out_path = dest_dir.join(format!("{}.{}", stem, src_ext));
+                        match fs::copy(src, &out_path) {
+                            Ok(_) => exported += 1,
+                            Err(e) => {
+                                failed += 1;
+                                if first_err.is_none() {
+                                    first_err = Some(e.to_string());
+                                }
+                            }
+                        }
+                    } else {
+                        let out_path = dest_dir.join(format!("{}.jpg", stem));
+                        match image::open(src) {
+                            Ok(img) => {
+                                let final_img = if let Some(m) = max_dim {
+                                    if m >= 400 && (img.width() > m || img.height() > m) {
+                                        img.resize(m, m, image::imageops::FilterType::Lanczos3)
+                                    } else {
+                                        img
+                                    }
+                                } else {
+                                    img
+                                };
+                                match final_img.save_with_format(&out_path, image::ImageFormat::Jpeg) {
+                                    Ok(_) => {
+                                        if let Some(exiftool) = locate_exiftool() {
+                                            let _ = Command::new(exiftool)
+                                                .args([
+                                                    "-overwrite_original",
+                                                    "-TagsFromFile",
+                                                    &fp,
+                                                    "-all:all",
+                                                    "-Orientation=1",
+                                                    "-n",
+                                                ])
+                                                .arg(&out_path)
+                                                .status();
+                                        }
+                                        exported += 1;
+                                    }
+                                    Err(e) => {
+                                        failed += 1;
+                                        if first_err.is_none() {
+                                            first_err = Some(e.to_string());
+                                        }
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                failed += 1;
+                                if first_err.is_none() {
+                                    first_err = Some(e.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Ok(json!({
+                    "exportedCount": exported,
+                    "failedCount": failed,
+                    "destinationDirectory": dest_dir.to_string_lossy().to_string(),
+                    "firstError": first_err
+                }))
+            }
+
             other => Err(format!("Unknown command: {}", other)),
         }
     }
