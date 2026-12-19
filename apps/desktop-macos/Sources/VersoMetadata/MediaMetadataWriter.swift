@@ -283,6 +283,95 @@ public enum MediaMetadataWriter {
         _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tmpURL)
     }
 
+    /// Losslessly rotates an image by updating its EXIF/TIFF `Orientation` tag via `CGImageDestinationCopyImageSource`
+    /// without decoding or re-encoding the compressed pixel stream. Returns the previous EXIF orientation (`1...8`) for Undo.
+    @discardableResult
+    public static func rotateLossless(filePath: String, degreesClockwise: Int) throws -> Int {
+        let normalizedDeg = ((degreesClockwise % 360) + 360) % 360
+        let url = URL(fileURLWithPath: filePath).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw MetadataWriteError.fileNotFound(url.path)
+        }
+        guard normalizedDeg == 90 || normalizedDeg == 180 || normalizedDeg == 270 else {
+            return 1
+        }
+        defer {
+            MetadataCache.shared.invalidate(filePath: url.path)
+        }
+
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let uti = CGImageSourceGetType(source) else {
+            throw MetadataWriteError.unsupportedFormat(url.pathExtension)
+        }
+
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let currentOrientation = (props?[kCGImagePropertyOrientation] as? Int)
+            ?? ((props?[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFOrientation] as? Int)
+            ?? 1
+
+        let steps = normalizedDeg / 90
+        var nextOrientation = currentOrientation
+        for _ in 0..<steps {
+            nextOrientation = Self.rotateOrientation90Clockwise(nextOrientation)
+        }
+
+        try setExactEXIFOrientation(fileURL: url, source: source, uti: uti, orientation: nextOrientation)
+        return currentOrientation
+    }
+
+    public static func restoreEXIFOrientation(filePath: String, orientation: Int) throws {
+        let url = URL(fileURLWithPath: filePath).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path),
+              (1...8).contains(orientation),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let uti = CGImageSourceGetType(source) else {
+            return
+        }
+        defer {
+            MetadataCache.shared.invalidate(filePath: url.path)
+        }
+        try setExactEXIFOrientation(fileURL: url, source: source, uti: uti, orientation: orientation)
+    }
+
+    private static func rotateOrientation90Clockwise(_ orientation: Int) -> Int {
+        switch orientation {
+        case 1: return 6
+        case 6: return 3
+        case 3: return 8
+        case 8: return 1
+        case 2: return 7
+        case 7: return 4
+        case 4: return 5
+        case 5: return 2
+        default: return 6
+        }
+    }
+
+    private static func setExactEXIFOrientation(
+        fileURL: URL,
+        source: CGImageSource,
+        uti: CFString,
+        orientation: Int
+    ) throws {
+        let dirURL = fileURL.deletingLastPathComponent()
+        let tmpURL = dirURL.appendingPathComponent(".verso-rot-\(UUID().uuidString).\(fileURL.pathExtension)")
+        defer { try? FileManager.default.removeItem(at: tmpURL) }
+
+        guard let destination = CGImageDestinationCreateWithURL(tmpURL as CFURL, uti, 1, nil) else {
+            throw MetadataWriteError.imageIOFailed("Could not create destination for \(fileURL.lastPathComponent)")
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageDestinationOrientation: orientation,
+        ]
+        var cfError: Unmanaged<CFError>?
+        guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, &cfError) else {
+            let desc = cfError?.takeRetainedValue().localizedDescription ?? "Lossless orientation copy failed"
+            throw MetadataWriteError.imageIOFailed(desc)
+        }
+        _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tmpURL)
+    }
+
     private static func buildMWGRegionsTag(_ regions: [FaceRegion]) -> CGImageMetadataTag? {
         let mwgNS = "http://www.metadataworkinggroup.com/schemas/regions/" as CFString
         let mwgPrefix = "mwg-rs" as CFString

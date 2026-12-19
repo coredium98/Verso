@@ -51,7 +51,9 @@
     "analyzeFolderPeople",
     "dismissAISuggestions",
     "getAIIndexStats",
-    "clearAIIndex"
+    "clearAIIndex",
+    "analyzeFolderScans",
+    "rotateMediaLossless"
   ],
   "events": [
     "snapshotUpdated",

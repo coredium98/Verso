@@ -292,6 +292,20 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "clearAIIndex":
             return try encodeSuccess(daemon.clearAIIndex())
 
+        case "analyzeFolderScans":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(
+                await daemon.analyzeFolderScans(ruleID: ruleID, relativeSubfolderPath: rel)
+            )
+
+        case "rotateMediaLossless":
+            let filePaths = (payload["filePaths"] as? [String]) ?? []
+            let degrees = (payload["degreesClockwise"] as? Int) ?? 90
+            return try encodeSuccess(
+                await daemon.rotateMediaLossless(filePaths: filePaths, degreesClockwise: degrees)
+            )
+
         default:
             return encodeError("Unknown command: \(command)")
         }

@@ -5,6 +5,7 @@ import type {
   CapitalizationPreviewDTO,
   FaceRegionDTO,
   FaceSuggestionDTO,
+  FolderScanAnalysisDTO,
   MediaMetadataBatchEventDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
@@ -181,6 +182,14 @@ export type BridgeCommandMap = {
   clearAIIndex: {
     payload?: Record<string, never>;
     result: VersoIndexStatsDTO;
+  };
+  analyzeFolderScans: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: FolderScanAnalysisDTO;
+  };
+  rotateMediaLossless: {
+    payload: { filePaths: string[]; degreesClockwise: number };
+    result: ApplyMetadataBatchResultDTO;
   };
 };
 
@@ -457,6 +466,19 @@ class NativeOrPreviewTransport implements BridgeTransport {
           dismissedSuggestionCount: 0,
           databaseSizeBytes: 0,
           activeFaceModel: "arcface-r100-ane",
+        } as BridgeCommandMap[K]["result"];
+      case "analyzeFolderScans":
+        return {
+          insights: {},
+          duplicateGroups: [],
+        } as BridgeCommandMap[K]["result"];
+      case "rotateMediaLossless":
+        return {
+          updatedCount: 0,
+          failedCount: 0,
+          firstError: null,
+          canUndoMetadata: false,
+          updatedItems: [],
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];

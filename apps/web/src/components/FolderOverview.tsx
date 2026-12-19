@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { TranslationCatalog } from "../i18n/types";
-import type { FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type {
+  DuplicateScanGroupDTO,
+  FolderRuleDTO,
+  MediaMetadataDTO,
+  UILanguage,
+} from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
@@ -85,10 +90,30 @@ export function FolderOverview({
   const [drilldown, setDrilldown] = useState<DrilldownFilter | null>(null);
   const [approving, setApproving] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
+  const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
 
   useEffect(() => {
     setDrilldown(null);
+    setDuplicateGroups([]);
   }, [rule.id, selectedSubfolderPath]);
+
+  useEffect(() => {
+    const hasLocalPhotos = items.some((i) => i.mediaKind === "photo" && !i.isCloudEvicted);
+    if (!hasLocalPhotos || streamingMetadata) return;
+    let cancelled = false;
+    void versoBridge
+      .invoke("analyzeFolderScans", {
+        ruleID: rule.id,
+        relativeSubfolderPath: selectedSubfolderPath,
+      })
+      .then((res) => {
+        if (!cancelled) setDuplicateGroups(res.duplicateGroups);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [items, rule.id, selectedSubfolderPath, streamingMetadata]);
 
   // Compute dynamic stats adapted to the active parent or subfolder scope
   const stats = useMemo(() => {
@@ -509,6 +534,73 @@ export function FolderOverview({
           )}
         </section>
       </div>
+
+      {/* 5. Visual Duplicate Scan Hygiene */}
+      {duplicateGroups.length > 0 && (
+        <section className="grouped-tray overview-section">
+          <h3 className="studio-card-title overview-heading-with-icon">
+            <SfIcon name="sparkles" size={16} />
+            <span>
+              {t.overviewDuplicatesHeading} ({duplicateGroups.length})
+            </span>
+          </h3>
+          <div className="overview-dup-groups">
+            {duplicateGroups.slice(0, 20).map((group) => (
+              <div key={group.groupID} className="overview-dup-group">
+                {group.members.map((m) => {
+                  const thumbUrl = buildThumbUrl(m.filePath, 120, { mtime: m.modifiedAtUnixMs });
+                  const mb = (m.fileSizeBytes / (1024 * 1024)).toFixed(1);
+                  return (
+                    <div key={m.filePath} className="overview-dup-card">
+                      <button
+                        type="button"
+                        className="overview-dup-thumb-btn"
+                        onClick={() => onQuickLook(m.filePath)}
+                      >
+                        <img
+                          src={thumbUrl}
+                          alt={m.filename}
+                          loading="lazy"
+                          decoding="async"
+                          className="overview-dup-thumb"
+                        />
+                      </button>
+                      <div className="overview-dup-info">
+                        <div className="overview-dup-name-row">
+                          <strong className="overview-dup-name" title={m.filename}>
+                            {m.filename}
+                          </strong>
+                          {m.isRecommendedMaster && (
+                            <span className="people-cluster-privacy-pill">
+                              {t.overviewDuplicateMasterBadge}
+                            </span>
+                          )}
+                        </div>
+                        <span className="form-row-hint">
+                          {m.pixelWidth && m.pixelHeight
+                            ? `${m.pixelWidth} × ${m.pixelHeight} px · `
+                            : ""}
+                          {mb} MB
+                          {m.relativeFolder ? ` · ${m.relativeFolder}` : ""}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-quiet studio-compact-btn"
+                          onClick={() =>
+                            void versoBridge.invoke("revealInFinder", { path: m.filePath })
+                          }
+                        >
+                          {t.revealInFinder}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
