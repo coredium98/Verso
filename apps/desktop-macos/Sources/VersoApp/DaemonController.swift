@@ -16,10 +16,19 @@ final class DaemonController {
     private var suppressedMetadataDirectories: [String: Date] = [:]
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
     private var mediaBatchObservers: [UUID: (MediaMetadataBatchEventDTO) -> Void] = [:]
+    private var aiIndexProgressObservers: [UUID: (AIIndexProgressEventDTO) -> Void] = [:]
     private var stateChangeObservers: [UUID: () -> Void] = [:]
     private var snapshotBroadcastTask: Task<Void, Never>?
     private var mediaStreamTask: Task<Void, Never>?
     private var startupAIIndexTask: Task<Void, Never>?
+    private var aiIndexPaused: Bool = false
+    private var aiIndexProgress = AIIndexProgressEventDTO(
+        isIndexing: false,
+        isPaused: false,
+        processedCount: 0,
+        totalCount: 0,
+        currentFilename: nil
+    )
     private var lastMetadataUndoBatch: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
     private var lastError: String?
 
@@ -76,6 +85,50 @@ final class DaemonController {
 
     func removeMediaBatchObserver(_ token: UUID) {
         mediaBatchObservers.removeValue(forKey: token)
+    }
+
+    @discardableResult
+    func addAIIndexProgressObserver(_ handler: @escaping (AIIndexProgressEventDTO) -> Void) -> UUID {
+        let token = UUID()
+        aiIndexProgressObservers[token] = handler
+        return token
+    }
+
+    func removeAIIndexProgressObserver(_ token: UUID) {
+        aiIndexProgressObservers.removeValue(forKey: token)
+    }
+
+    func getAIIndexProgress() -> AIIndexProgressEventDTO {
+        aiIndexProgress
+    }
+
+    func setAIIndexPaused(_ paused: Bool) -> AIIndexProgressEventDTO {
+        aiIndexPaused = paused
+        if paused {
+            startupAIIndexTask?.cancel()
+            startupAIIndexTask = nil
+            aiIndexProgress.isIndexing = false
+            aiIndexProgress.isPaused = true
+            aiIndexProgress.currentFilename = nil
+            emitAIIndexProgress()
+        } else {
+            aiIndexProgress.isPaused = false
+            emitAIIndexProgress()
+            scheduleStartupAIIndexingPass()
+        }
+        return aiIndexProgress
+    }
+
+    private func emitAIIndexProgress() {
+        let current = aiIndexProgress
+        for observer in aiIndexProgressObservers.values {
+            observer(current)
+        }
+    }
+
+    private func updateAIIndexProgress(_ next: AIIndexProgressEventDTO) {
+        aiIndexProgress = next
+        emitAIIndexProgress()
     }
 
     @discardableResult
@@ -2769,11 +2822,12 @@ final class DaemonController {
     /// Runs biometric face detection + scan OCR/scene indexing strictly once in the background at application launch
     /// (and when a new root folder is added), so navigating between subfolders is 100% instant and never runs Vision/CoreML.
     private func scheduleStartupAIIndexingPass() {
+        guard !aiIndexPaused else { return }
         let rulesSnapshot = state.rules.filter { $0.isEnabled }
         guard !rulesSnapshot.isEmpty else { return }
 
         startupAIIndexTask?.cancel()
-        startupAIIndexTask = Task.detached(priority: .utility) {
+        startupAIIndexTask = Task.detached(priority: .utility) { [weak self] in
             // Brief startup yield so initial window launch and fast folder rendering finish with zero contention
             try? await Task.sleep(nanoseconds: 350_000_000)
             if Task.isCancelled { return }
@@ -2827,13 +2881,42 @@ final class DaemonController {
                 return false
             }
 
-            guard !pendingPhotos.isEmpty else { return }
+            let totalPhotos = allLocalPhotos.count
+            let alreadyDone = totalPhotos - pendingPhotos.count
+
+            guard !pendingPhotos.isEmpty else {
+                await MainActor.run { [weak self] in
+                    self?.updateAIIndexProgress(
+                        AIIndexProgressEventDTO(
+                            isIndexing: false,
+                            isPaused: false,
+                            processedCount: totalPhotos,
+                            totalCount: totalPhotos,
+                            currentFilename: nil
+                        )
+                    )
+                }
+                return
+            }
+
+            await MainActor.run { [weak self] in
+                self?.updateAIIndexProgress(
+                    AIIndexProgressEventDTO(
+                        isIndexing: true,
+                        isPaused: false,
+                        processedCount: alreadyDone,
+                        totalCount: totalPhotos,
+                        currentFilename: pendingPhotos.first?.filename
+                    )
+                )
+            }
 
             let maxConcurrency = 2
             var batchBuffer: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
             batchBuffer.reserveCapacity(min(16, pendingPhotos.count))
+            var completedCount = alreadyDone
 
-            let indexOnePhoto: @Sendable (MediaMetadataSummary) -> (IndexedMediaRow, [IndexedFaceRow])? = { photo in
+            let indexOnePhoto: @Sendable (MediaMetadataSummary) -> (IndexedMediaRow, [IndexedFaceRow], String)? = { photo in
                 if Task.isCancelled { return nil }
                 let prevMedia = existingMedia[photo.filePath]
                 let prevFaces = existingFacesAllModels[photo.filePath] ?? []
@@ -2885,10 +2968,10 @@ final class DaemonController {
                         sceneTags: []
                     )
                 }
-                return (mediaRow, faces)
+                return (mediaRow, faces, photo.filename)
             }
 
-            await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow])?.self) { group in
+            await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow], String)?.self) { group in
                 var iterator = pendingPhotos.makeIterator()
                 var active = 0
 
@@ -2905,12 +2988,28 @@ final class DaemonController {
                         group.cancelAll()
                         break
                     }
-                    if let (mediaRow, faces) = completed {
+                    if let (mediaRow, faces, filename) = completed {
+                        completedCount += 1
                         batchBuffer.append((media: mediaRow, faces: faces))
                         if batchBuffer.count >= 12 {
                             indexDB.upsertPhotoBatch(batchBuffer)
                             batchBuffer.removeAll(keepingCapacity: true)
                             await Task.yield()
+                        }
+                        if completedCount % 4 == 0 || completedCount == totalPhotos {
+                            let snapCount = completedCount
+                            await MainActor.run { [weak self] in
+                                guard let self, !self.aiIndexPaused else { return }
+                                self.updateAIIndexProgress(
+                                    AIIndexProgressEventDTO(
+                                        isIndexing: snapCount < totalPhotos,
+                                        isPaused: false,
+                                        processedCount: snapCount,
+                                        totalCount: totalPhotos,
+                                        currentFilename: snapCount < totalPhotos ? filename : nil
+                                    )
+                                )
+                            }
                         }
                     }
                     if !Task.isCancelled, let next = iterator.next() {
@@ -2924,6 +3023,21 @@ final class DaemonController {
 
             if !batchBuffer.isEmpty && !Task.isCancelled {
                 indexDB.upsertPhotoBatch(batchBuffer)
+            }
+            if !Task.isCancelled {
+                let finalDone = completedCount
+                await MainActor.run { [weak self] in
+                    guard let self, !self.aiIndexPaused else { return }
+                    self.updateAIIndexProgress(
+                        AIIndexProgressEventDTO(
+                            isIndexing: false,
+                            isPaused: false,
+                            processedCount: finalDone,
+                            totalCount: totalPhotos,
+                            currentFilename: nil
+                        )
+                    )
+                }
             }
         }
     }

@@ -8,7 +8,7 @@ import { type FinderViewMode } from "./components/FinderViewSwitcher";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
 import { RuleWorkbench, type WorkbenchTab } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
-import { SettingsModal, type AppearanceMode } from "./components/SettingsModal";
+import { SettingsModal, type AppearanceMode, type TextScaleMode } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
@@ -16,6 +16,7 @@ import { joinDisplayPath } from "./utils/platform";
 import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
 import { isWindowDragCandidate, shouldZoomWindowOnDoubleClick } from "./utils/windowChrome";
 import type {
+  AIIndexProgressDTO,
   AppSnapshot,
   CapitalizationPreviewDTO,
   DiscoveredSubfolderDTO,
@@ -39,6 +40,8 @@ const STORAGE_KEYS = {
   sidebarCollapsed: "verso.sidebarCollapsed",
   inspectorCollapsed: "verso.inspectorCollapsed",
   appearance: "verso.appearance",
+  textScale: "verso.textScale",
+  highContrast: "verso.highContrast",
   autoCheckUpdates: "verso.autoCheckUpdates",
   viewMode: "verso.viewMode",
 } as const;
@@ -76,6 +79,14 @@ export function App() {
     const stored = window.localStorage.getItem(STORAGE_KEYS.appearance);
     return stored === "light" || stored === "dark" ? stored : "system";
   });
+  const [textScale, setTextScale] = useState<TextScaleMode>(() => {
+    if (typeof window === "undefined") return "normal";
+    return window.localStorage.getItem(STORAGE_KEYS.textScale) === "large" ? "large" : "normal";
+  });
+  const [highContrast, setHighContrast] = useState(() =>
+    readStoredBoolean(STORAGE_KEYS.highContrast, false),
+  );
+  const [aiProgress, setAiProgress] = useState<AIIndexProgressDTO | null>(null);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(() =>
     readStoredBoolean(STORAGE_KEYS.autoCheckUpdates, true),
   );
@@ -189,6 +200,11 @@ export function App() {
       document.documentElement.dataset.fullscreen = fsState ? "true" : "false";
     });
     const unsubDrag = versoBridge.onDragHoverChange(setIsDragHovering);
+    const unsubAiProgress = versoBridge.onAIIndexProgress((prog) => setAiProgress(prog));
+    void versoBridge
+      .invoke("getAIIndexProgress")
+      .then((prog) => setAiProgress(prog))
+      .catch(() => {});
 
     const handleWindowFocus = () => setIsWindowActive(true);
     const handleWindowBlur = () => setIsWindowActive(false);
@@ -209,6 +225,7 @@ export function App() {
       unsubActive();
       unsubFullscreen();
       unsubDrag();
+      unsubAiProgress();
       window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("contextmenu", suppressGenericBrowserMenu);
@@ -243,6 +260,25 @@ export function App() {
     }
     window.localStorage.setItem(STORAGE_KEYS.appearance, appearance);
   }, [appearance]);
+
+  // Apply user-selectable accessibility preferences (Large Text + High Contrast)
+  useEffect(() => {
+    if (textScale === "large") {
+      document.documentElement.dataset.textScale = "large";
+    } else {
+      delete document.documentElement.dataset.textScale;
+    }
+    window.localStorage.setItem(STORAGE_KEYS.textScale, textScale);
+  }, [textScale]);
+
+  useEffect(() => {
+    if (highContrast) {
+      document.documentElement.dataset.contrast = "high";
+    } else {
+      delete document.documentElement.dataset.contrast;
+    }
+    window.localStorage.setItem(STORAGE_KEYS.highContrast, String(highContrast));
+  }, [highContrast]);
 
   const handleCheckUpdatesNow = useCallback(async () => {
     setCheckingUpdate(true);
@@ -1139,6 +1175,13 @@ export function App() {
             selectedRuleID={selectedRule?.id ?? null}
             selectedSubfolderPath={selectedSubfolderPath}
             hasUpdateAvailable={updateState?.status === "update_available"}
+            aiProgress={aiProgress}
+            onToggleAIIndexPaused={(paused) => {
+              void versoBridge
+                .invoke("setAIIndexPaused", { paused })
+                .then((prog) => setAiProgress(prog))
+                .catch(() => {});
+            }}
             onSelectRule={selectRuleAndPersist}
             onSelectSubfolder={(ruleID, relPath) => {
               if (ruleID !== selectedRuleID) {
@@ -1459,6 +1502,8 @@ export function App() {
           t={t}
           language={snapshot.uiLanguage}
           appearance={appearance}
+          textScale={textScale}
+          highContrast={highContrast}
           autoCheckUpdates={autoCheckUpdates}
           showMenuBarExtra={snapshot.showMenuBarExtra}
           launchAtLogin={snapshot.launchAtLoginEnabled}
@@ -1466,6 +1511,8 @@ export function App() {
           checkingUpdate={checkingUpdate}
           onChangeLanguage={handleChangeLanguage}
           onChangeAppearance={setAppearance}
+          onChangeTextScale={setTextScale}
+          onToggleHighContrast={setHighContrast}
           onToggleAutoCheckUpdates={(enabled) => {
             setAutoCheckUpdates(enabled);
             window.localStorage.setItem(STORAGE_KEYS.autoCheckUpdates, String(enabled));

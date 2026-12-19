@@ -368,4 +368,13 @@ export const frCatalog: TranslationCatalog = {
   settingsAIIndexSizeLabel: "Taille de l'index SQLite",
   settingsAIResetButton: "Réinitialiser l'index IA et les suggestions ignorées",
   settingsAIResetting: "Réinitialisation…",
+  settingsTextScaleLabel: "Taille du texte",
+  textScaleNormal: "Standard",
+  textScaleLarge: "Grand (confort)",
+  settingsHighContrastLabel: "Contraste élevé",
+  aiProgressIndexingLabel: "Indexation locale",
+  aiProgressPausedLabel: "Indexation en pause",
+  studioApplyAndNextButton: "Appliquer et suivante",
+  studioReusePrevDatePlaceButton: "Reprendre date et lieu précédents",
+  shortcutApplyNext: "Appliquer et photo suivante",
 };

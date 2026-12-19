@@ -3,7 +3,12 @@ import type { TranslationCatalog } from "../i18n";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { APP_VERSION } from "../utils/updateChecker";
 import { SfIcon } from "./SfIcons";
-import type { AppSnapshot, DiscoveredSubfolderDTO, FolderRuleDTO } from "../types/domain";
+import type {
+  AIIndexProgressDTO,
+  AppSnapshot,
+  DiscoveredSubfolderDTO,
+  FolderRuleDTO,
+} from "../types/domain";
 
 interface SidebarProps {
   width: number;
@@ -12,6 +17,8 @@ interface SidebarProps {
   selectedRuleID: string | null;
   selectedSubfolderPath: string | null;
   hasUpdateAvailable: boolean;
+  aiProgress?: AIIndexProgressDTO | null;
+  onToggleAIIndexPaused?: (paused: boolean) => void;
   onSelectRule: (id: string) => void;
   onSelectSubfolder: (ruleID: string, relativePath: string | null) => void;
   onRuleContextMenu: (event: React.MouseEvent, rule: FolderRuleDTO) => void;
@@ -108,6 +115,8 @@ export function Sidebar({
   selectedRuleID,
   selectedSubfolderPath,
   hasUpdateAvailable,
+  aiProgress,
+  onToggleAIIndexPaused,
   onSelectRule,
   onSelectSubfolder,
   onRuleContextMenu,
@@ -319,6 +328,45 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
+        {aiProgress &&
+          aiProgress.totalCount > 0 &&
+          (aiProgress.isIndexing ||
+            (aiProgress.isPaused && aiProgress.processedCount < aiProgress.totalCount)) && (
+            <div className="sidebar-ai-progress" data-testid="sidebar-ai-progress">
+              <div className="sidebar-ai-progress-top">
+                <span className="sidebar-ai-progress-label">
+                  <SfIcon name="sparkles" size={12} />
+                  <span>
+                    {aiProgress.isPaused ? t.aiProgressPausedLabel : t.aiProgressIndexingLabel}
+                  </span>
+                </span>
+                <span className="sidebar-ai-progress-count">
+                  {aiProgress.processedCount} / {aiProgress.totalCount}
+                </span>
+              </div>
+              <div className="sidebar-ai-progress-track">
+                <div
+                  className="sidebar-ai-progress-fill"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((aiProgress.processedCount / aiProgress.totalCount) * 100),
+                    )}%`,
+                  }}
+                />
+              </div>
+              {onToggleAIIndexPaused && (
+                <button
+                  type="button"
+                  className="btn btn-quiet sidebar-ai-pause-btn"
+                  data-testid="sidebar-ai-pause-btn"
+                  onClick={() => onToggleAIIndexPaused(!aiProgress.isPaused)}
+                >
+                  {aiProgress.isPaused ? t.resumeAll : t.pauseAll}
+                </button>
+              )}
+            </div>
+          )}
         <button
           type="button"
           className="sidebar-settings-btn"

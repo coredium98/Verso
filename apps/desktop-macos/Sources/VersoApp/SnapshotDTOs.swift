@@ -226,3 +226,11 @@ struct FaceApprovalItemDTO: Codable, Sendable {
 struct ApproveFaceSuggestionsPayloadDTO: Codable, Sendable {
     let approvals: [FaceApprovalItemDTO]
 }
+
+struct AIIndexProgressEventDTO: Codable, Sendable, Equatable {
+    var isIndexing: Bool
+    var isPaused: Bool
+    var processedCount: Int
+    var totalCount: Int
+    var currentFilename: String?
+}

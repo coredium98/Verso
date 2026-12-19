@@ -299,6 +299,13 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "clearAIIndex":
             return try encodeSuccess(daemon.clearAIIndex())
 
+        case "getAIIndexProgress":
+            return try encodeSuccess(daemon.getAIIndexProgress())
+
+        case "setAIIndexPaused":
+            let paused = (payload["paused"] as? Bool) ?? false
+            return try encodeSuccess(daemon.setAIIndexPaused(paused))
+
         case "analyzeFolderScans":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String

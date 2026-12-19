@@ -8,6 +8,7 @@ import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { SfIcon } from "./SfIcons";
 
 export type AppearanceMode = "system" | "light" | "dark";
+export type TextScaleMode = "normal" | "large";
 
 function formatIndexBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -36,6 +37,8 @@ interface SettingsModalProps {
   t: TranslationCatalog;
   language: UILanguage;
   appearance: AppearanceMode;
+  textScale?: TextScaleMode;
+  highContrast?: boolean;
   autoCheckUpdates: boolean;
   showMenuBarExtra: boolean;
   launchAtLogin: boolean;
@@ -43,6 +46,8 @@ interface SettingsModalProps {
   checkingUpdate: boolean;
   onChangeLanguage: (lang: UILanguage) => void;
   onChangeAppearance: (mode: AppearanceMode) => void;
+  onChangeTextScale?: (mode: TextScaleMode) => void;
+  onToggleHighContrast?: (enabled: boolean) => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
   onToggleShowMenuBarExtra: (visible: boolean) => void;
   onToggleLaunchAtLogin: (enabled: boolean) => void;
@@ -54,6 +59,8 @@ export function SettingsModal({
   t,
   language,
   appearance,
+  textScale = "normal",
+  highContrast = false,
   autoCheckUpdates,
   showMenuBarExtra,
   launchAtLogin,
@@ -61,6 +68,8 @@ export function SettingsModal({
   checkingUpdate,
   onChangeLanguage,
   onChangeAppearance,
+  onChangeTextScale,
+  onToggleHighContrast,
   onToggleAutoCheckUpdates,
   onToggleShowMenuBarExtra,
   onToggleLaunchAtLogin,
@@ -119,6 +128,7 @@ export function SettingsModal({
     { keys: formatPrimaryShortcut("A", { platform }), label: t.shortcutSelectAll },
     { keys: "Space", label: t.shortcutQuickLook },
     { keys: formatPrimaryShortcut("Z", { platform }), label: t.shortcutUndo },
+    { keys: formatPrimaryShortcut("↵", { platform }), label: t.shortcutApplyNext },
     { keys: formatPrimaryShortcut("R", { platform }), label: t.shortcutScan },
     { keys: formatPrimaryShortcut("N", { shift: true, platform }), label: t.shortcutNewFolder },
   ];
@@ -174,6 +184,42 @@ export function SettingsModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="settings-row">
+                <span className="settings-row-label">{t.settingsTextScaleLabel}</span>
+                <div className="glass-capsule">
+                  {(
+                    [
+                      { id: "normal", label: t.textScaleNormal },
+                      { id: "large", label: t.textScaleLarge },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`text-scale-${opt.id}`}
+                      className={`glass-tab-btn ${textScale === opt.id ? "is-active" : ""}`}
+                      onClick={() => onChangeTextScale?.(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <span className="settings-row-label">{t.settingsHighContrastLabel}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={highContrast}
+                  data-testid="high-contrast-switch"
+                  className="mac-switch"
+                  onClick={() => onToggleHighContrast?.(!highContrast)}
+                >
+                  <span className="mac-switch-thumb" />
+                </button>
               </div>
 
               <div className="settings-row">
