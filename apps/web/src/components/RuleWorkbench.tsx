@@ -467,6 +467,10 @@ export function RuleWorkbench({
         <FolderOverview
           rule={rule}
           selectedSubfolderPath={selectedSubfolderPath}
+          onSelectSubfolderPath={onSelectSubfolderPath}
+          viewMode={viewMode}
+          onChangeViewMode={onChangeViewMode}
+          searchInputRef={searchInputRef}
           language={language}
           t={t}
           onQuickLook={onQuickLook}

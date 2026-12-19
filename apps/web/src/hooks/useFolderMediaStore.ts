@@ -10,6 +10,7 @@ interface CachedScopeEntry {
 /** Module-level shared store so switching between Overview, Photos Studio, and Organization tabs is 0 ms. */
 const mediaScopeCache = new Map<string, CachedScopeEntry>();
 const invalidationListeners = new Set<(ruleID: string | null) => void>();
+const patchListeners = new Set<(updatedItems: MediaMetadataDTO[]) => void>();
 let lastSeenTopActivityID: string | null | undefined;
 let snapshotSubInitialized = false;
 
@@ -213,21 +214,35 @@ export function useFolderMedia(
     });
   }, [ruleID, relativeSubfolderPath]);
 
+  useEffect(() => {
+    const onPatched = (updatedItems: MediaMetadataDTO[]) => {
+      const byPath = new Map(updatedItems.map((i) => [i.filePath, i]));
+      setItems((prev) => {
+        let changed = false;
+        const next = prev.map((existing) => {
+          const replacement = byPath.get(existing.filePath);
+          if (!replacement) return existing;
+          changed = true;
+          return {
+            ...replacement,
+            relativeFolder: existing.relativeFolder ?? replacement.relativeFolder,
+          };
+        });
+        return changed ? next : prev;
+      });
+    };
+    patchListeners.add(onPatched);
+    return () => {
+      patchListeners.delete(onPatched);
+    };
+  }, []);
+
   const applyUpdatedItemsInPlace = useCallback((updatedItems: MediaMetadataDTO[]) => {
     if (!updatedItems || updatedItems.length === 0) return;
     patchCachedMediaItems(updatedItems);
-    const byPath = new Map(updatedItems.map((i) => [i.filePath, i]));
-    setItems((prev) =>
-      prev.map((existing) => {
-        const replacement = byPath.get(existing.filePath);
-        return replacement
-          ? {
-              ...replacement,
-              relativeFolder: existing.relativeFolder ?? replacement.relativeFolder,
-            }
-          : existing;
-      }),
-    );
+    for (const listener of patchListeners) {
+      listener(updatedItems);
+    }
   }, []);
 
   return {

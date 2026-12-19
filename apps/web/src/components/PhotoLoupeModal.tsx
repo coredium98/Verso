@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TranslationCatalog } from "../i18n/types";
-import type { MediaMetadataDTO, UILanguage } from "../types/domain";
-import { formatExistingExifDate } from "../utils/dateParser";
+import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
+import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
+import {
+  searchLocalPlaces,
+  searchOpenStreetMapPlaces,
+  type PlaceSuggestion,
+} from "../utils/placeSearch";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { SfIcon } from "./SfIcons";
 
@@ -11,9 +16,11 @@ interface PhotoLoupeModalProps {
   activeIndex: number;
   language: UILanguage;
   t: TranslationCatalog;
+  defaultInspectorOpen?: boolean;
   onChangeIndex: (nextIndex: number) => void;
   onRotatePhoto: (filePath: string, degreesClockwise: number) => void;
   onOpenFaceTagModal: (photo: MediaMetadataDTO) => void;
+  onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<void>;
   onNativeQuickLook: (filePath: string) => void;
   onClose: () => void;
 }
@@ -23,29 +30,201 @@ export function PhotoLoupeModal({
   activeIndex,
   language,
   t,
+  defaultInspectorOpen = true,
   onChangeIndex,
   onRotatePhoto,
   onOpenFaceTagModal,
+  onApplyMetadata,
   onNativeQuickLook,
   onClose,
 }: PhotoLoupeModalProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [showFaces, setShowFaces] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(
+    Boolean(onApplyMetadata) && defaultInspectorOpen,
+  );
   const dragStartRef = useRef<{ x: number; y: number; origX: number; origY: number } | null>(null);
 
-  const photo = items[activeIndex] ?? null;
+  // Live side-panel metadata editor state inside Loupe
+  const [dateInput, setDateInput] = useState("");
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [selectedPlace, setSelectedPlace] = useState<PlaceSuggestion | null>(null);
+  const [localResults, setLocalResults] = useState<PlaceSuggestion[]>([]);
+  const [osmResults, setOsmResults] = useState<PlaceSuggestion[]>([]);
+  const [peopleInput, setPeopleInput] = useState("");
+  const [captionInput, setCaptionInput] = useState("");
+  const [saving, setSaving] = useState(false);
 
+  const photo = items[activeIndex] ?? null;
+  const parsedDate = useMemo(() => parseNaturalDate(dateInput, language), [dateInput, language]);
+
+  // Reset zoom and sync form inputs whenever navigating to another photo
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-  }, [activeIndex, photo?.modifiedAtUnixMs]);
+    if (!photo) return;
+    setDateInput(formatExistingExifDate(photo.captureDateRaw, language) ?? "");
+    const existingPlace = [photo.sublocation, photo.city, photo.state, photo.country]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .join(", ");
+    setPlaceQuery(existingPlace);
+    setSelectedPlace(null);
+    setLocalResults([]);
+    setOsmResults([]);
+    const uniquePeople = Array.from(
+      new Set(
+        [
+          ...(photo.people ?? []),
+          ...(photo.faceRegions ?? []).map((f) => f.name.trim()).filter(Boolean),
+        ].filter(Boolean),
+      ),
+    );
+    setPeopleInput(uniquePeople.join(", "));
+    setCaptionInput(photo.caption ?? "");
+  }, [activeIndex, language, photo]);
+
+  // Hybrid offline + OpenStreetMap place suggestions inside Loupe side panel
+  useEffect(() => {
+    const trimmed = placeQuery.trim();
+    if (!inspectorOpen || selectedPlace || trimmed.length < 2) {
+      setLocalResults([]);
+      setOsmResults([]);
+      return;
+    }
+    const existingPlace = photo
+      ? [photo.sublocation, photo.city, photo.state, photo.country]
+          .filter((v): v is string => Boolean(v && v.trim()))
+          .join(", ")
+      : "";
+    if (trimmed === existingPlace) {
+      setLocalResults([]);
+      setOsmResults([]);
+      return;
+    }
+
+    setLocalResults(searchLocalPlaces(trimmed, 4));
+    if (trimmed.length < 3) {
+      setOsmResults([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void searchOpenStreetMapPlaces(trimmed, language, controller.signal)
+        .then((remote) => {
+          if (!controller.signal.aborted) setOsmResults(remote);
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [inspectorOpen, language, photo, placeQuery, selectedPlace]);
+
+  const buildLoupePatch = (): MediaMetadataPatchDTO | null => {
+    if (!photo) return null;
+    const patch: MediaMetadataPatchDTO = {};
+    let hasChanges = false;
+
+    const currentDateFormatted = formatExistingExifDate(photo.captureDateRaw, language) ?? "";
+    if (dateInput.trim() !== currentDateFormatted && parsedDate) {
+      patch.exifDateString = parsedDate.exifDateString;
+      patch.iptcDateString = parsedDate.iptcDateString;
+      hasChanges = true;
+    }
+
+    const existingPlace = [photo.sublocation, photo.city, photo.state, photo.country]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .join(", ");
+    const cleanPlace = placeQuery.trim();
+    if (selectedPlace) {
+      patch.gps = { latitude: selectedPlace.latitude, longitude: selectedPlace.longitude };
+      if (selectedPlace.city) patch.city = selectedPlace.city;
+      if (selectedPlace.state) patch.state = selectedPlace.state;
+      if (selectedPlace.country) patch.country = selectedPlace.country;
+      if (selectedPlace.sublocation) patch.sublocation = selectedPlace.sublocation;
+      hasChanges = true;
+    } else if (cleanPlace.length > 0 && cleanPlace !== existingPlace) {
+      patch.sublocation = cleanPlace;
+      hasChanges = true;
+    }
+
+    const existingPeople = Array.from(
+      new Set(
+        [
+          ...(photo.people ?? []),
+          ...(photo.faceRegions ?? []).map((f) => f.name.trim()).filter(Boolean),
+        ].filter(Boolean),
+      ),
+    ).join(", ");
+    const cleanPeople = peopleInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (cleanPeople.join(", ") !== existingPeople && cleanPeople.length > 0) {
+      patch.people = cleanPeople;
+      hasChanges = true;
+    }
+
+    const existingCaption = photo.caption ?? "";
+    if (captionInput.trim() !== existingCaption.trim()) {
+      patch.caption = captionInput.trim();
+      hasChanges = true;
+    }
+
+    return hasChanges ? patch : null;
+  };
+
+  const handleSaveInline = async (advanceNext: boolean) => {
+    if (!photo || !onApplyMetadata || saving) return;
+    const patch = buildLoupePatch();
+    if (!patch) {
+      if (advanceNext && activeIndex < items.length - 1) {
+        onChangeIndex(activeIndex + 1);
+      }
+      return;
+    }
+    setSaving(true);
+    try {
+      await onApplyMetadata(photo.filePath, patch);
+      if (advanceNext && activeIndex < items.length - 1) {
+        onChangeIndex(activeIndex + 1);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveInlineRef = useRef(handleSaveInline);
+  handleSaveInlineRef.current = handleSaveInline;
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT";
+
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && inspectorOpen && onApplyMetadata) {
+        e.preventDefault();
+        void handleSaveInlineRef.current(true);
+        return;
+      }
+
+      if (inEditable) return;
+
+      if (e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey && onApplyMetadata) {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
       } else if (e.key === "ArrowLeft" && activeIndex > 0) {
         e.preventDefault();
         onChangeIndex(activeIndex - 1);
@@ -70,7 +249,7 @@ export function PhotoLoupeModal({
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [activeIndex, items.length, onChangeIndex, onClose]);
+  }, [activeIndex, inspectorOpen, items.length, onApplyMetadata, onChangeIndex, onClose]);
 
   if (!photo) return null;
 
@@ -86,6 +265,8 @@ export function PhotoLoupeModal({
     ),
   );
   const faceRegions = photo.faceRegions ?? [];
+  const mergedPlaceSuggestions = [...localResults, ...osmResults].slice(0, 5);
+  const canSave = Boolean(buildLoupePatch()) && !saving;
 
   const modal = (
     <div
@@ -167,6 +348,18 @@ export function PhotoLoupeModal({
               </>
             )}
 
+            {onApplyMetadata && (
+              <button
+                type="button"
+                data-testid="loupe-inspector-toggle"
+                className={`btn studio-compact-btn ${inspectorOpen ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setInspectorOpen((v) => !v)}
+              >
+                <SfIcon name="info.circle" size={14} />
+                <span>{t.loupeInspectorToggle}</span>
+              </button>
+            )}
+
             <button
               type="button"
               className="btn btn-quiet studio-compact-btn"
@@ -180,99 +373,234 @@ export function PhotoLoupeModal({
           </div>
         </header>
 
-        {/* Center Zoomable Stage */}
-        <div
-          className={`loupe-stage ${zoom > 1 ? "is-zoomed" : ""}`}
-          onDoubleClick={() => {
-            if (zoom > 1) {
-              setZoom(1);
-              setPan({ x: 0, y: 0 });
-            } else {
-              setZoom(2);
-            }
-          }}
-          onMouseDown={(e) => {
-            if (zoom <= 1) return;
-            e.preventDefault();
-            dragStartRef.current = {
-              x: e.clientX,
-              y: e.clientY,
-              origX: pan.x,
-              origY: pan.y,
-            };
-          }}
-          onMouseMove={(e) => {
-            if (!dragStartRef.current) return;
-            setPan({
-              x: dragStartRef.current.origX + (e.clientX - dragStartRef.current.x),
-              y: dragStartRef.current.origY + (e.clientY - dragStartRef.current.y),
-            });
-          }}
-          onMouseUp={() => {
-            dragStartRef.current = null;
-          }}
-          onMouseLeave={() => {
-            dragStartRef.current = null;
-          }}
-        >
-          {activeIndex > 0 && (
-            <button
-              type="button"
-              className="loupe-nav-btn is-prev"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChangeIndex(activeIndex - 1);
-              }}
-              aria-label="Previous photo"
-            >
-              ‹
-            </button>
-          )}
-
+        {/* Main Body: Zoomable Photo Stage + Optional Live Side Editor */}
+        <div className="loupe-body">
           <div
-            className="loupe-canvas"
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            className={`loupe-stage ${zoom > 1 ? "is-zoomed" : ""}`}
+            onDoubleClick={() => {
+              if (zoom > 1) {
+                setZoom(1);
+                setPan({ x: 0, y: 0 });
+              } else {
+                setZoom(2);
+              }
+            }}
+            onMouseDown={(e) => {
+              if (zoom <= 1) return;
+              e.preventDefault();
+              dragStartRef.current = {
+                x: e.clientX,
+                y: e.clientY,
+                origX: pan.x,
+                origY: pan.y,
+              };
+            }}
+            onMouseMove={(e) => {
+              if (!dragStartRef.current) return;
+              setPan({
+                x: dragStartRef.current.origX + (e.clientX - dragStartRef.current.x),
+                y: dragStartRef.current.origY + (e.clientY - dragStartRef.current.y),
+              });
+            }}
+            onMouseUp={() => {
+              dragStartRef.current = null;
+            }}
+            onMouseLeave={() => {
+              dragStartRef.current = null;
             }}
           >
-            <div className="loupe-image-frame">
-              <img
-                src={highResUrl}
-                alt={photo.filename}
-                className="loupe-image"
-                draggable={false}
-              />
-              {showFaces &&
-                zoom === 1 &&
-                faceRegions.map((f) => (
-                  <div
-                    key={f.id}
-                    className="loupe-face-box"
-                    style={{
-                      left: `${(f.x - f.width / 2) * 100}%`,
-                      top: `${(f.y - f.height / 2) * 100}%`,
-                      width: `${f.width * 100}%`,
-                      height: `${f.height * 100}%`,
-                    }}
-                  >
-                    {f.name.trim() && <span className="loupe-face-tag">{f.name}</span>}
-                  </div>
-                ))}
+            {activeIndex > 0 && (
+              <button
+                type="button"
+                className="loupe-nav-btn is-prev"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChangeIndex(activeIndex - 1);
+                }}
+                aria-label="Previous photo"
+              >
+                ‹
+              </button>
+            )}
+
+            <div
+              className="loupe-canvas"
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+              }}
+            >
+              <div className="loupe-image-frame">
+                <img
+                  src={highResUrl}
+                  alt={photo.filename}
+                  className="loupe-image"
+                  draggable={false}
+                />
+                {showFaces &&
+                  zoom === 1 &&
+                  faceRegions.map((f) => (
+                    <div
+                      key={f.id}
+                      className="loupe-face-box"
+                      style={{
+                        left: `${(f.x - f.width / 2) * 100}%`,
+                        top: `${(f.y - f.height / 2) * 100}%`,
+                        width: `${f.width * 100}%`,
+                        height: `${f.height * 100}%`,
+                      }}
+                    >
+                      {f.name.trim() && <span className="loupe-face-tag">{f.name}</span>}
+                    </div>
+                  ))}
+              </div>
             </div>
+
+            {activeIndex < items.length - 1 && (
+              <button
+                type="button"
+                className="loupe-nav-btn is-next"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChangeIndex(activeIndex + 1);
+                }}
+                aria-label="Next photo"
+              >
+                ›
+              </button>
+            )}
           </div>
 
-          {activeIndex < items.length - 1 && (
-            <button
-              type="button"
-              className="loupe-nav-btn is-next"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChangeIndex(activeIndex + 1);
-              }}
-              aria-label="Next photo"
-            >
-              ›
-            </button>
+          {inspectorOpen && onApplyMetadata && (
+            <aside className="loupe-inspector-drawer" data-testid="loupe-inspector-panel">
+              <div className="loupe-inspector-section">
+                <div className="loupe-inspector-heading">{t.studioCurrentHeading}</div>
+                <div className="loupe-inspector-meta-list">
+                  <div className="studio-current-row">
+                    <span className="studio-current-label">{t.studioFieldDate}</span>
+                    <span className={`studio-current-val ${dateLabel ? "" : "is-missing"}`}>
+                      {dateLabel ?? t.studioValueMissing}
+                    </span>
+                  </div>
+                  <div className="studio-current-row">
+                    <span className="studio-current-label">{t.studioFieldPlace}</span>
+                    <span
+                      className={`studio-current-val ${placeParts.length > 0 ? "" : "is-missing"}`}
+                    >
+                      {placeParts.length > 0 ? placeParts.join(", ") : t.studioValueMissing}
+                    </span>
+                  </div>
+                  <div className="studio-current-row">
+                    <span className="studio-current-label">{t.studioFieldPeople}</span>
+                    <span
+                      className={`studio-current-val ${peopleList.length > 0 ? "" : "is-missing"}`}
+                    >
+                      {peopleList.length > 0 ? peopleList.join(", ") : t.studioValueNone}
+                    </span>
+                  </div>
+                  {photo.relativeFolder && (
+                    <div className="studio-current-row">
+                      <span className="studio-current-label">{t.studioFolderLabel}</span>
+                      <span className="studio-current-val">{photo.relativeFolder}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="loupe-inspector-section">
+                <label className="loupe-field">
+                  <span className="loupe-inspector-heading">{t.studioWhenHeading}</span>
+                  <input
+                    type="text"
+                    className="input-field"
+                    data-testid="loupe-date-input"
+                    placeholder={t.studioDateInputPlaceholder}
+                    value={dateInput}
+                    onChange={(e) => setDateInput(e.target.value)}
+                  />
+                  {parsedDate && <span className="form-row-hint">✓ {parsedDate.displayLabel}</span>}
+                </label>
+
+                <label className="loupe-field">
+                  <span className="loupe-inspector-heading">{t.studioWhereHeading}</span>
+                  <input
+                    type="text"
+                    className="input-field"
+                    data-testid="loupe-place-input"
+                    placeholder={t.studioPlacePlaceholder}
+                    value={placeQuery}
+                    onChange={(e) => {
+                      setPlaceQuery(e.target.value);
+                      setSelectedPlace(null);
+                    }}
+                  />
+                  {mergedPlaceSuggestions.length > 0 && !selectedPlace && (
+                    <div className="studio-place-dropdown">
+                      {mergedPlaceSuggestions.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className="studio-place-option"
+                          onClick={() => {
+                            setSelectedPlace(s);
+                            setPlaceQuery(s.label);
+                            setLocalResults([]);
+                            setOsmResults([]);
+                          }}
+                        >
+                          <span>{s.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </label>
+
+                <label className="loupe-field">
+                  <span className="loupe-inspector-heading">{t.studioFieldPeople}</span>
+                  <input
+                    type="text"
+                    className="input-field"
+                    data-testid="loupe-people-input"
+                    placeholder={t.studioPeoplePlaceholder}
+                    value={peopleInput}
+                    onChange={(e) => setPeopleInput(e.target.value)}
+                  />
+                </label>
+
+                <label className="loupe-field">
+                  <span className="loupe-inspector-heading">{t.studioFieldStory}</span>
+                  <textarea
+                    rows={3}
+                    className="input-field"
+                    data-testid="loupe-story-input"
+                    placeholder={t.studioCaptionPlaceholder}
+                    value={captionInput}
+                    onChange={(e) => setCaptionInput(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div className="loupe-inspector-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary studio-apply-pill-btn"
+                  data-testid="loupe-apply-btn"
+                  disabled={!canSave}
+                  onClick={() => void handleSaveInline(false)}
+                >
+                  {t.studioApplyButton}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary studio-apply-pill-btn"
+                  data-testid="loupe-apply-next-btn"
+                  disabled={!canSave && activeIndex >= items.length - 1}
+                  title={`${t.studioApplyAndNextButton} (⌘↵)`}
+                  onClick={() => void handleSaveInline(true)}
+                >
+                  {t.studioApplyAndNextButton}
+                </button>
+              </div>
+            </aside>
           )}
         </div>
 

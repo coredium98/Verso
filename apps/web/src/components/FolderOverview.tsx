@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { TranslationCatalog } from "../i18n/types";
@@ -7,19 +7,24 @@ import type {
   FolderRuleDTO,
   MediaMetadataDTO,
   SouvenirBookLayout,
+  SouvenirBookTheme,
   UILanguage,
 } from "../types/domain";
-import { formatExistingExifDate } from "../utils/dateParser";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { ExportBookDialog } from "./ExportBookDialog";
+import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { SfIcon } from "./SfIcons";
-import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
+import { VersoStudio } from "./VersoStudio";
 
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
   selectedSubfolderPath: string | null;
+  onSelectSubfolderPath?: (path: string | null) => void;
+  viewMode?: FinderViewMode;
+  onChangeViewMode?: (mode: FinderViewMode) => void;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
   language: UILanguage;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
@@ -80,6 +85,10 @@ function extractPeopleNames(item: MediaMetadataDTO): string[] {
 export function FolderOverview({
   rule,
   selectedSubfolderPath,
+  onSelectSubfolderPath,
+  viewMode,
+  onChangeViewMode,
+  searchInputRef,
   language,
   t,
   onQuickLook,
@@ -93,11 +102,16 @@ export function FolderOverview({
     onError,
   );
   const [drilldown, setDrilldown] = useState<DrilldownFilter | null>(null);
+  const [localViewMode, setLocalViewMode] = useState<FinderViewMode>("icons");
   const [approving, setApproving] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
   const [exportingBook, setExportingBook] = useState(false);
+
+  const effectiveViewMode = viewMode ?? localViewMode;
+  const handleChangeViewMode = onChangeViewMode ?? setLocalViewMode;
+  const handleSelectSubfolder = onSelectSubfolderPath ?? (() => {});
 
   useEffect(() => {
     setDrilldown(null);
@@ -237,28 +251,33 @@ export function FolderOverview({
     };
   }, [items]);
 
-  const drilldownItems = useMemo(() => {
-    if (!drilldown) return [];
-    switch (drilldown.kind) {
-      case "person": {
-        const target = drilldown.name.toLowerCase();
-        return items.filter((item) =>
-          extractPeopleNames(item).some((n) => n.toLowerCase() === target),
-        );
-      }
-      case "year":
-        return items.filter((item) => extractYear(item.captureDateRaw) === drilldown.year);
-      case "decade":
-        return items.filter((item) => {
+  const drilldownPredicate = useCallback(
+    (item: MediaMetadataDTO): boolean => {
+      if (!drilldown) return true;
+      switch (drilldown.kind) {
+        case "person": {
+          const target = drilldown.name.toLowerCase();
+          return extractPeopleNames(item).some((n) => n.toLowerCase() === target);
+        }
+        case "year":
+          return extractYear(item.captureDateRaw) === drilldown.year;
+        case "decade": {
           const y = Number(extractYear(item.captureDateRaw));
           return Number.isFinite(y) && Math.floor(y / 10) * 10 === drilldown.decade;
-        });
-      case "place":
-        return items.filter((item) => extractPlaceLabel(item) === drilldown.place);
-      case "geo":
-        return items.filter((item) => drilldown.filePaths.has(item.filePath));
-    }
-  }, [drilldown, items]);
+        }
+        case "place":
+          return extractPlaceLabel(item) === drilldown.place;
+        case "geo":
+          return drilldown.filePaths.has(item.filePath);
+      }
+    },
+    [drilldown],
+  );
+
+  const drilldownItems = useMemo(() => {
+    if (!drilldown) return [];
+    return items.filter(drilldownPredicate);
+  }, [drilldown, drilldownPredicate, items]);
 
   const activeBookItems = useMemo(() => {
     const base = drilldown ? drilldownItems : items;
@@ -269,6 +288,8 @@ export function FolderOverview({
     title: string;
     subtitle: string;
     layout: SouvenirBookLayout;
+    theme: SouvenirBookTheme;
+    sortChronologically: boolean;
   }) => {
     if (activeBookItems.length === 0) return;
     setExportingBook(true);
@@ -278,6 +299,9 @@ export function FolderOverview({
         title: options.title,
         subtitle: options.subtitle.trim() || null,
         layout: options.layout,
+        theme: options.theme,
+        language,
+        sortChronologically: options.sortChronologically,
       });
       setBookDialogOpen(false);
       if (!res.cancelled && res.outputPath) {
@@ -340,7 +364,7 @@ export function FolderOverview({
               : drilldown.place;
 
     return (
-      <div className="overview-container">
+      <div className="overview-container overview-drilldown-shell">
         <div className="overview-drilldown-bar">
           <button type="button" className="btn btn-secondary" onClick={() => setDrilldown(null)}>
             {t.overviewBackToSummary}
@@ -357,7 +381,8 @@ export function FolderOverview({
                 data-testid="overview-export-book-btn"
                 onClick={() => setBookDialogOpen(true)}
               >
-                {t.exportBookButton}
+                <SfIcon name="square.and.arrow.up" size={14} />
+                <span>{t.exportBookButton}</span>
               </button>
             )}
             <button type="button" className="btn btn-quiet" onClick={onOpenStudio}>
@@ -366,50 +391,24 @@ export function FolderOverview({
           </div>
         </div>
 
-        <VirtualizedPhotoGrid
-          sections={[
-            {
-              key: "__drilldown__",
-              entries: drilldownItems.map((item, flatIndex) => ({ item, flatIndex })),
-            },
-          ]}
-          renderTile={(item) => {
-            const dateText = formatExistingExifDate(item.captureDateRaw, language);
-            const placeText = extractPlaceLabel(item);
-            const thumbUrl = buildThumbUrl(item.filePath, 180, { mtime: item.modifiedAtUnixMs });
-            return (
-              <button
-                key={item.filePath}
-                type="button"
-                className="studio-tile"
-                onDoubleClick={() => onQuickLook(item.filePath)}
-                onClick={() => onQuickLook(item.filePath)}
-              >
-                <div className="studio-tile-thumb-wrap">
-                  <img
-                    src={thumbUrl}
-                    alt={item.filename}
-                    width={240}
-                    height={180}
-                    loading="lazy"
-                    decoding="async"
-                    className="studio-tile-thumb"
-                  />
-                  {item.isCloudEvicted && <span className="studio-cloud-badge">iCloud</span>}
-                </div>
-                <div className="studio-tile-meta">
-                  <span className="studio-tile-name" title={item.filename}>
-                    {item.filename}
-                  </span>
-                  <span className="studio-tile-sub">
-                    {dateText ?? t.studioNoDateBadge}
-                    {placeText ? ` · ${placeText}` : ""}
-                  </span>
-                </div>
-              </button>
-            );
-          }}
-        />
+        <div className="overview-drilldown-workspace" data-testid="overview-drilldown-studio">
+          <VersoStudio
+            rule={rule}
+            selectedSubfolderPath={selectedSubfolderPath}
+            onSelectSubfolderPath={handleSelectSubfolder}
+            viewMode={effectiveViewMode}
+            onChangeViewMode={handleChangeViewMode}
+            searchInputRef={searchInputRef}
+            subsetFilter={drilldownPredicate}
+            hidePeopleBanner={true}
+            compactDrilldownMode={true}
+            language={language}
+            t={t}
+            onQuickLook={onQuickLook}
+            onStatusNotice={onStatusNotice}
+            onError={onError}
+          />
+        </div>
         {bookDialogOpen && (
           <ExportBookDialog
             defaultTitle={heading}

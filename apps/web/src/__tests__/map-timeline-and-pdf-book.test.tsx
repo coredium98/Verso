@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type { FolderRuleDTO, MediaMetadataDTO, SouvenirBookPayloadDTO } from "../types/domain";
+import type {
+  FolderRuleDTO,
+  MediaMetadataDTO,
+  MediaMetadataPatchDTO,
+  SouvenirBookPayloadDTO,
+} from "../types/domain";
 
 afterEach(() => {
   cleanup();
@@ -11,9 +16,10 @@ afterEach(() => {
   delete window.webkit;
 });
 
-describe("OfflineGeoMap, Decade Timeline, and Souvenir PDF Book export (zero mocks)", () => {
-  it("renders offline GPS pins, filters by decade, and invokes exportSouvenirBookPdf", async () => {
+describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial PDF Book export (zero mocks)", () => {
+  it("renders map/timeline, exports themed PDF book, and allows live side-panel + Loupe editing inside person drilldown", async () => {
     const exportedBooks: SouvenirBookPayloadDTO[] = [];
+    const appliedBatches: Array<{ filePaths: string[]; patch: MediaMetadataPatchDTO }> = [];
 
     const photos: MediaMetadataDTO[] = [
       {
@@ -39,6 +45,7 @@ describe("OfflineGeoMap, Decade Timeline, and Souvenir PDF Book export (zero moc
         city: "Paris",
         country: "France",
         gps: { latitude: 48.8566, longitude: 2.3522 },
+        people: ["Jeanne"],
         isCloudEvicted: false,
         metadataLoaded: true,
       },
@@ -68,13 +75,34 @@ describe("OfflineGeoMap, Decade Timeline, and Souvenir PDF Book export (zero moc
             if (msg.command === "analyzeFolderScans") {
               return JSON.stringify({ ok: true, data: { insights: {}, duplicateGroups: [] } });
             }
+            if (msg.command === "applyMetadataBatch") {
+              const p = msg.payload as { filePaths: string[]; patch: MediaMetadataPatchDTO };
+              appliedBatches.push(p);
+              const updatedItems = photos
+                .filter((ph) => p.filePaths.includes(ph.filePath))
+                .map((ph) => ({
+                  ...ph,
+                  caption: p.patch.caption ?? ph.caption,
+                  captureDateRaw: p.patch.exifDateString ?? ph.captureDateRaw,
+                }));
+              return JSON.stringify({
+                ok: true,
+                data: {
+                  updatedCount: updatedItems.length,
+                  failedCount: 0,
+                  firstError: null,
+                  canUndoMetadata: true,
+                  updatedItems,
+                },
+              });
+            }
             if (msg.command === "exportSouvenirBookPdf") {
               exportedBooks.push(msg.payload as unknown as SouvenirBookPayloadDTO);
               return JSON.stringify({
                 ok: true,
                 data: {
                   outputPath: "/tmp/album.pdf",
-                  pageCount: 3,
+                  pageCount: 2,
                   photoCount: 2,
                   cancelled: false,
                 },
@@ -112,6 +140,7 @@ describe("OfflineGeoMap, Decade Timeline, and Souvenir PDF Book export (zero moc
       <FolderOverview
         rule={rule}
         selectedSubfolderPath={null}
+        viewMode="gallery"
         language="fr"
         t={t}
         onQuickLook={() => {}}
@@ -129,23 +158,45 @@ describe("OfflineGeoMap, Decade Timeline, and Souvenir PDF Book export (zero moc
     expect(screen.getByTestId("decade-pill-1970")).toBeTruthy();
     expect(screen.getByTestId("decade-pill-1990")).toBeTruthy();
 
-    // 2. Open PDF Souvenir Book dialog and export
+    // 2. Open Apple-editorial PDF Souvenir Book dialog, pick Museum Dark theme & Mosaic layout
     fireEvent.click(screen.getByTestId("overview-export-book-btn"));
     const titleInput = (await screen.findByTestId("book-title-input")) as HTMLInputElement;
     fireEvent.change(titleInput, { target: { value: "Souvenirs 1978-1995" } });
-    fireEvent.change(screen.getByTestId("book-layout-select"), { target: { value: "twoPerPage" } });
+    fireEvent.click(screen.getByTestId("book-theme-museumDark"));
+    fireEvent.click(screen.getByTestId("book-layout-mosaicGrid"));
     fireEvent.click(screen.getByTestId("book-export-confirm-btn"));
 
     await waitFor(() => {
       expect(exportedBooks.length).toBe(1);
     });
     expect(exportedBooks[0].title).toBe("Souvenirs 1978-1995");
-    expect(exportedBooks[0].layout).toBe("twoPerPage");
+    expect(exportedBooks[0].theme).toBe("museumDark");
+    expect(exportedBooks[0].layout).toBe("mosaicGrid");
+    expect(exportedBooks[0].sortChronologically).toBe(true);
+    expect(exportedBooks[0].language).toBe("fr");
     expect(exportedBooks[0].filePaths.length).toBe(2);
     expect(notices[0]).toContain("Album PDF");
 
-    // 3. Click 1970s decade pill -> enters drilldown showing 1970s
-    fireEvent.click(screen.getByTestId("decade-pill-1970"));
-    expect(await screen.findByText("1970s")).toBeTruthy();
+    // 3. Click Jeanne person card -> enters drilldown WITH embedded VersoStudio side inspector
+    fireEvent.click(screen.getByText("Jeanne"));
+    await screen.findByTestId("overview-drilldown-studio");
+
+    // 4. Single-click the photo inside Jeanne's drilldown -> selects into right side inspector with preview
+    const heroPhoto = await screen.findByAltText("montreal.tif");
+    fireEvent.click(heroPhoto);
+    const previewBtn = await screen.findByTestId("studio-inspector-preview-btn");
+
+    // 5. Open Loupe lightbox from inspector preview -> side editor drawer is open next to full photo
+    fireEvent.click(previewBtn);
+    await screen.findByTestId("loupe-inspector-panel");
+    const storyInput = screen.getByTestId("loupe-story-input") as HTMLTextAreaElement;
+    fireEvent.change(storyInput, { target: { value: "Souvenir inoubliable à Montréal" } });
+    fireEvent.click(screen.getByTestId("loupe-apply-btn"));
+
+    await waitFor(() => {
+      expect(appliedBatches.length).toBe(1);
+    });
+    expect(appliedBatches[0].filePaths).toEqual(["/archive/1978/montreal.tif"]);
+    expect(appliedBatches[0].patch.caption).toBe("Souvenir inoubliable à Montréal");
   });
 });
