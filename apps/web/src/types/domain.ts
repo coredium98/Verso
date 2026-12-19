@@ -84,12 +84,49 @@ export interface FaceRegionDTO {
 
 export interface FaceSuggestionDTO {
   id: string;
+  dismissKey?: string;
   filePath: string;
   filename: string;
   relativeFolder: string;
+  modifiedAtUnixMs?: number;
   faceRegion: FaceRegionDTO;
   suggestedName: string;
   confidence: number;
+}
+
+export interface ClusteredFaceItemDTO {
+  id: string;
+  dismissKey: string;
+  filePath: string;
+  filename: string;
+  relativeFolder: string;
+  modifiedAtUnixMs: number;
+  faceRegion: FaceRegionDTO;
+  similarityPct: number;
+}
+
+export interface UnknownFaceClusterDTO {
+  clusterID: string;
+  faces: ClusteredFaceItemDTO[];
+  distinctPhotoCount: number;
+  averageSimilarityPct: number;
+}
+
+export interface PeopleAnalysisDTO {
+  engineName: string;
+  isBiometricModelLoaded: boolean;
+  indexedPhotoCount: number;
+  totalLocalPhotoCount: number;
+  knownSuggestions: FaceSuggestionDTO[];
+  unknownClusters: UnknownFaceClusterDTO[];
+}
+
+export interface VersoIndexStatsDTO {
+  indexedPhotoCount: number;
+  indexedFaceCount: number;
+  dismissedSuggestionCount: number;
+  databaseSizeBytes: number;
+  activeFaceModel: string;
 }
 
 export interface MediaMetadataDTO {

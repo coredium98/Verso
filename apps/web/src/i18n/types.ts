@@ -282,4 +282,16 @@ export interface TranslationCatalog {
   viewColPlace: string;
   viewColPeople: string;
   viewColSize: string;
+  peopleClustersHeading: string;
+  peopleClustersIndexing: string;
+  peopleClustersLocalBadge: string;
+  peopleClusterWhoIsThis: string;
+  peopleClusterNamePlaceholder: string;
+  peopleClusterAssignButton: string;
+  peopleClusterConfirmButton: string;
+  peopleClusterNotPersonButton: string;
+  peopleClusterDismissGroupButton: string;
+  peopleClusterRescanButton: string;
+  peopleClusterSelectAll: string;
+  peopleClusterEmpty: string;
 }

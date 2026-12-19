@@ -273,6 +273,25 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let dto = try decodePayload(ApproveFaceSuggestionsPayloadDTO.self, from: payload)
             return try encodeSuccess(await daemon.approveFaceSuggestions(dto))
 
+        case "analyzeFolderPeople":
+            let ruleID = (payload["ruleID"] as? String) ?? ""
+            let rel = payload["relativeSubfolderPath"] as? String
+            return try encodeSuccess(
+                await daemon.analyzeFolderPeople(ruleID: ruleID, relativeSubfolderPath: rel)
+            )
+
+        case "dismissAISuggestions":
+            let keys = (payload["keys"] as? [String]) ?? []
+            let kind = (payload["kind"] as? String) ?? "face"
+            let count = daemon.dismissAISuggestions(keys: keys, kind: kind)
+            return try encodeSuccess(["dismissedCount": count])
+
+        case "getAIIndexStats":
+            return try encodeSuccess(daemon.getAIIndexStats())
+
+        case "clearAIIndex":
+            return try encodeSuccess(daemon.clearAIIndex())
+
         default:
             return encodeError("Unknown command: \(command)")
         }

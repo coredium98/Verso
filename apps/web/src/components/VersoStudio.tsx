@@ -20,6 +20,7 @@ import { buildThumbUrl } from "../utils/thumbUrl";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
+import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
@@ -758,6 +759,30 @@ export function VersoStudio({
               </button>
             ))}
           </div>
+        )}
+
+        {folderScopedItems.length > 0 && (
+          <PeopleClusterBanner
+            ruleID={rule.id}
+            relativeSubfolderPath={effectiveSubfolderPath}
+            items={folderScopedItems}
+            streamingMetadata={streamingMetadata}
+            knownPeopleNames={knownPeople}
+            language={language}
+            t={t}
+            variant="compact"
+            onQuickLook={onQuickLook}
+            onBatchApplied={(res, msg) => {
+              setCanUndoMetadata(res.canUndoMetadata);
+              onStatusNotice(msg);
+              if (res.updatedItems && res.updatedItems.length > 0) {
+                applyUpdatedItemsInPlace(res.updatedItems);
+              } else {
+                void reload(true);
+              }
+            }}
+            onError={onError}
+          />
         )}
 
         {loading && items.length === 0 ? (

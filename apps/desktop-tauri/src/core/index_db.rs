@@ -1,0 +1,936 @@
+use crate::core::metadata::{FaceRegion, MediaKind, MediaMetadataDTO};
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceSuggestionDTO {
+    pub id: String,
+    pub dismiss_key: String,
+    pub file_path: String,
+    pub filename: String,
+    pub relative_folder: String,
+    pub modified_at_unix_ms: i64,
+    pub face_region: FaceRegion,
+    pub suggested_name: String,
+    pub confidence: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusteredFaceItemDTO {
+    pub id: String,
+    pub dismiss_key: String,
+    pub file_path: String,
+    pub filename: String,
+    pub relative_folder: String,
+    pub modified_at_unix_ms: i64,
+    pub face_region: FaceRegion,
+    pub similarity_pct: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UnknownFaceClusterDTO {
+    pub cluster_id: String,
+    pub faces: Vec<ClusteredFaceItemDTO>,
+    pub distinct_photo_count: usize,
+    pub average_similarity_pct: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleAnalysisDTO {
+    pub engine_name: String,
+    pub is_biometric_model_loaded: bool,
+    pub indexed_photo_count: usize,
+    pub total_local_photo_count: usize,
+    pub known_suggestions: Vec<FaceSuggestionDTO>,
+    pub unknown_clusters: Vec<UnknownFaceClusterDTO>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VersoIndexStatsDTO {
+    pub indexed_photo_count: usize,
+    pub indexed_face_count: usize,
+    pub dismissed_suggestion_count: usize,
+    pub database_size_bytes: u64,
+    pub active_face_model: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct IndexedFaceRow {
+    pub face_key: String,
+    pub file_path: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub roll_deg: f64,
+    pub embedding_model: String,
+    pub embedding: Vec<f32>,
+}
+
+impl IndexedFaceRow {
+    pub fn as_face_region(&self) -> FaceRegion {
+        FaceRegion {
+            id: self.face_key.clone(),
+            name: String::new(),
+            x: self.x,
+            y: self.y,
+            width: self.width,
+            height: self.height,
+            source: self.embedding_model.clone(),
+        }
+    }
+}
+
+/// Persistent 100% local SQLite3 WAL index shared by the cross-platform Rust host (`verso-index.sqlite`).
+pub struct VersoIndexDB {
+    db_path: PathBuf,
+    conn: Mutex<Option<Connection>>,
+}
+
+impl VersoIndexDB {
+    pub fn default_db_path() -> PathBuf {
+        let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+        base.join("Verso").join("verso-index.sqlite")
+    }
+
+    pub fn new(db_path: Option<PathBuf>) -> Self {
+        let resolved = db_path.unwrap_or_else(Self::default_db_path);
+        if let Some(parent) = resolved.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let conn = Connection::open(&resolved).ok();
+        if let Some(ref c) = conn {
+            let _ = c.execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA synchronous = NORMAL;
+                 PRAGMA foreign_keys = ON;
+
+                 CREATE TABLE IF NOT EXISTS indexed_media (
+                     file_path TEXT PRIMARY KEY,
+                     file_size INTEGER NOT NULL,
+                     mtime_ms INTEGER NOT NULL,
+                     dhash INTEGER,
+                     suggested_rotation_deg INTEGER NOT NULL DEFAULT 0,
+                     ocr_date_iso TEXT,
+                     ocr_date_raw TEXT,
+                     ocr_text TEXT,
+                     scene_tags_json TEXT NOT NULL DEFAULT '[]',
+                     indexed_at_ms INTEGER NOT NULL
+                 );
+
+                 CREATE TABLE IF NOT EXISTS indexed_faces (
+                     face_key TEXT PRIMARY KEY,
+                     file_path TEXT NOT NULL,
+                     x REAL NOT NULL,
+                     y REAL NOT NULL,
+                     width REAL NOT NULL,
+                     height REAL NOT NULL,
+                     roll_deg REAL NOT NULL DEFAULT 0,
+                     embedding_model TEXT NOT NULL,
+                     embedding_dim INTEGER NOT NULL,
+                     embedding_blob BLOB NOT NULL,
+                     FOREIGN KEY (file_path) REFERENCES indexed_media(file_path) ON DELETE CASCADE
+                 );
+
+                 CREATE INDEX IF NOT EXISTS idx_indexed_faces_file_path ON indexed_faces(file_path);
+
+                 CREATE TABLE IF NOT EXISTS dismissed_suggestions (
+                     dismiss_key TEXT PRIMARY KEY,
+                     kind TEXT NOT NULL,
+                     created_at_ms INTEGER NOT NULL
+                 );",
+            );
+        }
+        Self {
+            db_path: resolved,
+            conn: Mutex::new(conn),
+        }
+    }
+
+    pub fn upsert_photo_faces(
+        &self,
+        file_path: &str,
+        file_size: u64,
+        mtime_ms: i64,
+        faces: &[IndexedFaceRow],
+    ) {
+        let Ok(mut guard) = self.conn.lock() else {
+            return;
+        };
+        let Some(ref mut conn) = *guard else {
+            return;
+        };
+        let Ok(tx) = conn.transaction() else {
+            return;
+        };
+
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+
+        let _ = tx.execute(
+            "INSERT INTO indexed_media (file_path, file_size, mtime_ms, suggested_rotation_deg, scene_tags_json, indexed_at_ms)
+             VALUES (?1, ?2, ?3, 0, '[]', ?4)
+             ON CONFLICT(file_path) DO UPDATE SET
+                 file_size = excluded.file_size,
+                 mtime_ms = excluded.mtime_ms,
+                 indexed_at_ms = excluded.indexed_at_ms;",
+            params![file_path, file_size as i64, mtime_ms, now_ms],
+        );
+
+        let _ = tx.execute(
+            "DELETE FROM indexed_faces WHERE file_path = ?1;",
+            params![file_path],
+        );
+
+        for f in faces {
+            if f.embedding.is_empty() {
+                continue;
+            }
+            let mut blob = Vec::with_capacity(f.embedding.len() * 4);
+            for val in &f.embedding {
+                blob.extend_from_slice(&val.to_le_bytes());
+            }
+            let _ = tx.execute(
+                "INSERT INTO indexed_faces (
+                    face_key, file_path, x, y, width, height, roll_deg, embedding_model, embedding_dim, embedding_blob
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
+                params![
+                    f.face_key,
+                    f.file_path,
+                    f.x,
+                    f.y,
+                    f.width,
+                    f.height,
+                    f.roll_deg,
+                    f.embedding_model,
+                    f.embedding.len() as i64,
+                    blob
+                ],
+            );
+        }
+
+        let _ = tx.commit();
+    }
+
+    pub fn lookup_faces(&self, paths: &[String]) -> HashMap<String, Vec<IndexedFaceRow>> {
+        let mut out: HashMap<String, Vec<IndexedFaceRow>> = HashMap::new();
+        if paths.is_empty() {
+            return out;
+        }
+        let Ok(guard) = self.conn.lock() else {
+            return out;
+        };
+        let Some(ref conn) = *guard else {
+            return out;
+        };
+
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT face_key, file_path, x, y, width, height, roll_deg, embedding_model, embedding_dim, embedding_blob
+             FROM indexed_faces
+             WHERE file_path = ?1
+             ORDER BY x ASC;",
+        ) else {
+            return out;
+        };
+
+        for p in paths {
+            let Ok(rows) = stmt.query_map(params![p], |row| {
+                let face_key: String = row.get(0)?;
+                let file_path: String = row.get(1)?;
+                let x: f64 = row.get(2)?;
+                let y: f64 = row.get(3)?;
+                let width: f64 = row.get(4)?;
+                let height: f64 = row.get(5)?;
+                let roll_deg: f64 = row.get(6)?;
+                let embedding_model: String = row.get(7)?;
+                let dim: i64 = row.get(8)?;
+                let blob: Vec<u8> = row.get(9)?;
+                Ok((
+                    face_key,
+                    file_path,
+                    x,
+                    y,
+                    width,
+                    height,
+                    roll_deg,
+                    embedding_model,
+                    dim,
+                    blob,
+                ))
+            }) else {
+                continue;
+            };
+
+            for item in rows.flatten() {
+                let dim = item.8 as usize;
+                if dim == 0 || item.9.len() != dim * 4 {
+                    continue;
+                }
+                let mut vec = Vec::with_capacity(dim);
+                for chunk in item.9.chunks_exact(4) {
+                    vec.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+                }
+                out.entry(item.1.clone()).or_default().push(IndexedFaceRow {
+                    face_key: item.0,
+                    file_path: item.1,
+                    x: item.2,
+                    y: item.3,
+                    width: item.4,
+                    height: item.5,
+                    roll_deg: item.6,
+                    embedding_model: item.7,
+                    embedding: vec,
+                });
+            }
+        }
+        out
+    }
+
+    pub fn add_dismissed_keys(&self, keys: &[String], kind: &str) -> usize {
+        let cleaned: Vec<String> = keys
+            .iter()
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            return 0;
+        }
+        let Ok(mut guard) = self.conn.lock() else {
+            return 0;
+        };
+        let Some(ref mut conn) = *guard else {
+            return 0;
+        };
+        let Ok(tx) = conn.transaction() else {
+            return 0;
+        };
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+
+        let mut inserted = 0usize;
+        for key in &cleaned {
+            if tx
+                .execute(
+                    "INSERT OR REPLACE INTO dismissed_suggestions (dismiss_key, kind, created_at_ms)
+                     VALUES (?1, ?2, ?3);",
+                    params![key, kind, now_ms],
+                )
+                .is_ok()
+            {
+                inserted += 1;
+            }
+        }
+        let _ = tx.commit();
+        inserted
+    }
+
+    pub fn load_dismissed_keys(&self) -> HashSet<String> {
+        let mut set = HashSet::new();
+        let Ok(guard) = self.conn.lock() else {
+            return set;
+        };
+        let Some(ref conn) = *guard else {
+            return set;
+        };
+        let Ok(mut stmt) = conn.prepare("SELECT dismiss_key FROM dismissed_suggestions;") else {
+            return set;
+        };
+        if let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) {
+            for k in rows.flatten() {
+                set.insert(k);
+            }
+        }
+        set
+    }
+
+    pub fn stats(&self, active_face_model: &str) -> VersoIndexStatsDTO {
+        let mut photo_count = 0usize;
+        let mut face_count = 0usize;
+        let mut dismissed_count = 0usize;
+
+        if let Ok(guard) = self.conn.lock() {
+            if let Some(ref conn) = *guard {
+                photo_count = conn
+                    .query_row("SELECT COUNT(*) FROM indexed_media;", [], |r| {
+                        r.get::<_, i64>(0)
+                    })
+                    .unwrap_or(0) as usize;
+                face_count = conn
+                    .query_row("SELECT COUNT(*) FROM indexed_faces;", [], |r| {
+                        r.get::<_, i64>(0)
+                    })
+                    .unwrap_or(0) as usize;
+                dismissed_count = conn
+                    .query_row("SELECT COUNT(*) FROM dismissed_suggestions;", [], |r| {
+                        r.get::<_, i64>(0)
+                    })
+                    .unwrap_or(0) as usize;
+            }
+        }
+
+        let db_size = fs::metadata(&self.db_path).map(|m| m.len()).unwrap_or(0);
+        VersoIndexStatsDTO {
+            indexed_photo_count: photo_count,
+            indexed_face_count: face_count,
+            dismissed_suggestion_count: dismissed_count,
+            database_size_bytes: db_size,
+            active_face_model: active_face_model.to_string(),
+        }
+    }
+
+    pub fn clear_all(&self) {
+        if let Ok(guard) = self.conn.lock() {
+            if let Some(ref conn) = *guard {
+                let _ = conn.execute_batch(
+                    "DELETE FROM indexed_faces;
+                     DELETE FROM indexed_media;
+                     DELETE FROM dismissed_suggestions;",
+                );
+            }
+        }
+    }
+}
+
+pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
+    if a.is_empty() || a.len() != b.len() {
+        return -1.0;
+    }
+    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+}
+
+pub fn l2_normalize(v: &[f32]) -> Vec<f32> {
+    if v.is_empty() {
+        return Vec::new();
+    }
+    let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if norm <= 1e-8 {
+        return Vec::new();
+    }
+    v.iter().map(|x| x / norm).collect()
+}
+
+pub fn compute_centroid(vectors: &[Vec<f32>]) -> Vec<f32> {
+    let Some(first) = vectors.first() else {
+        return Vec::new();
+    };
+    if first.is_empty() {
+        return Vec::new();
+    }
+    let dim = first.len();
+    let mut acc = vec![0.0f32; dim];
+    let mut count = 0usize;
+    for v in vectors {
+        if v.len() == dim {
+            for (i, val) in v.iter().enumerate() {
+                acc[i] += val;
+            }
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Vec::new();
+    }
+    l2_normalize(&acc)
+}
+
+fn regions_overlap(a: &FaceRegion, b: &FaceRegion) -> bool {
+    (a.x - b.x).abs() < (a.width + b.width) * 0.35
+        && (a.y - b.y).abs() < (a.height + b.height) * 0.35
+}
+
+pub fn make_known_dismiss_key(file_path: &str, x: f64, y: f64, person_name: &str) -> String {
+    let qx = (x * 100.0).round() as i64;
+    let qy = (y * 100.0).round() as i64;
+    format!(
+        "face:{}:{}:{}:{}",
+        file_path,
+        qx,
+        qy,
+        person_name.trim().to_lowercase()
+    )
+}
+
+pub fn make_cluster_dismiss_key(file_path: &str, x: f64, y: f64) -> String {
+    let qx = (x * 100.0).round() as i64;
+    let qy = (y * 100.0).round() as i64;
+    format!("cluster:{}:{}:{}", file_path, qx, qy)
+}
+
+fn cosine_to_confidence_pct(cosine: f32, floor: f32) -> i32 {
+    let span = (0.88 - floor).max(0.05);
+    let normalized = ((cosine - floor) / span).clamp(0.0, 1.0) as f64;
+    ((60.0 + normalized * 39.0).round() as i32).clamp(60, 99)
+}
+
+/// Cross-platform deterministic agglomerative face clusterer + active known-person matcher.
+pub fn cluster_indexed_faces(
+    items: &[MediaMetadataDTO],
+    faces_by_path: &HashMap<String, Vec<IndexedFaceRow>>,
+    dismissed_keys: &HashSet<String>,
+    active_model_id: &str,
+    is_biometric_loaded: bool,
+) -> PeopleAnalysisDTO {
+    let local_photos: Vec<&MediaMetadataDTO> = items
+        .iter()
+        .filter(|i| i.media_kind == MediaKind::Photo && !i.is_cloud_evicted)
+        .collect();
+
+    let known_match_threshold: f32 = 0.48;
+    let cluster_avg_threshold: f32 = 0.50;
+    let cluster_min_threshold: f32 = 0.40;
+
+    struct Candidate<'a> {
+        row: IndexedFaceRow,
+        item: &'a MediaMetadataDTO,
+        cluster_dismiss_key: String,
+    }
+
+    let mut named_by_person: HashMap<String, (String, Vec<Vec<f32>>)> = HashMap::new();
+    let mut unnamed_candidates: Vec<Candidate<'_>> = Vec::new();
+    let mut already_named_in_photo: HashMap<String, HashSet<String>> = HashMap::new();
+
+    for photo in &local_photos {
+        let named_meta: Vec<&FaceRegion> = photo
+            .face_regions
+            .iter()
+            .filter(|r| !r.name.trim().is_empty())
+            .collect();
+
+        let mut photo_people = HashSet::new();
+        for nf in &named_meta {
+            photo_people.insert(nf.name.trim().to_lowercase());
+        }
+        for kw in &photo.people {
+            let c = kw.trim().to_lowercase();
+            if !c.is_empty() {
+                photo_people.insert(c);
+            }
+        }
+        already_named_in_photo.insert(photo.file_path.clone(), photo_people);
+
+        if let Some(rows) = faces_by_path.get(&photo.file_path) {
+            for row in rows {
+                let region = row.as_face_region();
+                if let Some(matched) = named_meta.iter().find(|ex| regions_overlap(ex, &region)) {
+                    let clean = matched.name.trim().to_string();
+                    let key = clean.to_lowercase();
+                    let entry = named_by_person
+                        .entry(key)
+                        .or_insert_with(|| (clean, Vec::new()));
+                    entry.1.push(row.embedding.clone());
+                } else {
+                    let c_dismiss = make_cluster_dismiss_key(&row.file_path, row.x, row.y);
+                    if !dismissed_keys.contains(&c_dismiss) {
+                        unnamed_candidates.push(Candidate {
+                            row: row.clone(),
+                            item: photo,
+                            cluster_dismiss_key: c_dismiss,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    let mut known_gallery: Vec<(String, String, Vec<f32>, Vec<Vec<f32>>)> = Vec::new();
+    for (key, (display, vecs)) in named_by_person {
+        let centroid = compute_centroid(&vecs);
+        if !centroid.is_empty() {
+            let capped: Vec<Vec<f32>> = vecs.into_iter().take(8).collect();
+            known_gallery.push((key, display, centroid, capped));
+        }
+    }
+
+    let mut known_suggestions: Vec<FaceSuggestionDTO> = Vec::new();
+    let mut remaining: Vec<Candidate<'_>> = Vec::new();
+
+    for cand in unnamed_candidates {
+        if known_gallery.is_empty() {
+            remaining.push(cand);
+            continue;
+        }
+        let empty_set = HashSet::new();
+        let photo_people = already_named_in_photo
+            .get(&cand.row.file_path)
+            .unwrap_or(&empty_set);
+        let mut best: Option<(String, f32, String)> = None;
+
+        for (key, display, centroid, exemplars) in &known_gallery {
+            if photo_people.contains(key) {
+                continue;
+            }
+            let d_key = make_known_dismiss_key(&cand.row.file_path, cand.row.x, cand.row.y, display);
+            if dismissed_keys.contains(&d_key) {
+                continue;
+            }
+            let mut score = cosine_similarity(&cand.row.embedding, centroid);
+            for ex in exemplars {
+                let s = cosine_similarity(&cand.row.embedding, ex);
+                if s > score {
+                    score = s;
+                }
+            }
+            if score >= known_match_threshold {
+                if best.as_ref().map(|b| score > b.1).unwrap_or(true) {
+                    best = Some((display.clone(), score, d_key));
+                }
+            }
+        }
+
+        if let Some((winner_name, score, d_key)) = best {
+            let mut region = cand.row.as_face_region();
+            region.name = winner_name.clone();
+            known_suggestions.push(FaceSuggestionDTO {
+                id: cand.row.face_key.clone(),
+                dismiss_key: d_key,
+                file_path: cand.row.file_path.clone(),
+                filename: cand.item.filename.clone(),
+                relative_folder: cand.item.relative_folder.clone(),
+                modified_at_unix_ms: cand.item.modified_at_unix_ms,
+                face_region: region,
+                suggested_name: winner_name,
+                confidence: cosine_to_confidence_pct(score, known_match_threshold),
+            });
+        } else {
+            remaining.push(cand);
+        }
+    }
+
+    known_suggestions.sort_by(|a, b| {
+        a.suggested_name
+            .cmp(&b.suggested_name)
+            .then_with(|| b.confidence.cmp(&a.confidence))
+    });
+
+    let mut unknown_clusters: Vec<UnknownFaceClusterDTO> = Vec::new();
+    let m = remaining.len().min(1200);
+    if m > 0 {
+        let mut sim_matrix = vec![-1.0f32; m * m];
+        for i in 0..m {
+            sim_matrix[i * m + i] = 1.0;
+            for j in (i + 1)..m {
+                let s = cosine_similarity(&remaining[i].row.embedding, &remaining[j].row.embedding);
+                sim_matrix[i * m + j] = s;
+                sim_matrix[j * m + i] = s;
+            }
+        }
+
+        let mut clusters: Vec<Vec<usize>> = (0..m).map(|i| vec![i]).collect();
+        let mut cluster_paths: Vec<HashSet<String>> = (0..m)
+            .map(|i| {
+                let mut s = HashSet::new();
+                s.insert(remaining[i].row.file_path.clone());
+                s
+            })
+            .collect();
+
+        while clusters.len() > 1 {
+            let mut best_pair: Option<(usize, usize, f32)> = None;
+            for a in 0..clusters.len() {
+                for b in (a + 1)..clusters.len() {
+                    if !cluster_paths[a].is_disjoint(&cluster_paths[b]) {
+                        continue;
+                    }
+                    let mut sum_sim = 0.0f32;
+                    let mut min_sim = 1.0f32;
+                    'outer: for &ia in &clusters[a] {
+                        for &ib in &clusters[b] {
+                            let s = sim_matrix[ia * m + ib];
+                            if s < cluster_min_threshold {
+                                min_sim = s;
+                                break 'outer;
+                            }
+                            if s < min_sim {
+                                min_sim = s;
+                            }
+                            sum_sim += s;
+                        }
+                    }
+                    if min_sim < cluster_min_threshold {
+                        continue;
+                    }
+                    let avg = sum_sim / ((clusters[a].len() * clusters[b].len()) as f32);
+                    if avg < cluster_avg_threshold {
+                        continue;
+                    }
+                    if best_pair.as_ref().map(|bp| avg > bp.2).unwrap_or(true) {
+                        best_pair = Some((a, b, avg));
+                    }
+                }
+            }
+            let Some((a, b, _)) = best_pair else {
+                break;
+            };
+            let moved = clusters.remove(b);
+            let moved_paths = cluster_paths.remove(b);
+            clusters[a].extend(moved);
+            cluster_paths[a].extend(moved_paths);
+        }
+
+        let include_singletons = m <= 24;
+        for members in clusters {
+            if members.len() < 2 && !include_singletons {
+                continue;
+            }
+            let vecs: Vec<Vec<f32>> = members
+                .iter()
+                .map(|&i| remaining[i].row.embedding.clone())
+                .collect();
+            let centroid = compute_centroid(&vecs);
+            let mut scored: Vec<(usize, f32)> = members
+                .iter()
+                .map(|&i| {
+                    let s = if centroid.is_empty() {
+                        1.0
+                    } else {
+                        cosine_similarity(&remaining[i].row.embedding, &centroid)
+                    };
+                    (i, s)
+                })
+                .collect();
+            scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+            let face_dtos: Vec<ClusteredFaceItemDTO> = scored
+                .iter()
+                .map(|&(idx, sim)| {
+                    let c = &remaining[idx];
+                    let pct = if members.len() == 1 {
+                        95
+                    } else {
+                        cosine_to_confidence_pct(sim, cluster_min_threshold)
+                    };
+                    ClusteredFaceItemDTO {
+                        id: c.row.face_key.clone(),
+                        dismiss_key: c.cluster_dismiss_key.clone(),
+                        file_path: c.row.file_path.clone(),
+                        filename: c.item.filename.clone(),
+                        relative_folder: c.item.relative_folder.clone(),
+                        modified_at_unix_ms: c.item.modified_at_unix_ms,
+                        face_region: c.row.as_face_region(),
+                        similarity_pct: pct,
+                    }
+                })
+                .collect();
+
+            let Some(lead) = face_dtos.first() else {
+                continue;
+            };
+            let avg_pct = face_dtos.iter().map(|f| f.similarity_pct).sum::<i32>()
+                / (face_dtos.len().max(1) as i32);
+            let distinct_count: HashSet<&str> =
+                face_dtos.iter().map(|f| f.file_path.as_str()).collect();
+
+            unknown_clusters.push(UnknownFaceClusterDTO {
+                cluster_id: format!("cluster-{}", lead.id),
+                distinct_photo_count: distinct_count.len(),
+                average_similarity_pct: avg_pct,
+                faces: face_dtos,
+            });
+        }
+
+        unknown_clusters.sort_by(|a, b| {
+            b.faces
+                .len()
+                .cmp(&a.faces.len())
+                .then_with(|| b.average_similarity_pct.cmp(&a.average_similarity_pct))
+        });
+    }
+
+    PeopleAnalysisDTO {
+        engine_name: active_model_id.to_string(),
+        is_biometric_model_loaded: is_biometric_loaded,
+        indexed_photo_count: local_photos.len(),
+        total_local_photo_count: local_photos.len(),
+        known_suggestions,
+        unknown_clusters,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_photo(path: &str, name: &str, named_faces: Vec<FaceRegion>) -> MediaMetadataDTO {
+        MediaMetadataDTO {
+            file_path: path.to_string(),
+            filename: name.to_string(),
+            media_kind: MediaKind::Photo,
+            file_size_bytes: 1024,
+            pixel_width: Some(800),
+            pixel_height: Some(600),
+            capture_date_raw: None,
+            camera_make: None,
+            camera_model: None,
+            gps: None,
+            city: None,
+            state: None,
+            country: None,
+            sublocation: None,
+            caption: None,
+            people: Vec::new(),
+            face_regions: named_faces,
+            relative_folder: String::new(),
+            modified_at_unix_ms: 1700000000000,
+            is_cloud_evicted: false,
+            metadata_loaded: true,
+        }
+    }
+
+    #[test]
+    fn sqlite_wal_persists_embeddings_clusters_unknown_people_and_honors_dismissals() {
+        let tmp = Path::new(&std::env::temp_dir()).join(format!(
+            "verso-index-db-test-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&tmp);
+        let db = VersoIndexDB::new(Some(tmp.clone()));
+
+        let person_a1 = l2_normalize(&[0.92, 0.12, 0.04, 0.01]);
+        let person_a2 = l2_normalize(&[0.90, 0.15, 0.03, 0.02]);
+        let person_b1 = l2_normalize(&[0.05, 0.10, 0.94, 0.08]);
+        let person_b2 = l2_normalize(&[0.04, 0.12, 0.92, 0.11]);
+
+        db.upsert_photo_faces(
+            "/photos/001.tif",
+            1024,
+            1700000000000,
+            &[
+                IndexedFaceRow {
+                    face_key: "/photos/001.tif#0".to_string(),
+                    file_path: "/photos/001.tif".to_string(),
+                    x: 0.30,
+                    y: 0.40,
+                    width: 0.15,
+                    height: 0.15,
+                    roll_deg: 0.0,
+                    embedding_model: "arcface-r100-ane".to_string(),
+                    embedding: person_a1,
+                },
+                IndexedFaceRow {
+                    face_key: "/photos/001.tif#1".to_string(),
+                    file_path: "/photos/001.tif".to_string(),
+                    x: 0.72,
+                    y: 0.42,
+                    width: 0.15,
+                    height: 0.15,
+                    roll_deg: 0.0,
+                    embedding_model: "arcface-r100-ane".to_string(),
+                    embedding: person_b1,
+                },
+            ],
+        );
+        db.upsert_photo_faces(
+            "/photos/002.tif",
+            1024,
+            1700000000000,
+            &[IndexedFaceRow {
+                face_key: "/photos/002.tif#0".to_string(),
+                file_path: "/photos/002.tif".to_string(),
+                x: 0.45,
+                y: 0.38,
+                width: 0.16,
+                height: 0.16,
+                roll_deg: 0.0,
+                embedding_model: "arcface-r100-ane".to_string(),
+                embedding: person_a2,
+            }],
+        );
+        db.upsert_photo_faces(
+            "/photos/003.tif",
+            1024,
+            1700000000000,
+            &[IndexedFaceRow {
+                face_key: "/photos/003.tif#0".to_string(),
+                file_path: "/photos/003.tif".to_string(),
+                x: 0.50,
+                y: 0.44,
+                width: 0.16,
+                height: 0.16,
+                roll_deg: 0.0,
+                embedding_model: "arcface-r100-ane".to_string(),
+                embedding: person_b2,
+            }],
+        );
+
+        let paths = vec![
+            "/photos/001.tif".to_string(),
+            "/photos/002.tif".to_string(),
+            "/photos/003.tif".to_string(),
+        ];
+        let loaded = db.lookup_faces(&paths);
+
+        // Cold-start clustering: 0 named faces -> produces 2 distinct unknown clusters of 2 photos each
+        let cold_items = vec![
+            sample_photo("/photos/001.tif", "001.tif", vec![]),
+            sample_photo("/photos/002.tif", "002.tif", vec![]),
+            sample_photo("/photos/003.tif", "003.tif", vec![]),
+        ];
+        let cold = cluster_indexed_faces(
+            &cold_items,
+            &loaded,
+            &db.load_dismissed_keys(),
+            "arcface-r100-ane",
+            true,
+        );
+        assert_eq!(cold.unknown_clusters.len(), 2);
+        assert_eq!(cold.unknown_clusters[0].faces.len(), 2);
+        assert_eq!(cold.unknown_clusters[1].faces.len(), 2);
+
+        // Once person A is named "Papa" on 001.tif, 002.tif moves into knownSuggestions as "Papa"
+        let warm_items = vec![
+            sample_photo(
+                "/photos/001.tif",
+                "001.tif",
+                vec![FaceRegion {
+                    id: "f1".to_string(),
+                    name: "Papa".to_string(),
+                    x: 0.30,
+                    y: 0.40,
+                    width: 0.15,
+                    height: 0.15,
+                    source: "manual".to_string(),
+                }],
+            ),
+            sample_photo("/photos/002.tif", "002.tif", vec![]),
+            sample_photo("/photos/003.tif", "003.tif", vec![]),
+        ];
+        let warm = cluster_indexed_faces(
+            &warm_items,
+            &loaded,
+            &db.load_dismissed_keys(),
+            "arcface-r100-ane",
+            true,
+        );
+        assert_eq!(warm.known_suggestions.len(), 1);
+        assert_eq!(warm.known_suggestions[0].suggested_name, "Papa");
+        assert_eq!(warm.known_suggestions[0].file_path, "/photos/002.tif");
+
+        // Dismissing "Not Papa" suppresses that suggestion permanently
+        let d_key = warm.known_suggestions[0].dismiss_key.clone();
+        assert_eq!(db.add_dismissed_keys(&[d_key], "face"), 1);
+        let after_dismiss = cluster_indexed_faces(
+            &warm_items,
+            &loaded,
+            &db.load_dismissed_keys(),
+            "arcface-r100-ane",
+            true,
+        );
+        assert!(after_dismiss.known_suggestions.is_empty());
+
+        let _ = fs::remove_file(&tmp);
+    }
+}
