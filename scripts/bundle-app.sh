@@ -27,6 +27,12 @@ chmod +x "${MACOS_DIR}/${APP_NAME}"
 cp "${ROOT_DIR}/apps/desktop-macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
 cp -R "${ROOT_DIR}/apps/web/dist/"* "${RESOURCES_DIR}/web/"
 
+"${ROOT_DIR}/scripts/fetch-models.sh"
+if [[ -d "${ROOT_DIR}/.cache/models/FaceEmbedding.mlmodelc" ]]; then
+    mkdir -p "${RESOURCES_DIR}/models"
+    cp -R "${ROOT_DIR}/.cache/models/FaceEmbedding.mlmodelc" "${RESOURCES_DIR}/models/"
+fi
+
 ICON_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verso-icon.XXXXXX")"
 trap 'rm -rf "${ICON_WORK_DIR}"' EXIT
 ICONSET_DIR="${ICON_WORK_DIR}/AppIcon.iconset"

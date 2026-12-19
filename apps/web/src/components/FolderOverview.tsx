@@ -2,14 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { TranslationCatalog } from "../i18n/types";
-import type {
-  FaceSuggestionDTO,
-  FolderRuleDTO,
-  MediaMetadataDTO,
-  UILanguage,
-} from "../types/domain";
+import type { FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { SfIcon } from "./SfIcons";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 
@@ -87,20 +83,11 @@ export function FolderOverview({
     onError,
   );
   const [drilldown, setDrilldown] = useState<DrilldownFilter | null>(null);
-
-  // Apple Vision batch face suggestions
-  const [scanningSuggestions, setScanningSuggestions] = useState(false);
-  const [hasScannedSuggestions, setHasScannedSuggestions] = useState(false);
-  const [suggestions, setSuggestions] = useState<FaceSuggestionDTO[]>([]);
-  const [checkedSuggestionIDs, setCheckedSuggestionIDs] = useState<Set<string>>(new Set());
   const [approving, setApproving] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
 
   useEffect(() => {
     setDrilldown(null);
-    setSuggestions([]);
-    setCheckedSuggestionIDs(new Set());
-    setHasScannedSuggestions(false);
   }, [rule.id, selectedSubfolderPath]);
 
   // Compute dynamic stats adapted to the active parent or subfolder scope
@@ -197,7 +184,7 @@ export function FolderOverview({
       people,
       dateRange:
         years.length > 1
-          ? `${years[0].year} – ${years[years.length - 1].year}`
+          ? `${years[0].year} - ${years[years.length - 1].year}`
           : years.length === 1
             ? years[0].year
             : null,
@@ -219,65 +206,6 @@ export function FolderOverview({
         return items.filter((item) => extractPlaceLabel(item) === drilldown.place);
     }
   }, [drilldown, items]);
-
-  const groupedSuggestions = useMemo(() => {
-    const groups = new Map<string, FaceSuggestionDTO[]>();
-    for (const s of suggestions) {
-      const list = groups.get(s.suggestedName) ?? [];
-      list.push(s);
-      groups.set(s.suggestedName, list);
-    }
-    return Array.from(groups.entries()).map(([name, list]) => ({ name, items: list }));
-  }, [suggestions]);
-
-  const handleScanSuggestions = async () => {
-    setScanningSuggestions(true);
-    setHasScannedSuggestions(true);
-    try {
-      const found = await versoBridge.invoke("suggestFaces", {
-        ruleID: rule.id,
-        relativeSubfolderPath: selectedSubfolderPath,
-      });
-      setSuggestions(found);
-      setCheckedSuggestionIDs(new Set(found.map((s) => s.id)));
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setScanningSuggestions(false);
-    }
-  };
-
-  const handleApproveSuggestions = async () => {
-    const chosen = suggestions.filter((s) => checkedSuggestionIDs.has(s.id));
-    if (chosen.length === 0) return;
-
-    setApproving(true);
-    try {
-      const res = await versoBridge.invoke("approveFaceSuggestions", {
-        approvals: chosen.map((s) => ({
-          filePath: s.filePath,
-          faceRegion: s.faceRegion,
-        })),
-      });
-      setCanUndoMetadata(res.canUndoMetadata);
-      onStatusNotice(
-        language === "en"
-          ? `Approved ${chosen.length} face suggestion(s) across ${res.updatedCount} photo(s).`
-          : `${chosen.length} suggestion(s) de visage approuvée(s) sur ${res.updatedCount} photo(s).`,
-      );
-      setSuggestions((prev) => prev.filter((s) => !checkedSuggestionIDs.has(s.id)));
-      setCheckedSuggestionIDs(new Set());
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setApproving(false);
-    }
-  };
 
   const handleUndoMetadata = async () => {
     setApproving(true);
@@ -494,92 +422,28 @@ export function FolderOverview({
         )}
       </section>
 
-      {/* 3. Apple Vision Batch Face Suggestions */}
-      <section className="grouped-tray overview-section">
-        <div className="overview-section-header">
-          <h3 className="studio-card-title overview-heading-with-icon">
-            <SfIcon name="sparkles" size={16} />
-            <span>{t.overviewSuggestionsHeading}</span>
-          </h3>
-          <div className="pane-actions">
-            {checkedSuggestionIDs.size > 0 && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={approving}
-                onClick={() => void handleApproveSuggestions()}
-              >
-                {t.overviewApproveSelected} ({checkedSuggestionIDs.size})
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={scanningSuggestions || stats.namedFaceRegionsCount === 0}
-              onClick={() => void handleScanSuggestions()}
-            >
-              {scanningSuggestions
-                ? t.overviewSuggestionsScanning
-                : t.overviewSuggestionsScanButton}
-            </button>
-          </div>
-        </div>
-
-        {stats.namedFaceRegionsCount === 0 ? (
-          <p className="form-row-hint">{t.overviewSuggestionsNeedNamed}</p>
-        ) : hasScannedSuggestions && suggestions.length === 0 && !scanningSuggestions ? (
-          <p className="form-row-hint">{t.overviewSuggestionsEmpty}</p>
-        ) : groupedSuggestions.length > 0 ? (
-          <div className="overview-suggestion-groups">
-            {groupedSuggestions.map((group) => (
-              <div key={group.name} className="overview-suggestion-group">
-                <div className="overview-suggestion-group-header">
-                  <strong>
-                    {group.name} ({group.items.length})
-                  </strong>
-                </div>
-                <div className="overview-suggestion-strip">
-                  {group.items.map((s) => {
-                    const checked = checkedSuggestionIDs.has(s.id);
-                    const cropUrl = buildThumbUrl(s.filePath, 96, {
-                      crop: `${s.faceRegion.x.toFixed(4)},${s.faceRegion.y.toFixed(4)},${s.faceRegion.width.toFixed(4)},${s.faceRegion.height.toFixed(4)}`,
-                    });
-                    return (
-                      <label
-                        key={s.id}
-                        className={`overview-suggestion-tile ${checked ? "is-checked" : ""}`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            setCheckedSuggestionIDs((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(s.id)) next.delete(s.id);
-                              else next.add(s.id);
-                              return next;
-                            });
-                          }}
-                        />
-                        <img
-                          src={cropUrl}
-                          alt={s.filename}
-                          loading="lazy"
-                          decoding="async"
-                          className="overview-suggestion-face"
-                        />
-                        <span className="overview-suggestion-meta" title={s.filename}>
-                          {s.confidence}%
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </section>
+      {/* 3. On-Device Face Clustering & Active Person Suggestions */}
+      <PeopleClusterBanner
+        ruleID={rule.id}
+        relativeSubfolderPath={selectedSubfolderPath}
+        items={items}
+        streamingMetadata={streamingMetadata}
+        knownPeopleNames={stats.people.map((p) => p.name)}
+        language={language}
+        t={t}
+        variant="section"
+        onQuickLook={onQuickLook}
+        onBatchApplied={(res, msg) => {
+          setCanUndoMetadata(res.canUndoMetadata);
+          onStatusNotice(msg);
+          if (res.updatedItems && res.updatedItems.length > 0) {
+            applyUpdatedItemsInPlace(res.updatedItems);
+          } else {
+            void reload(true);
+          }
+        }}
+        onError={onError}
+      />
 
       {/* 4. Dates & Places Side-by-Side Breakdown */}
       <div className="overview-two-col">

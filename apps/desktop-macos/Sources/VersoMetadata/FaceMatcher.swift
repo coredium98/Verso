@@ -5,26 +5,32 @@ import Vision
 
 public struct FaceSuggestion: Codable, Sendable, Equatable {
     public var id: String
+    public var dismissKey: String
     public var filePath: String
     public var filename: String
     public var relativeFolder: String
+    public var modifiedAtUnixMs: Int64
     public var faceRegion: FaceRegion
     public var suggestedName: String
     public var confidence: Int // 0..100
 
     public init(
         id: String = UUID().uuidString,
+        dismissKey: String = "",
         filePath: String,
         filename: String,
         relativeFolder: String,
+        modifiedAtUnixMs: Int64 = 0,
         faceRegion: FaceRegion,
         suggestedName: String,
         confidence: Int
     ) {
         self.id = id
+        self.dismissKey = dismissKey
         self.filePath = filePath
         self.filename = filename
         self.relativeFolder = relativeFolder
+        self.modifiedAtUnixMs = modifiedAtUnixMs
         self.faceRegion = faceRegion
         self.suggestedName = suggestedName
         self.confidence = confidence

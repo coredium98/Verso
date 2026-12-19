@@ -3869,3 +3869,220 @@ input[type="search"] {
     overflow-y: auto;
   }
 }
+
+/* On-Device Face Clustering & Batch People Bar (Apple Photos HIG) */
+.people-cluster-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-tray);
+  background: var(--glass-capsule-bg);
+  border: 1px solid var(--color-hairline-strong);
+  flex-shrink: 0;
+}
+
+.people-cluster-card {
+  gap: 12px;
+}
+
+.people-cluster-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.people-cluster-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.people-cluster-title-row svg {
+  color: var(--color-accent-safelight);
+}
+
+.people-cluster-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.people-cluster-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background-color: var(--color-accent-success-tint);
+  border: 1px solid var(--color-accent-success-border);
+  color: var(--color-accent-success);
+}
+
+.people-cluster-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+}
+
+.people-cluster-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 78px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-primary);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.people-cluster-pill:hover {
+  background-color: var(--color-bg-control-hover);
+}
+
+.people-cluster-pill.is-active {
+  background-color: var(--color-bg-selected);
+  border-color: var(--color-border-accent);
+}
+
+.people-cluster-avatar-wrap {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  padding: 2px;
+  border: 1.5px solid var(--color-hairline-strong);
+  background-color: var(--color-bg-input);
+}
+
+.people-cluster-pill.is-known .people-cluster-avatar-wrap,
+.people-cluster-pill.is-active .people-cluster-avatar-wrap {
+  border-color: var(--color-accent-safelight);
+}
+
+.people-cluster-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.people-cluster-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--color-bg-tray);
+  border: 1px solid var(--color-hairline-strong);
+  color: var(--color-text-primary);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.people-cluster-pill.is-known .people-cluster-badge {
+  background-color: var(--color-accent-safelight);
+  border-color: transparent;
+  color: var(--color-text-on-accent);
+}
+
+.people-cluster-label {
+  max-width: 72px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-cluster-pill.is-known .people-cluster-label,
+.people-cluster-pill.is-active .people-cluster-label {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.people-cluster-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.people-cluster-drawer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.people-cluster-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 210px;
+  max-width: 320px;
+}
+
+.people-cluster-name-input {
+  width: 100%;
+}
+
+.people-cluster-autocomplete {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  padding: 4px;
+  border-radius: 8px;
+  background-color: var(--color-bg-popover);
+  border: 1px solid var(--color-hairline-strong);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.people-cluster-autocomplete-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.people-cluster-autocomplete-item:hover {
+  background-color: var(--color-accent-safelight-tint);
+  color: var(--color-accent-safelight);
+}

@@ -2762,10 +2762,31 @@ final class DaemonController {
     }
 
     func suggestFaces(ruleID: String, relativeSubfolderPath: String?) async -> [FaceSuggestion] {
-        let items = await listFolderMedia(ruleID: ruleID, relativeSubfolderPath: relativeSubfolderPath, recursive: true)
-        return await Task.detached(priority: .userInitiated) { () -> [FaceSuggestion] in
-            FaceMatcher.suggestFaces(for: items)
-        }.value
+        let analysis = await analyzeFolderPeople(ruleID: ruleID, relativeSubfolderPath: relativeSubfolderPath)
+        return analysis.knownSuggestions
+    }
+
+    func analyzeFolderPeople(ruleID: String, relativeSubfolderPath: String?) async -> PeopleAnalysisDTO {
+        let items = await listFolderMedia(
+            ruleID: ruleID,
+            relativeSubfolderPath: relativeSubfolderPath,
+            recursive: true,
+            fastOnly: false
+        )
+        return await FaceClusterer.analyze(items: items)
+    }
+
+    func dismissAISuggestions(keys: [String], kind: String) -> Int {
+        VersoIndexDB.shared.addDismissedKeys(keys, kind: kind)
+    }
+
+    func getAIIndexStats() -> VersoIndexStatsDTO {
+        VersoIndexDB.shared.stats(activeFaceModel: FaceEmbeddingEngine.shared.activeModelID)
+    }
+
+    func clearAIIndex() -> VersoIndexStatsDTO {
+        VersoIndexDB.shared.clearAll()
+        return VersoIndexDB.shared.stats(activeFaceModel: FaceEmbeddingEngine.shared.activeModelID)
     }
 
     /// Merges approved face suggestions into each photo's existing XMP face regions and IPTC/XMP keywords with Undo capture.

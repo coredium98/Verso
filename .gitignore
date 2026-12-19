@@ -12,3 +12,4 @@ apps/web/dist/
 *.xcodeproj
 *.xcworkspace
 apps/desktop-tauri/target/
+.cache/

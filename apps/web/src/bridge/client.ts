@@ -10,12 +10,14 @@ import type {
   MediaMetadataPatchDTO,
   NativeMenuActionEvent,
   NumberExistingPreviewDTO,
+  PeopleAnalysisDTO,
   RootInboxPreviewDTO,
   SeriesActionPayload,
   SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
+  VersoIndexStatsDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
 } from "../types/domain";
@@ -163,6 +165,22 @@ export type BridgeCommandMap = {
   approveFaceSuggestions: {
     payload: { approvals: Array<{ filePath: string; faceRegion: FaceRegionDTO }> };
     result: ApplyMetadataBatchResultDTO;
+  };
+  analyzeFolderPeople: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: PeopleAnalysisDTO;
+  };
+  dismissAISuggestions: {
+    payload: { keys: string[]; kind?: string };
+    result: { dismissedCount: number };
+  };
+  getAIIndexStats: {
+    payload?: Record<string, never>;
+    result: VersoIndexStatsDTO;
+  };
+  clearAIIndex: {
+    payload?: Record<string, never>;
+    result: VersoIndexStatsDTO;
   };
 };
 
@@ -419,6 +437,26 @@ class NativeOrPreviewTransport implements BridgeTransport {
           failedCount: 0,
           firstError: null,
           canUndoMetadata: false,
+        } as BridgeCommandMap[K]["result"];
+      case "analyzeFolderPeople":
+        return {
+          engineName: "arcface-r100-ane",
+          isBiometricModelLoaded: true,
+          indexedPhotoCount: 0,
+          totalLocalPhotoCount: 0,
+          knownSuggestions: [],
+          unknownClusters: [],
+        } as BridgeCommandMap[K]["result"];
+      case "dismissAISuggestions":
+        return { dismissedCount: 0 } as BridgeCommandMap[K]["result"];
+      case "getAIIndexStats":
+      case "clearAIIndex":
+        return {
+          indexedPhotoCount: 0,
+          indexedFaceCount: 0,
+          dismissedSuggestionCount: 0,
+          databaseSizeBytes: 0,
+          activeFaceModel: "arcface-r100-ane",
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];

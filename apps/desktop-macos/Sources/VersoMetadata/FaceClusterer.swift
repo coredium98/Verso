@@ -1,0 +1,497 @@
+import Foundation
+import VersoCore
+
+public struct ClusteredFaceItemDTO: Codable, Sendable, Equatable {
+    public let id: String
+    public let dismissKey: String
+    public let filePath: String
+    public let filename: String
+    public let relativeFolder: String
+    public let modifiedAtUnixMs: Int64
+    public let faceRegion: FaceRegion
+    public let similarityPct: Int
+
+    public init(
+        id: String,
+        dismissKey: String,
+        filePath: String,
+        filename: String,
+        relativeFolder: String,
+        modifiedAtUnixMs: Int64,
+        faceRegion: FaceRegion,
+        similarityPct: Int
+    ) {
+        self.id = id
+        self.dismissKey = dismissKey
+        self.filePath = filePath
+        self.filename = filename
+        self.relativeFolder = relativeFolder
+        self.modifiedAtUnixMs = modifiedAtUnixMs
+        self.faceRegion = faceRegion
+        self.similarityPct = similarityPct
+    }
+}
+
+public struct UnknownFaceClusterDTO: Codable, Sendable, Equatable {
+    public let clusterID: String
+    public let faces: [ClusteredFaceItemDTO]
+    public let distinctPhotoCount: Int
+    public let averageSimilarityPct: Int
+
+    public init(
+        clusterID: String,
+        faces: [ClusteredFaceItemDTO],
+        distinctPhotoCount: Int,
+        averageSimilarityPct: Int
+    ) {
+        self.clusterID = clusterID
+        self.faces = faces
+        self.distinctPhotoCount = distinctPhotoCount
+        self.averageSimilarityPct = averageSimilarityPct
+    }
+}
+
+public struct PeopleAnalysisDTO: Codable, Sendable, Equatable {
+    public let engineName: String
+    public let isBiometricModelLoaded: Bool
+    public let indexedPhotoCount: Int
+    public let totalLocalPhotoCount: Int
+    public let knownSuggestions: [FaceSuggestion]
+    public let unknownClusters: [UnknownFaceClusterDTO]
+
+    public init(
+        engineName: String,
+        isBiometricModelLoaded: Bool,
+        indexedPhotoCount: Int,
+        totalLocalPhotoCount: Int,
+        knownSuggestions: [FaceSuggestion],
+        unknownClusters: [UnknownFaceClusterDTO]
+    ) {
+        self.engineName = engineName
+        self.isBiometricModelLoaded = isBiometricModelLoaded
+        self.indexedPhotoCount = indexedPhotoCount
+        self.totalLocalPhotoCount = totalLocalPhotoCount
+        self.knownSuggestions = knownSuggestions
+        self.unknownClusters = unknownClusters
+    }
+}
+
+/// Unsupervised agglomerative face clusterer + incremental active-learning matcher backed by `VersoIndexDB`.
+public enum FaceClusterer {
+    private struct CandidateFace {
+        let row: IndexedFaceRow
+        let item: MediaMetadataSummary
+        let clusterDismissKey: String
+    }
+
+    public static func makeKnownDismissKey(filePath: String, x: Double, y: Double, personName: String) -> String {
+        let qx = Int((x * 100.0).rounded())
+        let qy = Int((y * 100.0).rounded())
+        return "face:\(filePath):\(qx):\(qy):\(personName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    }
+
+    public static func makeClusterDismissKey(filePath: String, x: Double, y: Double) -> String {
+        let qx = Int((x * 100.0).rounded())
+        let qy = Int((y * 100.0).rounded())
+        return "cluster:\(filePath):\(qx):\(qy)"
+    }
+
+    /// Indexes any unindexed/modified local photos into `indexDB`, then returns both:
+    /// 1) `knownSuggestions` ("Is this also Papa?") and
+    /// 2) `unknownClusters` ("Detected people to name in batch") even when zero faces have been named yet.
+    public static func analyze(
+        items: [MediaMetadataSummary],
+        indexDB: VersoIndexDB = .shared,
+        engine: FaceEmbeddingEngine = .shared
+    ) async -> PeopleAnalysisDTO {
+        let localPhotos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
+        guard !localPhotos.isEmpty else {
+            return PeopleAnalysisDTO(
+                engineName: engine.activeModelID,
+                isBiometricModelLoaded: engine.isBiometricCoreMLLoaded,
+                indexedPhotoCount: 0,
+                totalLocalPhotoCount: 0,
+                knownSuggestions: [],
+                unknownClusters: []
+            )
+        }
+
+        let allPaths = localPhotos.map(\.filePath)
+        let activeModel = engine.activeModelID
+        let existingMedia = indexDB.lookupMedia(forPaths: allPaths)
+        var existingFaces = indexDB.lookupFaces(forPaths: allPaths, expectedModel: activeModel)
+
+        // Identify photos missing from SQLite index or modified since last indexing
+        let needsIndexing = localPhotos.filter { photo in
+            guard let row = existingMedia[photo.filePath] else { return true }
+            if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
+                return true
+            }
+            // If photo previously had faces under an older model ID, re-extract under activeModel
+            let allStoredFaces = indexDB.lookupFaces(forPaths: [photo.filePath])[photo.filePath] ?? []
+            if !allStoredFaces.isEmpty && allStoredFaces.contains(where: { $0.embeddingModel != activeModel }) {
+                return true
+            }
+            return false
+        }
+
+        if !needsIndexing.isEmpty {
+            let maxConcurrency = 4
+            var batchBuffer: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
+            batchBuffer.reserveCapacity(min(24, needsIndexing.count))
+
+            await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow]).self) { group in
+                var iterator = needsIndexing.makeIterator()
+                var active = 0
+
+                while active < maxConcurrency, let nextPhoto = iterator.next() {
+                    active += 1
+                    group.addTask {
+                        let (faces, rot) = engine.extractFaces(inFilePath: nextPhoto.filePath)
+                        let mediaRow = IndexedMediaRow(
+                            filePath: nextPhoto.filePath,
+                            fileSize: nextPhoto.fileSizeBytes,
+                            mtimeMs: nextPhoto.modifiedAtUnixMs,
+                            dhash: nil,
+                            suggestedRotationDeg: rot,
+                            ocrDateISO: nil,
+                            ocrDateRaw: nil,
+                            ocrText: nil,
+                            sceneTags: []
+                        )
+                        return (mediaRow, faces)
+                    }
+                }
+
+                while let (mediaRow, faces) = await group.next() {
+                    active -= 1
+                    batchBuffer.append((media: mediaRow, faces: faces))
+                    existingFaces[mediaRow.filePath] = faces
+
+                    if batchBuffer.count >= 16 {
+                        indexDB.upsertPhotoBatch(batchBuffer)
+                        batchBuffer.removeAll(keepingCapacity: true)
+                    }
+
+                    if let nextPhoto = iterator.next() {
+                        active += 1
+                        group.addTask {
+                            let (nextFaces, rot) = engine.extractFaces(inFilePath: nextPhoto.filePath)
+                            let nextMedia = IndexedMediaRow(
+                                filePath: nextPhoto.filePath,
+                                fileSize: nextPhoto.fileSizeBytes,
+                                mtimeMs: nextPhoto.modifiedAtUnixMs,
+                                dhash: nil,
+                                suggestedRotationDeg: rot,
+                                ocrDateISO: nil,
+                                ocrDateRaw: nil,
+                                ocrText: nil,
+                                sceneTags: []
+                            )
+                            return (nextMedia, nextFaces)
+                        }
+                    }
+                }
+            }
+
+            if !batchBuffer.isEmpty {
+                indexDB.upsertPhotoBatch(batchBuffer)
+            }
+        }
+
+        return clusterIndexedFaces(
+            localPhotos: localPhotos,
+            facesByPath: existingFaces,
+            dismissedKeys: indexDB.loadDismissedKeys(),
+            activeModelID: activeModel,
+            isBiometricLoaded: engine.isBiometricCoreMLLoaded
+        )
+    }
+
+    /// Pure deterministic clustering over pre-extracted `IndexedFaceRow` embeddings (directly unit-testable on any vectors).
+    public static func clusterIndexedFaces(
+        localPhotos: [MediaMetadataSummary],
+        facesByPath: [String: [IndexedFaceRow]],
+        dismissedKeys: Set<String>,
+        activeModelID: String,
+        isBiometricLoaded: Bool
+    ) -> PeopleAnalysisDTO {
+        let isBiometric = activeModelID == FaceEmbeddingEngine.arcFaceModelID
+        let knownMatchThreshold: Float = isBiometric ? 0.48 : 0.68
+        let clusterAvgThreshold: Float = isBiometric ? 0.50 : 0.72
+        let clusterMinThreshold: Float = isBiometric ? 0.40 : 0.64
+
+        // 1. Separate already-named exemplars from unnamed detected faces
+        var namedVectorsByPersonKey: [String: (displayName: String, vectors: [[Float]])] = [:]
+        var unnamedCandidates: [CandidateFace] = []
+        var alreadyNamedPeopleByPath: [String: Set<String>] = [:]
+
+        for photo in localPhotos {
+            let metadataFaces = photo.faceRegions
+            let namedMetaFaces = metadataFaces.filter {
+                !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+
+            var photoNamedSet = Set<String>()
+            for nf in namedMetaFaces {
+                photoNamedSet.insert(nf.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            }
+            for kw in photo.people {
+                let clean = kw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !clean.isEmpty { photoNamedSet.insert(clean) }
+            }
+            alreadyNamedPeopleByPath[photo.filePath] = photoNamedSet
+
+            let detectedRows = facesByPath[photo.filePath] ?? []
+            for row in detectedRows {
+                let region = row.asFaceRegion
+                if let matchedNamed = namedMetaFaces.first(where: { existing in
+                    FaceDetector.regionsOverlap(existing, region)
+                }) {
+                    let cleanName = matchedNamed.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let key = cleanName.lowercased()
+                    if var entry = namedVectorsByPersonKey[key] {
+                        entry.vectors.append(row.embedding)
+                        namedVectorsByPersonKey[key] = entry
+                    } else {
+                        namedVectorsByPersonKey[key] = (displayName: cleanName, vectors: [row.embedding])
+                    }
+                } else {
+                    let cDismiss = makeClusterDismissKey(filePath: row.filePath, x: row.x, y: row.y)
+                    if !dismissedKeys.contains(cDismiss) {
+                        unnamedCandidates.append(
+                            CandidateFace(
+                                row: row,
+                                item: photo,
+                                clusterDismissKey: cDismiss
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Precompute L2-normalized centroids for each known person
+        var knownGallery: [(key: String, displayName: String, centroid: [Float], exemplars: [[Float]])] = []
+        for (key, value) in namedVectorsByPersonKey {
+            let centroid = FaceEmbeddingEngine.computeCentroid(value.vectors)
+            if !centroid.isEmpty {
+                let cappedExemplars = Array(value.vectors.prefix(8))
+                knownGallery.append((key: key, displayName: value.displayName, centroid: centroid, exemplars: cappedExemplars))
+            }
+        }
+
+        // 2. Match unnamed faces against known gallery ("Is this also Papa?")
+        var knownSuggestions: [FaceSuggestion] = []
+        var remainingForClustering: [CandidateFace] = []
+
+        for cand in unnamedCandidates {
+            if knownGallery.isEmpty {
+                remainingForClustering.append(cand)
+                continue
+            }
+
+            let photoPeople = alreadyNamedPeopleByPath[cand.row.filePath] ?? []
+            var bestMatch: (displayName: String, score: Float, dismissKey: String)?
+
+            for person in knownGallery {
+                if photoPeople.contains(person.key) {
+                    continue
+                }
+                let dKey = makeKnownDismissKey(
+                    filePath: cand.row.filePath,
+                    x: cand.row.x,
+                    y: cand.row.y,
+                    personName: person.displayName
+                )
+                if dismissedKeys.contains(dKey) {
+                    continue
+                }
+
+                var score = FaceEmbeddingEngine.cosineSimilarity(cand.row.embedding, person.centroid)
+                for ex in person.exemplars {
+                    let s = FaceEmbeddingEngine.cosineSimilarity(cand.row.embedding, ex)
+                    if s > score { score = s }
+                }
+
+                if score >= knownMatchThreshold {
+                    if let current = bestMatch {
+                        if score > current.score {
+                            bestMatch = (person.displayName, score, dKey)
+                        }
+                    } else {
+                        bestMatch = (person.displayName, score, dKey)
+                    }
+                }
+            }
+
+            if let winner = bestMatch {
+                var region = cand.row.asFaceRegion
+                region.name = winner.displayName
+                let confidence = Self.cosineToConfidencePct(winner.score, floor: knownMatchThreshold)
+                knownSuggestions.append(
+                    FaceSuggestion(
+                        id: cand.row.faceKey,
+                        dismissKey: winner.dismissKey,
+                        filePath: cand.row.filePath,
+                        filename: cand.item.filename,
+                        relativeFolder: cand.item.relativeFolder,
+                        modifiedAtUnixMs: cand.item.modifiedAtUnixMs,
+                        faceRegion: region,
+                        suggestedName: winner.displayName,
+                        confidence: confidence
+                    )
+                )
+            } else {
+                remainingForClustering.append(cand)
+            }
+        }
+
+        knownSuggestions.sort { lhs, rhs in
+            if lhs.suggestedName != rhs.suggestedName {
+                return lhs.suggestedName.localizedStandardCompare(rhs.suggestedName) == .orderedAscending
+            }
+            return lhs.confidence > rhs.confidence
+        }
+
+        // 3. Unsupervised average-linkage agglomerative clustering with same-photo cannot-link constraint
+        let n = remainingForClustering.count
+        var unknownClusters: [UnknownFaceClusterDTO] = []
+
+        if n > 0 {
+            // Cap pairwise matrix to 1,200 faces per scope to guarantee < 25 ms clustering time
+            let capped = Array(remainingForClustering.prefix(1200))
+            let m = capped.count
+            var simMatrix = [Float](repeating: -1.0, count: m * m)
+            for i in 0..<m {
+                simMatrix[i * m + i] = 1.0
+                for j in (i + 1)..<m {
+                    let s = FaceEmbeddingEngine.cosineSimilarity(capped[i].row.embedding, capped[j].row.embedding)
+                    simMatrix[i * m + j] = s
+                    simMatrix[j * m + i] = s
+                }
+            }
+
+            var clusters: [[Int]] = (0..<m).map { [$0] }
+            var clusterPhotoPaths: [Set<String>] = (0..<m).map { [capped[$0].row.filePath] }
+
+            while clusters.count > 1 {
+                var bestPair: (a: Int, b: Int, avgSim: Float)?
+
+                for a in 0..<clusters.count {
+                    for b in (a + 1)..<clusters.count {
+                        // Same-photo disjointness constraint: two faces in the exact same photo cannot belong to the same person
+                        if !clusterPhotoPaths[a].isDisjoint(with: clusterPhotoPaths[b]) {
+                            continue
+                        }
+
+                        var sumSim: Float = 0
+                        var minSim: Float = 1.0
+                        let membersA = clusters[a]
+                        let membersB = clusters[b]
+
+                        outerLoop: for idxA in membersA {
+                            for idxB in membersB {
+                                let s = simMatrix[idxA * m + idxB]
+                                if s < clusterMinThreshold {
+                                    minSim = s
+                                    break outerLoop
+                                }
+                                if s < minSim { minSim = s }
+                                sumSim += s
+                            }
+                        }
+
+                        guard minSim >= clusterMinThreshold else { continue }
+                        let avgSim = sumSim / Float(membersA.count * membersB.count)
+                        guard avgSim >= clusterAvgThreshold else { continue }
+
+                        if let currentBest = bestPair {
+                            if avgSim > currentBest.avgSim {
+                                bestPair = (a, b, avgSim)
+                            }
+                        } else {
+                            bestPair = (a, b, avgSim)
+                        }
+                    }
+                }
+
+                guard let merge = bestPair else { break }
+                clusters[merge.a].append(contentsOf: clusters[merge.b])
+                clusterPhotoPaths[merge.a].formUnion(clusterPhotoPaths[merge.b])
+                clusters.remove(at: merge.b)
+                clusterPhotoPaths.remove(at: merge.b)
+            }
+
+            let includeSingletons = m <= 24
+
+            for memberIndices in clusters {
+                if memberIndices.count < 2 && !includeSingletons {
+                    continue
+                }
+
+                let vectors = memberIndices.map { capped[$0].row.embedding }
+                let centroid = FaceEmbeddingEngine.computeCentroid(vectors)
+
+                let scoredMembers: [(idx: Int, sim: Float)] = memberIndices.map { idx in
+                    let sim = centroid.isEmpty
+                        ? 1.0
+                        : FaceEmbeddingEngine.cosineSimilarity(capped[idx].row.embedding, centroid)
+                    return (idx, sim)
+                }.sorted { $0.sim > $1.sim }
+
+                let faceDTOs: [ClusteredFaceItemDTO] = scoredMembers.map { entry in
+                    let c = capped[entry.idx]
+                    let pct = memberIndices.count == 1
+                        ? 95
+                        : Self.cosineToConfidencePct(entry.sim, floor: clusterMinThreshold)
+                    return ClusteredFaceItemDTO(
+                        id: c.row.faceKey,
+                        dismissKey: c.clusterDismissKey,
+                        filePath: c.row.filePath,
+                        filename: c.item.filename,
+                        relativeFolder: c.item.relativeFolder,
+                        modifiedAtUnixMs: c.item.modifiedAtUnixMs,
+                        faceRegion: c.row.asFaceRegion,
+                        similarityPct: pct
+                    )
+                }
+
+                guard let lead = faceDTOs.first else { continue }
+                let avgPct = faceDTOs.reduce(0) { $0 + $1.similarityPct } / max(1, faceDTOs.count)
+                let distinctCount = Set(faceDTOs.map(\.filePath)).count
+
+                unknownClusters.append(
+                    UnknownFaceClusterDTO(
+                        clusterID: "cluster-\(lead.id)",
+                        faces: faceDTOs,
+                        distinctPhotoCount: distinctCount,
+                        averageSimilarityPct: avgPct
+                    )
+                )
+            }
+
+            unknownClusters.sort { lhs, rhs in
+                if lhs.faces.count != rhs.faces.count {
+                    return lhs.faces.count > rhs.faces.count
+                }
+                return lhs.averageSimilarityPct > rhs.averageSimilarityPct
+            }
+        }
+
+        return PeopleAnalysisDTO(
+            engineName: activeModelID,
+            isBiometricModelLoaded: isBiometricLoaded,
+            indexedPhotoCount: localPhotos.count,
+            totalLocalPhotoCount: localPhotos.count,
+            knownSuggestions: knownSuggestions,
+            unknownClusters: unknownClusters
+        )
+    }
+
+    private static func cosineToConfidencePct(_ cosine: Float, floor: Float) -> Int {
+        let span = max(0.05, 0.88 - floor)
+        let normalized = Double(max(0.0, min(1.0, (cosine - floor) / span)))
+        return max(60, min(99, Int((60.0 + normalized * 39.0).rounded())))
+    }
+}

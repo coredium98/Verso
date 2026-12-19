@@ -47,7 +47,11 @@
     "detectFaces",
     "searchContacts",
     "suggestFaces",
-    "approveFaceSuggestions"
+    "approveFaceSuggestions",
+    "analyzeFolderPeople",
+    "dismissAISuggestions",
+    "getAIIndexStats",
+    "clearAIIndex"
   ],
   "events": [
     "snapshotUpdated",

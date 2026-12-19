@@ -1,3 +1,4 @@
+use crate::core::index_db::{cluster_indexed_faces, VersoIndexDB};
 use crate::core::metadata::{
     apply_metadata_with_exiftool, collect_folder_media_paths, fast_media_summary,
     inspect_media_file, locate_exiftool, merge_patch_into_dto, search_places_nominatim,
@@ -218,6 +219,7 @@ pub struct VersoDaemon {
     state_file: Option<PathBuf>,
     state: Mutex<PersistedState>,
     pub metadata_cache: Arc<MetadataCache>,
+    pub index_db: Arc<VersoIndexDB>,
     metadata_undo: Mutex<Option<MetadataUndoBackup>>,
 }
 
@@ -228,10 +230,14 @@ impl VersoDaemon {
             .and_then(|p| fs::read(p).ok())
             .and_then(|bytes| serde_json::from_slice::<PersistedState>(&bytes).ok())
             .unwrap_or_default();
+        let index_db_path = metadata_cache_file
+            .as_ref()
+            .and_then(|p| p.parent().map(|dir| dir.join("verso-index.sqlite")));
         Self {
             state_file,
             state: Mutex::new(loaded),
             metadata_cache: Arc::new(MetadataCache::new(metadata_cache_file)),
+            index_db: Arc::new(VersoIndexDB::new(index_db_path)),
             metadata_undo: Mutex::new(None),
         }
     }
@@ -2061,6 +2067,75 @@ impl VersoDaemon {
                     updated_items: all_updated_items,
                 })
                 .map_err(|e| e.to_string())
+            }
+
+            "analyzeFolderPeople" => {
+                let rule_id = str_field("ruleID");
+                let rel = opt_str_field("relativeSubfolderPath");
+                let folder_path = {
+                    let guard = self.state.lock().map_err(|e| e.to_string())?;
+                    guard
+                        .rules
+                        .iter()
+                        .find(|r| r.id == rule_id)
+                        .map(|r| PathBuf::from(&r.folder_path))
+                };
+                let Some(rule_root) = folder_path else {
+                    return serde_json::to_value(cluster_indexed_faces(
+                        &[],
+                        &HashMap::new(),
+                        &HashSet::new(),
+                        "sface-local",
+                        false,
+                    ))
+                    .map_err(|e| e.to_string());
+                };
+                let target_dir = match rel.as_deref() {
+                    Some(r) if !r.is_empty() => rule_root.join(r),
+                    _ => rule_root.clone(),
+                };
+                let mut items = Vec::new();
+                if target_dir.is_dir() {
+                    for (fp, rf) in collect_folder_media_paths(&rule_root, &target_dir, true) {
+                        if let Some(item) =
+                            inspect_media_file(&fp, rf, Some(&self.metadata_cache))
+                        {
+                            items.push(item);
+                        }
+                    }
+                }
+                let paths: Vec<String> = items.iter().map(|i| i.file_path.clone()).collect();
+                let faces_map = self.index_db.lookup_faces(&paths);
+                let dismissed = self.index_db.load_dismissed_keys();
+                let analysis = cluster_indexed_faces(
+                    &items,
+                    &faces_map,
+                    &dismissed,
+                    "sface-local",
+                    false,
+                );
+                serde_json::to_value(analysis).map_err(|e| e.to_string())
+            }
+
+            "dismissAISuggestions" => {
+                let keys: Vec<String> = payload
+                    .get("keys")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                let kind = opt_str_field("kind").unwrap_or_else(|| "face".to_string());
+                let count = self.index_db.add_dismissed_keys(&keys, &kind);
+                Ok(json!({ "dismissedCount": count }))
+            }
+
+            "getAIIndexStats" => {
+                let stats = self.index_db.stats("sface-local");
+                serde_json::to_value(stats).map_err(|e| e.to_string())
+            }
+
+            "clearAIIndex" => {
+                self.index_db.clear_all();
+                let stats = self.index_db.stats("sface-local");
+                serde_json::to_value(stats).map_err(|e| e.to_string())
             }
 
             other => Err(format!("Unknown command: {}", other)),
