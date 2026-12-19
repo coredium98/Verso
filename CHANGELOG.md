@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.6.0] - 2026-12-19
+
+### Added
+
+- **Live Side-Panel Editing inside Overview Drilldowns & Photo Loupe**: Clicking any person, place, year, decade, or map cluster in `Aperçu` now opens an embedded split-view `VersoStudio` workspace with all 4 Finder views, missing-metadata filter pills, multi-select batch editing, and a clickable preview hero in the side inspector. Opening a photo in the full-resolution Loupe lightbox (`PhotoLoupeModal`) now also includes a live toggleable Apple-style side editor (`Modifier` / `I`) with `Apply & Next (⌘↵)` so users can inspect zoomed details and annotate simultaneously.
+- **Apple-Editorial PDF Souvenir Album Redesign (`SouvenirBookExporter` & `souvenir_pdf.rs`)**: Upgraded local PDF photobook output to print-editorial quality on macOS and Windows with 3 curated themes (**Apple Gallery**, **Warm Linen**, **Museum Dark**), 3 layouts (**Monograph 1/page**, **Diptych 2/page**, **Editorial Collage 3-4/page** with face-aware framing), hero triptych cover pages, archival passe-partout mats with soft ambient drop shadows, serif/sans editorial typography, localized human-readable French/English dates, chronological sorting, running headers, and alternating folio numbers.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

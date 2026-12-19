@@ -375,8 +375,15 @@ export interface TranslationCatalog {
   exportBookLayoutLabel: string;
   exportBookLayoutOne: string;
   exportBookLayoutTwo: string;
+  exportBookLayoutMosaic: string;
+  exportBookThemeLabel: string;
+  exportBookThemeWhite: string;
+  exportBookThemeLinen: string;
+  exportBookThemeDark: string;
+  exportBookSortChronoLabel: string;
   exportBookConfirmButton: string;
   exportBookGenerating: string;
+  loupeInspectorToggle: string;
   settingsProtectionSection: string;
   settingsMasterLockLabel: string;
   settingsMasterLockNote: string;

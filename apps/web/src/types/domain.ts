@@ -220,13 +220,17 @@ export interface SaveRestoredCopyResultDTO {
   updatedItem?: MediaMetadataDTO | null;
 }
 
-export type SouvenirBookLayout = "onePerPage" | "twoPerPage";
+export type SouvenirBookLayout = "onePerPage" | "twoPerPage" | "mosaicGrid";
+export type SouvenirBookTheme = "appleWhite" | "warmLinen" | "museumDark";
 
 export interface SouvenirBookPayloadDTO {
   filePaths: string[];
   title: string;
   subtitle?: string | null;
   layout: SouvenirBookLayout;
+  theme?: SouvenirBookTheme;
+  language?: UILanguage;
+  sortChronologically?: boolean;
   outputPath?: string | null;
 }
 

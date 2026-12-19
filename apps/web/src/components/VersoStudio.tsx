@@ -43,6 +43,9 @@ interface VersoStudioProps {
   language: UILanguage;
   t: TranslationCatalog;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  subsetFilter?: ((item: MediaMetadataDTO) => boolean) | null;
+  hidePeopleBanner?: boolean;
+  compactDrilldownMode?: boolean;
   onQuickLook: (filePath: string) => void;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
@@ -123,6 +126,9 @@ export function VersoStudio({
   language,
   t,
   searchInputRef,
+  subsetFilter = null,
+  hidePeopleBanner = false,
+  compactDrilldownMode = false,
   onQuickLook,
   onStatusNotice,
   onError,
@@ -233,8 +239,11 @@ export function VersoStudio({
     return names.sort((a, b) => a.localeCompare(b));
   }, [items]);
 
-  // Items are already scoped by selectedSubfolderPath at the native layer
-  const folderScopedItems = items;
+  // Items are scoped by selectedSubfolderPath at the native layer and optionally narrowed by an Overview drilldown
+  const folderScopedItems = useMemo(
+    () => (subsetFilter ? items.filter(subsetFilter) : items),
+    [items, subsetFilter],
+  );
 
   // Filter counts & visible items
   const filterCounts = useMemo(() => {
@@ -963,44 +972,46 @@ export function VersoStudio({
 
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
-            <nav
-              className="finder-path-bar"
-              aria-label={t.studioFolderLabel}
-              title={
-                effectiveSubfolderPath
-                  ? `${rule.folderName}/${effectiveSubfolderPath}`
-                  : rule.folderName
-              }
-            >
-              <button
-                type="button"
-                className={`finder-path-crumb ${!effectiveSubfolderPath ? "is-current" : ""}`}
-                onClick={() => onSelectSubfolderPath(null)}
+            {!compactDrilldownMode && (
+              <nav
+                className="finder-path-bar"
+                aria-label={t.studioFolderLabel}
+                title={
+                  effectiveSubfolderPath
+                    ? `${rule.folderName}/${effectiveSubfolderPath}`
+                    : rule.folderName
+                }
               >
-                <SfIcon name="folder" size={13} />
-                <span>{rule.folderName}</span>
-              </button>
-              {effectiveSubfolderPath &&
-                effectiveSubfolderPath
-                  .split("/")
-                  .filter(Boolean)
-                  .map((seg, idx, arr) => {
-                    const partialPath = arr.slice(0, idx + 1).join("/");
-                    const isLast = idx === arr.length - 1;
-                    return (
-                      <span key={partialPath} className="finder-path-segment">
-                        <SfIcon name="chevron.right" size={10} />
-                        <button
-                          type="button"
-                          className={`finder-path-crumb ${isLast ? "is-current" : ""}`}
-                          onClick={() => onSelectSubfolderPath(partialPath)}
-                        >
-                          <span>{seg}</span>
-                        </button>
-                      </span>
-                    );
-                  })}
-            </nav>
+                <button
+                  type="button"
+                  className={`finder-path-crumb ${!effectiveSubfolderPath ? "is-current" : ""}`}
+                  onClick={() => onSelectSubfolderPath(null)}
+                >
+                  <SfIcon name="folder" size={13} />
+                  <span>{rule.folderName}</span>
+                </button>
+                {effectiveSubfolderPath &&
+                  effectiveSubfolderPath
+                    .split("/")
+                    .filter(Boolean)
+                    .map((seg, idx, arr) => {
+                      const partialPath = arr.slice(0, idx + 1).join("/");
+                      const isLast = idx === arr.length - 1;
+                      return (
+                        <span key={partialPath} className="finder-path-segment">
+                          <SfIcon name="chevron.right" size={10} />
+                          <button
+                            type="button"
+                            className={`finder-path-crumb ${isLast ? "is-current" : ""}`}
+                            onClick={() => onSelectSubfolderPath(partialPath)}
+                          >
+                            <span>{seg}</span>
+                          </button>
+                        </span>
+                      );
+                    })}
+              </nav>
+            )}
             <span className="studio-count-pill">
               {visibleItems.length}/{folderScopedItems.length}
               {streamingMetadata ? " …" : ""}
@@ -1085,7 +1096,7 @@ export function VersoStudio({
           </div>
         )}
 
-        {folderScopedItems.length > 0 && (
+        {!hidePeopleBanner && folderScopedItems.length > 0 && (
           <PeopleClusterBanner
             ruleID={rule.id}
             relativeSubfolderPath={effectiveSubfolderPath}
@@ -1216,6 +1227,31 @@ export function VersoStudio({
                 {t.studioDeselectAll}
               </button>
             </div>
+
+            {singleSelected && (
+              <button
+                type="button"
+                className="studio-inspector-preview"
+                data-testid="studio-inspector-preview-btn"
+                title={t.loupeOpenButton}
+                onClick={() => {
+                  const idx = visibleItems.findIndex((i) => i.filePath === singleSelected.filePath);
+                  if (idx !== -1) setLoupeIndex(idx);
+                }}
+              >
+                <img
+                  src={buildThumbUrl(singleSelected.filePath, 420, {
+                    mtime: singleSelected.modifiedAtUnixMs,
+                  })}
+                  alt={singleSelected.filename}
+                  className="studio-inspector-preview-img"
+                />
+                <span className="studio-inspector-preview-pill">
+                  <SfIcon name="magnifyingglass" size={12} />
+                  <span>{t.loupeOpenButton}</span>
+                </span>
+              </button>
+            )}
 
             {/* CURRENT METADATA INSPECTOR */}
             {currentSummary && (
@@ -1756,6 +1792,7 @@ export function VersoStudio({
           activeIndex={loupeIndex}
           language={language}
           t={t}
+          defaultInspectorOpen={true}
           onChangeIndex={(nextIdx) => {
             setLoupeIndex(nextIdx);
             const nextItem = visibleItems[nextIdx];
@@ -1768,6 +1805,29 @@ export function VersoStudio({
             void handleRotateSelected(deg);
           }}
           onOpenFaceTagModal={(photo) => setFaceModalPhoto(photo)}
+          onApplyMetadata={async (filePath, patch) => {
+            const res = await versoBridge.invoke("applyMetadataBatch", {
+              filePaths: [filePath],
+              patch,
+            });
+            setCanUndoMetadata(res.canUndoMetadata);
+            if (res.firstError && res.updatedCount === 0) {
+              onError(res.firstError);
+              return;
+            }
+            if (res.updatedCount > 0) {
+              onStatusNotice(
+                language === "en"
+                  ? `Updated metadata on ${res.updatedCount} photo(s).`
+                  : `Métadonnées mises à jour sur ${res.updatedCount} photo(s).`,
+              );
+              if (res.updatedItems && res.updatedItems.length > 0) {
+                applyUpdatedItemsInPlace(res.updatedItems);
+              } else {
+                await reload(true);
+              }
+            }
+          }}
           onNativeQuickLook={onQuickLook}
           onClose={() => setLoupeIndex(null)}
         />
