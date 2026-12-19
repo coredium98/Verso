@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.0.1] - 2026-12-18
+
+### Fixed
+
+- Restricted heavy Vision/CoreML biometric face detection and scan OCR indexing to a single low-priority background pass at application startup (`scheduleStartupAIIndexingPass`), making `analyzeFolderPeople` and `analyzeFolderScans` 100% read-only against local SQLite (`forceIndex: false`) during subfolder navigation.
+- Fixed UI subfolder navigation responsiveness: eliminated stale previous-subfolder items on scope transitions in `useFolderMediaStore`, removed vertical layout shifts from `PeopleClusterBanner` in compact Studio mode, reset virtualized scroll offsets on subfolder switch, rolled up recursive media counts with automatic tree expansion in `Sidebar`, and synchronized `RuleWorkbench` header paths and `SubfolderTable` prefix filtering.
+
 ## [1.0.0] - 2026-12-18
 
 ### Added

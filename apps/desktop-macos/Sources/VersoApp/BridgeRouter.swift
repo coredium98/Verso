@@ -278,8 +278,13 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "analyzeFolderPeople":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
+            let forceIndex = (payload["forceIndex"] as? Bool) ?? false
             return try encodeSuccess(
-                await daemon.analyzeFolderPeople(ruleID: ruleID, relativeSubfolderPath: rel)
+                await daemon.analyzeFolderPeople(
+                    ruleID: ruleID,
+                    relativeSubfolderPath: rel,
+                    forceIndex: forceIndex
+                )
             )
 
         case "dismissAISuggestions":
@@ -297,8 +302,13 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "analyzeFolderScans":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
+            let forceIndex = (payload["forceIndex"] as? Bool) ?? false
             return try encodeSuccess(
-                await daemon.analyzeFolderScans(ruleID: ruleID, relativeSubfolderPath: rel)
+                await daemon.analyzeFolderScans(
+                    ruleID: ruleID,
+                    relativeSubfolderPath: rel,
+                    forceIndex: forceIndex
+                )
             )
 
         case "rotateMediaLossless":

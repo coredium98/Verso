@@ -2141,6 +2141,10 @@ impl VersoDaemon {
             "analyzeFolderScans" => {
                 let rule_id = str_field("ruleID");
                 let rel = opt_str_field("relativeSubfolderPath");
+                let force_index = payload
+                    .get("forceIndex")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let folder_path = {
                     let guard = self.state.lock().map_err(|e| e.to_string())?;
                     guard
@@ -2150,8 +2154,12 @@ impl VersoDaemon {
                         .map(|r| PathBuf::from(&r.folder_path))
                 };
                 let Some(rule_root) = folder_path else {
-                    return serde_json::to_value(analyze_folder_scans_rust(&[], &self.index_db))
-                        .map_err(|e| e.to_string());
+                    return serde_json::to_value(analyze_folder_scans_rust(
+                        &[],
+                        &self.index_db,
+                        false,
+                    ))
+                    .map_err(|e| e.to_string());
                 };
                 let target_dir = match rel.as_deref() {
                     Some(r) if !r.is_empty() => rule_root.join(r),
@@ -2167,7 +2175,7 @@ impl VersoDaemon {
                         }
                     }
                 }
-                let result = analyze_folder_scans_rust(&items, &self.index_db);
+                let result = analyze_folder_scans_rust(&items, &self.index_db, force_index);
                 serde_json::to_value(result).map_err(|e| e.to_string())
             }
 

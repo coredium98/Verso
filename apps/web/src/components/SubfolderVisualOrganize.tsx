@@ -235,6 +235,7 @@ export function SubfolderVisualOrganize({
         />
       ) : (
         <VirtualizedPhotoGrid
+          scopeKey={`${rule.id}::${subfolder.relativePath}`}
           sections={[
             {
               key: "__org_sub__",

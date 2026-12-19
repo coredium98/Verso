@@ -8,7 +8,7 @@ import type {
   UpdateRulePayload,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
-import { splitPathSegments } from "../utils/platform";
+import { joinDisplayPath, splitPathSegments } from "../utils/platform";
 import { type FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SfIcon } from "./SfIcons";
@@ -198,7 +198,10 @@ export function RuleWorkbench({
     }
   };
 
-  const pathSegments = splitPathSegments(rule.folderPath);
+  const activePath = selectedSubfolderPath
+    ? joinDisplayPath(rule.folderPath, selectedSubfolderPath)
+    : rule.folderPath;
+  const pathSegments = splitPathSegments(activePath);
 
   return (
     <main className="main-pane">
@@ -234,7 +237,7 @@ export function RuleWorkbench({
               type="button"
               className="path-bar path-bar-btn"
               title={t.copyPathTooltip}
-              onClick={() => onCopyPath(rule.folderPath)}
+              onClick={() => onCopyPath(activePath)}
             >
               <span>{pathSegments.slice(-4).join(" / ")}</span>
               <span className="path-copy-hint">{t.copyPathAction}</span>
@@ -760,6 +763,8 @@ export function RuleWorkbench({
             <SubfolderTable
               rule={rule}
               t={t}
+              selectedSubfolderPrefix={selectedSubfolderPath}
+              onSelectSubfolder={onSelectSubfolderPath}
               searchInputRef={searchInputRef}
               newFolderTrigger={newFolderTrigger}
               onCreateSubfolder={onCreateSubfolder}

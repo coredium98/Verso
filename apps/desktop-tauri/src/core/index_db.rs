@@ -519,6 +519,7 @@ pub fn compute_dhash64_file(path: &std::path::Path) -> Option<u64> {
 pub fn analyze_folder_scans_rust(
     items: &[MediaMetadataDTO],
     index_db: &VersoIndexDB,
+    force_index: bool,
 ) -> FolderScanAnalysisDTO {
     let local_photos: Vec<&MediaMetadataDTO> = items
         .iter()
@@ -542,14 +543,16 @@ pub fn analyze_folder_scans_rust(
                 continue;
             }
         }
-        if let Some(dh) = compute_dhash64_file(std::path::Path::new(&photo.file_path)) {
-            index_db.upsert_dhash(
-                &photo.file_path,
-                photo.file_size_bytes,
-                photo.modified_at_unix_ms,
-                dh,
-            );
-            hashes.insert(photo.file_path.clone(), dh);
+        if force_index {
+            if let Some(dh) = compute_dhash64_file(std::path::Path::new(&photo.file_path)) {
+                index_db.upsert_dhash(
+                    &photo.file_path,
+                    photo.file_size_bytes,
+                    photo.modified_at_unix_ms,
+                    dh,
+                );
+                hashes.insert(photo.file_path.clone(), dh);
+            }
         }
     }
 

@@ -19,6 +19,7 @@ final class DaemonController {
     private var stateChangeObservers: [UUID: () -> Void] = [:]
     private var snapshotBroadcastTask: Task<Void, Never>?
     private var mediaStreamTask: Task<Void, Never>?
+    private var startupAIIndexTask: Task<Void, Never>?
     private var lastMetadataUndoBatch: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
     private var lastError: String?
 
@@ -27,6 +28,7 @@ final class DaemonController {
         self.state = store.load()
         restoreSecurityScopedBookmarks()
         refreshWatchers()
+        scheduleStartupAIIndexingPass()
     }
 
     func shutdown() {
@@ -34,6 +36,8 @@ final class DaemonController {
         snapshotBroadcastTask = nil
         mediaStreamTask?.cancel()
         mediaStreamTask = nil
+        startupAIIndexTask?.cancel()
+        startupAIIndexTask = nil
         watcher.stop()
         for url in activeSecurityScopedURLs.values {
             url.stopAccessingSecurityScopedResource()
@@ -218,6 +222,7 @@ final class DaemonController {
 
         if lastAddedID != nil {
             persistAndBroadcast(refreshFSEvents: true)
+            scheduleStartupAIIndexingPass()
         }
         return lastAddedID
     }
@@ -2761,19 +2766,221 @@ final class DaemonController {
         }.value
     }
 
+    /// Runs biometric face detection + scan OCR/scene indexing strictly once in the background at application launch
+    /// (and when a new root folder is added), so navigating between subfolders is 100% instant and never runs Vision/CoreML.
+    private func scheduleStartupAIIndexingPass() {
+        let rulesSnapshot = state.rules.filter { $0.isEnabled }
+        guard !rulesSnapshot.isEmpty else { return }
+
+        startupAIIndexTask?.cancel()
+        startupAIIndexTask = Task.detached(priority: .utility) {
+            // Brief startup yield so initial window launch and fast folder rendering finish with zero contention
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            if Task.isCancelled { return }
+
+            let indexDB = VersoIndexDB.shared
+            let faceEngine = FaceEmbeddingEngine.shared
+            let activeModel = faceEngine.activeModelID
+
+            var allLocalPhotos: [MediaMetadataSummary] = []
+            var seenPaths = Set<String>()
+
+            for rule in rulesSnapshot {
+                if Task.isCancelled { return }
+                let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+                let candidates: [(path: String, relativeFolder: String)]
+                if rule.targetMode == .subfolders || rule.includeNestedSubfolders {
+                    candidates = Self.collectMediaPathsRecursively(under: rootURL, rootPath: rootURL.path)
+                } else {
+                    candidates = Self.collectDirectMediaPaths(in: rootURL.path, relativeFolder: "")
+                }
+
+                for cand in candidates {
+                    guard seenPaths.insert(cand.path).inserted else { continue }
+                    let url = URL(fileURLWithPath: cand.path)
+                    if let summary = MediaMetadataInspector.fastSummary(fileURL: url, relativeFolder: cand.relativeFolder),
+                       summary.mediaKind == .photo,
+                       !summary.isCloudEvicted {
+                        allLocalPhotos.append(summary)
+                    }
+                }
+            }
+
+            guard !allLocalPhotos.isEmpty, !Task.isCancelled else { return }
+
+            let paths = allLocalPhotos.map(\.filePath)
+            let existingMedia = indexDB.lookupMedia(forPaths: paths)
+            let existingFacesAllModels = indexDB.lookupFaces(forPaths: paths)
+
+            let pendingPhotos = allLocalPhotos.filter { photo in
+                guard let row = existingMedia[photo.filePath] else { return true }
+                if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
+                    return true
+                }
+                if row.dhash == nil {
+                    return true
+                }
+                let storedFaces = existingFacesAllModels[photo.filePath] ?? []
+                if !storedFaces.isEmpty && storedFaces.contains(where: { $0.embeddingModel != activeModel }) {
+                    return true
+                }
+                return false
+            }
+
+            guard !pendingPhotos.isEmpty else { return }
+
+            let maxConcurrency = 2
+            var batchBuffer: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
+            batchBuffer.reserveCapacity(min(16, pendingPhotos.count))
+
+            let indexOnePhoto: @Sendable (MediaMetadataSummary) -> (IndexedMediaRow, [IndexedFaceRow])? = { photo in
+                if Task.isCancelled { return nil }
+                let prevMedia = existingMedia[photo.filePath]
+                let prevFaces = existingFacesAllModels[photo.filePath] ?? []
+                let sameFile = prevMedia?.fileSize == photo.fileSizeBytes && prevMedia?.mtimeMs == photo.modifiedAtUnixMs
+                let hasCurrentFaces = sameFile && prevMedia != nil && (prevFaces.isEmpty || prevFaces.allSatisfy { $0.embeddingModel == activeModel })
+                let hasCurrentScan = sameFile && prevMedia?.dhash != nil
+
+                let faces: [IndexedFaceRow]
+                let rot: Int
+                if hasCurrentFaces, let pm = prevMedia {
+                    faces = prevFaces
+                    rot = pm.suggestedRotationDeg
+                } else {
+                    let extracted = faceEngine.extractFaces(inFilePath: photo.filePath)
+                    faces = extracted.faces
+                    rot = extracted.suggestedRotationDeg
+                }
+
+                if Task.isCancelled { return nil }
+
+                let mediaRow: IndexedMediaRow
+                if hasCurrentScan, let pm = prevMedia {
+                    mediaRow = IndexedMediaRow(
+                        filePath: pm.filePath,
+                        fileSize: pm.fileSize,
+                        mtimeMs: pm.mtimeMs,
+                        dhash: pm.dhash,
+                        suggestedRotationDeg: rot,
+                        ocrDateISO: pm.ocrDateISO,
+                        ocrDateRaw: pm.ocrDateRaw,
+                        ocrText: pm.ocrText,
+                        sceneTags: pm.sceneTags
+                    )
+                } else if let scanned = ScanIntelligenceEngine.extractSinglePhotoMediaRow(
+                    photo: photo,
+                    fallbackRotationDeg: rot
+                ) {
+                    mediaRow = scanned
+                } else {
+                    mediaRow = IndexedMediaRow(
+                        filePath: photo.filePath,
+                        fileSize: photo.fileSizeBytes,
+                        mtimeMs: photo.modifiedAtUnixMs,
+                        dhash: nil,
+                        suggestedRotationDeg: rot,
+                        ocrDateISO: nil,
+                        ocrDateRaw: nil,
+                        ocrText: nil,
+                        sceneTags: []
+                    )
+                }
+                return (mediaRow, faces)
+            }
+
+            await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow])?.self) { group in
+                var iterator = pendingPhotos.makeIterator()
+                var active = 0
+
+                while active < maxConcurrency, let next = iterator.next() {
+                    active += 1
+                    group.addTask(priority: .utility) {
+                        indexOnePhoto(next)
+                    }
+                }
+
+                while let completed = await group.next() {
+                    active -= 1
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        break
+                    }
+                    if let (mediaRow, faces) = completed {
+                        batchBuffer.append((media: mediaRow, faces: faces))
+                        if batchBuffer.count >= 12 {
+                            indexDB.upsertPhotoBatch(batchBuffer)
+                            batchBuffer.removeAll(keepingCapacity: true)
+                            await Task.yield()
+                        }
+                    }
+                    if !Task.isCancelled, let next = iterator.next() {
+                        active += 1
+                        group.addTask(priority: .utility) {
+                            indexOnePhoto(next)
+                        }
+                    }
+                }
+            }
+
+            if !batchBuffer.isEmpty && !Task.isCancelled {
+                indexDB.upsertPhotoBatch(batchBuffer)
+            }
+        }
+    }
+
     func suggestFaces(ruleID: String, relativeSubfolderPath: String?) async -> [FaceSuggestion] {
-        let analysis = await analyzeFolderPeople(ruleID: ruleID, relativeSubfolderPath: relativeSubfolderPath)
+        let analysis = await analyzeFolderPeople(
+            ruleID: ruleID,
+            relativeSubfolderPath: relativeSubfolderPath,
+            forceIndex: false
+        )
         return analysis.knownSuggestions
     }
 
-    func analyzeFolderPeople(ruleID: String, relativeSubfolderPath: String?) async -> PeopleAnalysisDTO {
-        let items = await listFolderMedia(
-            ruleID: ruleID,
-            relativeSubfolderPath: relativeSubfolderPath,
-            recursive: true,
-            fastOnly: false
-        )
-        return await FaceClusterer.analyze(items: items)
+    func analyzeFolderPeople(
+        ruleID: String,
+        relativeSubfolderPath: String?,
+        forceIndex: Bool = false
+    ) async -> PeopleAnalysisDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return await FaceClusterer.analyze(items: [], indexMissing: false)
+        }
+        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+        let targetDirURL: URL
+        if let rel = relativeSubfolderPath, !rel.isEmpty {
+            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
+        } else {
+            targetDirURL = rootURL
+        }
+        let hasSubfolderScope = (relativeSubfolderPath?.isEmpty == false)
+
+        return await Task.detached(priority: .userInitiated) {
+            let targetCandidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootURL.path)
+            let targetItems: [MediaMetadataSummary] = targetCandidates.compactMap { cand in
+                MediaMetadataInspector.fastSummary(
+                    fileURL: URL(fileURLWithPath: cand.path),
+                    relativeFolder: cand.relativeFolder
+                )
+            }
+
+            var galleryItems: [MediaMetadataSummary] = []
+            if hasSubfolderScope {
+                let rootCandidates = Self.collectMediaPathsRecursively(under: rootURL, rootPath: rootURL.path)
+                galleryItems = rootCandidates.compactMap { cand in
+                    MediaMetadataInspector.fastSummary(
+                        fileURL: URL(fileURLWithPath: cand.path),
+                        relativeFolder: cand.relativeFolder
+                    )
+                }
+            }
+
+            return await FaceClusterer.analyze(
+                items: targetItems,
+                galleryItems: galleryItems,
+                indexMissing: forceIndex
+            )
+        }.value
     }
 
     func dismissAISuggestions(keys: [String], kind: String) -> Int {
@@ -2789,14 +2996,33 @@ final class DaemonController {
         return VersoIndexDB.shared.stats(activeFaceModel: FaceEmbeddingEngine.shared.activeModelID)
     }
 
-    func analyzeFolderScans(ruleID: String, relativeSubfolderPath: String?) async -> FolderScanAnalysisDTO {
-        let items = await listFolderMedia(
-            ruleID: ruleID,
-            relativeSubfolderPath: relativeSubfolderPath,
-            recursive: true,
-            fastOnly: false
-        )
-        return await ScanIntelligenceEngine.analyzeFolder(items: items)
+    func analyzeFolderScans(
+        ruleID: String,
+        relativeSubfolderPath: String?,
+        forceIndex: Bool = false
+    ) async -> FolderScanAnalysisDTO {
+        guard let uuid = UUID(uuidString: ruleID),
+              let rule = state.rules.first(where: { $0.id == uuid }) else {
+            return FolderScanAnalysisDTO(insights: [:], duplicateGroups: [])
+        }
+        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+        let targetDirURL: URL
+        if let rel = relativeSubfolderPath, !rel.isEmpty {
+            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
+        } else {
+            targetDirURL = rootURL
+        }
+
+        return await Task.detached(priority: .userInitiated) {
+            let candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootURL.path)
+            let items: [MediaMetadataSummary] = candidates.compactMap { cand in
+                MediaMetadataInspector.fastSummary(
+                    fileURL: URL(fileURLWithPath: cand.path),
+                    relativeFolder: cand.relativeFolder
+                )
+            }
+            return await ScanIntelligenceEngine.analyzeFolder(items: items, indexMissing: forceIndex)
+        }.value
     }
 
     func rotateMediaLossless(filePaths: [String], degreesClockwise: Int) async -> ApplyMetadataBatchResultDTO {

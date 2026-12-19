@@ -544,7 +544,7 @@ export function VersoStudio({
   const allVisibleSelected =
     visibleItems.length > 0 && visibleItems.every((item) => selectedPaths.has(item.filePath));
 
-  // Background on-device scan intelligence (OCR film date candidates, verso notes, 1,303 visual tags)
+  // Read cached startup scan insights from local SQLite (forceIndex: false -> 0 ms Vision OCR during navigation)
   useEffect(() => {
     const hasLocalPhotos = folderScopedItems.some(
       (i) => i.mediaKind === "photo" && !i.isCloudEvicted,
@@ -557,6 +557,7 @@ export function VersoStudio({
       .invoke("analyzeFolderScans", {
         ruleID: rule.id,
         relativeSubfolderPath: effectiveSubfolderPath,
+        forceIndex: false,
       })
       .then((res) => {
         if (seq === scanReqSeqRef.current) {
@@ -1072,6 +1073,7 @@ export function VersoStudio({
           />
         ) : (
           <VirtualizedPhotoGrid
+            scopeKey={`${rule.id}::${effectiveSubfolderPath ?? "*"}`}
             sections={
               showFolderHeaders
                 ? groupedSections.map((section) => {

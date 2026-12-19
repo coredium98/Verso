@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { APP_VERSION } from "../utils/updateChecker";
@@ -25,6 +25,18 @@ interface SubfolderTreeNode {
   relativePath: string;
   mediaFileCount: number;
   children: SubfolderTreeNode[];
+}
+
+function rollupNodeMediaCounts(nodes: SubfolderTreeNode[]): number {
+  let sum = 0;
+  for (const node of nodes) {
+    const childrenSum = rollupNodeMediaCounts(node.children);
+    if (node.mediaFileCount === 0 && childrenSum > 0) {
+      node.mediaFileCount = childrenSum;
+    }
+    sum += node.mediaFileCount;
+  }
+  return sum;
 }
 
 function buildSubfolderTree(subfolders: DiscoveredSubfolderDTO[]): SubfolderTreeNode[] {
@@ -60,6 +72,7 @@ function buildSubfolderTree(subfolders: DiscoveredSubfolderDTO[]): SubfolderTree
     });
   }
 
+  rollupNodeMediaCounts(roots);
   return roots;
 }
 
@@ -105,6 +118,26 @@ export function Sidebar({
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() =>
     selectedRuleID ? new Set([`rule:${selectedRuleID}`]) : new Set(),
   );
+
+  // Keep sidebar tree disclosure synchronized whenever selectedRuleID or selectedSubfolderPath changes
+  useEffect(() => {
+    if (!selectedRuleID) return;
+    setExpandedKeys((prev) => {
+      const needed: string[] = [`rule:${selectedRuleID}`];
+      if (selectedSubfolderPath) {
+        const parts = splitPathSegments(selectedSubfolderPath);
+        let acc = "";
+        for (let i = 0; i < parts.length - 1; i += 1) {
+          acc = acc ? `${acc}/${parts[i]}` : parts[i];
+          needed.push(`sub:${selectedRuleID}:${acc}`);
+        }
+      }
+      if (needed.every((k) => prev.has(k))) return prev;
+      const next = new Set(prev);
+      for (const k of needed) next.add(k);
+      return next;
+    });
+  }, [selectedRuleID, selectedSubfolderPath]);
 
   const toggleExpand = (key: string) => {
     setExpandedKeys((prev) => {
@@ -154,7 +187,12 @@ export function Sidebar({
             className={`source-row source-row-sub ${isNodeSelected ? "is-selected" : ""}`}
             style={{ paddingLeft: `${12 + depth * 14}px` }}
             title={`${rule.folderName}/${node.relativePath}`}
-            onClick={() => onSelectSubfolder(rule.id, node.relativePath)}
+            onClick={() => {
+              if (hasChildren && !isExpanded) {
+                setExpandedKeys((prev) => new Set(prev).add(nodeKey));
+              }
+              onSelectSubfolder(rule.id, node.relativePath);
+            }}
           >
             <span className="source-row-leading">
               {hasChildren ? (

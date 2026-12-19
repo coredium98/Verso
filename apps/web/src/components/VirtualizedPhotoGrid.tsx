@@ -18,6 +18,7 @@ type VirtualRow =
 
 interface VirtualizedPhotoGridProps {
   sections: VirtualGridSection[];
+  scopeKey?: string;
   minTileWidth?: number;
   gap?: number;
   metaHeight?: number;
@@ -26,6 +27,7 @@ interface VirtualizedPhotoGridProps {
 
 export function VirtualizedPhotoGrid({
   sections,
+  scopeKey,
   minTileWidth = 142,
   gap = 10,
   metaHeight = 46,
@@ -79,8 +81,14 @@ export function VirtualizedPhotoGrid({
   });
 
   useEffect(() => {
+    if (scopeKey !== undefined && scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [scopeKey]);
+
+  useEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, estimatedTileRowHeight, rows.length]);
+  }, [virtualizer, estimatedTileRowHeight, rows.length, scopeKey]);
 
   const virtualItems = virtualizer.getVirtualItems();
 

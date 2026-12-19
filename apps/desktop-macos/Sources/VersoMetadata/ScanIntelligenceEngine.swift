@@ -108,7 +108,8 @@ public enum ScanIntelligenceEngine {
 
     public static func analyzeFolder(
         items: [MediaMetadataSummary],
-        indexDB: VersoIndexDB = .shared
+        indexDB: VersoIndexDB = .shared,
+        indexMissing: Bool = true
     ) async -> FolderScanAnalysisDTO {
         let localPhotos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
         guard !localPhotos.isEmpty else {
@@ -119,16 +120,18 @@ public enum ScanIntelligenceEngine {
         var mediaRows = indexDB.lookupMedia(forPaths: allPaths)
         let existingFaces = indexDB.lookupFaces(forPaths: allPaths)
 
-        let needsScanPass = localPhotos.filter { photo in
-            guard let row = mediaRows[photo.filePath] else { return true }
-            if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
-                return true
+        let needsScanPass = indexMissing
+            ? localPhotos.filter { photo in
+                guard let row = mediaRows[photo.filePath] else { return true }
+                if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
+                    return true
+                }
+                return row.dhash == nil
             }
-            return row.dhash == nil
-        }
+            : []
 
         if !needsScanPass.isEmpty {
-            let maxConcurrency = 4
+            let maxConcurrency = 2
             var pendingUpdates: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
             pendingUpdates.reserveCapacity(min(20, needsScanPass.count))
 
@@ -244,7 +247,7 @@ public enum ScanIntelligenceEngine {
         return FolderScanAnalysisDTO(insights: insights, duplicateGroups: duplicateGroups)
     }
 
-    private static func extractSinglePhotoMediaRow(
+    public static func extractSinglePhotoMediaRow(
         photo: MediaMetadataSummary,
         fallbackRotationDeg: Int
     ) -> IndexedMediaRow? {

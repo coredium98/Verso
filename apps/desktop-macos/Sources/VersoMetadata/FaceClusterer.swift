@@ -96,13 +96,16 @@ public enum FaceClusterer {
         return "cluster:\(filePath):\(qx):\(qy)"
     }
 
-    /// Indexes any unindexed/modified local photos into `indexDB`, then returns both:
-    /// 1) `knownSuggestions` ("Is this also Papa?") and
+    /// Indexes unindexed/modified local photos into `indexDB` only when `indexMissing == true` (startup or manual rescan),
+    /// then returns both:
+    /// 1) `knownSuggestions` ("Is this also Papa?") using named exemplars from `items` and optional parent `galleryItems`, and
     /// 2) `unknownClusters` ("Detected people to name in batch") even when zero faces have been named yet.
     public static func analyze(
         items: [MediaMetadataSummary],
+        galleryItems: [MediaMetadataSummary] = [],
         indexDB: VersoIndexDB = .shared,
-        engine: FaceEmbeddingEngine = .shared
+        engine: FaceEmbeddingEngine = .shared,
+        indexMissing: Bool = true
     ) async -> PeopleAnalysisDTO {
         let localPhotos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
         guard !localPhotos.isEmpty else {
@@ -116,91 +119,100 @@ public enum FaceClusterer {
             )
         }
 
-        let allPaths = localPhotos.map(\.filePath)
-        let activeModel = engine.activeModelID
-        let existingMedia = indexDB.lookupMedia(forPaths: allPaths)
-        var existingFaces = indexDB.lookupFaces(forPaths: allPaths, expectedModel: activeModel)
-
-        // Identify photos missing from SQLite index or modified since last indexing
-        let needsIndexing = localPhotos.filter { photo in
-            guard let row = existingMedia[photo.filePath] else { return true }
-            if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
-                return true
-            }
-            // If photo previously had faces under an older model ID, re-extract under activeModel
-            let allStoredFaces = indexDB.lookupFaces(forPaths: [photo.filePath])[photo.filePath] ?? []
-            if !allStoredFaces.isEmpty && allStoredFaces.contains(where: { $0.embeddingModel != activeModel }) {
-                return true
-            }
-            return false
+        let targetPaths = Set(localPhotos.map(\.filePath))
+        let extraGalleryPhotos = galleryItems.filter {
+            $0.mediaKind == .photo && !$0.isCloudEvicted && !targetPaths.contains($0.filePath)
         }
+        let lookupPaths = localPhotos.map(\.filePath) + extraGalleryPhotos.map(\.filePath)
+        let activeModel = engine.activeModelID
+        let existingMedia = indexDB.lookupMedia(forPaths: lookupPaths)
+        var existingFaces = indexDB.lookupFaces(forPaths: lookupPaths, expectedModel: activeModel)
 
-        if !needsIndexing.isEmpty {
-            let maxConcurrency = 4
-            var batchBuffer: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
-            batchBuffer.reserveCapacity(min(24, needsIndexing.count))
-
-            await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow]).self) { group in
-                var iterator = needsIndexing.makeIterator()
-                var active = 0
-
-                while active < maxConcurrency, let nextPhoto = iterator.next() {
-                    active += 1
-                    group.addTask {
-                        let (faces, rot) = engine.extractFaces(inFilePath: nextPhoto.filePath)
-                        let mediaRow = IndexedMediaRow(
-                            filePath: nextPhoto.filePath,
-                            fileSize: nextPhoto.fileSizeBytes,
-                            mtimeMs: nextPhoto.modifiedAtUnixMs,
-                            dhash: nil,
-                            suggestedRotationDeg: rot,
-                            ocrDateISO: nil,
-                            ocrDateRaw: nil,
-                            ocrText: nil,
-                            sceneTags: []
-                        )
-                        return (mediaRow, faces)
-                    }
+        if indexMissing {
+            let needsIndexing = localPhotos.filter { photo in
+                guard let row = existingMedia[photo.filePath] else { return true }
+                if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
+                    return true
                 }
+                let allStoredFaces = indexDB.lookupFaces(forPaths: [photo.filePath])[photo.filePath] ?? []
+                if !allStoredFaces.isEmpty && allStoredFaces.contains(where: { $0.embeddingModel != activeModel }) {
+                    return true
+                }
+                return false
+            }
 
-                while let (mediaRow, faces) = await group.next() {
-                    active -= 1
-                    batchBuffer.append((media: mediaRow, faces: faces))
-                    existingFaces[mediaRow.filePath] = faces
+            if !needsIndexing.isEmpty {
+                let maxConcurrency = 2
+                var batchBuffer: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
+                batchBuffer.reserveCapacity(min(24, needsIndexing.count))
 
-                    if batchBuffer.count >= 16 {
-                        indexDB.upsertPhotoBatch(batchBuffer)
-                        batchBuffer.removeAll(keepingCapacity: true)
-                    }
+                await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow]).self) { group in
+                    var iterator = needsIndexing.makeIterator()
+                    var active = 0
 
-                    if let nextPhoto = iterator.next() {
+                    while active < maxConcurrency, let nextPhoto = iterator.next() {
                         active += 1
+                        let prev = existingMedia[nextPhoto.filePath]
+                        let isUnmodified = prev?.fileSize == nextPhoto.fileSizeBytes && prev?.mtimeMs == nextPhoto.modifiedAtUnixMs
                         group.addTask {
-                            let (nextFaces, rot) = engine.extractFaces(inFilePath: nextPhoto.filePath)
-                            let nextMedia = IndexedMediaRow(
+                            let (faces, rot) = engine.extractFaces(inFilePath: nextPhoto.filePath)
+                            let mediaRow = IndexedMediaRow(
                                 filePath: nextPhoto.filePath,
                                 fileSize: nextPhoto.fileSizeBytes,
                                 mtimeMs: nextPhoto.modifiedAtUnixMs,
-                                dhash: nil,
+                                dhash: isUnmodified ? prev?.dhash : nil,
                                 suggestedRotationDeg: rot,
-                                ocrDateISO: nil,
-                                ocrDateRaw: nil,
-                                ocrText: nil,
-                                sceneTags: []
+                                ocrDateISO: isUnmodified ? prev?.ocrDateISO : nil,
+                                ocrDateRaw: isUnmodified ? prev?.ocrDateRaw : nil,
+                                ocrText: isUnmodified ? prev?.ocrText : nil,
+                                sceneTags: isUnmodified ? (prev?.sceneTags ?? []) : []
                             )
-                            return (nextMedia, nextFaces)
+                            return (mediaRow, faces)
+                        }
+                    }
+
+                    while let (mediaRow, faces) = await group.next() {
+                        active -= 1
+                        batchBuffer.append((media: mediaRow, faces: faces))
+                        existingFaces[mediaRow.filePath] = faces
+
+                        if batchBuffer.count >= 16 {
+                            indexDB.upsertPhotoBatch(batchBuffer)
+                            batchBuffer.removeAll(keepingCapacity: true)
+                        }
+
+                        if let nextPhoto = iterator.next() {
+                            active += 1
+                            let prev = existingMedia[nextPhoto.filePath]
+                            let isUnmodified = prev?.fileSize == nextPhoto.fileSizeBytes && prev?.mtimeMs == nextPhoto.modifiedAtUnixMs
+                            group.addTask {
+                                let (nextFaces, rot) = engine.extractFaces(inFilePath: nextPhoto.filePath)
+                                let nextMedia = IndexedMediaRow(
+                                    filePath: nextPhoto.filePath,
+                                    fileSize: nextPhoto.fileSizeBytes,
+                                    mtimeMs: nextPhoto.modifiedAtUnixMs,
+                                    dhash: isUnmodified ? prev?.dhash : nil,
+                                    suggestedRotationDeg: rot,
+                                    ocrDateISO: isUnmodified ? prev?.ocrDateISO : nil,
+                                    ocrDateRaw: isUnmodified ? prev?.ocrDateRaw : nil,
+                                    ocrText: isUnmodified ? prev?.ocrText : nil,
+                                    sceneTags: isUnmodified ? (prev?.sceneTags ?? []) : []
+                                )
+                                return (nextMedia, nextFaces)
+                            }
                         }
                     }
                 }
-            }
 
-            if !batchBuffer.isEmpty {
-                indexDB.upsertPhotoBatch(batchBuffer)
+                if !batchBuffer.isEmpty {
+                    indexDB.upsertPhotoBatch(batchBuffer)
+                }
             }
         }
 
         return clusterIndexedFaces(
             localPhotos: localPhotos,
+            galleryPhotos: extraGalleryPhotos,
             facesByPath: existingFaces,
             dismissedKeys: indexDB.loadDismissedKeys(),
             activeModelID: activeModel,
@@ -211,6 +223,7 @@ public enum FaceClusterer {
     /// Pure deterministic clustering over pre-extracted `IndexedFaceRow` embeddings (directly unit-testable on any vectors).
     public static func clusterIndexedFaces(
         localPhotos: [MediaMetadataSummary],
+        galleryPhotos: [MediaMetadataSummary] = [],
         facesByPath: [String: [IndexedFaceRow]],
         dismissedKeys: Set<String>,
         activeModelID: String,
@@ -221,12 +234,38 @@ public enum FaceClusterer {
         let clusterAvgThreshold: Float = isBiometric ? 0.50 : 0.72
         let clusterMinThreshold: Float = isBiometric ? 0.40 : 0.64
 
-        // 1. Separate already-named exemplars from unnamed detected faces
+        // 1. Separate already-named exemplars (from both active scope and optional parent gallery) from unnamed detected faces
         var namedVectorsByPersonKey: [String: (displayName: String, vectors: [[Float]])] = [:]
         var unnamedCandidates: [CandidateFace] = []
         var alreadyNamedPeopleByPath: [String: Set<String>] = [:]
+        var indexedInScopeCount = 0
+
+        for photo in galleryPhotos {
+            let namedMetaFaces = photo.faceRegions.filter {
+                !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            guard !namedMetaFaces.isEmpty else { continue }
+            for row in facesByPath[photo.filePath] ?? [] {
+                let region = row.asFaceRegion
+                if let matchedNamed = namedMetaFaces.first(where: { existing in
+                    FaceDetector.regionsOverlap(existing, region)
+                }) {
+                    let cleanName = matchedNamed.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let key = cleanName.lowercased()
+                    if var entry = namedVectorsByPersonKey[key] {
+                        entry.vectors.append(row.embedding)
+                        namedVectorsByPersonKey[key] = entry
+                    } else {
+                        namedVectorsByPersonKey[key] = (displayName: cleanName, vectors: [row.embedding])
+                    }
+                }
+            }
+        }
 
         for photo in localPhotos {
+            if facesByPath[photo.filePath] != nil {
+                indexedInScopeCount += 1
+            }
             let metadataFaces = photo.faceRegions
             let namedMetaFaces = metadataFaces.filter {
                 !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -482,7 +521,7 @@ public enum FaceClusterer {
         return PeopleAnalysisDTO(
             engineName: activeModelID,
             isBiometricModelLoaded: isBiometricLoaded,
-            indexedPhotoCount: localPhotos.count,
+            indexedPhotoCount: indexedInScopeCount,
             totalLocalPhotoCount: localPhotos.count,
             knownSuggestions: knownSuggestions,
             unknownClusters: unknownClusters
