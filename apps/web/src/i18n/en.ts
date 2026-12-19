@@ -314,6 +314,18 @@ export const enCatalog: TranslationCatalog = {
   peopleClusterRescanButton: "Refresh",
   peopleClusterSelectAll: "Check all",
   peopleClusterEmpty: "No new unidentified face groups in this folder.",
+  peopleClusterDuplicateCopiesGrouped: "{copies} duplicate copies grouped ({total} files total)",
+  peopleClusterDuplicateCopyGroupedSingle: "1 duplicate copy grouped ({total} files total)",
+  peopleClusterShowingDuplicateCopies:
+    "Showing all {total} files (including {copies} duplicate copies)",
+  peopleClusterShowingDuplicateCopySingle: "Showing all {total} files (including 1 duplicate copy)",
+  peopleClusterShowAllFilesButton: "Show all ({total})",
+  peopleClusterGroupDuplicatesButton: "Group duplicates",
+  peopleClusterDuplicateBadge: "Duplicate",
+  peopleClusterStackTooltip:
+    "{count} visual copies of this photo (click badge to inspect all files)",
+  peopleClusterPillWithCopiesTooltip:
+    "{unique} unique photo(s) ({total} files including {copies} duplicate copies)",
   suggestionPrintedDateLabel: "Date detected on image (verify before saving):",
   suggestionNeighborSeriesLabel: "Suggested from neighboring photo:",
   suggestionVersoTextLabel: "Text detected on scan (verify before saving):",

@@ -10,10 +10,244 @@ import type {
   UILanguage,
   UnknownFaceClusterDTO,
 } from "../types/domain";
+import {
+  buildFaceTileGroups,
+  countHiddenDuplicateCopies,
+  formatFaceSourcePath,
+  leafFolderLabel,
+  middleTruncateFilename,
+  type FaceTileDisplayGroup,
+  type FaceTileSource,
+} from "../utils/faceClusterDisplay";
 import { detectDesktopPlatform } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
 import { SfIcon } from "./SfIcons";
+
+interface FaceTileEntry extends FaceTileSource {
+  modifiedAtUnixMs?: number;
+  faceRegion: FaceRegionDTO;
+  scorePct: number;
+}
+
+function IndeterminateCheckbox({
+  checked,
+  indeterminate,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+  ariaLabel: string;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.indeterminate = indeterminate;
+    }
+  }, [indeterminate]);
+  return (
+    <input
+      ref={inputRef}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label={ariaLabel}
+    />
+  );
+}
+
+function renderDuplicateNotice(
+  hiddenDupCount: number,
+  totalCount: number,
+  showDuplicateCopies: boolean,
+  onToggle: () => void,
+  t: TranslationCatalog,
+) {
+  if (hiddenDupCount <= 0) return null;
+  const template = showDuplicateCopies
+    ? hiddenDupCount === 1
+      ? t.peopleClusterShowingDuplicateCopySingle
+      : t.peopleClusterShowingDuplicateCopies
+    : hiddenDupCount === 1
+      ? t.peopleClusterDuplicateCopyGroupedSingle
+      : t.peopleClusterDuplicateCopiesGrouped;
+  const message = template
+    .replace("{copies}", String(hiddenDupCount))
+    .replace("{total}", String(totalCount));
+  const buttonLabel = showDuplicateCopies
+    ? t.peopleClusterGroupDuplicatesButton
+    : t.peopleClusterShowAllFilesButton.replace("{total}", String(totalCount));
+  return (
+    <div className="people-cluster-dup-bar" data-testid="people-cluster-dup-bar">
+      <span className="people-cluster-dup-bar-text">
+        <SfIcon name="doc.on.doc" size={13} />
+        <span>{message}</span>
+      </span>
+      <button
+        type="button"
+        className="btn btn-quiet studio-compact-btn people-cluster-dup-toggle"
+        data-testid="people-cluster-dup-toggle"
+        onClick={onToggle}
+      >
+        {buttonLabel}
+      </button>
+    </div>
+  );
+}
+
+function FaceTileStrip({
+  groups,
+  showDuplicateCopies,
+  checkedIDs,
+  onToggleIDs,
+  onExpandDuplicates,
+  onQuickLook,
+  t,
+}: {
+  groups: FaceTileDisplayGroup<FaceTileEntry>[];
+  showDuplicateCopies: boolean;
+  checkedIDs: Set<string>;
+  onToggleIDs: (ids: string[], shouldCheck: boolean) => void;
+  onExpandDuplicates: () => void;
+  onQuickLook: (filePath: string) => void;
+  t: TranslationCatalog;
+}) {
+  if (!showDuplicateCopies) {
+    return (
+      <div className="overview-suggestion-strip">
+        {groups.map((group) => {
+          const face = group.primary;
+          const memberIDs = group.members.map((m) => m.id);
+          const allChecked = memberIDs.every((id) => checkedIDs.has(id));
+          const someChecked = memberIDs.some((id) => checkedIDs.has(id));
+          const cropUrl = buildThumbUrl(face.filePath, 96, {
+            mtime: face.modifiedAtUnixMs,
+            crop: formatCropParam(face.faceRegion),
+          });
+          const folder = leafFolderLabel(face.relativeFolder);
+          const fullSourcePath = formatFaceSourcePath(face.filename, face.relativeFolder);
+          const tileTooltip = group.isDuplicateStack
+            ? `${fullSourcePath}\n${t.peopleClusterStackTooltip.replace("{count}", String(group.members.length))}`
+            : fullSourcePath;
+
+          return (
+            <label
+              key={group.groupKey}
+              className={`overview-suggestion-tile ${someChecked ? "is-checked" : ""} ${group.isDuplicateStack ? "is-stack" : ""}`}
+              title={tileTooltip}
+              onDoubleClick={() => onQuickLook(face.filePath)}
+            >
+              <div className="overview-suggestion-tile-head">
+                <IndeterminateCheckbox
+                  checked={allChecked}
+                  indeterminate={someChecked && !allChecked}
+                  onChange={() => onToggleIDs(memberIDs, !allChecked)}
+                  ariaLabel={face.filename}
+                />
+                <span className="overview-suggestion-meta">{face.scorePct}%</span>
+              </div>
+              <div className="overview-suggestion-avatar-wrap">
+                <img
+                  src={cropUrl}
+                  alt={face.filename}
+                  loading="lazy"
+                  decoding="async"
+                  className="overview-suggestion-face"
+                />
+                {group.isDuplicateStack && (
+                  <button
+                    type="button"
+                    className="overview-suggestion-stack-pill"
+                    data-testid="face-tile-stack-badge"
+                    title={t.peopleClusterStackTooltip.replace(
+                      "{count}",
+                      String(group.members.length),
+                    )}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onExpandDuplicates();
+                    }}
+                  >
+                    ×{group.members.length}
+                  </button>
+                )}
+              </div>
+              <div className="overview-suggestion-caption">
+                <span className="overview-suggestion-filename">
+                  {middleTruncateFilename(face.filename, 18)}
+                </span>
+                {folder && <span className="overview-suggestion-folder">{folder}</span>}
+              </div>
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
+
+  const expandedEntries = groups.flatMap((group) =>
+    group.members.map((face) => ({
+      face,
+      isDuplicateMember: group.isDuplicateStack,
+    })),
+  );
+
+  return (
+    <div className="overview-suggestion-strip">
+      {expandedEntries.map(({ face, isDuplicateMember }) => {
+        const checked = checkedIDs.has(face.id);
+        const cropUrl = buildThumbUrl(face.filePath, 96, {
+          mtime: face.modifiedAtUnixMs,
+          crop: formatCropParam(face.faceRegion),
+        });
+        const folder = leafFolderLabel(face.relativeFolder);
+        const fullSourcePath = formatFaceSourcePath(face.filename, face.relativeFolder);
+
+        return (
+          <label
+            key={face.id}
+            className={`overview-suggestion-tile ${checked ? "is-checked" : ""}`}
+            title={fullSourcePath}
+            onDoubleClick={() => onQuickLook(face.filePath)}
+          >
+            <div className="overview-suggestion-tile-head">
+              <input
+                type="checkbox"
+                checked={checked}
+                aria-label={face.filename}
+                onChange={() => onToggleIDs([face.id], !checked)}
+              />
+              <span className="overview-suggestion-meta">{face.scorePct}%</span>
+            </div>
+            <div className="overview-suggestion-avatar-wrap">
+              <img
+                src={cropUrl}
+                alt={face.filename}
+                loading="lazy"
+                decoding="async"
+                className="overview-suggestion-face"
+              />
+            </div>
+            <div className="overview-suggestion-caption">
+              <span className="overview-suggestion-filename">
+                {middleTruncateFilename(face.filename, 18)}
+              </span>
+              {folder && <span className="overview-suggestion-folder">{folder}</span>}
+              {isDuplicateMember && (
+                <span className="overview-suggestion-dup-pill">
+                  {t.peopleClusterDuplicateBadge}
+                </span>
+              )}
+            </div>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 
 interface PeopleClusterBannerProps {
   ruleID: string;
@@ -59,6 +293,7 @@ export function PeopleClusterBanner({
   const [busy, setBusy] = useState(false);
   const [creatingContactOpen, setCreatingContactOpen] = useState(false);
   const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
+  const [showDuplicateCopies, setShowDuplicateCopies] = useState(false);
   const supportsAppleContacts = detectDesktopPlatform() !== "windows";
 
   const reqSeqRef = useRef(0);
@@ -105,6 +340,7 @@ export function PeopleClusterBanner({
       setSelectedGroup(null);
       setCheckedIDs(new Set());
       setClusterNameInput("");
+      setShowDuplicateCopies(false);
     }
   }, [ruleID, relativeSubfolderPath]);
 
@@ -184,22 +420,37 @@ export function PeopleClusterBanner({
   const selectKnownGroup = (personName: string, list: FaceSuggestionDTO[]) => {
     if (selectedGroup?.kind === "known" && selectedGroup.personName === personName) {
       setSelectedGroup(null);
+      setShowDuplicateCopies(false);
       return;
     }
     setSelectedGroup({ kind: "known", personName });
     setCheckedIDs(new Set(list.map((i) => i.id)));
+    setShowDuplicateCopies(false);
   };
 
   const selectUnknownCluster = (cluster: UnknownFaceClusterDTO) => {
     if (selectedGroup?.kind === "unknown" && selectedGroup.clusterID === cluster.clusterID) {
       setSelectedGroup(null);
+      setShowDuplicateCopies(false);
       return;
     }
     setSelectedGroup({ kind: "unknown", clusterID: cluster.clusterID });
     setCheckedIDs(new Set(cluster.faces.map((f) => f.id)));
     setClusterNameInput("");
     setNameDropdownOpen(false);
+    setShowDuplicateCopies(false);
   };
+
+  const handleToggleFaceIDs = useCallback((ids: string[], shouldCheck: boolean) => {
+    setCheckedIDs((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (shouldCheck) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
 
   const activeKnownGroup =
     selectedGroup?.kind === "known"
@@ -210,6 +461,54 @@ export function PeopleClusterBanner({
     selectedGroup?.kind === "unknown"
       ? (unknownClusters.find((c) => c.clusterID === selectedGroup.clusterID) ?? null)
       : null;
+
+  const activeKnownTileGroups = useMemo(
+    () =>
+      activeKnownGroup
+        ? buildFaceTileGroups<FaceTileEntry>(
+            activeKnownGroup.items.map((s) => ({
+              id: s.id,
+              filePath: s.filePath,
+              filename: s.filename,
+              relativeFolder: s.relativeFolder,
+              modifiedAtUnixMs: s.modifiedAtUnixMs,
+              faceRegion: s.faceRegion,
+              scorePct: s.confidence,
+              visualDuplicateGroupID: s.visualDuplicateGroupID,
+            })),
+          )
+        : [],
+    [activeKnownGroup],
+  );
+
+  const activeKnownHiddenDupCount = useMemo(
+    () => countHiddenDuplicateCopies(activeKnownTileGroups),
+    [activeKnownTileGroups],
+  );
+
+  const activeUnknownTileGroups = useMemo(
+    () =>
+      activeUnknownCluster
+        ? buildFaceTileGroups<FaceTileEntry>(
+            activeUnknownCluster.faces.map((f) => ({
+              id: f.id,
+              filePath: f.filePath,
+              filename: f.filename,
+              relativeFolder: f.relativeFolder,
+              modifiedAtUnixMs: f.modifiedAtUnixMs,
+              faceRegion: f.faceRegion,
+              scorePct: f.similarityPct,
+              visualDuplicateGroupID: f.visualDuplicateGroupID,
+            })),
+          )
+        : [],
+    [activeUnknownCluster],
+  );
+
+  const activeUnknownHiddenDupCount = useMemo(
+    () => countHiddenDuplicateCopies(activeUnknownTileGroups),
+    [activeUnknownTileGroups],
+  );
 
   const handleConfirmKnownGroup = async () => {
     if (!activeKnownGroup) return;
@@ -354,19 +653,30 @@ export function PeopleClusterBanner({
       ) : totalPills > 0 ? (
         <div className="people-cluster-strip">
           {knownGroups.map((group) => {
-            const lead = group.items[0];
+            const tileGroups = buildFaceTileGroups(group.items);
+            const lead = tileGroups[0]?.primary ?? group.items[0];
             if (!lead) return null;
+            const uniqueCount = tileGroups.length;
+            const hiddenCopies = group.items.length - uniqueCount;
             const isSelected =
               selectedGroup?.kind === "known" && selectedGroup.personName === group.personName;
             const thumb = buildThumbUrl(lead.filePath, 88, {
               mtime: lead.modifiedAtUnixMs,
               crop: formatCropParam(lead.faceRegion),
             });
+            const pillTooltip =
+              hiddenCopies > 0
+                ? `${group.personName}: ${t.peopleClusterPillWithCopiesTooltip
+                    .replace("{unique}", String(uniqueCount))
+                    .replace("{total}", String(group.items.length))
+                    .replace("{copies}", String(hiddenCopies))}`
+                : group.personName;
             return (
               <button
                 key={`known-${group.personName}`}
                 type="button"
                 className={`people-cluster-pill is-known ${isSelected ? "is-active" : ""}`}
+                title={pillTooltip}
                 onClick={() => selectKnownGroup(group.personName, group.items)}
               >
                 <div className="people-cluster-avatar-wrap">
@@ -377,7 +687,7 @@ export function PeopleClusterBanner({
                     decoding="async"
                     className="people-cluster-avatar"
                   />
-                  <span className="people-cluster-badge">+{group.items.length}</span>
+                  <span className="people-cluster-badge">+{uniqueCount}</span>
                 </div>
                 <span className="people-cluster-label" title={group.personName}>
                   {group.personName} ?
@@ -387,19 +697,30 @@ export function PeopleClusterBanner({
           })}
 
           {unknownClusters.map((cluster, index) => {
-            const lead = cluster.faces[0];
+            const tileGroups = buildFaceTileGroups(cluster.faces);
+            const lead = tileGroups[0]?.primary ?? cluster.faces[0];
             if (!lead) return null;
+            const uniqueCount = tileGroups.length;
+            const hiddenCopies = cluster.faces.length - uniqueCount;
             const isSelected =
               selectedGroup?.kind === "unknown" && selectedGroup.clusterID === cluster.clusterID;
             const thumb = buildThumbUrl(lead.filePath, 88, {
               mtime: lead.modifiedAtUnixMs,
               crop: formatCropParam(lead.faceRegion),
             });
+            const pillTooltip =
+              hiddenCopies > 0
+                ? t.peopleClusterPillWithCopiesTooltip
+                    .replace("{unique}", String(uniqueCount))
+                    .replace("{total}", String(cluster.faces.length))
+                    .replace("{copies}", String(hiddenCopies))
+                : undefined;
             return (
               <button
                 key={cluster.clusterID}
                 type="button"
                 className={`people-cluster-pill ${isSelected ? "is-active" : ""}`}
+                title={pillTooltip}
                 onClick={() => selectUnknownCluster(cluster)}
               >
                 <div className="people-cluster-avatar-wrap">
@@ -410,7 +731,7 @@ export function PeopleClusterBanner({
                     decoding="async"
                     className="people-cluster-avatar"
                   />
-                  <span className="people-cluster-badge">{cluster.faces.length}</span>
+                  <span className="people-cluster-badge">{uniqueCount}</span>
                 </div>
                 <span className="people-cluster-label">{t.peopleClusterWhoIsThis}</span>
               </button>
@@ -455,45 +776,23 @@ export function PeopleClusterBanner({
             </div>
           </div>
 
-          <div className="overview-suggestion-strip">
-            {activeKnownGroup.items.map((s) => {
-              const checked = checkedIDs.has(s.id);
-              const cropUrl = buildThumbUrl(s.filePath, 96, {
-                mtime: s.modifiedAtUnixMs,
-                crop: formatCropParam(s.faceRegion),
-              });
-              return (
-                <label
-                  key={s.id}
-                  className={`overview-suggestion-tile ${checked ? "is-checked" : ""}`}
-                  onDoubleClick={() => onQuickLook(s.filePath)}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => {
-                      setCheckedIDs((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(s.id)) next.delete(s.id);
-                        else next.add(s.id);
-                        return next;
-                      });
-                    }}
-                  />
-                  <img
-                    src={cropUrl}
-                    alt={s.filename}
-                    loading="lazy"
-                    decoding="async"
-                    className="overview-suggestion-face"
-                  />
-                  <span className="overview-suggestion-meta" title={s.filename}>
-                    {s.confidence}%
-                  </span>
-                </label>
-              );
-            })}
-          </div>
+          {renderDuplicateNotice(
+            activeKnownHiddenDupCount,
+            activeKnownGroup.items.length,
+            showDuplicateCopies,
+            () => setShowDuplicateCopies((prev) => !prev),
+            t,
+          )}
+
+          <FaceTileStrip
+            groups={activeKnownTileGroups}
+            showDuplicateCopies={showDuplicateCopies}
+            checkedIDs={checkedIDs}
+            onToggleIDs={handleToggleFaceIDs}
+            onExpandDuplicates={() => setShowDuplicateCopies(true)}
+            onQuickLook={onQuickLook}
+            t={t}
+          />
         </div>
       )}
 
@@ -596,83 +895,66 @@ export function PeopleClusterBanner({
             </div>
           </div>
 
-          <div className="overview-suggestion-strip">
-            {activeUnknownCluster.faces.map((f) => {
-              const checked = checkedIDs.has(f.id);
-              const cropUrl = buildThumbUrl(f.filePath, 96, {
-                mtime: f.modifiedAtUnixMs,
-                crop: formatCropParam(f.faceRegion),
-              });
-              return (
-                <label
-                  key={f.id}
-                  className={`overview-suggestion-tile ${checked ? "is-checked" : ""}`}
-                  onDoubleClick={() => onQuickLook(f.filePath)}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => {
-                      setCheckedIDs((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(f.id)) next.delete(f.id);
-                        else next.add(f.id);
-                        return next;
-                      });
-                    }}
-                  />
-                  <img
-                    src={cropUrl}
-                    alt={f.filename}
-                    loading="lazy"
-                    decoding="async"
-                    className="overview-suggestion-face"
-                  />
-                  <span className="overview-suggestion-meta" title={f.filename}>
-                    {f.similarityPct}%
-                  </span>
-                </label>
-              );
-            })}
-          </div>
+          {renderDuplicateNotice(
+            activeUnknownHiddenDupCount,
+            activeUnknownCluster.faces.length,
+            showDuplicateCopies,
+            () => setShowDuplicateCopies((prev) => !prev),
+            t,
+          )}
+
+          <FaceTileStrip
+            groups={activeUnknownTileGroups}
+            showDuplicateCopies={showDuplicateCopies}
+            checkedIDs={checkedIDs}
+            onToggleIDs={handleToggleFaceIDs}
+            onExpandDuplicates={() => setShowDuplicateCopies(true)}
+            onQuickLook={onQuickLook}
+            t={t}
+          />
         </div>
       )}
 
-      {creatingContactOpen && activeUnknownCluster && (
-        <CreateContactModal
-          initialName={trimmedClusterName}
-          photoFilePath={activeUnknownCluster.faces[0]?.filePath ?? null}
-          photoMtimeMs={activeUnknownCluster.faces[0]?.modifiedAtUnixMs}
-          faceCrop={
-            activeUnknownCluster.faces[0]
-              ? {
-                  x: activeUnknownCluster.faces[0].faceRegion.x,
-                  y: activeUnknownCluster.faces[0].faceRegion.y,
-                  width: activeUnknownCluster.faces[0].faceRegion.width,
-                  height: activeUnknownCluster.faces[0].faceRegion.height,
-                }
-              : null
-          }
-          language={language}
-          t={t}
-          onCreated={(res) => {
-            setCreatingContactOpen(false);
-            setClusterNameInput(res.displayName);
-            setContactMatches((prev) =>
-              prev.some((c) => c.toLowerCase() === res.displayName.toLowerCase())
-                ? prev
-                : [res.displayName, ...prev],
-            );
-            setContactCreatedNotice(
-              (res.alreadyExists
-                ? t.createContactExistsNotice
-                : t.createContactCreatedNotice
-              ).replace("{name}", res.displayName),
-            );
-          }}
-          onClose={() => setCreatingContactOpen(false)}
-        />
-      )}
+      {creatingContactOpen &&
+        activeUnknownCluster &&
+        (() => {
+          const contactLead = activeUnknownTileGroups[0]?.primary ?? activeUnknownCluster.faces[0];
+          return (
+            <CreateContactModal
+              initialName={trimmedClusterName}
+              photoFilePath={contactLead?.filePath ?? null}
+              photoMtimeMs={contactLead?.modifiedAtUnixMs}
+              faceCrop={
+                contactLead
+                  ? {
+                      x: contactLead.faceRegion.x,
+                      y: contactLead.faceRegion.y,
+                      width: contactLead.faceRegion.width,
+                      height: contactLead.faceRegion.height,
+                    }
+                  : null
+              }
+              language={language}
+              t={t}
+              onCreated={(res) => {
+                setCreatingContactOpen(false);
+                setClusterNameInput(res.displayName);
+                setContactMatches((prev) =>
+                  prev.some((c) => c.toLowerCase() === res.displayName.toLowerCase())
+                    ? prev
+                    : [res.displayName, ...prev],
+                );
+                setContactCreatedNotice(
+                  (res.alreadyExists
+                    ? t.createContactExistsNotice
+                    : t.createContactCreatedNotice
+                  ).replace("{name}", res.displayName),
+                );
+              }}
+              onClose={() => setCreatingContactOpen(false)}
+            />
+          );
+        })()}
     </section>
   );
 }

@@ -20,6 +20,12 @@ pub struct FaceSuggestionDTO {
     pub face_region: FaceRegion,
     pub suggested_name: String,
     pub confidence: i32,
+    #[serde(
+        rename = "visualDuplicateGroupID",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub visual_duplicate_group_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -33,6 +39,12 @@ pub struct ClusteredFaceItemDTO {
     pub modified_at_unix_ms: i64,
     pub face_region: FaceRegion,
     pub similarity_pct: i32,
+    #[serde(
+        rename = "visualDuplicateGroupID",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub visual_duplicate_group_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1155,6 +1167,120 @@ fn cosine_to_confidence_pct(cosine: f32, floor: f32) -> i32 {
     ((60.0 + normalized * 39.0).round() as i32).clamp(60, 99)
 }
 
+fn is_likely_copy_path(filename: &str, relative_folder: &str) -> bool {
+    let combined = format!("{}/{}", relative_folder, filename).to_lowercase();
+    combined
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|tok| tok == "copy" || tok == "copie")
+}
+
+fn folder_depth(relative_folder: &str) -> usize {
+    relative_folder
+        .replace('\\', "/")
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .count()
+}
+
+fn compare_representative_preference(
+    lhs_filename: &str,
+    lhs_relative_folder: &str,
+    lhs_file_path: &str,
+    rhs_filename: &str,
+    rhs_relative_folder: &str,
+    rhs_file_path: &str,
+) -> std::cmp::Ordering {
+    let lhs_copy = is_likely_copy_path(lhs_filename, lhs_relative_folder);
+    let rhs_copy = is_likely_copy_path(rhs_filename, rhs_relative_folder);
+    lhs_copy
+        .cmp(&rhs_copy)
+        .then_with(|| folder_depth(lhs_relative_folder).cmp(&folder_depth(rhs_relative_folder)))
+        .then_with(|| lhs_file_path.len().cmp(&rhs_file_path.len()))
+        .then_with(|| lhs_file_path.cmp(rhs_file_path))
+}
+
+fn compute_visual_duplicate_group_ids(
+    candidates: &[(&IndexedFaceRow, &MediaMetadataDTO)],
+    media_dhashes: &HashMap<String, u64>,
+    max_hamming_distance: u32,
+) -> HashMap<usize, String> {
+    let count = candidates.len();
+    if count < 2 {
+        return HashMap::new();
+    }
+
+    let mut parent: Vec<usize> = (0..count).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+
+    for i in 0..count {
+        let (ri, _) = candidates[i];
+        let hi = media_dhashes.get(&ri.file_path).copied();
+        for j in (i + 1)..count {
+            let (rj, _) = candidates[j];
+            if ri.file_path == rj.file_path {
+                continue;
+            }
+            let hj = media_dhashes.get(&rj.file_path).copied();
+            let is_dup = match (hi, hj) {
+                (Some(a), Some(b)) => (a ^ b).count_ones() <= max_hamming_distance,
+                _ => {
+                    let same_bbox = (ri.x - rj.x).abs() <= 0.005
+                        && (ri.y - rj.y).abs() <= 0.005
+                        && (ri.width - rj.width).abs() <= 0.005
+                        && (ri.height - rj.height).abs() <= 0.005;
+                    same_bbox && cosine_similarity(&ri.embedding, &rj.embedding) >= 0.995
+                }
+            };
+            if is_dup {
+                let root_i = find(&mut parent, i);
+                let root_j = find(&mut parent, j);
+                if root_i != root_j {
+                    parent[root_j] = root_i;
+                }
+            }
+        }
+    }
+
+    let mut buckets: HashMap<usize, Vec<usize>> = HashMap::new();
+    for idx in 0..count {
+        let root = find(&mut parent, idx);
+        buckets.entry(root).or_default().push(idx);
+    }
+
+    let mut result = HashMap::new();
+    for (_, members) in buckets {
+        if members.len() < 2 {
+            continue;
+        }
+        let primary_idx = *members
+            .iter()
+            .min_by(|&&lhs, &&rhs| {
+                let (rl, ml) = candidates[lhs];
+                let (rr, mr) = candidates[rhs];
+                compare_representative_preference(
+                    &ml.filename,
+                    &ml.relative_folder,
+                    &rl.file_path,
+                    &mr.filename,
+                    &mr.relative_folder,
+                    &rr.file_path,
+                )
+            })
+            .unwrap_or(&members[0]);
+        let group_id = format!("vdup-{}", candidates[primary_idx].0.file_path);
+        for m in members {
+            result.insert(m, group_id.clone());
+        }
+    }
+    result
+}
+
 /// Cross-platform deterministic agglomerative face clusterer + active known-person matcher.
 pub fn cluster_indexed_faces(
     items: &[MediaMetadataDTO],
@@ -1163,10 +1289,11 @@ pub fn cluster_indexed_faces(
     active_model_id: &str,
     is_biometric_loaded: bool,
 ) -> PeopleAnalysisDTO {
-    cluster_indexed_faces_with_gallery(
+    cluster_indexed_faces_with_gallery_and_dhashes(
         items,
         items,
         faces_by_path,
+        &HashMap::new(),
         dismissed_keys,
         active_model_id,
         is_biometric_loaded,
@@ -1179,6 +1306,28 @@ pub fn cluster_indexed_faces_with_gallery(
     target_items: &[MediaMetadataDTO],
     gallery_items: &[MediaMetadataDTO],
     faces_by_path: &HashMap<String, Vec<IndexedFaceRow>>,
+    dismissed_keys: &HashSet<String>,
+    active_model_id: &str,
+    is_biometric_loaded: bool,
+) -> PeopleAnalysisDTO {
+    cluster_indexed_faces_with_gallery_and_dhashes(
+        target_items,
+        gallery_items,
+        faces_by_path,
+        &HashMap::new(),
+        dismissed_keys,
+        active_model_id,
+        is_biometric_loaded,
+    )
+}
+
+/// Clusters faces in `target_items` while matching against named exemplars across `gallery_items`
+/// and tagging visual duplicate photos (`dhash` Hamming distance <= 5) inside each drawer group.
+pub fn cluster_indexed_faces_with_gallery_and_dhashes(
+    target_items: &[MediaMetadataDTO],
+    gallery_items: &[MediaMetadataDTO],
+    faces_by_path: &HashMap<String, Vec<IndexedFaceRow>>,
+    media_dhashes: &HashMap<String, u64>,
     dismissed_keys: &HashSet<String>,
     active_model_id: &str,
     is_biometric_loaded: bool,
@@ -1278,7 +1427,7 @@ pub fn cluster_indexed_faces_with_gallery(
         }
     }
 
-    let mut known_suggestions: Vec<FaceSuggestionDTO> = Vec::new();
+    let mut known_pairs: Vec<(FaceSuggestionDTO, Candidate<'_>)> = Vec::new();
     let mut remaining: Vec<Candidate<'_>> = Vec::new();
 
     for cand in unnamed_candidates {
@@ -1317,7 +1466,7 @@ pub fn cluster_indexed_faces_with_gallery(
         if let Some((winner_name, score, d_key)) = best {
             let mut region = cand.row.as_face_region();
             region.name = winner_name.clone();
-            known_suggestions.push(FaceSuggestionDTO {
+            let sug = FaceSuggestionDTO {
                 id: cand.row.face_key.clone(),
                 dismiss_key: d_key,
                 file_path: cand.row.file_path.clone(),
@@ -1327,16 +1476,51 @@ pub fn cluster_indexed_faces_with_gallery(
                 face_region: region,
                 suggested_name: winner_name,
                 confidence: cosine_to_confidence_pct(score, known_match_threshold),
-            });
+                visual_duplicate_group_id: None,
+            };
+            known_pairs.push((sug, cand));
         } else {
             remaining.push(cand);
         }
     }
 
+    let mut known_indices_by_name: HashMap<String, Vec<usize>> = HashMap::new();
+    for (idx, (sug, _)) in known_pairs.iter().enumerate() {
+        known_indices_by_name
+            .entry(sug.suggested_name.clone())
+            .or_default()
+            .push(idx);
+    }
+    for (_, group_indices) in known_indices_by_name {
+        if group_indices.len() < 2 {
+            continue;
+        }
+        let group_cands: Vec<(&IndexedFaceRow, &MediaMetadataDTO)> = group_indices
+            .iter()
+            .map(|&idx| (&known_pairs[idx].1.row, known_pairs[idx].1.item))
+            .collect();
+        let dup_map = compute_visual_duplicate_group_ids(&group_cands, media_dhashes, 5);
+        for (local_idx, &global_idx) in group_indices.iter().enumerate() {
+            known_pairs[global_idx].0.visual_duplicate_group_id = dup_map.get(&local_idx).cloned();
+        }
+    }
+
+    let mut known_suggestions: Vec<FaceSuggestionDTO> =
+        known_pairs.into_iter().map(|(s, _)| s).collect();
     known_suggestions.sort_by(|a, b| {
         a.suggested_name
             .cmp(&b.suggested_name)
             .then_with(|| b.confidence.cmp(&a.confidence))
+            .then_with(|| {
+                compare_representative_preference(
+                    &a.filename,
+                    &a.relative_folder,
+                    &a.file_path,
+                    &b.filename,
+                    &b.relative_folder,
+                    &b.file_path,
+                )
+            })
     });
 
     let mut unknown_clusters: Vec<UnknownFaceClusterDTO> = Vec::new();
@@ -1414,7 +1598,7 @@ pub fn cluster_indexed_faces_with_gallery(
                 .map(|&i| remaining[i].row.embedding.clone())
                 .collect();
             let centroid = compute_centroid(&vecs);
-            let mut scored: Vec<(usize, f32)> = members
+            let mut scored: Vec<(usize, f32, i32)> = members
                 .iter()
                 .map(|&i| {
                     let s = if centroid.is_empty() {
@@ -1422,20 +1606,48 @@ pub fn cluster_indexed_faces_with_gallery(
                     } else {
                         cosine_similarity(&remaining[i].row.embedding, &centroid)
                     };
-                    (i, s)
-                })
-                .collect();
-            scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-
-            let face_dtos: Vec<ClusteredFaceItemDTO> = scored
-                .iter()
-                .map(|&(idx, sim)| {
-                    let c = &remaining[idx];
                     let pct = if members.len() == 1 {
                         95
                     } else {
-                        cosine_to_confidence_pct(sim, cluster_min_threshold)
+                        cosine_to_confidence_pct(s, cluster_min_threshold)
                     };
+                    (i, s, pct)
+                })
+                .collect();
+            scored.sort_by(|a, b| {
+                b.2.cmp(&a.2)
+                    .then_with(|| {
+                        if (b.1 - a.1).abs() > 0.005 {
+                            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
+                        } else {
+                            std::cmp::Ordering::Equal
+                        }
+                    })
+                    .then_with(|| {
+                        let cl = &remaining[a.0];
+                        let cr = &remaining[b.0];
+                        compare_representative_preference(
+                            &cl.item.filename,
+                            &cl.item.relative_folder,
+                            &cl.row.file_path,
+                            &cr.item.filename,
+                            &cr.item.relative_folder,
+                            &cr.row.file_path,
+                        )
+                    })
+            });
+
+            let cluster_cands: Vec<(&IndexedFaceRow, &MediaMetadataDTO)> = scored
+                .iter()
+                .map(|&(idx, _, _)| (&remaining[idx].row, remaining[idx].item))
+                .collect();
+            let dup_map = compute_visual_duplicate_group_ids(&cluster_cands, media_dhashes, 5);
+
+            let face_dtos: Vec<ClusteredFaceItemDTO> = scored
+                .iter()
+                .enumerate()
+                .map(|(local_idx, &(idx, _, pct))| {
+                    let c = &remaining[idx];
                     ClusteredFaceItemDTO {
                         id: c.row.face_key.clone(),
                         dismiss_key: c.cluster_dismiss_key.clone(),
@@ -1445,6 +1657,7 @@ pub fn cluster_indexed_faces_with_gallery(
                         modified_at_unix_ms: c.item.modified_at_unix_ms,
                         face_region: c.row.as_face_region(),
                         similarity_pct: pct,
+                        visual_duplicate_group_id: dup_map.get(&local_idx).cloned(),
                     }
                 })
                 .collect();
@@ -1656,5 +1869,74 @@ mod tests {
         assert!(after_dismiss.known_suggestions.is_empty());
 
         let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn visual_duplicate_scans_share_duplicate_group_id_and_prefer_non_copy_lead() {
+        let vec = l2_normalize(&[0.95, 0.21, 0.04, 0.02]);
+        let p040 = "/archive/2000 - Mariage/256368 - 040.tif";
+        let p040_copy = "/archive/2000 - Mariage/Mariage Julie copy/256368 - 040 copy.tif";
+        let p047 = "/archive/2000 - Mariage/256368 - 047.tif";
+        let p099 = "/archive/2000 - Mariage/256368 - 099.tif";
+
+        let mut photo_copy = sample_photo(p040_copy, "256368 - 040 copy.tif", vec![]);
+        photo_copy.relative_folder = "2000 - Mariage/Mariage Julie copy".to_string();
+        let mut photo_040 = sample_photo(p040, "256368 - 040.tif", vec![]);
+        photo_040.relative_folder = "2000 - Mariage".to_string();
+        let mut photo_047 = sample_photo(p047, "256368 - 047.tif", vec![]);
+        photo_047.relative_folder = "2000 - Mariage".to_string();
+        let mut photo_099 = sample_photo(p099, "256368 - 099.tif", vec![]);
+        photo_099.relative_folder = "2000 - Mariage".to_string();
+
+        let make_row = |path: &str, x: f64| IndexedFaceRow {
+            face_key: format!("{}#0", path),
+            file_path: path.to_string(),
+            x,
+            y: 0.35,
+            width: 0.08,
+            height: 0.11,
+            roll_deg: 0.0,
+            embedding_model: "arcface-r100-ane".to_string(),
+            embedding: vec.clone(),
+        };
+
+        let mut faces_by_path = HashMap::new();
+        faces_by_path.insert(p040_copy.to_string(), vec![make_row(p040_copy, 0.29)]);
+        faces_by_path.insert(p040.to_string(), vec![make_row(p040, 0.29)]);
+        faces_by_path.insert(p047.to_string(), vec![make_row(p047, 0.29)]);
+        faces_by_path.insert(p099.to_string(), vec![make_row(p099, 0.54)]);
+
+        let h040: u64 = 0x1C38_92A0_4410_0F00;
+        let mut dhashes = HashMap::new();
+        dhashes.insert(p040_copy.to_string(), h040);
+        dhashes.insert(p040.to_string(), h040);
+        dhashes.insert(p047.to_string(), h040 ^ 0b11);
+        dhashes.insert(p099.to_string(), 0xE3C7_6D5F_BBEF_F0FF);
+
+        let items = vec![photo_copy, photo_040, photo_047, photo_099];
+        let analysis = cluster_indexed_faces_with_gallery_and_dhashes(
+            &items,
+            &items,
+            &faces_by_path,
+            &dhashes,
+            &HashSet::new(),
+            "arcface-r100-ane",
+            true,
+        );
+
+        assert_eq!(analysis.unknown_clusters.len(), 1);
+        let faces = &analysis.unknown_clusters[0].faces;
+        assert_eq!(faces.len(), 4);
+        assert_eq!(faces[0].relative_folder, "2000 - Mariage");
+
+        let by_path: HashMap<&str, Option<&str>> = faces
+            .iter()
+            .map(|f| (f.file_path.as_str(), f.visual_duplicate_group_id.as_deref()))
+            .collect();
+        let expected = format!("vdup-{}", p040);
+        assert_eq!(by_path[p040], Some(expected.as_str()));
+        assert_eq!(by_path[p040_copy], Some(expected.as_str()));
+        assert_eq!(by_path[p047], Some(expected.as_str()));
+        assert_eq!(by_path[p099], None);
     }
 }
