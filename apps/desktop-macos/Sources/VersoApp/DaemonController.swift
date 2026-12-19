@@ -2860,6 +2860,59 @@ final class DaemonController {
         )
     }
 
+    @MainActor
+    func exportPhotosNormalized(_ request: PhotoExportRequestDTO) async -> PhotoExportResultDTO {
+        let cleanPaths = request.filePaths.filter { !$0.isEmpty }
+        guard !cleanPaths.isEmpty else {
+            return PhotoExportResultDTO(
+                exportedCount: 0,
+                failedCount: 0,
+                destinationDirectory: nil,
+                firstError: nil
+            )
+        }
+
+        let targetDirURL: URL
+        if let explicitDir = request.destinationDirectory?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !explicitDir.isEmpty {
+            targetDirURL = URL(fileURLWithPath: explicitDir, isDirectory: true).standardizedFileURL
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = state.uiLanguage == "en" ? "Export Here" : "Exporter ici"
+            panel.message = state.uiLanguage == "en"
+                ? "Choose a destination folder for exported share-ready photos (master originals stay untouched)."
+                : "Choisis le dossier où exporter les copies prêtes à partager (tes fichiers maîtres restent intacts)."
+            NSApp.activate(ignoringOtherApps: true)
+            guard panel.runModal() == .OK, let chosen = panel.url else {
+                return PhotoExportResultDTO(
+                    exportedCount: 0,
+                    failedCount: 0,
+                    destinationDirectory: nil,
+                    firstError: nil
+                )
+            }
+            targetDirURL = chosen.standardizedFileURL
+        }
+
+        let fmt = request.format
+        let maxDim = request.maxDimensionPx
+        let alignDates = request.alignFilesystemDates
+
+        return await Task.detached(priority: .userInitiated) {
+            PhotoExportEngine.exportBatch(
+                filePaths: cleanPaths,
+                toDirectory: targetDirURL,
+                format: fmt,
+                maxDimensionPx: maxDim,
+                alignFilesystemDates: alignDates
+            )
+        }.value
+    }
+
     /// Merges approved face suggestions into each photo's existing XMP face regions and IPTC/XMP keywords with Undo capture.
     func approveFaceSuggestions(_ payload: ApproveFaceSuggestionsPayloadDTO) async -> ApplyMetadataBatchResultDTO {
         guard !payload.approvals.isEmpty else {

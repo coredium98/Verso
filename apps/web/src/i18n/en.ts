@@ -326,4 +326,31 @@ export const enCatalog: TranslationCatalog = {
   rotateRightTooltip: "Rotate 90° right losslessly",
   overviewDuplicatesHeading: "Visual Duplicates Detected",
   overviewDuplicateMasterBadge: "Recommended master",
+  voiceDictateButton: "Tell the story (on-device)",
+  voiceDictateStopButton: "Stop dictation",
+  voiceDictateListeningHint:
+    "Speak naturally (e.g. 'July 1978 in Montreal with Jeanne and Paul'). 100% offline.",
+  voiceDictateAppliedNotice:
+    "Voice story pre-filled in the side panel: review the fields and click Apply.",
+  loupeOpenButton: "Loupe",
+  loupeShowFacesToggle: "Face boxes",
+  loupeZoomReset: "Reset zoom",
+  exportToolbarButton: "Export…",
+  exportDialogTitle: "Export Share-Ready Copies",
+  exportDialogSubtitle:
+    "Your master files (.tif / .jpg) stay untouched. All metadata (date, GPS, place, people, face boxes) is preserved.",
+  exportFormatLabel: "Export format",
+  exportFormatJpeg: "High-quality JPEG (universal, Apple Photos & sharing)",
+  exportFormatHeic: "Compact HEIC (Apple Mac, iPhone & iPad)",
+  exportFormatOriginal: "Original format copy without conversion",
+  exportResolutionLabel: "Maximum dimensions",
+  exportResFull: "Full original resolution",
+  exportRes4k: "4K Ultra HD (max 3840 px)",
+  exportRes2k: "Lightweight sharing / Email (max 2048 px)",
+  exportAlignDatesCheckbox:
+    "Align file creation/modification date (Finder / Explorer) to historical photo date",
+  exportAlignDatesHint:
+    "Example: a photo dated 1995 will show 1995 in both Apple Photos and Finder Date columns.",
+  exportConfirmButton: "Choose folder and export",
+  exportingProgressLabel: "Exporting…",
 };

@@ -53,7 +53,10 @@
     "getAIIndexStats",
     "clearAIIndex",
     "analyzeFolderScans",
-    "rotateMediaLossless"
+    "rotateMediaLossless",
+    "startVoiceDictation",
+    "stopVoiceDictation",
+    "exportPhotosNormalized"
   ],
   "events": [
     "snapshotUpdated",
@@ -61,6 +64,7 @@
     "menuAction",
     "windowActiveChanged",
     "fullscreenChanged",
-    "dragHoverChanged"
+    "dragHoverChanged",
+    "voiceTranscriptUpdated"
   ]
 }

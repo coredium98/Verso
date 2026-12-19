@@ -170,6 +170,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         mediaBatchToken = daemon.addMediaBatchObserver { [weak self] batch in
             self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
         }
+        VoiceStoryController.shared.onTranscriptUpdate = { [weak self] event in
+            self?.callBridgeJSON(functionName: "__VERSO_VOICE_TRANSCRIPT__", payload: event)
+        }
 
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -246,6 +249,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private func tearDownWebView() {
         isFrontendReady = false
         pendingMenuActions.removeAll()
+
+        _ = VoiceStoryController.shared.stopDictation()
+        VoiceStoryController.shared.onTranscriptUpdate = nil
 
         if let token = observerToken {
             daemon.removeObserver(token)

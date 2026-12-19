@@ -22,7 +22,9 @@ export type SfIconName =
   | "info.circle"
   | "list.bullet"
   | "rectangle.split.3x1"
-  | "squares.below.rectangle";
+  | "squares.below.rectangle"
+  | "mic"
+  | "square.and.arrow.up";
 
 export function SfIcon({
   name,
@@ -267,6 +269,23 @@ export function SfIcon({
             fill="currentColor"
             stroke="none"
           />
+        </svg>
+      );
+    case "mic":
+      return (
+        <svg {...common}>
+          <rect x="7.5" y="2.5" width="5" height="9" rx="2.5" />
+          <path d="M4.8 9.2a5.2 5.2 0 0 0 10.4 0" />
+          <line x1="10" y1="14.5" x2="10" y2="17.5" />
+          <line x1="7.2" y1="17.5" x2="12.8" y2="17.5" />
+        </svg>
+      );
+    case "square.and.arrow.up":
+      return (
+        <svg {...common}>
+          <path d="M10 12.2V2.8" />
+          <path d="M6.8 6l3.2-3.2L13.2 6" />
+          <path d="M5.2 9.5H4.4A1.4 1.4 0 0 0 3 10.9v5.2a1.4 1.4 0 0 0 1.4 1.4h11.2a1.4 1.4 0 0 0 1.4-1.4v-5.2a1.4 1.4 0 0 0-1.4-1.4h-.8" />
         </svg>
       );
   }

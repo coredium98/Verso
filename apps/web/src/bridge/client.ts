@@ -12,6 +12,8 @@ import type {
   NativeMenuActionEvent,
   NumberExistingPreviewDTO,
   PeopleAnalysisDTO,
+  PhotoExportPayloadDTO,
+  PhotoExportResultDTO,
   RootInboxPreviewDTO,
   SeriesActionPayload,
   SeriesActionPreviewDTO,
@@ -19,6 +21,9 @@ import type {
   UILanguage,
   UpdateRulePayload,
   VersoIndexStatsDTO,
+  VoiceDictationStartResultDTO,
+  VoiceDictationStopResultDTO,
+  VoiceTranscriptEventDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
 } from "../types/domain";
@@ -191,6 +196,18 @@ export type BridgeCommandMap = {
     payload: { filePaths: string[]; degreesClockwise: number };
     result: ApplyMetadataBatchResultDTO;
   };
+  startVoiceDictation: {
+    payload: { language: UILanguage };
+    result: VoiceDictationStartResultDTO;
+  };
+  stopVoiceDictation: {
+    payload?: Record<string, never>;
+    result: VoiceDictationStopResultDTO;
+  };
+  exportPhotosNormalized: {
+    payload: PhotoExportPayloadDTO;
+    result: PhotoExportResultDTO;
+  };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -215,6 +232,7 @@ declare global {
     __VERSO_WINDOW_ACTIVE__?: (active: boolean) => void;
     __VERSO_FULLSCREEN__?: (fullscreen: boolean) => void;
     __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
+    __VERSO_VOICE_TRANSCRIPT__?: (event: VoiceTranscriptEventDTO) => void;
   }
 }
 
@@ -224,6 +242,7 @@ type MenuActionListener = (event: NativeMenuActionEvent) => void;
 type WindowActiveListener = (active: boolean) => void;
 type FullscreenListener = (fullscreen: boolean) => void;
 type DragHoverListener = (hovering: boolean) => void;
+type VoiceTranscriptListener = (event: VoiceTranscriptEventDTO) => void;
 
 export interface BridgeTransport {
   invoke<K extends BridgeCommandName>(
@@ -480,6 +499,22 @@ class NativeOrPreviewTransport implements BridgeTransport {
           canUndoMetadata: false,
           updatedItems: [],
         } as BridgeCommandMap[K]["result"];
+      case "startVoiceDictation":
+        return {
+          started: false,
+          error: "Preview mode",
+        } as BridgeCommandMap[K]["result"];
+      case "stopVoiceDictation":
+        return {
+          transcript: "",
+        } as BridgeCommandMap[K]["result"];
+      case "exportPhotosNormalized":
+        return {
+          exportedCount: 0,
+          failedCount: 0,
+          destinationDirectory: null,
+          firstError: null,
+        } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
     }
@@ -493,6 +528,7 @@ export class VersoBridgeClient {
   private readonly activeListeners = new Set<WindowActiveListener>();
   private readonly fullscreenListeners = new Set<FullscreenListener>();
   private readonly dragListeners = new Set<DragHoverListener>();
+  private readonly voiceListeners = new Set<VoiceTranscriptListener>();
   private readonly transport: BridgeTransport;
 
   constructor(transport: BridgeTransport = new NativeOrPreviewTransport()) {
@@ -526,6 +562,11 @@ export class VersoBridgeClient {
       window.__VERSO_DRAG_HOVER__ = (hovering: boolean) => {
         for (const listener of this.dragListeners) {
           listener(hovering);
+        }
+      };
+      window.__VERSO_VOICE_TRANSCRIPT__ = (event: VoiceTranscriptEventDTO) => {
+        for (const listener of this.voiceListeners) {
+          listener(event);
         }
       };
     }
@@ -577,6 +618,13 @@ export class VersoBridgeClient {
     this.dragListeners.add(listener);
     return () => {
       this.dragListeners.delete(listener);
+    };
+  }
+
+  onVoiceTranscript(listener: VoiceTranscriptListener): () => void {
+    this.voiceListeners.add(listener);
+    return () => {
+      this.voiceListeners.delete(listener);
     };
   }
 }

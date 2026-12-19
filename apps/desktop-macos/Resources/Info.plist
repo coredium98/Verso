@@ -19,9 +19,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.8.0</string>
+    <string>0.9.0</string>
     <key>CFBundleVersion</key>
-    <string>11</string>
+    <string>12</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSMultipleInstancesProhibited</key>
@@ -32,5 +32,9 @@
     <true/>
     <key>NSContactsUsageDescription</key>
     <string>Verso can read your Contacts names to autocomplete people when tagging faces on your photos locally.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Verso uses your microphone locally on your Mac so you can dictate the story, date, place, and people of your photos completely offline.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Verso transcribes your spoken photo stories 100% locally on your Mac (on-device recognition only, zero audio sent to external servers).</string>
 </dict>
 </plist>
