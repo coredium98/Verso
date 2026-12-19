@@ -206,11 +206,11 @@ mod tests {
     #[test]
     fn decodes_percent_encoded_thumb_query_parameters() {
         let params = parse_query_params(Some(
-            "path=C%3A%5CUsers%5CJeanne%5CPhotos+1985%5CVacance%20001.tif&size=360&mtime=1700000000&crop=0.1%2C0.2%2C0.5%2C0.5",
+            "path=C%3A%5CUsers%5CJeanne%5CPhotos%201985%5CC%2B%2B%20Vacance%20001.tif&size=360&mtime=1700000000&crop=0.1%2C0.2%2C0.5%2C0.5",
         ));
         assert_eq!(
             params.get("path").map(String::as_str),
-            Some(r"C:\Users\Jeanne\Photos 1985\Vacance 001.tif")
+            Some(r"C:\Users\Jeanne\Photos 1985\C++ Vacance 001.tif")
         );
         assert_eq!(params.get("size").map(String::as_str), Some("360"));
         assert_eq!(params.get("mtime").map(String::as_str), Some("1700000000"));

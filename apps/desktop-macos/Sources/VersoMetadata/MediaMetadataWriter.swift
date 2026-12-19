@@ -121,7 +121,7 @@ public enum MediaMetadataWriter {
         }
 
         let ext = url.pathExtension.lowercased()
-        let likelyHasEmbeddedEXIFThumb = maxPixelSize <= 384 && (ext == "jpg" || ext == "jpeg" || ext == "heic" || ext == "heif")
+        let likelyHasEmbeddedEXIFThumb = maxPixelSize <= 384 && (ext == "jpg" || ext == "jpeg" || ext == "heic" || ext == "heif" || ext == "tif" || ext == "tiff")
 
         var cgImage: CGImage?
         if likelyHasEmbeddedEXIFThumb {
