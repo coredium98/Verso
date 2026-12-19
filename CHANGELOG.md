@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.9.0] - 2026-12-19
+
+### Added
+
+- **Global On-Device AI Triage Hub in `FolderOverview` (`AIReviewQueue.tsx`)**: Unifies all local AI predictions into a single 1-click verifiable review hub with a master **Approve all high-confidence (>= 88%)** action (covering known biometric faces, folder/roll/OCR dates, roll-shared locations, and paired `_verso` notes) alongside dedicated batch cards for offline bilingual captions, lossless orientation fixes (`rotateMediaLossless`), and non-destructive vintage color restorations (`_restored.jpg` copies leaving masters untouched).
+- **Laplacian Sharpness Badges in Duplicate Comparison Cards**: Displays each duplicate scan's optical sharpness score (`0..100`) alongside dimensions and file size so users can verify why Verso recommends the sharpest master.
+
 ## [1.8.0] - 2026-12-19
 
 ### Added

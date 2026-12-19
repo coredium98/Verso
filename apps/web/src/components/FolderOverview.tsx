@@ -6,11 +6,13 @@ import type {
   DuplicateScanGroupDTO,
   FolderRuleDTO,
   MediaMetadataDTO,
+  PhotoScanInsightDTO,
   SouvenirBookLayout,
   SouvenirBookTheme,
   UILanguage,
 } from "../types/domain";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { AIReviewQueue } from "./AIReviewQueue";
 import { ExportBookDialog } from "./ExportBookDialog";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
@@ -106,6 +108,7 @@ export function FolderOverview({
   const [approving, setApproving] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
+  const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
   const [exportingBook, setExportingBook] = useState(false);
 
@@ -116,6 +119,7 @@ export function FolderOverview({
   useEffect(() => {
     setDrilldown(null);
     setDuplicateGroups([]);
+    setScanInsights({});
   }, [rule.id, selectedSubfolderPath]);
 
   useEffect(() => {
@@ -129,7 +133,10 @@ export function FolderOverview({
         forceIndex: false,
       })
       .then((res) => {
-        if (!cancelled) setDuplicateGroups(res.duplicateGroups);
+        if (!cancelled) {
+          setDuplicateGroups(res.duplicateGroups);
+          setScanInsights(res.insights);
+        }
       })
       .catch(() => {});
     return () => {
@@ -506,6 +513,30 @@ export function FolderOverview({
         </div>
       </div>
 
+      {/* 1.5 Global On-Device AI Triage & Hygiene Hub */}
+      <AIReviewQueue
+        ruleID={rule.id}
+        relativeSubfolderPath={selectedSubfolderPath}
+        items={items}
+        scanInsights={scanInsights}
+        streamingMetadata={streamingMetadata}
+        language={language}
+        t={t}
+        onQuickLook={onQuickLook}
+        onBatchApplied={(res, msg) => {
+          if (res.canUndoMetadata) setCanUndoMetadata(true);
+          onStatusNotice(msg);
+          if (res.updatedItems && res.updatedItems.length > 0) {
+            applyUpdatedItemsInPlace(res.updatedItems);
+          } else {
+            void reload(true);
+          }
+        }}
+        onReloadNeeded={() => reload(true)}
+        onInsightsMutated={(updater) => setScanInsights(updater)}
+        onError={onError}
+      />
+
       {/* 2. People (Apple Photos style circular portraits) */}
       <section className="grouped-tray overview-section">
         <div className="overview-section-header">
@@ -725,6 +756,9 @@ export function FolderOverview({
                             ? `${m.pixelWidth} × ${m.pixelHeight} px · `
                             : ""}
                           {mb} MB
+                          {typeof m.sharpnessScore === "number"
+                            ? ` · ${t.overviewDuplicateSharpnessLabel} ${Math.round(m.sharpnessScore)}/100`
+                            : ""}
                           {m.relativeFolder ? ` · ${m.relativeFolder}` : ""}
                         </span>
                         <button
