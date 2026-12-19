@@ -65,6 +65,46 @@ pub struct VersoIndexStatsDTO {
     pub active_face_model: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoScanInsightDTO {
+    pub file_path: String,
+    pub suggested_date_iso: Option<String>,
+    pub suggested_date_raw: Option<String>,
+    pub suggested_story_text: Option<String>,
+    pub suggested_rotation_deg: i32,
+    pub scene_tags: Vec<String>,
+    pub dhash_hex: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateScanMemberDTO {
+    pub file_path: String,
+    pub filename: String,
+    pub relative_folder: String,
+    pub file_size_bytes: u64,
+    pub pixel_width: Option<u32>,
+    pub pixel_height: Option<u32>,
+    pub modified_at_unix_ms: i64,
+    pub is_recommended_master: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateScanGroupDTO {
+    pub group_id: String,
+    pub hamming_distance: u32,
+    pub members: Vec<DuplicateScanMemberDTO>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderScanAnalysisDTO {
+    pub insights: HashMap<String, PhotoScanInsightDTO>,
+    pub duplicate_groups: Vec<DuplicateScanGroupDTO>,
+}
+
 #[derive(Debug, Clone)]
 pub struct IndexedFaceRow {
     pub face_key: String,
@@ -403,6 +443,228 @@ impl VersoIndexDB {
                 );
             }
         }
+    }
+
+    pub fn lookup_dhashes(&self, paths: &[String]) -> HashMap<String, (u64, i64, Option<u64>)> {
+        let mut out = HashMap::new();
+        if paths.is_empty() {
+            return out;
+        }
+        let Ok(guard) = self.conn.lock() else {
+            return out;
+        };
+        let Some(ref conn) = *guard else {
+            return out;
+        };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT file_size, mtime_ms, dhash FROM indexed_media WHERE file_path = ?1;",
+        ) else {
+            return out;
+        };
+        for p in paths {
+            if let Ok(row) = stmt.query_row(params![p], |r| {
+                let sz: i64 = r.get(0)?;
+                let mt: i64 = r.get(1)?;
+                let dh: Option<i64> = r.get(2)?;
+                Ok((sz as u64, mt, dh.map(|v| v as u64)))
+            }) {
+                out.insert(p.clone(), row);
+            }
+        }
+        out
+    }
+
+    pub fn upsert_dhash(&self, file_path: &str, file_size: u64, mtime_ms: i64, dhash: u64) {
+        let Ok(guard) = self.conn.lock() else {
+            return;
+        };
+        let Some(ref conn) = *guard else {
+            return;
+        };
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let _ = conn.execute(
+            "INSERT INTO indexed_media (file_path, file_size, mtime_ms, dhash, suggested_rotation_deg, scene_tags_json, indexed_at_ms)
+             VALUES (?1, ?2, ?3, ?4, 0, '[]', ?5)
+             ON CONFLICT(file_path) DO UPDATE SET
+                 file_size = excluded.file_size,
+                 mtime_ms = excluded.mtime_ms,
+                 dhash = excluded.dhash,
+                 indexed_at_ms = excluded.indexed_at_ms;",
+            params![file_path, file_size as i64, mtime_ms, dhash as i64, now_ms],
+        );
+    }
+}
+
+pub fn compute_dhash64_file(path: &std::path::Path) -> Option<u64> {
+    let img = image::open(path).ok()?;
+    let gray = img
+        .resize_exact(9, 8, image::imageops::FilterType::Triangle)
+        .to_luma8();
+    let mut hash: u64 = 0;
+    let mut bit: u64 = 0;
+    for y in 0..8 {
+        for x in 0..8 {
+            if gray.get_pixel(x, y)[0] > gray.get_pixel(x + 1, y)[0] {
+                hash |= 1u64 << bit;
+            }
+            bit += 1;
+        }
+    }
+    Some(hash)
+}
+
+pub fn analyze_folder_scans_rust(
+    items: &[MediaMetadataDTO],
+    index_db: &VersoIndexDB,
+) -> FolderScanAnalysisDTO {
+    let local_photos: Vec<&MediaMetadataDTO> = items
+        .iter()
+        .filter(|i| i.media_kind == MediaKind::Photo && !i.is_cloud_evicted)
+        .collect();
+    if local_photos.is_empty() {
+        return FolderScanAnalysisDTO {
+            insights: HashMap::new(),
+            duplicate_groups: Vec::new(),
+        };
+    }
+
+    let paths: Vec<String> = local_photos.iter().map(|i| i.file_path.clone()).collect();
+    let cached = index_db.lookup_dhashes(&paths);
+    let mut hashes: HashMap<String, u64> = HashMap::new();
+
+    for photo in &local_photos {
+        if let Some(&(sz, mt, Some(dh))) = cached.get(&photo.file_path) {
+            if sz == photo.file_size_bytes && mt == photo.modified_at_unix_ms {
+                hashes.insert(photo.file_path.clone(), dh);
+                continue;
+            }
+        }
+        if let Some(dh) = compute_dhash64_file(std::path::Path::new(&photo.file_path)) {
+            index_db.upsert_dhash(
+                &photo.file_path,
+                photo.file_size_bytes,
+                photo.modified_at_unix_ms,
+                dh,
+            );
+            hashes.insert(photo.file_path.clone(), dh);
+        }
+    }
+
+    let mut insights = HashMap::with_capacity(local_photos.len());
+    for photo in &local_photos {
+        let dh_hex = hashes.get(&photo.file_path).map(|h| format!("{:016x}", h));
+        insights.insert(
+            photo.file_path.clone(),
+            PhotoScanInsightDTO {
+                file_path: photo.file_path.clone(),
+                suggested_date_iso: None,
+                suggested_date_raw: None,
+                suggested_story_text: None,
+                suggested_rotation_deg: 0,
+                scene_tags: Vec::new(),
+                dhash_hex: dh_hex,
+            },
+        );
+    }
+
+    // Group duplicates with Hamming distance <= 5
+    let hashed_vec: Vec<(&MediaMetadataDTO, u64)> = local_photos
+        .iter()
+        .filter_map(|&p| hashes.get(&p.file_path).map(|&h| (p, h)))
+        .collect();
+    let n = hashed_vec.len();
+    let mut duplicate_groups = Vec::new();
+
+    if (2..=2500).contains(&n) {
+        let mut parent: Vec<usize> = (0..n).collect();
+        let mut min_dist: Vec<u32> = vec![u32::MAX; n];
+
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let d = (hashed_vec[i].1 ^ hashed_vec[j].1).count_ones();
+                if d <= 5 {
+                    let ri = find(&mut parent, i);
+                    let rj = find(&mut parent, j);
+                    let md = d.min(min_dist[ri].min(min_dist[rj]));
+                    if ri != rj {
+                        parent[rj] = ri;
+                    }
+                    min_dist[ri] = md;
+                }
+            }
+        }
+
+        let mut buckets: HashMap<usize, Vec<&MediaMetadataDTO>> = HashMap::new();
+        for i in 0..n {
+            let r = find(&mut parent, i);
+            buckets.entry(r).or_default().push(hashed_vec[i].0);
+        }
+
+        for (root_idx, mut members) in buckets {
+            if members.len() < 2 {
+                continue;
+            }
+            members.sort_by(|a, b| {
+                let a_lossless = a.filename.to_lowercase().ends_with(".tif")
+                    || a.filename.to_lowercase().ends_with(".tiff")
+                    || a.filename.to_lowercase().ends_with(".png");
+                let b_lossless = b.filename.to_lowercase().ends_with(".tif")
+                    || b.filename.to_lowercase().ends_with(".tiff")
+                    || b.filename.to_lowercase().ends_with(".png");
+                b_lossless
+                    .cmp(&a_lossless)
+                    .then_with(|| {
+                        let ap =
+                            (a.pixel_width.unwrap_or(0) as u64) * (a.pixel_height.unwrap_or(0) as u64);
+                        let bp =
+                            (b.pixel_width.unwrap_or(0) as u64) * (b.pixel_height.unwrap_or(0) as u64);
+                        bp.cmp(&ap)
+                    })
+                    .then_with(|| b.file_size_bytes.cmp(&a.file_size_bytes))
+            });
+
+            let dtos: Vec<DuplicateScanMemberDTO> = members
+                .iter()
+                .enumerate()
+                .map(|(idx, m)| DuplicateScanMemberDTO {
+                    file_path: m.file_path.clone(),
+                    filename: m.filename.clone(),
+                    relative_folder: m.relative_folder.clone(),
+                    file_size_bytes: m.file_size_bytes,
+                    pixel_width: m.pixel_width,
+                    pixel_height: m.pixel_height,
+                    modified_at_unix_ms: m.modified_at_unix_ms,
+                    is_recommended_master: idx == 0,
+                })
+                .collect();
+            let dist = if min_dist[root_idx] == u32::MAX {
+                0
+            } else {
+                min_dist[root_idx]
+            };
+            duplicate_groups.push(DuplicateScanGroupDTO {
+                group_id: format!("dup-{}", dtos[0].file_path),
+                hamming_distance: dist,
+                members: dtos,
+            });
+        }
+        duplicate_groups.sort_by(|a, b| a.hamming_distance.cmp(&b.hamming_distance));
+    }
+
+    FolderScanAnalysisDTO {
+        insights,
+        duplicate_groups,
     }
 }
 

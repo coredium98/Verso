@@ -294,4 +294,16 @@ export interface TranslationCatalog {
   peopleClusterRescanButton: string;
   peopleClusterSelectAll: string;
   peopleClusterEmpty: string;
+  suggestionPrintedDateLabel: string;
+  suggestionNeighborSeriesLabel: string;
+  suggestionVersoTextLabel: string;
+  suggestionRotationLabel: string;
+  suggestionVerifyAction: string;
+  suggestionInsertAction: string;
+  suggestionRotateAction: string;
+  suggestionDismissAction: string;
+  rotateLeftTooltip: string;
+  rotateRightTooltip: string;
+  overviewDuplicatesHeading: string;
+  overviewDuplicateMasterBadge: string;
 }

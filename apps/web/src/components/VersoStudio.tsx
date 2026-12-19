@@ -7,6 +7,7 @@ import type {
   FolderRuleDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
+  PhotoScanInsightDTO,
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
@@ -17,6 +18,7 @@ import {
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { computeRollNeighborSuggestions } from "../utils/visualConcepts";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
@@ -148,12 +150,16 @@ export function VersoStudio({
 
   const [applying, setApplying] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
+  const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
+  const scanReqSeqRef = useRef(0);
 
   // Reset selection & scope when switching parent rule or sidebar subfolder
   useEffect(() => {
     setSelectedPaths(new Set());
     lastClickedIndexRef.current = null;
     setSearchScope("current");
+    scanReqSeqRef.current += 1;
+    setScanInsights({});
   }, [rule.id, selectedSubfolderPath]);
 
   const effectiveSubfolderPath = searchScope === "parent" ? null : selectedSubfolderPath;
@@ -242,8 +248,8 @@ export function VersoStudio({
         base = folderScopedItems;
         break;
     }
-    return filterMediaBySearch(base, searchQuery, searchTokens);
-  }, [folderScopedItems, filter, searchQuery, searchTokens]);
+    return filterMediaBySearch(base, searchQuery, searchTokens, scanInsights);
+  }, [folderScopedItems, filter, scanInsights, searchQuery, searchTokens]);
 
   // Group visible items by relativeFolder when viewing All Subfolders with multiple folders
   const groupedSections = useMemo(() => {
@@ -526,6 +532,129 @@ export function VersoStudio({
   const singleSelected = selectedItems.length === 1 ? selectedItems[0] : null;
   const allVisibleSelected =
     visibleItems.length > 0 && visibleItems.every((item) => selectedPaths.has(item.filePath));
+
+  // Background on-device scan intelligence (OCR film date candidates, verso notes, 1,303 visual tags)
+  useEffect(() => {
+    const hasLocalPhotos = folderScopedItems.some(
+      (i) => i.mediaKind === "photo" && !i.isCloudEvicted,
+    );
+    if (!hasLocalPhotos || streamingMetadata || Object.keys(scanInsights).length > 0) {
+      return;
+    }
+    const seq = ++scanReqSeqRef.current;
+    void versoBridge
+      .invoke("analyzeFolderScans", {
+        ruleID: rule.id,
+        relativeSubfolderPath: effectiveSubfolderPath,
+      })
+      .then((res) => {
+        if (seq === scanReqSeqRef.current) {
+          setScanInsights(res.insights);
+        }
+      })
+      .catch(() => {});
+  }, [effectiveSubfolderPath, folderScopedItems, rule.id, scanInsights, streamingMetadata]);
+
+  // Verifiable side-panel suggestions strictly for missing metadata fields (never auto-written)
+  const pendingPrintedDateSuggestion = useMemo(() => {
+    for (const item of selectedItems) {
+      if (hasPhotoDate(item)) continue;
+      const ins = scanInsights[item.filePath];
+      if (ins?.suggestedDateISO) {
+        return {
+          filePath: item.filePath,
+          isoDate: ins.suggestedDateISO,
+          rawStamp: ins.suggestedDateRaw ?? ins.suggestedDateISO,
+        };
+      }
+    }
+    return null;
+  }, [scanInsights, selectedItems]);
+
+  const pendingVersoStorySuggestion = useMemo(() => {
+    for (const item of selectedItems) {
+      if (hasPhotoCaption(item)) continue;
+      const ins = scanInsights[item.filePath];
+      if (ins?.suggestedStoryText) {
+        return {
+          filePath: item.filePath,
+          text: ins.suggestedStoryText,
+        };
+      }
+    }
+    return null;
+  }, [scanInsights, selectedItems]);
+
+  const pendingRotationSuggestion = useMemo(() => {
+    if (!singleSelected) return null;
+    const ins = scanInsights[singleSelected.filePath];
+    if (ins && ins.suggestedRotationDeg !== 0) {
+      return {
+        filePath: singleSelected.filePath,
+        degrees: ins.suggestedRotationDeg,
+      };
+    }
+    return null;
+  }, [scanInsights, singleSelected]);
+
+  const neighborSuggestions = useMemo(
+    () => computeRollNeighborSuggestions(selectedItems, folderScopedItems),
+    [folderScopedItems, selectedItems],
+  );
+
+  const handleDismissScanSuggestion = async (
+    filePath: string,
+    kind: "ocr_date" | "ocr_story" | "rotation",
+  ) => {
+    const dismissKey = `${kind}:${filePath}`;
+    setScanInsights((prev) => {
+      const existing = prev[filePath];
+      if (!existing) return prev;
+      const updated: PhotoScanInsightDTO = {
+        ...existing,
+        suggestedDateISO: kind === "ocr_date" ? null : existing.suggestedDateISO,
+        suggestedDateRaw: kind === "ocr_date" ? null : existing.suggestedDateRaw,
+        suggestedStoryText: kind === "ocr_story" ? null : existing.suggestedStoryText,
+        suggestedRotationDeg: kind === "rotation" ? 0 : existing.suggestedRotationDeg,
+      };
+      return { ...prev, [filePath]: updated };
+    });
+    await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey], kind }).catch(() => {});
+  };
+
+  const handleRotateSelected = async (degreesClockwise: number) => {
+    const targets = selectedItems.filter((i) => i.mediaKind === "photo").map((i) => i.filePath);
+    if (targets.length === 0) return;
+    setApplying(true);
+    try {
+      const res = await versoBridge.invoke("rotateMediaLossless", {
+        filePaths: targets,
+        degreesClockwise,
+      });
+      if (res.updatedCount > 0) {
+        onStatusNotice(
+          language === "en"
+            ? `Rotated ${res.updatedCount} photo(s) losslessly.`
+            : `${res.updatedCount} photo(s) pivotée(s) sans perte.`,
+        );
+      }
+      for (const fp of targets) {
+        setScanInsights((prev) => {
+          const ex = prev[fp];
+          return ex ? { ...prev, [fp]: { ...ex, suggestedRotationDeg: 0 } } : prev;
+        });
+      }
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setApplying(false);
+    }
+  };
 
   // Standard Apple photo-grid keyboard shortcuts (Cmd/Ctrl+A, Space Quick Look, Escape)
   useEffect(() => {
@@ -933,19 +1062,78 @@ export function VersoStudio({
               </div>
             )}
 
-            {/* FACE TAGGING BUTTON (single photo, Apple Vision + manual circle + Contacts) */}
-            {singleSelected && singleSelected.mediaKind === "photo" && (
-              <button
-                type="button"
-                className="studio-faces-pill-btn"
-                onClick={() => setFaceModalPhoto(singleSelected)}
-              >
-                <SfIcon name="person.crop.circle" size={16} />
-                <span>{t.studioTagFacesButton}</span>
-                {singleSelected.faceRegions && singleSelected.faceRegions.length > 0 && (
-                  <span className="studio-faces-badge">{singleSelected.faceRegions.length}</span>
+            {/* FACE TAGGING + LOSSLESS ROTATION TOOLBAR */}
+            {selectedItems.some((i) => i.mediaKind === "photo") && (
+              <div className="studio-quick-tools-row">
+                {singleSelected && singleSelected.mediaKind === "photo" && (
+                  <button
+                    type="button"
+                    className="studio-faces-pill-btn"
+                    style={{ flex: 1 }}
+                    onClick={() => setFaceModalPhoto(singleSelected)}
+                  >
+                    <SfIcon name="person.crop.circle" size={16} />
+                    <span>{t.studioTagFacesButton}</span>
+                    {singleSelected.faceRegions && singleSelected.faceRegions.length > 0 && (
+                      <span className="studio-faces-badge">
+                        {singleSelected.faceRegions.length}
+                      </span>
+                    )}
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary studio-compact-btn"
+                  title={t.rotateLeftTooltip}
+                  disabled={applying}
+                  onClick={() => void handleRotateSelected(270)}
+                >
+                  ↺ 90°
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary studio-compact-btn"
+                  title={t.rotateRightTooltip}
+                  disabled={applying}
+                  onClick={() => void handleRotateSelected(90)}
+                >
+                  ↻ 90°
+                </button>
+              </div>
+            )}
+
+            {pendingRotationSuggestion && (
+              <div className="studio-ai-suggestion" role="region">
+                <div className="studio-ai-suggestion-text">
+                  <SfIcon name="sparkles" size={13} />
+                  <span>
+                    {t.suggestionRotationLabel}{" "}
+                    <strong>{pendingRotationSuggestion.degrees}°</strong>
+                  </span>
+                </div>
+                <div className="studio-ai-suggestion-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary studio-compact-btn"
+                    disabled={applying}
+                    onClick={() => void handleRotateSelected(pendingRotationSuggestion.degrees)}
+                  >
+                    {t.suggestionRotateAction}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet studio-compact-btn"
+                    onClick={() =>
+                      void handleDismissScanSuggestion(
+                        pendingRotationSuggestion.filePath,
+                        "rotation",
+                      )
+                    }
+                  >
+                    {t.suggestionDismissAction}
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* 1. WHEN (Single smart natural-language field + optional calendar picker) */}
@@ -1010,6 +1198,64 @@ export function VersoStudio({
                   {t.studioDateExamplesHint}
                 </span>
               )}
+
+              {/* Verifiable date suggestions strictly when Date is missing */}
+              {dateInput.trim().length === 0 &&
+                currentSummary?.date.status === "missing" &&
+                (pendingPrintedDateSuggestion ? (
+                  <div className="studio-ai-suggestion" data-testid="ocr-date-suggestion">
+                    <div className="studio-ai-suggestion-text">
+                      <SfIcon name="sparkles" size={13} />
+                      <span>
+                        {t.suggestionPrintedDateLabel}{" "}
+                        <strong>{pendingPrintedDateSuggestion.isoDate}</strong>{" "}
+                        <span className="meta-muted">
+                          (« {pendingPrintedDateSuggestion.rawStamp} »)
+                        </span>
+                      </span>
+                    </div>
+                    <div className="studio-ai-suggestion-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        onClick={() => setDateInput(pendingPrintedDateSuggestion.isoDate)}
+                      >
+                        {t.suggestionVerifyAction}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet studio-compact-btn"
+                        onClick={() =>
+                          void handleDismissScanSuggestion(
+                            pendingPrintedDateSuggestion.filePath,
+                            "ocr_date",
+                          )
+                        }
+                      >
+                        {t.suggestionDismissAction}
+                      </button>
+                    </div>
+                  </div>
+                ) : neighborSuggestions.neighborDateISO ? (
+                  <div className="studio-ai-suggestion" data-testid="neighbor-date-suggestion">
+                    <div className="studio-ai-suggestion-text">
+                      <SfIcon name="sparkles" size={13} />
+                      <span>
+                        {t.suggestionNeighborSeriesLabel}{" "}
+                        <strong>{neighborSuggestions.neighborDateISO}</strong>
+                      </span>
+                    </div>
+                    <div className="studio-ai-suggestion-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        onClick={() => setDateInput(neighborSuggestions.neighborDateISO ?? "")}
+                      >
+                        {t.suggestionVerifyAction}
+                      </button>
+                    </div>
+                  </div>
+                ) : null)}
             </div>
 
             {/* 2. WHERE (Single unified hybrid Local + OpenStreetMap + free-form field) */}
@@ -1089,6 +1335,36 @@ export function VersoStudio({
                   )}
                 </div>
               )}
+
+              {/* Verifiable neighbor place suggestion strictly when Place is missing */}
+              {!selectedPlace &&
+                placeQuery.trim().length === 0 &&
+                currentSummary?.place.status === "missing" &&
+                neighborSuggestions.neighborPlaceText && (
+                  <div className="studio-ai-suggestion" data-testid="neighbor-place-suggestion">
+                    <div className="studio-ai-suggestion-text">
+                      <SfIcon name="sparkles" size={13} />
+                      <span>
+                        {t.suggestionNeighborSeriesLabel}{" "}
+                        <strong>{neighborSuggestions.neighborPlaceText}</strong>
+                      </span>
+                    </div>
+                    <div className="studio-ai-suggestion-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        onClick={() => {
+                          if (neighborSuggestions.neighborPlace) {
+                            setSelectedPlace(neighborSuggestions.neighborPlace);
+                          }
+                          setPlaceQuery(neighborSuggestions.neighborPlaceText ?? "");
+                        }}
+                      >
+                        {t.suggestionVerifyAction}
+                      </button>
+                    </div>
+                  </div>
+                )}
             </div>
 
             {/* 3. WHO & STORY */}
@@ -1111,6 +1387,42 @@ export function VersoStudio({
                 value={captionInput}
                 onChange={(e) => setCaptionInput(e.target.value)}
               />
+
+              {/* Verifiable scan/verso text suggestion strictly when Story is missing */}
+              {captionInput.trim().length === 0 &&
+                currentSummary?.story.status === "missing" &&
+                pendingVersoStorySuggestion && (
+                  <div className="studio-ai-suggestion" data-testid="ocr-story-suggestion">
+                    <div className="studio-ai-suggestion-text">
+                      <SfIcon name="sparkles" size={13} />
+                      <span>
+                        {t.suggestionVersoTextLabel}{" "}
+                        <strong>« {pendingVersoStorySuggestion.text} »</strong>
+                      </span>
+                    </div>
+                    <div className="studio-ai-suggestion-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        onClick={() => setCaptionInput(pendingVersoStorySuggestion.text)}
+                      >
+                        {t.suggestionInsertAction}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet studio-compact-btn"
+                        onClick={() =>
+                          void handleDismissScanSuggestion(
+                            pendingVersoStorySuggestion.filePath,
+                            "ocr_story",
+                          )
+                        }
+                      >
+                        {t.suggestionDismissAction}
+                      </button>
+                    </div>
+                  </div>
+                )}
             </div>
 
             {selectedCount > 1 && (

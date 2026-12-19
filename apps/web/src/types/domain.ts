@@ -129,6 +129,38 @@ export interface VersoIndexStatsDTO {
   activeFaceModel: string;
 }
 
+export interface PhotoScanInsightDTO {
+  filePath: string;
+  suggestedDateISO?: string | null;
+  suggestedDateRaw?: string | null;
+  suggestedStoryText?: string | null;
+  suggestedRotationDeg: number;
+  sceneTags: string[];
+  dhashHex?: string | null;
+}
+
+export interface DuplicateScanMemberDTO {
+  filePath: string;
+  filename: string;
+  relativeFolder: string;
+  fileSizeBytes: number;
+  pixelWidth?: number | null;
+  pixelHeight?: number | null;
+  modifiedAtUnixMs: number;
+  isRecommendedMaster: boolean;
+}
+
+export interface DuplicateScanGroupDTO {
+  groupID: string;
+  hammingDistance: number;
+  members: DuplicateScanMemberDTO[];
+}
+
+export interface FolderScanAnalysisDTO {
+  insights: Record<string, PhotoScanInsightDTO>;
+  duplicateGroups: DuplicateScanGroupDTO[];
+}
+
 export interface MediaMetadataDTO {
   filePath: string;
   filename: string;

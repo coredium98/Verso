@@ -2789,6 +2789,77 @@ final class DaemonController {
         return VersoIndexDB.shared.stats(activeFaceModel: FaceEmbeddingEngine.shared.activeModelID)
     }
 
+    func analyzeFolderScans(ruleID: String, relativeSubfolderPath: String?) async -> FolderScanAnalysisDTO {
+        let items = await listFolderMedia(
+            ruleID: ruleID,
+            relativeSubfolderPath: relativeSubfolderPath,
+            recursive: true,
+            fastOnly: false
+        )
+        return await ScanIntelligenceEngine.analyzeFolder(items: items)
+    }
+
+    func rotateMediaLossless(filePaths: [String], degreesClockwise: Int) async -> ApplyMetadataBatchResultDTO {
+        let cleanPaths = filePaths.filter { !$0.isEmpty }
+        guard !cleanPaths.isEmpty else {
+            return ApplyMetadataBatchResultDTO(
+                updatedCount: 0,
+                failedCount: 0,
+                firstError: nil,
+                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+            )
+        }
+
+        let affectedDirs = Set(cleanPaths.map {
+            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
+        })
+        inFlightDirectories.formUnion(affectedDirs)
+        defer {
+            let suppressUntil = Date().addingTimeInterval(2.5)
+            for dir in affectedDirs {
+                inFlightDirectories.remove(dir)
+                suppressedMetadataDirectories[dir] = suppressUntil
+            }
+        }
+
+        let (updated, failed, firstErr, refreshed) = await Task.detached(priority: .userInitiated) {
+            () -> (Int, Int, String?, [MediaMetadataSummary]) in
+            var ok = 0
+            var fail = 0
+            var errMsg: String?
+            var out: [MediaMetadataSummary] = []
+
+            for path in cleanPaths {
+                do {
+                    _ = try MediaMetadataWriter.rotateLossless(filePath: path, degreesClockwise: degreesClockwise)
+                    ok += 1
+                    if let after = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true) {
+                        out.append(after)
+                    }
+                } catch {
+                    fail += 1
+                    if errMsg == nil {
+                        errMsg = error.localizedDescription
+                    }
+                }
+            }
+            return (ok, fail, errMsg, out)
+        }.value
+
+        if let firstErr {
+            lastError = firstErr
+            broadcastSnapshot()
+        }
+
+        return ApplyMetadataBatchResultDTO(
+            updatedCount: updated,
+            failedCount: failed,
+            firstError: firstErr,
+            canUndoMetadata: !lastMetadataUndoBatch.isEmpty,
+            updatedItems: refreshed
+        )
+    }
+
     /// Merges approved face suggestions into each photo's existing XMP face regions and IPTC/XMP keywords with Undo capture.
     func approveFaceSuggestions(_ payload: ApproveFaceSuggestionsPayloadDTO) async -> ApplyMetadataBatchResultDTO {
         guard !payload.approvals.isEmpty else {

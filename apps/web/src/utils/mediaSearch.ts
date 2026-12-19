@@ -1,4 +1,5 @@
-import type { MediaMetadataDTO, UILanguage } from "../types/domain";
+import type { MediaMetadataDTO, PhotoScanInsightDTO, UILanguage } from "../types/domain";
+import { matchesVisualOrOcrInsight } from "./visualConcepts";
 
 export type SearchTokenKind = "person" | "place" | "year" | "month";
 
@@ -136,7 +137,11 @@ function matchesToken(item: MediaMetadataDTO, token: SearchToken): boolean {
   }
 }
 
-function matchesFreeTerm(item: MediaMetadataDTO, rawTerm: string): boolean {
+function matchesFreeTerm(
+  item: MediaMetadataDTO,
+  rawTerm: string,
+  scanInsights?: Record<string, PhotoScanInsightDTO>,
+): boolean {
   const norm = normalizeSearchText(rawTerm);
   if (!norm) return true;
 
@@ -180,6 +185,11 @@ function matchesFreeTerm(item: MediaMetadataDTO, rawTerm: string): boolean {
   if (item.relativeFolder && normalizeSearchText(item.relativeFolder).includes(norm)) return true;
   if (item.caption && normalizeSearchText(item.caption).includes(norm)) return true;
 
+  // On-device visual scene tags (1,303 concepts) + OCR text
+  if (scanInsights && matchesVisualOrOcrInsight(scanInsights[item.filePath], norm)) {
+    return true;
+  }
+
   return false;
 }
 
@@ -187,6 +197,7 @@ export function filterMediaBySearch(
   items: MediaMetadataDTO[],
   query: string,
   tokens: SearchToken[],
+  scanInsights?: Record<string, PhotoScanInsightDTO>,
 ): MediaMetadataDTO[] {
   const trimmed = query.trim();
   if (!trimmed && tokens.length === 0) return items;
@@ -201,7 +212,7 @@ export function filterMediaBySearch(
       if (!matchesToken(item, token)) return false;
     }
     for (const term of freeTerms) {
-      if (!matchesFreeTerm(item, term)) return false;
+      if (!matchesFreeTerm(item, term, scanInsights)) return false;
     }
     return true;
   });

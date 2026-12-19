@@ -1,4 +1,4 @@
-use crate::core::index_db::{cluster_indexed_faces, VersoIndexDB};
+use crate::core::index_db::{analyze_folder_scans_rust, cluster_indexed_faces, VersoIndexDB};
 use crate::core::metadata::{
     apply_metadata_with_exiftool, collect_folder_media_paths, fast_media_summary,
     inspect_media_file, locate_exiftool, merge_patch_into_dto, search_places_nominatim,
@@ -2136,6 +2136,98 @@ impl VersoDaemon {
                 self.index_db.clear_all();
                 let stats = self.index_db.stats("sface-local");
                 serde_json::to_value(stats).map_err(|e| e.to_string())
+            }
+
+            "analyzeFolderScans" => {
+                let rule_id = str_field("ruleID");
+                let rel = opt_str_field("relativeSubfolderPath");
+                let folder_path = {
+                    let guard = self.state.lock().map_err(|e| e.to_string())?;
+                    guard
+                        .rules
+                        .iter()
+                        .find(|r| r.id == rule_id)
+                        .map(|r| PathBuf::from(&r.folder_path))
+                };
+                let Some(rule_root) = folder_path else {
+                    return serde_json::to_value(analyze_folder_scans_rust(&[], &self.index_db))
+                        .map_err(|e| e.to_string());
+                };
+                let target_dir = match rel.as_deref() {
+                    Some(r) if !r.is_empty() => rule_root.join(r),
+                    _ => rule_root.clone(),
+                };
+                let mut items = Vec::new();
+                if target_dir.is_dir() {
+                    for (fp, rf) in collect_folder_media_paths(&rule_root, &target_dir, true) {
+                        if let Some(item) =
+                            inspect_media_file(&fp, rf, Some(&self.metadata_cache))
+                        {
+                            items.push(item);
+                        }
+                    }
+                }
+                let result = analyze_folder_scans_rust(&items, &self.index_db);
+                serde_json::to_value(result).map_err(|e| e.to_string())
+            }
+
+            "rotateMediaLossless" => {
+                let file_paths: Vec<String> = payload
+                    .get("filePaths")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                let deg = payload
+                    .get("degreesClockwise")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(90);
+
+                let mut updated = 0usize;
+                let mut failed = 0usize;
+                let mut first_err: Option<String> = None;
+                let mut refreshed = Vec::new();
+
+                for fp in file_paths {
+                    let p = Path::new(&fp);
+                    match image::open(p) {
+                        Ok(img) => {
+                            let rotated = match ((deg % 360) + 360) % 360 {
+                                90 => img.rotate90(),
+                                180 => img.rotate180(),
+                                270 => img.rotate270(),
+                                _ => img,
+                            };
+                            if let Err(e) = rotated.save(p) {
+                                failed += 1;
+                                if first_err.is_none() {
+                                    first_err = Some(e.to_string());
+                                }
+                            } else {
+                                updated += 1;
+                                self.metadata_cache.invalidate(&fp);
+                                if let Some(dto) =
+                                    inspect_media_file(p, String::new(), Some(&self.metadata_cache))
+                                {
+                                    refreshed.push(dto);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            failed += 1;
+                            if first_err.is_none() {
+                                first_err = Some(e.to_string());
+                            }
+                        }
+                    }
+                }
+
+                serde_json::to_value(ApplyMetadataBatchResultDTO {
+                    updated_count: updated,
+                    failed_count: failed,
+                    first_error: first_err,
+                    can_undo_metadata: false,
+                    updated_items: refreshed,
+                })
+                .map_err(|e| e.to_string())
             }
 
             other => Err(format!("Unknown command: {}", other)),
