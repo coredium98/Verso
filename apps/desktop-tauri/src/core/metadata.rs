@@ -773,17 +773,27 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("verso-rust-test-{}", std::process::id()));
         let nested = tmp.join("1970-1980").join("Box 1");
         fs::create_dir_all(&nested).unwrap();
-        fs::write(nested.join("scan-1.jpg"), b"fakejpg").unwrap();
+        let real_png = nested.join("scan-1.png");
+        let img: image::ImageBuffer<image::Rgba<u8>, Vec<u8>> =
+            image::ImageBuffer::from_fn(64, 48, |x, y| {
+                image::Rgba([(x * 3) as u8, (y * 4) as u8, 120, 255])
+            });
+        img.save(&real_png).unwrap();
         fs::write(nested.join(".DS_Store"), b"ignored").unwrap();
 
         let items = list_media_recursive(&tmp);
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].filename, "scan-1.jpg");
+        assert_eq!(items[0].filename, "scan-1.png");
         assert_eq!(items[0].relative_folder, "1970-1980/Box 1");
 
-        let fast = fast_media_summary(&nested.join("scan-1.jpg"), "1970-1980/Box 1".to_string()).unwrap();
+        let fast = fast_media_summary(&real_png, "1970-1980/Box 1".to_string()).unwrap();
         assert!(!fast.metadata_loaded);
-        assert_eq!(fast.file_size_bytes, 7);
+        assert!(fast.file_size_bytes > 50);
+
+        let full = inspect_media_file(&real_png, "1970-1980/Box 1".to_string(), None).unwrap();
+        assert!(full.metadata_loaded);
+        assert_eq!(full.pixel_width, Some(64));
+        assert_eq!(full.pixel_height, Some(48));
 
         let _ = fs::remove_dir_all(&tmp);
     }

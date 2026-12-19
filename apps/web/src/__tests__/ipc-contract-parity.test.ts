@@ -54,7 +54,7 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
     const swiftCommands = extractSwiftCommands(swiftSource);
     const rustTokens = extractRustCommands(rustDaemonSource, rustLibSource);
 
-    expect(schemaCommands.length).toBe(43);
+    expect(schemaCommands.length).toBe(45);
     expect(tsCommands).toEqual(schemaCommands);
     expect(swiftCommands).toEqual(schemaCommands);
 
@@ -66,6 +66,7 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
       "mediaBatchUpdated",
       "menuAction",
       "windowActiveChanged",
+      "fullscreenChanged",
       "dragHoverChanged",
     ]);
   });

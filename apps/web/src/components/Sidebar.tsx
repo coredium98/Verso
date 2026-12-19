@@ -149,6 +149,8 @@ export function Sidebar({
       return (
         <div key={nodeKey} className="source-tree-group">
           <div
+            role="option"
+            aria-selected={isNodeSelected}
             className={`source-row source-row-sub ${isNodeSelected ? "is-selected" : ""}`}
             style={{ paddingLeft: `${12 + depth * 14}px` }}
             title={`${rule.folderName}/${node.relativePath}`}
@@ -188,8 +190,8 @@ export function Sidebar({
   };
 
   return (
-    <aside className="sidebar" style={{ width: `${width}px` }}>
-      <div className="sidebar-top">
+    <aside className="sidebar" style={{ width: `${width}px` }} data-window-drag="true">
+      <div className="sidebar-top" data-window-zoom="true">
         <div
           className="wordmark"
           title={snapshot.isGloballyPaused ? t.statusPaused : t.statusWatching}

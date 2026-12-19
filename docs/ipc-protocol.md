@@ -18,7 +18,7 @@ Thumbnails are served from persistent SHA-256 disk JPEG caches without base64 IP
 
 When `mtime` is supplied, responses carry `Cache-Control: public, max-age=31536000, immutable` for zero-latency cache hits.
 
-## Request / response commands (43)
+## Request / response commands (45)
 
 | Command                    | Payload                                                                                               | Result                        |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -34,6 +34,8 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 | `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                | `AppSnapshot`                 |
 | `setLanguage`              | `{ language: "fr" \| "en" }`                                                                          | `AppSnapshot`                 |
 | `setWindowTitle`           | `{ title: string }`                                                                                   | `{ ok: boolean }`             |
+| `beginWindowDrag`          | `{}`                                                                                                  | `{ ok: boolean }`             |
+| `zoomWindow`               | `{}`                                                                                                  | `{ ok: boolean }`             |
 | `inspectMedia`             | `{ filePath: string }`                                                                                | `MediaMetadataDTO \| null`    |
 | `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }` | `MediaMetadataDTO[]`          |
 | `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO }`                                               | `ApplyMetadataBatchResultDTO` |
@@ -66,15 +68,16 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 | `suggestFaces`             | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                          | `FaceSuggestionDTO[]`         |
 | `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }> }`                               | `ApplyMetadataBatchResultDTO` |
 
-## Push events (5)
+## Push events (6)
 
-Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), triggers a menu shortcut, or detects drag-and-drop / window focus changes while the workbench window is open, it invokes:
+Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), triggers a menu shortcut, or detects drag-and-drop / window focus / fullscreen changes while the workbench window is open, it invokes:
 
 ```js
 window.__VERSO_PUSH_SNAPSHOT__(snapshot);
 window.__VERSO_PUSH_MEDIA_BATCH__(batchEvent);
 window.__VERSO_MENU_ACTION__(event);
 window.__VERSO_WINDOW_ACTIVE__(isActive);
+window.__VERSO_FULLSCREEN__(isFullscreen);
 window.__VERSO_DRAG_HOVER__(isHovering);
 ```
 

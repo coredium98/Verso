@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 import VersoMetadata
+import VersoSystem
 import WebKit
 
 /// Serves static frontend assets over `verso://app/...` and bounded, disk-cached thumbnails over `verso://thumb?...`.
@@ -151,18 +152,6 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
-/// Native AppKit titlebar drag strip placed over the top 32pt band so dragging or double-clicking works at 120Hz without WKWebView swallowing mouseDown events.
-@MainActor
-final class TitlebarDragView: NSView {
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 {
-            window?.performZoom(nil)
-            return
-        }
-        window?.performDrag(with: event)
-    }
-}
-
 /// Host view wrapping WKWebView to intercept native Finder folder drag-and-drop cleanly across the window.
 @MainActor
 final class FolderDropContainerView: NSView {
@@ -224,7 +213,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     private unowned let daemon: DaemonController
     private var window: NSWindow?
-    private var webView: WKWebView?
+    private var webView: VersoWebView?
     private var bridgeRouter: BridgeRouter?
     private var observerToken: UUID?
     private var mediaBatchToken: UUID?
@@ -262,17 +251,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
 
         let initialRect = NSRect(x: 0, y: 0, width: 1160, height: 760)
-        let wv = WKWebView(frame: initialRect, configuration: config)
+        let wv = VersoWebView(frame: initialRect, configuration: config)
         wv.autoresizingMask = [.width, .height]
         wv.setValue(false, forKey: "drawsBackground")
 
         let dropContainer = FolderDropContainerView(frame: initialRect)
         dropContainer.autoresizingMask = [.width, .height]
         dropContainer.addSubview(wv)
-
-        let titlebarDragStrip = TitlebarDragView(frame: NSRect(x: 0, y: initialRect.height - 32, width: initialRect.width, height: 32))
-        titlebarDragStrip.autoresizingMask = [.width, .minYMargin]
-        dropContainer.addSubview(titlebarDragStrip)
 
         dropContainer.onDragHoverChanged = { [weak self] hovering in
             self?.callBridgeBoolean(functionName: "__VERSO_DRAG_HOVER__", value: hovering)
@@ -292,13 +277,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        // Per Apple HIG Toolbars/Windows: title reflects active context rather than repeating app name.
+        // Per Apple HIG Toolbars/Windows: title reflects active context while hiding duplicate native title text.
         win.title = daemon.rules.first?.folderName ?? ""
-        win.titlebarAppearsTransparent = true
-        win.isMovableByWindowBackground = true
-        win.collectionBehavior.insert(.fullScreenPrimary)
+        WindowSurfaceBehavior.configureManagedWindow(
+            win,
+            minSize: NSSize(width: 860, height: 580)
+        )
         win.backgroundColor = NSColor(srgbRed: 0.051, green: 0.051, blue: 0.051, alpha: 1.0)
-        win.minSize = NSSize(width: 860, height: 580)
         win.isReleasedWhenClosed = false
         win.contentView = dropContainer
         win.delegate = self
@@ -341,8 +326,27 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         window?.title = title
     }
 
+    func beginWindowDrag() {
+        guard let win = window else { return }
+        WindowSurfaceBehavior.performWindowDrag(
+            on: win,
+            capturedEvent: webView?.lastLeftMouseDownEvent
+        )
+    }
+
+    func zoomOrMinimizeWindowFromTitlebar() {
+        guard let win = window else { return }
+        WindowSurfaceBehavior.performTitlebarDoubleClick(on: win)
+    }
+
     func markFrontendReady() {
         isFrontendReady = true
+        if let win = window {
+            callBridgeBoolean(
+                functionName: "__VERSO_FULLSCREEN__",
+                value: win.styleMask.contains(.fullScreen)
+            )
+        }
         guard !pendingMenuActions.isEmpty else { return }
         let queued = pendingMenuActions
         pendingMenuActions.removeAll()
@@ -371,6 +375,14 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         callBridgeBoolean(functionName: "__VERSO_WINDOW_ACTIVE__", value: false)
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        callBridgeBoolean(functionName: "__VERSO_FULLSCREEN__", value: true)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        callBridgeBoolean(functionName: "__VERSO_FULLSCREEN__", value: false)
     }
 
     func windowWillClose(_ notification: Notification) {

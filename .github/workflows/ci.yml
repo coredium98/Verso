@@ -28,6 +28,7 @@ jobs:
 
       - name: Format, lint, typecheck, test, and build web UI
         run: |
+          npm run hygiene
           npm run format:check
           npm run lint
           npm run typecheck

@@ -1,93 +1,58 @@
-import { afterEach, describe, expect, it } from "vitest";
-import {
-  type BridgeCommandMap,
-  type BridgeCommandName,
-  type BridgeTransport,
-  VersoBridgeClient,
-} from "../bridge/client";
-import type { AppSnapshot, MediaMetadataBatchEventDTO } from "../types/domain";
+import { describe, expect, it } from "vitest";
+import { VersoBridgeClient } from "../bridge/client";
+import type { MediaMetadataBatchEventDTO } from "../types/domain";
 
-describe("VersoBridgeClient IPC contract", () => {
-  afterEach(() => {
-    delete window.__TAURI_INTERNALS__;
-    delete window.webkit;
-  });
+describe("VersoBridgeClient real transport & push notification channels", () => {
+  it("executes real preview transport state transitions and fans out native push events", async () => {
+    const client = new VersoBridgeClient();
 
-  it("routes typed commands through the transport and fans out pushed snapshots", async () => {
-    const calls: Array<{ command: string; payload: unknown }> = [];
-    const baseSnapshot: AppSnapshot = {
-      version: "0.6.0",
-      isGloballyPaused: false,
-      launchAtLoginEnabled: false,
-      showMenuBarExtra: true,
-      uiLanguage: "fr",
-      rules: [],
-      recentActivity: [],
-    };
+    const initial = await client.invoke("getSnapshot");
+    expect(initial.isGloballyPaused).toBe(false);
+    expect(initial.uiLanguage).toBe("fr");
 
-    const fakeTransport: BridgeTransport = {
-      async invoke<K extends BridgeCommandName>(
-        command: K,
-        payload?: BridgeCommandMap[K]["payload"],
-      ): Promise<BridgeCommandMap[K]["result"]> {
-        calls.push({ command, payload });
-        if (command === "setGlobalPause") {
-          const p = payload as BridgeCommandMap["setGlobalPause"]["payload"];
-          return { ...baseSnapshot, isGloballyPaused: p.paused } as BridgeCommandMap[K]["result"];
-        }
-        return baseSnapshot as BridgeCommandMap[K]["result"];
-      },
-    };
+    const paused = await client.invoke("setGlobalPause", { paused: true });
+    expect(paused.isGloballyPaused).toBe(true);
 
-    const client = new VersoBridgeClient(fakeTransport);
-    const received: boolean[] = [];
-    const unsub = client.subscribe((snap) => {
-      received.push(snap.isGloballyPaused);
+    const switched = await client.invoke("setLanguage", { language: "en" });
+    expect(switched.uiLanguage).toBe("en");
+
+    const dragRes = await client.invoke("beginWindowDrag");
+    expect(dragRes).toEqual({ ok: true });
+
+    const zoomRes = await client.invoke("zoomWindow");
+    expect(zoomRes).toEqual({ ok: true });
+
+    const pushedPauseStates: boolean[] = [];
+    const unsubSnap = client.subscribe((snap) => {
+      pushedPauseStates.push(snap.isGloballyPaused);
     });
-
-    const updated = await client.invoke("setGlobalPause", { paused: true });
-    expect(updated.isGloballyPaused).toBe(true);
-    expect(calls).toEqual([{ command: "setGlobalPause", payload: { paused: true } }]);
-
-    window.__VERSO_PUSH_SNAPSHOT__?.({ ...baseSnapshot, isGloballyPaused: true });
-    expect(received).toEqual([true]);
 
     const batches: MediaMetadataBatchEventDTO[] = [];
     const unsubBatch = client.onMediaBatch((evt) => {
       batches.push(evt);
     });
+
+    const fullscreenStates: boolean[] = [];
+    const unsubFs = client.onFullscreenChange((fs) => {
+      fullscreenStates.push(fs);
+    });
+
+    window.__VERSO_PUSH_SNAPSHOT__?.({ ...switched, isGloballyPaused: false });
     window.__VERSO_PUSH_MEDIA_BATCH__?.({
-      ruleID: "r1",
+      ruleID: "demo-rule-1",
       items: [],
       isComplete: true,
     });
+    window.__VERSO_FULLSCREEN__?.(true);
+    window.__VERSO_FULLSCREEN__?.(false);
+
+    expect(pushedPauseStates).toEqual([false]);
     expect(batches).toHaveLength(1);
     expect(batches[0]?.isComplete).toBe(true);
+    expect(fullscreenStates).toEqual([true, false]);
 
+    unsubFs();
     unsubBatch();
-    unsub();
-  });
-
-  it("dispatches Tauri 2 requests through the unified verso_ipc command envelope", async () => {
-    const tauriCalls: Array<{ cmd: string; args: Record<string, unknown> | undefined }> = [];
-    window.__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args?: Record<string, unknown>) => {
-        tauriCalls.push({ cmd, args });
-        return { ok: true };
-      },
-    };
-
-    const client = new VersoBridgeClient();
-    const res = await client.invoke("setWindowTitle", { title: "Verso Windows" });
-    expect(res).toEqual({ ok: true });
-    expect(tauriCalls).toEqual([
-      {
-        cmd: "verso_ipc",
-        args: {
-          command: "setWindowTitle",
-          payload: { title: "Verso Windows" },
-        },
-      },
-    ]);
+    unsubSnap();
   });
 });

@@ -250,6 +250,15 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         )
         quickLookItem.target = self
         viewMenu.addItem(quickLookItem)
+
+        viewMenu.addItem(.separator())
+        let fullScreenItem = NSMenuItem(
+            title: isEN ? "Enter Full Screen" : "Activer le mode plein écran",
+            action: #selector(NSWindow.toggleFullScreen(_:)),
+            keyEquivalent: "f"
+        )
+        fullScreenItem.keyEquivalentModifierMask = [.command, .control]
+        viewMenu.addItem(fullScreenItem)
         viewMenuItem.submenu = viewMenu
 
         // 5. Window Menu

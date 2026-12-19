@@ -14,6 +14,11 @@ import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
 import { joinDisplayPath } from "./utils/platform";
 import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
+import {
+  isWindowDragCandidate,
+  shouldZoomWindowOnDoubleClick,
+  WINDOW_DRAG_MOVEMENT_THRESHOLD_PX,
+} from "./utils/windowChrome";
 import type {
   AppSnapshot,
   CapitalizationPreviewDTO,
@@ -98,6 +103,8 @@ export function App() {
   );
 
   const [isWindowActive, setIsWindowActive] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [draggingDivider, setDraggingDivider] = useState<"sidebar" | "inspector" | null>(null);
   const [isDragHovering, setIsDragHovering] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<{
@@ -140,6 +147,11 @@ export function App() {
   } | null>(null);
 
   const draggingPaneRef = useRef<"sidebar" | "inspector" | null>(null);
+  const windowDragArmRef = useRef<{
+    startX: number;
+    startY: number;
+    triggered: boolean;
+  } | null>(null);
   const subfolderSearchRef = useRef<HTMLInputElement | null>(null);
 
   const selectRuleAndPersist = useCallback((id: string | null) => {
@@ -181,6 +193,10 @@ export function App() {
       });
     const unsubSnap = versoBridge.subscribe(applySnapshot);
     const unsubActive = versoBridge.onWindowActiveChange(setIsWindowActive);
+    const unsubFullscreen = versoBridge.onFullscreenChange((fsState) => {
+      setIsFullscreen(fsState);
+      document.documentElement.dataset.fullscreen = fsState ? "true" : "false";
+    });
     const unsubDrag = versoBridge.onDragHoverChange(setIsDragHovering);
 
     const handleWindowFocus = () => setIsWindowActive(true);
@@ -200,6 +216,7 @@ export function App() {
     return () => {
       unsubSnap();
       unsubActive();
+      unsubFullscreen();
       unsubDrag();
       window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("blur", handleWindowBlur);
@@ -757,6 +774,21 @@ export function App() {
     clampRailsToViewport();
 
     const handleMouseMove = (e: MouseEvent) => {
+      const arm = windowDragArmRef.current;
+      if (arm && !arm.triggered) {
+        if ((e.buttons & 1) === 0) {
+          windowDragArmRef.current = null;
+        } else {
+          const dist = Math.hypot(e.clientX - arm.startX, e.clientY - arm.startY);
+          if (dist >= WINDOW_DRAG_MOVEMENT_THRESHOLD_PX) {
+            arm.triggered = true;
+            windowDragArmRef.current = null;
+            void versoBridge.invoke("beginWindowDrag");
+            return;
+          }
+        }
+      }
+
       const vw = window.innerWidth;
       if (draggingPaneRef.current === "sidebar") {
         const maxSidebar = Math.max(176, Math.min(340, Math.floor(vw * 0.3)));
@@ -771,7 +803,13 @@ export function App() {
       }
     };
     const handleMouseUp = () => {
-      draggingPaneRef.current = null;
+      windowDragArmRef.current = null;
+      if (draggingPaneRef.current) {
+        draggingPaneRef.current = null;
+        setDraggingDivider(null);
+        document.body.style.removeProperty("cursor");
+        document.body.style.removeProperty("user-select");
+      }
     };
 
     window.addEventListener("resize", clampRailsToViewport);
@@ -1025,7 +1063,49 @@ export function App() {
   };
 
   return (
-    <div className={`workbench-shell ${isWindowActive ? "" : "is-window-inactive"}`}>
+    <div
+      className={`workbench-shell ${isWindowActive ? "" : "is-window-inactive"}`}
+      onMouseDown={(e) => {
+        if (
+          e.detail === 1 &&
+          isWindowDragCandidate({
+            target: e.target,
+            button: e.button,
+            defaultPrevented: e.defaultPrevented,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            isFullscreen,
+          })
+        ) {
+          windowDragArmRef.current = {
+            startX: e.clientX,
+            startY: e.clientY,
+            triggered: false,
+          };
+        } else {
+          windowDragArmRef.current = null;
+        }
+      }}
+      onDoubleClick={(e) => {
+        windowDragArmRef.current = null;
+        if (
+          shouldZoomWindowOnDoubleClick({
+            target: e.target,
+            button: e.button,
+            defaultPrevented: e.defaultPrevented,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            isFullscreen,
+          })
+        ) {
+          void versoBridge.invoke("zoomWindow");
+        }
+      }}
+    >
       {activeError && (
         <div className="error-toast" role="alert">
           <span>{activeError}</span>
@@ -1104,12 +1184,36 @@ export function App() {
             onOpenSettings={() => setSettingsOpen(true)}
           />
           <div
-            className="split-divider"
+            className={`split-divider ${draggingDivider === "sidebar" ? "is-dragging" : ""}`}
             role="separator"
             aria-orientation="vertical"
+            aria-label={t.toggleSidebarTooltip}
+            tabIndex={0}
             onMouseDown={(e) => {
               e.preventDefault();
               draggingPaneRef.current = "sidebar";
+              setDraggingDivider("sidebar");
+              document.body.style.cursor = "col-resize";
+              document.body.style.userSelect = "none";
+            }}
+            onDoubleClick={() => {
+              setSidebarWidth(248);
+              window.localStorage.setItem(STORAGE_KEYS.sidebarWidth, "248");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                const delta = e.key === "ArrowRight" ? 12 : -12;
+                const maxSidebar = Math.max(
+                  176,
+                  Math.min(340, Math.floor(window.innerWidth * 0.3)),
+                );
+                setSidebarWidth((prev) => {
+                  const next = Math.max(176, Math.min(maxSidebar, prev + delta));
+                  window.localStorage.setItem(STORAGE_KEYS.sidebarWidth, String(next));
+                  return next;
+                });
+              }
             }}
           />
         </>
@@ -1172,12 +1276,36 @@ export function App() {
       {!inspectorCollapsed && (
         <>
           <div
-            className="split-divider"
+            className={`split-divider ${draggingDivider === "inspector" ? "is-dragging" : ""}`}
             role="separator"
             aria-orientation="vertical"
+            aria-label={t.toggleInspectorTooltip}
+            tabIndex={0}
             onMouseDown={(e) => {
               e.preventDefault();
               draggingPaneRef.current = "inspector";
+              setDraggingDivider("inspector");
+              document.body.style.cursor = "col-resize";
+              document.body.style.userSelect = "none";
+            }}
+            onDoubleClick={() => {
+              setInspectorWidth(300);
+              window.localStorage.setItem(STORAGE_KEYS.inspectorWidth, "300");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                const delta = e.key === "ArrowLeft" ? 12 : -12;
+                const maxInspector = Math.max(
+                  220,
+                  Math.min(440, Math.floor(window.innerWidth * 0.32)),
+                );
+                setInspectorWidth((prev) => {
+                  const next = Math.max(220, Math.min(maxInspector, prev + delta));
+                  window.localStorage.setItem(STORAGE_KEYS.inspectorWidth, String(next));
+                  return next;
+                });
+              }
             }}
           />
           <ActivityAndInspector
