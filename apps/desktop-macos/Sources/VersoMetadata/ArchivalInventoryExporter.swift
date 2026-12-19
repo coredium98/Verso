@@ -84,7 +84,11 @@ public enum ArchivalInventoryExporter {
         for item in sorted {
             let lat = item.gps.map { String(format: "%.6f", $0.latitude) } ?? ""
             let lon = item.gps.map { String(format: "%.6f", $0.longitude) } ?? ""
-            let row = [
+            let peopleJoined = item.people.joined(separator: "; ")
+            let pw = item.pixelWidth.map(String.init) ?? ""
+            let ph = item.pixelHeight.map(String.init) ?? ""
+            let sizeStr = String(item.fileSizeBytes)
+            let fields: [String] = [
                 item.relativeFolder,
                 item.filename,
                 item.filePath,
@@ -96,12 +100,13 @@ public enum ArchivalInventoryExporter {
                 item.sublocation ?? "",
                 lat,
                 lon,
-                item.people.joined(separator: "; "),
+                peopleJoined,
                 item.caption ?? "",
-                item.pixelWidth.map(String.init) ?? "",
-                item.pixelHeight.map(String.init) ?? "",
-                String(item.fileSizeBytes),
-            ].map(escapeCSVField).joined(separator: ",")
+                pw,
+                ph,
+                sizeStr,
+            ]
+            let row = fields.map(escapeCSVField).joined(separator: ",")
             lines.append(row)
         }
 
