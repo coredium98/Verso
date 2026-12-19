@@ -2922,10 +2922,10 @@ mod tests {
         make_portrait(&p1);
         make_portrait(&p2);
 
-        let daemon = VersoDaemon::new(
+        let daemon = Arc::new(VersoDaemon::new(
             Some(tmp.join("state.json")),
             Some(tmp.join("meta.json")),
-        );
+        ));
         let snap = daemon.add_folder_path(root, RuleTargetMode::Subfolders);
         let rule_id = snap.rules[0].id.clone();
 
