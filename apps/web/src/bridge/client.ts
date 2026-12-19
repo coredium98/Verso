@@ -5,6 +5,7 @@ import type {
   CapitalizationPreviewDTO,
   FaceRegionDTO,
   FaceSuggestionDTO,
+  MediaMetadataBatchEventDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   NativeMenuActionEvent,
@@ -40,7 +41,12 @@ export type BridgeCommandMap = {
   setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   listFolderMedia: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null; recursive?: boolean };
+    payload: {
+      ruleID: string;
+      relativeSubfolderPath?: string | null;
+      recursive?: boolean;
+      fastOnly?: boolean;
+    };
     result: MediaMetadataDTO[];
   };
   applyMetadataBatch: {
@@ -175,6 +181,7 @@ declare global {
       invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
     };
     __VERSO_PUSH_SNAPSHOT__?: (snapshot: AppSnapshot) => void;
+    __VERSO_PUSH_MEDIA_BATCH__?: (event: MediaMetadataBatchEventDTO) => void;
     __VERSO_MENU_ACTION__?: (event: NativeMenuActionEvent) => void;
     __VERSO_WINDOW_ACTIVE__?: (active: boolean) => void;
     __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
@@ -182,6 +189,7 @@ declare global {
 }
 
 type SnapshotListener = (snapshot: AppSnapshot) => void;
+type MediaBatchListener = (event: MediaMetadataBatchEventDTO) => void;
 type MenuActionListener = (event: NativeMenuActionEvent) => void;
 type WindowActiveListener = (active: boolean) => void;
 type DragHoverListener = (hovering: boolean) => void;
@@ -414,6 +422,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
 
 export class VersoBridgeClient {
   private readonly listeners = new Set<SnapshotListener>();
+  private readonly mediaBatchListeners = new Set<MediaBatchListener>();
   private readonly menuListeners = new Set<MenuActionListener>();
   private readonly activeListeners = new Set<WindowActiveListener>();
   private readonly dragListeners = new Set<DragHoverListener>();
@@ -425,6 +434,11 @@ export class VersoBridgeClient {
       window.__VERSO_PUSH_SNAPSHOT__ = (snapshot: AppSnapshot) => {
         for (const listener of this.listeners) {
           listener(snapshot);
+        }
+      };
+      window.__VERSO_PUSH_MEDIA_BATCH__ = (event: MediaMetadataBatchEventDTO) => {
+        for (const listener of this.mediaBatchListeners) {
+          listener(event);
         }
       };
       window.__VERSO_MENU_ACTION__ = (event: NativeMenuActionEvent) => {
@@ -456,6 +470,13 @@ export class VersoBridgeClient {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  onMediaBatch(listener: MediaBatchListener): () => void {
+    this.mediaBatchListeners.add(listener);
+    return () => {
+      this.mediaBatchListeners.delete(listener);
     };
   }
 

@@ -190,7 +190,15 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
             let recursive = (payload["recursive"] as? Bool) ?? (rel == nil || rel?.isEmpty == true)
-            return try encodeSuccess(await daemon.listFolderMedia(ruleID: ruleID, relativeSubfolderPath: rel, recursive: recursive))
+            let fastOnly = (payload["fastOnly"] as? Bool) ?? false
+            return try encodeSuccess(
+                await daemon.listFolderMedia(
+                    ruleID: ruleID,
+                    relativeSubfolderPath: rel,
+                    recursive: recursive,
+                    fastOnly: fastOnly
+                )
+            )
 
         case "applyMetadataBatch":
             let dto = try decodePayload(ApplyMetadataBatchPayloadDTO.self, from: payload)

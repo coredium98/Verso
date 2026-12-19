@@ -63,6 +63,9 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
     public var people: [String]
     public var faceRegions: [FaceRegion]
     public var relativeFolder: String
+    public var modifiedAtUnixMs: Int64
+    public var isCloudEvicted: Bool
+    public var metadataLoaded: Bool
 
     public init(
         filePath: String,
@@ -82,7 +85,10 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
         caption: String? = nil,
         people: [String] = [],
         faceRegions: [FaceRegion] = [],
-        relativeFolder: String = ""
+        relativeFolder: String = "",
+        modifiedAtUnixMs: Int64 = 0,
+        isCloudEvicted: Bool = false,
+        metadataLoaded: Bool = true
     ) {
         self.filePath = filePath
         self.filename = filename
@@ -102,6 +108,9 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
         self.people = people
         self.faceRegions = faceRegions
         self.relativeFolder = relativeFolder
+        self.modifiedAtUnixMs = modifiedAtUnixMs
+        self.isCloudEvicted = isCloudEvicted
+        self.metadataLoaded = metadataLoaded
     }
 }
 
@@ -144,17 +153,155 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
 }
 
 public enum MediaMetadataInspector {
+    public struct ResolvedFileState: Sendable {
+        public let url: URL
+        public let canonicalPath: String
+        public let displayFilename: String
+        public let fileSizeBytes: Int64
+        public let modifiedAtUnixMs: Int64
+        public let isCloudEvicted: Bool
+    }
+
+    /// Extracts the real filename from a legacy iCloud placeholder `.filename.ext.icloud` if applicable.
+    public static func extractICloudStubRealName(_ filename: String) -> String? {
+        guard filename.hasPrefix("."),
+              filename.lowercased().hasSuffix(".icloud"),
+              filename.count > 8 else {
+            return nil
+        }
+        let stripped = String(filename.dropFirst().dropLast(".icloud".count))
+        return stripped.isEmpty ? nil : stripped
+    }
+
+    /// Resolves file attributes and iCloud/FileProvider eviction status using lightweight metadata syscalls without reading file contents.
+    public static func resolveFileURLAndCloudState(rawPath: String) -> ResolvedFileState {
+        let rawURL = URL(fileURLWithPath: rawPath).standardizedFileURL
+        let rawName = rawURL.lastPathComponent
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey,
+            .fileSizeKey,
+            .totalFileSizeKey,
+            .contentModificationDateKey,
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey,
+        ]
+        let vals = try? rawURL.resourceValues(forKeys: keys)
+        let mtimeMs: Int64
+        if let modDate = vals?.contentModificationDate {
+            mtimeMs = Int64(modDate.timeIntervalSince1970 * 1000.0)
+        } else {
+            mtimeMs = 0
+        }
+        let size = Int64(vals?.totalFileSize ?? vals?.fileSize ?? 0)
+
+        if let stubRealName = extractICloudStubRealName(rawName) {
+            let logicalURL = rawURL.deletingLastPathComponent().appendingPathComponent(stubRealName)
+            return ResolvedFileState(
+                url: rawURL,
+                canonicalPath: logicalURL.path,
+                displayFilename: stubRealName,
+                fileSizeBytes: size,
+                modifiedAtUnixMs: mtimeMs,
+                isCloudEvicted: true
+            )
+        }
+
+        let isUbiquitous = vals?.isUbiquitousItem ?? false
+        let dlStatus = vals?.ubiquitousItemDownloadingStatus
+        let evicted = isUbiquitous && dlStatus != nil && dlStatus != .current
+
+        return ResolvedFileState(
+            url: rawURL,
+            canonicalPath: rawURL.path,
+            displayFilename: rawName,
+            fileSizeBytes: size,
+            modifiedAtUnixMs: mtimeMs,
+            isCloudEvicted: evicted
+        )
+    }
+
+    /// Instant (<0.02 ms/file) Phase-1 metadata summary: returns full cached metadata on hit, cloud-evicted marker on dataless iCloud files, or an unparsed stub ready for background streaming.
+    public static func fastSummary(
+        fileURL: URL,
+        relativeFolder: String = "",
+        cache: MetadataCache = .shared
+    ) -> MediaMetadataSummary? {
+        let state = resolveFileURLAndCloudState(rawPath: fileURL.path)
+        let kind = MediaKind.classify(filename: state.displayFilename)
+        guard kind == .photo || kind == .video else { return nil }
+
+        if state.isCloudEvicted {
+            return MediaMetadataSummary(
+                filePath: state.canonicalPath,
+                filename: state.displayFilename,
+                mediaKind: kind,
+                fileSizeBytes: state.fileSizeBytes,
+                relativeFolder: relativeFolder,
+                modifiedAtUnixMs: state.modifiedAtUnixMs,
+                isCloudEvicted: true,
+                metadataLoaded: true
+            )
+        }
+
+        if let cached = cache.lookup(
+            filePath: state.canonicalPath,
+            fileSizeBytes: state.fileSizeBytes,
+            modifiedAtUnixMs: state.modifiedAtUnixMs,
+            relativeFolder: relativeFolder
+        ) {
+            return cached
+        }
+
+        return MediaMetadataSummary(
+            filePath: state.canonicalPath,
+            filename: state.displayFilename,
+            mediaKind: kind,
+            fileSizeBytes: state.fileSizeBytes,
+            relativeFolder: relativeFolder,
+            modifiedAtUnixMs: state.modifiedAtUnixMs,
+            isCloudEvicted: false,
+            metadataLoaded: false
+        )
+    }
+
     /// Reads EXIF, TIFF, GPS, and dimension metadata natively via Apple ImageIO without loading full bitmap pixels into RAM.
-    public static func inspect(filePath: String) -> MediaMetadataSummary? {
-        let url = URL(fileURLWithPath: filePath)
-        guard FileManager.default.fileExists(atPath: url.path) else {
+    /// Skips iCloud-evicted files unless `allowCloudDownload` is explicitly true, and memoizes results in `MetadataCache`.
+    public static func inspect(
+        filePath: String,
+        relativeFolder: String = "",
+        allowCloudDownload: Bool = false,
+        cache: MetadataCache = .shared
+    ) -> MediaMetadataSummary? {
+        let fileState = resolveFileURLAndCloudState(rawPath: filePath)
+        guard FileManager.default.fileExists(atPath: fileState.url.path) else {
             return nil
         }
 
-        let filename = url.lastPathComponent
+        let filename = fileState.displayFilename
         let kind = MediaKind.classify(filename: filename)
-        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-        let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        let fileSize = fileState.fileSizeBytes
+
+        if fileState.isCloudEvicted && !allowCloudDownload {
+            return MediaMetadataSummary(
+                filePath: fileState.canonicalPath,
+                filename: filename,
+                mediaKind: kind,
+                fileSizeBytes: fileSize,
+                relativeFolder: relativeFolder,
+                modifiedAtUnixMs: fileState.modifiedAtUnixMs,
+                isCloudEvicted: true,
+                metadataLoaded: true
+            )
+        }
+
+        if let cached = cache.lookup(
+            filePath: fileState.canonicalPath,
+            fileSizeBytes: fileSize,
+            modifiedAtUnixMs: fileState.modifiedAtUnixMs,
+            relativeFolder: relativeFolder
+        ) {
+            return cached
+        }
 
         var width: Int?
         var height: Int?
@@ -170,6 +317,7 @@ public enum MediaMetadataInspector {
         var people: [String] = []
         var faceRegions: [FaceRegion] = []
 
+        let url = fileState.url
         if kind == .photo,
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
@@ -241,8 +389,8 @@ public enum MediaMetadataInspector {
             }
         }
 
-        return MediaMetadataSummary(
-            filePath: url.path,
+        let summary = MediaMetadataSummary(
+            filePath: fileState.canonicalPath,
             filename: filename,
             mediaKind: kind,
             fileSizeBytes: fileSize,
@@ -258,8 +406,14 @@ public enum MediaMetadataInspector {
             sublocation: sublocation,
             caption: caption,
             people: people,
-            faceRegions: faceRegions
+            faceRegions: faceRegions,
+            relativeFolder: relativeFolder,
+            modifiedAtUnixMs: fileState.modifiedAtUnixMs,
+            isCloudEvicted: false,
+            metadataLoaded: true
         )
+        cache.store(summary)
+        return summary
     }
 
     private static func readMWGFaceRegions(from meta: CGImageMetadata) -> [FaceRegion] {

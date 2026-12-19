@@ -4,17 +4,12 @@ import UniformTypeIdentifiers
 import VersoMetadata
 import WebKit
 
-/// Serves static frontend assets over `verso://app/...` and fast parallel cached thumbnails over `verso://thumb?...`.
+/// Serves static frontend assets over `verso://app/...` and bounded, disk-cached thumbnails over `verso://thumb?...`.
 @MainActor
 final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     private let rootDirectory: URL
-    private let thumbCache: NSCache<NSString, NSData> = {
-        let cache = NSCache<NSString, NSData>()
-        cache.countLimit = 500
-        cache.totalCostLimit = 40 * 1024 * 1024
-        return cache
-    }()
     private var activeTasks: [ObjectIdentifier: any WKURLSchemeTask] = [:]
+    private var runningJobs: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     init(rootDirectory: URL) {
         self.rootDirectory = rootDirectory.standardizedFileURL
@@ -27,11 +22,11 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
-        // Fast native thumbnail endpoint: `verso://thumb?path=<encoded>&size=320&crop=x,y,w,h`
+        // Fast native thumbnail endpoint: `verso://thumb?path=<encoded>&size=320&mtime=1700000&crop=x,y,w,h`
         if requestURL.host == "thumb" {
             let comps = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)
             let requestedSize = comps?.queryItems?.first(where: { $0.name == "size" })?.value.flatMap(Int.init) ?? 320
-            let clampedSize = min(max(requestedSize, 80), 1600)
+            let mtimeHint = comps?.queryItems?.first(where: { $0.name == "mtime" })?.value.flatMap(Int64.init) ?? 0
             let cropParam = comps?.queryItems?.first(where: { $0.name == "crop" })?.value
             guard let filePath = comps?.queryItems?.first(where: { $0.name == "path" })?.value,
                   !filePath.isEmpty else {
@@ -39,70 +34,41 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
                 return
             }
 
-            let cacheKey = "\(filePath)|\(clampedSize)|\(cropParam ?? "")" as NSString
-            if let cached = thumbCache.object(forKey: cacheKey) {
-                let data = cached as Data
-                let response = URLResponse(
-                    url: requestURL,
-                    mimeType: "image/jpeg",
-                    expectedContentLength: data.count,
-                    textEncodingName: nil
-                )
-                urlSchemeTask.didReceive(response)
-                urlSchemeTask.didReceive(data)
-                urlSchemeTask.didFinish()
+            // Synchronous L1 RAM hit (0 async hop)
+            if let cached = ThumbnailService.shared.cachedInMemory(
+                filePath: filePath,
+                mtimeHint: mtimeHint,
+                requestedSize: requestedSize,
+                cropParam: cropParam
+            ) {
+                Self.finishJPEG(task: urlSchemeTask, requestURL: requestURL, data: cached, immutable: mtimeHint > 0)
                 return
             }
 
             let taskID = ObjectIdentifier(urlSchemeTask as AnyObject)
             activeTasks[taskID] = urlSchemeTask
-            let cacheKeyString = cacheKey as String
 
-            Task.detached(priority: .userInitiated) {
-                let thumbData: Data?
-                if let cropStr = cropParam {
-                    let parts = cropStr.split(separator: ",").compactMap { Double($0) }
-                    if parts.count == 4 {
-                        thumbData = FaceMatcher.createCroppedFaceJPEG(
-                            forFilePath: filePath,
-                            x: parts[0],
-                            y: parts[1],
-                            width: parts[2],
-                            height: parts[3],
-                            maxPixelSize: clampedSize
-                        )
-                    } else {
-                        thumbData = MediaMetadataWriter.createThumbnailJPEG(
-                            forFilePath: filePath,
-                            maxPixelSize: clampedSize
-                        )
-                    }
-                } else {
-                    thumbData = MediaMetadataWriter.createThumbnailJPEG(
-                        forFilePath: filePath,
-                        maxPixelSize: clampedSize
-                    )
-                }
+            let job = Task.detached(priority: .utility) {
+                let thumbData = await ThumbnailService.shared.thumbnailJPEG(
+                    forFilePath: filePath,
+                    mtimeHint: mtimeHint,
+                    requestedSize: requestedSize,
+                    cropParam: cropParam
+                )
                 await MainActor.run { [weak self] in
-                    guard let self, let task = self.activeTasks.removeValue(forKey: taskID) else {
+                    guard let self else { return }
+                    self.runningJobs.removeValue(forKey: taskID)
+                    guard let task = self.activeTasks.removeValue(forKey: taskID) else {
                         return
                     }
                     guard let thumbData else {
                         task.didFailWithError(URLError(.fileDoesNotExist))
                         return
                     }
-                    self.thumbCache.setObject(thumbData as NSData, forKey: cacheKeyString as NSString, cost: thumbData.count)
-                    let response = URLResponse(
-                        url: requestURL,
-                        mimeType: "image/jpeg",
-                        expectedContentLength: thumbData.count,
-                        textEncodingName: nil
-                    )
-                    task.didReceive(response)
-                    task.didReceive(thumbData)
-                    task.didFinish()
+                    Self.finishJPEG(task: task, requestURL: requestURL, data: thumbData, immutable: mtimeHint > 0)
                 }
             }
+            runningJobs[taskID] = job
             return
         }
 
@@ -134,6 +100,37 @@ final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
         let taskID = ObjectIdentifier(urlSchemeTask as AnyObject)
         activeTasks.removeValue(forKey: taskID)
+        runningJobs.removeValue(forKey: taskID)?.cancel()
+    }
+
+    private static func finishJPEG(
+        task: any WKURLSchemeTask,
+        requestURL: URL,
+        data: Data,
+        immutable: Bool
+    ) {
+        let headers: [String: String] = immutable
+            ? [
+                "Content-Type": "image/jpeg",
+                "Content-Length": "\(data.count)",
+                "Cache-Control": "public, max-age=31536000, immutable",
+            ]
+            : [
+                "Content-Type": "image/jpeg",
+                "Content-Length": "\(data.count)",
+            ]
+        if let httpResponse = HTTPURLResponse(
+            url: requestURL,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: headers
+        ) {
+            task.didReceive(httpResponse)
+        } else {
+            task.didReceive(URLResponse(url: requestURL, mimeType: "image/jpeg", expectedContentLength: data.count, textEncodingName: nil))
+        }
+        task.didReceive(data)
+        task.didFinish()
     }
 
     private static func mimeType(forExtension ext: String) -> String {
@@ -230,6 +227,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private var webView: WKWebView?
     private var bridgeRouter: BridgeRouter?
     private var observerToken: UUID?
+    private var mediaBatchToken: UUID?
     private var isFrontendReady = false
     private var pendingMenuActions: [NativeMenuActionEventDTO] = []
 
@@ -331,6 +329,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         observerToken = daemon.addObserver { [weak self] snapshot in
             self?.pushSnapshotToWebView(snapshot)
         }
+        mediaBatchToken = daemon.addMediaBatchObserver { [weak self] batch in
+            self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
+        }
 
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -388,6 +389,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         if let token = observerToken {
             daemon.removeObserver(token)
             observerToken = nil
+        }
+        if let mToken = mediaBatchToken {
+            daemon.removeMediaBatchObserver(mToken)
+            mediaBatchToken = nil
         }
 
         if let wv = webView {

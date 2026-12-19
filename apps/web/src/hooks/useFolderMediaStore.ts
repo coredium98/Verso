@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useState } from "react";
+import { versoBridge } from "../bridge/client";
+import type { MediaMetadataDTO } from "../types/domain";
+
+interface CachedScopeEntry {
+  items: MediaMetadataDTO[];
+  streaming: boolean;
+}
+
+/** Module-level shared store so switching between Overview, Photos Studio, and Organization tabs is 0 ms. */
+const mediaScopeCache = new Map<string, CachedScopeEntry>();
+const invalidationListeners = new Set<(ruleID: string | null) => void>();
+let lastSeenTopActivityID: string | null | undefined;
+let snapshotSubInitialized = false;
+
+function ensureSnapshotInvalidationSubscription() {
+  if (snapshotSubInitialized) return;
+  snapshotSubInitialized = true;
+  versoBridge.subscribe((snap) => {
+    const topID = snap.recentActivity[0]?.id ?? null;
+    if (lastSeenTopActivityID !== undefined && topID !== lastSeenTopActivityID) {
+      // File rename / cleanup / undo occurred on disk: invalidate cached folder listings and notify mounted views
+      mediaScopeCache.clear();
+      for (const listener of invalidationListeners) {
+        listener(null);
+      }
+    }
+    lastSeenTopActivityID = topID;
+  });
+}
+
+function makeScopeKey(ruleID: string, subfolderPath: string | null): string {
+  return `${ruleID}::${subfolderPath ?? "*"}`;
+}
+
+export function clearMediaScopeCacheForRule(ruleID: string): void {
+  const prefix = `${ruleID}::`;
+  for (const key of Array.from(mediaScopeCache.keys())) {
+    if (key.startsWith(prefix)) {
+      mediaScopeCache.delete(key);
+    }
+  }
+  for (const listener of invalidationListeners) {
+    listener(ruleID);
+  }
+}
+
+export function patchCachedMediaItems(updatedItems: MediaMetadataDTO[]): void {
+  if (updatedItems.length === 0) return;
+  const byPath = new Map(updatedItems.map((item) => [item.filePath, item]));
+
+  for (const [key, entry] of mediaScopeCache.entries()) {
+    let touched = false;
+    const nextItems = entry.items.map((existing) => {
+      const replacement = byPath.get(existing.filePath);
+      if (!replacement) return existing;
+      touched = true;
+      return {
+        ...replacement,
+        relativeFolder: existing.relativeFolder ?? replacement.relativeFolder,
+      };
+    });
+    if (touched) {
+      mediaScopeCache.set(key, { ...entry, items: nextItems });
+    }
+  }
+}
+
+export function useFolderMedia(
+  ruleID: string,
+  relativeSubfolderPath: string | null,
+  onError: (msg: string) => void,
+) {
+  ensureSnapshotInvalidationSubscription();
+
+  const scopeKey = makeScopeKey(ruleID, relativeSubfolderPath);
+  const initialCached = mediaScopeCache.get(scopeKey);
+
+  const [items, setItems] = useState<MediaMetadataDTO[]>(() => initialCached?.items ?? []);
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
+  const [streamingMetadata, setStreamingMetadata] = useState<boolean>(
+    () => initialCached?.streaming ?? false,
+  );
+
+  const reload = useCallback(
+    async (forceRefresh = false) => {
+      const key = makeScopeKey(ruleID, relativeSubfolderPath);
+      const cached = mediaScopeCache.get(key);
+      if (cached && !forceRefresh) {
+        setItems(cached.items);
+        setStreamingMetadata(cached.streaming);
+        setLoading(false);
+        if (!cached.items.some((i) => i.metadataLoaded === false)) {
+          return;
+        }
+      } else if (!cached) {
+        setLoading(true);
+      }
+
+      try {
+        const fastList = await versoBridge.invoke("listFolderMedia", {
+          ruleID,
+          relativeSubfolderPath,
+          recursive: true,
+          fastOnly: true,
+        });
+        const hasPendingStream = fastList.some((i) => i.metadataLoaded === false);
+        mediaScopeCache.set(key, { items: fastList, streaming: hasPendingStream });
+        setItems(fastList);
+        setStreamingMetadata(hasPendingStream);
+      } catch (err: unknown) {
+        onError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [ruleID, relativeSubfolderPath, onError],
+  );
+
+  useEffect(() => {
+    void reload(false);
+  }, [reload]);
+
+  useEffect(() => {
+    const onInvalidate = (targetRuleID: string | null) => {
+      if (targetRuleID === null || targetRuleID === ruleID) {
+        void reload(true);
+      }
+    };
+    invalidationListeners.add(onInvalidate);
+    return () => {
+      invalidationListeners.delete(onInvalidate);
+    };
+  }, [ruleID, reload]);
+
+  // Listen to background progressive EXIF/XMP metadata chunks from Swift daemon
+  useEffect(() => {
+    return versoBridge.onMediaBatch((event) => {
+      if (event.ruleID !== ruleID || event.items.length === 0) {
+        if (event.ruleID === ruleID && event.isComplete) {
+          setStreamingMetadata(false);
+        }
+        return;
+      }
+
+      patchCachedMediaItems(event.items);
+      const byPath = new Map(event.items.map((i) => [i.filePath, i]));
+
+      setItems((prev) => {
+        let changed = false;
+        const next = prev.map((existing) => {
+          const incoming = byPath.get(existing.filePath);
+          if (!incoming) return existing;
+          changed = true;
+          return {
+            ...incoming,
+            relativeFolder: existing.relativeFolder ?? incoming.relativeFolder,
+          };
+        });
+        return changed ? next : prev;
+      });
+
+      if (event.isComplete) {
+        const key = makeScopeKey(ruleID, relativeSubfolderPath);
+        const current = mediaScopeCache.get(key);
+        if (current) {
+          mediaScopeCache.set(key, { ...current, streaming: false });
+        }
+        setStreamingMetadata(false);
+      }
+    });
+  }, [ruleID, relativeSubfolderPath]);
+
+  const applyUpdatedItemsInPlace = useCallback((updatedItems: MediaMetadataDTO[]) => {
+    if (!updatedItems || updatedItems.length === 0) return;
+    patchCachedMediaItems(updatedItems);
+    const byPath = new Map(updatedItems.map((i) => [i.filePath, i]));
+    setItems((prev) =>
+      prev.map((existing) => {
+        const replacement = byPath.get(existing.filePath);
+        return replacement
+          ? {
+              ...replacement,
+              relativeFolder: existing.relativeFolder ?? replacement.relativeFolder,
+            }
+          : existing;
+      }),
+    );
+  }, []);
+
+  return {
+    items,
+    loading,
+    streamingMetadata,
+    reload,
+    applyUpdatedItemsInPlace,
+  };
+}

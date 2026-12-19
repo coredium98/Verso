@@ -32,19 +32,85 @@ public enum MediaMetadataWriter {
         return candidates.first { fm.isExecutableFile(atPath: $0) }
     }
 
-    /// Writes `patch` to `filePath` without re-encoding image pixels. Uses ExifTool when available, otherwise lossless Apple ImageIO.
+    /// Writes `patch` to `filePath` without re-encoding image pixels.
+    /// Uses ExifTool when available for EXIF/IPTC tags, and always preserves `faceRegions` (MWG-RS XMP) via lossless Apple ImageIO so face boxes are never dropped.
     public static func apply(_ patch: MediaMetadataPatch, toFilePath filePath: String) throws {
-        let url = URL(fileURLWithPath: filePath)
+        let url = URL(fileURLWithPath: filePath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw MetadataWriteError.fileNotFound(url.path)
         }
+        defer {
+            MetadataCache.shared.invalidate(filePath: url.path)
+        }
 
         if let exifToolPath = locateExifTool() {
-            try applyWithExifTool(exifToolPath: exifToolPath, patch: patch, filePath: url.path)
+            if hasNonFaceFields(patch) {
+                try applyWithExifTool(exifToolPath: exifToolPath, patch: patch, filePaths: [url.path])
+            }
+            if let faces = patch.faceRegions {
+                // ExifTool CLI flags below do not write nested MWG-RS structures; write faceRegions losslessly via ImageIO
+                let faceOnlyPatch = MediaMetadataPatch(
+                    people: hasNonFaceFields(patch) ? nil : patch.people,
+                    faceRegions: faces
+                )
+                try applyWithImageIO(patch: faceOnlyPatch, fileURL: url)
+            }
             return
         }
 
         try applyWithImageIO(patch: patch, fileURL: url)
+    }
+
+    /// Writes a uniform `patch` across `filePaths` in a single batched ExifTool invocation when available (avoiding N separate Perl startups),
+    /// falling back to per-file lossless ImageIO when ExifTool is absent or when writing MWG-RS `faceRegions`.
+    public static func applyBatch(_ patch: MediaMetadataPatch, toFilePaths filePaths: [String]) throws {
+        let existingURLs = filePaths
+            .map { URL(fileURLWithPath: $0).standardizedFileURL }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !existingURLs.isEmpty else { return }
+        defer {
+            for url in existingURLs {
+                MetadataCache.shared.invalidate(filePath: url.path)
+            }
+        }
+
+        if let exifToolPath = locateExifTool() {
+            if hasNonFaceFields(patch) {
+                try applyWithExifTool(
+                    exifToolPath: exifToolPath,
+                    patch: patch,
+                    filePaths: existingURLs.map(\.path)
+                )
+            }
+            if let faces = patch.faceRegions {
+                let faceOnlyPatch = MediaMetadataPatch(
+                    people: hasNonFaceFields(patch) ? nil : patch.people,
+                    faceRegions: faces
+                )
+                for url in existingURLs {
+                    try applyWithImageIO(patch: faceOnlyPatch, fileURL: url)
+                }
+            }
+            return
+        }
+
+        for url in existingURLs {
+            try applyWithImageIO(patch: patch, fileURL: url)
+        }
+    }
+
+    private static func hasNonFaceFields(_ patch: MediaMetadataPatch) -> Bool {
+        if let d = patch.exifDateString, !d.isEmpty { return true }
+        if let d = patch.iptcDateString, !d.isEmpty { return true }
+        if patch.gps != nil { return true }
+        if patch.city != nil { return true }
+        if patch.state != nil { return true }
+        if patch.country != nil { return true }
+        if patch.sublocation != nil { return true }
+        if patch.caption != nil { return true }
+        if patch.people != nil && patch.faceRegions == nil { return true }
+        if patch.people != nil && patch.faceRegions != nil { return true }
+        return false
     }
 
     /// Generates a fast, EXIF-oriented JPEG thumbnail (max `maxPixelSize` px) without loading full-resolution bitmaps into WebKit.
@@ -54,18 +120,20 @@ public enum MediaMetadataWriter {
             return nil
         }
 
-        // For grid thumbnails (<= 360px), prefer embedded EXIF thumbnails first for near-instant decoding.
+        let ext = url.pathExtension.lowercased()
+        let likelyHasEmbeddedEXIFThumb = maxPixelSize <= 384 && (ext == "jpg" || ext == "jpeg" || ext == "heic" || ext == "heif")
+
         var cgImage: CGImage?
-        if maxPixelSize <= 360 {
+        if likelyHasEmbeddedEXIFThumb {
             let fastOptions: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+                kCGImageSourceCreateThumbnailFromImageIfAbsent: false,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
                 kCGImageSourceShouldCache: false,
             ]
-            if let fastImg = CGImageSourceCreateThumbnailAtIndex(source, 0, fastOptions as CFDictionary),
-               max(fastImg.width, fastImg.height) >= 120 {
-                cgImage = fastImg
+            if let embedded = CGImageSourceCreateThumbnailAtIndex(source, 0, fastOptions as CFDictionary),
+               max(embedded.width, embedded.height) >= 120 {
+                cgImage = embedded
             }
         }
 
@@ -82,14 +150,17 @@ public enum MediaMetadataWriter {
         guard let finalImage = cgImage else {
             return nil
         }
+        return encodeJPEG(cgImage: finalImage, maxPixelSize: maxPixelSize)
+    }
 
+    public static func encodeJPEG(cgImage: CGImage, maxPixelSize: Int) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
             return nil
         }
-        let quality: Double = maxPixelSize <= 360 ? 0.72 : 0.84
+        let quality: Double = maxPixelSize <= 384 ? 0.74 : 0.85
         let destOpts: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
-        CGImageDestinationAddImage(dest, finalImage, destOpts as CFDictionary)
+        CGImageDestinationAddImage(dest, cgImage, destOpts as CFDictionary)
         guard CGImageDestinationFinalize(dest) else {
             return nil
         }
@@ -284,8 +355,9 @@ public enum MediaMetadataWriter {
     private static func applyWithExifTool(
         exifToolPath: String,
         patch: MediaMetadataPatch,
-        filePath: String
+        filePaths: [String]
     ) throws {
+        guard !filePaths.isEmpty else { return }
         var args: [String] = ["-overwrite_original", "-charset", "utf8"]
 
         if let exifDate = patch.exifDateString, !exifDate.isEmpty {
@@ -330,7 +402,7 @@ public enum MediaMetadataWriter {
             }
         }
 
-        args.append(filePath)
+        args.append(contentsOf: filePaths)
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: exifToolPath)

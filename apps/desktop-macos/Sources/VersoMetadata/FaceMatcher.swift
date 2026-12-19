@@ -47,15 +47,15 @@ public enum FaceMatcher {
         height: Double,
         maxPixelSize: Int = 220
     ) -> Data? {
-        guard let cropped = cropFaceCGImage(
-            filePath: filePath,
-            x: x,
-            y: y,
-            width: width,
-            height: height,
-            decodeMaxSize: 1200,
-            paddingFactor: 1.45
-        ) else {
+        guard let fullImg = FaceDetector.decodeUprightCGImage(inFilePath: filePath, maxPixelSize: 1200),
+              let cropped = cropFromLoadedImage(
+                fullImg,
+                x: x,
+                y: y,
+                width: width,
+                height: height,
+                paddingFactor: 1.45
+              ) else {
             return nil
         }
 
@@ -74,29 +74,38 @@ public enum FaceMatcher {
         return data as Data
     }
 
-    /// Suggests names for unnamed faces across `items` by comparing Apple Vision feature prints against already-named faces.
-    public static func suggestFaces(for items: [MediaMetadataSummary], maxPhotosToScan: Int = 120) -> [FaceSuggestion] {
-        let photos = items.filter { $0.mediaKind == .photo }
+    /// Suggests names for unnamed faces across locally downloaded `items` by comparing Apple Vision feature prints against already-named faces.
+    /// Decodes each photo at most once in memory (instead of per-face disk re-decodes) and imposes no silent 120-photo cutoff unless explicitly requested.
+    public static func suggestFaces(for items: [MediaMetadataSummary], maxPhotosToScan: Int? = nil) -> [FaceSuggestion] {
+        let photos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
         guard !photos.isEmpty else { return [] }
 
-        // 1. Build reference feature prints from all already-named face regions (up to 4 exemplars per person for speed).
+        // 1. Build reference feature prints from already-named face regions (up to 4 exemplars per person, decoding each exemplar photo once).
         var exemplarsPerName: [String: Int] = [:]
         var references: [ReferencePrint] = []
 
         for photo in photos {
-            for region in photo.faceRegions {
+            let neededRegions = photo.faceRegions.filter { region in
+                let clean = region.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { return false }
+                return (exemplarsPerName[clean.lowercased()] ?? 0) < 4
+            }
+            guard !neededRegions.isEmpty,
+                  let fullImg = FaceDetector.decodeUprightCGImage(inFilePath: photo.filePath, maxPixelSize: 1000) else {
+                continue
+            }
+
+            for region in neededRegions {
                 let cleanName = region.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !cleanName.isEmpty else { continue }
                 let key = cleanName.lowercased()
                 let count = exemplarsPerName[key] ?? 0
                 if count >= 4 { continue }
-                if let crop = cropFaceCGImage(
-                    filePath: photo.filePath,
+                if let crop = cropFromLoadedImage(
+                    fullImg,
                     x: region.x,
                     y: region.y,
                     width: region.width,
                     height: region.height,
-                    decodeMaxSize: 900,
                     paddingFactor: 1.15
                 ), let featurePrint = computeFeaturePrint(for: crop) {
                     references.append(ReferencePrint(name: cleanName, print: featurePrint))
@@ -107,12 +116,12 @@ public enum FaceMatcher {
 
         guard !references.isEmpty else { return [] }
 
-        // 2. Scan photos for unnamed faces (existing unnamed XMP regions or newly Vision-detected faces).
+        // 2. Scan downloaded photos for unnamed faces, decoding each candidate photo at most once.
         var suggestions: [FaceSuggestion] = []
         var scannedCount = 0
 
         for photo in photos {
-            if scannedCount >= maxPhotosToScan { break }
+            if let cap = maxPhotosToScan, scannedCount >= cap { break }
             scannedCount += 1
 
             let namedRegions = photo.faceRegions.filter {
@@ -122,34 +131,39 @@ public enum FaceMatcher {
                 $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
 
+            var cachedFullImage: CGImage?
             if photo.faceRegions.isEmpty {
-                let detected = FaceDetector.detectFaces(inFilePath: photo.filePath)
+                guard let decoded = FaceDetector.decodeUprightCGImage(inFilePath: photo.filePath, maxPixelSize: 1200) else {
+                    continue
+                }
+                cachedFullImage = decoded
+                let detected = FaceDetector.detectFaces(inCGImage: decoded)
                 unnamedRegions = detected.filter { candidate in
                     !namedRegions.contains { existing in
-                        abs(existing.x - candidate.x) < (existing.width + candidate.width) * 0.35 &&
-                        abs(existing.y - candidate.y) < (existing.height + candidate.height) * 0.35
+                        FaceDetector.regionsOverlap(existing, candidate)
                     }
                 }
             }
 
             guard !unnamedRegions.isEmpty else { continue }
+            guard let fullImg = cachedFullImage ?? FaceDetector.decodeUprightCGImage(inFilePath: photo.filePath, maxPixelSize: 1000) else {
+                continue
+            }
 
             let alreadyNamedInPhoto = Set(namedRegions.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
 
             for region in unnamedRegions {
-                guard let crop = cropFaceCGImage(
-                    filePath: photo.filePath,
+                guard let crop = cropFromLoadedImage(
+                    fullImg,
                     x: region.x,
                     y: region.y,
                     width: region.width,
                     height: region.height,
-                    decodeMaxSize: 900,
                     paddingFactor: 1.15
                 ), let targetPrint = computeFeaturePrint(for: crop) else {
                     continue
                 }
 
-                // Compute best average/min distance per person.
                 var bestDistanceByPerson: [String: (name: String, distance: Float)] = [:]
                 for ref in references {
                     let key = ref.name.lowercased()
@@ -170,7 +184,6 @@ public enum FaceMatcher {
                     continue
                 }
 
-                // VNFeaturePrintObservation cosine/L2 distance on face crops: < 0.78 is a solid visual match.
                 let threshold: Float = 0.78
                 guard winner.distance <= threshold else { continue }
 
@@ -199,29 +212,14 @@ public enum FaceMatcher {
         }
     }
 
-    private static func cropFaceCGImage(
-        filePath: String,
+    private static func cropFromLoadedImage(
+        _ fullImg: CGImage,
         x: Double,
         y: Double,
         width: Double,
         height: Double,
-        decodeMaxSize: Int,
         paddingFactor: Double
     ) -> CGImage? {
-        let url = URL(fileURLWithPath: filePath)
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            return nil
-        }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: decodeMaxSize,
-            kCGImageSourceShouldCache: false,
-        ]
-        guard let fullImg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-
         let imgW = Double(fullImg.width)
         let imgH = Double(fullImg.height)
         guard imgW > 10, imgH > 10 else { return nil }
