@@ -10,7 +10,9 @@ import type {
   UILanguage,
   UnknownFaceClusterDTO,
 } from "../types/domain";
+import { detectDesktopPlatform } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { CreateContactModal } from "./CreateContactModal";
 import { SfIcon } from "./SfIcons";
 
 interface PeopleClusterBannerProps {
@@ -55,6 +57,9 @@ export function PeopleClusterBanner({
   const [contactMatches, setContactMatches] = useState<string[]>([]);
   const [nameDropdownOpen, setNameDropdownOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [creatingContactOpen, setCreatingContactOpen] = useState(false);
+  const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
+  const supportsAppleContacts = detectDesktopPlatform() !== "windows";
 
   const reqSeqRef = useRef(0);
   const lastScopeKeyRef = useRef<string>("");
@@ -166,6 +171,15 @@ export function PeopleClusterBanner({
     }
     return out.slice(0, 8);
   }, [clusterNameInput, contactMatches, knownPeopleNames]);
+
+  const trimmedClusterName = clusterNameInput.trim();
+  const hasExactClusterContact = useMemo(() => {
+    const target = trimmedClusterName.toLowerCase();
+    if (!target) return false;
+    return contactMatches.some((c) => c.trim().toLowerCase() === target);
+  }, [contactMatches, trimmedClusterName]);
+  const showCreateClusterContactOption =
+    supportsAppleContacts && trimmedClusterName.length >= 2 && !hasExactClusterContact;
 
   const selectKnownGroup = (personName: string, list: FaceSuggestionDTO[]) => {
     if (selectedGroup?.kind === "known" && selectedGroup.personName === personName) {
@@ -498,6 +512,7 @@ export function PeopleClusterBanner({
                 onBlur={() => window.setTimeout(() => setNameDropdownOpen(false), 140)}
                 onChange={(e) => {
                   setClusterNameInput(e.target.value);
+                  setContactCreatedNotice(null);
                   setNameDropdownOpen(true);
                 }}
                 onKeyDown={(e) => {
@@ -509,23 +524,47 @@ export function PeopleClusterBanner({
                   }
                 }}
               />
-              {nameDropdownOpen && combinedNameSuggestions.length > 0 && (
-                <div className="people-cluster-autocomplete" role="listbox">
-                  {combinedNameSuggestions.map((candidate) => (
-                    <button
-                      key={candidate}
-                      type="button"
-                      className="people-cluster-autocomplete-item"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setClusterNameInput(candidate);
-                        setNameDropdownOpen(false);
-                      }}
-                    >
-                      <SfIcon name="person.crop.circle" size={14} />
-                      <span>{candidate}</span>
-                    </button>
-                  ))}
+              {nameDropdownOpen &&
+                (combinedNameSuggestions.length > 0 || showCreateClusterContactOption) && (
+                  <div className="people-cluster-autocomplete" role="listbox">
+                    {combinedNameSuggestions.map((candidate) => (
+                      <button
+                        key={candidate}
+                        type="button"
+                        className="people-cluster-autocomplete-item"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setClusterNameInput(candidate);
+                          setContactCreatedNotice(null);
+                          setNameDropdownOpen(false);
+                        }}
+                      >
+                        <SfIcon name="person.crop.circle" size={14} />
+                        <span>{candidate}</span>
+                      </button>
+                    ))}
+                    {showCreateClusterContactOption && (
+                      <button
+                        type="button"
+                        className="people-cluster-autocomplete-item create-contact-option"
+                        data-testid="cluster-create-contact-btn"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setNameDropdownOpen(false);
+                          setCreatingContactOpen(true);
+                        }}
+                      >
+                        <SfIcon name="person.crop.circle" size={14} />
+                        <span>
+                          + {t.createContactButtonLabel.replace("{name}", trimmedClusterName)}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              {contactCreatedNotice && (
+                <div className="create-contact-inline-notice" role="status">
+                  ✓ {contactCreatedNotice}
                 </div>
               )}
             </div>
@@ -597,6 +636,42 @@ export function PeopleClusterBanner({
             })}
           </div>
         </div>
+      )}
+
+      {creatingContactOpen && activeUnknownCluster && (
+        <CreateContactModal
+          initialName={trimmedClusterName}
+          photoFilePath={activeUnknownCluster.faces[0]?.filePath ?? null}
+          photoMtimeMs={activeUnknownCluster.faces[0]?.modifiedAtUnixMs}
+          faceCrop={
+            activeUnknownCluster.faces[0]
+              ? {
+                  x: activeUnknownCluster.faces[0].faceRegion.x,
+                  y: activeUnknownCluster.faces[0].faceRegion.y,
+                  width: activeUnknownCluster.faces[0].faceRegion.width,
+                  height: activeUnknownCluster.faces[0].faceRegion.height,
+                }
+              : null
+          }
+          language={language}
+          t={t}
+          onCreated={(res) => {
+            setCreatingContactOpen(false);
+            setClusterNameInput(res.displayName);
+            setContactMatches((prev) =>
+              prev.some((c) => c.toLowerCase() === res.displayName.toLowerCase())
+                ? prev
+                : [res.displayName, ...prev],
+            );
+            setContactCreatedNotice(
+              (res.alreadyExists
+                ? t.createContactExistsNotice
+                : t.createContactCreatedNotice
+              ).replace("{name}", res.displayName),
+            );
+          }}
+          onClose={() => setCreatingContactOpen(false)}
+        />
       )}
     </section>
   );

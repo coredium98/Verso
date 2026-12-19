@@ -2,6 +2,12 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.10.0] - 2026-12-19
+
+### Added
+
+- **Direct Apple Contacts Creation (`createContact` & `CreateContactModal`)**: When tagging a face (`FaceTagModal`), naming an unknown face cluster (`PeopleClusterBanner`), or typing a person in the side inspector (`VersoStudio`), if no matching Apple Contact exists, Verso offers a 1-click **Create in Apple Contacts** option. The modal pre-splits first and last name, accepts optional nickname, email, and phone fields, checks for existing contacts to avoid duplicates, and optionally crops the tagged face into a 400x400 circular portrait saved directly to the user's macOS Contacts container via `Contacts.framework`.
+
 ## [1.9.0] - 2026-12-19
 
 ### Added

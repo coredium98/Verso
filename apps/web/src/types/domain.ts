@@ -82,6 +82,31 @@ export interface FaceRegionDTO {
   source: string;
 }
 
+export interface ContactFaceCropDTO {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CreateContactPayloadDTO {
+  givenName: string;
+  familyName?: string | null;
+  nickname?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  photoFilePath?: string | null;
+  faceCrop?: ContactFaceCropDTO | null;
+}
+
+export interface CreateContactResultDTO {
+  created: boolean;
+  alreadyExists: boolean;
+  displayName: string;
+  contactIdentifier?: string | null;
+  error?: string | null;
+}
+
 export interface FaceSuggestionDTO {
   id: string;
   dismissKey?: string;

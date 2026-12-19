@@ -414,4 +414,18 @@ export interface TranslationCatalog {
   aiQueueSafeAppliedNotice: string;
   aiQueueRestoredBatchNotice: string;
   overviewDuplicateSharpnessLabel: string;
+  createContactButtonLabel: string;
+  createContactModalTitle: string;
+  createContactModalSubtitle: string;
+  createContactGivenNameLabel: string;
+  createContactFamilyNameLabel: string;
+  createContactNicknameLabel: string;
+  createContactNicknamePlaceholder: string;
+  createContactEmailLabel: string;
+  createContactPhoneLabel: string;
+  createContactUseAvatarLabel: string;
+  createContactSubmitButton: string;
+  createContactSavingLabel: string;
+  createContactCreatedNotice: string;
+  createContactExistsNotice: string;
 }

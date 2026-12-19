@@ -1,6 +1,6 @@
 # Verso
 
-Verso `v1.9` is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
+Verso `v1.10` is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
 
 Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a virtualized visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, 100% offline biometric face clustering, verifiable scan OCR suggestions, natural-language visual search, on-device voice storytelling, and share-ready export.
 
@@ -56,7 +56,7 @@ Verso/
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
 │   └── desktop-tauri/                 # Cross-platform Rust + Tauri 2 backend (Windows & macOS)
-├── shared/schema/commands.json        # Shared 64-command / 8-event IPC contract
+├── shared/schema/commands.json        # Shared 65-command / 8-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs
 └── scripts/                           # fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```

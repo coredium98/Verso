@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import { detectDesktopPlatform } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { CreateContactModal } from "./CreateContactModal";
 
 interface FaceTagModalProps {
   photo: MediaMetadataDTO;
@@ -40,6 +42,9 @@ export function FaceTagModal({
   const [addMode, setAddMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [contactSuggestions, setContactSuggestions] = useState<string[]>([]);
+  const [creatingContactOpen, setCreatingContactOpen] = useState(false);
+  const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
+  const supportsAppleContacts = detectDesktopPlatform() !== "windows";
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,9 +91,10 @@ export function FaceTagModal({
     }
   }, [photo.faceRegions, runVisionDetection]);
 
-  // Escape key closes modal
+  // Escape key closes modal (unless CreateContactModal is open on top)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (creatingContactOpen) return;
       if (e.key === "Escape") {
         if (addMode) {
           setAddMode(false);
@@ -99,7 +105,7 @@ export function FaceTagModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addMode, onClose]);
+  }, [addMode, creatingContactOpen, onClose]);
 
   // Query Apple Contacts when typing a face name
   const activeName = selectedFace?.name ?? "";
@@ -147,6 +153,15 @@ export function FaceTagModal({
     }
     return out.slice(0, 7);
   }, [activeName, contactSuggestions, knownPeople]);
+
+  const trimmedActiveName = activeName.trim();
+  const hasExactAppleContact = useMemo(() => {
+    const target = trimmedActiveName.toLowerCase();
+    if (!target) return false;
+    return contactSuggestions.some((c) => c.trim().toLowerCase() === target);
+  }, [contactSuggestions, trimmedActiveName]);
+  const showCreateContactOption =
+    supportsAppleContacts && trimmedActiveName.length >= 2 && !hasExactAppleContact;
 
   const updateFace = (id: string, patch: Partial<FaceRegionDTO>) => {
     setFaces((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
@@ -335,17 +350,23 @@ export function FaceTagModal({
                       className="input-field"
                       placeholder={t.faceModalNamePlaceholder}
                       value={selectedFace.name}
-                      onChange={(e) => updateFace(selectedFace.id, { name: e.target.value })}
+                      onChange={(e) => {
+                        setContactCreatedNotice(null);
+                        updateFace(selectedFace.id, { name: e.target.value });
+                      }}
                     />
 
-                    {combinedSuggestions.length > 0 && (
+                    {(combinedSuggestions.length > 0 || showCreateContactOption) && (
                       <div className="studio-place-dropdown" style={{ marginTop: "2px" }}>
                         {combinedSuggestions.map((s) => (
                           <button
                             key={`${s.source}:${s.name}`}
                             type="button"
                             className="studio-place-option"
-                            onClick={() => updateFace(selectedFace.id, { name: s.name })}
+                            onClick={() => {
+                              setContactCreatedNotice(null);
+                              updateFace(selectedFace.id, { name: s.name });
+                            }}
                           >
                             <span className="studio-place-option-label">{s.name}</span>
                             <span className="studio-place-source">
@@ -357,6 +378,25 @@ export function FaceTagModal({
                             </span>
                           </button>
                         ))}
+                        {showCreateContactOption && (
+                          <button
+                            type="button"
+                            className="studio-place-option create-contact-option"
+                            data-testid="face-modal-create-contact-btn"
+                            onClick={() => setCreatingContactOpen(true)}
+                          >
+                            <span className="studio-place-option-label">
+                              + {t.createContactButtonLabel.replace("{name}", trimmedActiveName)}
+                            </span>
+                            <span className="studio-place-source">{t.faceModalContactsHint}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {contactCreatedNotice && (
+                      <div className="create-contact-inline-notice" role="status">
+                        ✓ {contactCreatedNotice}
                       </div>
                     )}
 
@@ -429,6 +469,37 @@ export function FaceTagModal({
           </button>
         </div>
       </div>
+      {creatingContactOpen && selectedFace && (
+        <CreateContactModal
+          initialName={trimmedActiveName}
+          photoFilePath={photo.filePath}
+          photoMtimeMs={photo.modifiedAtUnixMs}
+          faceCrop={{
+            x: selectedFace.x,
+            y: selectedFace.y,
+            width: selectedFace.width,
+            height: selectedFace.height,
+          }}
+          language={language}
+          t={t}
+          onCreated={(res) => {
+            setCreatingContactOpen(false);
+            updateFace(selectedFace.id, { name: res.displayName });
+            setContactSuggestions((prev) =>
+              prev.some((c) => c.toLowerCase() === res.displayName.toLowerCase())
+                ? prev
+                : [res.displayName, ...prev],
+            );
+            setContactCreatedNotice(
+              (res.alreadyExists
+                ? t.createContactExistsNotice
+                : t.createContactCreatedNotice
+              ).replace("{name}", res.displayName),
+            );
+          }}
+          onClose={() => setCreatingContactOpen(false)}
+        />
+      )}
     </div>,
     document.body,
   );

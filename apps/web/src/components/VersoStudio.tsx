@@ -21,8 +21,10 @@ import {
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import { parseSpokenPhotoStory } from "../utils/storyVoiceParser";
+import { detectDesktopPlatform } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { computeRollNeighborSuggestions } from "../utils/visualConcepts";
+import { CreateContactModal } from "./CreateContactModal";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
@@ -159,7 +161,11 @@ export function VersoStudio({
 
   // People & story state
   const [peopleInput, setPeopleInput] = useState("");
+  const [peopleContactResults, setPeopleContactResults] = useState<string[]>([]);
+  const [peopleDropdownOpen, setPeopleDropdownOpen] = useState(false);
+  const [createContactInitialName, setCreateContactInitialName] = useState<string | null>(null);
   const [captionInput, setCaptionInput] = useState("");
+  const supportsAppleContacts = detectDesktopPlatform() !== "windows";
 
   const [applying, setApplying] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
@@ -248,6 +254,72 @@ export function VersoStudio({
     }
     return names.sort((a, b) => a.localeCompare(b));
   }, [items]);
+
+  // Active person token after the last comma in the side-panel People input
+  const activePeopleToken = useMemo(() => {
+    const parts = peopleInput.split(",");
+    return (parts[parts.length - 1] ?? "").trim();
+  }, [peopleInput]);
+
+  useEffect(() => {
+    if (activePeopleToken.length < 2) {
+      setPeopleContactResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void versoBridge
+        .invoke("searchContacts", { query: activePeopleToken })
+        .then((res) => {
+          if (!cancelled) setPeopleContactResults(res);
+        })
+        .catch(() => {
+          if (!cancelled) setPeopleContactResults([]);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activePeopleToken]);
+
+  const studioPeopleSuggestions = useMemo(() => {
+    const q = activePeopleToken.toLowerCase();
+    if (q.length < 2) return [];
+    const seen = new Set<string>();
+    const out: Array<{ name: string; source: "contacts" | "folder" }> = [];
+    for (const c of peopleContactResults) {
+      const key = c.toLowerCase();
+      if (!seen.has(key) && key !== q) {
+        seen.add(key);
+        out.push({ name: c, source: "contacts" });
+      }
+    }
+    for (const p of knownPeople) {
+      const key = p.toLowerCase();
+      if (!seen.has(key) && key !== q && key.includes(q)) {
+        seen.add(key);
+        out.push({ name: p, source: "folder" });
+      }
+    }
+    return out.slice(0, 6);
+  }, [activePeopleToken, knownPeople, peopleContactResults]);
+
+  const hasExactStudioContact = useMemo(() => {
+    const q = activePeopleToken.toLowerCase();
+    if (!q) return false;
+    return peopleContactResults.some((c) => c.trim().toLowerCase() === q);
+  }, [activePeopleToken, peopleContactResults]);
+
+  const showStudioCreateContact =
+    supportsAppleContacts && activePeopleToken.length >= 2 && !hasExactStudioContact;
+
+  const replaceActivePeopleToken = (chosenName: string) => {
+    const parts = peopleInput.split(",");
+    parts[parts.length - 1] = parts.length > 1 ? ` ${chosenName}` : chosenName;
+    setPeopleInput(parts.join(","));
+    setPeopleDropdownOpen(false);
+  };
 
   // Items are scoped by selectedSubfolderPath at the native layer and optionally narrowed by an Overview drilldown
   const folderScopedItems = useMemo(
@@ -1906,13 +1978,63 @@ export function VersoStudio({
                 <SfIcon name="person.crop.circle" size={14} />
                 <span>{t.studioWhoWhatHeading}</span>
               </div>
-              <input
-                type="text"
-                className="input-field"
-                placeholder={t.studioPeoplePlaceholder}
-                value={peopleInput}
-                onChange={(e) => setPeopleInput(e.target.value)}
-              />
+              <div className="studio-place-search">
+                <input
+                  type="text"
+                  className="input-field"
+                  style={{ width: "100%" }}
+                  placeholder={t.studioPeoplePlaceholder}
+                  value={peopleInput}
+                  onFocus={() => setPeopleDropdownOpen(true)}
+                  onBlur={() => window.setTimeout(() => setPeopleDropdownOpen(false), 160)}
+                  onChange={(e) => {
+                    setPeopleInput(e.target.value);
+                    setPeopleDropdownOpen(true);
+                  }}
+                />
+                {peopleDropdownOpen &&
+                  (studioPeopleSuggestions.length > 0 || showStudioCreateContact) && (
+                    <div className="studio-place-dropdown">
+                      {studioPeopleSuggestions.map((s) => (
+                        <button
+                          key={`${s.source}:${s.name}`}
+                          type="button"
+                          className="studio-place-option"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            replaceActivePeopleToken(s.name);
+                          }}
+                        >
+                          <span className="studio-place-option-label">{s.name}</span>
+                          <span className="studio-place-source">
+                            {s.source === "contacts"
+                              ? t.faceModalContactsHint
+                              : language === "en"
+                                ? "Folder"
+                                : "Dossier"}
+                          </span>
+                        </button>
+                      ))}
+                      {showStudioCreateContact && (
+                        <button
+                          type="button"
+                          className="studio-place-option create-contact-option"
+                          data-testid="studio-create-contact-btn"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setPeopleDropdownOpen(false);
+                            setCreateContactInitialName(activePeopleToken);
+                          }}
+                        >
+                          <span className="studio-place-option-label">
+                            + {t.createContactButtonLabel.replace("{name}", activePeopleToken)}
+                          </span>
+                          <span className="studio-place-source">{t.faceModalContactsHint}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+              </div>
               <textarea
                 className="studio-textarea"
                 rows={3}
@@ -2109,6 +2231,42 @@ export function VersoStudio({
           exporting={exportingPhotos}
           onConfirm={(opts) => void handleConfirmExport(opts)}
           onClose={() => setExportDialogOpen(false)}
+        />
+      )}
+
+      {createContactInitialName !== null && (
+        <CreateContactModal
+          initialName={createContactInitialName}
+          photoFilePath={singleSelected?.filePath ?? null}
+          photoMtimeMs={singleSelected?.modifiedAtUnixMs}
+          faceCrop={
+            singleSelected?.faceRegions?.[0]
+              ? {
+                  x: singleSelected.faceRegions[0].x,
+                  y: singleSelected.faceRegions[0].y,
+                  width: singleSelected.faceRegions[0].width,
+                  height: singleSelected.faceRegions[0].height,
+                }
+              : null
+          }
+          language={language}
+          t={t}
+          onCreated={(res) => {
+            setCreateContactInitialName(null);
+            replaceActivePeopleToken(res.displayName);
+            setPeopleContactResults((prev) =>
+              prev.some((c) => c.toLowerCase() === res.displayName.toLowerCase())
+                ? prev
+                : [res.displayName, ...prev],
+            );
+            onStatusNotice(
+              (res.alreadyExists
+                ? t.createContactExistsNotice
+                : t.createContactCreatedNotice
+              ).replace("{name}", res.displayName),
+            );
+          }}
+          onClose={() => setCreateContactInitialName(null)}
         />
       )}
     </div>

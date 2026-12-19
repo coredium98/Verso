@@ -2875,6 +2875,10 @@ final class DaemonController {
         }.value
     }
 
+    func createContact(_ payload: CreateContactPayloadDTO) async -> CreateContactResultDTO {
+        await AppleContactsService.createContact(payload, language: state.uiLanguage)
+    }
+
     /// Runs biometric face detection + scan OCR/scene indexing strictly once in the background at application launch
     /// (and when a new root folder is added), so navigating between subfolders is 100% instant and never runs Vision/CoreML.
     private func scheduleStartupAIIndexingPass() {

@@ -4411,6 +4411,100 @@ input[type="search"] {
   gap: 6px;
 }
 
+/* Create Apple Contact Modal & Inline Triggers (v1.10.0) */
+.create-contact-backdrop {
+  z-index: 1200;
+}
+
+.create-contact-sheet {
+  width: min(460px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.create-contact-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.create-contact-avatar-shell {
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--color-hairline);
+  background-color: var(--color-bg-input);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.create-contact-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.create-contact-avatar-fallback {
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.create-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.create-contact-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.create-contact-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.create-contact-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.create-contact-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--color-status-error);
+  background-color: var(--color-accent-safelight-tint);
+  border: 1px solid var(--color-border-accent);
+}
+
+.create-contact-option {
+  color: var(--color-accent-safelight);
+  font-weight: 600;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.create-contact-inline-notice {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--color-status-ok);
+}
+
 .overview-dup-groups {
   display: flex;
   flex-direction: column;
