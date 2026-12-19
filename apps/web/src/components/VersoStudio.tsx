@@ -27,6 +27,7 @@ import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { PhotoLoupeModal } from "./PhotoLoupeModal";
+import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
@@ -162,8 +163,10 @@ export function VersoStudio({
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const scanReqSeqRef = useRef(0);
 
-  // Loupe lightbox, Export dialog, and 100% On-Device Voice Storyteller state
+  // Loupe lightbox, Color Restoration, Export dialog, and 100% On-Device Voice Storyteller state
   const [loupeIndex, setLoupeIndex] = useState<number | null>(null);
+  const [restoreModalPhoto, setRestoreModalPhoto] = useState<MediaMetadataDTO | null>(null);
+  const [splittingScan, setSplittingScan] = useState(false);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportingPhotos, setExportingPhotos] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
@@ -776,6 +779,32 @@ export function VersoStudio({
     }
   };
 
+  const handleSplitFlatbedScan = async (filePath: string) => {
+    setSplittingScan(true);
+    try {
+      const res = await versoBridge.invoke("splitFlatbedScan", { filePath });
+      if (res.detectedCount > 0) {
+        onStatusNotice(
+          language === "en"
+            ? `Split & deskewed ${res.detectedCount} print(s) (original master preserved).`
+            : `${res.detectedCount} photo(s) découpée(s) et redressée(s) (original conservé).`,
+        );
+        await reload(true);
+      } else {
+        onStatusNotice(
+          res.message ??
+            (language === "en"
+              ? "No separate paper borders detected on this scan."
+              : "Aucune bordure de photo distincte détectée sur ce scan."),
+        );
+      }
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSplittingScan(false);
+    }
+  };
+
   const handleRotateSelected = async (degreesClockwise: number) => {
     const targets = selectedItems.filter((i) => i.mediaKind === "photo").map((i) => i.filePath);
     if (targets.length === 0) return;
@@ -1287,6 +1316,29 @@ export function VersoStudio({
                   </button>
                 </div>
 
+                {singleSelected && singleSelected.mediaKind === "photo" && (
+                  <div className="studio-quick-tools-row">
+                    <button
+                      type="button"
+                      className="btn btn-secondary studio-compact-btn"
+                      style={{ flex: 1 }}
+                      onClick={() => setRestoreModalPhoto(singleSelected)}
+                    >
+                      <SfIcon name="sparkles" size={13} />
+                      <span>{t.scanRestoreColorButton}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary studio-compact-btn"
+                      style={{ flex: 1 }}
+                      disabled={splittingScan}
+                      onClick={() => void handleSplitFlatbedScan(singleSelected.filePath)}
+                    >
+                      <span>{splittingScan ? "…" : t.scanSplitFlatbedButton}</span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="studio-voice-box">
                   <button
                     type="button"
@@ -1718,6 +1770,23 @@ export function VersoStudio({
           onOpenFaceTagModal={(photo) => setFaceModalPhoto(photo)}
           onNativeQuickLook={onQuickLook}
           onClose={() => setLoupeIndex(null)}
+        />
+      )}
+
+      {restoreModalPhoto && (
+        <PhotoRestorationModal
+          photo={restoreModalPhoto}
+          t={t}
+          onClose={() => setRestoreModalPhoto(null)}
+          onSavedCopy={(res) => {
+            onStatusNotice(
+              language === "en"
+                ? `Saved restored copy: ${res.outputPath.split(/[\\/]/).pop() ?? res.outputPath}`
+                : `Copie restaurée enregistrée : ${res.outputPath.split(/[\\/]/).pop() ?? res.outputPath}`,
+            );
+            void reload(true);
+          }}
+          onError={onError}
         />
       )}
 

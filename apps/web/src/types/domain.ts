@@ -200,6 +200,26 @@ export interface PhotoExportResultDTO {
   firstError?: string | null;
 }
 
+export interface SplitFlatbedScanResultDTO {
+  detectedCount: number;
+  createdFiles: string[];
+  masterPreserved: boolean;
+  message?: string | null;
+}
+
+export interface PhotoRestorationPreviewDTO {
+  filePath: string;
+  beforeDataUrl: string;
+  afterDataUrl: string;
+  detectedCast: string;
+}
+
+export interface SaveRestoredCopyResultDTO {
+  outputPath: string;
+  masterPreserved: boolean;
+  updatedItem?: MediaMetadataDTO | null;
+}
+
 export interface MediaMetadataDTO {
   filePath: string;
   filename: string;

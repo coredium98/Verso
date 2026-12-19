@@ -349,4 +349,17 @@ export interface TranslationCatalog {
   studioApplyAndNextButton: string;
   studioReusePrevDatePlaceButton: string;
   shortcutApplyNext: string;
+  scanRestoreColorButton: string;
+  scanSplitFlatbedButton: string;
+  restoreModalTitle: string;
+  restoreModalSubtitle: string;
+  restoreStrengthLabel: string;
+  restoreBeforeLabel: string;
+  restoreAfterLabel: string;
+  restoreSaveCopyButton: string;
+  restoreSavingLabel: string;
+  restoreCastWarmYellow: string;
+  restoreCastMagenta: string;
+  restoreCastFaded: string;
+  restoreCastNeutral: string;
 }

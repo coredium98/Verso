@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.2.0] - 2026-12-19
+
+### Added
+
+- **Multi-Photo Flatbed Scan Splitter & Auto-Deskew (`splitFlatbedScan`)**: Detects 1 to 8 paper prints scanned together on a flatbed scanner (Apple Vision quadrilateral detection + `CIPerspectiveCorrection` on macOS, bright-bed connected-component segmentation on Windows/Rust) and saves straightened individual copies while keeping master scans untouched byte-for-byte.
+- **Non-Destructive Vintage Color Restoration (`previewPhotoRestoration` / `saveRestoredPhotoCopy`)**: Neutralizes faded yellow/magenta color casts from 1970s/1980s paper prints via an interactive Before/After split-curtain modal (`PhotoRestorationModal`) and saves metadata-preserving `_restored.jpg` copies without modifying originals.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added

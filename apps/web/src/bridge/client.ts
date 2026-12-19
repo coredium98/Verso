@@ -15,10 +15,13 @@ import type {
   PeopleAnalysisDTO,
   PhotoExportPayloadDTO,
   PhotoExportResultDTO,
+  PhotoRestorationPreviewDTO,
   RootInboxPreviewDTO,
+  SaveRestoredCopyResultDTO,
   SeriesActionPayload,
   SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
+  SplitFlatbedScanResultDTO,
   UILanguage,
   UpdateRulePayload,
   VersoIndexStatsDTO,
@@ -216,6 +219,18 @@ export type BridgeCommandMap = {
   setAIIndexPaused: {
     payload: { paused: boolean };
     result: AIIndexProgressDTO;
+  };
+  splitFlatbedScan: {
+    payload: { filePath: string };
+    result: SplitFlatbedScanResultDTO;
+  };
+  previewPhotoRestoration: {
+    payload: { filePath: string; strength?: number };
+    result: PhotoRestorationPreviewDTO;
+  };
+  saveRestoredPhotoCopy: {
+    payload: { filePath: string; strength?: number };
+    result: SaveRestoredCopyResultDTO;
   };
 };
 
@@ -540,6 +555,28 @@ class NativeOrPreviewTransport implements BridgeTransport {
           currentFilename: null,
         } as BridgeCommandMap[K]["result"];
       }
+      case "splitFlatbedScan":
+        return {
+          detectedCount: 0,
+          createdFiles: [],
+          masterPreserved: true,
+          message: "Preview mode",
+        } as BridgeCommandMap[K]["result"];
+      case "previewPhotoRestoration": {
+        const p = payload as BridgeCommandMap["previewPhotoRestoration"]["payload"];
+        return {
+          filePath: p.filePath,
+          beforeDataUrl: "",
+          afterDataUrl: "",
+          detectedCast: "neutral",
+        } as BridgeCommandMap[K]["result"];
+      }
+      case "saveRestoredPhotoCopy":
+        return {
+          outputPath: "",
+          masterPreserved: true,
+          updatedItem: null,
+        } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
     }

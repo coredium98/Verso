@@ -58,7 +58,10 @@
     "stopVoiceDictation",
     "exportPhotosNormalized",
     "getAIIndexProgress",
-    "setAIIndexPaused"
+    "setAIIndexPaused",
+    "splitFlatbedScan",
+    "previewPhotoRestoration",
+    "saveRestoredPhotoCopy"
   ],
   "events": [
     "snapshotUpdated",
