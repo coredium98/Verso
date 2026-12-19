@@ -187,4 +187,177 @@ struct ScanIntelligenceTests {
             ?? ((props?[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFOrientation] as? Int)
         #expect(updatedOrientation == 6)
     }
+
+    @Test("Computes Laplacian sharpness, classifies vintage yellow cast, prefers sharper duplicate master, and matches Vision scene feature prints in SQLite")
+    func sharpnessColorCastAndVisualSimilarityPipeline() throws {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+
+        func makeHighContrastGrid(width: Int, height: Int, cell: Int) -> CGImage {
+            let ctx = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            for y in stride(from: 0, to: height, by: cell) {
+                for x in stride(from: 0, to: width, by: cell) {
+                    let isLight = ((x / cell) + (y / cell)) % 2 == 0
+                    if isLight {
+                        ctx.setFillColor(red: 0.92, green: 0.95, blue: 0.98, alpha: 1.0)
+                    } else {
+                        ctx.setFillColor(red: 0.08, green: 0.12, blue: 0.18, alpha: 1.0)
+                    }
+                    ctx.fill(CGRect(x: x, y: y, width: cell, height: cell))
+                }
+            }
+            return ctx.makeImage()!
+        }
+
+        func makeSoftGradient(width: Int, height: Int, rBias: CGFloat, gBias: CGFloat, bBias: CGFloat) -> CGImage {
+            let ctx = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            ctx.setFillColor(red: rBias, green: gBias, blue: bBias, alpha: 1.0)
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            return ctx.makeImage()!
+        }
+
+        let sharpImg = makeHighContrastGrid(width: 256, height: 256, cell: 16)
+        let softImg = makeSoftGradient(width: 256, height: 256, rBias: 0.55, gBias: 0.54, bBias: 0.53)
+        let yellowVintageImg = makeSoftGradient(width: 256, height: 256, rBias: 0.88, gBias: 0.78, bBias: 0.42)
+
+        let sharpScore = ScanIntelligenceEngine.computeSharpnessScore(cgImage: sharpImg)
+        let softScore = ScanIntelligenceEngine.computeSharpnessScore(cgImage: softImg)
+        #expect(sharpScore > 75.0)
+        #expect(softScore < 5.0)
+        #expect(sharpScore > softScore + 60.0)
+
+        let detectedCast = ScanRestorationEngine.classifyColorCast(cgImage: yellowVintageImg)
+        #expect(detectedCast == "warm_yellow")
+
+        // Real Apple Vision VNGenerateImageFeaturePrintRequest on two visually similar grid scenes vs a distinct gradient
+        let fpA = ScanIntelligenceEngine.extractFeaturePrint(cgImage: sharpImg)
+        let fpB = ScanIntelligenceEngine.extractFeaturePrint(cgImage: makeHighContrastGrid(width: 256, height: 256, cell: 18))
+        let fpC = ScanIntelligenceEngine.extractFeaturePrint(cgImage: yellowVintageImg)
+        #expect(!fpA.isEmpty)
+        #expect(fpA.count == fpB.count)
+        let simAB = FaceEmbeddingEngine.cosineSimilarity(fpA, fpB)
+        let simAC = FaceEmbeddingEngine.cosineSimilarity(fpA, fpC)
+        #expect(simAB > simAC)
+
+        // Verify SQLite WAL persists sharpnessScore, detectedColorCast, and featurePrint blob cleanly + clears rotation
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("verso-ai-v17-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let db = VersoIndexDB(databaseURL: tempDir.appendingPathComponent("index.sqlite"))
+        let rowA = IndexedMediaRow(
+            filePath: "/album/scene_a.jpg",
+            fileSize: 220_000,
+            mtimeMs: 1_700_000_000_000,
+            dhash: 0x0102_0304_0506_0708,
+            suggestedRotationDeg: 90,
+            sceneTags: ["outdoor"],
+            sharpnessScore: sharpScore,
+            detectedColorCast: "neutral",
+            featurePrint: fpA
+        )
+        let rowB = IndexedMediaRow(
+            filePath: "/album/scene_b.jpg",
+            fileSize: 240_000,
+            mtimeMs: 1_700_000_000_000,
+            dhash: 0x0102_0304_0506_0708,
+            suggestedRotationDeg: 0,
+            sceneTags: ["outdoor"],
+            sharpnessScore: softScore,
+            detectedColorCast: "warm_yellow",
+            featurePrint: fpB
+        )
+        let rowC = IndexedMediaRow(
+            filePath: "/album/other_c.jpg",
+            fileSize: 210_000,
+            mtimeMs: 1_700_000_000_000,
+            dhash: 0xF0E0_D0C0_B0A0_9080,
+            suggestedRotationDeg: 0,
+            sceneTags: ["indoor"],
+            sharpnessScore: 42.0,
+            detectedColorCast: "warm_yellow",
+            featurePrint: fpC
+        )
+        db.upsertPhotoBatch([(rowA, []), (rowB, []), (rowC, [])])
+
+        let loaded = db.lookupMedia(forPaths: [rowA.filePath, rowB.filePath, rowC.filePath])
+        #expect(loaded[rowA.filePath]?.sharpnessScore == sharpScore)
+        #expect(loaded[rowB.filePath]?.detectedColorCast == "warm_yellow")
+        #expect(loaded[rowA.filePath]?.featurePrint.count == fpA.count)
+
+        // Duplicate ranking prefers sharper photo (scene_a.jpg) over blurry same-resolution JPEG even with slightly smaller byte size
+        let photos: [MediaMetadataSummary] = [
+            MediaMetadataSummary(
+                filePath: rowA.filePath,
+                filename: "scene_a.jpg",
+                mediaKind: .photo,
+                fileSizeBytes: 220_000,
+                pixelWidth: 1200,
+                pixelHeight: 900,
+                captureDateRaw: "1985:07:14 12:00:00",
+                relativeFolder: "1985"
+            ),
+            MediaMetadataSummary(
+                filePath: rowB.filePath,
+                filename: "scene_b.jpg",
+                mediaKind: .photo,
+                fileSizeBytes: 240_000,
+                pixelWidth: 1200,
+                pixelHeight: 900,
+                relativeFolder: "1985"
+            ),
+            MediaMetadataSummary(
+                filePath: rowC.filePath,
+                filename: "other_c.jpg",
+                mediaKind: .photo,
+                fileSizeBytes: 210_000,
+                pixelWidth: 1200,
+                pixelHeight: 900,
+                relativeFolder: "1985"
+            ),
+        ]
+
+        let analysis = ScanIntelligenceEngine.buildAnalysis(
+            localPhotos: photos,
+            mediaRows: loaded,
+            dismissedKeys: []
+        )
+        #expect(analysis.duplicateGroups.count == 1)
+        #expect(analysis.duplicateGroups[0].members[0].filename == "scene_a.jpg")
+        #expect(analysis.duplicateGroups[0].members[0].isRecommendedMaster == true)
+        #expect(analysis.duplicateGroups[0].members[0].sharpnessScore == sharpScore)
+        #expect(analysis.insights[rowB.filePath]?.detectedColorCast == "warm_yellow")
+
+        // Visual similarity query finds scene_b.jpg from anchor scene_a.jpg strictly from SQLite
+        let similar = ScanIntelligenceEngine.findVisuallySimilar(
+            anchorFilePath: rowA.filePath,
+            items: photos,
+            indexDB: db,
+            maxResults: 10,
+            minSimilarityPct: 50
+        )
+        #expect(similar.matches.first?.filePath == rowB.filePath)
+        #expect(similar.matches.first?.hasDate == false)
+
+        // Clearing suggested rotation resets SQLite row immediately
+        db.clearSuggestedRotation(forPaths: [rowA.filePath])
+        let afterClear = db.lookupMedia(forPaths: [rowA.filePath])
+        #expect(afterClear[rowA.filePath]?.suggestedRotationDeg == 0)
+    }
 }

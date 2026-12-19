@@ -53,6 +53,7 @@
     "getAIIndexStats",
     "clearAIIndex",
     "analyzeFolderScans",
+    "findVisuallySimilarPhotos",
     "rotateMediaLossless",
     "startVoiceDictation",
     "stopVoiceDictation",

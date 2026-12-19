@@ -12,6 +12,8 @@ public struct PhotoScanInsightDTO: Codable, Sendable, Equatable {
     public let suggestedRotationDeg: Int
     public let sceneTags: [String]
     public let dhashHex: String?
+    public let detectedColorCast: String?
+    public let sharpnessScore: Double?
 
     public init(
         filePath: String,
@@ -20,7 +22,9 @@ public struct PhotoScanInsightDTO: Codable, Sendable, Equatable {
         suggestedStoryText: String?,
         suggestedRotationDeg: Int,
         sceneTags: [String],
-        dhashHex: String?
+        dhashHex: String?,
+        detectedColorCast: String? = nil,
+        sharpnessScore: Double? = nil
     ) {
         self.filePath = filePath
         self.suggestedDateISO = suggestedDateISO
@@ -29,6 +33,8 @@ public struct PhotoScanInsightDTO: Codable, Sendable, Equatable {
         self.suggestedRotationDeg = suggestedRotationDeg
         self.sceneTags = sceneTags
         self.dhashHex = dhashHex
+        self.detectedColorCast = detectedColorCast
+        self.sharpnessScore = sharpnessScore
     }
 }
 
@@ -41,6 +47,7 @@ public struct DuplicateScanMemberDTO: Codable, Sendable, Equatable {
     public let pixelHeight: Int?
     public let modifiedAtUnixMs: Int64
     public let isRecommendedMaster: Bool
+    public let sharpnessScore: Double?
 
     public init(
         filePath: String,
@@ -50,7 +57,8 @@ public struct DuplicateScanMemberDTO: Codable, Sendable, Equatable {
         pixelWidth: Int?,
         pixelHeight: Int?,
         modifiedAtUnixMs: Int64,
-        isRecommendedMaster: Bool
+        isRecommendedMaster: Bool,
+        sharpnessScore: Double? = nil
     ) {
         self.filePath = filePath
         self.filename = filename
@@ -60,6 +68,42 @@ public struct DuplicateScanMemberDTO: Codable, Sendable, Equatable {
         self.pixelHeight = pixelHeight
         self.modifiedAtUnixMs = modifiedAtUnixMs
         self.isRecommendedMaster = isRecommendedMaster
+        self.sharpnessScore = sharpnessScore
+    }
+}
+
+public struct SimilarPhotoMatchDTO: Codable, Sendable, Equatable {
+    public let filePath: String
+    public let filename: String
+    public let relativeFolder: String
+    public let similarityPct: Int
+    public let hasDate: Bool
+    public let hasPlace: Bool
+
+    public init(
+        filePath: String,
+        filename: String,
+        relativeFolder: String,
+        similarityPct: Int,
+        hasDate: Bool,
+        hasPlace: Bool
+    ) {
+        self.filePath = filePath
+        self.filename = filename
+        self.relativeFolder = relativeFolder
+        self.similarityPct = similarityPct
+        self.hasDate = hasDate
+        self.hasPlace = hasPlace
+    }
+}
+
+public struct SimilarPhotosResultDTO: Codable, Sendable, Equatable {
+    public let anchorFilePath: String
+    public let matches: [SimilarPhotoMatchDTO]
+
+    public init(anchorFilePath: String, matches: [SimilarPhotoMatchDTO]) {
+        self.anchorFilePath = anchorFilePath
+        self.matches = matches
     }
 }
 
@@ -106,6 +150,10 @@ public enum ScanIntelligenceEngine {
         "rotation:\(filePath)"
     }
 
+    public static func makeColorCastDismissKey(filePath: String) -> String {
+        "color_cast:\(filePath)"
+    }
+
     public static func analyzeFolder(
         items: [MediaMetadataSummary],
         indexDB: VersoIndexDB = .shared,
@@ -126,7 +174,7 @@ public enum ScanIntelligenceEngine {
                 if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
                     return true
                 }
-                return row.dhash == nil
+                return row.dhash == nil || row.sharpnessScore == nil || row.featurePrint.isEmpty
             }
             : []
 
@@ -210,6 +258,7 @@ public enum ScanIntelligenceEngine {
             let dateDismissed = dismissedKeys.contains(makeDateDismissKey(filePath: photo.filePath))
             let storyDismissed = dismissedKeys.contains(makeStoryDismissKey(filePath: photo.filePath))
             let rotDismissed = dismissedKeys.contains(makeRotationDismissKey(filePath: photo.filePath))
+            let castDismissed = dismissedKeys.contains(makeColorCastDismissKey(filePath: photo.filePath))
 
             let stemKey = canonicalPhotoStemKey(filename: photo.filename, relativeFolder: photo.relativeFolder)
             let pairedVersoText = versoTextByFrontStem[stemKey]
@@ -226,6 +275,7 @@ public enum ScanIntelligenceEngine {
             }
 
             let dhashHex = row.dhash.map { String(format: "%016llx", $0) }
+            let effectiveCast: String? = castDismissed ? nil : row.detectedColorCast
 
             insights[photo.filePath] = PhotoScanInsightDTO(
                 filePath: photo.filePath,
@@ -234,7 +284,9 @@ public enum ScanIntelligenceEngine {
                 suggestedStoryText: candidateStory,
                 suggestedRotationDeg: rotDismissed ? 0 : row.suggestedRotationDeg,
                 sceneTags: row.sceneTags,
-                dhashHex: dhashHex
+                dhashHex: dhashHex,
+                detectedColorCast: effectiveCast,
+                sharpnessScore: row.sharpnessScore
             )
         }
 
@@ -256,14 +308,30 @@ public enum ScanIntelligenceEngine {
         }
 
         let dhash = computeDHash64(cgImage: cgImage)
+        let sharpnessScore = computeSharpnessScore(cgImage: cgImage)
+        let colorCast = ScanRestorationEngine.classifyColorCast(cgImage: cgImage)
+
         let classifyReq = VNClassifyImageRequest()
         let ocrReq = VNRecognizeTextRequest()
         ocrReq.recognitionLevel = .accurate
         ocrReq.usesLanguageCorrection = true
         ocrReq.recognitionLanguages = ["fr-FR", "en-US"]
+        let featurePrintReq = VNGenerateImageFeaturePrintRequest()
 
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
-        try? handler.perform([classifyReq, ocrReq])
+        try? handler.perform([classifyReq, ocrReq, featurePrintReq])
+
+        let featurePrint: [Float]
+        if let obs = featurePrintReq.results?.first as? VNFeaturePrintObservation {
+            featurePrint = extractNormalizedFloats(from: obs)
+        } else {
+            featurePrint = []
+        }
+
+        let suggestedRotation = detectSuggestedRotationDeg(
+            cgImage: cgImage,
+            fallbackRotationDeg: fallbackRotationDeg
+        )
 
         let sceneTags: [String] = (classifyReq.results ?? [])
             .filter { $0.confidence >= 0.22 }
@@ -296,12 +364,242 @@ public enum ScanIntelligenceEngine {
             fileSize: photo.fileSizeBytes,
             mtimeMs: photo.modifiedAtUnixMs,
             dhash: dhash,
-            suggestedRotationDeg: fallbackRotationDeg,
+            suggestedRotationDeg: suggestedRotation,
             ocrDateISO: parsedStamp?.isoDate,
             ocrDateRaw: parsedStamp?.rawSnippet,
             ocrText: joinedNarrative,
-            sceneTags: sceneTags
+            sceneTags: sceneTags,
+            sharpnessScore: sharpnessScore,
+            detectedColorCast: colorCast,
+            featurePrint: featurePrint
         )
+    }
+
+    // MARK: - Optical Sharpness, Scene Feature Prints & Orientation Detection
+
+    /// Computes a deterministic 0..100 sharpness score from the 2D Laplacian variance of a 256x256 luminance plane.
+    public static func computeSharpnessScore(cgImage: CGImage) -> Double {
+        let width = 256
+        let height = 256
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let graySpace = CGColorSpaceCreateDeviceGray()
+
+        let ok = pixels.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(
+                data: buf.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width,
+                space: graySpace,
+                bitmapInfo: CGImageAlphaInfo.none.rawValue
+            ) else {
+                return false
+            }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard ok else { return 0.0 }
+
+        var sum: Double = 0
+        var sumSq: Double = 0
+        var count = 0
+
+        for y in 1..<(height - 1) {
+            let row = y * width
+            let rowUp = (y - 1) * width
+            let rowDown = (y + 1) * width
+            for x in 1..<(width - 1) {
+                let c = Double(pixels[row + x])
+                let lap = 4.0 * c
+                    - Double(pixels[row + x - 1])
+                    - Double(pixels[row + x + 1])
+                    - Double(pixels[rowUp + x])
+                    - Double(pixels[rowDown + x])
+                sum += lap
+                sumSq += lap * lap
+                count += 1
+            }
+        }
+
+        guard count > 0 else { return 0.0 }
+        let mean = sum / Double(count)
+        let variance = max(0.0, (sumSq / Double(count)) - (mean * mean))
+        let scaled = min(100.0, (log10(1.0 + variance) / 4.2) * 100.0)
+        return (scaled * 10.0).rounded() / 10.0
+    }
+
+    /// Extracts an L2-normalized float scene descriptor via Apple Vision `VNGenerateImageFeaturePrintRequest`.
+    public static func extractFeaturePrint(cgImage: CGImage) -> [Float] {
+        let req = VNGenerateImageFeaturePrintRequest()
+        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
+        try? handler.perform([req])
+        guard let obs = req.results?.first as? VNFeaturePrintObservation else {
+            return []
+        }
+        return extractNormalizedFloats(from: obs)
+    }
+
+    private static func extractNormalizedFloats(from observation: VNFeaturePrintObservation) -> [Float] {
+        let count = observation.elementCount
+        guard count > 0 else { return [] }
+        let data = observation.data
+
+        var floats: [Float] = []
+        switch observation.elementType {
+        case .float:
+            guard data.count >= count * MemoryLayout<Float>.size else { return [] }
+            floats = data.withUnsafeBytes { rawBuf in
+                let ptr = rawBuf.bindMemory(to: Float.self)
+                return Array(ptr.prefix(count))
+            }
+        case .double:
+            guard data.count >= count * MemoryLayout<Double>.size else { return [] }
+            floats = data.withUnsafeBytes { rawBuf in
+                let ptr = rawBuf.bindMemory(to: Double.self)
+                return ptr.prefix(count).map { Float($0) }
+            }
+        default:
+            return []
+        }
+        return FaceEmbeddingEngine.l2Normalize(floats)
+    }
+
+    /// Probes rotated face orientations (90 CW, 270 CW, 180 CW) only when upright detection finds no faces
+    /// so sideways or upside-down scanned portraits receive an automatic verifiable rotation suggestion.
+    public static func detectSuggestedRotationDeg(
+        cgImage: CGImage,
+        fallbackRotationDeg: Int
+    ) -> Int {
+        if fallbackRotationDeg == 90 || fallbackRotationDeg == 180 || fallbackRotationDeg == 270 {
+            return fallbackRotationDeg
+        }
+
+        // First verify whether upright orientation already detects a face
+        let uprightReq = VNDetectFaceRectanglesRequest()
+        try? VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:]).perform([uprightReq])
+        if let uprightFaces = uprightReq.results, !uprightFaces.isEmpty {
+            return 0
+        }
+
+        // Orientation mapping matching EXIF & MediaMetadataWriter.rotateLossless:
+        // .right (EXIF 6) interprets pixels rotated 90 deg CW -> needs 90 CW fix
+        // .left  (EXIF 8) interprets pixels rotated 270 deg CW -> needs 270 CW fix
+        // .down  (EXIF 3) interprets pixels rotated 180 deg CW -> needs 180 CW fix
+        let probes: [(orientation: CGImagePropertyOrientation, cwDegrees: Int)] = [
+            (.right, 90),
+            (.left, 270),
+            (.down, 180),
+        ]
+
+        var bestDegrees = 0
+        var bestScore: Double = 0
+        for probe in probes {
+            let req = VNDetectFaceRectanglesRequest()
+            try? VNImageRequestHandler(cgImage: cgImage, orientation: probe.orientation, options: [:]).perform([req])
+            let faces = (req.results ?? []).filter { obs in
+                let minSide = min(obs.boundingBox.width, obs.boundingBox.height)
+                return minSide >= 0.05 && obs.confidence >= 0.65
+            }
+            if !faces.isEmpty {
+                let score = faces.reduce(0.0) { $0 + Double($1.confidence) }
+                if score > bestScore {
+                    bestScore = score
+                    bestDegrees = probe.cwDegrees
+                }
+            }
+        }
+        return bestDegrees
+    }
+
+    /// Finds visually similar same-scene photos within `items` purely read-only against cached SQLite feature prints.
+    public static func findVisuallySimilar(
+        anchorFilePath: String,
+        items: [MediaMetadataSummary],
+        indexDB: VersoIndexDB = .shared,
+        maxResults: Int = 24,
+        minSimilarityPct: Int = 74
+    ) -> SimilarPhotosResultDTO {
+        let localPhotos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
+        guard !localPhotos.isEmpty else {
+            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
+        }
+
+        var allPaths = localPhotos.map(\.filePath)
+        if !allPaths.contains(anchorFilePath) {
+            allPaths.append(anchorFilePath)
+        }
+        let mediaRows = indexDB.lookupMedia(forPaths: allPaths)
+
+        var anchorPrint = mediaRows[anchorFilePath]?.featurePrint ?? []
+        if anchorPrint.isEmpty,
+           let anchorCG = FaceDetector.decodeUprightCGImage(inFilePath: anchorFilePath, maxPixelSize: 512) {
+            anchorPrint = extractFeaturePrint(cgImage: anchorCG)
+        }
+        guard !anchorPrint.isEmpty else {
+            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
+        }
+
+        return findVisuallySimilar(
+            anchorFilePath: anchorFilePath,
+            anchorFeaturePrint: anchorPrint,
+            localPhotos: localPhotos,
+            mediaRows: mediaRows,
+            maxResults: maxResults,
+            minSimilarityPct: minSimilarityPct
+        )
+    }
+
+    /// Pure deterministic visual similarity matcher over preloaded feature print vectors (directly unit-testable).
+    public static func findVisuallySimilar(
+        anchorFilePath: String,
+        anchorFeaturePrint: [Float],
+        localPhotos: [MediaMetadataSummary],
+        mediaRows: [String: IndexedMediaRow],
+        maxResults: Int = 24,
+        minSimilarityPct: Int = 74
+    ) -> SimilarPhotosResultDTO {
+        guard !anchorFeaturePrint.isEmpty else {
+            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
+        }
+
+        var scored: [SimilarPhotoMatchDTO] = []
+        for photo in localPhotos where photo.filePath != anchorFilePath {
+            guard let fp = mediaRows[photo.filePath]?.featurePrint,
+                  fp.count == anchorFeaturePrint.count else {
+                continue
+            }
+            let cos = FaceEmbeddingEngine.cosineSimilarity(anchorFeaturePrint, fp)
+            let pct = max(0, min(100, Int((Double(cos) * 100.0).rounded())))
+            guard pct >= minSimilarityPct else { continue }
+
+            let hasDate = !(photo.captureDateRaw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            let hasPlace = photo.gps != nil
+                || !(photo.city?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                || !(photo.sublocation?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
+            scored.append(
+                SimilarPhotoMatchDTO(
+                    filePath: photo.filePath,
+                    filename: photo.filename,
+                    relativeFolder: photo.relativeFolder,
+                    similarityPct: pct,
+                    hasDate: hasDate,
+                    hasPlace: hasPlace
+                )
+            )
+        }
+
+        scored.sort { lhs, rhs in
+            if lhs.similarityPct != rhs.similarityPct {
+                return lhs.similarityPct > rhs.similarityPct
+            }
+            return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
+        }
+
+        let capped = maxResults > 0 ? Array(scored.prefix(maxResults)) : scored
+        return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: capped)
     }
 
     private static func recognizeRotatedEdgeText(cgImage: CGImage) -> [String] {
@@ -555,7 +853,7 @@ public enum ScanIntelligenceEngine {
 
         var groups: [DuplicateScanGroupDTO] = []
         for (rootIdx, members) in buckets where members.count >= 2 {
-            // Rank master candidate: lossless TIFF/PNG > highest pixel area > largest byte size
+            // Rank master candidate: lossless TIFF/PNG > pixel area (or optical sharpness when resolution is within 10%) > largest byte size
             let sorted = members.sorted { lhs, rhs in
                 let lhsLossless = isLosslessExtension(lhs.filename) ? 1 : 0
                 let rhsLossless = isLosslessExtension(rhs.filename) ? 1 : 0
@@ -563,7 +861,18 @@ public enum ScanIntelligenceEngine {
 
                 let lhsPixels = (lhs.pixelWidth ?? 0) * (lhs.pixelHeight ?? 0)
                 let rhsPixels = (rhs.pixelWidth ?? 0) * (rhs.pixelHeight ?? 0)
+                let maxPixels = max(lhsPixels, rhsPixels)
+                let minPixels = min(lhsPixels, rhsPixels)
+                let similarResolution = maxPixels == 0 || Double(minPixels) / Double(maxPixels) >= 0.90
+
+                let lhsSharp = mediaRows[lhs.filePath]?.sharpnessScore ?? 0.0
+                let rhsSharp = mediaRows[rhs.filePath]?.sharpnessScore ?? 0.0
+                if similarResolution && abs(lhsSharp - rhsSharp) >= 2.0 {
+                    return lhsSharp > rhsSharp
+                }
+
                 if lhsPixels != rhsPixels { return lhsPixels > rhsPixels }
+                if abs(lhsSharp - rhsSharp) >= 0.5 { return lhsSharp > rhsSharp }
 
                 return lhs.fileSizeBytes > rhs.fileSizeBytes
             }
@@ -577,7 +886,8 @@ public enum ScanIntelligenceEngine {
                     pixelWidth: m.pixelWidth,
                     pixelHeight: m.pixelHeight,
                     modifiedAtUnixMs: m.modifiedAtUnixMs,
-                    isRecommendedMaster: idx == 0
+                    isRecommendedMaster: idx == 0,
+                    sharpnessScore: mediaRows[m.filePath]?.sharpnessScore
                 )
             }
             let minD = groupMinDist[rootIdx] == Int.max ? 0 : groupMinDist[rootIdx]

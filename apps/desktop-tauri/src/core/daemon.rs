@@ -2,7 +2,8 @@ use crate::core::ai_engine::{
     detect_faces_in_file_rust, index_single_photo_rust, LOCAL_AI_MODEL_ID,
 };
 use crate::core::index_db::{
-    analyze_folder_scans_rust, cluster_indexed_faces_with_gallery, VersoIndexDB,
+    analyze_folder_scans_rust, cluster_indexed_faces_with_gallery,
+    find_visually_similar_photos_rust, VersoIndexDB,
 };
 use crate::core::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::core::scan_restoration::{
@@ -330,6 +331,8 @@ impl VersoDaemon {
                     row.file_size == photo.file_size_bytes
                         && row.mtime_ms == photo.modified_at_unix_ms
                         && row.dhash.is_some()
+                        && row.sharpness_score.is_some()
+                        && !row.feature_print.is_empty()
                 })
             })
             .collect()
@@ -2729,6 +2732,61 @@ impl VersoDaemon {
                 serde_json::to_value(result).map_err(|e| e.to_string())
             }
 
+            "findVisuallySimilarPhotos" => {
+                let rule_id = str_field("ruleID");
+                let anchor_file_path = str_field("anchorFilePath");
+                let rel = opt_str_field("relativeSubfolderPath");
+                let max_results = payload
+                    .get("maxResults")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(24) as usize;
+                let min_similarity_pct = payload
+                    .get("minSimilarityPct")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(74) as i32;
+
+                let folder_path = {
+                    let guard = self.state.lock().map_err(|e| e.to_string())?;
+                    guard
+                        .rules
+                        .iter()
+                        .find(|r| r.id == rule_id)
+                        .map(|r| PathBuf::from(&r.folder_path))
+                };
+                let Some(rule_root) = folder_path else {
+                    return serde_json::to_value(find_visually_similar_photos_rust(
+                        &anchor_file_path,
+                        &[],
+                        &self.index_db,
+                        max_results,
+                        min_similarity_pct,
+                    ))
+                    .map_err(|e| e.to_string());
+                };
+                let target_dir = match rel.as_deref() {
+                    Some(r) if !r.is_empty() => rule_root.join(r),
+                    _ => rule_root.clone(),
+                };
+                let mut items = Vec::new();
+                if target_dir.is_dir() {
+                    for (fp, rf) in collect_folder_media_paths(&rule_root, &target_dir, true) {
+                        if let Some(item) =
+                            inspect_media_file(&fp, rf, Some(&self.metadata_cache))
+                        {
+                            items.push(item);
+                        }
+                    }
+                }
+                let result = find_visually_similar_photos_rust(
+                    &anchor_file_path,
+                    &items,
+                    &self.index_db,
+                    max_results,
+                    min_similarity_pct,
+                );
+                serde_json::to_value(result).map_err(|e| e.to_string())
+            }
+
             "rotateMediaLossless" => {
                 let file_paths: Vec<String> = payload
                     .get("filePaths")
@@ -2774,6 +2832,7 @@ impl VersoDaemon {
                                 }
                             } else {
                                 updated += 1;
+                                self.index_db.clear_suggested_rotation(&[fp.clone()]);
                                 self.metadata_cache.invalidate(&fp);
                                 if let Some(dto) =
                                     inspect_media_file(p, String::new(), Some(&self.metadata_cache))
@@ -3149,7 +3208,26 @@ mod tests {
             .unwrap()
             .iter()
             .any(|t| t == "sky"));
+        assert!(scans["insights"][&p1_key]["sharpnessScore"]
+            .as_f64()
+            .unwrap_or(0.0)
+            > 10.0);
         assert_eq!(scans["duplicateGroups"].as_array().unwrap().len(), 1);
+
+        let similar = daemon
+            .dispatch(
+                "findVisuallySimilarPhotos",
+                json!({
+                    "ruleID": rule_id,
+                    "anchorFilePath": p1_key,
+                    "relativeSubfolderPath": "1985",
+                    "minSimilarityPct": 70
+                }),
+                Arc::clone(&noop),
+            )
+            .unwrap();
+        assert_eq!(similar["matches"].as_array().unwrap().len(), 1);
+        assert!(similar["matches"][0]["similarityPct"].as_i64().unwrap_or(0) >= 95);
 
         let paused = daemon
             .dispatch(

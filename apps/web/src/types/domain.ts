@@ -145,6 +145,8 @@ export interface PhotoScanInsightDTO {
   suggestedRotationDeg: number;
   sceneTags: string[];
   dhashHex?: string | null;
+  detectedColorCast?: "warm_yellow" | "magenta" | "faded" | "neutral" | string | null;
+  sharpnessScore?: number | null;
 }
 
 export interface DuplicateScanMemberDTO {
@@ -156,6 +158,7 @@ export interface DuplicateScanMemberDTO {
   pixelHeight?: number | null;
   modifiedAtUnixMs: number;
   isRecommendedMaster: boolean;
+  sharpnessScore?: number | null;
 }
 
 export interface DuplicateScanGroupDTO {
@@ -167,6 +170,20 @@ export interface DuplicateScanGroupDTO {
 export interface FolderScanAnalysisDTO {
   insights: Record<string, PhotoScanInsightDTO>;
   duplicateGroups: DuplicateScanGroupDTO[];
+}
+
+export interface SimilarPhotoMatchDTO {
+  filePath: string;
+  filename: string;
+  relativeFolder: string;
+  similarityPct: number;
+  hasDate: boolean;
+  hasPlace: boolean;
+}
+
+export interface SimilarPhotosResultDTO {
+  anchorFilePath: string;
+  matches: SimilarPhotoMatchDTO[];
 }
 
 export interface VoiceDictationStartResultDTO {

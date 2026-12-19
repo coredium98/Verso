@@ -104,6 +104,11 @@ fn build_lut(lo: f64, hi: f64, strength: f64) -> [u8; 256] {
     lut
 }
 
+pub fn classify_color_cast_image(img: &DynamicImage) -> String {
+    let small = img.resize(256, 256, FilterType::Triangle).to_rgb8();
+    restore_rgb_image(&small, 0.0).1
+}
+
 pub fn restore_rgb_image(rgb: &RgbImage, strength: f64) -> (RgbImage, String) {
     let clamped = strength.clamp(0.0, 1.0);
     let (w, h) = rgb.dimensions();

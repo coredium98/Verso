@@ -24,6 +24,7 @@ import type {
   SeriesActionPayload,
   SeriesActionPreviewDTO,
   SetSubfolderOverridePayload,
+  SimilarPhotosResultDTO,
   SouvenirBookPayloadDTO,
   SouvenirBookResultDTO,
   SplitFlatbedScanResultDTO,
@@ -200,6 +201,16 @@ export type BridgeCommandMap = {
   analyzeFolderScans: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null; forceIndex?: boolean };
     result: FolderScanAnalysisDTO;
+  };
+  findVisuallySimilarPhotos: {
+    payload: {
+      ruleID: string;
+      anchorFilePath: string;
+      relativeSubfolderPath?: string | null;
+      maxResults?: number;
+      minSimilarityPct?: number;
+    };
+    result: SimilarPhotosResultDTO;
   };
   rotateMediaLossless: {
     payload: { filePaths: string[]; degreesClockwise: number };
@@ -538,6 +549,13 @@ class NativeOrPreviewTransport implements BridgeTransport {
           insights: {},
           duplicateGroups: [],
         } as BridgeCommandMap[K]["result"];
+      case "findVisuallySimilarPhotos": {
+        const p = payload as BridgeCommandMap["findVisuallySimilarPhotos"]["payload"];
+        return {
+          anchorFilePath: p?.anchorFilePath ?? "",
+          matches: [],
+        } as BridgeCommandMap[K]["result"];
+      }
       case "rotateMediaLossless":
         return {
           updatedCount: 0,
