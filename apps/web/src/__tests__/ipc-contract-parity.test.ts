@@ -1,0 +1,72 @@
+/// <reference types="vite/client" />
+import { describe, expect, it } from "vitest";
+import schema from "../../../../shared/schema/commands.json";
+import swiftSource from "../../../desktop-macos/Sources/VersoApp/BridgeRouter.swift?raw";
+import rustDaemonSource from "../../../desktop-tauri/src/core/daemon.rs?raw";
+import rustLibSource from "../../../desktop-tauri/src/lib.rs?raw";
+import tsSource from "../bridge/client.ts?raw";
+
+function extractTypeScriptCommands(clientSource: string): string[] {
+  const mapBlockMatch = clientSource.match(/export type BridgeCommandMap = \{([\s\S]*?)\n\};/);
+  if (!mapBlockMatch?.[1]) {
+    throw new Error("Could not locate BridgeCommandMap in client.ts");
+  }
+  const commands: string[] = [];
+  for (const line of mapBlockMatch[1].split("\n")) {
+    const m = line.match(/^\s{2}([a-zA-Z0-9_]+):\s*\{/);
+    if (m?.[1]) {
+      commands.push(m[1]);
+    }
+  }
+  return commands.sort();
+}
+
+function extractSwiftCommands(source: string): string[] {
+  const set = new Set<string>();
+  for (const m of source.matchAll(/case "([a-zA-Z0-9_]+)":/g)) {
+    if (m[1]) {
+      set.add(m[1]);
+    }
+  }
+  return Array.from(set).sort();
+}
+
+function extractRustCommands(daemonSource: string, libSource: string): string[] {
+  const combined = `${daemonSource}\n${libSource}`;
+  const set = new Set<string>();
+  for (const line of combined.split("\n")) {
+    if (line.includes("=>") || line.includes("|")) {
+      for (const m of line.matchAll(/"([a-zA-Z][a-zA-Z0-9_]*)"/g)) {
+        if (m[1]) set.add(m[1]);
+      }
+    }
+  }
+  for (const m of combined.matchAll(/command == "([a-zA-Z0-9_]+)"/g)) {
+    if (m[1]) set.add(m[1]);
+  }
+  return Array.from(set).sort();
+}
+
+describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <-> Rust)", () => {
+  it("keeps commands.json, BridgeCommandMap, BridgeRouter.swift, and Tauri Rust host 100% aligned", () => {
+    const schemaCommands = [...schema.commands].sort();
+    const tsCommands = extractTypeScriptCommands(tsSource);
+    const swiftCommands = extractSwiftCommands(swiftSource);
+    const rustTokens = extractRustCommands(rustDaemonSource, rustLibSource);
+
+    expect(schemaCommands.length).toBe(43);
+    expect(tsCommands).toEqual(schemaCommands);
+    expect(swiftCommands).toEqual(schemaCommands);
+
+    const missingInRust = schemaCommands.filter((cmd) => !rustTokens.includes(cmd));
+    expect(missingInRust).toEqual([]);
+
+    expect(schema.events).toEqual([
+      "snapshotUpdated",
+      "mediaBatchUpdated",
+      "menuAction",
+      "windowActiveChanged",
+      "dragHoverChanged",
+    ]);
+  });
+});

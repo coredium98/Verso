@@ -293,10 +293,10 @@ class NativeOrPreviewTransport implements BridgeTransport {
 
     const tauriInternals = typeof window !== "undefined" ? window.__TAURI_INTERNALS__ : undefined;
     if (tauriInternals) {
-      return (await tauriInternals.invoke(
+      return (await tauriInternals.invoke("verso_ipc", {
         command,
-        (payload ?? {}) as Record<string, unknown>,
-      )) as BridgeCommandMap[K]["result"];
+        payload: (payload ?? {}) as Record<string, unknown>,
+      })) as BridgeCommandMap[K]["result"];
     }
 
     return this.handlePreviewCommand(command, payload);

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Verso IPC Command Contract",
-  "description": "Transport-agnostic JSON-RPC commands shared between the React UI and the native daemon (Swift WKWebView today, portable to Tauri/Rust).",
+  "description": "Transport-agnostic JSON-RPC commands and push notifications shared across the React UI, the macOS Swift WKWebView daemon, and the cross-platform Tauri 2 Rust host.",
   "commands": [
     "getSnapshot",
     "pickAndAddFolder",
@@ -16,14 +16,42 @@
     "setLanguage",
     "setWindowTitle",
     "inspectMedia",
+    "listFolderMedia",
+    "applyMetadataBatch",
+    "undoMetadataBatch",
     "quickLookMedia",
     "revealInFinder",
+    "copyToClipboard",
     "clearActivity",
     "dismissError",
     "reauthorizeFolder",
     "openPrivacySettings",
     "previewWhitespaceCleanup",
-    "executeWhitespaceCleanup"
+    "executeWhitespaceCleanup",
+    "previewSeriesAction",
+    "executeSeriesAction",
+    "previewCapitalizeFolders",
+    "executeCapitalizeFolders",
+    "previewNumberExisting",
+    "executeNumberExisting",
+    "previewRootInbox",
+    "createSubfolder",
+    "applyRootInboxRouting",
+    "addIgnoredRootPrefix",
+    "removeIgnoredRootPrefix",
+    "undoRename",
+    "undoLatestBatch",
+    "searchPlaces",
+    "detectFaces",
+    "searchContacts",
+    "suggestFaces",
+    "approveFaceSuggestions"
   ],
-  "events": ["snapshotUpdated", "menuAction", "windowActiveChanged", "dragHoverChanged"]
+  "events": [
+    "snapshotUpdated",
+    "mediaBatchUpdated",
+    "menuAction",
+    "windowActiveChanged",
+    "dragHoverChanged"
+  ]
 }
