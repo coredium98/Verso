@@ -28,7 +28,7 @@ private final class RealWebNavigationWaiter: NSObject, WKNavigationDelegate {
 struct WindowSurfaceTests {
     @MainActor
     @Test("Real NSWindow + TitlebarHostContainerView hit-tests top 36pt to native movable view while preserving NSThemeFrame resize edges, traffic lights, and deeper chrome drag")
-    func realAppKitHitTestingAndChromeDrag() {
+    func realAppKitHitTestingAndChromeDrag() throws {
         let initialRect = NSRect(x: 120, y: 90, width: 1160, height: 760)
         let container = TitlebarHostContainerView(frame: NSRect(origin: .zero, size: initialRect.size))
         container.autoresizingMask = [.width, .height]
@@ -65,13 +65,16 @@ struct WindowSurfaceTests {
         let bottomResizeHit = themeFrame.hitTest(NSPoint(x: 500, y: 0.5))
         #expect(bottomResizeHit === themeFrame)
 
-        // 2. Traffic-light widgets (close, minimize, zoom) retain native hit-testing
-        let closeHit = themeFrame.hitTest(NSPoint(x: 16, y: 744))
-        #expect(closeHit !== container && closeHit !== webView && closeHit != nil)
-        let minHit = themeFrame.hitTest(NSPoint(x: 39, y: 744))
-        #expect(minHit !== container && minHit !== webView && minHit != nil)
-        let zoomHit = themeFrame.hitTest(NSPoint(x: 62, y: 744))
-        #expect(zoomHit !== container && zoomHit !== webView && zoomHit != nil)
+        // 2. Traffic-light widgets (close, minimize, zoom) retain native hit-testing across macOS versions
+        for kind: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+            let button = try #require(window.standardWindowButton(kind))
+            let buttonCenterInTheme = button.convert(
+                NSPoint(x: button.bounds.midX, y: button.bounds.midY),
+                to: themeFrame.superview
+            )
+            let widgetHit = themeFrame.hitTest(buttonCenterInTheme)
+            #expect(widgetHit === button)
+        }
 
         // 3. Entire top 36pt titlebar strip across sidebar, main pane, and inspector hit-tests to TitlebarHostContainerView with mouseDownCanMoveWindow == true
         for x in [140.0, 500.0, 1020.0] {
