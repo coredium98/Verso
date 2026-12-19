@@ -14,11 +14,7 @@ import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
 import { joinDisplayPath } from "./utils/platform";
 import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
-import {
-  isWindowDragCandidate,
-  shouldZoomWindowOnDoubleClick,
-  WINDOW_DRAG_MOVEMENT_THRESHOLD_PX,
-} from "./utils/windowChrome";
+import { isWindowDragCandidate, shouldZoomWindowOnDoubleClick } from "./utils/windowChrome";
 import type {
   AppSnapshot,
   CapitalizationPreviewDTO,
@@ -147,11 +143,6 @@ export function App() {
   } | null>(null);
 
   const draggingPaneRef = useRef<"sidebar" | "inspector" | null>(null);
-  const windowDragArmRef = useRef<{
-    startX: number;
-    startY: number;
-    triggered: boolean;
-  } | null>(null);
   const subfolderSearchRef = useRef<HTMLInputElement | null>(null);
 
   const selectRuleAndPersist = useCallback((id: string | null) => {
@@ -774,21 +765,6 @@ export function App() {
     clampRailsToViewport();
 
     const handleMouseMove = (e: MouseEvent) => {
-      const arm = windowDragArmRef.current;
-      if (arm && !arm.triggered) {
-        if ((e.buttons & 1) === 0) {
-          windowDragArmRef.current = null;
-        } else {
-          const dist = Math.hypot(e.clientX - arm.startX, e.clientY - arm.startY);
-          if (dist >= WINDOW_DRAG_MOVEMENT_THRESHOLD_PX) {
-            arm.triggered = true;
-            windowDragArmRef.current = null;
-            void versoBridge.invoke("beginWindowDrag");
-            return;
-          }
-        }
-      }
-
       const vw = window.innerWidth;
       if (draggingPaneRef.current === "sidebar") {
         const maxSidebar = Math.max(176, Math.min(340, Math.floor(vw * 0.3)));
@@ -803,7 +779,6 @@ export function App() {
       }
     };
     const handleMouseUp = () => {
-      windowDragArmRef.current = null;
       if (draggingPaneRef.current) {
         draggingPaneRef.current = null;
         setDraggingDivider(null);
@@ -1079,17 +1054,10 @@ export function App() {
             isFullscreen,
           })
         ) {
-          windowDragArmRef.current = {
-            startX: e.clientX,
-            startY: e.clientY,
-            triggered: false,
-          };
-        } else {
-          windowDragArmRef.current = null;
+          void versoBridge.invoke("beginWindowDrag");
         }
       }}
       onDoubleClick={(e) => {
-        windowDragArmRef.current = null;
         if (
           shouldZoomWindowOnDoubleClick({
             target: e.target,

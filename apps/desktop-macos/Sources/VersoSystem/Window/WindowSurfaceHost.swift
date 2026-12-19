@@ -9,23 +9,98 @@ public enum TitlebarDoubleClickAction: String, Sendable, Equatable {
     case none
 }
 
-/// WKWebView subclass that records synchronous primary mouse-down NSEvents on the UI process
-/// and enables single-gesture background window dragging (`acceptsFirstMouse`).
+/// WKWebView subclass enabling single-gesture interaction when Verso is an unfocused background window.
 @MainActor
 public final class VersoWebView: WKWebView {
-    public private(set) var lastLeftMouseDownEvent: NSEvent?
-
     public override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
+}
 
-    public override func mouseDown(with event: NSEvent) {
-        lastLeftMouseDownEvent = event
-        super.mouseDown(with: event)
+/// NSWindow subclass that intercepts primary mouse gestures at the window boundary (`sendEvent`),
+/// providing zero-latency native 120Hz dragging & double-click zoom on the top titlebar band while
+/// preserving AppKit's outer resize borders, traffic lights, and deeper WebKit chrome drag regions.
+@MainActor
+public final class VersoWindow: NSWindow {
+    public private(set) var lastLeftMouseDownEvent: NSEvent?
+    private var dragAnchorInWindow: NSPoint = .zero
+    private var isTitlebarDragArmed = false
+    private var isWebChromeDragActive = false
+
+    public override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            lastLeftMouseDownEvent = event
+            dragAnchorInWindow = event.locationInWindow
+            isWebChromeDragActive = false
+
+            if !styleMask.contains(.fullScreen)
+                && WindowSurfaceBehavior.isPointInNativeTitlebarStrip(
+                    pointInWindow: event.locationInWindow,
+                    windowSize: frame.size
+                ) {
+                if event.clickCount == 2 {
+                    isTitlebarDragArmed = false
+                    WindowSurfaceBehavior.performTitlebarDoubleClick(on: self)
+                    return
+                }
+                isTitlebarDragArmed = true
+                if event.cgEvent != nil {
+                    performDrag(with: event)
+                }
+                return
+            }
+            isTitlebarDragArmed = false
+
+        case .leftMouseDragged:
+            if (isTitlebarDragArmed || isWebChromeDragActive) && !styleMask.contains(.fullScreen) {
+                let deltaX = event.locationInWindow.x - dragAnchorInWindow.x
+                let deltaY = event.locationInWindow.y - dragAnchorInWindow.y
+                var nextOrigin = NSPoint(
+                    x: frame.origin.x + deltaX,
+                    y: frame.origin.y + deltaY
+                )
+                if let visible = screen?.visibleFrame, visible.height >= frame.height {
+                    let maxTopY = visible.maxY - frame.height
+                    if nextOrigin.y > maxTopY {
+                        nextOrigin.y = maxTopY
+                    }
+                }
+                setFrameOrigin(nextOrigin)
+                return
+            }
+
+        case .leftMouseUp:
+            isTitlebarDragArmed = false
+            isWebChromeDragActive = false
+
+        default:
+            break
+        }
+
+        super.sendEvent(event)
     }
 
-    public func recordMouseDownForTesting(_ event: NSEvent) {
-        lastLeftMouseDownEvent = event
+    /// Invoked when the React UI detects primary `mousedown` on a `[data-window-drag="true"]` chrome surface
+    /// below the top 34pt titlebar strip (e.g. unified toolbar, sidebar chrome, inspector header, empty state).
+    @discardableResult
+    public func beginChromeDrag() -> Bool {
+        guard !styleMask.contains(.fullScreen),
+              let downEvent = lastLeftMouseDownEvent else {
+            return false
+        }
+        guard WindowSurfaceBehavior.isPointInsideDraggableInterior(
+            pointInWindow: downEvent.locationInWindow,
+            windowSize: frame.size
+        ) else {
+            return false
+        }
+        dragAnchorInWindow = downEvent.locationInWindow
+        isWebChromeDragActive = true
+        if downEvent.cgEvent != nil {
+            performDrag(with: downEvent)
+        }
+        return true
     }
 }
 
@@ -33,7 +108,11 @@ public final class VersoWebView: WKWebView {
 @MainActor
 public enum WindowSurfaceBehavior {
     /// Outer resize perimeter reserved strictly for AppKit edge and corner resizing.
-    public static let resizePerimeterPt: CGFloat = 6
+    public static let resizePerimeterPt: CGFloat = 5
+    /// Height of the top titlebar inset strip free of web controls (`--titlebar-top-inset: 36px`).
+    public static let nativeTitlebarStripHeightPt: CGFloat = 34
+    /// Horizontal width reserved at top-left for macOS close/minimize/zoom traffic-light widgets.
+    public static let trafficLightsClearanceWidthPt: CGFloat = 78
 
     /// Configures a unified-toolbar macOS window so custom web chrome never collides with
     /// AppKit resize borders, traffic lights, or hidden ghost title labels.
@@ -62,6 +141,25 @@ public enum WindowSurfaceBehavior {
             && pointInWindow.y < (windowSize.height - borderPt)
     }
 
+    /// Returns `true` when `pointInWindow` is inside the top titlebar strip, clear of both
+    /// the outer top/side resize borders and the top-left macOS traffic-light buttons.
+    public static func isPointInNativeTitlebarStrip(
+        pointInWindow: NSPoint,
+        windowSize: NSSize
+    ) -> Bool {
+        guard isPointInsideDraggableInterior(pointInWindow: pointInWindow, windowSize: windowSize) else {
+            return false
+        }
+        let fromTop = windowSize.height - pointInWindow.y
+        guard fromTop <= nativeTitlebarStripHeightPt else {
+            return false
+        }
+        if pointInWindow.x <= trafficLightsClearanceWidthPt {
+            return false
+        }
+        return true
+    }
+
     /// Maps macOS `AppleActionOnDoubleClick` UserDefaults value to the expected window action.
     public nonisolated static func resolveDoubleClickAction(
         applePreference: String?
@@ -76,60 +174,8 @@ public enum WindowSurfaceBehavior {
         case "minimize":
             return .minimize
         default:
-            // Covers "Maximize" and macOS Sequoia/27 "Fill"
             return .zoom
         }
-    }
-
-    /// Initiates a native 120Hz WindowServer drag session if the window is not in Fullscreen and
-    /// the pointer is not sitting on a top/bottom/left/right resize edge.
-    @discardableResult
-    public static func performWindowDrag(
-        on window: NSWindow,
-        capturedEvent: NSEvent?,
-        executeSystemDrag: Bool = true
-    ) -> Bool {
-        guard !window.styleMask.contains(.fullScreen) else {
-            return false
-        }
-
-        let resolvedEvent: NSEvent? = {
-            if let captured = capturedEvent, captured.type == .leftMouseDown {
-                return captured
-            }
-            if let current = NSApp?.currentEvent, current.type == .leftMouseDown {
-                return current
-            }
-            let loc = window.mouseLocationOutsideOfEventStream
-            return NSEvent.mouseEvent(
-                with: .leftMouseDown,
-                location: loc,
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber,
-                context: nil,
-                eventNumber: 0,
-                clickCount: 1,
-                pressure: 1.0
-            )
-        }()
-
-        guard let dragEvent = resolvedEvent else {
-            return false
-        }
-
-        let point = dragEvent.locationInWindow
-        guard isPointInsideDraggableInterior(
-            pointInWindow: point,
-            windowSize: window.frame.size
-        ) else {
-            return false
-        }
-
-        if executeSystemDrag {
-            window.performDrag(with: dragEvent)
-        }
-        return true
     }
 
     /// Performs the user's preferred macOS titlebar double-click action (Zoom/Fill, Minimize, or None).

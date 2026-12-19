@@ -22,16 +22,16 @@ private final class RealWebNavigationWaiter: NSObject, WKNavigationDelegate {
     }
 }
 
-@Suite("Real AppKit NSWindow & VersoWebView Chrome Surface Tests")
+@Suite("Real AppKit VersoWindow & VersoWebView Chrome Surface Tests")
 struct WindowSurfaceTests {
     @MainActor
-    @Test("Real NSWindow + VersoWebView leaves outer top/bottom/side resize perimeter unobstructed while capturing toolbar drags")
-    func realWindowAndWebViewDragAndResizePerimeter() async {
-        let initialRect = NSRect(x: 120, y: 120, width: 1160, height: 760)
-        let webView = VersoWebView(frame: initialRect, configuration: WKWebViewConfiguration())
+    @Test("Real VersoWindow moves its actual frame on titlebar & chrome drags via window.sendEvent while protecting resize edges and traffic lights")
+    func realVersoWindowMovesOnTitlebarAndChromeDrags() async {
+        let initialRect = NSRect(x: 120, y: 90, width: 880, height: 580)
+        let webView = VersoWebView(frame: NSRect(origin: .zero, size: initialRect.size), configuration: WKWebViewConfiguration())
         webView.autoresizingMask = [.width, .height]
 
-        let window = NSWindow(
+        let window = VersoWindow(
             contentRect: initialRect,
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
@@ -42,86 +42,185 @@ struct WindowSurfaceTests {
             minSize: NSSize(width: 860, height: 580)
         )
         window.contentView = webView
+        window.setFrame(initialRect, display: true)
 
         #expect(window.titleVisibility == .hidden)
         #expect(window.titlebarAppearsTransparent == true)
         #expect(window.isMovable == true)
-        #expect(window.isMovableByWindowBackground == false)
         #expect(window.styleMask.contains(.resizable))
-        #expect(window.minSize == NSSize(width: 860, height: 580))
         #expect(webView.acceptsFirstMouse(for: nil) == true)
 
-        // Load real HTML chrome in WKWebView and verify zero overlay subview steals top-edge hit-testing
         let waiter = RealWebNavigationWaiter()
         await waiter.loadAndWait(
             webView: webView,
             html: "<!doctype html><html><body><header data-window-drag=\"true\">Verso</header></body></html>"
         )
-        #expect(window.contentView === webView)
-        #expect(webView.subviews.allSatisfy { String(describing: type(of: $0)) != "TitlebarDragView" })
 
-        // 1. Top resize edge (y = 758 in 760pt window, 2pt from top border) -> MUST NOT hijack top resize
-        let topResizeEvent = NSEvent.mouseEvent(
+        let startOrigin = window.frame.origin
+
+        // 1. Top 5pt resize border (fromTop = 2pt -> y = 578) -> MUST NOT move window
+        let topResizeDown = NSEvent.mouseEvent(
             with: .leftMouseDown,
-            location: NSPoint(x: 500, y: 758),
+            location: NSPoint(x: 500, y: 578),
             modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
+            timestamp: 1.0,
             windowNumber: window.windowNumber,
             context: nil,
             eventNumber: 1,
             clickCount: 1,
             pressure: 1.0
         )!
-        webView.recordMouseDownForTesting(topResizeEvent)
-        #expect(
-            WindowSurfaceBehavior.performWindowDrag(
-                on: window,
-                capturedEvent: webView.lastLeftMouseDownEvent,
-                executeSystemDrag: false
-            ) == false
-        )
-
-        // 2. Bottom resize edge (y = 3, 3pt from bottom border) -> MUST NOT hijack bottom resize
-        let bottomResizeEvent = NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: NSPoint(x: 500, y: 3),
+        let topResizeDrag = NSEvent.mouseEvent(
+            with: .leftMouseDragged,
+            location: NSPoint(x: 540, y: 540),
             modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
+            timestamp: 1.02,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 0,
+            pressure: 1.0
+        )!
+        let topResizeUp = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: NSPoint(x: 540, y: 540),
+            modifierFlags: [],
+            timestamp: 1.04,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 0.0
+        )!
+        window.sendEvent(topResizeDown)
+        #expect(window.lastLeftMouseDownEvent != nil)
+        window.sendEvent(topResizeDrag)
+        window.sendEvent(topResizeUp)
+        #expect(window.frame.origin == startOrigin)
+
+        // 2. Traffic-light buttons region (x = 38, fromTop = 16pt -> y = 564) -> MUST NOT drag window
+        let trafficDown = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 38, y: 564),
+            modifierFlags: [],
+            timestamp: 2.0,
             windowNumber: window.windowNumber,
             context: nil,
             eventNumber: 2,
             clickCount: 1,
             pressure: 1.0
         )!
-        webView.recordMouseDownForTesting(bottomResizeEvent)
-        #expect(
-            WindowSurfaceBehavior.performWindowDrag(
-                on: window,
-                capturedEvent: webView.lastLeftMouseDownEvent,
-                executeSystemDrag: false
-            ) == false
-        )
-
-        // 3. Unified toolbar interior (x = 460, y = 712 -> 48pt from top) -> initiates native drag cleanly
-        let toolbarDragEvent = NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: NSPoint(x: 460, y: 712),
+        let trafficDrag = NSEvent.mouseEvent(
+            with: .leftMouseDragged,
+            location: NSPoint(x: 98, y: 524),
             modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
+            timestamp: 2.02,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 0,
+            pressure: 1.0
+        )!
+        let trafficUp = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: NSPoint(x: 98, y: 524),
+            modifierFlags: [],
+            timestamp: 2.04,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 0.0
+        )!
+        window.sendEvent(trafficDown)
+        window.sendEvent(trafficDrag)
+        window.sendEvent(trafficUp)
+        #expect(window.frame.origin == startOrigin)
+
+        // 3. Top dark titlebar strip (x = 320, fromTop = 16pt -> y = 564) -> ACTUALLY MOVES window.frame.origin!
+        let titlebarDown = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 320, y: 564),
+            modifierFlags: [],
+            timestamp: 3.0,
             windowNumber: window.windowNumber,
             context: nil,
             eventNumber: 3,
             clickCount: 1,
             pressure: 1.0
         )!
-        webView.recordMouseDownForTesting(toolbarDragEvent)
-        #expect(
-            WindowSurfaceBehavior.performWindowDrag(
-                on: window,
-                capturedEvent: webView.lastLeftMouseDownEvent,
-                executeSystemDrag: false
-            ) == true
-        )
+        let titlebarDrag = NSEvent.mouseEvent(
+            with: .leftMouseDragged,
+            location: NSPoint(x: 395, y: 534),
+            modifierFlags: [],
+            timestamp: 3.02,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 3,
+            clickCount: 0,
+            pressure: 1.0
+        )!
+        let titlebarUp = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: NSPoint(x: 395, y: 534),
+            modifierFlags: [],
+            timestamp: 3.04,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 3,
+            clickCount: 1,
+            pressure: 0.0
+        )!
+        window.sendEvent(titlebarDown)
+        window.sendEvent(titlebarDrag)
+        window.sendEvent(titlebarUp)
+
+        let afterTitlebarOrigin = window.frame.origin
+        #expect(afterTitlebarOrigin.x == startOrigin.x + 75)
+        #expect(afterTitlebarOrigin.y == startOrigin.y - 30)
+
+        // 4. Deeper toolbar / sidebar chrome drag below 34pt (x = 460, fromTop = 56pt -> y = 524)
+        let toolbarDown = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: NSPoint(x: 460, y: 524),
+            modifierFlags: [],
+            timestamp: 4.0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 4,
+            clickCount: 1,
+            pressure: 1.0
+        )!
+        window.sendEvent(toolbarDown)
+        #expect(window.beginChromeDrag() == true)
+
+        let toolbarDrag = NSEvent.mouseEvent(
+            with: .leftMouseDragged,
+            location: NSPoint(x: 420, y: 544),
+            modifierFlags: [],
+            timestamp: 4.02,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 4,
+            clickCount: 0,
+            pressure: 1.0
+        )!
+        let toolbarUp = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: NSPoint(x: 420, y: 544),
+            modifierFlags: [],
+            timestamp: 4.04,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 4,
+            clickCount: 1,
+            pressure: 0.0
+        )!
+        window.sendEvent(toolbarDrag)
+        window.sendEvent(toolbarUp)
+
+        #expect(window.frame.origin.x == afterTitlebarOrigin.x - 40)
+        #expect(window.frame.origin.y == afterTitlebarOrigin.y + 20)
 
         window.close()
     }
