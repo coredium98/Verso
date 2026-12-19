@@ -340,4 +340,13 @@ export interface TranslationCatalog {
   settingsAIIndexSizeLabel: string;
   settingsAIResetButton: string;
   settingsAIResetting: string;
+  settingsTextScaleLabel: string;
+  textScaleNormal: string;
+  textScaleLarge: string;
+  settingsHighContrastLabel: string;
+  aiProgressIndexingLabel: string;
+  aiProgressPausedLabel: string;
+  studioApplyAndNextButton: string;
+  studioReusePrevDatePlaceButton: string;
+  shortcutApplyNext: string;
 }

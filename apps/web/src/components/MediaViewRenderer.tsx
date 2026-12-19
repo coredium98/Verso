@@ -134,6 +134,7 @@ export function MediaViewRenderer({
     count: viewMode === "list" ? items.length : 0,
     getScrollElement: () => listScrollRef.current,
     estimateSize: () => 40,
+    initialRect: { width: 960, height: 640 },
     overscan: 6,
   });
 
@@ -141,6 +142,7 @@ export function MediaViewRenderer({
     count: viewMode === "columns" ? items.length : 0,
     getScrollElement: () => colScrollRef.current,
     estimateSize: () => 34,
+    initialRect: { width: 320, height: 640 },
     overscan: 8,
   });
 
@@ -149,6 +151,7 @@ export function MediaViewRenderer({
     count: viewMode === "gallery" ? items.length : 0,
     getScrollElement: () => stripScrollRef.current,
     estimateSize: () => 76,
+    initialRect: { width: 960, height: 96 },
     overscan: 5,
   });
 
@@ -372,6 +375,7 @@ export function MediaViewRenderer({
           <DirectoryPathStrip rootFolderName={rootFolderName} subPath={activeDirectorySubPath} />
           <div
             className="finder-gallery-hero"
+            onClick={(e) => onItemClick?.(activeIndex, activeItem.filePath, e)}
             onDoubleClick={() => onQuickLook(activeItem.filePath)}
           >
             <img

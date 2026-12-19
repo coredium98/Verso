@@ -56,7 +56,9 @@
     "rotateMediaLossless",
     "startVoiceDictation",
     "stopVoiceDictation",
-    "exportPhotosNormalized"
+    "exportPhotosNormalized",
+    "getAIIndexProgress",
+    "setAIIndexPaused"
   ],
   "events": [
     "snapshotUpdated",
@@ -65,6 +67,7 @@
     "windowActiveChanged",
     "fullscreenChanged",
     "dragHoverChanged",
-    "voiceTranscriptUpdated"
+    "voiceTranscriptUpdated",
+    "aiIndexProgressUpdated"
   ]
 }

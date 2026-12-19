@@ -154,6 +154,11 @@ export function VersoStudio({
 
   const [applying, setApplying] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
+  const [lastStampedPreset, setLastStampedPreset] = useState<{
+    dateInput: string;
+    placeQuery: string;
+    selectedPlace: PlaceSuggestion | null;
+  } | null>(null);
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const scanReqSeqRef = useRef(0);
 
@@ -458,10 +463,15 @@ export function VersoStudio({
     return hasAnyField ? patch : null;
   };
 
-  const handleApplyBatch = async () => {
+  const handleApplyBatch = async (advanceToNext = false) => {
     if (selectedPaths.size === 0) return;
     const patch = buildPatch();
     if (!patch) return;
+
+    const stampedSet = new Set(selectedPaths);
+    const snapshotDate = dateInput.trim();
+    const snapshotPlaceQuery = placeQuery.trim();
+    const snapshotSelectedPlace = selectedPlace;
 
     setApplying(true);
     try {
@@ -470,6 +480,13 @@ export function VersoStudio({
         patch,
       });
       setCanUndoMetadata(res.canUndoMetadata);
+      if (snapshotDate || snapshotPlaceQuery || snapshotSelectedPlace) {
+        setLastStampedPreset({
+          dateInput: snapshotDate,
+          placeQuery: snapshotPlaceQuery,
+          selectedPlace: snapshotSelectedPlace,
+        });
+      }
       if (res.updatedCount > 0) {
         onStatusNotice(
           language === "en"
@@ -481,6 +498,30 @@ export function VersoStudio({
         applyUpdatedItemsInPlace(res.updatedItems);
       } else {
         await reload(true);
+      }
+      if (advanceToNext && visibleItems.length > 1) {
+        let lastIdx = -1;
+        visibleItems.forEach((item, idx) => {
+          if (stampedSet.has(item.filePath)) lastIdx = idx;
+        });
+        const afterCandidates = visibleItems.slice(lastIdx + 1);
+        const nextIncomplete = afterCandidates.find(
+          (item) => !stampedSet.has(item.filePath) && (!hasPhotoDate(item) || !hasPhotoPlace(item)),
+        );
+        const nextItem =
+          nextIncomplete ??
+          afterCandidates.find((item) => !stampedSet.has(item.filePath)) ??
+          visibleItems.find((item) => !stampedSet.has(item.filePath));
+        if (nextItem) {
+          const nextIdx = visibleItems.findIndex((i) => i.filePath === nextItem.filePath);
+          setSelectedPaths(new Set([nextItem.filePath]));
+          lastClickedIndexRef.current = nextIdx >= 0 ? nextIdx : null;
+          setDateInput("");
+          setPlaceQuery("");
+          setSelectedPlace(null);
+          setPeopleInput("");
+          setCaptionInput("");
+        }
       }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
@@ -1298,6 +1339,29 @@ export function VersoStudio({
               </div>
             )}
 
+            {lastStampedPreset && (
+              <button
+                type="button"
+                className="btn btn-secondary studio-reuse-prev-btn"
+                data-testid="studio-reuse-prev-btn"
+                onClick={() => {
+                  if (lastStampedPreset.dateInput) {
+                    setDateInput(lastStampedPreset.dateInput);
+                  }
+                  if (lastStampedPreset.selectedPlace) {
+                    setSelectedPlace(lastStampedPreset.selectedPlace);
+                    setPlaceQuery("");
+                  } else if (lastStampedPreset.placeQuery) {
+                    setSelectedPlace(null);
+                    setPlaceQuery(lastStampedPreset.placeQuery);
+                  }
+                }}
+              >
+                <SfIcon name="doc.on.doc" size={13} />
+                <span>{t.studioReusePrevDatePlaceButton}</span>
+              </button>
+            )}
+
             {/* 1. WHEN (Single smart natural-language field + optional calendar picker) */}
             <div className="grouped-tray studio-card">
               <div className="studio-card-title">
@@ -1591,14 +1655,32 @@ export function VersoStudio({
               <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>
             )}
 
-            <div className="studio-apply-footer">
+            <div
+              className="studio-apply-footer"
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canApply) {
+                  e.preventDefault();
+                  void handleApplyBatch(true);
+                }
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary studio-apply-pill-btn"
+                disabled={!canApply}
+                onClick={() => void handleApplyBatch(false)}
+              >
+                {t.studioApplyButton} ({selectedCount})
+              </button>
               <button
                 type="button"
                 className="btn btn-primary studio-apply-pill-btn"
+                data-testid="studio-apply-next-btn"
                 disabled={!canApply}
-                onClick={() => void handleApplyBatch()}
+                title={`${t.studioApplyAndNextButton} (⌘↵)`}
+                onClick={() => void handleApplyBatch(true)}
               >
-                {t.studioApplyButton} ({selectedCount})
+                {t.studioApplyAndNextButton}
               </button>
             </div>
           </div>

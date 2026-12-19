@@ -215,12 +215,23 @@ struct MetadataUndoBackup {
     files: Vec<(PathBuf, Vec<u8>)>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AIIndexProgressDTO {
+    pub is_indexing: bool,
+    pub is_paused: bool,
+    pub processed_count: usize,
+    pub total_count: usize,
+    pub current_filename: Option<String>,
+}
+
 pub struct VersoDaemon {
     state_file: Option<PathBuf>,
     state: Mutex<PersistedState>,
     pub metadata_cache: Arc<MetadataCache>,
     pub index_db: Arc<VersoIndexDB>,
     metadata_undo: Mutex<Option<MetadataUndoBackup>>,
+    ai_progress: Mutex<AIIndexProgressDTO>,
 }
 
 impl VersoDaemon {
@@ -239,6 +250,7 @@ impl VersoDaemon {
             metadata_cache: Arc::new(MetadataCache::new(metadata_cache_file)),
             index_db: Arc::new(VersoIndexDB::new(index_db_path)),
             metadata_undo: Mutex::new(None),
+            ai_progress: Mutex::new(AIIndexProgressDTO::default()),
         }
     }
 
@@ -2136,6 +2148,24 @@ impl VersoDaemon {
                 self.index_db.clear_all();
                 let stats = self.index_db.stats("sface-local");
                 serde_json::to_value(stats).map_err(|e| e.to_string())
+            }
+
+            "getAIIndexProgress" => {
+                let guard = self.ai_progress.lock().map_err(|e| e.to_string())?;
+                serde_json::to_value(&*guard).map_err(|e| e.to_string())
+            }
+
+            "setAIIndexPaused" => {
+                let paused = payload
+                    .get("paused")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let mut guard = self.ai_progress.lock().map_err(|e| e.to_string())?;
+                guard.is_paused = paused;
+                if paused {
+                    guard.is_indexing = false;
+                }
+                serde_json::to_value(&*guard).map_err(|e| e.to_string())
             }
 
             "analyzeFolderScans" => {

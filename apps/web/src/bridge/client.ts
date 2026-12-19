@@ -1,4 +1,5 @@
 import type {
+  AIIndexProgressDTO,
   AppSnapshot,
   ApplyInboxRoutingPayload,
   ApplyMetadataBatchResultDTO,
@@ -208,6 +209,14 @@ export type BridgeCommandMap = {
     payload: PhotoExportPayloadDTO;
     result: PhotoExportResultDTO;
   };
+  getAIIndexProgress: {
+    payload?: Record<string, never>;
+    result: AIIndexProgressDTO;
+  };
+  setAIIndexPaused: {
+    payload: { paused: boolean };
+    result: AIIndexProgressDTO;
+  };
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
@@ -233,6 +242,7 @@ declare global {
     __VERSO_FULLSCREEN__?: (fullscreen: boolean) => void;
     __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
     __VERSO_VOICE_TRANSCRIPT__?: (event: VoiceTranscriptEventDTO) => void;
+    __VERSO_AI_PROGRESS__?: (event: AIIndexProgressDTO) => void;
   }
 }
 
@@ -243,6 +253,7 @@ type WindowActiveListener = (active: boolean) => void;
 type FullscreenListener = (fullscreen: boolean) => void;
 type DragHoverListener = (hovering: boolean) => void;
 type VoiceTranscriptListener = (event: VoiceTranscriptEventDTO) => void;
+type AIIndexProgressListener = (event: AIIndexProgressDTO) => void;
 
 export interface BridgeTransport {
   invoke<K extends BridgeCommandName>(
@@ -515,6 +526,20 @@ class NativeOrPreviewTransport implements BridgeTransport {
           destinationDirectory: null,
           firstError: null,
         } as BridgeCommandMap[K]["result"];
+      case "getAIIndexProgress":
+      case "setAIIndexPaused": {
+        const paused =
+          command === "setAIIndexPaused"
+            ? Boolean((payload as BridgeCommandMap["setAIIndexPaused"]["payload"])?.paused)
+            : false;
+        return {
+          isIndexing: false,
+          isPaused: paused,
+          processedCount: 0,
+          totalCount: 0,
+          currentFilename: null,
+        } as BridgeCommandMap[K]["result"];
+      }
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
     }
@@ -529,6 +554,7 @@ export class VersoBridgeClient {
   private readonly fullscreenListeners = new Set<FullscreenListener>();
   private readonly dragListeners = new Set<DragHoverListener>();
   private readonly voiceListeners = new Set<VoiceTranscriptListener>();
+  private readonly aiProgressListeners = new Set<AIIndexProgressListener>();
   private readonly transport: BridgeTransport;
 
   constructor(transport: BridgeTransport = new NativeOrPreviewTransport()) {
@@ -566,6 +592,11 @@ export class VersoBridgeClient {
       };
       window.__VERSO_VOICE_TRANSCRIPT__ = (event: VoiceTranscriptEventDTO) => {
         for (const listener of this.voiceListeners) {
+          listener(event);
+        }
+      };
+      window.__VERSO_AI_PROGRESS__ = (event: AIIndexProgressDTO) => {
+        for (const listener of this.aiProgressListeners) {
           listener(event);
         }
       };
@@ -625,6 +656,13 @@ export class VersoBridgeClient {
     this.voiceListeners.add(listener);
     return () => {
       this.voiceListeners.delete(listener);
+    };
+  }
+
+  onAIIndexProgress(listener: AIIndexProgressListener): () => void {
+    this.aiProgressListeners.add(listener);
+    return () => {
+      this.aiProgressListeners.delete(listener);
     };
   }
 }

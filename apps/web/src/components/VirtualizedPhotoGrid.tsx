@@ -77,6 +77,7 @@ export function VirtualizedPhotoGrid({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (idx) => (rows[idx]?.kind === "header" ? 38 : estimatedTileRowHeight),
+    initialRect: { width: 960, height: 640 },
     overscan: 2,
   });
 

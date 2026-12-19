@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.1.0] - 2026-12-19
+
+### Added
+
+- **Rapid Archival Triage Flow**: Added **Apply & Next (`⌘↵`)** to stamp metadata and advance automatically to the next undated/incomplete photo, plus a one-click **Reuse previous date & place** preset in `Photos (Verso)`.
+- **Large Text & High Contrast Accessibility Modes**: Added user-selectable **Text size (Standard / Large)** and **High contrast** toggles in `Settings (⌘,)` without altering face-tagging coordinates.
+- **Live Startup AI Indexing Progress**: Added `getAIIndexProgress`, `setAIIndexPaused`, and `__VERSO_AI_PROGRESS__` push updates displaying a compact pausable progress indicator in the sidebar footer while startup face/OCR indexing runs.
+
 ## [1.0.1] - 2026-12-18
 
 ### Fixed

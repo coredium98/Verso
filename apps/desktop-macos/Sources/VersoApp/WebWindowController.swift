@@ -70,6 +70,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private var bridgeRouter: BridgeRouter?
     private var observerToken: UUID?
     private var mediaBatchToken: UUID?
+    private var aiProgressToken: UUID?
     private var isFrontendReady = false
     private var pendingMenuActions: [NativeMenuActionEventDTO] = []
 
@@ -170,6 +171,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         mediaBatchToken = daemon.addMediaBatchObserver { [weak self] batch in
             self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
         }
+        aiProgressToken = daemon.addAIIndexProgressObserver { [weak self] progress in
+            self?.callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: progress)
+        }
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] event in
             self?.callBridgeJSON(functionName: "__VERSO_VOICE_TRANSCRIPT__", payload: event)
         }
@@ -199,6 +203,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
                 value: win.styleMask.contains(.fullScreen)
             )
         }
+        callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: daemon.getAIIndexProgress())
         guard !pendingMenuActions.isEmpty else { return }
         let queued = pendingMenuActions
         pendingMenuActions.removeAll()
@@ -260,6 +265,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         if let mToken = mediaBatchToken {
             daemon.removeMediaBatchObserver(mToken)
             mediaBatchToken = nil
+        }
+        if let pToken = aiProgressToken {
+            daemon.removeAIIndexProgressObserver(pToken)
+            aiProgressToken = nil
         }
 
         if let wv = webView {

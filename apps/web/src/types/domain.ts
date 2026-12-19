@@ -129,6 +129,14 @@ export interface VersoIndexStatsDTO {
   activeFaceModel: string;
 }
 
+export interface AIIndexProgressDTO {
+  isIndexing: boolean;
+  isPaused: boolean;
+  processedCount: number;
+  totalCount: number;
+  currentFilename?: string | null;
+}
+
 export interface PhotoScanInsightDTO {
   filePath: string;
   suggestedDateISO?: string | null;
