@@ -1,8 +1,10 @@
 /**
- * DPR-aware, platform-adaptive thumbnail URL builder.
- * - Multiplies CSS pixel dimensions by `devicePixelRatio` (capped at 2x) for crisp Retina / 4K rendering.
- * - Appends `&mtime=` when available so WebKit + disk cache serve `Cache-Control: immutable` hits at 0 ms.
- * - Uses `http://verso.localhost/thumb` on Windows WebView2 (Tauri 2 custom scheme mapping) vs `verso://thumb` on macOS WebKit.
+ * DPR-aware, platform-adaptive thumbnail URL builder using strict RFC 3986 percent-encoding.
+ *
+ * IMPORTANT: Do NOT use `URLSearchParams.toString()` here, because `application/x-www-form-urlencoded`
+ * serializes spaces as `+`, whereas Apple's `URLComponents` (RFC 3986) treats `+` as a literal plus sign,
+ * breaking every folder or filename that contains spaces. `encodeURIComponent` encodes spaces as `%20`
+ * and literal `+` characters as `%2B`.
  */
 export function buildThumbUrl(
   filePath: string,
@@ -28,14 +30,15 @@ export function buildThumbUrl(
     /Win/i.test(navigator.userAgent);
 
   const base = isWindowsTauri ? "http://verso.localhost/thumb" : "verso://thumb";
-  const params = new URLSearchParams();
-  params.set("path", filePath);
-  params.set("size", String(physicalSize));
+  const queryParts = [
+    `path=${encodeURIComponent(filePath)}`,
+    `size=${encodeURIComponent(String(physicalSize))}`,
+  ];
   if (options?.mtime && options.mtime > 0) {
-    params.set("mtime", String(options.mtime));
+    queryParts.push(`mtime=${encodeURIComponent(String(options.mtime))}`);
   }
   if (options?.crop) {
-    params.set("crop", options.crop);
+    queryParts.push(`crop=${encodeURIComponent(options.crop)}`);
   }
-  return `${base}?${params.toString()}`;
+  return `${base}?${queryParts.join("&")}`;
 }

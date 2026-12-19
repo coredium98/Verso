@@ -1,6 +1,164 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
+import VersoMetadata
 import WebKit
+
+/// Serves static frontend assets over `verso://app/...` and bounded, disk-cached thumbnails over `verso://thumb?...`.
+@MainActor
+public final class VersoAssetSchemeHandler: NSObject, WKURLSchemeHandler {
+    private let rootDirectory: URL
+    private let thumbnailService: ThumbnailService
+    private var activeTasks: [ObjectIdentifier: any WKURLSchemeTask] = [:]
+    private var runningJobs: [ObjectIdentifier: Task<Void, Never>] = [:]
+
+    public init(rootDirectory: URL, thumbnailService: ThumbnailService = .shared) {
+        self.rootDirectory = rootDirectory.standardizedFileURL
+        self.thumbnailService = thumbnailService
+        super.init()
+    }
+
+    public func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+        guard let requestURL = urlSchemeTask.request.url else {
+            urlSchemeTask.didFailWithError(URLError(.badURL))
+            return
+        }
+
+        if requestURL.host == "thumb" {
+            let comps = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)
+            let requestedSize = comps?.queryItems?.first(where: { $0.name == "size" })?.value.flatMap(Int.init) ?? 320
+            let mtimeHint = comps?.queryItems?.first(where: { $0.name == "mtime" })?.value.flatMap(Int64.init) ?? 0
+            let cropParam = comps?.queryItems?.first(where: { $0.name == "crop" })?.value
+            guard var filePath = comps?.queryItems?.first(where: { $0.name == "path" })?.value,
+                  !filePath.isEmpty else {
+                urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+                return
+            }
+
+            // Defense-in-depth: if any caller serialized spaces as `+` instead of `%20`, recover the real path safely.
+            if !FileManager.default.fileExists(atPath: filePath), filePath.contains("+") {
+                let spaceCandidate = filePath.replacingOccurrences(of: "+", with: " ")
+                if FileManager.default.fileExists(atPath: spaceCandidate) {
+                    filePath = spaceCandidate
+                }
+            }
+
+            if let cached = thumbnailService.cachedInMemory(
+                filePath: filePath,
+                mtimeHint: mtimeHint,
+                requestedSize: requestedSize,
+                cropParam: cropParam
+            ) {
+                Self.finishJPEG(task: urlSchemeTask, requestURL: requestURL, data: cached, immutable: mtimeHint > 0)
+                return
+            }
+
+            let taskID = ObjectIdentifier(urlSchemeTask as AnyObject)
+            activeTasks[taskID] = urlSchemeTask
+            let service = thumbnailService
+
+            let job = Task.detached(priority: .utility) {
+                let thumbData = await service.thumbnailJPEG(
+                    forFilePath: filePath,
+                    mtimeHint: mtimeHint,
+                    requestedSize: requestedSize,
+                    cropParam: cropParam
+                )
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.runningJobs.removeValue(forKey: taskID)
+                    guard let task = self.activeTasks.removeValue(forKey: taskID) else {
+                        return
+                    }
+                    guard let thumbData else {
+                        task.didFailWithError(URLError(.fileDoesNotExist))
+                        return
+                    }
+                    Self.finishJPEG(task: task, requestURL: requestURL, data: thumbData, immutable: mtimeHint > 0)
+                }
+            }
+            runningJobs[taskID] = job
+            return
+        }
+
+        var relativePath = requestURL.path
+        if relativePath.isEmpty || relativePath == "/" {
+            relativePath = "/index.html"
+        }
+        let trimmed = relativePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let candidateURL = rootDirectory.appendingPathComponent(trimmed).standardizedFileURL
+
+        guard candidateURL.path.hasPrefix(rootDirectory.path),
+              let data = try? Data(contentsOf: candidateURL) else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let mimeType = Self.mimeType(forExtension: candidateURL.pathExtension)
+        let response = URLResponse(
+            url: requestURL,
+            mimeType: mimeType,
+            expectedContentLength: data.count,
+            textEncodingName: "utf-8"
+        )
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    public func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
+        let taskID = ObjectIdentifier(urlSchemeTask as AnyObject)
+        activeTasks.removeValue(forKey: taskID)
+        runningJobs.removeValue(forKey: taskID)?.cancel()
+    }
+
+    private static func finishJPEG(
+        task: any WKURLSchemeTask,
+        requestURL: URL,
+        data: Data,
+        immutable: Bool
+    ) {
+        let headers: [String: String] = immutable
+            ? [
+                "Content-Type": "image/jpeg",
+                "Content-Length": "\(data.count)",
+                "Cache-Control": "public, max-age=31536000, immutable",
+            ]
+            : [
+                "Content-Type": "image/jpeg",
+                "Content-Length": "\(data.count)",
+            ]
+        if let httpResponse = HTTPURLResponse(
+            url: requestURL,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: headers
+        ) {
+            task.didReceive(httpResponse)
+        } else {
+            task.didReceive(URLResponse(url: requestURL, mimeType: "image/jpeg", expectedContentLength: data.count, textEncodingName: nil))
+        }
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    private static func mimeType(forExtension ext: String) -> String {
+        switch ext.lowercased() {
+        case "html": return "text/html"
+        case "js", "mjs": return "text/javascript"
+        case "css": return "text/css"
+        case "json": return "application/json"
+        case "svg": return "image/svg+xml"
+        case "png": return "image/png"
+        case "woff2": return "font/woff2"
+        default:
+            if let utType = UTType(filenameExtension: ext), let mime = utType.preferredMIMEType {
+                return mime
+            }
+            return "application/octet-stream"
+        }
+    }
+}
 
 /// Resolution of macOS System Settings -> Desktop & Dock -> "Double-click a window's title bar to".
 public enum TitlebarDoubleClickAction: String, Sendable, Equatable {
@@ -17,14 +175,50 @@ public final class VersoWebView: WKWebView {
     }
 }
 
-/// NSWindow subclass that intercepts primary mouse gestures at the window boundary (`sendEvent`),
-/// providing zero-latency native 120Hz dragging & double-click zoom on the top titlebar band while
-/// preserving AppKit's outer resize borders, traffic lights, and deeper WebKit chrome drag regions.
+/// Native AppKit content container view wrapping `WKWebView`.
+/// Claims hit-testing for the top `36pt` titlebar inset (`mouseDownCanMoveWindow = true`) so AppKit's
+/// native WindowServer mover drags the window with zero dead zone while leaving `NSThemeFrame` resize
+/// edges and the 3 traffic-light buttons 100% native.
+@MainActor
+open class TitlebarHostContainerView: NSView {
+    open override var mouseDownCanMoveWindow: Bool {
+        true
+    }
+
+    open override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    open override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let win = window, !win.styleMask.contains(.fullScreen) else {
+            return super.hitTest(point)
+        }
+        let local = convert(point, from: superview)
+        guard bounds.contains(local) else {
+            return nil
+        }
+        let fromTop = bounds.height - local.y
+        if fromTop <= WindowSurfaceBehavior.nativeTitlebarStripHeightPt {
+            return self
+        }
+        return super.hitTest(point)
+    }
+
+    open override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2, let win = window {
+            WindowSurfaceBehavior.performTitlebarDoubleClick(on: win)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+}
+
+/// NSWindow subclass that records real mouse-down events without interfering with `super.sendEvent`
+/// so deeper WebKit chrome surfaces (`.pane-topbar`, `.sidebar`, `.right-rail`) can initiate drags too.
 @MainActor
 public final class VersoWindow: NSWindow {
     public private(set) var lastLeftMouseDownEvent: NSEvent?
     private var dragAnchorInWindow: NSPoint = .zero
-    private var isTitlebarDragArmed = false
     private var isWebChromeDragActive = false
 
     public override func sendEvent(_ event: NSEvent) {
@@ -34,26 +228,8 @@ public final class VersoWindow: NSWindow {
             dragAnchorInWindow = event.locationInWindow
             isWebChromeDragActive = false
 
-            if !styleMask.contains(.fullScreen)
-                && WindowSurfaceBehavior.isPointInNativeTitlebarStrip(
-                    pointInWindow: event.locationInWindow,
-                    windowSize: frame.size
-                ) {
-                if event.clickCount == 2 {
-                    isTitlebarDragArmed = false
-                    WindowSurfaceBehavior.performTitlebarDoubleClick(on: self)
-                    return
-                }
-                isTitlebarDragArmed = true
-                if event.cgEvent != nil {
-                    performDrag(with: event)
-                }
-                return
-            }
-            isTitlebarDragArmed = false
-
         case .leftMouseDragged:
-            if (isTitlebarDragArmed || isWebChromeDragActive) && !styleMask.contains(.fullScreen) {
+            if isWebChromeDragActive && !styleMask.contains(.fullScreen) {
                 let deltaX = event.locationInWindow.x - dragAnchorInWindow.x
                 let deltaY = event.locationInWindow.y - dragAnchorInWindow.y
                 var nextOrigin = NSPoint(
@@ -71,7 +247,6 @@ public final class VersoWindow: NSWindow {
             }
 
         case .leftMouseUp:
-            isTitlebarDragArmed = false
             isWebChromeDragActive = false
 
         default:
@@ -81,8 +256,6 @@ public final class VersoWindow: NSWindow {
         super.sendEvent(event)
     }
 
-    /// Invoked when the React UI detects primary `mousedown` on a `[data-window-drag="true"]` chrome surface
-    /// below the top 34pt titlebar strip (e.g. unified toolbar, sidebar chrome, inspector header, empty state).
     @discardableResult
     public func beginChromeDrag() -> Bool {
         guard !styleMask.contains(.fullScreen),
@@ -97,9 +270,6 @@ public final class VersoWindow: NSWindow {
         }
         dragAnchorInWindow = downEvent.locationInWindow
         isWebChromeDragActive = true
-        if downEvent.cgEvent != nil {
-            performDrag(with: downEvent)
-        }
         return true
     }
 }
@@ -107,26 +277,19 @@ public final class VersoWindow: NSWindow {
 /// Apple macOS Human Interface Guidelines window & chrome surface behavior helper.
 @MainActor
 public enum WindowSurfaceBehavior {
-    /// Outer resize perimeter reserved strictly for AppKit edge and corner resizing.
     public static let resizePerimeterPt: CGFloat = 5
-    /// Height of the top titlebar inset strip free of web controls (`--titlebar-top-inset: 36px`).
-    public static let nativeTitlebarStripHeightPt: CGFloat = 34
-    /// Horizontal width reserved at top-left for macOS close/minimize/zoom traffic-light widgets.
-    public static let trafficLightsClearanceWidthPt: CGFloat = 78
+    public static let nativeTitlebarStripHeightPt: CGFloat = 36
 
-    /// Configures a unified-toolbar macOS window so custom web chrome never collides with
-    /// AppKit resize borders, traffic lights, or hidden ghost title labels.
     public static func configureManagedWindow(_ window: NSWindow, minSize: NSSize) {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovable = true
-        window.isMovableByWindowBackground = false
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.minSize = minSize
     }
 
-    /// Returns `true` only when `pointInWindow` lies inside the window's interior and NOT on the
-    /// outer top/bottom/left/right resize borders or corners.
     public static func isPointInsideDraggableInterior(
         pointInWindow: NSPoint,
         windowSize: NSSize,
@@ -141,26 +304,6 @@ public enum WindowSurfaceBehavior {
             && pointInWindow.y < (windowSize.height - borderPt)
     }
 
-    /// Returns `true` when `pointInWindow` is inside the top titlebar strip, clear of both
-    /// the outer top/side resize borders and the top-left macOS traffic-light buttons.
-    public static func isPointInNativeTitlebarStrip(
-        pointInWindow: NSPoint,
-        windowSize: NSSize
-    ) -> Bool {
-        guard isPointInsideDraggableInterior(pointInWindow: pointInWindow, windowSize: windowSize) else {
-            return false
-        }
-        let fromTop = windowSize.height - pointInWindow.y
-        guard fromTop <= nativeTitlebarStripHeightPt else {
-            return false
-        }
-        if pointInWindow.x <= trafficLightsClearanceWidthPt {
-            return false
-        }
-        return true
-    }
-
-    /// Maps macOS `AppleActionOnDoubleClick` UserDefaults value to the expected window action.
     public nonisolated static func resolveDoubleClickAction(
         applePreference: String?
     ) -> TitlebarDoubleClickAction {
@@ -178,7 +321,6 @@ public enum WindowSurfaceBehavior {
         }
     }
 
-    /// Performs the user's preferred macOS titlebar double-click action (Zoom/Fill, Minimize, or None).
     @discardableResult
     public static func performTitlebarDoubleClick(
         on window: NSWindow,

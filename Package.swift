@@ -25,7 +25,7 @@ let package = Package(
         ),
         .target(
             name: "VersoSystem",
-            dependencies: ["VersoCore"],
+            dependencies: ["VersoCore", "VersoMetadata"],
             path: "apps/desktop-macos/Sources/VersoSystem"
         ),
         .executableTarget(

@@ -218,22 +218,18 @@ public final class ThumbnailService: @unchecked Sendable {
             )
         }
 
-        let ext = fileURL.pathExtension.lowercased()
         let kind = MediaKind.classify(filename: fileURL.lastPathComponent)
 
-        // 3. Videos or large TIFF/RAW files: use QuickLook system thumbnailer first for speed & video frame support
-        if kind == .video || ext == "tif" || ext == "tiff" {
-            if let qlData = await quickLookThumbnailJPEG(
+        // 3. Videos: extract representative frame via QuickLook system thumbnailer
+        if kind == .video {
+            return await quickLookThumbnailJPEG(
                 for: fileURL,
                 maxPixelSize: bucketSize,
-                types: [.thumbnail]
-            ) {
-                return qlData
-            }
-            if kind == .video { return nil }
+                types: [.thumbnail, .lowQualityThumbnail]
+            )
         }
 
-        // 4. Local photo ImageIO thumbnail generator
+        // 4. Local photos (including 70 MB .tif scans): decode directly in-process via ImageIO (~2x faster than XPC QuickLook)
         return MediaMetadataWriter.createThumbnailJPEG(
             forFilePath: fileURL.path,
             maxPixelSize: bucketSize
