@@ -1,9 +1,10 @@
-use crate::core::metadata::{FaceRegion, MediaKind, MediaMetadataDTO};
+use crate::core::metadata::{FaceRegion, MediaMetadataDTO};
+use crate::core::naming::MediaKind;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -763,6 +764,7 @@ pub fn cluster_indexed_faces(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     fn sample_photo(path: &str, name: &str, named_faces: Vec<FaceRegion>) -> MediaMetadataDTO {
         MediaMetadataDTO {
