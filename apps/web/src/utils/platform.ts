@@ -1,10 +1,16 @@
 export type DesktopPlatform = "macos" | "windows" | "linux";
 
-export function detectDesktopPlatform(): DesktopPlatform {
+export function detectDesktopPlatform(userAgentOverride?: string): DesktopPlatform {
+  if (typeof userAgentOverride === "string") {
+    const ua = userAgentOverride.toLowerCase();
+    if (ua.includes("mac") || ua.includes("darwin")) return "macos";
+    if (/\bwin(?:dows|32|64|nt)\b/.test(ua)) return "windows";
+    return "linux";
+  }
   if (typeof navigator === "undefined") return "macos";
   const ua = `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`.toLowerCase();
-  if (ua.includes("win")) return "windows";
-  if (ua.includes("mac")) return "macos";
+  if (ua.includes("mac") || ua.includes("darwin")) return "macos";
+  if (/\bwin(?:dows|32|64|nt)\b/.test(ua)) return "windows";
   return "linux";
 }
 

@@ -6,6 +6,8 @@ import type {
   ArchivalInventoryPayloadDTO,
   ArchivalInventoryResultDTO,
   CapitalizationPreviewDTO,
+  CreateContactPayloadDTO,
+  CreateContactResultDTO,
   FaceRegionDTO,
   FaceSuggestionDTO,
   FolderScanAnalysisDTO,
@@ -173,6 +175,10 @@ export type BridgeCommandMap = {
   searchContacts: {
     payload: { query: string };
     result: string[];
+  };
+  createContact: {
+    payload: CreateContactPayloadDTO;
+    result: CreateContactResultDTO;
   };
   suggestFaces: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
@@ -479,6 +485,19 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "dismissError":
         this.previewState = { ...this.previewState, lastError: null };
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
+      case "searchContacts":
+        return [] as BridgeCommandMap[K]["result"];
+      case "createContact": {
+        const p = payload as BridgeCommandMap["createContact"]["payload"];
+        const full = `${p?.givenName ?? ""} ${p?.familyName ?? ""}`.trim();
+        return {
+          created: true,
+          alreadyExists: false,
+          displayName: full || p?.nickname || "",
+          contactIdentifier: "preview-contact-id",
+          error: null,
+        } as BridgeCommandMap[K]["result"];
+      }
       case "previewWhitespaceCleanup":
         return {
           totalFiles: 0,

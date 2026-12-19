@@ -266,6 +266,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let query = (payload["query"] as? String) ?? ""
             return try encodeSuccess(await daemon.searchContacts(query: query))
 
+        case "createContact":
+            let dto = try decodePayload(CreateContactPayloadDTO.self, from: payload)
+            return try encodeSuccess(await daemon.createContact(dto))
+
         case "suggestFaces":
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String

@@ -2311,6 +2311,27 @@ impl VersoDaemon {
 
             "searchContacts" => Ok(json!([])),
 
+            "createContact" => {
+                let given = str_field("givenName");
+                let family = opt_str_field("familyName").unwrap_or_default();
+                let nickname = opt_str_field("nickname").unwrap_or_default();
+                let full = format!("{} {}", given.trim(), family.trim())
+                    .trim()
+                    .to_string();
+                let display_name = if full.is_empty() {
+                    nickname.trim().to_string()
+                } else {
+                    full
+                };
+                Ok(json!({
+                    "created": false,
+                    "alreadyExists": false,
+                    "displayName": display_name,
+                    "contactIdentifier": Value::Null,
+                    "error": "Apple Contacts creation is only available on macOS."
+                }))
+            }
+
             "suggestFaces" => {
                 let file_path = str_field("filePath");
                 let rule_id = str_field("ruleID");
