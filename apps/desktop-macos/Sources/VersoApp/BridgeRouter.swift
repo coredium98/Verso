@@ -228,6 +228,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             windowController?.updateWindowTitle(title)
             return try encodeSuccess(["ok": true])
 
+        case "beginWindowDrag":
+            windowController?.beginWindowDrag()
+            return try encodeSuccess(["ok": true])
+
+        case "zoomWindow":
+            windowController?.zoomOrMinimizeWindowFromTitlebar()
+            return try encodeSuccess(["ok": true])
+
         case "clearActivity":
             return try encodeSuccess(await daemon.clearActivity())
 

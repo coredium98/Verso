@@ -979,7 +979,7 @@ impl VersoDaemon {
                 serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
             }
 
-            "setWindowTitle" => Ok(json!({ "ok": true })),
+            "setWindowTitle" | "beginWindowDrag" | "zoomWindow" => Ok(json!({ "ok": true })),
 
             "inspectMedia" => {
                 let file_path = str_field("filePath");
@@ -2072,6 +2072,14 @@ impl VersoDaemon {
 mod tests {
     use super::*;
 
+    fn write_real_png(path: &Path, width: u32, height: u32) {
+        let img: image::ImageBuffer<image::Rgba<u8>, Vec<u8>> =
+            image::ImageBuffer::from_fn(width, height, |x, y| {
+                image::Rgba([(x % 255) as u8, (y % 255) as u8, 160, 255])
+            });
+        img.save(path).unwrap();
+    }
+
     #[test]
     fn dispatches_rule_lifecycle_renames_undo_and_two_phase_media_listing() {
         let tmp = std::env::temp_dir().join(format!("verso-daemon-test-{}", std::process::id()));
@@ -2079,7 +2087,7 @@ mod tests {
         let root = tmp.join("Archive");
         let sub = root.join("vacances 1985");
         fs::create_dir_all(&sub).unwrap();
-        fs::write(sub.join("existing.jpg"), b"baseline").unwrap();
+        write_real_png(&sub.join("existing.png"), 40, 30);
 
         let daemon = Arc::new(VersoDaemon::new(
             Some(tmp.join("state.json")),
@@ -2114,9 +2122,9 @@ mod tests {
             "Vacances 1985"
         );
 
-        // Drop a new photo after baseline and scanRuleNow -> stamps Vacances 1985-1.jpg
+        // Drop a real PNG photo after baseline and scanRuleNow -> stamps Vacances 1985-1.png
         let cap_sub = root.join("Vacances 1985");
-        fs::write(cap_sub.join("  new   drop .jpg"), b"newphoto").unwrap();
+        write_real_png(&cap_sub.join("  new   drop .png"), 80, 60);
 
         let _ = daemon
             .dispatch(
@@ -2125,7 +2133,7 @@ mod tests {
                 Arc::clone(&noop),
             )
             .unwrap();
-        assert!(cap_sub.join("new drop.jpg").is_file());
+        assert!(cap_sub.join("new drop.png").is_file());
 
         let scanned = daemon
             .dispatch(
@@ -2134,7 +2142,7 @@ mod tests {
                 Arc::clone(&noop),
             )
             .unwrap();
-        assert!(cap_sub.join("Vacances 1985-1.jpg").is_file());
+        assert!(cap_sub.join("Vacances 1985-1.png").is_file());
         assert!(!scanned["recentActivity"].as_array().unwrap().is_empty());
 
         // Phase-1 fastOnly media listing
@@ -2154,11 +2162,11 @@ mod tests {
             .unwrap();
         assert_eq!(phase1.as_array().unwrap().len(), 2);
 
-        // Undo latest batch restores "new drop.jpg"
+        // Undo latest batch restores "new drop.png"
         let _ = daemon
             .dispatch("undoLatestBatch", json!({}), Arc::clone(&noop))
             .unwrap();
-        assert!(cap_sub.join("new drop.jpg").is_file());
+        assert!(cap_sub.join("new drop.png").is_file());
 
         let _ = fs::remove_dir_all(&tmp);
     }

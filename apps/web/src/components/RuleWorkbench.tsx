@@ -141,7 +141,11 @@ export function RuleWorkbench({
   if (!rule) {
     return (
       <main className="main-pane">
-        <div className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
+        <div
+          className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}
+          data-window-drag="true"
+          data-window-zoom="true"
+        >
           <div className="glass-capsule">
             <button
               type="button"
@@ -165,7 +169,7 @@ export function RuleWorkbench({
             </button>
           </div>
         </div>
-        <div className="empty-workbench">
+        <div className="empty-workbench" data-window-drag="true">
           <h2>{t.noFoldersTitle}</h2>
           <p className="muted-note">{t.noFoldersBody}</p>
           <button type="button" className="btn btn-primary" onClick={onAddFolder}>
@@ -198,7 +202,11 @@ export function RuleWorkbench({
 
   return (
     <main className="main-pane">
-      <header className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
+      <header
+        className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}
+        data-window-drag="true"
+        data-window-zoom="true"
+      >
         <div className="pane-topbar-left">
           <div className="glass-capsule">
             <button

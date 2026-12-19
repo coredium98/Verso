@@ -39,6 +39,8 @@ export type BridgeCommandMap = {
   setLaunchAtLogin: { payload: { enabled: boolean }; result: AppSnapshot };
   setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
   setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
+  beginWindowDrag: { payload?: Record<string, never>; result: { ok: boolean } };
+  zoomWindow: { payload?: Record<string, never>; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   listFolderMedia: {
     payload: {
@@ -184,6 +186,7 @@ declare global {
     __VERSO_PUSH_MEDIA_BATCH__?: (event: MediaMetadataBatchEventDTO) => void;
     __VERSO_MENU_ACTION__?: (event: NativeMenuActionEvent) => void;
     __VERSO_WINDOW_ACTIVE__?: (active: boolean) => void;
+    __VERSO_FULLSCREEN__?: (fullscreen: boolean) => void;
     __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
   }
 }
@@ -192,6 +195,7 @@ type SnapshotListener = (snapshot: AppSnapshot) => void;
 type MediaBatchListener = (event: MediaMetadataBatchEventDTO) => void;
 type MenuActionListener = (event: NativeMenuActionEvent) => void;
 type WindowActiveListener = (active: boolean) => void;
+type FullscreenListener = (fullscreen: boolean) => void;
 type DragHoverListener = (hovering: boolean) => void;
 
 export interface BridgeTransport {
@@ -202,7 +206,7 @@ export interface BridgeTransport {
 }
 
 class NativeOrPreviewTransport implements BridgeTransport {
-  private mockState: AppSnapshot = {
+  private previewState: AppSnapshot = {
     version: "0.1.0",
     isGloballyPaused: false,
     launchAtLoginEnabled: false,
@@ -308,21 +312,21 @@ class NativeOrPreviewTransport implements BridgeTransport {
   ): BridgeCommandMap[K]["result"] {
     switch (command) {
       case "getSnapshot":
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       case "setGlobalPause": {
         const p = payload as BridgeCommandMap["setGlobalPause"]["payload"];
-        this.mockState = { ...this.mockState, isGloballyPaused: p.paused };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        this.previewState = { ...this.previewState, isGloballyPaused: p.paused };
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       }
       case "setShowMenuBarExtra": {
         const p = payload as BridgeCommandMap["setShowMenuBarExtra"]["payload"];
-        this.mockState = { ...this.mockState, showMenuBarExtra: p.visible };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        this.previewState = { ...this.previewState, showMenuBarExtra: p.visible };
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       }
       case "setLanguage": {
         const p = payload as BridgeCommandMap["setLanguage"]["payload"];
-        this.mockState = { ...this.mockState, uiLanguage: p.language };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        this.previewState = { ...this.previewState, uiLanguage: p.language };
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       }
       case "inspectMedia":
         return {
@@ -341,34 +345,36 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "revealInFinder":
       case "copyToClipboard":
       case "setWindowTitle":
+      case "beginWindowDrag":
+      case "zoomWindow":
       case "openPrivacySettings":
         return { ok: true } as BridgeCommandMap[K]["result"];
       case "clearActivity":
-        this.mockState = { ...this.mockState, recentActivity: [] };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        this.previewState = { ...this.previewState, recentActivity: [] };
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       case "undoRename": {
         const p = payload as BridgeCommandMap["undoRename"]["payload"];
-        const targetID = p?.recordID ?? this.mockState.recentActivity[0]?.id;
-        this.mockState = {
-          ...this.mockState,
-          recentActivity: this.mockState.recentActivity.filter((r) => r.id !== targetID),
+        const targetID = p?.recordID ?? this.previewState.recentActivity[0]?.id;
+        this.previewState = {
+          ...this.previewState,
+          recentActivity: this.previewState.recentActivity.filter((r) => r.id !== targetID),
         };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       }
       case "undoLatestBatch": {
-        const first = this.mockState.recentActivity[0];
-        if (!first) return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
-        this.mockState = {
-          ...this.mockState,
+        const first = this.previewState.recentActivity[0];
+        if (!first) return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
+        this.previewState = {
+          ...this.previewState,
           recentActivity: first.batchID
-            ? this.mockState.recentActivity.filter((r) => r.batchID !== first.batchID)
-            : this.mockState.recentActivity.slice(1),
+            ? this.previewState.recentActivity.filter((r) => r.batchID !== first.batchID)
+            : this.previewState.recentActivity.slice(1),
         };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       }
       case "dismissError":
-        this.mockState = { ...this.mockState, lastError: null };
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        this.previewState = { ...this.previewState, lastError: null };
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       case "previewWhitespaceCleanup":
         return {
           totalFiles: 0,
@@ -415,7 +421,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
           canUndoMetadata: false,
         } as BridgeCommandMap[K]["result"];
       default:
-        return structuredClone(this.mockState) as BridgeCommandMap[K]["result"];
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
     }
   }
 }
@@ -425,6 +431,7 @@ export class VersoBridgeClient {
   private readonly mediaBatchListeners = new Set<MediaBatchListener>();
   private readonly menuListeners = new Set<MenuActionListener>();
   private readonly activeListeners = new Set<WindowActiveListener>();
+  private readonly fullscreenListeners = new Set<FullscreenListener>();
   private readonly dragListeners = new Set<DragHoverListener>();
   private readonly transport: BridgeTransport;
 
@@ -449,6 +456,11 @@ export class VersoBridgeClient {
       window.__VERSO_WINDOW_ACTIVE__ = (active: boolean) => {
         for (const listener of this.activeListeners) {
           listener(active);
+        }
+      };
+      window.__VERSO_FULLSCREEN__ = (fullscreen: boolean) => {
+        for (const listener of this.fullscreenListeners) {
+          listener(fullscreen);
         }
       };
       window.__VERSO_DRAG_HOVER__ = (hovering: boolean) => {
@@ -491,6 +503,13 @@ export class VersoBridgeClient {
     this.activeListeners.add(listener);
     return () => {
       this.activeListeners.delete(listener);
+    };
+  }
+
+  onFullscreenChange(listener: FullscreenListener): () => void {
+    this.fullscreenListeners.add(listener);
+    return () => {
+      this.fullscreenListeners.delete(listener);
     };
   }
 

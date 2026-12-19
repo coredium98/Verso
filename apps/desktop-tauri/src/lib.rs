@@ -86,6 +86,24 @@ async fn verso_ipc(
         return Ok(json!({ "ok": true }));
     }
 
+    if command == "beginWindowDrag" {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.start_dragging();
+        }
+        return Ok(json!({ "ok": true }));
+    }
+
+    if command == "zoomWindow" {
+        if let Some(window) = app.get_webview_window("main") {
+            if window.is_maximized().unwrap_or(false) {
+                let _ = window.unmaximize();
+            } else {
+                let _ = window.maximize();
+            }
+        }
+        return Ok(json!({ "ok": true }));
+    }
+
     let daemon_arc = Arc::clone(daemon.inner());
     let app_handle = app.clone();
     let callback: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> =

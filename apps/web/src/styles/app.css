@@ -102,8 +102,11 @@ input[type="search"] {
   cursor: col-resize;
 }
 
-.split-divider:hover {
+.split-divider:hover,
+.split-divider:focus-visible,
+.split-divider.is-dragging {
   background-color: var(--color-accent-safelight);
+  outline: none;
 }
 
 /* Finder Drop Zone */
@@ -496,6 +499,8 @@ input[type="search"] {
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   border-bottom: 1px solid var(--color-hairline);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .pane-topbar.is-sidebar-collapsed {

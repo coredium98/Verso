@@ -16,6 +16,7 @@ test:
 	swift test
 
 check:
+	npm run hygiene
 	npm run format:check
 	npm run lint
 	npm run typecheck

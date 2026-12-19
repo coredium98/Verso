@@ -63,6 +63,12 @@
   --radius-dialog: 14px;
 }
 
+/* macOS Fullscreen Space: traffic lights move to auto-hidden menu bar */
+:root[data-fullscreen="true"] {
+  --titlebar-leading-inset: 0px;
+  --titlebar-top-inset: 14px;
+}
+
 /* Windows 11 Fluent Design adaptation (Segoe UI Variable, Fluent radii, right caption controls) */
 :root[data-platform="windows"] {
   --font-display:

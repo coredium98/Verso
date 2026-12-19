@@ -59,9 +59,13 @@ export function ActivityAndInspector({
   };
 
   return (
-    <aside className="right-rail" style={{ width: `${width}px` }}>
+    <aside className="right-rail" style={{ width: `${width}px` }} data-window-drag="true">
       <section className="activity-box">
-        <div className="sidebar-section-header" style={{ padding: "0 2px" }}>
+        <div
+          className="sidebar-section-header"
+          style={{ padding: "0 2px" }}
+          data-window-zoom="true"
+        >
           <span className="sidebar-section-title">{t.activityTitle}</span>
           {activity.length > 0 && (
             <button type="button" className="btn btn-quiet" onClick={onClearActivity}>
@@ -129,7 +133,7 @@ export function ActivityAndInspector({
           <p className="muted-note">{t.inspectorEmpty}</p>
         ) : (
           <>
-            <div className="meta-list">
+            <div className="meta-list" data-no-drag="true">
               <div className="meta-row">
                 <span className="meta-key">{t.metaKind}</span>
                 <span className="meta-val">{formatKind(inspectedMetadata.mediaKind)}</span>
