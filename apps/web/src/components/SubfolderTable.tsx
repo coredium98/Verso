@@ -6,6 +6,7 @@ import type {
   SetSubfolderOverridePayload,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
+import { joinDisplayPath } from "../utils/platform";
 
 type SubfolderFilterMode = "all" | "custom" | "paused";
 
@@ -98,7 +99,7 @@ function SubfolderRow({
 
   const hasCustomSettings =
     sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
-  const fullSubPath = `${rule.folderPath.replace(/\/+$/, "")}/${sub.relativePath}`;
+  const fullSubPath = joinDisplayPath(rule.folderPath, sub.relativePath);
 
   return (
     <tr

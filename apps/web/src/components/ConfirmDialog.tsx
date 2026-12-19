@@ -46,10 +46,10 @@ export function ConfirmDialog({
           {body}
         </p>
         <div className="alert-buttons">
-          <button type="button" className="btn" onClick={onCancel}>
+          <button type="button" className="btn btn-secondary" onClick={onCancel} autoFocus>
             {cancelLabel}
           </button>
-          <button type="button" className="btn btn-primary" onClick={onConfirm} autoFocus>
+          <button type="button" className="btn btn-destructive" onClick={onConfirm}>
             {confirmLabel}
           </button>
         </div>

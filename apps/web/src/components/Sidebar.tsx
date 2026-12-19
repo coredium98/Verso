@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
+import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { APP_VERSION } from "../utils/updateChecker";
 import { SfIcon } from "./SfIcons";
 import type { AppSnapshot, DiscoveredSubfolderDTO, FolderRuleDTO } from "../types/domain";
@@ -35,7 +36,7 @@ function buildSubfolderTree(subfolders: DiscoveredSubfolderDTO[]): SubfolderTree
   );
 
   for (const sub of sorted) {
-    const parts = sub.relativePath.split("/").filter(Boolean);
+    const parts = splitPathSegments(sub.relativePath);
     let currentPath = "";
     let parentList = roots;
 
@@ -281,7 +282,7 @@ export function Sidebar({
         <button
           type="button"
           className="sidebar-settings-btn"
-          title={`${t.settingsTitle} (⌘,)`}
+          title={`${t.settingsTitle} (${formatPrimaryShortcut(",")})`}
           onClick={onOpenSettings}
         >
           <span className="sidebar-settings-left">

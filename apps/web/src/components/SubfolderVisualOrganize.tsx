@@ -7,6 +7,7 @@ import type {
   SetSubfolderOverridePayload,
   UILanguage,
 } from "../types/domain";
+import { joinDisplayPath } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
@@ -74,7 +75,7 @@ export function SubfolderVisualOrganize({
     return Array.from(set).filter(Boolean);
   }, [subfolder.effectivePrefix, subfolder.knownPrefixes]);
 
-  const fullSubfolderPath = `${rule.folderPath}/${subfolder.relativePath}`;
+  const fullSubfolderPath = joinDisplayPath(rule.folderPath, subfolder.relativePath);
 
   const commitPrefix = () => {
     const cleaned = prefixDraft.trim();

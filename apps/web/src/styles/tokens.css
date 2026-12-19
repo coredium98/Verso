@@ -51,10 +51,12 @@
     sans-serif;
   --font-text:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --font-sans: var(--font-text);
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Platform chrome geometry */
   --titlebar-leading-inset: 76px;
+  --titlebar-top-inset: 36px;
   --radius-control: 8px;
   --radius-pill: 999px;
   --radius-tray: 12px;
@@ -69,6 +71,7 @@
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   --titlebar-leading-inset: 0px;
+  --titlebar-top-inset: 14px;
   --radius-control: 6px;
   --radius-tray: 8px;
   --radius-dialog: 10px;

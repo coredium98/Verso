@@ -8,6 +8,7 @@ import type {
   UpdateRulePayload,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
+import { splitPathSegments } from "../utils/platform";
 import { type FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SfIcon } from "./SfIcons";
@@ -140,7 +141,7 @@ export function RuleWorkbench({
   if (!rule) {
     return (
       <main className="main-pane">
-        <div className="pane-topbar">
+        <div className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
           <div className="glass-capsule">
             <button
               type="button"
@@ -193,11 +194,11 @@ export function RuleWorkbench({
     }
   };
 
-  const pathSegments = rule.folderPath.split("/").filter(Boolean);
+  const pathSegments = splitPathSegments(rule.folderPath);
 
   return (
     <main className="main-pane">
-      <header className="pane-topbar">
+      <header className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
         <div className="pane-topbar-left">
           <div className="glass-capsule">
             <button

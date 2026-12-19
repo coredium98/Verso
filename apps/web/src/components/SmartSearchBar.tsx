@@ -7,6 +7,7 @@ import {
   type SearchToken,
   type SearchTokenKind,
 } from "../utils/mediaSearch";
+import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { SfIcon, type SfIconName } from "./SfIcons";
 
 export type SearchScope = "current" | "parent";
@@ -148,7 +149,7 @@ export function SmartSearchBar({
 
   const hasActiveSearch = query.trim().length > 0 || tokens.length > 0;
   const currentFolderShortName = currentSubfolderPath
-    ? (currentSubfolderPath.split("/").filter(Boolean).pop() ?? currentSubfolderPath)
+    ? (splitPathSegments(currentSubfolderPath).pop() ?? currentSubfolderPath)
     : null;
   const showScopeBar = Boolean(currentFolderShortName) || hasActiveSearch;
 
@@ -211,7 +212,7 @@ export function SmartSearchBar({
             <SfIcon name="xmark" size={12} />
           </button>
         ) : (
-          <kbd className="smart-search-kbd">⌘F</kbd>
+          <kbd className="smart-search-kbd">{formatPrimaryShortcut("F")}</kbd>
         )}
 
         {focused && suggestions.length > 0 && (

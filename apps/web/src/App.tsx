@@ -12,6 +12,7 @@ import { SettingsModal, type AppearanceMode } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
+import { joinDisplayPath } from "./utils/platform";
 import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
 import type {
   AppSnapshot,
@@ -688,6 +689,15 @@ export function App() {
         return;
       }
 
+      // Cmd/Ctrl+Shift+N: Create new subfolder in Organization view
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setActiveTab("organize");
+        setSelectedSubfolderPath(null);
+        setNewFolderTrigger((n) => n + 1);
+        return;
+      }
+
       // Cmd/Ctrl+R: Scan active folder
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "r") {
         if (selectedRule) {
@@ -735,15 +745,27 @@ export function App() {
     toggleSidebar,
   ]);
 
-  // Split-view divider pointer dragging
+  // Split-view divider pointer dragging + dynamic viewport clamping so sidebars never crush main-pane
   useEffect(() => {
+    const clampRailsToViewport = () => {
+      const vw = window.innerWidth;
+      const maxSidebar = Math.max(176, Math.min(340, Math.floor(vw * 0.28)));
+      const maxInspector = Math.max(220, Math.min(440, Math.floor(vw * 0.3)));
+      setSidebarWidth((prev) => Math.min(prev, maxSidebar));
+      setInspectorWidth((prev) => Math.min(prev, maxInspector));
+    };
+    clampRailsToViewport();
+
     const handleMouseMove = (e: MouseEvent) => {
+      const vw = window.innerWidth;
       if (draggingPaneRef.current === "sidebar") {
-        const clamped = Math.max(188, Math.min(340, e.clientX));
+        const maxSidebar = Math.max(176, Math.min(340, Math.floor(vw * 0.3)));
+        const clamped = Math.max(176, Math.min(maxSidebar, e.clientX));
         setSidebarWidth(clamped);
         window.localStorage.setItem(STORAGE_KEYS.sidebarWidth, String(clamped));
       } else if (draggingPaneRef.current === "inspector") {
-        const clamped = Math.max(240, Math.min(440, window.innerWidth - e.clientX));
+        const maxInspector = Math.max(220, Math.min(440, Math.floor(vw * 0.32)));
+        const clamped = Math.max(220, Math.min(maxInspector, vw - e.clientX));
         setInspectorWidth(clamped);
         window.localStorage.setItem(STORAGE_KEYS.inspectorWidth, String(clamped));
       }
@@ -752,9 +774,11 @@ export function App() {
       draggingPaneRef.current = null;
     };
 
+    window.addEventListener("resize", clampRailsToViewport);
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
     return () => {
+      window.removeEventListener("resize", clampRailsToViewport);
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
@@ -896,7 +920,7 @@ export function App() {
     rule: FolderRuleDTO,
     sub: DiscoveredSubfolderDTO,
   ) => {
-    const fullPath = `${rule.folderPath}/${sub.relativePath}`;
+    const fullPath = joinDisplayPath(rule.folderPath, sub.relativePath);
     const hasCustom =
       sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
     const entries: ContextMenuEntry[] = [

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type { TranslationCatalog } from "../i18n/types";
 import type { UILanguage } from "../types/domain";
+import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { SfIcon } from "./SfIcons";
 
@@ -53,15 +54,19 @@ export function SettingsModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const platform = detectDesktopPlatform();
   const shortcuts = [
-    { keys: "⌘F", label: t.shortcutSearch },
-    { keys: "⌘,", label: t.shortcutSettings },
-    { keys: "⌘1 / ⌘2 / ⌘3", label: t.shortcutTabs },
-    { keys: "⌘A", label: t.shortcutSelectAll },
+    { keys: formatPrimaryShortcut("F", { platform }), label: t.shortcutSearch },
+    { keys: formatPrimaryShortcut(",", { platform }), label: t.shortcutSettings },
+    {
+      keys: `${formatPrimaryShortcut("1", { platform })} / ${formatPrimaryShortcut("2", { platform })} / ${formatPrimaryShortcut("3", { platform })}`,
+      label: t.shortcutTabs,
+    },
+    { keys: formatPrimaryShortcut("A", { platform }), label: t.shortcutSelectAll },
     { keys: "Space", label: t.shortcutQuickLook },
-    { keys: "⌘Z", label: t.shortcutUndo },
-    { keys: "⌘R", label: t.shortcutScan },
-    { keys: "⌘N", label: t.shortcutNewFolder },
+    { keys: formatPrimaryShortcut("Z", { platform }), label: t.shortcutUndo },
+    { keys: formatPrimaryShortcut("R", { platform }), label: t.shortcutScan },
+    { keys: formatPrimaryShortcut("N", { shift: true, platform }), label: t.shortcutNewFolder },
   ];
 
   return createPortal(
@@ -137,18 +142,20 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <div className="settings-row">
-                <span className="settings-row-label">{t.menuBarIconLabel}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showMenuBarExtra}
-                  className="mac-switch"
-                  onClick={() => onToggleShowMenuBarExtra(!showMenuBarExtra)}
-                >
-                  <span className="mac-switch-thumb" />
-                </button>
-              </div>
+              {platform === "macos" && (
+                <div className="settings-row">
+                  <span className="settings-row-label">{t.menuBarIconLabel}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showMenuBarExtra}
+                    className="mac-switch"
+                    onClick={() => onToggleShowMenuBarExtra(!showMenuBarExtra)}
+                  >
+                    <span className="mac-switch-thumb" />
+                  </button>
+                </div>
+              )}
 
               <div className="settings-row">
                 <span className="settings-row-label">{t.launchAtLoginLabel}</span>

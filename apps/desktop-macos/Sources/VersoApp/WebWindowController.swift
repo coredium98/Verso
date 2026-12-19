@@ -261,7 +261,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             config.setURLSchemeHandler(VersoAssetSchemeHandler(rootDirectory: webRoot), forURLScheme: "verso")
         }
 
-        let initialRect = NSRect(x: 0, y: 0, width: 1120, height: 740)
+        let initialRect = NSRect(x: 0, y: 0, width: 1160, height: 760)
         let wv = WKWebView(frame: initialRect, configuration: config)
         wv.autoresizingMask = [.width, .height]
         wv.setValue(false, forKey: "drawsBackground")
@@ -298,7 +298,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         win.isMovableByWindowBackground = true
         win.collectionBehavior.insert(.fullScreenPrimary)
         win.backgroundColor = NSColor(srgbRed: 0.051, green: 0.051, blue: 0.051, alpha: 1.0)
-        win.minSize = NSSize(width: 860, height: 560)
+        win.minSize = NSSize(width: 860, height: 580)
         win.isReleasedWhenClosed = false
         win.contentView = dropContainer
         win.delegate = self
