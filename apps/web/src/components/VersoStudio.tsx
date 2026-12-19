@@ -9,8 +9,10 @@ import type {
   MediaMetadataPatchDTO,
   PhotoExportFormat,
   PhotoScanInsightDTO,
+  SimilarPhotoMatchDTO,
   UILanguage,
 } from "../types/domain";
+import { composeLocalPhotoCaption, predictDateForPhoto } from "../utils/aiPredictions";
 import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
 import {
   searchLocalPlaces,
@@ -168,6 +170,13 @@ export function VersoStudio({
   } | null>(null);
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const scanReqSeqRef = useRef(0);
+  const [dismissedPredictionKeys, setDismissedPredictionKeys] = useState<Set<string>>(new Set());
+  const [similarPrompt, setSimilarPrompt] = useState<{
+    matches: SimilarPhotoMatchDTO[];
+    patch: MediaMetadataPatchDTO;
+    summaryLabel: string;
+  } | null>(null);
+  const [propagatingSimilar, setPropagatingSimilar] = useState(false);
 
   // Loupe lightbox, Color Restoration, Export dialog, and 100% On-Device Voice Storyteller state
   const [loupeIndex, setLoupeIndex] = useState<number | null>(null);
@@ -185,6 +194,7 @@ export function VersoStudio({
     setSearchScope("current");
     scanReqSeqRef.current += 1;
     setScanInsights({});
+    setSimilarPrompt(null);
   }, [rule.id, selectedSubfolderPath]);
 
   const effectiveSubfolderPath = searchScope === "parent" ? null : selectedSubfolderPath;
@@ -511,6 +521,61 @@ export function VersoStudio({
       } else {
         await reload(true);
       }
+
+      // Query cached local scene feature prints to offer 1-click propagation to visually similar same-scene photos
+      const hasDatePatch = Boolean(patch.exifDateString);
+      const hasPlacePatch = Boolean(patch.gps || patch.city || patch.sublocation);
+      const anchorPath = Array.from(stampedSet)[0];
+      if (res.updatedCount > 0 && anchorPath && (hasDatePatch || hasPlacePatch)) {
+        const propPatch: MediaMetadataPatchDTO = {};
+        const summaryParts: string[] = [];
+        if (hasDatePatch) {
+          propPatch.exifDateString = patch.exifDateString;
+          propPatch.iptcDateString = patch.iptcDateString;
+          if (parsedDate?.displayLabel) summaryParts.push(parsedDate.displayLabel);
+          else if (snapshotDate) summaryParts.push(snapshotDate);
+        }
+        if (hasPlacePatch) {
+          if (patch.gps) propPatch.gps = patch.gps;
+          if (patch.city) propPatch.city = patch.city;
+          if (patch.state) propPatch.state = patch.state;
+          if (patch.country) propPatch.country = patch.country;
+          if (patch.sublocation) propPatch.sublocation = patch.sublocation;
+          const placeDisp = snapshotSelectedPlace
+            ? snapshotSelectedPlace.sublocation
+              ? `${snapshotSelectedPlace.sublocation}, ${snapshotSelectedPlace.city}`
+              : snapshotSelectedPlace.city || snapshotSelectedPlace.label
+            : snapshotPlaceQuery;
+          if (placeDisp) summaryParts.push(placeDisp);
+        }
+        const summaryLabel = summaryParts.join(" · ");
+        void versoBridge
+          .invoke("findVisuallySimilarPhotos", {
+            ruleID: rule.id,
+            anchorFilePath: anchorPath,
+            relativeSubfolderPath: effectiveSubfolderPath,
+            maxResults: 24,
+            minSimilarityPct: 74,
+          })
+          .then((simRes) => {
+            const actionable = simRes.matches.filter(
+              (m) =>
+                !stampedSet.has(m.filePath) &&
+                ((hasDatePatch && !m.hasDate) || (hasPlacePatch && !m.hasPlace)),
+            );
+            if (actionable.length > 0) {
+              setSimilarPrompt({
+                matches: actionable,
+                patch: propPatch,
+                summaryLabel,
+              });
+            } else {
+              setSimilarPrompt(null);
+            }
+          })
+          .catch(() => {});
+      }
+
       if (advanceToNext && visibleItems.length > 1) {
         let lastIdx = -1;
         visibleItems.forEach((item, idx) => {
@@ -666,6 +731,68 @@ export function VersoStudio({
     () => computeRollNeighborSuggestions(selectedItems, folderScopedItems),
     [folderScopedItems, selectedItems],
   );
+
+  const pendingPredictedDateSuggestion = useMemo(() => {
+    for (const item of selectedItems) {
+      if (hasPhotoDate(item)) continue;
+      const pred = predictDateForPhoto(
+        item,
+        folderScopedItems,
+        scanInsights[item.filePath],
+        language,
+        dismissedPredictionKeys,
+      );
+      if (pred && pred.source !== "ocr") {
+        return pred;
+      }
+    }
+    return null;
+  }, [dismissedPredictionKeys, folderScopedItems, language, scanInsights, selectedItems]);
+
+  const pendingLocalCaptionSuggestion = useMemo(() => {
+    if (!singleSelected || hasPhotoCaption(singleSelected)) return null;
+    return composeLocalPhotoCaption(
+      singleSelected,
+      scanInsights[singleSelected.filePath],
+      language,
+      dismissedPredictionKeys,
+    );
+  }, [dismissedPredictionKeys, language, scanInsights, singleSelected]);
+
+  const handleDismissPrediction = async (dismissKey: string, kind: "pred_date" | "ai_caption") => {
+    setDismissedPredictionKeys((prev) => {
+      const next = new Set(prev);
+      next.add(dismissKey);
+      return next;
+    });
+    await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey], kind }).catch(() => {});
+  };
+
+  const handleApplySimilarPropagation = async () => {
+    if (!similarPrompt || similarPrompt.matches.length === 0) return;
+    setPropagatingSimilar(true);
+    try {
+      const targets = similarPrompt.matches.map((m) => m.filePath);
+      const res = await versoBridge.invoke("applyMetadataBatch", {
+        filePaths: targets,
+        patch: similarPrompt.patch,
+      });
+      setCanUndoMetadata(res.canUndoMetadata);
+      if (res.updatedCount > 0) {
+        onStatusNotice(t.similarSceneAppliedNotice.replace("{count}", String(res.updatedCount)));
+      }
+      setSimilarPrompt(null);
+      if (res.updatedItems && res.updatedItems.length > 0) {
+        applyUpdatedItemsInPlace(res.updatedItems);
+      } else {
+        await reload(true);
+      }
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPropagatingSimilar(false);
+    }
+  };
 
   const handleDismissScanSuggestion = async (
     filePath: string,
@@ -1093,6 +1220,62 @@ export function VersoStudio({
                 <span className="studio-filter-count">{f.count}</span>
               </button>
             ))}
+          </div>
+        )}
+
+        {similarPrompt && similarPrompt.matches.length > 0 && (
+          <div
+            className="similar-scene-banner"
+            data-testid="similar-scene-propagation-banner"
+            role="region"
+          >
+            <div className="similar-scene-banner-left">
+              <div className="similar-scene-thumbs" aria-hidden="true">
+                {similarPrompt.matches.slice(0, 4).map((m) => (
+                  <img
+                    key={m.filePath}
+                    src={buildThumbUrl(m.filePath, 72)}
+                    alt={m.filename}
+                    className="similar-scene-thumb"
+                  />
+                ))}
+              </div>
+              <div className="similar-scene-copy">
+                <div className="similar-scene-title">
+                  <SfIcon name="sparkles" size={13} />
+                  <span>
+                    {t.similarSceneBannerTitle.replace(
+                      "{count}",
+                      String(similarPrompt.matches.length),
+                    )}
+                  </span>
+                </div>
+                <span className="form-row-hint">
+                  {similarPrompt.summaryLabel}
+                  {" · "}
+                  {similarPrompt.matches[0]?.similarityPct}%
+                </span>
+              </div>
+            </div>
+            <div className="similar-scene-actions">
+              <button
+                type="button"
+                className="btn btn-primary studio-compact-btn"
+                data-testid="similar-scene-apply-btn"
+                disabled={propagatingSimilar}
+                onClick={() => void handleApplySimilarPropagation()}
+              >
+                {t.similarSceneApplyButton.replace("{count}", String(similarPrompt.matches.length))}
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet studio-compact-btn"
+                disabled={propagatingSimilar}
+                onClick={() => setSimilarPrompt(null)}
+              >
+                {t.similarSceneDismissButton}
+              </button>
+            </div>
           </div>
         )}
 
@@ -1550,6 +1733,42 @@ export function VersoStudio({
                       </button>
                     </div>
                   </div>
+                ) : pendingPredictedDateSuggestion ? (
+                  <div className="studio-ai-suggestion" data-testid="predicted-date-suggestion">
+                    <div className="studio-ai-suggestion-text">
+                      <SfIcon name="sparkles" size={13} />
+                      <span>
+                        {t.suggestionEventDateLabel}{" "}
+                        <strong>{pendingPredictedDateSuggestion.displayLabel}</strong>{" "}
+                        <span className="meta-muted">
+                          ({pendingPredictedDateSuggestion.confidence}% ·{" "}
+                          {pendingPredictedDateSuggestion.reason})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="studio-ai-suggestion-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        data-testid="verify-predicted-date-btn"
+                        onClick={() => setDateInput(pendingPredictedDateSuggestion.dateInputValue)}
+                      >
+                        {t.suggestionVerifyAction}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet studio-compact-btn"
+                        onClick={() =>
+                          void handleDismissPrediction(
+                            pendingPredictedDateSuggestion.dismissKey,
+                            "pred_date",
+                          )
+                        }
+                      >
+                        {t.suggestionDismissAction}
+                      </button>
+                    </div>
+                  </div>
                 ) : neighborSuggestions.neighborDateISO ? (
                   <div className="studio-ai-suggestion" data-testid="neighbor-date-suggestion">
                     <div className="studio-ai-suggestion-text">
@@ -1702,10 +1921,10 @@ export function VersoStudio({
                 onChange={(e) => setCaptionInput(e.target.value)}
               />
 
-              {/* Verifiable scan/verso text suggestion strictly when Story is missing */}
+              {/* Verifiable scan/verso text or local AI caption suggestion strictly when Story is missing */}
               {captionInput.trim().length === 0 &&
                 currentSummary?.story.status === "missing" &&
-                pendingVersoStorySuggestion && (
+                (pendingVersoStorySuggestion ? (
                   <div className="studio-ai-suggestion" data-testid="ocr-story-suggestion">
                     <div className="studio-ai-suggestion-text">
                       <SfIcon name="sparkles" size={13} />
@@ -1736,7 +1955,39 @@ export function VersoStudio({
                       </button>
                     </div>
                   </div>
-                )}
+                ) : pendingLocalCaptionSuggestion ? (
+                  <div className="studio-ai-suggestion" data-testid="ai-caption-suggestion">
+                    <div className="studio-ai-suggestion-text">
+                      <SfIcon name="sparkles" size={13} />
+                      <span>
+                        {t.suggestionCaptionLabel}{" "}
+                        <strong>« {pendingLocalCaptionSuggestion.caption} »</strong>
+                      </span>
+                    </div>
+                    <div className="studio-ai-suggestion-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary studio-compact-btn"
+                        data-testid="insert-ai-caption-btn"
+                        onClick={() => setCaptionInput(pendingLocalCaptionSuggestion.caption)}
+                      >
+                        {t.suggestionInsertAction}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet studio-compact-btn"
+                        onClick={() =>
+                          void handleDismissPrediction(
+                            pendingLocalCaptionSuggestion.dismissKey,
+                            "ai_caption",
+                          )
+                        }
+                      >
+                        {t.suggestionDismissAction}
+                      </button>
+                    </div>
+                  </div>
+                ) : null)}
             </div>
 
             {selectedCount > 1 && (

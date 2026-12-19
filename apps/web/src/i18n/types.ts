@@ -392,4 +392,10 @@ export interface TranslationCatalog {
   settingsInventoryExportButton: string;
   settingsInventoryExporting: string;
   settingsInventoryExportSuccess: string;
+  suggestionEventDateLabel: string;
+  suggestionCaptionLabel: string;
+  similarSceneBannerTitle: string;
+  similarSceneApplyButton: string;
+  similarSceneDismissButton: string;
+  similarSceneAppliedNotice: string;
 }
