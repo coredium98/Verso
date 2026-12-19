@@ -1,12 +1,36 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
-import type { UILanguage } from "../types/domain";
+import type { UILanguage, VersoIndexStatsDTO } from "../types/domain";
 import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { SfIcon } from "./SfIcons";
 
 export type AppearanceMode = "system" | "light" | "dark";
+
+function formatIndexBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 KB";
+  }
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatFaceModelName(activeFaceModel: string | undefined, t: TranslationCatalog): string {
+  if (!activeFaceModel || activeFaceModel === "arcface-r100-ane") {
+    return t.settingsAIModelArcFace;
+  }
+  if (activeFaceModel.startsWith("vision")) {
+    return t.settingsAIModelVisionFallback;
+  }
+  if (activeFaceModel.startsWith("sface")) {
+    return t.settingsAIModelSFace;
+  }
+  return activeFaceModel;
+}
 
 interface SettingsModalProps {
   t: TranslationCatalog;
@@ -43,6 +67,24 @@ export function SettingsModal({
   onCheckUpdatesNow,
   onClose,
 }: SettingsModalProps) {
+  const [aiStats, setAiStats] = useState<VersoIndexStatsDTO | null>(null);
+  const [resettingAI, setResettingAI] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void versoBridge
+      .invoke("getAIIndexStats")
+      .then((stats) => {
+        if (!cancelled) {
+          setAiStats(stats);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -53,6 +95,18 @@ export function SettingsModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const handleResetAIIndex = async () => {
+    setResettingAI(true);
+    try {
+      const cleared = await versoBridge.invoke("clearAIIndex");
+      setAiStats(cleared);
+    } catch {
+      // Non-fatal: retain last displayed stats if native reset fails
+    } finally {
+      setResettingAI(false);
+    }
+  };
 
   const platform = detectDesktopPlatform();
   const shortcuts = [
@@ -167,6 +221,72 @@ export function SettingsModal({
                   onClick={() => onToggleLaunchAtLogin(!launchAtLogin)}
                 >
                   <span className="mac-switch-thumb" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* On-Device AI Engine */}
+          <section className="settings-group">
+            <h3 className="settings-group-title">{t.settingsAISection}</h3>
+            <div className="grouped-tray settings-card">
+              <div className="settings-row">
+                <div className="settings-version-block">
+                  <span className="settings-row-label">{t.settingsAIEngineLabel}</span>
+                  <span className="meta-muted">{t.settingsAIPrivacyNote}</span>
+                </div>
+                <div className="settings-ai-badges">
+                  <span className="settings-ai-engine-badge" data-testid="ai-engine-name">
+                    <SfIcon name="sparkles" size={12} />
+                    <span>{formatFaceModelName(aiStats?.activeFaceModel, t)}</span>
+                  </span>
+                  <span className="people-clusters-local-pill">{t.peopleClustersLocalBadge}</span>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div className="settings-ai-metrics-grid">
+                  <div className="settings-ai-metric">
+                    <span className="settings-ai-metric-value" data-testid="ai-indexed-photos">
+                      {aiStats?.indexedPhotoCount ?? 0}
+                    </span>
+                    <span className="settings-ai-metric-label">
+                      {t.settingsAIIndexedPhotosLabel}
+                    </span>
+                  </div>
+                  <div className="settings-ai-metric">
+                    <span className="settings-ai-metric-value" data-testid="ai-indexed-faces">
+                      {aiStats?.indexedFaceCount ?? 0}
+                    </span>
+                    <span className="settings-ai-metric-label">
+                      {t.settingsAIIndexedFacesLabel}
+                    </span>
+                  </div>
+                  <div className="settings-ai-metric">
+                    <span className="settings-ai-metric-value" data-testid="ai-dismissed-count">
+                      {aiStats?.dismissedSuggestionCount ?? 0}
+                    </span>
+                    <span className="settings-ai-metric-label">{t.settingsAIDismissedLabel}</span>
+                  </div>
+                  <div className="settings-ai-metric">
+                    <span className="settings-ai-metric-value" data-testid="ai-db-size">
+                      {formatIndexBytes(aiStats?.databaseSizeBytes ?? 0)}
+                    </span>
+                    <span className="settings-ai-metric-label">{t.settingsAIIndexSizeLabel}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="settings-row settings-ai-actions-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={resettingAI}
+                  onClick={() => void handleResetAIIndex()}
+                  data-testid="ai-reset-index-btn"
+                >
+                  <SfIcon name="arrow.clockwise" size={13} />
+                  <span>{resettingAI ? t.settingsAIResetting : t.settingsAIResetButton}</span>
                 </button>
               </div>
             </div>

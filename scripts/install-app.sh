@@ -40,5 +40,6 @@ fi
 echo "Installed ${TARGET_APP}"
 
 if [[ "${WAS_RUNNING}" -eq 1 ]]; then
-    open "${TARGET_APP}"
+    sleep 0.4
+    open "${TARGET_APP}" || (sleep 0.6 && open "${TARGET_APP}")
 fi

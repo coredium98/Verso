@@ -328,4 +328,16 @@ export interface TranslationCatalog {
   exportAlignDatesHint: string;
   exportConfirmButton: string;
   exportingProgressLabel: string;
+  settingsAISection: string;
+  settingsAIEngineLabel: string;
+  settingsAIModelArcFace: string;
+  settingsAIModelVisionFallback: string;
+  settingsAIModelSFace: string;
+  settingsAIPrivacyNote: string;
+  settingsAIIndexedPhotosLabel: string;
+  settingsAIIndexedFacesLabel: string;
+  settingsAIDismissedLabel: string;
+  settingsAIIndexSizeLabel: string;
+  settingsAIResetButton: string;
+  settingsAIResetting: string;
 }
