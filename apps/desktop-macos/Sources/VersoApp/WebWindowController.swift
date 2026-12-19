@@ -212,7 +212,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private static let frameAutosaveName = "VersoMainWindowFrame"
 
     private unowned let daemon: DaemonController
-    private var window: NSWindow?
+    private var window: VersoWindow?
     private var webView: VersoWebView?
     private var bridgeRouter: BridgeRouter?
     private var observerToken: UUID?
@@ -271,7 +271,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             }
         }
 
-        let win = NSWindow(
+        let win = VersoWindow(
             contentRect: initialRect,
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
@@ -327,11 +327,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     func beginWindowDrag() {
-        guard let win = window else { return }
-        WindowSurfaceBehavior.performWindowDrag(
-            on: win,
-            capturedEvent: webView?.lastLeftMouseDownEvent
-        )
+        _ = window?.beginChromeDrag()
     }
 
     func zoomOrMinimizeWindowFromTitlebar() {

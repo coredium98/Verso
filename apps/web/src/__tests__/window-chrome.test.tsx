@@ -170,9 +170,9 @@ describe("Apple macOS HIG window drag, resize perimeter, and double-click zoom s
       isFullscreen: false,
     };
 
-    // 1. Top, bottom, left, right 6px resize edges must NEVER be hijacked by window drag
+    // 1. Top, bottom, left, right 5px resize edges must NEVER be hijacked by window drag
     expect(isWindowDragCandidate({ ...basePoint, target: topbar, clientY: 2 })).toBe(false);
-    expect(isWindowDragCandidate({ ...basePoint, target: topbar, clientY: 6 })).toBe(false);
+    expect(isWindowDragCandidate({ ...basePoint, target: topbar, clientY: 5 })).toBe(false);
     expect(isWindowDragCandidate({ ...basePoint, target: sidebar, clientY: 758 })).toBe(false);
     expect(isWindowDragCandidate({ ...basePoint, target: sidebar, clientX: 3 })).toBe(false);
     expect(isWindowDragCandidate({ ...basePoint, target: rightRail, clientX: 1157 })).toBe(false);

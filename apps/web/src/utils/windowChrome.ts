@@ -9,8 +9,7 @@
  * - Fullscreen Spaces mode
  */
 
-export const WINDOW_RESIZE_PERIMETER_PX = 6;
-export const WINDOW_DRAG_MOVEMENT_THRESHOLD_PX = 2;
+export const WINDOW_RESIZE_PERIMETER_PX = 5;
 export const TITLEBAR_DOUBLE_CLICK_MAX_Y_PX = 72;
 
 export const INTERACTIVE_CONTROL_SELECTOR = [

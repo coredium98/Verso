@@ -26,6 +26,18 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         let payloadDict = (body["payload"] as? [String: Any]) ?? [:]
 
+        // Synchronous @MainActor fast path for window drag/zoom gestures so AppKit receives the active mouseDown immediately.
+        if command == "beginWindowDrag" {
+            windowController?.beginWindowDrag()
+            replyHandler((try? encodeSuccess(["ok": true])) ?? "{\"ok\":true,\"data\":{\"ok\":true}}", nil)
+            return
+        }
+        if command == "zoomWindow" {
+            windowController?.zoomOrMinimizeWindowFromTitlebar()
+            replyHandler((try? encodeSuccess(["ok": true])) ?? "{\"ok\":true,\"data\":{\"ok\":true}}", nil)
+            return
+        }
+
         Task { @MainActor in
             do {
                 let jsonString = try await dispatch(command: command, payload: payloadDict)
