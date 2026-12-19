@@ -294,6 +294,15 @@ export interface TranslationCatalog {
   peopleClusterRescanButton: string;
   peopleClusterSelectAll: string;
   peopleClusterEmpty: string;
+  peopleClusterDuplicateCopiesGrouped: string;
+  peopleClusterDuplicateCopyGroupedSingle: string;
+  peopleClusterShowingDuplicateCopies: string;
+  peopleClusterShowingDuplicateCopySingle: string;
+  peopleClusterShowAllFilesButton: string;
+  peopleClusterGroupDuplicatesButton: string;
+  peopleClusterDuplicateBadge: string;
+  peopleClusterStackTooltip: string;
+  peopleClusterPillWithCopiesTooltip: string;
   suggestionPrintedDateLabel: string;
   suggestionNeighborSeriesLabel: string;
   suggestionVersoTextLabel: string;

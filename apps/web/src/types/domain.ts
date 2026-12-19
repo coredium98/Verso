@@ -117,6 +117,7 @@ export interface FaceSuggestionDTO {
   faceRegion: FaceRegionDTO;
   suggestedName: string;
   confidence: number;
+  visualDuplicateGroupID?: string | null;
 }
 
 export interface ClusteredFaceItemDTO {
@@ -128,6 +129,7 @@ export interface ClusteredFaceItemDTO {
   modifiedAtUnixMs: number;
   faceRegion: FaceRegionDTO;
   similarityPct: number;
+  visualDuplicateGroupID?: string | null;
 }
 
 export interface UnknownFaceClusterDTO {

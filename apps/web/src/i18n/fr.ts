@@ -316,6 +316,21 @@ export const frCatalog: TranslationCatalog = {
   peopleClusterRescanButton: "Actualiser",
   peopleClusterSelectAll: "Tout cocher",
   peopleClusterEmpty: "Aucun nouveau groupe de visages non identifiés dans ce dossier.",
+  peopleClusterDuplicateCopiesGrouped:
+    "{copies} copies en doublon regroupées ({total} fichiers au total)",
+  peopleClusterDuplicateCopyGroupedSingle:
+    "1 copie en doublon regroupée ({total} fichiers au total)",
+  peopleClusterShowingDuplicateCopies:
+    "Affichage des {total} fichiers (dont {copies} copies en doublon)",
+  peopleClusterShowingDuplicateCopySingle:
+    "Affichage des {total} fichiers (dont 1 copie en doublon)",
+  peopleClusterShowAllFilesButton: "Tout afficher ({total})",
+  peopleClusterGroupDuplicatesButton: "Regrouper les doublons",
+  peopleClusterDuplicateBadge: "Doublon",
+  peopleClusterStackTooltip:
+    "{count} copies visuelles de cette photo (cliquer sur le badge pour voir tous les fichiers)",
+  peopleClusterPillWithCopiesTooltip:
+    "{unique} photo(s) unique(s) ({total} fichiers dont {copies} copies en doublon)",
   suggestionPrintedDateLabel: "Date détectée sur la photo (à vérifier) :",
   suggestionNeighborSeriesLabel: "Suggéré par la photo voisine :",
   suggestionVersoTextLabel: "Texte détecté sur le scan (à vérifier) :",

@@ -3,7 +3,8 @@ use crate::core::ai_engine::{
 };
 use crate::core::index_db::{
     analyze_folder_scans_rust, cluster_indexed_faces_with_gallery,
-    find_visually_similar_photos_rust, VersoIndexDB,
+    cluster_indexed_faces_with_gallery_and_dhashes, find_visually_similar_photos_rust,
+    VersoIndexDB,
 };
 use crate::core::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::core::scan_restoration::{
@@ -2365,11 +2366,17 @@ impl VersoDaemon {
                 let all_paths: Vec<String> =
                     gallery_items.iter().map(|i| i.file_path.clone()).collect();
                 let faces_map = self.index_db.lookup_faces(&all_paths);
+                let media_map = self.index_db.lookup_media(&all_paths);
+                let media_dhashes: HashMap<String, u64> = media_map
+                    .into_iter()
+                    .filter_map(|(path, row)| row.dhash.map(|h| (path, h)))
+                    .collect();
                 let dismissed = self.index_db.load_dismissed_keys();
-                let analysis = cluster_indexed_faces_with_gallery(
+                let analysis = cluster_indexed_faces_with_gallery_and_dhashes(
                     &target_items,
                     &gallery_items,
                     &faces_map,
+                    &media_dhashes,
                     &dismissed,
                     LOCAL_AI_MODEL_ID,
                     true,
@@ -2497,11 +2504,17 @@ impl VersoDaemon {
                 let all_paths: Vec<String> =
                     gallery_items.iter().map(|i| i.file_path.clone()).collect();
                 let faces_map = self.index_db.lookup_faces(&all_paths);
+                let media_map = self.index_db.lookup_media(&all_paths);
+                let media_dhashes: HashMap<String, u64> = media_map
+                    .into_iter()
+                    .filter_map(|(path, row)| row.dhash.map(|h| (path, h)))
+                    .collect();
                 let dismissed = self.index_db.load_dismissed_keys();
-                let analysis = cluster_indexed_faces_with_gallery(
+                let analysis = cluster_indexed_faces_with_gallery_and_dhashes(
                     &target_items,
                     &gallery_items,
                     &faces_map,
+                    &media_dhashes,
                     &dismissed,
                     LOCAL_AI_MODEL_ID,
                     true,

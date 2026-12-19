@@ -13,6 +13,7 @@ public struct FaceSuggestion: Codable, Sendable, Equatable {
     public var faceRegion: FaceRegion
     public var suggestedName: String
     public var confidence: Int // 0..100
+    public var visualDuplicateGroupID: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -23,7 +24,8 @@ public struct FaceSuggestion: Codable, Sendable, Equatable {
         modifiedAtUnixMs: Int64 = 0,
         faceRegion: FaceRegion,
         suggestedName: String,
-        confidence: Int
+        confidence: Int,
+        visualDuplicateGroupID: String? = nil
     ) {
         self.id = id
         self.dismissKey = dismissKey
@@ -34,6 +36,7 @@ public struct FaceSuggestion: Codable, Sendable, Equatable {
         self.faceRegion = faceRegion
         self.suggestedName = suggestedName
         self.confidence = confidence
+        self.visualDuplicateGroupID = visualDuplicateGroupID
     }
 }
 

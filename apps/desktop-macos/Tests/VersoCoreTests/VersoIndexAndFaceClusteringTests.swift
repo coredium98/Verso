@@ -8,6 +8,7 @@ struct VersoIndexAndFaceClusteringTests {
     private func makePhotoSummary(
         path: String,
         filename: String,
+        relativeFolder: String = "1985 - Vacances",
         namedFaces: [FaceRegion] = []
     ) -> MediaMetadataSummary {
         MediaMetadataSummary(
@@ -28,7 +29,7 @@ struct VersoIndexAndFaceClusteringTests {
             caption: nil,
             people: namedFaces.map(\.name).filter { !$0.isEmpty },
             faceRegions: namedFaces,
-            relativeFolder: "1985 - Vacances",
+            relativeFolder: relativeFolder,
             modifiedAtUnixMs: 1_700_000_000_000,
             isCloudEvicted: false,
             metadataLoaded: true
@@ -354,5 +355,83 @@ struct VersoIndexAndFaceClusteringTests {
         #expect(navAnalysis.knownSuggestions.count == 1)
         #expect(navAnalysis.knownSuggestions[0].suggestedName == "Papa")
         #expect(navAnalysis.knownSuggestions[0].filePath == "/archive/1995/beach.tif")
+    }
+
+    @Test("FaceClusterer tags visual duplicate scans and copy subfolders with a shared visualDuplicateGroupID and prefers non-copy originals first")
+    func visualDuplicateScansAreGroupedInsideFaceClusters() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("verso-vdup-cluster-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let db = VersoIndexDB(databaseURL: tempDir.appendingPathComponent("verso-index.sqlite"))
+        let activeModel = FaceEmbeddingEngine.shared.activeModelID
+
+        var rawFace = [Float](repeating: 0.01, count: 512)
+        rawFace[2] = 0.96; rawFace[3] = 0.21
+        let vec = FaceEmbeddingEngine.l2Normalize(rawFace)
+
+        let p040 = "/archive/2000 - Mariage/256368 - Mariage - 040.tif"
+        let p040Copy = "/archive/2000 - Mariage/Mariage Julie copy/256368 - Mariage - 040 copy.tif"
+        let p047 = "/archive/2000 - Mariage/256368 - Mariage - 047.tif"
+        let p047Copy = "/archive/2000 - Mariage/Mariage Julie copy/256368 - Mariage - 047 copy.tif"
+        let pOther = "/archive/2000 - Mariage/256368 - Mariage - 099.tif"
+
+        // 040 and 047 differ by 2 dHash bits (same print rescanned); 099 is a completely different photo
+        let hash040: UInt64 = 0x1C38_92A0_4410_0F00
+        let hash047: UInt64 = hash040 ^ 0b11
+        let hashOther: UInt64 = 0xE3C7_6D5F_BBEF_F0FF
+
+        db.upsertPhotoBatch([
+            (
+                media: IndexedMediaRow(filePath: p040Copy, fileSize: 100, mtimeMs: 1, dhash: hash040),
+                faces: [IndexedFaceRow(faceKey: "\(p040Copy)#0", filePath: p040Copy, x: 0.29, y: 0.33, width: 0.07, height: 0.11, rollDeg: 0, embeddingModel: activeModel, embedding: vec)]
+            ),
+            (
+                media: IndexedMediaRow(filePath: p040, fileSize: 100, mtimeMs: 1, dhash: hash040),
+                faces: [IndexedFaceRow(faceKey: "\(p040)#0", filePath: p040, x: 0.29, y: 0.33, width: 0.07, height: 0.11, rollDeg: 0, embeddingModel: activeModel, embedding: vec)]
+            ),
+            (
+                media: IndexedMediaRow(filePath: p047Copy, fileSize: 100, mtimeMs: 1, dhash: hash047),
+                faces: [IndexedFaceRow(faceKey: "\(p047Copy)#0", filePath: p047Copy, x: 0.29, y: 0.35, width: 0.07, height: 0.11, rollDeg: 0, embeddingModel: activeModel, embedding: vec)]
+            ),
+            (
+                media: IndexedMediaRow(filePath: p047, fileSize: 100, mtimeMs: 1, dhash: hash047),
+                faces: [IndexedFaceRow(faceKey: "\(p047)#0", filePath: p047, x: 0.29, y: 0.35, width: 0.07, height: 0.11, rollDeg: 0, embeddingModel: activeModel, embedding: vec)]
+            ),
+            (
+                media: IndexedMediaRow(filePath: pOther, fileSize: 100, mtimeMs: 1, dhash: hashOther),
+                faces: [IndexedFaceRow(faceKey: "\(pOther)#0", filePath: pOther, x: 0.55, y: 0.42, width: 0.08, height: 0.12, rollDeg: 0, embeddingModel: activeModel, embedding: vec)]
+            ),
+        ])
+
+        let photos = [
+            makePhotoSummary(path: p040Copy, filename: "256368 - Mariage - 040 copy.tif", relativeFolder: "2000 - Mariage/Mariage Julie copy"),
+            makePhotoSummary(path: p040, filename: "256368 - Mariage - 040.tif", relativeFolder: "2000 - Mariage"),
+            makePhotoSummary(path: p047Copy, filename: "256368 - Mariage - 047 copy.tif", relativeFolder: "2000 - Mariage/Mariage Julie copy"),
+            makePhotoSummary(path: p047, filename: "256368 - Mariage - 047.tif", relativeFolder: "2000 - Mariage"),
+            makePhotoSummary(path: pOther, filename: "256368 - Mariage - 099.tif", relativeFolder: "2000 - Mariage"),
+        ]
+
+        let analysis = await FaceClusterer.analyze(
+            items: photos,
+            indexDB: db,
+            indexMissing: false
+        )
+
+        #expect(analysis.unknownClusters.count == 1)
+        let faces = analysis.unknownClusters[0].faces
+        #expect(faces.count == 5)
+
+        let byPath = Dictionary(uniqueKeysWithValues: faces.map { ($0.filePath, $0) })
+        let expectedGroup = "vdup-\(p040)"
+        #expect(byPath[p040]?.visualDuplicateGroupID == expectedGroup)
+        #expect(byPath[p040Copy]?.visualDuplicateGroupID == expectedGroup)
+        #expect(byPath[p047]?.visualDuplicateGroupID == expectedGroup)
+        #expect(byPath[p047Copy]?.visualDuplicateGroupID == expectedGroup)
+        #expect(byPath[pOther]?.visualDuplicateGroupID == nil)
+
+        // Lead face in the cluster must be a non-copy shallow original, not a file inside "Mariage Julie copy"
+        #expect(faces.first?.relativeFolder == "2000 - Mariage")
     }
 }

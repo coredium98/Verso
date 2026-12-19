@@ -10,6 +10,7 @@ public struct ClusteredFaceItemDTO: Codable, Sendable, Equatable {
     public let modifiedAtUnixMs: Int64
     public let faceRegion: FaceRegion
     public let similarityPct: Int
+    public let visualDuplicateGroupID: String?
 
     public init(
         id: String,
@@ -19,7 +20,8 @@ public struct ClusteredFaceItemDTO: Codable, Sendable, Equatable {
         relativeFolder: String,
         modifiedAtUnixMs: Int64,
         faceRegion: FaceRegion,
-        similarityPct: Int
+        similarityPct: Int,
+        visualDuplicateGroupID: String? = nil
     ) {
         self.id = id
         self.dismissKey = dismissKey
@@ -29,6 +31,7 @@ public struct ClusteredFaceItemDTO: Codable, Sendable, Equatable {
         self.modifiedAtUnixMs = modifiedAtUnixMs
         self.faceRegion = faceRegion
         self.similarityPct = similarityPct
+        self.visualDuplicateGroupID = visualDuplicateGroupID
     }
 }
 
@@ -210,13 +213,22 @@ public enum FaceClusterer {
             }
         }
 
+        var mediaDHashesByPath: [String: UInt64] = [:]
+        mediaDHashesByPath.reserveCapacity(existingMedia.count)
+        for (path, row) in existingMedia {
+            if let dhash = row.dhash {
+                mediaDHashesByPath[path] = dhash
+            }
+        }
+
         return clusterIndexedFaces(
             localPhotos: localPhotos,
             galleryPhotos: extraGalleryPhotos,
             facesByPath: existingFaces,
             dismissedKeys: indexDB.loadDismissedKeys(),
             activeModelID: activeModel,
-            isBiometricLoaded: engine.isBiometricCoreMLLoaded
+            isBiometricLoaded: engine.isBiometricCoreMLLoaded,
+            mediaDHashesByPath: mediaDHashesByPath
         )
     }
 
@@ -227,7 +239,8 @@ public enum FaceClusterer {
         facesByPath: [String: [IndexedFaceRow]],
         dismissedKeys: Set<String>,
         activeModelID: String,
-        isBiometricLoaded: Bool
+        isBiometricLoaded: Bool,
+        mediaDHashesByPath: [String: UInt64] = [:]
     ) -> PeopleAnalysisDTO {
         let isBiometric = activeModelID == FaceEmbeddingEngine.arcFaceModelID
         let knownMatchThreshold: Float = isBiometric ? 0.48 : 0.68
@@ -321,7 +334,7 @@ public enum FaceClusterer {
         }
 
         // 2. Match unnamed faces against known gallery ("Is this also Papa?")
-        var knownSuggestions: [FaceSuggestion] = []
+        var knownSuggestionPairs: [(suggestion: FaceSuggestion, candidate: CandidateFace)] = []
         var remainingForClustering: [CandidateFace] = []
 
         for cand in unnamedCandidates {
@@ -368,8 +381,8 @@ public enum FaceClusterer {
                 var region = cand.row.asFaceRegion
                 region.name = winner.displayName
                 let confidence = Self.cosineToConfidencePct(winner.score, floor: knownMatchThreshold)
-                knownSuggestions.append(
-                    FaceSuggestion(
+                knownSuggestionPairs.append((
+                    suggestion: FaceSuggestion(
                         id: cand.row.faceKey,
                         dismissKey: winner.dismissKey,
                         filePath: cand.row.filePath,
@@ -379,18 +392,46 @@ public enum FaceClusterer {
                         faceRegion: region,
                         suggestedName: winner.displayName,
                         confidence: confidence
-                    )
-                )
+                    ),
+                    candidate: cand
+                ))
             } else {
                 remainingForClustering.append(cand)
             }
         }
 
+        // Tag visual duplicate photos within each known-person suggestion group
+        var indicesBySuggestedName: [String: [Int]] = [:]
+        for (idx, pair) in knownSuggestionPairs.enumerated() {
+            indicesBySuggestedName[pair.suggestion.suggestedName, default: []].append(idx)
+        }
+        for (_, groupIndices) in indicesBySuggestedName where groupIndices.count >= 2 {
+            let groupCandidates = groupIndices.map { knownSuggestionPairs[$0].candidate }
+            let dupMap = Self.computeVisualDuplicateGroupIDs(
+                candidates: groupCandidates,
+                mediaDHashesByPath: mediaDHashesByPath
+            )
+            for (localIdx, globalIdx) in groupIndices.enumerated() {
+                knownSuggestionPairs[globalIdx].suggestion.visualDuplicateGroupID = dupMap[localIdx]
+            }
+        }
+
+        var knownSuggestions = knownSuggestionPairs.map(\.suggestion)
         knownSuggestions.sort { lhs, rhs in
             if lhs.suggestedName != rhs.suggestedName {
                 return lhs.suggestedName.localizedStandardCompare(rhs.suggestedName) == .orderedAscending
             }
-            return lhs.confidence > rhs.confidence
+            if lhs.confidence != rhs.confidence {
+                return lhs.confidence > rhs.confidence
+            }
+            return Self.isPreferredRepresentative(
+                lhsFilename: lhs.filename,
+                lhsRelativeFolder: lhs.relativeFolder,
+                lhsFilePath: lhs.filePath,
+                rhsFilename: rhs.filename,
+                rhsRelativeFolder: rhs.relativeFolder,
+                rhsFilePath: rhs.filePath
+            )
         }
 
         // 3. Unsupervised average-linkage agglomerative clustering with same-photo cannot-link constraint
@@ -472,18 +513,41 @@ public enum FaceClusterer {
                 let vectors = memberIndices.map { capped[$0].row.embedding }
                 let centroid = FaceEmbeddingEngine.computeCentroid(vectors)
 
-                let scoredMembers: [(idx: Int, sim: Float)] = memberIndices.map { idx in
+                let scoredMembers: [(idx: Int, sim: Float, pct: Int)] = memberIndices.map { idx in
                     let sim = centroid.isEmpty
                         ? 1.0
                         : FaceEmbeddingEngine.cosineSimilarity(capped[idx].row.embedding, centroid)
-                    return (idx, sim)
-                }.sorted { $0.sim > $1.sim }
-
-                let faceDTOs: [ClusteredFaceItemDTO] = scoredMembers.map { entry in
-                    let c = capped[entry.idx]
                     let pct = memberIndices.count == 1
                         ? 95
-                        : Self.cosineToConfidencePct(entry.sim, floor: clusterMinThreshold)
+                        : Self.cosineToConfidencePct(sim, floor: clusterMinThreshold)
+                    return (idx, sim, pct)
+                }.sorted { lhs, rhs in
+                    if lhs.pct != rhs.pct {
+                        return lhs.pct > rhs.pct
+                    }
+                    if abs(lhs.sim - rhs.sim) > 0.005 {
+                        return lhs.sim > rhs.sim
+                    }
+                    let cL = capped[lhs.idx]
+                    let cR = capped[rhs.idx]
+                    return Self.isPreferredRepresentative(
+                        lhsFilename: cL.item.filename,
+                        lhsRelativeFolder: cL.item.relativeFolder,
+                        lhsFilePath: cL.row.filePath,
+                        rhsFilename: cR.item.filename,
+                        rhsRelativeFolder: cR.item.relativeFolder,
+                        rhsFilePath: cR.row.filePath
+                    )
+                }
+
+                let clusterCandidates = scoredMembers.map { capped[$0.idx] }
+                let dupGroupByLocalIdx = Self.computeVisualDuplicateGroupIDs(
+                    candidates: clusterCandidates,
+                    mediaDHashesByPath: mediaDHashesByPath
+                )
+
+                let faceDTOs: [ClusteredFaceItemDTO] = scoredMembers.enumerated().map { (localIdx, entry) in
+                    let c = capped[entry.idx]
                     return ClusteredFaceItemDTO(
                         id: c.row.faceKey,
                         dismissKey: c.clusterDismissKey,
@@ -492,7 +556,8 @@ public enum FaceClusterer {
                         relativeFolder: c.item.relativeFolder,
                         modifiedAtUnixMs: c.item.modifiedAtUnixMs,
                         faceRegion: c.row.asFaceRegion,
-                        similarityPct: pct
+                        similarityPct: entry.pct,
+                        visualDuplicateGroupID: dupGroupByLocalIdx[localIdx]
                     )
                 }
 
@@ -532,5 +597,117 @@ public enum FaceClusterer {
         let span = max(0.05, 0.88 - floor)
         let normalized = Double(max(0.0, min(1.0, (cosine - floor) / span)))
         return max(60, min(99, Int((60.0 + normalized * 39.0).rounded())))
+    }
+
+    private static func isLikelyCopyPath(filename: String, relativeFolder: String) -> Bool {
+        let combined = "\(relativeFolder)/\(filename)".lowercased()
+        let tokens = combined.split { !$0.isLetter && !$0.isNumber }
+        return tokens.contains("copy") || tokens.contains("copie")
+    }
+
+    private static func folderDepth(_ relativeFolder: String) -> Int {
+        relativeFolder.split(separator: "/").filter { !$0.isEmpty }.count
+    }
+
+    private static func isPreferredRepresentative(
+        lhsFilename: String,
+        lhsRelativeFolder: String,
+        lhsFilePath: String,
+        rhsFilename: String,
+        rhsRelativeFolder: String,
+        rhsFilePath: String
+    ) -> Bool {
+        let lhsCopy = isLikelyCopyPath(filename: lhsFilename, relativeFolder: lhsRelativeFolder)
+        let rhsCopy = isLikelyCopyPath(filename: rhsFilename, relativeFolder: rhsRelativeFolder)
+        if lhsCopy != rhsCopy {
+            return !lhsCopy
+        }
+        let lhsDepth = folderDepth(lhsRelativeFolder)
+        let rhsDepth = folderDepth(rhsRelativeFolder)
+        if lhsDepth != rhsDepth {
+            return lhsDepth < rhsDepth
+        }
+        if lhsFilePath.count != rhsFilePath.count {
+            return lhsFilePath.count < rhsFilePath.count
+        }
+        return lhsFilePath.localizedStandardCompare(rhsFilePath) == .orderedAscending
+    }
+
+    /// Groups faces inside a single cluster/suggestion list whose underlying photos are visual duplicates
+    /// (perceptual dHash Hamming distance <= 5, or identical crop/embedding fallback when dHash is not yet indexed).
+    private static func computeVisualDuplicateGroupIDs(
+        candidates: [CandidateFace],
+        mediaDHashesByPath: [String: UInt64],
+        maxHammingDistance: Int = 5
+    ) -> [Int: String] {
+        let count = candidates.count
+        guard count >= 2 else { return [:] }
+
+        var parent = Array(0..<count)
+        func find(_ x: Int) -> Int {
+            var cur = x
+            while parent[cur] != cur {
+                parent[cur] = parent[parent[cur]]
+                cur = parent[cur]
+            }
+            return cur
+        }
+        func union(_ a: Int, _ b: Int) {
+            let ra = find(a)
+            let rb = find(b)
+            if ra != rb {
+                parent[rb] = ra
+            }
+        }
+
+        for i in 0..<count {
+            let ci = candidates[i]
+            let hi = mediaDHashesByPath[ci.row.filePath]
+            for j in (i + 1)..<count {
+                let cj = candidates[j]
+                if ci.row.filePath == cj.row.filePath { continue }
+                let hj = mediaDHashesByPath[cj.row.filePath]
+                if let a = hi, let b = hj {
+                    if (a ^ b).nonzeroBitCount <= maxHammingDistance {
+                        union(i, j)
+                    }
+                } else {
+                    let sameBbox =
+                        abs(ci.row.x - cj.row.x) <= 0.005
+                        && abs(ci.row.y - cj.row.y) <= 0.005
+                        && abs(ci.row.width - cj.row.width) <= 0.005
+                        && abs(ci.row.height - cj.row.height) <= 0.005
+                    if sameBbox && FaceEmbeddingEngine.cosineSimilarity(ci.row.embedding, cj.row.embedding) >= 0.995 {
+                        union(i, j)
+                    }
+                }
+            }
+        }
+
+        var buckets: [Int: [Int]] = [:]
+        for idx in 0..<count {
+            buckets[find(idx), default: []].append(idx)
+        }
+
+        var result: [Int: String] = [:]
+        for (_, members) in buckets where members.count >= 2 {
+            let primaryIdx = members.min { lhs, rhs in
+                let cL = candidates[lhs]
+                let cR = candidates[rhs]
+                return isPreferredRepresentative(
+                    lhsFilename: cL.item.filename,
+                    lhsRelativeFolder: cL.item.relativeFolder,
+                    lhsFilePath: cL.row.filePath,
+                    rhsFilename: cR.item.filename,
+                    rhsRelativeFolder: cR.item.relativeFolder,
+                    rhsFilePath: cR.row.filePath
+                )
+            } ?? members[0]
+            let groupID = "vdup-\(candidates[primaryIdx].row.filePath)"
+            for m in members {
+                result[m] = groupID
+            }
+        }
+        return result
     }
 }

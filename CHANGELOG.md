@@ -2,6 +2,12 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.11.0] - 2026-12-19
+
+### Added
+
+- **Visual Duplicate Grouping & File Context in People Cluster Drawers (`PeopleClusterBanner`, `FaceClusterer`, Rust `index_db`)**: Tags visually duplicate scans and copied files (`dHash` Hamming distance <= 5, with exact crop/embedding fallback) with a shared `visualDuplicateGroupID` across macOS Swift and Windows Rust while promoting the shallowest non-copy original as primary lead. Face cluster review tiles now display Finder-style middle-truncated filenames (preserving trailing frame numbers and `copy` suffixes) plus the leaf subfolder name, stack visual duplicate copies behind an interactive `xN` badge with an inline bar to expand or regroup all copies, and reflect unique photo counts on cluster pills.
+
 ## [1.10.0] - 2026-12-19
 
 ### Added
