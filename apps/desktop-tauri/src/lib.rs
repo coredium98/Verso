@@ -88,10 +88,12 @@ async fn verso_ipc(
 
     let daemon_arc = Arc::clone(daemon.inner());
     let app_handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        daemon_arc.dispatch(&command, payload_val, move |batch_event| {
+    let callback: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> =
+        Arc::new(move |batch_event| {
             emit_media_batch_to_webview(&app_handle, &batch_event);
-        })
+        });
+    tauri::async_runtime::spawn_blocking(move || {
+        daemon_arc.dispatch(&command, payload_val, callback)
     })
     .await
     .map_err(|e| format!("IPC worker join error: {}", e))?

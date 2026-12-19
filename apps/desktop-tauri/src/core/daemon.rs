@@ -711,15 +711,96 @@ impl VersoDaemon {
         dirs
     }
 
-    pub fn dispatch<F>(
+    fn apply_metadata_batch_internal(
+        &self,
+        file_paths: &[String],
+        patch: &MediaMetadataPatch,
+    ) -> ApplyMetadataBatchResultDTO {
+        if file_paths.is_empty() {
+            return ApplyMetadataBatchResultDTO {
+                updated_count: 0,
+                failed_count: 0,
+                first_error: None,
+                can_undo_metadata: false,
+                updated_items: Vec::new(),
+            };
+        }
+
+        let Some(exiftool) = locate_exiftool() else {
+            return ApplyMetadataBatchResultDTO {
+                updated_count: 0,
+                failed_count: file_paths.len(),
+                first_error: Some(
+                    "ExifTool is required for lossless EXIF/IPTC/XMP writes (https://exiftool.org)."
+                        .to_string(),
+                ),
+                can_undo_metadata: false,
+                updated_items: Vec::new(),
+            };
+        };
+
+        let mut valid_paths = Vec::new();
+        let mut backups = Vec::new();
+        let mut prior_dtos = Vec::new();
+        for raw in file_paths {
+            let p = PathBuf::from(raw);
+            if let Ok(bytes) = fs::read(&p) {
+                let before = inspect_media_file(&p, String::new(), Some(&self.metadata_cache));
+                backups.push((p.clone(), bytes));
+                valid_paths.push(p);
+                prior_dtos.push(before);
+            }
+        }
+
+        match apply_metadata_with_exiftool(&exiftool, &valid_paths, patch) {
+            Ok(()) => {
+                let mut updated_items = Vec::with_capacity(valid_paths.len());
+                for (idx, p) in valid_paths.iter().enumerate() {
+                    let path_str = p.to_string_lossy().to_string();
+                    self.metadata_cache.invalidate(&path_str);
+                    if let Some(mut refreshed) = inspect_media_file(p, String::new(), None) {
+                        if let Some(Some(prev)) = prior_dtos.get(idx) {
+                            refreshed.city = prev.city.clone();
+                            refreshed.state = prev.state.clone();
+                            refreshed.country = prev.country.clone();
+                            refreshed.sublocation = prev.sublocation.clone();
+                            refreshed.people = prev.people.clone();
+                            refreshed.face_regions = prev.face_regions.clone();
+                        }
+                        merge_patch_into_dto(&mut refreshed, patch);
+                        self.metadata_cache.store(&refreshed);
+                        updated_items.push(refreshed);
+                    }
+                }
+                self.metadata_cache.flush();
+                if let Ok(mut undo_guard) = self.metadata_undo.lock() {
+                    *undo_guard = Some(MetadataUndoBackup { files: backups });
+                }
+                let failed = file_paths.len().saturating_sub(valid_paths.len());
+                ApplyMetadataBatchResultDTO {
+                    updated_count: valid_paths.len(),
+                    failed_count: failed,
+                    first_error: None,
+                    can_undo_metadata: !valid_paths.is_empty(),
+                    updated_items,
+                }
+            }
+            Err(err) => ApplyMetadataBatchResultDTO {
+                updated_count: 0,
+                failed_count: file_paths.len(),
+                first_error: Some(err),
+                can_undo_metadata: false,
+                updated_items: Vec::new(),
+            },
+        }
+    }
+
+    pub fn dispatch(
         self: &Arc<Self>,
         command: &str,
         payload: Value,
-        push_media_batch: F,
-    ) -> Result<Value, String>
-    where
-        F: Fn(MediaMetadataBatchEventDTO) + Send + Sync + 'static,
-    {
+        push_media_batch: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync>,
+    ) -> Result<Value, String> {
         let str_field = |key: &str| -> String {
             payload
                 .get(key)
@@ -1022,90 +1103,8 @@ impl VersoDaemon {
                     .get("patch")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or_default();
-
-                if file_paths.is_empty() {
-                    return serde_json::to_value(ApplyMetadataBatchResultDTO {
-                        updated_count: 0,
-                        failed_count: 0,
-                        first_error: None,
-                        can_undo_metadata: false,
-                        updated_items: Vec::new(),
-                    })
-                    .map_err(|e| e.to_string());
-                }
-
-                let Some(exiftool) = locate_exiftool() else {
-                    return serde_json::to_value(ApplyMetadataBatchResultDTO {
-                        updated_count: 0,
-                        failed_count: file_paths.len(),
-                        first_error: Some(
-                            "ExifTool is required for lossless EXIF/IPTC/XMP writes (https://exiftool.org)."
-                                .to_string(),
-                        ),
-                        can_undo_metadata: false,
-                        updated_items: Vec::new(),
-                    })
-                    .map_err(|e| e.to_string());
-                };
-
-                let mut valid_paths = Vec::new();
-                let mut backups = Vec::new();
-                let mut prior_dtos = Vec::new();
-                for raw in &file_paths {
-                    let p = PathBuf::from(raw);
-                    if let Ok(bytes) = fs::read(&p) {
-                        let before = inspect_media_file(&p, String::new(), Some(&self.metadata_cache));
-                        backups.push((p.clone(), bytes));
-                        valid_paths.push(p);
-                        prior_dtos.push(before);
-                    }
-                }
-
-                match apply_metadata_with_exiftool(&exiftool, &valid_paths, &patch) {
-                    Ok(()) => {
-                        let mut updated_items = Vec::with_capacity(valid_paths.len());
-                        for (idx, p) in valid_paths.iter().enumerate() {
-                            let path_str = p.to_string_lossy().to_string();
-                            self.metadata_cache.invalidate(&path_str);
-                            if let Some(mut refreshed) =
-                                inspect_media_file(p, String::new(), None)
-                            {
-                                if let Some(Some(prev)) = prior_dtos.get(idx) {
-                                    refreshed.city = prev.city.clone();
-                                    refreshed.state = prev.state.clone();
-                                    refreshed.country = prev.country.clone();
-                                    refreshed.sublocation = prev.sublocation.clone();
-                                    refreshed.people = prev.people.clone();
-                                    refreshed.face_regions = prev.face_regions.clone();
-                                }
-                                merge_patch_into_dto(&mut refreshed, &patch);
-                                self.metadata_cache.store(&refreshed);
-                                updated_items.push(refreshed);
-                            }
-                        }
-                        self.metadata_cache.flush();
-                        if let Ok(mut undo_guard) = self.metadata_undo.lock() {
-                            *undo_guard = Some(MetadataUndoBackup { files: backups });
-                        }
-                        let failed = file_paths.len().saturating_sub(valid_paths.len());
-                        serde_json::to_value(ApplyMetadataBatchResultDTO {
-                            updated_count: valid_paths.len(),
-                            failed_count: failed,
-                            first_error: None,
-                            can_undo_metadata: !valid_paths.is_empty(),
-                            updated_items,
-                        })
-                        .map_err(|e| e.to_string())
-                    }
-                    Err(err) => serde_json::to_value(ApplyMetadataBatchResultDTO {
-                        updated_count: 0,
-                        failed_count: file_paths.len(),
-                        first_error: Some(err),
-                        can_undo_metadata: false,
-                        updated_items: Vec::new(),
-                    })
-                    .map_err(|e| e.to_string()),
-                }
+                let result = self.apply_metadata_batch_internal(&file_paths, &patch);
+                serde_json::to_value(result).map_err(|e| e.to_string())
             }
 
             "undoMetadataBatch" => {
@@ -2041,24 +2040,17 @@ impl VersoDaemon {
                         .unwrap_or_default();
                     regions.extend(new_regions);
 
-                    let sub_payload = json!({
-                        "filePaths": [fp],
-                        "patch": {
-                            "faceRegions": regions
-                        }
-                    });
-                    if let Ok(val) = self.dispatch("applyMetadataBatch", sub_payload, |_| {}) {
-                        if let Ok(res) =
-                            serde_json::from_value::<ApplyMetadataBatchResultDTO>(val)
-                        {
-                            total_updated += res.updated_count;
-                            total_failed += res.failed_count;
-                            if first_error.is_none() {
-                                first_error = res.first_error;
-                            }
-                            all_updated_items.extend(res.updated_items);
-                        }
+                    let patch = MediaMetadataPatch {
+                        face_regions: Some(regions),
+                        ..Default::default()
+                    };
+                    let res = self.apply_metadata_batch_internal(&[fp], &patch);
+                    total_updated += res.updated_count;
+                    total_failed += res.failed_count;
+                    if first_error.is_none() {
+                        first_error = res.first_error;
                     }
+                    all_updated_items.extend(res.updated_items);
                 }
 
                 serde_json::to_value(ApplyMetadataBatchResultDTO {
@@ -2098,9 +2090,15 @@ mod tests {
         assert_eq!(snap.rules.len(), 1);
         let rule_id = snap.rules[0].id.clone();
 
+        let noop: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> = Arc::new(|_| {});
+
         // Capitalize subfolder ("vacances 1985" -> "Vacances 1985")
         let cap_preview = daemon
-            .dispatch("previewCapitalizeFolders", json!({ "ruleID": rule_id }), |_| {})
+            .dispatch(
+                "previewCapitalizeFolders",
+                json!({ "ruleID": rule_id }),
+                Arc::clone(&noop),
+            )
             .unwrap();
         assert_eq!(cap_preview["totalFolders"], 1);
 
@@ -2108,7 +2106,7 @@ mod tests {
             .dispatch(
                 "executeCapitalizeFolders",
                 json!({ "ruleID": rule_id, "syncFilenames": true }),
-                |_| {},
+                Arc::clone(&noop),
             )
             .unwrap();
         assert_eq!(
@@ -2124,13 +2122,17 @@ mod tests {
             .dispatch(
                 "executeWhitespaceCleanup",
                 json!({ "ruleID": rule_id }),
-                |_| {},
+                Arc::clone(&noop),
             )
             .unwrap();
         assert!(cap_sub.join("new drop.jpg").is_file());
 
         let scanned = daemon
-            .dispatch("scanRuleNow", json!({ "ruleID": rule_id }), |_| {})
+            .dispatch(
+                "scanRuleNow",
+                json!({ "ruleID": rule_id }),
+                Arc::clone(&noop),
+            )
             .unwrap();
         assert!(cap_sub.join("Vacances 1985-1.jpg").is_file());
         assert!(!scanned["recentActivity"].as_array().unwrap().is_empty());
@@ -2145,16 +2147,16 @@ mod tests {
                     "ruleID": rule_id,
                     "fastOnly": true
                 }),
-                move |evt| {
+                Arc::new(move |evt| {
                     batches_clone.lock().unwrap().push(evt);
-                },
+                }),
             )
             .unwrap();
         assert_eq!(phase1.as_array().unwrap().len(), 2);
 
         // Undo latest batch restores "new drop.jpg"
         let _ = daemon
-            .dispatch("undoLatestBatch", json!({}), |_| {})
+            .dispatch("undoLatestBatch", json!({}), Arc::clone(&noop))
             .unwrap();
         assert!(cap_sub.join("new drop.jpg").is_file());
 
