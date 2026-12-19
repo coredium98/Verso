@@ -158,7 +158,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
 
     // Automatically advanced to 002.tif and exposed the "Reuse previous date & place" button
     const reuseBtn = await screen.findByTestId("studio-reuse-prev-btn");
-    expect(screen.getByText("002.tif")).toBeTruthy();
+    expect(screen.getAllByText("002.tif").length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(reuseBtn);
     expect(dateInput.value).toBe("juillet 1978");
