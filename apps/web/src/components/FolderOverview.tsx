@@ -6,10 +6,13 @@ import type {
   DuplicateScanGroupDTO,
   FolderRuleDTO,
   MediaMetadataDTO,
+  SouvenirBookLayout,
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { ExportBookDialog } from "./ExportBookDialog";
+import { OfflineGeoMap } from "./OfflineGeoMap";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { SfIcon } from "./SfIcons";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
@@ -28,7 +31,9 @@ interface FolderOverviewProps {
 type DrilldownFilter =
   | { kind: "person"; name: string }
   | { kind: "year"; year: string }
-  | { kind: "place"; place: string };
+  | { kind: "decade"; decade: number }
+  | { kind: "place"; place: string }
+  | { kind: "geo"; label: string; filePaths: Set<string> };
 
 interface PersonAggregate {
   key: string;
@@ -91,6 +96,8 @@ export function FolderOverview({
   const [approving, setApproving] = useState(false);
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
+  const [bookDialogOpen, setBookDialogOpen] = useState(false);
+  const [exportingBook, setExportingBook] = useState(false);
 
   useEffect(() => {
     setDrilldown(null);
@@ -186,6 +193,18 @@ export function FolderOverview({
       .map(([year, count]) => ({ year, count }))
       .sort((a, b) => a.year.localeCompare(b.year));
 
+    const decadeCounts = new Map<number, number>();
+    for (const row of years) {
+      const yNum = Number(row.year);
+      if (Number.isFinite(yNum)) {
+        const decade = Math.floor(yNum / 10) * 10;
+        decadeCounts.set(decade, (decadeCounts.get(decade) ?? 0) + row.count);
+      }
+    }
+    const decades = Array.from(decadeCounts.entries())
+      .map(([decade, count]) => ({ decade, count }))
+      .sort((a, b) => a.decade - b.decade);
+
     const places = Array.from(placeCounts.entries())
       .map(([place, count]) => ({ place, count }))
       .sort((a, b) => b.count - a.count || a.place.localeCompare(b.place));
@@ -206,6 +225,7 @@ export function FolderOverview({
       withPeoplePct: pct(withPeopleCount),
       namedFaceRegionsCount,
       years,
+      decades,
       places,
       people,
       dateRange:
@@ -228,10 +248,51 @@ export function FolderOverview({
       }
       case "year":
         return items.filter((item) => extractYear(item.captureDateRaw) === drilldown.year);
+      case "decade":
+        return items.filter((item) => {
+          const y = Number(extractYear(item.captureDateRaw));
+          return Number.isFinite(y) && Math.floor(y / 10) * 10 === drilldown.decade;
+        });
       case "place":
         return items.filter((item) => extractPlaceLabel(item) === drilldown.place);
+      case "geo":
+        return items.filter((item) => drilldown.filePaths.has(item.filePath));
     }
   }, [drilldown, items]);
+
+  const activeBookItems = useMemo(() => {
+    const base = drilldown ? drilldownItems : items;
+    return base.filter((i) => i.mediaKind === "photo" && !i.isCloudEvicted);
+  }, [drilldown, drilldownItems, items]);
+
+  const handleExportSouvenirBook = async (options: {
+    title: string;
+    subtitle: string;
+    layout: SouvenirBookLayout;
+  }) => {
+    if (activeBookItems.length === 0) return;
+    setExportingBook(true);
+    try {
+      const res = await versoBridge.invoke("exportSouvenirBookPdf", {
+        filePaths: activeBookItems.map((i) => i.filePath),
+        title: options.title,
+        subtitle: options.subtitle.trim() || null,
+        layout: options.layout,
+      });
+      setBookDialogOpen(false);
+      if (!res.cancelled && res.outputPath) {
+        onStatusNotice(
+          language === "en"
+            ? `Created PDF album (${res.pageCount} pages, ${res.photoCount} photos).`
+            : `Album PDF créé (${res.pageCount} pages, ${res.photoCount} photos).`,
+        );
+      }
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportingBook(false);
+    }
+  };
 
   const handleUndoMetadata = async () => {
     setApproving(true);
@@ -265,14 +326,18 @@ export function FolderOverview({
     return <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>;
   }
 
-  // Drilldown Gallery View (all photos of a clicked Person, Year, or Place)
+  // Drilldown Gallery View (all photos of a clicked Person, Year, Decade, or Place)
   if (drilldown) {
     const heading =
       drilldown.kind === "person"
         ? drilldown.name
         : drilldown.kind === "year"
           ? drilldown.year
-          : drilldown.place;
+          : drilldown.kind === "decade"
+            ? `${drilldown.decade}s`
+            : drilldown.kind === "geo"
+              ? drilldown.label
+              : drilldown.place;
 
     return (
       <div className="overview-container">
@@ -284,9 +349,21 @@ export function FolderOverview({
             <strong>{heading}</strong>
             <span className="meta-muted"> · {drilldownItems.length} photo(s)</span>
           </div>
-          <button type="button" className="btn btn-quiet" onClick={onOpenStudio}>
-            {t.tabVersoStudio}
-          </button>
+          <div className="pane-actions">
+            {activeBookItems.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="overview-export-book-btn"
+                onClick={() => setBookDialogOpen(true)}
+              >
+                {t.exportBookButton}
+              </button>
+            )}
+            <button type="button" className="btn btn-quiet" onClick={onOpenStudio}>
+              {t.tabVersoStudio}
+            </button>
+          </div>
         </div>
 
         <VirtualizedPhotoGrid
@@ -333,6 +410,17 @@ export function FolderOverview({
             );
           }}
         />
+        {bookDialogOpen && (
+          <ExportBookDialog
+            defaultTitle={heading}
+            defaultSubtitle={scopeTitle}
+            photoCount={activeBookItems.length}
+            exporting={exportingBook}
+            t={t}
+            onConfirm={(opts) => void handleExportSouvenirBook(opts)}
+            onClose={() => setBookDialogOpen(false)}
+          />
+        )}
       </div>
     );
   }
@@ -358,6 +446,17 @@ export function FolderOverview({
               onClick={() => void handleUndoMetadata()}
             >
               ↩ {t.studioUndoMetadataButton}
+            </button>
+          )}
+          {activeBookItems.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="overview-export-book-btn"
+              onClick={() => setBookDialogOpen(true)}
+            >
+              <SfIcon name="square.and.arrow.up" size={14} />
+              <span>{t.exportBookButton}</span>
             </button>
           )}
           <button type="button" className="btn btn-secondary" onClick={onOpenStudio}>
@@ -536,6 +635,51 @@ export function FolderOverview({
         </section>
       </div>
 
+      {/* 4.5 Interactive Decade Timeline & Offline Memory Map */}
+      {stats.decades.length > 0 && (
+        <section className="grouped-tray overview-section" data-testid="overview-decade-timeline">
+          <h3 className="studio-card-title overview-heading-with-icon">
+            <SfIcon name="calendar" size={16} />
+            <span>{t.overviewDecadesHeading}</span>
+          </h3>
+          <div className="overview-decade-strip">
+            {stats.decades.map((d) => {
+              const heightPct = Math.max(
+                18,
+                Math.round((d.count / Math.max(...stats.decades.map((x) => x.count))) * 100),
+              );
+              return (
+                <button
+                  key={d.decade}
+                  type="button"
+                  className="overview-decade-col"
+                  data-testid={`decade-pill-${d.decade}`}
+                  onClick={() => setDrilldown({ kind: "decade", decade: d.decade })}
+                >
+                  <span className="overview-decade-count">{d.count}</span>
+                  <div className="overview-decade-bar-wrap">
+                    <div className="overview-decade-bar" style={{ height: `${heightPct}%` }} />
+                  </div>
+                  <span className="overview-decade-label">{d.decade}s</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <OfflineGeoMap
+        items={items}
+        t={t}
+        onSelectCluster={(cluster) =>
+          setDrilldown({
+            kind: "geo",
+            label: cluster.label,
+            filePaths: new Set(cluster.filePaths),
+          })
+        }
+      />
+
       {/* 5. Visual Duplicate Scan Hygiene */}
       {duplicateGroups.length > 0 && (
         <section className="grouped-tray overview-section">
@@ -601,6 +745,17 @@ export function FolderOverview({
             ))}
           </div>
         </section>
+      )}
+      {bookDialogOpen && (
+        <ExportBookDialog
+          defaultTitle={scopeTitle}
+          defaultSubtitle={stats.dateRange ?? ""}
+          photoCount={activeBookItems.length}
+          exporting={exportingBook}
+          t={t}
+          onConfirm={(opts) => void handleExportSouvenirBook(opts)}
+          onClose={() => setBookDialogOpen(false)}
+        />
       )}
     </div>
   );

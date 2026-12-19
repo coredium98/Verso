@@ -362,4 +362,19 @@ export interface TranslationCatalog {
   restoreCastMagenta: string;
   restoreCastFaded: string;
   restoreCastNeutral: string;
+  overviewMapHeading: string;
+  overviewMapOfflineBadge: string;
+  overviewMapFocusPins: string;
+  overviewMapWorldView: string;
+  overviewDecadesHeading: string;
+  exportBookButton: string;
+  exportBookTitle: string;
+  exportBookSubtitle: string;
+  exportBookTitleLabel: string;
+  exportBookSubtitleLabel: string;
+  exportBookLayoutLabel: string;
+  exportBookLayoutOne: string;
+  exportBookLayoutTwo: string;
+  exportBookConfirmButton: string;
+  exportBookGenerating: string;
 }

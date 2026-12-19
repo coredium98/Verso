@@ -2,6 +2,7 @@ import AppKit
 import Contacts
 import Foundation
 import ServiceManagement
+import UniformTypeIdentifiers
 import VersoCore
 import VersoMetadata
 import VersoSystem
@@ -3227,6 +3228,36 @@ final class DaemonController {
         }
         return try await Task.detached(priority: .userInitiated) {
             try ScanRestorationEngine.saveRestoredCopy(filePath: filePath, strength: strength)
+        }.value
+    }
+
+    func exportSouvenirBookPdf(_ payload: SouvenirBookPayloadDTO) async throws -> SouvenirBookResultDTO {
+        let destURL: URL
+        if let explicit = payload.outputPath, !explicit.isEmpty {
+            destURL = URL(fileURLWithPath: explicit)
+        } else {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.pdf]
+            let safeName = payload.title
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "/", with: "-")
+            panel.nameFieldStringValue = "\(safeName.isEmpty ? "Album-Verso" : safeName).pdf"
+            panel.canCreateDirectories = true
+            panel.prompt = state.uiLanguage == "en" ? "Export PDF" : "Exporter PDF"
+            NSApp.activate(ignoringOtherApps: true)
+            guard panel.runModal() == .OK, let picked = panel.url else {
+                return SouvenirBookResultDTO(
+                    outputPath: nil,
+                    pageCount: 0,
+                    photoCount: 0,
+                    cancelled: true
+                )
+            }
+            destURL = picked
+        }
+
+        return try await Task.detached(priority: .userInitiated) {
+            try SouvenirBookExporter.exportPDF(payload: payload, destinationURL: destURL)
         }.value
     }
 

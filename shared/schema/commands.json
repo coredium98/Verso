@@ -61,7 +61,8 @@
     "setAIIndexPaused",
     "splitFlatbedScan",
     "previewPhotoRestoration",
-    "saveRestoredPhotoCopy"
+    "saveRestoredPhotoCopy",
+    "exportSouvenirBookPdf"
   ],
   "events": [
     "snapshotUpdated",
