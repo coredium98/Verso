@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 arboard = "3"
-dirs = "5"
+dirs = "7"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp", "bmp", "gif"] }
 kamadak-exif = "0.6"
 rfd = "0.15"
