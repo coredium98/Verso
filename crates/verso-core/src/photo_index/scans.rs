@@ -12,7 +12,7 @@ use std::collections::HashMap;
 const SHORTEST_STORY: usize = 12;
 
 /// Suggestions made by the interface (`aiPredictions.ts`) and not by the core.
-const INTERFACE_SCOPES: [&str; 3] = ["pred_date", "pred_place", "ai_caption"];
+const INTERFACE_SCOPES: [&str; 4] = ["pred_date", "pred_era", "pred_place", "ai_caption"];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

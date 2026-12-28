@@ -12,6 +12,10 @@ pub fn now() -> String {
     iso_timestamp(now_millis())
 }
 
+pub fn this_year() -> i32 {
+    now()[..4].parse().unwrap_or(2100)
+}
+
 pub fn unique_id(kind: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);

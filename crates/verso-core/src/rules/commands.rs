@@ -8,11 +8,13 @@ use crate::naming::{
     same_name, sanitize_prefix, sanitize_separator, CounterScope, MediaFilterMode, RuleTargetMode,
     SpaceIssue, SpaceIssues,
 };
+use super::timestamp::this_year;
+use crate::photo_index::{estimate_date, DateEstimate};
 use crate::safe_file::stays_inside;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub type Answer = Result<Value, String>;
 
@@ -107,6 +109,19 @@ struct FolderNameRequest {
     #[serde(rename = "ruleID")]
     rule_id: String,
     folder_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PhotoRequest {
+    file_path: String,
+}
+
+/// Without a year, the birth of this person is unknown again.
+#[derive(Deserialize)]
+struct BirthYear {
+    name: String,
+    year: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -242,6 +257,9 @@ impl RuleBook {
                         r.checks_for_updates.unwrap_or(kept.checks_for_updates);
                 });
             }),
+            "estimatePhotoDate" => parse(command, payload)
+                .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
+            "setBirthYear" => run!(|r: BirthYear| self.set_birth_year(&r.name, r.year)),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {
                 self.update(|state| state.master_files_locked = r.locked);
@@ -306,6 +324,26 @@ impl RuleBook {
             }
             _ => return None,
         })
+    }
+
+    /// Looks at the photos of every watched folder: the same people can be in several of them.
+    fn estimate_date(&self, path: &str) -> Result<Option<DateEstimate>, String> {
+        let (roots, births) = self.read(|state| {
+            let roots = state.rules.iter().map(|rule| rule.root().to_path_buf());
+            (roots.collect::<Vec<PathBuf>>(), state.birth_years.clone())
+        });
+        let folders: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+        let index = &self.library.index;
+        let photos = index.known_metadata(&folders)?;
+        estimate_date(index, path, &photos, &births, this_year())
+    }
+
+    fn set_birth_year(&self, name: &str, year: Option<i32>) {
+        let key = name.trim().to_lowercase();
+        self.update(|state| match year {
+            Some(year) => drop(state.birth_years.insert(key, year)),
+            None => drop(state.birth_years.remove(&key)),
+        });
     }
 
     fn master_lock(&self) -> Answer {

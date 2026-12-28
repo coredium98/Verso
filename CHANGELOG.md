@@ -2,6 +2,17 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.16.0] - 2026-12-28
+
+### Added
+
+- Verso proposes when an undated photo was probably taken, such as "between 1976 and 1979" or the day of the same event, and shows the photos that support it. Clues come from the same scene, the people seen together, their faces, the folder and the look of the print. Nothing is written until the person accepts and saves.
+- The birth year of the people in a photo can be entered to make the proposal more exact.
+
+### Changed
+
+- The day a print was scanned, or a file was last saved by a program, is no longer shown as the date of the photo. These photos are now listed as undated.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added

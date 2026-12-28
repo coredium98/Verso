@@ -69,6 +69,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `undoRename`               | `{ recordID?: string \| null }`                                                                          | `AppSnapshot`                 |
 | `undoLatestBatch`          | `{}`                                                                                                     | `AppSnapshot`                 |
 | `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`   |
+| `estimatePhotoDate`        | `{ filePath: string }`                                                                                   | `DateEstimateDTO \| null`     |
+| `setBirthYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                 |
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`        |
 | `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`             |
 | `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                    |
