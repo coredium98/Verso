@@ -3,8 +3,8 @@
 
 use super::request::Request;
 use super::VersoDaemon;
-use crate::metadata::search_places_nominatim;
 use crate::naming::RuleTargetMode;
+use crate::places::search_places;
 use crate::rules::{answer, Answer};
 use serde_json::{json, Value};
 use std::process::Command;
@@ -43,7 +43,7 @@ impl VersoDaemon {
             "searchPlaces" => {
                 let language = request.optional_text("language");
                 let language = language.as_deref().unwrap_or("fr");
-                answer(search_places_nominatim(&request.text("query"), language))
+                answer(search_places(&request.text("query"), language))
             }
             "searchContacts" => Ok(json!([])),
             "createContact" => Ok(refuse_contact(request)),
