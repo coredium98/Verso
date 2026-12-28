@@ -1,5 +1,6 @@
+import { formatBytes } from "../../utils/format";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { MediaMetadataDTO } from "../../types/domain";
+import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
 import type { CurrentDetails } from "./currentDetails";
 
@@ -7,19 +8,14 @@ interface CurrentDetailsCardProps {
   details: CurrentDetails;
   /** The photo, when only one is selected. */
   single: MediaMetadataDTO | null;
+  language: UILanguage;
   t: TranslationCatalog;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 const STATUS_CLASS = { value: "", missing: "is-missing", mixed: "is-mixed" };
 
 /** What the selected photos already say. */
-export function CurrentDetailsCard({ details, single, t }: CurrentDetailsCardProps) {
+export function CurrentDetailsCard({ details, single, language, t }: CurrentDetailsCardProps) {
   const rows = [
     { label: t.studioFieldDate, summary: details.date },
     { label: t.studioFieldPlace, summary: details.place },
@@ -50,7 +46,7 @@ export function CurrentDetailsCard({ details, single, t }: CurrentDetailsCardPro
           {single.pixelWidth && single.pixelHeight
             ? `${single.pixelWidth} × ${single.pixelHeight} px · `
             : ""}
-          {formatBytes(single.fileSizeBytes)}
+          {formatBytes(single.fileSizeBytes, language)}
           {single.relativeFolder ? ` · ${single.relativeFolder}` : ""}
         </div>
       )}

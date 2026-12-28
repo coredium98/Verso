@@ -249,7 +249,12 @@ export function FolderOverview({
         }
       />
 
-      <DuplicateGroups groups={scans.duplicateGroups} t={t} onQuickLook={onQuickLook} />
+      <DuplicateGroups
+        groups={scans.duplicateGroups}
+        language={language}
+        t={t}
+        onQuickLook={onQuickLook}
+      />
     </div>
   );
 }

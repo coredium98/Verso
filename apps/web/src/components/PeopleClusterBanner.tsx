@@ -1,10 +1,10 @@
+import { useAction } from "../hooks/useAction";
 import { useCallback, useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { usePeopleAnalysis, type FaceGroup, type ReviewFace } from "../hooks/usePeopleAnalysis";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ApplyMetadataBatchResultDTO, MediaMetadataDTO } from "../types/domain";
-import { errorMessage } from "../utils/errors";
 import { countHiddenDuplicateCopies } from "../utils/faceClusterDisplay";
 import { DuplicateNotice } from "./people/DuplicateNotice";
 import { FaceGroupPill } from "./people/FaceGroupPill";
@@ -53,7 +53,8 @@ export function PeopleClusterBanner({
   const [checkedIDs, setCheckedIDs] = useState<Set<string>>(new Set());
   const [newName, setNewName] = useState("");
   const [showCopies, setShowCopies] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
+  const { running, run: runAction } = useAction(onError);
+  const isBusy = running !== null;
 
   const close = useCallback(() => {
     setOpenGroupID(null);
@@ -81,24 +82,18 @@ export function PeopleClusterBanner({
       return next;
     });
 
-  /** Runs the action, closes the group, then reads what is left. */
-  const run = async (action: () => Promise<void>) => {
-    setIsBusy(true);
-    try {
+  /** Runs the action, then reads what is left. */
+  const run = (name: string, action: () => Promise<void>) =>
+    runAction(name, async () => {
       await action();
       await analyze();
-    } catch (error: unknown) {
-      onError(errorMessage(error));
-    } finally {
-      setIsBusy(false);
-    }
-  };
+    });
 
   const confirm = ({ personName, faces }: FaceGroup) => {
     const chosen = faces.filter(({ id }) => checkedIDs.has(id));
     const name = personName ?? newName.trim();
     if (chosen.length === 0 || !name) return;
-    void run(async () => {
+    void run("confirm", async () => {
       const result = await versoBridge.invoke("approveFaceSuggestions", {
         approvals: chosen.map(({ filePath, faceRegion }) => ({
           filePath,
@@ -119,7 +114,7 @@ export function PeopleClusterBanner({
     const chosen = faces.filter(({ id }) => checkedIDs.has(id));
     const keys = dismissKeys(chosen.length > 0 ? chosen : faces);
     if (keys.length === 0) return;
-    void run(async () => {
+    void run("reject", async () => {
       await versoBridge.invoke("dismissAISuggestions", { keys });
       close();
     });

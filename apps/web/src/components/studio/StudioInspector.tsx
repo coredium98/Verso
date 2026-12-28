@@ -122,7 +122,7 @@ export function StudioInspector({
         </button>
       )}
 
-      <CurrentDetailsCard details={details} single={single} t={t} />
+      <CurrentDetailsCard details={details} single={single} language={language} t={t} />
 
       {selectedItems.some((item) => item.mediaKind === "photo") && (
         <>

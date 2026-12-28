@@ -507,6 +507,14 @@ export interface TranslationCatalog {
   capitalizeFilesSummary: string;
   trimSpacesSummary: string;
   createContactFailed: string;
+  sizeKilobytes: string;
+  sizeMegabytes: string;
+  sizeGigabytes: string;
+  previousPhotoAction: string;
+  nextPhotoAction: string;
+  compareSplitLabel: string;
+  viewTabsLabel: string;
+  optionsLabel: string;
   undoMetadataNotice: string;
   undoRenameNotice: string;
   undoNothingNotice: string;

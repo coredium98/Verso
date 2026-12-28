@@ -1,3 +1,4 @@
+import { DialogError } from "./DialogError";
 import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
@@ -185,11 +186,7 @@ export function CreateContactModal({
           </label>
         )}
 
-        {errorMsg && (
-          <div className="create-contact-error" role="alert">
-            {errorMsg}
-          </div>
-        )}
+        <DialogError message={errorMsg} />
 
         <div className="modal-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>

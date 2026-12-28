@@ -124,7 +124,7 @@ export function PhotoRestorationModal({
                 min={0}
                 max={100}
                 value={splitPct}
-                aria-label="Before / After split"
+                aria-label={t.compareSplitLabel}
                 className="restore-split-range"
                 onChange={(e) => setSplitPct(Number(e.target.value))}
               />

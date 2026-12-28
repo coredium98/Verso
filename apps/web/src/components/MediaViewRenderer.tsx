@@ -1,3 +1,4 @@
+import { formatBytes } from "../utils/format";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
@@ -26,12 +27,6 @@ interface MediaViewRendererProps {
   /** The keyboard moved to another photo in the gallery. */
   onNavigate?: (filePath: string) => void;
   onQuickLook: (filePath: string) => void;
-}
-
-function formatBytesCompact(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function DirectoryPathStrip({
@@ -239,7 +234,7 @@ export function MediaViewRenderer({
                     {peopleText || "-"}
                   </span>
                   <span className="finder-list-cell is-right is-muted">
-                    {formatBytesCompact(item.fileSizeBytes)}
+                    {formatBytes(item.fileSizeBytes, language)}
                   </span>
                 </button>
               );
@@ -334,7 +329,7 @@ export function MediaViewRenderer({
                     {activeItem.pixelWidth && activeItem.pixelHeight
                       ? `${activeItem.pixelWidth} × ${activeItem.pixelHeight} px · `
                       : ""}
-                    {formatBytesCompact(activeItem.fileSizeBytes)}
+                    {formatBytes(activeItem.fileSizeBytes, language)}
                   </span>
                   <div className="finder-col-preview-rows">
                     <div>

@@ -18,6 +18,7 @@ export function LoupeStage({
   photo,
   zoomPan: { zoom, pan, handlers },
   showFaces,
+  t,
   onPrevious,
   onNext,
 }: LoupeStageProps) {
@@ -37,7 +38,7 @@ export function LoupeStage({
     );
   return (
     <div className={`loupe-stage ${zoom > 1 ? "is-zoomed" : ""}`} {...handlers}>
-      {arrow("prev", "‹", "Previous photo", onPrevious)}
+      {arrow("prev", "‹", t.previousPhotoAction, onPrevious)}
       <div
         className="loupe-canvas"
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
@@ -67,7 +68,7 @@ export function LoupeStage({
             ))}
         </div>
       </div>
-      {arrow("next", "›", "Next photo", onNext)}
+      {arrow("next", "›", t.nextPhotoAction, onNext)}
     </div>
   );
 }

@@ -198,7 +198,12 @@ export function PhotoLoupeModal({
             >
               {t.quickLookAction}
             </button>
-            <button type="button" className="btn btn-quiet" onClick={onClose} aria-label="Close">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={onClose}
+              aria-label={t.closeAction}
+            >
               ✕
             </button>
           </div>

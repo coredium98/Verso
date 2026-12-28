@@ -443,6 +443,7 @@ export function App() {
             activity={recentActivity}
             selectedActivityID={activity.selectedID}
             inspectedMetadata={activity.metadata}
+            language={snapshot.uiLanguage}
             t={t}
             onSelectActivity={activity.select}
             onQuickLook={quickLook}

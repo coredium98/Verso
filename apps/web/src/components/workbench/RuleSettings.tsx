@@ -117,7 +117,7 @@ function AdvancedSettings({ rule, t, onChange }: SettingsPartProps) {
       </SettingRow>
 
       <div className="form-row">
-        <span className="form-row-title">Options</span>
+        <span className="form-row-title">{t.optionsLabel}</span>
         <div className="form-row-control" style={{ gap: "16px", flexWrap: "wrap" }}>
           {rule.targetMode === "subfolders" && (
             <>

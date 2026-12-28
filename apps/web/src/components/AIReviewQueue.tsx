@@ -1,3 +1,4 @@
+import { useAction } from "../hooks/useAction";
 import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import {
@@ -17,7 +18,6 @@ import type {
 } from "../types/domain";
 import type { BatchEventDateGroup } from "../utils/aiPredictions";
 import { colorCastLabel } from "../utils/colorCast";
-import { errorMessage } from "../utils/errors";
 import { mergeEditResults } from "../utils/photoEdits";
 import { PhotoSamples, PhotoThumb, ReviewBucket, ReviewCard } from "./review/ReviewCard";
 import { SfIcon } from "./SfIcons";
@@ -67,7 +67,7 @@ export function AIReviewQueue({
   onDismiss,
   onError,
 }: AIReviewQueueProps) {
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const { running: busyAction, run } = useAction(onError);
   const [restoredCount, setRestoredCount] = useState<number | null>(null);
   const suggestions = useReviewSuggestions({
     ruleID,
@@ -80,17 +80,6 @@ export function AIReviewQueue({
   });
   const { dates, places, captions, rotations, faded, safe } = suggestions;
   if (suggestions.isEmpty) return null;
-
-  const run = async (name: string, action: () => Promise<void>) => {
-    setBusyAction(name);
-    try {
-      await action();
-    } catch (error: unknown) {
-      onError(errorMessage(error));
-    } finally {
-      setBusyAction(null);
-    }
-  };
 
   const applyToGroup = (
     group: { groupID: string; filePaths: string[] },

@@ -1,6 +1,7 @@
+import { formatBytes } from "../../utils/format";
 import { versoBridge } from "../../bridge/client";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { DuplicateScanGroupDTO } from "../../types/domain";
+import type { DuplicateScanGroupDTO, UILanguage } from "../../types/domain";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
 
@@ -8,12 +9,13 @@ const MAX_GROUPS = 20;
 
 interface DuplicateGroupsProps {
   groups: DuplicateScanGroupDTO[];
+  language: UILanguage;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
 }
 
 /** Copies of the same photo, with the best one marked. */
-export function DuplicateGroups({ groups, t, onQuickLook }: DuplicateGroupsProps) {
+export function DuplicateGroups({ groups, language, t, onQuickLook }: DuplicateGroupsProps) {
   if (groups.length === 0) return null;
   return (
     <section className="grouped-tray overview-section">
@@ -28,7 +30,6 @@ export function DuplicateGroups({ groups, t, onQuickLook }: DuplicateGroupsProps
           <div key={group.groupID} className="overview-dup-group">
             {group.members.map((m) => {
               const thumbUrl = buildThumbUrl(m.filePath, 120, { mtime: m.modifiedAtUnixMs });
-              const mb = (m.fileSizeBytes / (1024 * 1024)).toFixed(1);
               return (
                 <div key={m.filePath} className="overview-dup-card">
                   <button
@@ -59,7 +60,7 @@ export function DuplicateGroups({ groups, t, onQuickLook }: DuplicateGroupsProps
                       {m.pixelWidth && m.pixelHeight
                         ? `${m.pixelWidth} × ${m.pixelHeight} px · `
                         : ""}
-                      {mb} MB
+                      {formatBytes(m.fileSizeBytes, language)}
                       {typeof m.sharpnessScore === "number"
                         ? ` · ${t.overviewDuplicateSharpnessLabel} ${Math.round(m.sharpnessScore)}/100`
                         : ""}

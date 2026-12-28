@@ -66,7 +66,7 @@
   cursor: pointer;
 }
 
-.create-contact-error {
+.dialog-error {
   padding: 8px 10px;
   border-radius: 8px;
   font-size: 12px;
