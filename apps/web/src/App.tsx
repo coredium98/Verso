@@ -9,20 +9,26 @@ import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { type FinderViewMode } from "./components/FinderViewSwitcher";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
 import { NumberExistingDialog } from "./components/NumberExistingDialog";
-import { RuleWorkbench, type WorkbenchTab } from "./components/RuleWorkbench";
+import { RuleWorkbench } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
 import { SettingsModal, type AppearanceMode, type TextScaleMode } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
-import { joinDisplayPath } from "./utils/platform";
+import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
 import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
-import { isWindowDragCandidate, shouldZoomWindowOnDoubleClick } from "./utils/windowChrome";
+import {
+  folderActions,
+  sidebarFolderID,
+  sidebarFolders,
+  windowSubtitle,
+} from "./utils/windowState";
 import type {
   AIIndexProgressDTO,
   AppSnapshot,
   CapitalizationPreviewDTO,
   DiscoveredSubfolderDTO,
+  FolderActionID,
   FolderRuleDTO,
   InboxRoutingDecisionDTO,
   MediaMetadataDTO,
@@ -34,6 +40,7 @@ import type {
   UpdateRulePayload,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
+  WorkbenchTab,
 } from "./types/domain";
 
 const STORAGE_KEYS = {
@@ -113,7 +120,9 @@ export function App() {
   );
 
   const [isWindowActive, setIsWindowActive] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  /** The last selection asked by the native sidebar. */
+  const [selectionRequest, setSelectionRequest] = useState(0);
+  const [isEditingText, setIsEditingText] = useState(false);
   const [draggingDivider, setDraggingDivider] = useState<"sidebar" | "inspector" | null>(null);
   const [isDragHovering, setIsDragHovering] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
@@ -198,10 +207,6 @@ export function App() {
       });
     const unsubSnap = versoBridge.subscribe(applySnapshot);
     const unsubActive = versoBridge.onWindowActiveChange(setIsWindowActive);
-    const unsubFullscreen = versoBridge.onFullscreenChange((fsState) => {
-      setIsFullscreen(fsState);
-      document.documentElement.dataset.fullscreen = fsState ? "true" : "false";
-    });
     const unsubDrag = versoBridge.onDragHoverChange(setIsDragHovering);
     const unsubAiProgress = versoBridge.onAIIndexProgress((prog) => setAiProgress(prog));
     void versoBridge
@@ -211,6 +216,10 @@ export function App() {
 
     const handleWindowFocus = () => setIsWindowActive(true);
     const handleWindowBlur = () => setIsWindowActive(false);
+    const handleFocusChange = () => {
+      const tag = document.activeElement?.tagName;
+      setIsEditingText(tag === "INPUT" || tag === "TEXTAREA");
+    };
     const suppressGenericBrowserMenu = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
@@ -222,16 +231,19 @@ export function App() {
     window.addEventListener("focus", handleWindowFocus);
     window.addEventListener("blur", handleWindowBlur);
     window.addEventListener("contextmenu", suppressGenericBrowserMenu);
+    document.addEventListener("focusin", handleFocusChange);
+    document.addEventListener("focusout", handleFocusChange);
 
     return () => {
       unsubSnap();
       unsubActive();
-      unsubFullscreen();
       unsubDrag();
       unsubAiProgress();
       window.removeEventListener("focus", handleWindowFocus);
       window.removeEventListener("blur", handleWindowBlur);
       window.removeEventListener("contextmenu", suppressGenericBrowserMenu);
+      document.removeEventListener("focusin", handleFocusChange);
+      document.removeEventListener("focusout", handleFocusChange);
     };
   }, [applySnapshot]);
 
@@ -253,6 +265,7 @@ export function App() {
     });
   }, []);
 
+  const t = getCatalog(snapshot?.uiLanguage ?? "fr");
   const selectedRule =
     snapshot?.rules.find((r) => r.id === selectedRuleID) ?? snapshot?.rules[0] ?? null;
 
@@ -304,11 +317,32 @@ export function App() {
     void handleCheckUpdatesNow();
   }, [autoCheckUpdates, handleCheckUpdatesNow]);
 
-  // Keep native macOS NSWindow title synced with active content (Apple HIG Toolbars/Windows).
+  // The window around the interface shows its state. On Windows, only the title is used.
   useEffect(() => {
-    const title = selectedRule ? selectedRule.folderName : "";
-    void versoBridge.invoke("setWindowTitle", { title });
-  }, [selectedRule]);
+    void versoBridge.invoke("updateWindow", {
+      title: selectedRule?.folderName ?? "",
+      subtitle: selectedRule ? windowSubtitle(selectedRule, selectedSubfolderPath, t) : "",
+      activeTab,
+      isInspectorVisible: !inspectorCollapsed,
+      isEditingText,
+      selectedFolderID: selectedRule ? sidebarFolderID(selectedRule.id, selectedSubfolderPath) : "",
+      selectionRequest,
+    });
+  }, [
+    activeTab,
+    inspectorCollapsed,
+    isEditingText,
+    selectedRule,
+    selectedSubfolderPath,
+    selectionRequest,
+    t,
+  ]);
+
+  const rules = snapshot?.rules;
+  useEffect(() => {
+    if (!rules || !hasNativeToolbar()) return;
+    void versoBridge.invoke("updateWindow", { folders: sidebarFolders(rules, t) });
+  }, [rules, t]);
 
   const reportError = useCallback((err: unknown) => {
     setClientError(err instanceof Error ? err.message : String(err));
@@ -693,25 +727,83 @@ export function App() {
     [applySnapshot, selectedActivityID],
   );
 
-  // Listen for native macOS menu bar & keyboard commands.
+  const runFolderAction = useCallback(
+    (action: FolderActionID, rule: FolderRuleDTO) => {
+      switch (action) {
+        case "scan":
+          return void handleScanNow(rule.id);
+        case "trimSpaces":
+          return void handleRequestTrimSpaces(rule.id, null);
+        case "capitalizeFolders":
+          return void handleRequestCapitalizeFolders(rule.id, false);
+        case "numberExisting":
+          return void handleRequestNumberExisting(rule.id, null);
+        case "copyPath":
+          return void handleCopyPath(rule.folderPath);
+        case "reveal":
+          return void handleRevealPath(rule.folderPath);
+        case "togglePause":
+          return void runCommand("updateRule", { ruleID: rule.id, isEnabled: !rule.isEnabled });
+        case "remove":
+          return setPendingRemoveRule(rule);
+      }
+    },
+    [
+      handleCopyPath,
+      handleRequestCapitalizeFolders,
+      handleRequestNumberExisting,
+      handleRequestTrimSpaces,
+      handleRevealPath,
+      handleScanNow,
+      runCommand,
+    ],
+  );
+
+  const focusSearch = useCallback(() => {
+    const focus = () => {
+      subfolderSearchRef.current?.focus();
+      subfolderSearchRef.current?.select();
+    };
+    if (activeTab === "overview") {
+      setActiveTab("studio");
+      requestAnimationFrame(focus);
+    } else {
+      focus();
+    }
+  }, [activeTab]);
+
+  const startNewSubfolder = useCallback(() => {
+    setActiveTab("organize");
+    setSelectedSubfolderPath(null);
+    setNewFolderTrigger((n) => n + 1);
+  }, []);
+
+  // Listen for the menus, the toolbar and the sidebar of macOS, and for keyboard shortcuts.
   useEffect(() => {
     const unsubMenu = versoBridge.onMenuAction((event) => {
       switch (event.action) {
-        case "toggleSidebar":
-          toggleSidebar();
-          break;
         case "toggleInspector":
           toggleInspector();
           break;
-        case "scanSelectedRule":
-          if (selectedRule) {
-            void handleScanNow(selectedRule.id);
-          }
+        case "openSettings":
+          setSettingsOpen(true);
           break;
-        case "revealSelectedRule":
-          if (selectedRule) {
-            void handleRevealPath(selectedRule.folderPath);
-          }
+        case "checkForUpdates":
+          setSettingsOpen(true);
+          void handleCheckUpdatesNow();
+          break;
+        case "selectTab":
+          setActiveTab(event.value);
+          break;
+        case "folderAction": {
+          const rule = snapshot?.rules.find((r) => r.id === event.ruleID);
+          if (rule) runFolderAction(event.value, rule);
+          break;
+        }
+        case "selectFolder":
+          selectRuleAndPersist(event.ruleID);
+          setSelectedSubfolderPath(event.relativePath ?? null);
+          setSelectionRequest(event.request);
           break;
         case "quickLookSelected": {
           const activeRec =
@@ -722,26 +814,15 @@ export function App() {
           }
           break;
         }
-        case "selectRule":
-          if (event.addedRuleID) {
-            selectRuleAndPersist(event.addedRuleID);
-            void handleOfferPostAddCleanups(event.addedRuleID);
-          }
+        case "folderAdded":
+          selectRuleAndPersist(event.ruleID);
+          void handleOfferPostAddCleanups(event.ruleID);
           break;
         case "focusSubfolderSearch":
-          if (activeTab === "overview") {
-            setActiveTab("studio");
-            requestAnimationFrame(() => {
-              subfolderSearchRef.current?.focus();
-              subfolderSearchRef.current?.select();
-            });
-          } else {
-            subfolderSearchRef.current?.focus();
-            subfolderSearchRef.current?.select();
-          }
+          focusSearch();
           break;
         case "newSubfolder":
-          setNewFolderTrigger((n) => n + 1);
+          startNewSubfolder();
           break;
         case "undoLatestAction":
           void handleUndoLatestAction();
@@ -752,21 +833,13 @@ export function App() {
     const handleGlobalKeys = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inEditable = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
-      const mod = e.metaKey || e.ctrlKey;
+      // The menus of the Mac app own these shortcuts.
+      const mod = !hasNativeToolbar() && (e.metaKey || e.ctrlKey);
 
       // Cmd/Ctrl+F: Always opens/focuses Smart Search (switches to Photos Studio if on Overview)
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        if (activeTab === "overview") {
-          setActiveTab("studio");
-          requestAnimationFrame(() => {
-            subfolderSearchRef.current?.focus();
-            subfolderSearchRef.current?.select();
-          });
-        } else if (subfolderSearchRef.current) {
-          subfolderSearchRef.current.focus();
-          subfolderSearchRef.current.select();
-        }
+        focusSearch();
         return;
       }
 
@@ -789,9 +862,7 @@ export function App() {
       // Cmd/Ctrl+Shift+N: Create new subfolder in Organization view
       if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
-        setActiveTab("organize");
-        setSelectedSubfolderPath(null);
-        setNewFolderTrigger((n) => n + 1);
+        startNewSubfolder();
         return;
       }
 
@@ -834,17 +905,20 @@ export function App() {
     };
   }, [
     activeTab,
+    focusSearch,
+    handleCheckUpdatesNow,
     handleOfferPostAddCleanups,
     handleQuickLook,
-    handleRevealPath,
     handleScanNow,
     handleUndoLatestAction,
+    runFolderAction,
     selectRuleAndPersist,
     selectedActivityID,
     selectedRule,
     snapshot?.recentActivity,
+    snapshot?.rules,
+    startNewSubfolder,
     toggleInspector,
-    toggleSidebar,
   ]);
 
   // Split-view divider pointer dragging + dynamic viewport clamping so sidebars never crush main-pane
@@ -961,61 +1035,17 @@ export function App() {
     return <div className="workbench-shell" />;
   }
 
-  const t = getCatalog(snapshot.uiLanguage);
-
   const openRuleContextMenu = (e: React.MouseEvent, rule: FolderRuleDTO) => {
-    setContextMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        {
-          id: "scan",
-          label: t.scanNow,
-          onSelect: () => void handleScanNow(rule.id),
-        },
-        {
-          id: "trim",
-          label: t.trimSpacesAction,
-          onSelect: () => void handleRequestTrimSpaces(rule.id, null),
-        },
-        ...(rule.targetMode === "subfolders"
-          ? [
-              {
-                id: "capitalize",
-                label: t.capitalizeFoldersAction,
-                onSelect: () => void handleRequestCapitalizeFolders(rule.id, false),
-              },
-            ]
-          : []),
-        {
-          id: "number-existing",
-          label: t.numberExistingAction,
-          onSelect: () => void handleRequestNumberExisting(rule.id, null),
-        },
-        {
-          id: "copy-path",
-          label: t.copyPathAction,
-          onSelect: () => void handleCopyPath(rule.folderPath),
-        },
-        {
-          id: "reveal",
-          label: t.revealInFinder,
-          onSelect: () => void handleRevealPath(rule.folderPath),
-        },
-        {
-          id: "toggle",
-          label: rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction,
-          onSelect: () => void handleUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled }),
-        },
-        { id: "sep-1", separator: true },
-        {
-          id: "remove",
-          label: t.removeFolder,
-          destructive: true,
-          onSelect: () => setPendingRemoveRule(rule),
-        },
-      ],
+    const items = folderActions(rule, t).flatMap((action): ContextMenuEntry[] => {
+      const entry = {
+        id: action.id,
+        label: action.title,
+        destructive: action.isDestructive,
+        onSelect: () => runFolderAction(action.id, rule),
+      };
+      return action.isDestructive ? [{ id: "separator", separator: true }, entry] : [entry];
     });
+    setContextMenu({ x: e.clientX, y: e.clientY, items });
   };
 
   const openSubfolderContextMenu = (
@@ -1128,42 +1158,7 @@ export function App() {
   };
 
   return (
-    <div
-      className={`workbench-shell ${isWindowActive ? "" : "is-window-inactive"}`}
-      onMouseDown={(e) => {
-        if (
-          e.detail === 1 &&
-          isWindowDragCandidate({
-            target: e.target,
-            button: e.button,
-            defaultPrevented: e.defaultPrevented,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            viewportWidth: window.innerWidth,
-            viewportHeight: window.innerHeight,
-            isFullscreen,
-          })
-        ) {
-          void versoBridge.invoke("beginWindowDrag");
-        }
-      }}
-      onDoubleClick={(e) => {
-        if (
-          shouldZoomWindowOnDoubleClick({
-            target: e.target,
-            button: e.button,
-            defaultPrevented: e.defaultPrevented,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            viewportWidth: window.innerWidth,
-            viewportHeight: window.innerHeight,
-            isFullscreen,
-          })
-        ) {
-          void versoBridge.invoke("zoomWindow");
-        }
-      }}
-    >
+    <div className={`workbench-shell ${isWindowActive ? "" : "is-window-inactive"}`}>
       {activeError && (
         <div className="error-toast" role="alert">
           <span>{activeError}</span>
@@ -1220,7 +1215,7 @@ export function App() {
         </div>
       )}
 
-      {!sidebarCollapsed && (
+      {!hasNativeToolbar() && !sidebarCollapsed && (
         <>
           <Sidebar
             width={sidebarWidth}
@@ -1318,11 +1313,7 @@ export function App() {
         onToggleInspector={toggleInspector}
         onAddFolder={handleAddFolder}
         onUpdateRule={handleUpdateRule}
-        onRequestRemoveRule={setPendingRemoveRule}
-        onScanNow={handleScanNow}
-        onTrimSpaces={(id) => void handleRequestTrimSpaces(id, null)}
-        onCapitalizeFolders={(id) => void handleRequestCapitalizeFolders(id, false)}
-        onNumberExisting={(id) => void handleRequestNumberExisting(id, null)}
+        onFolderAction={runFolderAction}
         onNumberExistingSubfolder={(id, rel) => void handleRequestNumberExisting(id, rel)}
         onOpenRootInbox={(id) => void handleOpenRootInbox(id)}
         onCreateSubfolder={(id, name) => void handleCreateSubfolder(id, name)}

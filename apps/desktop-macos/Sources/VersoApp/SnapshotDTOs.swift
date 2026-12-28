@@ -1,10 +1,41 @@
 import Foundation
 import VersoMetadata
 
-/// UI commands triggered from native macOS Menu Bar or Finder Drag-and-Drop and forwarded to the active workbench window.
-struct NativeMenuActionEventDTO: Codable, Sendable {
-    let action: String
-    let addedRuleID: String?
+/// What a person chose in the menus, the toolbar or the sidebar. The interface runs it.
+struct NativeMenuAction: Encodable, Sendable {
+    enum Kind: String, Encodable {
+        case toggleInspector
+        case quickLookSelected
+        case focusSubfolderSearch
+        case newSubfolder
+        case undoLatestAction
+        case openSettings
+        case checkForUpdates
+        case selectTab
+        case folderAdded
+        case folderAction
+        case selectFolder
+    }
+
+    let action: Kind
+    var ruleID: String?
+    var relativePath: String?
+    var value: String?
+    var request: Int?
+
+    init(
+        _ action: Kind,
+        ruleID: String? = nil,
+        relativePath: String? = nil,
+        value: String? = nil,
+        request: Int? = nil
+    ) {
+        self.action = action
+        self.ruleID = ruleID
+        self.relativePath = relativePath
+        self.value = value
+        self.request = request
+    }
 }
 
 struct ApplyMetadataBatchPayloadDTO: Codable, Sendable {

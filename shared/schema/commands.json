@@ -14,9 +14,7 @@
     "setShowMenuBarExtra",
     "setLaunchAtLogin",
     "setLanguage",
-    "setWindowTitle",
-    "beginWindowDrag",
-    "zoomWindow",
+    "updateWindow",
     "inspectMedia",
     "listFolderMedia",
     "applyMetadataBatch",
@@ -74,7 +72,6 @@
     "mediaBatchUpdated",
     "menuAction",
     "windowActiveChanged",
-    "fullscreenChanged",
     "dragHoverChanged",
     "voiceTranscriptUpdated",
     "aiIndexProgressUpdated"

@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
+import { buildSubfolderTree, type SubfolderTreeNode } from "../utils/folderTree";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { APP_VERSION } from "../utils/updateChecker";
+import { folderDetail } from "../utils/windowState";
 import { SfIcon } from "./SfIcons";
-import type {
-  AIIndexProgressDTO,
-  AppSnapshot,
-  DiscoveredSubfolderDTO,
-  FolderRuleDTO,
-} from "../types/domain";
+import type { AIIndexProgressDTO, AppSnapshot, FolderRuleDTO } from "../types/domain";
 
 interface SidebarProps {
   width: number;
@@ -25,62 +22,6 @@ interface SidebarProps {
   onAddFolder: () => void;
   onToggleGlobalPause: () => void;
   onOpenSettings: () => void;
-}
-
-interface SubfolderTreeNode {
-  name: string;
-  relativePath: string;
-  mediaFileCount: number;
-  children: SubfolderTreeNode[];
-}
-
-function rollupNodeMediaCounts(nodes: SubfolderTreeNode[]): number {
-  let sum = 0;
-  for (const node of nodes) {
-    const childrenSum = rollupNodeMediaCounts(node.children);
-    if (node.mediaFileCount === 0 && childrenSum > 0) {
-      node.mediaFileCount = childrenSum;
-    }
-    sum += node.mediaFileCount;
-  }
-  return sum;
-}
-
-function buildSubfolderTree(subfolders: DiscoveredSubfolderDTO[]): SubfolderTreeNode[] {
-  const byPath = new Map<string, SubfolderTreeNode>();
-  const roots: SubfolderTreeNode[] = [];
-
-  const sorted = [...subfolders].sort((a, b) =>
-    a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true }),
-  );
-
-  for (const sub of sorted) {
-    const parts = splitPathSegments(sub.relativePath);
-    let currentPath = "";
-    let parentList = roots;
-
-    parts.forEach((segment, idx) => {
-      currentPath = currentPath ? `${currentPath}/${segment}` : segment;
-      const isLeaf = idx === parts.length - 1;
-      let node = byPath.get(currentPath);
-      if (!node) {
-        node = {
-          name: segment,
-          relativePath: currentPath,
-          mediaFileCount: isLeaf ? sub.mediaFileCount : 0,
-          children: [],
-        };
-        byPath.set(currentPath, node);
-        parentList.push(node);
-      } else if (isLeaf) {
-        node.mediaFileCount = sub.mediaFileCount;
-      }
-      parentList = node.children;
-    });
-  }
-
-  rollupNodeMediaCounts(roots);
-  return roots;
 }
 
 function FolderGlyph() {
@@ -237,8 +178,8 @@ export function Sidebar({
   };
 
   return (
-    <aside className="sidebar" style={{ width: `${width}px` }} data-window-drag="true">
-      <div className="sidebar-top" data-window-zoom="true">
+    <aside className="sidebar" style={{ width: `${width}px` }}>
+      <div className="sidebar-top">
         <div
           className="wordmark"
           title={snapshot.isGloballyPaused ? t.statusPaused : t.statusWatching}
@@ -272,10 +213,6 @@ export function Sidebar({
             const hasSubfolders = treeNodes.length > 0;
             const ruleKey = `rule:${rule.id}`;
             const isExpanded = expandedKeys.has(ruleKey);
-            const trailingValue =
-              rule.targetMode === "subfolders"
-                ? String(rule.discoveredSubfolders.length)
-                : rule.directNextSequencePreview;
 
             return (
               <div key={rule.id} className="source-tree-group">
@@ -313,9 +250,7 @@ export function Sidebar({
                     </span>
                     <span className="source-name">{rule.folderName}</span>
                   </span>
-                  <span className="source-count">
-                    {rule.isEnabled ? trailingValue : t.ruleDisabled}
-                  </span>
+                  <span className="source-count">{folderDetail(rule, t)}</span>
                 </div>
 
                 {hasSubfolders && isExpanded && (

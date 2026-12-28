@@ -98,6 +98,11 @@ final class WebSheets: NSObject, WKUIDelegate, WKScriptMessageHandlerWithReply {
     }
 }
 
+extension NSUserInterfaceItemIdentifier {
+    /// The window of the interface.
+    static let main = NSUserInterfaceItemIdentifier("main")
+}
+
 extension NSWindow {
     /// The window that can receive a new sheet: a sheet that is already open, or the window itself.
     var frontmostSheet: NSWindow {
@@ -109,7 +114,7 @@ extension NSSavePanel {
     /// Asks the person, in a sheet of the Verso window when it is open. Answers `false` when they cancel.
     func ask() async -> Bool {
         NSApp.activate(ignoringOtherApps: true)
-        let window = NSApp.windows.first { $0 is VersoWindow && $0.isVisible && !$0.isMiniaturized }
+        let window = NSApp.windows.first { $0.identifier == .main && $0.isVisible && !$0.isMiniaturized }
         guard let window else {
             return await begin() == .OK
         }

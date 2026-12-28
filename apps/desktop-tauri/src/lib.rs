@@ -90,28 +90,11 @@ async fn verso_ipc(
 ) -> Result<Value, String> {
     let payload_val = payload.unwrap_or_else(|| json!({}));
 
-    if command == "setWindowTitle" {
+    // Windows draws its own title bar: only the title of the interface is used.
+    if command == "updateWindow" {
         if let Some(title) = payload_val.get("title").and_then(|v| v.as_str()) {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title(title);
-            }
-        }
-        return Ok(json!({ "ok": true }));
-    }
-
-    if command == "beginWindowDrag" {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.start_dragging();
-        }
-        return Ok(json!({ "ok": true }));
-    }
-
-    if command == "zoomWindow" {
-        if let Some(window) = app.get_webview_window("main") {
-            if window.is_maximized().unwrap_or(false) {
-                let _ = window.unmaximize();
-            } else {
-                let _ = window.maximize();
             }
         }
         return Ok(json!({ "ok": true }));

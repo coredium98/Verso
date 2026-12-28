@@ -59,13 +59,9 @@ export function ActivityAndInspector({
   };
 
   return (
-    <aside className="right-rail" style={{ width: `${width}px` }} data-window-drag="true">
+    <aside className="right-rail" style={{ width: `${width}px` }}>
       <section className="activity-box">
-        <div
-          className="sidebar-section-header"
-          style={{ padding: "0 2px" }}
-          data-window-zoom="true"
-        >
+        <div className="sidebar-section-header" style={{ padding: "0 2px" }}>
           <span className="sidebar-section-title">{t.activityTitle}</span>
           {activity.length > 0 && (
             <button type="button" className="btn btn-quiet" onClick={onClearActivity}>

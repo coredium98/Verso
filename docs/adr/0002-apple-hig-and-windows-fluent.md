@@ -12,6 +12,6 @@ Verso serves both technical users managing large media folders and non-technical
 
 1. **Appearance & Accessibility**: Provide explicit Light and Dark semantic color tokens plus `@media (prefers-contrast: more)` overrides in `web/src/styles/tokens.css`, keeping the Safelight rose accent strictly surgical and WCAG AA compliant.
 2. **Platform Adaptation (`data-platform`)**:
-   - **macOS (Apple HIG)**: `SF Pro` / `SF Mono` typography, `76px` leading traffic-light inset, translucent sidebar surface, `6px`/`10px`/`12px` radii, `⌘` shortcuts, max-3-group toolbar with `•••` overflow before destructive actions.
+   - **macOS (Apple HIG)**: `SF Pro` / `SF Mono` typography, a native `NSToolbar`, sidebar, menu bar and sheets around the shared photo views, `6px`/`10px`/`12px` radii, and `⌘` shortcuts owned by the menus.
    - **Windows 11 (Fluent 2)**: `Segoe UI Variable` / `Cascadia Code` typography, `0px` leading inset (native right-side caption controls), Fluent `4px`/`8px` radii, `Ctrl` shortcuts, and consistent `CommandBar` / `NavigationView` structure.
 3. **Non-Destructive Clarity**: Destructive actions never receive primary button styling; batch metadata fields left blank never overwrite existing values; every rename and metadata batch supports 1-click Undo.

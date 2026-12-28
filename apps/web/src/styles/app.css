@@ -160,7 +160,7 @@ input[type="search"] {
   background: var(--glass-bg);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  padding: calc(var(--titlebar-top-inset) + 2px) 10px 12px;
+  padding: calc(var(--pane-top-inset) + 2px) 10px 12px;
   gap: 14px;
   user-select: none;
 }
@@ -481,16 +481,16 @@ input[type="search"] {
   min-width: 0;
   height: 100%;
   overflow-y: auto;
-  padding: var(--titlebar-top-inset) clamp(16px, 2.4vw, 28px) 28px;
+  padding: var(--pane-top-inset) clamp(16px, 2.4vw, 28px) 28px;
   gap: 18px;
 }
 
 .pane-topbar {
   position: sticky;
-  top: calc(var(--titlebar-top-inset) * -1);
+  top: calc(var(--pane-top-inset) * -1);
   z-index: 25;
-  margin: calc(var(--titlebar-top-inset) * -1) calc(clamp(16px, 2.4vw, 28px) * -1) 0;
-  padding: var(--titlebar-top-inset) clamp(16px, 2.4vw, 28px) 12px;
+  margin: calc(var(--pane-top-inset) * -1) calc(clamp(16px, 2.4vw, 28px) * -1) 0;
+  padding: var(--pane-top-inset) clamp(16px, 2.4vw, 28px) 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -501,10 +501,6 @@ input[type="search"] {
   border-bottom: 1px solid var(--color-hairline);
   user-select: none;
   -webkit-user-select: none;
-}
-
-.pane-topbar.is-sidebar-collapsed {
-  padding-left: max(clamp(16px, 2.4vw, 28px), calc(var(--titlebar-leading-inset) + 12px));
 }
 
 /* macOS 27 Liquid Glass Floating Capsules */
@@ -1029,7 +1025,7 @@ input[type="search"] {
   flex-direction: column;
   flex-shrink: 0;
   background-color: var(--color-bg-sidebar);
-  padding: var(--titlebar-top-inset) 12px 12px;
+  padding: var(--pane-top-inset) 12px 12px;
   gap: 16px;
   height: 100%;
   overflow: hidden;

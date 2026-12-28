@@ -58,7 +58,7 @@ Verso/
 ├── crates/
 │   ├── verso-core/                    # Shared Rust engine of both apps: names, history, metadata, index (see ADR 0003)
 │   └── verso-ffi/                     # C interface that links the engine into the Swift app
-├── shared/schema/commands.json        # Shared 66-command / 8-event IPC contract
+├── shared/schema/commands.json        # Shared 63-command / 7-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs
 └── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```

@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import type {
   DiscoveredSubfolderDTO,
+  FolderActionID,
   FolderRuleDTO,
   MediaFilterMode,
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
+  WorkbenchTab,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
-import { joinDisplayPath, splitPathSegments } from "../utils/platform";
+import { hasNativeToolbar, joinDisplayPath, splitPathSegments } from "../utils/platform";
+import { folderActions } from "../utils/windowState";
 import { type FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SfIcon } from "./SfIcons";
 import { SubfolderTable } from "./SubfolderTable";
 import { SubfolderVisualOrganize } from "./SubfolderVisualOrganize";
 import { VersoStudio } from "./VersoStudio";
-
-export type WorkbenchTab = "overview" | "organize" | "studio";
 
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
@@ -41,11 +42,7 @@ interface RuleWorkbenchProps {
   onToggleInspector: () => void;
   onAddFolder: () => void;
   onUpdateRule: (payload: UpdateRulePayload) => void;
-  onRequestRemoveRule: (rule: FolderRuleDTO) => void;
-  onScanNow: (ruleID: string) => void;
-  onTrimSpaces: (ruleID: string) => void;
-  onCapitalizeFolders: (ruleID: string) => void;
-  onNumberExisting: (ruleID: string) => void;
+  onFolderAction: (action: FolderActionID, rule: FolderRuleDTO) => void;
   onNumberExistingSubfolder: (ruleID: string, relativePath: string) => void;
   onOpenRootInbox: (ruleID: string) => void;
   onCreateSubfolder: (ruleID: string, folderName: string) => void;
@@ -86,11 +83,7 @@ export function RuleWorkbench({
   onToggleInspector,
   onAddFolder,
   onUpdateRule,
-  onRequestRemoveRule,
-  onScanNow,
-  onTrimSpaces,
-  onCapitalizeFolders,
-  onNumberExisting,
+  onFolderAction,
   onNumberExistingSubfolder,
   onOpenRootInbox,
   onCreateSubfolder,
@@ -113,6 +106,7 @@ export function RuleWorkbench({
       : null;
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const cancelledRef = useRef(false);
+  const isToolbarNative = hasNativeToolbar();
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -141,35 +135,33 @@ export function RuleWorkbench({
   if (!rule) {
     return (
       <main className="main-pane">
-        <div
-          className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}
-          data-window-drag="true"
-          data-window-zoom="true"
-        >
-          <div className="glass-capsule">
-            <button
-              type="button"
-              className={`glass-icon-btn ${!sidebarCollapsed ? "is-active" : ""}`}
-              title={t.toggleSidebarTooltip}
-              aria-label={t.toggleSidebarTooltip}
-              onClick={onToggleSidebar}
-            >
-              <SfIcon name="sidebar.left" size={16} />
-            </button>
+        {!isToolbarNative && (
+          <div className="pane-topbar">
+            <div className="glass-capsule">
+              <button
+                type="button"
+                className={`glass-icon-btn ${!sidebarCollapsed ? "is-active" : ""}`}
+                title={t.toggleSidebarTooltip}
+                aria-label={t.toggleSidebarTooltip}
+                onClick={onToggleSidebar}
+              >
+                <SfIcon name="sidebar.left" size={16} />
+              </button>
+            </div>
+            <div className="glass-capsule">
+              <button
+                type="button"
+                className={`glass-icon-btn ${!inspectorCollapsed ? "is-active" : ""}`}
+                title={t.toggleInspectorTooltip}
+                aria-label={t.toggleInspectorTooltip}
+                onClick={onToggleInspector}
+              >
+                <SfIcon name="sidebar.right" size={16} />
+              </button>
+            </div>
           </div>
-          <div className="glass-capsule">
-            <button
-              type="button"
-              className={`glass-icon-btn ${!inspectorCollapsed ? "is-active" : ""}`}
-              title={t.toggleInspectorTooltip}
-              aria-label={t.toggleInspectorTooltip}
-              onClick={onToggleInspector}
-            >
-              <SfIcon name="sidebar.right" size={16} />
-            </button>
-          </div>
-        </div>
-        <div className="empty-workbench" data-window-drag="true">
+        )}
+        <div className="empty-workbench">
           <h2>{t.noFoldersTitle}</h2>
           <p className="muted-note">{t.noFoldersBody}</p>
           <button type="button" className="btn btn-primary" onClick={onAddFolder}>
@@ -205,226 +197,169 @@ export function RuleWorkbench({
 
   return (
     <main className="main-pane">
-      <header
-        className={`pane-topbar ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}
-        data-window-drag="true"
-        data-window-zoom="true"
-      >
-        <div className="pane-topbar-left">
-          <div className="glass-capsule">
-            <button
-              type="button"
-              className={`glass-icon-btn ${!sidebarCollapsed ? "is-active" : ""}`}
-              title={t.toggleSidebarTooltip}
-              aria-label={t.toggleSidebarTooltip}
-              aria-pressed={!sidebarCollapsed}
-              onClick={onToggleSidebar}
-            >
-              <SfIcon name="sidebar.left" size={16} />
-            </button>
-          </div>
-          <div className="pane-title-block">
-            <div className="pane-title-line">
-              <h1 className="pane-title">{rule.folderName}</h1>
-              {rule.targetMode === "directFolder" && (
-                <span className="verso-stamp">
-                  <span className="verso-stamp-label">{t.nextStampLabel}</span>
-                  <span>{rule.directNextSequencePreview}</span>
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              className="path-bar path-bar-btn"
-              title={t.copyPathTooltip}
-              onClick={() => onCopyPath(activePath)}
-            >
-              <span>{pathSegments.slice(-4).join(" / ")}</span>
-              <span className="path-copy-hint">{t.copyPathAction}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="pane-toolbar-right">
-          <div className="glass-capsule" role="tablist" aria-label="Verso mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "overview"}
-              className={`glass-tab-btn ${activeTab === "overview" ? "is-active" : ""}`}
-              onClick={() => onChangeTab("overview")}
-            >
-              <SfIcon name="square.grid.2x2" size={14} />
-              <span>{t.tabOverview}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "studio"}
-              className={`glass-tab-btn ${activeTab === "studio" ? "is-active" : ""}`}
-              onClick={() => onChangeTab("studio")}
-            >
-              <SfIcon name="photo.on.rectangle" size={14} />
-              <span>{t.tabVersoStudio}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "organize"}
-              className={`glass-tab-btn ${activeTab === "organize" ? "is-active" : ""}`}
-              onClick={() => onChangeTab("organize")}
-            >
-              <SfIcon name="slider.horizontal.3" size={14} />
-              <span>{t.tabOrganization}</span>
-            </button>
-          </div>
-
-          <label
-            className="toolbar-switch-group"
-            title={rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction}
-          >
-            <span className="toolbar-switch-label">
-              {rule.isEnabled ? t.ruleEnabled : t.ruleDisabled}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={rule.isEnabled}
-              aria-label={rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction}
-              className="mac-switch"
-              onClick={() => onUpdateRule({ ruleID: rule.id, isEnabled: !rule.isEnabled })}
-            >
-              <span className="mac-switch-thumb" />
-            </button>
-          </label>
-
-          <div className="glass-capsule">
-            <button
-              type="button"
-              className="glass-icon-btn"
-              title={t.scanNow}
-              aria-label={t.scanNow}
-              onClick={() => onScanNow(rule.id)}
-            >
-              <SfIcon name="arrow.clockwise" size={15} />
-            </button>
-
-            <button
-              type="button"
-              className="glass-icon-btn"
-              disabled={undoBatchCount === 0}
-              title={
-                undoBatchCount > 1
-                  ? `${t.undoLastActionTooltip} (${undoBatchCount})`
-                  : t.undoLastActionTooltip
-              }
-              aria-label={t.undoRenameAction}
-              onClick={onUndoLatest}
-            >
-              <SfIcon name="arrow.uturn.backward" size={15} />
-              {undoBatchCount > 1 && <span>{undoBatchCount}</span>}
-            </button>
-
-            <div className="toolbar-menu-anchor" ref={moreMenuRef}>
+      {!isToolbarNative && (
+        <header className="pane-topbar">
+          <div className="pane-topbar-left">
+            <div className="glass-capsule">
               <button
                 type="button"
-                className={`glass-icon-btn ${moreMenuOpen ? "is-active" : ""}`}
-                aria-haspopup="menu"
-                aria-expanded={moreMenuOpen}
-                aria-label={t.moreActionsTooltip}
-                title={t.moreActionsTooltip}
-                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                className={`glass-icon-btn ${!sidebarCollapsed ? "is-active" : ""}`}
+                title={t.toggleSidebarTooltip}
+                aria-label={t.toggleSidebarTooltip}
+                aria-pressed={!sidebarCollapsed}
+                onClick={onToggleSidebar}
               >
-                <SfIcon name="ellipsis" size={15} />
+                <SfIcon name="sidebar.left" size={16} />
               </button>
-              {moreMenuOpen && (
-                <div className="toolbar-popover-menu" role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="context-menu-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      onTrimSpaces(rule.id);
-                    }}
-                  >
-                    {t.trimSpacesAction}…
-                  </button>
-                  {rule.targetMode === "subfolders" && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="context-menu-item"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        onCapitalizeFolders(rule.id);
-                      }}
-                    >
-                      {t.capitalizeFoldersAction}…
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="context-menu-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      onNumberExisting(rule.id);
-                    }}
-                  >
-                    {t.numberExistingAction}…
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="context-menu-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      onCopyPath(rule.folderPath);
-                    }}
-                  >
-                    {t.copyPathAction}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="context-menu-item"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      onRevealPath(rule.folderPath);
-                    }}
-                  >
-                    {t.revealInFinder}
-                  </button>
-                  <div className="context-menu-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="context-menu-item is-destructive"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      onRequestRemoveRule(rule);
-                    }}
-                  >
-                    {t.removeFolder}
-                  </button>
-                </div>
-              )}
+            </div>
+            <div className="pane-title-block">
+              <div className="pane-title-line">
+                <h1 className="pane-title">{rule.folderName}</h1>
+                {rule.targetMode === "directFolder" && (
+                  <span className="verso-stamp">
+                    <span className="verso-stamp-label">{t.nextStampLabel}</span>
+                    <span>{rule.directNextSequencePreview}</span>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="path-bar path-bar-btn"
+                title={t.copyPathTooltip}
+                onClick={() => onCopyPath(activePath)}
+              >
+                <span>{pathSegments.slice(-4).join(" / ")}</span>
+                <span className="path-copy-hint">{t.copyPathAction}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="pane-toolbar-right">
+            <div className="glass-capsule" role="tablist" aria-label="Verso mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "overview"}
+                className={`glass-tab-btn ${activeTab === "overview" ? "is-active" : ""}`}
+                onClick={() => onChangeTab("overview")}
+              >
+                <SfIcon name="square.grid.2x2" size={14} />
+                <span>{t.tabOverview}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "studio"}
+                className={`glass-tab-btn ${activeTab === "studio" ? "is-active" : ""}`}
+                onClick={() => onChangeTab("studio")}
+              >
+                <SfIcon name="photo.on.rectangle" size={14} />
+                <span>{t.tabVersoStudio}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "organize"}
+                className={`glass-tab-btn ${activeTab === "organize" ? "is-active" : ""}`}
+                onClick={() => onChangeTab("organize")}
+              >
+                <SfIcon name="slider.horizontal.3" size={14} />
+                <span>{t.tabOrganization}</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              className={`glass-icon-btn ${!inspectorCollapsed ? "is-active" : ""}`}
-              title={t.toggleInspectorTooltip}
-              aria-label={t.toggleInspectorTooltip}
-              aria-pressed={!inspectorCollapsed}
-              onClick={onToggleInspector}
+            <label
+              className="toolbar-switch-group"
+              title={rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction}
             >
-              <SfIcon name="sidebar.right" size={16} />
-            </button>
+              <span className="toolbar-switch-label">
+                {rule.isEnabled ? t.ruleEnabled : t.ruleDisabled}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={rule.isEnabled}
+                aria-label={rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction}
+                className="mac-switch"
+                onClick={() => onFolderAction("togglePause", rule)}
+              >
+                <span className="mac-switch-thumb" />
+              </button>
+            </label>
+
+            <div className="glass-capsule">
+              <button
+                type="button"
+                className="glass-icon-btn"
+                title={t.scanNow}
+                aria-label={t.scanNow}
+                onClick={() => onFolderAction("scan", rule)}
+              >
+                <SfIcon name="arrow.clockwise" size={15} />
+              </button>
+
+              <button
+                type="button"
+                className="glass-icon-btn"
+                disabled={undoBatchCount === 0}
+                title={
+                  undoBatchCount > 1
+                    ? `${t.undoLastActionTooltip} (${undoBatchCount})`
+                    : t.undoLastActionTooltip
+                }
+                aria-label={t.undoRenameAction}
+                onClick={onUndoLatest}
+              >
+                <SfIcon name="arrow.uturn.backward" size={15} />
+                {undoBatchCount > 1 && <span>{undoBatchCount}</span>}
+              </button>
+
+              <div className="toolbar-menu-anchor" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  className={`glass-icon-btn ${moreMenuOpen ? "is-active" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={moreMenuOpen}
+                  aria-label={t.moreActionsTooltip}
+                  title={t.moreActionsTooltip}
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                >
+                  <SfIcon name="ellipsis" size={15} />
+                </button>
+                {moreMenuOpen && (
+                  <div className="toolbar-popover-menu" role="menu">
+                    {folderActions(rule, t).map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        role="menuitem"
+                        className={`context-menu-item ${action.isDestructive ? "is-destructive" : ""}`}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onFolderAction(action.id, rule);
+                        }}
+                      >
+                        {action.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className={`glass-icon-btn ${!inspectorCollapsed ? "is-active" : ""}`}
+                title={t.toggleInspectorTooltip}
+                aria-label={t.toggleInspectorTooltip}
+                aria-pressed={!inspectorCollapsed}
+                onClick={onToggleInspector}
+              >
+                <SfIcon name="sidebar.right" size={16} />
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {rule.needsPermission && (
         <div className="permission-banner" role="alert">

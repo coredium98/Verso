@@ -284,7 +284,7 @@ impl VersoDaemon {
                 serde_json::to_value(self.rules.snapshot()).map_err(|e| e.to_string())
             }
 
-            "setWindowTitle" | "beginWindowDrag" | "zoomWindow" => Ok(json!({ "ok": true })),
+            "updateWindow" => Ok(json!({ "ok": true })),
 
             "inspectMedia" => {
                 let file_path = str_field("filePath");

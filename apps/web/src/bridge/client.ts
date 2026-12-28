@@ -38,6 +38,7 @@ import type {
   VoiceTranscriptEventDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
+  WindowStateDTO,
 } from "../types/domain";
 
 export type BridgeCommandMap = {
@@ -58,9 +59,7 @@ export type BridgeCommandMap = {
   setShowMenuBarExtra: { payload: { visible: boolean }; result: AppSnapshot };
   setLaunchAtLogin: { payload: { enabled: boolean }; result: AppSnapshot };
   setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
-  setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
-  beginWindowDrag: { payload?: Record<string, never>; result: { ok: boolean } };
-  zoomWindow: { payload?: Record<string, never>; result: { ok: boolean } };
+  updateWindow: { payload: WindowStateDTO; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   listFolderMedia: {
     payload: {
@@ -300,7 +299,6 @@ declare global {
     __VERSO_PUSH_MEDIA_BATCH__?: (event: MediaMetadataBatchEventDTO) => void;
     __VERSO_MENU_ACTION__?: (event: NativeMenuActionEvent) => void;
     __VERSO_WINDOW_ACTIVE__?: (active: boolean) => void;
-    __VERSO_FULLSCREEN__?: (fullscreen: boolean) => void;
     __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
     __VERSO_VOICE_TRANSCRIPT__?: (event: VoiceTranscriptEventDTO) => void;
     __VERSO_AI_PROGRESS__?: (event: AIIndexProgressDTO) => void;
@@ -311,7 +309,6 @@ type SnapshotListener = (snapshot: AppSnapshot) => void;
 type MediaBatchListener = (event: MediaMetadataBatchEventDTO) => void;
 type MenuActionListener = (event: NativeMenuActionEvent) => void;
 type WindowActiveListener = (active: boolean) => void;
-type FullscreenListener = (fullscreen: boolean) => void;
 type DragHoverListener = (hovering: boolean) => void;
 type VoiceTranscriptListener = (event: VoiceTranscriptEventDTO) => void;
 type AIIndexProgressListener = (event: AIIndexProgressDTO) => void;
@@ -462,9 +459,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "quickLookMedia":
       case "revealInFinder":
       case "copyToClipboard":
-      case "setWindowTitle":
-      case "beginWindowDrag":
-      case "zoomWindow":
+      case "updateWindow":
       case "openPrivacySettings":
         return { ok: true } as BridgeCommandMap[K]["result"];
       case "clearActivity":
@@ -682,7 +677,6 @@ export class VersoBridgeClient {
   private readonly mediaBatchListeners = new Set<MediaBatchListener>();
   private readonly menuListeners = new Set<MenuActionListener>();
   private readonly activeListeners = new Set<WindowActiveListener>();
-  private readonly fullscreenListeners = new Set<FullscreenListener>();
   private readonly dragListeners = new Set<DragHoverListener>();
   private readonly voiceListeners = new Set<VoiceTranscriptListener>();
   private readonly aiProgressListeners = new Set<AIIndexProgressListener>();
@@ -709,11 +703,6 @@ export class VersoBridgeClient {
       window.__VERSO_WINDOW_ACTIVE__ = (active: boolean) => {
         for (const listener of this.activeListeners) {
           listener(active);
-        }
-      };
-      window.__VERSO_FULLSCREEN__ = (fullscreen: boolean) => {
-        for (const listener of this.fullscreenListeners) {
-          listener(fullscreen);
         }
       };
       window.__VERSO_DRAG_HOVER__ = (hovering: boolean) => {
@@ -766,13 +755,6 @@ export class VersoBridgeClient {
     this.activeListeners.add(listener);
     return () => {
       this.activeListeners.delete(listener);
-    };
-  }
-
-  onFullscreenChange(listener: FullscreenListener): () => void {
-    this.fullscreenListeners.add(listener);
-    return () => {
-      this.fullscreenListeners.delete(listener);
     };
   }
 
