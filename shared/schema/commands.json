@@ -54,6 +54,8 @@
     "clearAIIndex",
     "analyzeFolderScans",
     "findVisuallySimilarPhotos",
+    "estimatePhotoDate",
+    "setBirthYear",
     "rotateMediaLossless",
     "startVoiceDictation",
     "stopVoiceDictation",

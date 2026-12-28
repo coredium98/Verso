@@ -1,29 +1,40 @@
 import { useRef } from "react";
+import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import type { TranslationCatalog } from "../../i18n/types";
+import type { UILanguage } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
+import { DateEstimateCard } from "./DateEstimateCard";
 import { SuggestionRow } from "./SuggestionRow";
 
 interface DateCardProps {
   draft: PhotoDraft;
   suggestions: PhotoSuggestions;
+  dateEstimate: PhotoDateEstimate;
   /** No selected photo has a date. */
   isMissing: boolean;
+  language: UILanguage;
   t: TranslationCatalog;
   onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
+  onOpen: (filePath: string) => void;
+  onError: (error: unknown) => void;
 }
 
 /** When: any way to write a date, or the calendar. */
 export function DateCard({
   draft,
   suggestions,
+  dateEstimate: { estimate, setBirthYear },
   isMissing,
+  language,
   t,
   onDismissScan,
   onDismiss,
+  onOpen,
+  onError,
 }: DateCardProps) {
   const calendarRef = useRef<HTMLInputElement | null>(null);
   const { date, setDate, parsedDate } = draft;
@@ -96,8 +107,25 @@ export function DateCard({
           onDismiss={onDismiss}
         />
       )}
+      {isEmpty && isMissing && !hasDateSuggestion(suggestions) && estimate && (
+        <DateEstimateCard
+          estimate={estimate}
+          language={language}
+          t={t}
+          onAccept={setDate}
+          onDismiss={onDismiss}
+          onOpen={onOpen}
+          onBirthYear={setBirthYear}
+          onError={onError}
+        />
+      )}
     </div>
   );
+}
+
+/** These come from the photo itself, its name or its roll: they are more exact than an estimate. */
+function hasDateSuggestion({ printedDate, predictedDate, neighbor }: PhotoSuggestions): boolean {
+  return Boolean(printedDate || predictedDate || neighbor.neighborDateISO);
 }
 
 interface DateSuggestionProps extends Pick<

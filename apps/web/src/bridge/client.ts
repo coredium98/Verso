@@ -9,6 +9,7 @@ import type {
   CreateContactPayloadDTO,
   CreateContactResultDTO,
   FaceRegionDTO,
+  DateEstimateDTO,
   FolderScanAnalysisDTO,
   MasterFilesLockStateDTO,
   MediaMetadataBatchEventDTO,
@@ -239,6 +240,8 @@ export type BridgeCommandMap = {
     };
     result: SimilarPhotosResultDTO;
   };
+  estimatePhotoDate: { payload: { filePath: string }; result: DateEstimateDTO | null };
+  setBirthYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
   rotateMediaLossless: {
     payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
@@ -619,6 +622,8 @@ class NativeOrPreviewTransport implements BridgeTransport {
           matches: [],
         } as BridgeCommandMap[K]["result"];
       }
+      case "estimatePhotoDate":
+        return null as BridgeCommandMap[K]["result"];
       case "rotateMediaLossless":
         return {
           updatedCount: 0,

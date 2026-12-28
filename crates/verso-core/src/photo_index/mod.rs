@@ -3,12 +3,14 @@
 //! The hosts look at the pictures, with Vision and Core ML on macOS and `ai_engine` elsewhere.
 //! Everything that follows is the same on every system: storage, suggestions and grouping.
 
+mod dating;
 mod people;
 mod scans;
 mod store;
 #[cfg(test)]
 mod testing;
 
+pub use dating::{estimate_date, BirthYears, DateEstimate};
 pub use people::{analyze_people, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
 pub use scans::{
     analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,

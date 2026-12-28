@@ -318,14 +318,11 @@ public enum MediaMetadataInspector {
             height = props[kCGImagePropertyPixelHeight] as? Int
 
             if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+                // The other dates say when a print was scanned, or when a program saved the file.
                 captureDate = exif[kCGImagePropertyExifDateTimeOriginal] as? String
-                    ?? exif[kCGImagePropertyExifDateTimeDigitized] as? String
             }
 
             if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-                if captureDate == nil {
-                    captureDate = tiff[kCGImagePropertyTIFFDateTime] as? String
-                }
                 make = tiff[kCGImagePropertyTIFFMake] as? String
                 model = tiff[kCGImagePropertyTIFFModel] as? String
             }

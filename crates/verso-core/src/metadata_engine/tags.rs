@@ -210,10 +210,8 @@ fn place_fields(patch: &MediaMetadataPatch) -> [(&Option<String>, &'static str, 
 /// Tags that describe a photo to the user, in the order in which they are preferred.
 pub const DETAIL_TAGS: &[&str] = &[
     DATE_EXIF,
-    DATE_CREATED_EXIF,
     DATE_XMP_EXIF,
     DATE_XMP,
-    DATE_MODIFIED_EXIF,
     "IFD0:Make",
     "IFD0:Model",
     GPS_LAT,
@@ -256,13 +254,8 @@ pub fn describe(tags: &TagMap, dto: &mut MediaMetadataDTO) {
     };
     let number = |name: &str| tag_text(tags, name).and_then(|value| value.parse::<f64>().ok());
 
-    dto.capture_date_raw = first(&[
-        DATE_EXIF,
-        DATE_CREATED_EXIF,
-        DATE_XMP_EXIF,
-        DATE_XMP,
-        DATE_MODIFIED_EXIF,
-    ]);
+    // The other dates say when a print was scanned, or when a program saved the file.
+    dto.capture_date_raw = first(&[DATE_EXIF, DATE_XMP_EXIF, DATE_XMP]);
     dto.camera_make = first(&["IFD0:Make"]);
     dto.camera_model = first(&["IFD0:Model"]);
     dto.city = first(&["XMP-photoshop:City", "IPTC:City"]);

@@ -223,6 +223,44 @@ export interface SimilarPhotosResultDTO {
   matches: SimilarPhotoMatchDTO[];
 }
 
+export interface DateProofDTO {
+  filePath: string;
+  modifiedAtUnixMs: number;
+  year: number;
+}
+
+export interface DateClueDTO {
+  kind: "scene" | "people" | "face" | "folder" | "print" | "birth";
+  names: string[];
+  firstYear: number;
+  lastYear: number;
+  photoCount: number;
+  /** False when this clue points to another period than the others. */
+  agrees: boolean;
+  proofs: DateProofDTO[];
+}
+
+export interface EstimatedPeriodDTO {
+  earliestYear: number;
+  latestYear: number;
+  bestYear: number;
+  /** The day of the same event, when a photo of the same scene has one. */
+  eventDateISO: string | null;
+}
+
+export interface PersonBirthDTO {
+  name: string;
+  birthYear: number | null;
+}
+
+export interface DateEstimateDTO {
+  filePath: string;
+  /** `null` when the clues are missing or too vague. */
+  period: EstimatedPeriodDTO | null;
+  clues: DateClueDTO[];
+  people: PersonBirthDTO[];
+}
+
 export interface VoiceDictationStartResultDTO {
   started: boolean;
   error?: string | null;

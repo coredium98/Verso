@@ -5,6 +5,7 @@ import { draftPlaceLabel, usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
+import { useDateEstimate } from "../hooks/useDateEstimate";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
 import { useScanInsights } from "../hooks/useScanInsights";
@@ -199,6 +200,7 @@ export function VersoStudio({
     dismissedKeys,
     language,
   });
+  const dateEstimate = useDateEstimate(selection.single, dismissedKeys);
   const similar = useSimilarScenes(rule.id, subfolderPath);
 
   const exportItems = useMemo(
@@ -674,12 +676,14 @@ export function VersoStudio({
             selection={selection}
             draft={draft}
             suggestions={suggestions}
+            dateEstimate={dateEstimate}
             knownPeople={knownPeople}
             isSaving={isSaving}
             isSplitting={isSplitting}
             language={language}
             t={t}
             onOpen={openLoupe}
+            onOpenProof={onQuickLook}
             onTagFaces={setFaceTagPhoto}
             onRestore={setRestorePhoto}
             onSplit={(filePath) => void splitScan(filePath)}

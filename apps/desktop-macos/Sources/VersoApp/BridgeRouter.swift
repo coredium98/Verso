@@ -46,7 +46,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         // The core answers these without changing anything.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
-             "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces":
+             "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
+             "estimatePhotoDate":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 
         // The answer is the new state of the app, which the interface then shows.
@@ -54,7 +55,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "renamePhoto", "movePhotos", "trashPhotos", "undoRename", "undoLatestBatch", "clearActivity",
-             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences":
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear":
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))
 
         // The answer only holds a part of what changed.

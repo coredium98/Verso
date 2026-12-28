@@ -168,7 +168,7 @@ pub fn analyze_people(
             }
             let best = known_people
                 .iter()
-                .filter(|(key, _)| !already_there.contains(*key))
+                .filter(|(key, _)| !already_there.contains_key(*key))
                 .filter(|(key, _)| !dismissed.contains(&face.person_dismiss_key(key)))
                 .map(|(key, person)| (key, person, person.similarity(&face.face.embedding)))
                 .filter(|(_, _, score)| *score >= limits.known_person)
@@ -199,13 +199,20 @@ fn named_faces(photo: &MediaMetadataDTO) -> impl Iterator<Item = &FaceRegion> {
     regions.filter(|region| !region.name.trim().is_empty())
 }
 
-/// Lowercase names of everyone the metadata of the photo mentions.
-fn people_in(photo: &MediaMetadataDTO) -> HashSet<String> {
-    let names = named_faces(photo).map(|region| &region.name);
-    names
-        .chain(&photo.people)
-        .map(|name| name.trim().to_lowercase())
-        .collect()
+/// Everyone the metadata of the photo mentions, by lowercase name.
+pub(super) fn people_in(photo: &MediaMetadataDTO) -> BTreeMap<String, String> {
+    let names = named_faces(photo).map(|region| &region.name).chain(&photo.people);
+    let names = names.map(|name| name.trim()).filter(|name| !name.is_empty());
+    names.map(|name| (name.to_lowercase(), name.to_string())).collect()
+}
+
+/// The named region that surrounds a face found by the analysis.
+pub(super) fn region_of<'a>(
+    regions: impl IntoIterator<Item = &'a FaceRegion>,
+    face: &DetectedFace,
+) -> Option<&'a FaceRegion> {
+    let mut regions = regions.into_iter();
+    regions.find(|region| !region.name.trim().is_empty() && is_same_face(region, face))
 }
 
 fn is_same_face(a: &FaceRegion, b: &DetectedFace) -> bool {
@@ -220,7 +227,7 @@ fn known_people<'a>(
     let mut people: BTreeMap<String, KnownPerson> = BTreeMap::new();
     for photo in photos {
         for face in faces.get(&photo.file_path).into_iter().flatten() {
-            let Some(region) = named_faces(photo).find(|region| is_same_face(region, face)) else {
+            let Some(region) = region_of(&photo.face_regions, face) else {
                 continue;
             };
             let name = region.name.trim();
@@ -244,7 +251,7 @@ fn unnamed_faces<'a>(
     let found = faces.get(&photo.file_path).into_iter().flatten();
     found
         .enumerate()
-        .filter(|(_, face)| !named_faces(photo).any(|region| is_same_face(region, face)))
+        .filter(|(_, face)| region_of(&photo.face_regions, face).is_none())
         .map(move |(position, face)| Unnamed {
             face,
             position,

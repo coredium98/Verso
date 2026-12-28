@@ -201,8 +201,7 @@ pub fn read_header(dto: &mut MediaMetadataDTO) {
         if let Ok(file) = File::open(path) {
             let mut reader = BufReader::new(file);
             if let Ok(exif_data) = exif::Reader::new().read_from_container(&mut reader) {
-                dto.capture_date_raw = exif_ascii(&exif_data, exif::Tag::DateTimeOriginal)
-                    .or_else(|| exif_ascii(&exif_data, exif::Tag::DateTime));
+                dto.capture_date_raw = exif_ascii(&exif_data, exif::Tag::DateTimeOriginal);
                 dto.camera_make = exif_ascii(&exif_data, exif::Tag::Make);
                 dto.camera_model = exif_ascii(&exif_data, exif::Tag::Model);
                 dto.caption = exif_ascii(&exif_data, exif::Tag::ImageDescription);

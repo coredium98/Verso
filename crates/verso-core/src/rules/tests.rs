@@ -526,6 +526,31 @@ fn a_photo_in_the_trash_comes_back_with_undo() {
 }
 
 #[test]
+fn an_undated_photo_gets_a_period_that_births_make_shorter() {
+    let files = ["Lac/1.jpg", "Lac/2.jpg", "Lac/3.jpg", "Lac/x.jpg"];
+    let archive = Archive::new(&files);
+    let paths = files.map(|file| archive.root.join(file));
+    let listed = paths.iter().map(|path| (path.clone(), String::new())).collect();
+    let mut photos = archive.book.library.read(listed);
+    for (photo, year) in photos.iter_mut().zip([1980, 1982, 1984]) {
+        photo.capture_date_raw = Some(format!("{year}:07:02 09:00:00"));
+    }
+    photos[3].people = vec!["Rose".into()];
+    photos.iter_mut().for_each(|photo| photo.metadata_loaded = true);
+    archive.book.library.index.save_metadata(&photos).unwrap();
+
+    let ask = || archive.call("estimatePhotoDate", json!({ "filePath": paths[3] }));
+    let found = ask();
+    assert!(found["period"]["earliestYear"].as_i64().unwrap() < 1983, "{found}");
+    assert_eq!(found["people"], json!([{ "name": "Rose", "birthYear": null }]));
+    archive.call("setBirthYear", json!({ "name": " Rose ", "year": 1983 }));
+    let found = ask();
+    assert!(found["period"]["earliestYear"].as_i64().unwrap() >= 1983, "{found}");
+    archive.call("setBirthYear", json!({ "name": "rose", "year": null }));
+    assert_eq!(ask()["people"][0]["birthYear"], json!(null));
+}
+
+#[test]
 fn the_sidecar_of_a_raw_photo_follows_it_everywhere() {
     let files = ["Noël/IMG_7.CR2", "Noël/IMG_7.xmp", "Été/scan1.jpg"];
     let archive = Archive::new(&files);

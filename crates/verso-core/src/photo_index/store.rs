@@ -10,7 +10,7 @@ use crate::sidecar;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
 use serde::{Deserialize, Deserializer};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
@@ -18,7 +18,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -371,6 +371,43 @@ impl PhotoIndex {
         self.find_each(paths, sql, |row| floats(row, 0))
     }
 
+    /// The model that found the faces of this photo.
+    pub fn model_of(&self, path: &str) -> Result<Option<String>, String> {
+        let sql = "SELECT model FROM photos WHERE path = ?1";
+        Ok(self.find_each(&[path], sql, |row| row.get(0))?.remove(path).flatten())
+    }
+
+    /// Everything already read from the photos inside these folders. The files are not opened.
+    pub fn known_metadata(&self, folders: &[&Path]) -> Result<Vec<MediaMetadataDTO>, String> {
+        self.run(|connection| {
+            let sql = "SELECT path, summary FROM metadata WHERE path > ?1 AND path < ?2";
+            let mut statement = connection.prepare(sql)?;
+            let mut found = BTreeMap::new();
+            for folder in folders {
+                let (first, last) = paths_inside(&folder.to_string_lossy());
+                let rows = statement.query_map([first, last], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?;
+                for row in rows {
+                    let (path, summary) = row?;
+                    let Ok(photo) = serde_json::from_str::<MediaMetadataDTO>(&summary) else {
+                        continue;
+                    };
+                    let parent = Path::new(&path).parent().unwrap_or(folder);
+                    let relative = parent.strip_prefix(folder).unwrap_or(Path::new(""));
+                    let relative_folder = relative.to_string_lossy().replace('\\', "/");
+                    // The file may have moved since it was read.
+                    found.insert(path.clone(), MediaMetadataDTO {
+                        file_path: path,
+                        relative_folder,
+                        ..photo
+                    });
+                }
+            }
+            Ok(found.into_values().collect())
+        })
+    }
+
     /// Faces found by `model`, from left to right.
     pub fn faces(
         &self,
@@ -650,7 +687,7 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
             import_first_version(&transaction)?;
         }
     }
-    if version < 4 {
+    if version < 5 {
         transaction.execute_batch("DROP TABLE IF EXISTS metadata;")?;
         transaction.execute_batch(METADATA_TABLE)?;
     }

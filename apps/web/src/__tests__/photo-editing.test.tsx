@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
   renderHook,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +15,7 @@ import { VersoStudio } from "../components/VersoStudio";
 import { usePhotoFiles } from "../hooks/usePhotoFiles";
 import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
+import { fill } from "../i18n/fill";
 import type {
   AppSnapshot,
   FolderRuleDTO,
@@ -117,6 +119,25 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         const folders = [...folder1978, { relativePath: "Chalet" }];
         return newState({ ...rule, discoveredSubfolders: folders });
       }
+      case "estimatePhotoDate":
+        return {
+          filePath: payload.filePath,
+          period: { earliestYear: 1976, latestYear: 1979, bestYear: 1978, eventDateISO: null },
+          clues: [
+            {
+              kind: "people",
+              names: ["Jeanne", "Paul"],
+              firstYear: 1975,
+              lastYear: 1980,
+              photoCount: 12,
+              agrees: true,
+              proofs: [{ filePath: "/archive/1977/p.jpg", modifiedAtUnixMs: 1, year: 1977 }],
+            },
+          ],
+          people: [{ name: "Jeanne", birthYear: null }],
+        };
+      case "setBirthYear":
+        return {};
       case "listPhotoApps":
         return [
           { id: "/Applications/Photoshop.app", name: "Photoshop" },
@@ -351,6 +372,33 @@ describe("photos as files", () => {
     press(".");
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
     expect(host.sent("applyMetadataBatch")[2].payload.patch).toEqual({ rating: 0 });
+  });
+
+  it("proposes the years of an undated photo with their proofs, and writes nothing alone", async () => {
+    const host = await openGrid();
+    fireEvent.click(tile("a.jpg"));
+    // The year of the folder is more exact than an estimate, until it is refused.
+    const fromFolder = within(await screen.findByTestId("predicted-date-suggestion"));
+    expect(screen.queryByTestId("date-estimate")).toBeNull();
+    fireEvent.click(fromFolder.getByText(t.suggestionDismissAction));
+    const card = within(await screen.findByTestId("date-estimate"));
+    expect(card.getByText(fill(t.estimateBetween, { first: 1976, last: 1979 }))).toBeTruthy();
+    expect(card.getByText(/Jeanne (et|and) Paul/).textContent).toContain("12");
+    expect(card.getByLabelText(fill(t.clueProofLabel, { year: 1977 }))).toBeTruthy();
+
+    const birth = card.getByLabelText(fill(t.birthYearLabel, { name: "Jeanne" }));
+    fireEvent.change(birth, { target: { value: "195" } });
+    fireEvent.blur(birth);
+    expect(host.sent("setBirthYear")).toEqual([]);
+    fireEvent.change(birth, { target: { value: "1952" } });
+    fireEvent.blur(birth);
+    await waitFor(() => expect(host.sent("estimatePhotoDate").length).toBe(2));
+    expect(host.sent("setBirthYear")[0].payload).toEqual({ name: "Jeanne", year: 1952 });
+
+    fireEvent.click(card.getByTestId("accept-date-estimate-btn"));
+    expect(host.sent("applyMetadataBatch")).toEqual([]);
+    const input = screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
+    expect(input.value).toBe(fill(t.dateCircaLabel, { year: 1978 }));
   });
 
   it("opens the chosen photos in another app", async () => {

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSelection } from "../../hooks/usePhotoSelection";
 import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
@@ -24,12 +25,15 @@ interface StudioInspectorProps {
   selection: PhotoSelection;
   draft: PhotoDraft;
   suggestions: PhotoSuggestions;
+  dateEstimate: PhotoDateEstimate;
   knownPeople: string[];
   isSaving: boolean;
   isSplitting: boolean;
   language: UILanguage;
   t: TranslationCatalog;
   onOpen: (filePath: string) => void;
+  /** Shows a photo that can be in another folder. */
+  onOpenProof: (filePath: string) => void;
   onTagFaces: (photo: MediaMetadataDTO) => void;
   onRestore: (photo: MediaMetadataDTO) => void;
   onSplit: (filePath: string) => void;
@@ -47,12 +51,14 @@ export function StudioInspector({
   selection,
   draft,
   suggestions,
+  dateEstimate,
   knownPeople,
   isSaving,
   isSplitting,
   language,
   t,
   onOpen,
+  onOpenProof,
   onTagFaces,
   onRestore,
   onSplit,
@@ -179,10 +185,14 @@ export function StudioInspector({
       <DateCard
         draft={draft}
         suggestions={suggestions}
+        dateEstimate={dateEstimate}
         isMissing={details.date.status === "missing"}
+        language={language}
         t={t}
         onDismissScan={onDismissScan}
         onDismiss={onDismiss}
+        onOpen={onOpenProof}
+        onError={onError}
       />
       <PlaceCard
         draft={draft}

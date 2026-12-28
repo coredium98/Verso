@@ -45,6 +45,15 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
 - Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
 
+## Photos without a date
+
+`photo_index/dating.rs` answers `estimatePhotoDate` with a probable period and the photos that support it, or without a period when the clues are too vague. It runs in the shared core, on this computer only, and writes nothing: the person accepts, corrects or refuses it.
+
+- Each clue gives a likelihood to each year: the same scene, people seen together, the age of a face, the folder, the look of the print. The clues are multiplied, and the answer is the shortest period that holds 80 % of the result, when it is 20 years or less.
+- Each clue keeps some doubt, so one wrong date cannot decide alone. A clue that points to other years is shown as such.
+- A birth year, which the person can enter, is a firm limit. It is saved with the settings, not in the photos.
+- Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
+
 ## Other photo programs
 
 Verso shares what it knows through the files, so it needs no plug-in.

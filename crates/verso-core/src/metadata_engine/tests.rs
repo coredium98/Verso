@@ -514,6 +514,18 @@ fn a_large_batch_reports_one_result_per_photo_in_order() {
     assert_eq!(space.engine.undo_latest().len(), 60);
 }
 
+#[test]
+fn the_day_of_a_scan_is_not_the_date_of_the_photo() {
+    let space = Workspace::new();
+    let path = space.photo("scan.tif");
+    let mut session = ExifToolSession::start(space.engine.command.as_ref().unwrap()).unwrap();
+    let scanned = "2019:03:02 10:00:00".to_string();
+    let dates = [tags::DATE_CREATED_EXIF, tags::DATE_MODIFIED_EXIF];
+    let dates = dates.map(|tag| (tag.to_string(), TagValue::Text(scanned.clone())));
+    replace_verified(&mut session, &path, &TagMap::from(dates), || Ok(())).unwrap();
+    assert_eq!(space.described(&path).capture_date_raw, None);
+}
+
 fn stars(rating: u8) -> MediaMetadataPatch {
     MediaMetadataPatch { rating: Some(rating), ..Default::default() }
 }

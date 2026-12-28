@@ -5,6 +5,7 @@ use crate::naming::{
     detect_series, name_key, same_name, same_text, sanitize_prefix, CounterScope, DetectedSeries,
     MediaFilterMode, Numbering, RuleTargetMode,
 };
+use crate::photo_index::BirthYears;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -460,6 +461,9 @@ pub struct AppState {
     pub ui_language: String,
     pub preferences: Preferences,
     pub rules: Vec<FolderRule>,
+    /// Birth years given by the person, by lowercase name. They help to date photos.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub birth_years: BirthYears,
     /// The latest first.
     pub recent_activity: Vec<RenameRecord>,
 }
@@ -481,6 +485,7 @@ impl AppState {
             ui_language: if language == "en" { "en" } else { "fr" }.to_string(),
             preferences: Preferences::default(),
             rules: Vec::new(),
+            birth_years: BirthYears::new(),
             recent_activity: Vec::new(),
         }
     }

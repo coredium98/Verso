@@ -171,6 +171,22 @@ struct MediaMetadataTests {
         #expect(Calendar.current.component(.year, from: date) == 1978)
     }
 
+    @Test("The day of a scan is not the date of the photo")
+    func ignoresScanDates() throws {
+        let photo = FileManager.default.temporaryDirectory.appendingPathComponent("scan-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: photo) }
+        let scanned = "2019:03:02 10:00:00"
+        let details: [CFString: Any] = [
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeDigitized: scanned],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFDateTime: scanned],
+        ]
+        let file = try #require(CGImageDestinationCreateWithURL(photo as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(file, TestPicture.grid(cell: 16), details as CFDictionary)
+        #expect(CGImageDestinationFinalize(file))
+        let found = MediaMetadataInspector.inspect(filePath: photo.path)
+        #expect(found != nil && found?.captureDateRaw == nil)
+    }
+
     @Test("Reads the stars of a photo, and removes them")
     func readsStars() throws {
         let folder = FileManager.default.temporaryDirectory
