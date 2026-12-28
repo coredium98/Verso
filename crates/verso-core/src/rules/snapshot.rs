@@ -10,6 +10,7 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::thread;
 
 /// Latest renames sent to the interface. The complete history stays in the state file.
@@ -111,7 +112,7 @@ impl SubfolderContext {
 }
 
 /// Changes when a photo comes, leaves or gets another name, so the interface lists the folder again.
-/// It only has a meaning until the app closes.
+/// The one of a rule also changes when another program edits photos. It only has a meaning until the app closes.
 fn files_key(media_filter: MediaFilterMode, names: &[String]) -> u64 {
     let mut hasher = DefaultHasher::new();
     for name in names.iter().filter(|name| media_filter.accepts(name)) {
@@ -227,6 +228,7 @@ impl RuleBook {
     fn folder_key(&self, rule: &FolderRule, names: &[String], lists_subfolders: bool) -> String {
         let mut hasher = DefaultHasher::new();
         files_key(rule.media_filter, names).hash(&mut hasher);
+        self.edits_elsewhere.load(Ordering::Relaxed).hash(&mut hasher);
         if !(lists_subfolders && rule.include_nested_subfolders) {
             for relative in self.subfolders_of(rule.root(), true) {
                 let folder = rule.folder(&relative);

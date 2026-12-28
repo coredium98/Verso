@@ -107,6 +107,12 @@ struct MediaFile {
 }
 
 #[derive(Deserialize)]
+struct CarryRequest {
+    source: PathBuf,
+    exported: PathBuf,
+}
+
+#[derive(Deserialize)]
 struct PlacesRequest {
     query: String,
     language: String,
@@ -158,8 +164,11 @@ impl VersoCore {
             "canUndoMetadata" => answer(self.library.can_undo()),
             "recallMetadata" => answer(self.recall(parse(payload)?)?),
             "saveMetadata" => {
-                let items: Vec<MediaMetadataDTO> = parse(payload)?;
-                answer(index.save_metadata(&items)?)
+                answer(self.library.remember(parse(payload)?))
+            }
+            "carrySidecar" => {
+                let request: CarryRequest = parse(payload)?;
+                answer(self.library.carry_sidecar(&request.source, &request.exported)?)
             }
             "outdatedPhotos" => {
                 let request: OutdatedPhotosRequest = parse(payload)?;

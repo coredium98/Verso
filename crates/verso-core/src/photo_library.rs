@@ -8,6 +8,7 @@ use crate::metadata_engine::{
     changed_paths, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
 };
 use crate::photo_index::PhotoIndex;
+use crate::sidecar;
 use image::codecs::jpeg::JpegEncoder;
 use image::DynamicImage;
 use std::fs;
@@ -59,6 +60,21 @@ impl PhotoLibrary {
             items[position] = item;
         }
         items
+    }
+
+    /// Remembers what the Mac app read from these photos. Answers with those that have a sidecar,
+    /// completed with what it says.
+    pub fn remember(&self, items: Vec<MediaMetadataDTO>) -> Vec<MediaMetadataDTO> {
+        let has_sidecar = |item: &MediaMetadataDTO| {
+            item.metadata_loaded
+                && !item.is_cloud_evicted
+                && sidecar::existing(Path::new(&item.file_path)).is_some()
+        };
+        let (mut completed, mut items): (Vec<_>, Vec<_>) = items.into_iter().partition(has_sidecar);
+        self.metadata.describe(&mut completed);
+        items.extend_from_slice(&completed);
+        let _ = self.index.save_metadata(&items);
+        completed
     }
 
     pub fn apply(&self, edits: &[MetadataEdit], undo_group: &str) -> Vec<FileOutcome> {
@@ -116,6 +132,17 @@ impl PhotoLibrary {
         copied.inspect_err(|_| {
             let _ = fs::remove_file(target);
         })
+    }
+
+    /// Completes a file exported from a RAW photo with what its sidecar says.
+    pub fn carry_sidecar(&self, source: &Path, exported: &Path) -> Result<(), String> {
+        if sidecar::existing(source).is_none() {
+            return Ok(());
+        }
+        if sidecar::path_of(exported).is_some() {
+            return sidecar::copy(source, exported).map_err(|error| error.to_string());
+        }
+        self.metadata.copy_sidecar_into(source, exported).map_err(|error| error.detail)
     }
 
     /// Gives a file the date of its photo.
@@ -204,5 +231,21 @@ mod tests {
         assert_eq!(test.caption().as_deref(), Some("first"));
         test.library.undo_latest();
         assert_eq!(test.caption(), original);
+    }
+
+    #[test]
+    fn a_sidecar_changed_by_another_program_is_read_again() {
+        let mut test = Fixture::new();
+        let photo = test.folder.join("a.nef");
+        fs::rename(&test.photo, &photo).unwrap();
+        test.photo = photo;
+        test.write_caption("first");
+        assert_eq!(test.caption().as_deref(), Some("first"));
+        let sidecar = test.folder.join("a.xmp");
+        let text = fs::read_to_string(&sidecar).unwrap().replace("first", "other");
+        fs::write(&sidecar, text).unwrap();
+        let file = File::options().write(true).open(&sidecar).unwrap();
+        file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(test.caption().as_deref(), Some("other"));
     }
 }

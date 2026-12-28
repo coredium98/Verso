@@ -2,6 +2,7 @@
 
 use super::folder_cache::FolderCache;
 use crate::naming::{sort_naturally, split_extension};
+use crate::sidecar::without_sidecars;
 use std::collections::HashSet;
 use std::fs::{self, File, Metadata};
 use std::path::{Path, PathBuf};
@@ -19,7 +20,8 @@ const LIBRARY_EXTENSIONS: &[&str] = &[
     "musiclibrary", "theater", "app", "bundle", "framework", "pkg", "rtfd", "xcodeproj",
 ];
 
-/// Names of the files directly inside a folder. Fails when the folder cannot be read.
+/// Names of the files directly inside a folder, without the sidecars, which follow their photos.
+/// Fails when the folder cannot be read.
 pub fn read_folder(folder: &Path) -> io::Result<Vec<String>> {
     let files = fs::read_dir(folder)?
         .flatten()
@@ -27,7 +29,7 @@ pub fn read_folder(folder: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<String> =
         files.filter_map(|entry| entry.file_name().into_string().ok()).collect();
     names.sort_unstable();
-    Ok(names)
+    Ok(without_sidecars(names))
 }
 
 /// Folders that Verso never opens: hidden ones, those of tools, and the libraries of other programs.

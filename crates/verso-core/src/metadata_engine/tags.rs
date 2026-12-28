@@ -18,29 +18,39 @@ pub enum TagValue {
 
 pub type TagMap = BTreeMap<String, TagValue>;
 
-const DATE_EXIF: &str = "ExifIFD:DateTimeOriginal";
-const DATE_SUBSEC: &str = "ExifIFD:SubSecTimeOriginal";
-const DATE_OFFSET: &str = "ExifIFD:OffsetTimeOriginal";
-const DATE_XMP_EXIF: &str = "XMP-exif:DateTimeOriginal";
-const DATE_XMP: &str = "XMP-photoshop:DateCreated";
-const DATE_IPTC: &str = "IPTC:DateCreated";
-const TIME_IPTC: &str = "IPTC:TimeCreated";
-const GPS_LAT: &str = "GPS:GPSLatitude";
-const GPS_LAT_REF: &str = "GPS:GPSLatitudeRef";
-const GPS_LON: &str = "GPS:GPSLongitude";
-const GPS_LON_REF: &str = "GPS:GPSLongitudeRef";
-const GPS_ALT: &str = "GPS:GPSAltitude";
-const GPS_ALT_REF: &str = "GPS:GPSAltitudeRef";
-const GPS_XMP_LAT: &str = "XMP-exif:GPSLatitude";
-const GPS_XMP_LON: &str = "XMP-exif:GPSLongitude";
-const GPS_XMP_ALT: &str = "XMP-exif:GPSAltitude";
-const CAPTION_XMP: &str = "XMP-dc:Description-x-default";
-const CAPTION_EXIF: &str = "IFD0:ImageDescription";
-const CAPTION_IPTC: &str = "IPTC:Caption-Abstract";
-const PEOPLE: &str = "XMP-iptcExt:PersonInImage";
-const KEYWORDS_XMP: &str = "XMP-dc:Subject";
-const KEYWORDS_IPTC: &str = "IPTC:Keywords";
-const REGIONS: &str = "XMP-mwg-rs:RegionInfo";
+pub const DATE_EXIF: &str = "ExifIFD:DateTimeOriginal";
+pub const DATE_CREATED_EXIF: &str = "ExifIFD:CreateDate";
+pub const DATE_MODIFIED_EXIF: &str = "IFD0:ModifyDate";
+pub const DATE_SUBSEC: &str = "ExifIFD:SubSecTimeOriginal";
+pub const DATE_OFFSET: &str = "ExifIFD:OffsetTimeOriginal";
+pub const DATE_XMP_EXIF: &str = "XMP-exif:DateTimeOriginal";
+pub const DATE_XMP: &str = "XMP-photoshop:DateCreated";
+pub const DATE_IPTC: &str = "IPTC:DateCreated";
+pub const TIME_IPTC: &str = "IPTC:TimeCreated";
+pub const GPS_LAT: &str = "GPS:GPSLatitude";
+pub const GPS_LAT_REF: &str = "GPS:GPSLatitudeRef";
+pub const GPS_LON: &str = "GPS:GPSLongitude";
+pub const GPS_LON_REF: &str = "GPS:GPSLongitudeRef";
+pub const GPS_ALT: &str = "GPS:GPSAltitude";
+pub const GPS_ALT_REF: &str = "GPS:GPSAltitudeRef";
+pub const GPS_XMP_LAT: &str = "XMP-exif:GPSLatitude";
+pub const GPS_XMP_LON: &str = "XMP-exif:GPSLongitude";
+pub const GPS_XMP_ALT: &str = "XMP-exif:GPSAltitude";
+pub const CAPTION_XMP: &str = "XMP-dc:Description-x-default";
+pub const CAPTION_EXIF: &str = "IFD0:ImageDescription";
+pub const CAPTION_IPTC: &str = "IPTC:Caption-Abstract";
+pub const PEOPLE: &str = "XMP-iptcExt:PersonInImage";
+pub const KEYWORDS_XMP: &str = "XMP-dc:Subject";
+pub const KEYWORDS_IPTC: &str = "IPTC:Keywords";
+pub const REGIONS: &str = "XMP-mwg-rs:RegionInfo";
+/// The stars that photo programs share: 1 to 5, 0 without a rating and -1 for a rejected photo.
+pub const RATING: &str = "XMP-xmp:Rating";
+/// Older places for the stars. They are kept in step when a photo has them, and never added.
+pub const RATING_EXIF: &str = "IFD0:Rating";
+pub const RATING_PERCENT_EXIF: &str = "IFD0:RatingPercent";
+pub const RATING_PERCENT_XMP: &str = "XMP-microsoft:RatingPercent";
+/// The percentages of 1 to 5 stars.
+const STAR_PERCENTS: [u8; 5] = [1, 25, 50, 75, 99];
 /// Two face boxes closer than this share of their size are the same face.
 const DUPLICATE_FACE_OVERLAP: f64 = 0.35;
 const IPTC_CHARSET: &str = "IPTC:CodedCharacterSet";
@@ -60,6 +70,9 @@ pub struct ContainerSupport {
 }
 
 impl ContainerSupport {
+    /// An `.xmp` file.
+    pub const SIDECAR: Self = Self { exif: false, iptc: false, heif: false };
+
     pub fn for_extension(extension: &str) -> Self {
         match extension.to_ascii_lowercase().as_str() {
             "heic" | "heif" | "hif" | "avif" => Self {
@@ -132,6 +145,12 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
             tags.push(CAPTION_IPTC);
         }
     }
+    if patch.rating.is_some() {
+        tags.extend([RATING, RATING_PERCENT_XMP]);
+        if support.exif {
+            tags.extend([RATING_EXIF, RATING_PERCENT_EXIF]);
+        }
+    }
     if touches_people(patch) {
         tags.extend([PEOPLE, KEYWORDS_XMP, REGIONS]);
         if support.iptc {
@@ -191,10 +210,10 @@ fn place_fields(patch: &MediaMetadataPatch) -> [(&Option<String>, &'static str, 
 /// Tags that describe a photo to the user, in the order in which they are preferred.
 pub const DETAIL_TAGS: &[&str] = &[
     DATE_EXIF,
-    "ExifIFD:CreateDate",
+    DATE_CREATED_EXIF,
     DATE_XMP_EXIF,
     DATE_XMP,
-    "IFD0:ModifyDate",
+    DATE_MODIFIED_EXIF,
     "IFD0:Make",
     "IFD0:Model",
     GPS_LAT,
@@ -217,6 +236,8 @@ pub const DETAIL_TAGS: &[&str] = &[
     CAPTION_XMP,
     CAPTION_IPTC,
     CAPTION_EXIF,
+    RATING,
+    RATING_EXIF,
     PEOPLE,
     KEYWORDS_XMP,
     KEYWORDS_IPTC,
@@ -237,10 +258,10 @@ pub fn describe(tags: &TagMap, dto: &mut MediaMetadataDTO) {
 
     dto.capture_date_raw = first(&[
         DATE_EXIF,
-        "ExifIFD:CreateDate",
+        DATE_CREATED_EXIF,
         DATE_XMP_EXIF,
         DATE_XMP,
-        "IFD0:ModifyDate",
+        DATE_MODIFIED_EXIF,
     ]);
     dto.camera_make = first(&["IFD0:Make"]);
     dto.camera_model = first(&["IFD0:Model"]);
@@ -249,6 +270,11 @@ pub fn describe(tags: &TagMap, dto: &mut MediaMetadataDTO) {
     dto.country = first(&["XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"]);
     dto.sublocation = first(&["XMP-iptcCore:Location", "IPTC:Sub-location"]);
     dto.caption = first(&[CAPTION_XMP, CAPTION_IPTC, CAPTION_EXIF]);
+    dto.rating = number(RATING)
+        .or_else(|| number(RATING_EXIF))
+        .map(f64::round)
+        .filter(|stars| (1.0..=5.0).contains(stars))
+        .map(|stars| stars as u8);
     dto.people = people_in(tags);
     dto.face_regions = face_regions_in(tags);
 
@@ -276,6 +302,27 @@ pub fn describe(tags: &TagMap, dto: &mut MediaMetadataDTO) {
     if let Some((width, height)) = tag_text(tags, IMAGE_SIZE).and_then(|s| s.split_once(' ')) {
         dto.pixel_width = width.parse().ok().or(dto.pixel_width);
         dto.pixel_height = height.parse().ok().or(dto.pixel_height);
+    }
+}
+
+/// The change that gives another photo the same details.
+pub fn as_patch(tags: &TagMap) -> MediaMetadataPatch {
+    let mut found = MediaMetadataDTO::default();
+    describe(tags, &mut found);
+    // XMP also accepts a year alone, or a time zone after the date.
+    let date = found.capture_date_raw.as_deref().and_then(|date| date.trim().get(..19));
+    MediaMetadataPatch {
+        exif_date_string: date.filter(|date| split_exif_date(date).is_ok()).map(String::from),
+        gps: found.gps,
+        city: found.city,
+        state: found.state,
+        country: found.country,
+        sublocation: found.sublocation,
+        caption: found.caption,
+        rating: found.rating,
+        people: Some(found.people),
+        face_regions: Some(found.face_regions),
+        ..Default::default()
     }
 }
 
@@ -360,6 +407,25 @@ pub fn plan_patch(
         }
         if support.iptc {
             set(CAPTION_IPTC, text(caption));
+        }
+    }
+
+    if let Some(stars) = patch.rating {
+        if stars > 5 {
+            return Err(invalid("A rating goes from 0 to 5 stars"));
+        }
+        let written = |value: u8| match stars {
+            0 => TagValue::Absent,
+            _ => TagValue::Text(value.to_string()),
+        };
+        let percent = STAR_PERCENTS[usize::from(stars.max(1)) - 1];
+        set(RATING, written(stars));
+        let older =
+            [(RATING_EXIF, stars), (RATING_PERCENT_EXIF, percent), (RATING_PERCENT_XMP, percent)];
+        for (tag, value) in older {
+            if before.get(tag).is_some_and(|current| *current != TagValue::Absent) {
+                set(tag, written(value));
+            }
         }
     }
 
@@ -480,6 +546,10 @@ pub fn assignment_arguments(plan: &TagMap) -> Vec<String> {
     for (tag, value) in plan {
         match value {
             TagValue::Absent => args.push(format!("-{tag}=")),
+            // Without `^`, an empty value removes the tag.
+            TagValue::Text(value) if value.is_empty() && tag.starts_with("XMP-") => {
+                args.push(format!("-{tag}^="))
+            }
             TagValue::Text(value) => args.push(format!("-{tag}={value}")),
             TagValue::List(values) if values.is_empty() => args.push(format!("-{tag}=")),
             TagValue::List(values) => {
@@ -526,10 +596,15 @@ pub fn values_match(tag: &str, expected: &TagValue, actual: &TagValue) -> bool {
 }
 
 fn normalized(value: &TagValue) -> TagValue {
+    if is_blank(value) { TagValue::Absent } else { value.clone() }
+}
+
+pub fn is_blank(value: &TagValue) -> bool {
     match value {
-        TagValue::Text(text) if text.trim().is_empty() => TagValue::Absent,
-        TagValue::List(items) if items.is_empty() => TagValue::Absent,
-        other => other.clone(),
+        TagValue::Absent => true,
+        TagValue::Text(text) => text.trim().is_empty(),
+        TagValue::List(items) => items.iter().all(|item| item.trim().is_empty()),
+        TagValue::Struct(_) => false,
     }
 }
 

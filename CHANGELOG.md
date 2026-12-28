@@ -2,6 +2,19 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.15.0] - 2026-12-28
+
+### Added
+
+- Photos can have 1 to 5 stars, or be favorites, from the panel, the large view, the menus or the keyboard (`0` to `5` and `.`). The stars are saved in the standard field that other photo apps read.
+- "Open With…" opens photos in any installed app. Verso shows what that app saved as soon as it is on the disk.
+- Photoshop files (`.psd`) are listed, shown and described like the other photos.
+- Photos can be sorted by stars, and a filter shows only the favorites.
+
+### Changed
+
+- The details of a camera RAW photo are written in a `.xmp` file beside it, and the photo itself is not modified. That file follows the photo when it is renamed, moved, exported or put in the trash.
+
 ## [1.14.0] - 2026-12-28
 
 ### Added

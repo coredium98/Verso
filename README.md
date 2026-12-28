@@ -29,6 +29,7 @@ Designed for both automated media folders and large family photo digitization ar
 - **Rapid Archival Triage & Accessibility Modes**: Stamp metadata and jump to the next undated photo in one keystroke (**Apply & Next `⌘↵`**), reuse the previous date & place in one click, and enable **Large Text** or **High Contrast** modes from **Settings (`⌘,`)**.
 - **Master Files Read-Only Lock & Archival Inventory Backup**: Lock all master files against accidental edits, rotations, or renames from Settings while continuing to export copies, restored prints, PDF books, and complete Excel-ready UTF-8 BOM CSV + lossless JSON inventories (`Verso-Inventory.csv` / `Verso-Inventory.json`).
 - **Offline Memory Map, Decade Timeline & Apple-Editorial PDF Souvenir Album**: Browse clustered GPS pins on a 100% offline SVG map, filter by decade, and generate editorial-grade PDF family souvenir albums (**Apple Gallery**, **Warm Linen**, **Museum Dark** across **1/page**, **2/page**, and **3-4/page** layouts) locally on macOS and Windows.
+- **Works with your other photo apps**: Stars and favorites use the standard `xmp:Rating` field, a RAW photo is never modified (its details go in a `.xmp` file beside it), and Photoshop files (`.psd`) are listed with the others. **Open With…** sends photos to any installed app that opens them, and Verso shows the change as soon as that app saves.
 - **Everyday file actions**: Rename a photo, move it to another folder, or put it in the trash from the context menu, the **Photo** menu or the keyboard (`F2`, `⌘⌫` / `Delete`), always with Undo. Sort by name or date, choose the size of the thumbnails, move with the arrow keys, play videos, and start a slideshow.
 - **All 4 Apple Finder Views**: Switch seamlessly between **Icons**, **List**, **Columns (Miller)**, and **Gallery** views across both Photos and Organization tabs.
 
@@ -73,6 +74,7 @@ Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-m
 ## What Windows Does Differently
 
 - Verso stays near the clock when its window is closed, and can open with the session.
+- **Other App…** in **Open With…** takes one photo at a time.
 - HEIC and camera RAW photos open with the formats installed in Windows, and printed dates are read by the text recognition of Windows.
 - Contacts, voice dictation and HEIC export need macOS: they are not offered.
 

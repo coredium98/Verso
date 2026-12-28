@@ -126,6 +126,17 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             daemon.revealInFinder(path: path)
             return try encodeSuccess(["ok": true])
 
+        case "listPhotoApps":
+            return try encodeSuccess(PhotoApps.apps(for: payload.required("filePaths")))
+
+        case "openPhotosWith":
+            try await PhotoApps.open(
+                payload.required("filePaths"),
+                with: payload.optional("appID"),
+                chooseText: AppText(language: daemon.language).openWithChosenApp
+            )
+            return try encodeSuccess(["ok": true])
+
         case "copyToClipboard":
             let text: String = try payload.required("text")
             NSPasteboard.general.clearContents()

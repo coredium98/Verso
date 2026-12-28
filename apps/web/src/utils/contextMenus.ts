@@ -66,6 +66,9 @@ interface PhotoMenuActions {
   /** Shows the photo or plays the video with the system. */
   quickLook: () => void;
   reveal: () => void;
+  openWith: () => void;
+  /** Absent without a photo that can have stars. */
+  favorite?: { isOn: boolean; toggle: () => void };
   rename: () => void;
   /** Absent when the folder has no other place for photos. */
   move?: () => void;
@@ -88,9 +91,17 @@ export function photoMenu(
       { id: "open", label: t.loupeOpenButton, onSelect: actions.open },
       { id: "quickLook", label: t.quickLookAction, onSelect: actions.quickLook },
       { id: "reveal", label: t.revealInFinder, onSelect: actions.reveal },
-      { id: "fileSeparator", separator: true },
-      { id: "rename", label: t.renamePhotoAction, onSelect: actions.rename },
     );
+  }
+  entries.push({ id: "openWith", label: t.openWithAction, onSelect: actions.openWith });
+  entries.push({ id: "fileSeparator", separator: true });
+  if (actions.favorite) {
+    const { isOn, toggle } = actions.favorite;
+    const label = isOn ? t.removeFavoriteAction : t.addFavoriteAction;
+    entries.push({ id: "favorite", label, onSelect: toggle });
+  }
+  if (count === 1) {
+    entries.push({ id: "rename", label: t.renamePhotoAction, onSelect: actions.rename });
   }
   if (actions.move) entries.push({ id: "move", label: t.movePhotosAction, onSelect: actions.move });
   if (rotate) {
@@ -102,7 +113,7 @@ export function photoMenu(
   if (actions.exportCopies) {
     entries.push({ id: "export", label: t.exportPhotosAction, onSelect: actions.exportCopies });
   }
-  if (entries.length > 0) entries.push({ id: "trashSeparator", separator: true });
+  if (!entries.at(-1)?.separator) entries.push({ id: "trashSeparator", separator: true });
   entries.push({
     id: "trash",
     label: t.trashPhotosAction,

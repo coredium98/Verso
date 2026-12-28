@@ -127,6 +127,72 @@ struct MediaMetadataTests {
         #expect(reader.known([(photo.path, "")]).first?.city == "Québec")
     }
 
+    @Test("Reads what the .xmp file of a RAW photo says, and exports it")
+    func readsSidecars() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VersoSidecar-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let core = makeSharedCore(in: folder)
+        // macOS recognizes the picture by its content. Only the name makes it a RAW photo here.
+        let photo = folder.appendingPathComponent("a.nef")
+        try TestPicture.write(TestPicture.grid(cell: 16), to: photo)
+        let original = try Data(contentsOf: photo)
+        let patch = MediaMetadataPatch(exifDateString: "1978:07:21 12:00:00", city: "Québec", rating: 4)
+        try writeMetadata(patch, to: photo, core: core)
+        #expect(try Data(contentsOf: photo) == original)
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("a.xmp").path))
+
+        let reader = MetadataReader(core: core)
+        let read = await reader.read([(photo.path, "")]).first
+        #expect(read?.rating == 4)
+        #expect(read?.city == "Québec")
+        #expect(read?.captureDateRaw?.hasPrefix("1978:07:21") == true)
+        #expect(reader.known([(photo.path, "")]).first == read)
+
+        let exports = folder.appendingPathComponent("exports", isDirectory: true)
+        for format in ["original", "jpeg"] {
+            let result = PhotoExportEngine.exportBatch(
+                filePaths: [photo.path],
+                toDirectory: exports,
+                format: format,
+                maxDimensionPx: nil,
+                alignFilesystemDates: true,
+                core: core
+            )
+            #expect(result.exportedCount == 1, "\(result.firstError ?? "")")
+        }
+        #expect(FileManager.default.fileExists(atPath: exports.appendingPathComponent("a.xmp").path))
+        let jpeg = exports.appendingPathComponent("a.jpg")
+        let exported = MediaMetadataInspector.inspect(filePath: jpeg.path)
+        #expect(exported?.rating == 4)
+        #expect(exported?.city == "Québec")
+        let date = try #require(jpeg.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        #expect(Calendar.current.component(.year, from: date) == 1978)
+    }
+
+    @Test("Reads the stars of a photo, and removes them")
+    func readsStars() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VersoStars-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let core = makeSharedCore(in: folder)
+        let jpeg = folder.appendingPathComponent("a.jpg")
+        try TestPicture.write(TestPicture.grid(cell: 16), to: jpeg)
+        let psd = folder.appendingPathComponent("a.psd")
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("../../../../crates/verso-core/fixtures/layers.psd")
+        try FileManager.default.copyItem(at: fixture.standardizedFileURL, to: psd)
+        for photo in [jpeg, psd] {
+            try writeMetadata(MediaMetadataPatch(rating: 5), to: photo, core: core)
+            #expect(MediaMetadataInspector.inspect(filePath: photo.path)?.rating == 5)
+            try writeMetadata(MediaMetadataPatch(rating: 0), to: photo, core: core)
+            #expect(MediaMetadataInspector.inspect(filePath: photo.path)?.rating == nil)
+        }
+    }
+
     @Test("Detects legacy .icloud placeholder stubs as cloud-evicted without reading image data")
     func icloudStubFastSummary() throws {
         let tempDir = FileManager.default.temporaryDirectory

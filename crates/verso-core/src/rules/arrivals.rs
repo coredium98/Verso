@@ -4,9 +4,11 @@
 use super::model::moved;
 use super::{lock, RuleBook};
 use crate::safe_file::canonical;
+use crate::sidecar;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 const FIRST_WAIT: Duration = Duration::from_millis(750);
@@ -63,6 +65,10 @@ impl RuleBook {
     /// Sorts and numbers the photos of the folders that changed. Answers how long to wait before
     /// calling `look_again`, when some files are not complete yet.
     pub fn disk_changed(&self, changes: &[DiskChange]) -> Option<Duration> {
+        let changes = &self.without_links(changes);
+        if self.is_edited_elsewhere(changes) {
+            self.edits_elsewhere.fetch_add(1, Ordering::Relaxed);
+        }
         let folders = self.changed_folders(changes);
         self.look(folders.into_iter().map(|folder| (folder, 0)).collect())
     }
@@ -92,6 +98,31 @@ impl RuleBook {
         waiting.next_look(now)
     }
 
+    /// The system reports real paths. A watched folder can be reached through a link.
+    fn without_links(&self, changes: &[DiskChange]) -> Vec<DiskChange> {
+        let links: Vec<(PathBuf, PathBuf)> = self.read(|state| {
+            let roots = state.rules.iter().map(|rule| rule.root().to_path_buf());
+            roots.filter_map(|root| Some((canonical(&root).ok()?, root))).collect()
+        });
+        let change = |DiskChange { path, includes_subfolders }: &DiskChange| DiskChange {
+            path: moved(path, &links),
+            includes_subfolders: *includes_subfolders,
+        };
+        changes.iter().map(change).collect()
+    }
+
+    /// True when another program changed photos, or their sidecars, that Verso already read.
+    fn is_edited_elsewhere(&self, changes: &[DiskChange]) -> bool {
+        let photos = changes.iter().flat_map(|change| {
+            let mut photos = sidecar::photos_of(&change.path);
+            photos.push(change.path.clone());
+            photos
+        });
+        let photos: Vec<PathBuf> = photos.collect();
+        changes.iter().any(|change| change.includes_subfolders)
+            || self.library.index.has_outdated_metadata(&photos).unwrap_or(false)
+    }
+
     fn changed_folders(&self, changes: &[DiskChange]) -> Vec<PathBuf> {
         let mut folders = Vec::new();
         for DiskChange { path, includes_subfolders } in changes {
@@ -107,12 +138,7 @@ impl RuleBook {
         }
         folders.sort_unstable();
         folders.dedup();
-        // The system reports real paths. A watched folder can be reached through a link.
-        let links: Vec<(PathBuf, PathBuf)> = self.read(|state| {
-            let roots = state.rules.iter().map(|rule| rule.root().to_path_buf());
-            roots.filter_map(|root| Some((canonical(&root).ok()?, root))).collect()
-        });
-        folders.iter().map(|folder| moved(folder, &links)).collect()
+        folders
     }
 }
 

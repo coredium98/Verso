@@ -67,18 +67,23 @@ impl MediaFilterMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MediaKind {
     Photo,
     Video,
+    #[default]
     Other,
 }
 
 const PHOTO_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp", "gif", "bmp", "dng", "raw", "cr2",
-    "cr3", "nef", "arw", "orf", "raf", "rw2", "pef", "avif", "jxl",
+    "cr3", "nef", "arw", "orf", "raf", "rw2", "pef", "avif", "jxl", "psd",
 ];
+
+/// Camera files whose details belong in a sidecar. A DNG holds its own.
+pub const CAMERA_RAW_EXTENSIONS: &[&str] =
+    &["raw", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "pef"];
 
 const VIDEO_EXTENSIONS: &[&str] = &[
     "mov", "mp4", "m4v", "avi", "mkv", "webm", "mts", "m2ts", "3gp", "mpg", "mpeg",
@@ -101,6 +106,10 @@ pub fn classify_media(filename: &str) -> MediaKind {
     } else {
         MediaKind::Other
     }
+}
+
+pub fn is_camera_raw(filename: &str) -> bool {
+    has_extension(filename, CAMERA_RAW_EXTENSIONS)
 }
 
 /// A download or a copy that another program has not finished.

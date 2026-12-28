@@ -102,6 +102,7 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
           ...item,
           caption: patch.caption ?? item.caption,
           captureDateRaw: patch.exifDateString ?? item.captureDateRaw,
+          rating: patch.rating === undefined ? item.rating : patch.rating || null,
         }));
       }
       case "trashPhotos": {
@@ -116,6 +117,13 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         const folders = [...folder1978, { relativePath: "Chalet" }];
         return newState({ ...rule, discoveredSubfolders: folders });
       }
+      case "listPhotoApps":
+        return [
+          { id: "/Applications/Photoshop.app", name: "Photoshop" },
+          { id: "/Applications/Pixelmator.app", name: "Pixelmator" },
+        ];
+      case "openPhotosWith":
+        return { ok: true };
       case "rotateMediaLossless":
         return edit((item) => item);
       case "analyzeFolderScans":
@@ -325,6 +333,38 @@ describe("photos as files", () => {
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
     expect(host.sent("trashPhotos")[0].payload).toEqual({ filePaths: ["/archive/1978/b.jpg"] });
     await waitFor(() => expect(selected()).toEqual(["c.jpg"]));
+  });
+
+  it("gives stars and favorites with the keyboard, then shows only the favorites", async () => {
+    const host = await openGrid();
+    fireEvent.click(tile("a.jpg"));
+    press("3");
+    await waitFor(() => expect(tile("a.jpg").querySelector(".rating-badge")).toBeTruthy());
+    fireEvent.click(tile("b.jpg"));
+    press(".");
+    await waitFor(() => expect(tile("b.jpg").querySelector(".rating-badge")).toBeTruthy());
+    const patches = host.sent("applyMetadataBatch").map(({ payload }) => payload.patch);
+    expect(patches).toEqual([{ rating: 3 }, { rating: 5 }]);
+
+    fireEvent.click(screen.getByText(t.studioFilterFavorites));
+    expect(names.filter(findTile)).toEqual(["b.jpg"]);
+    press(".");
+    await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
+    expect(host.sent("applyMetadataBatch")[2].payload.patch).toEqual({ rating: 0 });
+  });
+
+  it("opens the chosen photos in another app", async () => {
+    const host = await openGrid();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("c.jpg"), { metaKey: true });
+    fireEvent.contextMenu(tile("c.jpg"));
+    fireEvent.click(screen.getByText(t.openWithAction));
+    fireEvent.click(await screen.findByText("Pixelmator"));
+    fireEvent.click(screen.getByText(t.openWithConfirm));
+    expect(host.sent("openPhotosWith")[0].payload).toEqual({
+      filePaths: ["/archive/1978/a.jpg", "/archive/1978/c.jpg"],
+      appID: "/Applications/Pixelmator.app",
+    });
   });
 
   it("offers to undo only the action that was just done", async () => {

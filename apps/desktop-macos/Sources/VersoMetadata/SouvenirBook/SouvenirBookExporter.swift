@@ -22,12 +22,17 @@ public enum SouvenirBookExporter {
 
     public static func exportPDF(
         payload: SouvenirBookPayloadDTO,
-        destinationURL: URL
+        destinationURL: URL,
+        core: SharedCore
     ) throws -> SouvenirBookResultDTO {
         let isEnglish = (payload.language ?? "fr").lowercased().hasPrefix("en")
+        let reader = MetadataReader(core: core)
         var photos = payload.filePaths
             .filter { FileManager.default.fileExists(atPath: $0) }
-            .map { BookPhoto(path: $0, isEnglish: isEnglish) }
+            .map { path in
+                let details = reader.readAgain([path], allowCloudDownload: false).first
+                return BookPhoto(path: path, details: details, isEnglish: isEnglish)
+            }
         guard !photos.isEmpty else {
             throw ExportError.emptySelection
         }

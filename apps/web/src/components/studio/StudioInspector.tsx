@@ -7,9 +7,11 @@ import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatPrimaryShortcut } from "../../utils/platform";
+import { commonRating } from "../../utils/rating";
 import { parseSpokenPhotoStory } from "../../utils/storyVoiceParser";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
+import { StarRating } from "../StarRating";
 import { CurrentDetailsCard } from "./CurrentDetailsCard";
 import { describeSelection } from "./currentDetails";
 import { DateCard } from "./DateCard";
@@ -32,6 +34,7 @@ interface StudioInspectorProps {
   onRestore: (photo: MediaMetadataDTO) => void;
   onSplit: (filePath: string) => void;
   onRotate: (degreesClockwise: number) => void;
+  onRate: (rating: number) => void;
   onApply: (thenNext: boolean) => void;
   onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
@@ -54,6 +57,7 @@ export function StudioInspector({
   onRestore,
   onSplit,
   onRotate,
+  onRate,
   onApply,
   onDismissScan,
   onDismiss,
@@ -126,6 +130,12 @@ export function StudioInspector({
 
       {selectedItems.some((item) => item.mediaKind === "photo") && (
         <>
+          <StarRating
+            rating={commonRating(selectedItems)}
+            disabled={isSaving}
+            t={t}
+            onRate={onRate}
+          />
           <PhotoTools
             photo={single?.mediaKind === "photo" ? single : null}
             isSaving={isSaving}

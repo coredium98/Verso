@@ -8,6 +8,7 @@ import { formatExistingExifDate } from "../utils/dateParser";
 import { photoPeople, shortPhotoPlace } from "../utils/photoFields";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import type { FinderViewMode } from "./FinderViewSwitcher";
+import { RatingBadge } from "./RatingBadge";
 import { SfIcon } from "./SfIcons";
 
 export interface MediaBadgeInfo {
@@ -223,6 +224,7 @@ export function MediaViewRenderer({
                     <span className="finder-list-filename" title={item.filename}>
                       {item.filename}
                     </span>
+                    <RatingBadge photo={item} t={t} />
                     {item.isCloudEvicted && (
                       <span className="cloud-pill-inline">{t.cloudOnlyBadge}</span>
                     )}

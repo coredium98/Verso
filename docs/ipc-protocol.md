@@ -43,6 +43,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `undoMetadataBatch`        | `{}`                                                                                                     | `ApplyMetadataBatchResultDTO` |
 | `quickLookMedia`           | `{ filePath: string }`                                                                                   | `{ ok: boolean }`             |
 | `revealInFinder`           | `{ path: string }`                                                                                       | `{ ok: boolean }`             |
+| `listPhotoApps`            | `{ filePaths: string[] }`                                                                                | `PhotoAppDTO[]`               |
+| `openPhotosWith`           | `{ filePaths: string[], appID?: string }`                                                                | `{ ok: boolean }`             |
 | `copyToClipboard`          | `{ text: string }`                                                                                       | `{ ok: boolean }`             |
 | `clearActivity`            | `{}`                                                                                                     | `AppSnapshot`                 |
 | `dismissError`             | `{}`                                                                                                     | `AppSnapshot`                 |

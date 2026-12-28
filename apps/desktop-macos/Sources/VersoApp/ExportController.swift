@@ -19,8 +19,8 @@ final class ExportController {
         guard let destination = await bookDestination(payload) else {
             return SouvenirBookResultDTO(outputPath: nil, pageCount: 0, photoCount: 0, cancelled: true)
         }
-        return try await Task.detached(priority: .userInitiated) {
-            try SouvenirBookExporter.exportPDF(payload: payload, destinationURL: destination)
+        return try await Task.detached(priority: .userInitiated) { [core] in
+            try SouvenirBookExporter.exportPDF(payload: payload, destinationURL: destination, core: core)
         }.value
     }
 
@@ -82,13 +82,14 @@ final class ExportController {
                 exportedCount: 0, failedCount: 0, destinationDirectory: nil, firstError: nil
             )
         }
-        return await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: .userInitiated) { [core] in
             PhotoExportEngine.exportBatch(
                 filePaths: paths,
                 toDirectory: destination.standardizedFileURL,
                 format: request.format,
                 maxDimensionPx: request.maxDimensionPx,
-                alignFilesystemDates: request.alignFilesystemDates
+                alignFilesystemDates: request.alignFilesystemDates,
+                core: core
             )
         }.value
     }

@@ -4,6 +4,7 @@
 use super::request::Request;
 use super::VersoDaemon;
 use crate::naming::RuleTargetMode;
+use crate::open_with;
 use crate::places::search_places;
 use crate::rules::{answer, Answer};
 use serde_json::{json, Value};
@@ -29,6 +30,12 @@ impl VersoDaemon {
             "quickLookMedia" => {
                 open_file(&request.text("filePath"));
                 Ok(json!({ "ok": true }))
+            }
+            "listPhotoApps" => answer(open_with::apps_for(&request.list("filePaths"))),
+            "openPhotosWith" => {
+                let app = request.optional_text("appID");
+                open_with::open(&request.list("filePaths"), app.as_deref())
+                    .map(|()| json!({ "ok": true }))
             }
             "revealInFinder" => {
                 reveal(&request.text("path"));

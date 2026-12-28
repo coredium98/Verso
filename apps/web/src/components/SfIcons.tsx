@@ -27,7 +27,9 @@ export type SfIconName =
   | "square.and.arrow.up"
   | "trash"
   | "play.fill"
-  | "pause.fill";
+  | "pause.fill"
+  | "heart.fill"
+  | "star.fill";
 
 export function SfIcon({
   name,
@@ -295,6 +297,24 @@ export function SfIcon({
       return (
         <svg {...common}>
           <path d="M6 3.6v12.8L16.4 10z" fill="currentColor" />
+        </svg>
+      );
+    case "heart.fill":
+      return (
+        <svg {...common}>
+          <path
+            d="M10 16.8S3 12.6 3 7.7A3.7 3.7 0 0 1 10 6a3.7 3.7 0 0 1 7 1.7c0 4.9-7 9.1-7 9.1z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "star.fill":
+      return (
+        <svg {...common}>
+          <path
+            d="M10 2.8l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8.1l5-.7z"
+            fill="currentColor"
+          />
         </svg>
       );
     case "pause.fill":

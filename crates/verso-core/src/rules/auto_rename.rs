@@ -6,6 +6,7 @@ use super::model::{moved, rule_for_folder, FolderRule};
 use super::{lock, RuleBook};
 use crate::naming::{is_unfinished, normalize_folder_name, plan_inbox, same_text, split_extension, RuleTargetMode};
 use crate::safe_file::{free_path, rename_without_replacing};
+use crate::sidecar::rename_photo;
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -80,7 +81,7 @@ impl RuleBook {
             }
             let (stem, extension) = split_extension(&name);
             let to = free_path(&folder, stem, extension);
-            if rename_without_replacing(&from, &to).is_ok() {
+            if rename_photo(&from, &to).is_ok() {
                 ready.insert(to.clone());
                 moves.push((from, to));
                 if rule.numbers(&target) {

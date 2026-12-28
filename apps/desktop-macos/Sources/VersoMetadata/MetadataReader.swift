@@ -35,10 +35,10 @@ public struct MetadataReader: Sendable {
             if Task.isCancelled { break }
             let batch = unread[start..<min(start + Self.batchSize, unread.count)]
             let fresh = await Self.inspect(batch.map { ($0, items[$0]) }, maxConcurrency: maxConcurrency)
-            try? core.saveMetadata(Array(fresh.values))
+            let completed = remember(Array(fresh.values))
             for index in batch {
                 if let item = fresh[index] {
-                    items[index] = item
+                    items[index] = completed[item.filePath] ?? item
                 } else {
                     gone.insert(index)
                 }
@@ -47,13 +47,19 @@ public struct MetadataReader: Sendable {
         return gone.isEmpty ? items : items.indices.filter { !gone.contains($0) }.map { items[$0] }
     }
 
-    /// Reads photos that Verso just changed.
-    public func readAgain(_ paths: [String]) -> [MediaMetadataSummary] {
+    /// Opens these photos now, even those that are already known.
+    public func readAgain(_ paths: [String], allowCloudDownload: Bool = true) -> [MediaMetadataSummary] {
         let items = paths.compactMap {
-            MediaMetadataInspector.inspect(filePath: $0, allowCloudDownload: true)
+            MediaMetadataInspector.inspect(filePath: $0, allowCloudDownload: allowCloudDownload)
         }
-        try? core.saveMetadata(items)
-        return items
+        let completed = remember(items)
+        return items.map { completed[$0.filePath] ?? $0 }
+    }
+
+    /// Without the core's memory, the photos are only read again.
+    private func remember(_ items: [MediaMetadataSummary]) -> [String: MediaMetadataSummary] {
+        let completed = (try? core.saveMetadata(items)) ?? []
+        return Dictionary(completed.map { ($0.filePath, $0) }) { _, latest in latest }
     }
 
     private static func inspect(
@@ -88,8 +94,13 @@ extension SharedCore {
         photos.isEmpty ? [] : try call("recallMetadata", photos)
     }
 
-    func saveMetadata(_ photos: [MediaMetadataSummary]) throws {
-        guard !photos.isEmpty else { return }
-        let _: Int? = try call("saveMetadata", photos)
+    /// Answers with the RAW photos that have an `.xmp` file, completed with what it says.
+    func saveMetadata(_ photos: [MediaMetadataSummary]) throws -> [MediaMetadataSummary] {
+        photos.isEmpty ? [] : try call("saveMetadata", photos)
+    }
+
+    /// Completes a copy of a RAW photo with what its `.xmp` file says.
+    func carrySidecar(from source: URL, to exported: URL) throws {
+        let _: Int? = try call("carrySidecar", ["source": source.path, "exported": exported.path])
     }
 }

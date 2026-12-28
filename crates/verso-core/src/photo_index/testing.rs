@@ -58,6 +58,7 @@ pub fn photo(path: &str) -> MediaMetadataDTO {
         country: None,
         sublocation: None,
         caption: None,
+        rating: None,
         people: Vec::new(),
         face_regions: Vec::new(),
         relative_folder: folder.trim_start_matches("/album").trim_matches('/').to_string(),

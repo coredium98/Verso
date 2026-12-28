@@ -35,6 +35,7 @@ import {
 } from "../utils/photoFields";
 import { groupByFolder, sortPhotos } from "../utils/photoSort";
 import { hasNativeToolbar } from "../utils/platform";
+import { isFavorite, ratingForKey, toggledFavorite } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FaceTagModal } from "./FaceTagModal";
@@ -47,6 +48,7 @@ import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { FolderPathBar } from "./studio/FolderPathBar";
 import { MovePhotosDialog } from "./studio/MovePhotosDialog";
+import { OpenWithDialog } from "./studio/OpenWithDialog";
 import { RenamePhotoDialog } from "./studio/RenamePhotoDialog";
 import { SimilarScenesBanner } from "./studio/SimilarScenesBanner";
 import { StudioInspector } from "./studio/StudioInspector";
@@ -60,6 +62,7 @@ const FILTERS = {
   missingDate: (item: MediaMetadataDTO) => !hasPhotoDate(item),
   missingPlace: (item: MediaMetadataDTO) => !hasPhotoPlace(item),
   incomplete: isPhotoIncomplete,
+  favorites: isFavorite,
 };
 type StudioFilter = keyof typeof FILTERS;
 
@@ -116,6 +119,7 @@ export function VersoStudio({
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [movedPaths, setMovedPaths] = useState<string[] | null>(null);
+  const [openedPaths, setOpenedPaths] = useState<string[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(
     null,
   );
@@ -166,6 +170,7 @@ export function VersoStudio({
         { id: "missingDate" as const, label: t.studioFilterMissingDate },
         { id: "missingPlace" as const, label: t.studioFilterMissingPlace },
         { id: "incomplete" as const, label: t.studioFilterIncomplete },
+        { id: "favorites" as const, label: t.studioFilterFavorites },
       ].map((entry) => ({ ...entry, count: folderItems.filter(FILTERS[entry.id]).length })),
     [folderItems, t],
   );
@@ -263,6 +268,15 @@ export function VersoStudio({
     await saveMetadata([filePath], { faceRegions }, notice);
   };
 
+  const rate = (photos: MediaMetadataDTO[], rating: number) => {
+    // Videos have no field for stars that the other apps read.
+    const rated = photos.filter((item) => item.mediaKind === "photo");
+    if (rated.length === 0) return;
+    const notice = rating === 0 ? t.unratedPhotosNotice : t.ratedPhotosNotice;
+    const paths = rated.map((photo) => photo.filePath);
+    void saveMetadata(paths, { rating }, fill(notice, { stars: rating }));
+  };
+
   const rotate = async (filePaths: string[], degreesClockwise: number) => {
     if (filePaths.length === 0) return;
     const outcome = await runEdit(
@@ -354,6 +368,13 @@ export function VersoStudio({
         const shown = versoBridge.invoke("revealInFinder", { path: filePath });
         shown.catch((error: unknown) => onError(errorMessage(error)));
       },
+      openWith: () => setOpenedPaths(paths),
+      favorite: photos.some((photo) => photo.mediaKind === "photo")
+        ? {
+            isOn: photos.every(isFavorite),
+            toggle: () => rate(photos, toggledFavorite(photos)),
+          }
+        : undefined,
       rename: () => setRenamedPhoto(clicked),
       move: canMove ? () => setMovedPaths(paths) : undefined,
       rotate: photos.some((photo) => photo.mediaKind === "photo")
@@ -373,6 +394,10 @@ export function VersoStudio({
     switch (action) {
       case "open":
         return openLoupe(first.filePath);
+      case "openWith":
+        return setOpenedPaths(paths);
+      case "toggleFavorite":
+        return rate(selectedItems, toggledFavorite(selectedItems));
       case "rename":
         return selectedItems.length === 1 ? setRenamedPhoto(first) : undefined;
       case "move":
@@ -409,7 +434,14 @@ export function VersoStudio({
   // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return, Delete, F2.
 
   const isCovered = Boolean(
-    faceTagPhoto || loupe || isExportOpen || restorePhoto || menu || renamedPhoto || movedPaths,
+    faceTagPhoto ||
+    loupe ||
+    isExportOpen ||
+    restorePhoto ||
+    menu ||
+    renamedPhoto ||
+    movedPaths ||
+    openedPaths,
   );
   useWindowKeyDown((event) => {
     if (isCovered) return;
@@ -435,6 +467,9 @@ export function VersoStudio({
       run(() => runPhotoAction("trash"));
     } else if (event.key === "F2" && selectedPaths.size === 1) {
       run(() => runPhotoAction("rename"));
+    } else {
+      const rating = ratingForKey(event, selectedItems);
+      if (rating !== null) run(() => rate(selectedItems, rating));
     }
   });
 
@@ -649,6 +684,7 @@ export function VersoStudio({
             onRestore={setRestorePhoto}
             onSplit={(filePath) => void splitScan(filePath)}
             onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
+            onRate={(rating) => rate(selectedItems, rating)}
             onApply={(thenNext) => void applyDraft(thenNext)}
             onDismissScan={dismissScanSuggestion}
             onDismiss={dismiss}
@@ -682,6 +718,7 @@ export function VersoStudio({
             selection.selectOnly(next.filePath);
           }}
           onRotatePhoto={(filePath, degrees) => void rotate([filePath], degrees)}
+          onRate={(photo, rating) => rate([photo], rating)}
           onOpenFaceTagModal={setFaceTagPhoto}
           onApplyMetadata={async (filePath, patch) => {
             const outcome = await saveMetadata([filePath], patch, t.savedMetadataNotice);
@@ -718,6 +755,15 @@ export function VersoStudio({
             setRenamedPhoto(null);
             void files.rename(renamedPhoto.filePath, name);
           }}
+        />
+      )}
+
+      {openedPaths && (
+        <OpenWithDialog
+          filePaths={openedPaths}
+          t={t}
+          onError={onError}
+          onClose={() => setOpenedPaths(null)}
         />
       )}
 

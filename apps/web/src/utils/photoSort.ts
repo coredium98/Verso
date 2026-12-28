@@ -1,6 +1,7 @@
 import type { MediaMetadataDTO } from "../types/domain";
+import { photoRating } from "./rating";
 
-export const PHOTO_SORTS = ["name", "oldest", "newest", "modified"] as const;
+export const PHOTO_SORTS = ["name", "oldest", "newest", "modified", "rating"] as const;
 export type PhotoSort = (typeof PHOTO_SORTS)[number];
 
 export function isPhotoSort(value: string | null): value is PhotoSort {
@@ -24,6 +25,8 @@ export function sortPhotos(items: MediaMetadataDTO[], sort: PhotoSort): MediaMet
       return [...items].sort((a, b) => compareDates(a, b, 1));
     case "newest":
       return [...items].sort((a, b) => compareDates(a, b, -1));
+    case "rating":
+      return [...items].sort((a, b) => photoRating(b) - photoRating(a));
     case "modified":
       return [...items].sort((a, b) => (b.modifiedAtUnixMs ?? 0) - (a.modifiedAtUnixMs ?? 0));
   }

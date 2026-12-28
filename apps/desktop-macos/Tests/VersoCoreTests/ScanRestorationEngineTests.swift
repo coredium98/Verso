@@ -99,7 +99,11 @@ struct ScanRestorationEngineTests {
         #expect(preview.afterDataUrl.hasPrefix("data:image/jpeg;base64,"))
         #expect(preview.beforeDataUrl != preview.afterDataUrl)
 
-        let saved = try ScanRestorationEngine.saveRestoredCopy(filePath: vintageURL.path, strength: 0.8)
+        let saved = try ScanRestorationEngine.saveRestoredCopy(
+            filePath: vintageURL.path,
+            strength: 0.8,
+            core: makeSharedCore(in: vintageURL.deletingLastPathComponent())
+        )
         #expect(saved.masterPreserved)
         #expect(saved.outputPath.contains("_restored"))
         #expect(FileManager.default.fileExists(atPath: saved.outputPath))

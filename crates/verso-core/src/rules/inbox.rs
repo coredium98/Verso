@@ -8,7 +8,8 @@ use crate::naming::{
     is_hidden_or_temp, new_folder_name, same_name, split_extension, suggest_ignored_prefix,
     InboxGroup, RuleTargetMode,
 };
-use crate::safe_file::{free_path, rename_without_replacing, stays_inside};
+use crate::safe_file::{free_path, stays_inside};
+use crate::sidecar::rename_photo;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
@@ -152,7 +153,7 @@ impl RuleBook {
             }
             let (stem, extension) = split_extension(name);
             let to = free_path(&folder, stem, extension);
-            match rename_without_replacing(&from, &to) {
+            match rename_photo(&from, &to) {
                 Ok(()) => moves.push((from, to)),
                 Err(error) => {
                     let detail = error.to_string();

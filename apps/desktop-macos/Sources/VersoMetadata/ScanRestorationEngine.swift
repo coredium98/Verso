@@ -236,7 +236,8 @@ public enum ScanRestorationEngine {
     /// while leaving the original master `.tif`/`.jpg` completely untouched byte-for-byte.
     public static func saveRestoredCopy(
         filePath: String,
-        strength: Double = 0.75
+        strength: Double = 0.75,
+        core: SharedCore
     ) throws -> SaveRestoredCopyResultDTO {
         let clamped = max(0.0, min(1.0, strength))
         let sourceURL = URL(fileURLWithPath: filePath)
@@ -258,6 +259,7 @@ public enum ScanRestorationEngine {
             quality: 0.94
         )
 
+        try core.carrySidecar(from: sourceURL, to: outURL)
         let inspected = MediaMetadataInspector.inspect(filePath: outURL.path, allowCloudDownload: true)
         return SaveRestoredCopyResultDTO(
             outputPath: outURL.path,

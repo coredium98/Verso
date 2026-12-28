@@ -6,7 +6,8 @@ use super::model::{rule_for_folder, FolderRule, RecordKind};
 use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::{new_folder_name, same_name, split_extension, text::with_extension};
-use crate::safe_file::{free_path, rename_without_replacing};
+use crate::safe_file::free_path;
+use crate::sidecar::{self, rename_photo};
 use crate::system_trash;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -62,7 +63,7 @@ impl RuleBook {
             if !same_name(&new_name, &name) && target.symlink_metadata().is_ok() {
                 return Err(Problem::NameTaken { name: new_name });
             }
-            rename_without_replacing(path, &target)
+            rename_photo(path, &target)
                 .map_err(|error| Problem::NotRenamed { name, detail: error.to_string() })?;
             batch.remember(rule, path, &target, RecordKind::Rename);
             Ok(())
@@ -94,7 +95,7 @@ impl RuleBook {
             let name = name_of(path);
             let (stem, extension) = split_extension(&name);
             let to = free_path(&folder, stem, extension);
-            rename_without_replacing(path, &to)
+            rename_photo(path, &to)
                 .map_err(|error| Problem::NotMoved { name, detail: error.to_string() })?;
             arrived.insert(name_of(&to));
             batch.remember(&target, path, &to, RecordKind::Move);
@@ -115,13 +116,22 @@ impl RuleBook {
     pub fn trash_photos(&self, paths: &[PathBuf]) {
         let _action = lock(&self.actions);
         let batch = self.act_on_photos(paths, |batch, rule, path| {
-            let trashed = system_trash::put(path)
-                .map_err(|detail| Problem::NotTrashed { name: name_of(path), detail })?;
-            // Without its place in the trash, only the system can bring the photo back.
+            let put = |file: &Path| {
+                system_trash::put(file)
+                    .map_err(|detail| Problem::NotTrashed { name: name_of(file), detail })
+            };
+            let sidecar = sidecar::existing(path);
+            let trashed = put(path)?;
+            let sidecar = sidecar.map(|file| put(&file).map(|trashed| (file, trashed))).transpose();
+            // The photo comes last: the latest record is the one that the person sees first.
+            // Without its place in the trash, only the system can bring a file back.
+            if let Ok(Some((file, Some(trashed)))) = &sidecar {
+                batch.remember(rule, file, trashed, RecordKind::Trash);
+            }
             if let Some(trashed) = trashed {
                 batch.remember(rule, path, &trashed, RecordKind::Trash);
             }
-            Ok(())
+            sidecar.map(drop)
         });
         if let Some(batch) = batch {
             self.commit(batch, |_, _| {});
