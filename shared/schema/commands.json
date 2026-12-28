@@ -48,7 +48,6 @@
     "detectFaces",
     "searchContacts",
     "createContact",
-    "suggestFaces",
     "approveFaceSuggestions",
     "analyzeFolderPeople",
     "dismissAISuggestions",

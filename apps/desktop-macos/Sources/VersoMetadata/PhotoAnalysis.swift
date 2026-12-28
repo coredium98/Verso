@@ -1,0 +1,131 @@
+import Foundation
+import VersoCore
+
+/// One version of a photo file. Its analysis is valid as long as it does not change.
+public struct PhotoStamp: Encodable, Sendable {
+    let path: String
+    let fileSize: Int64
+    let modifiedMs: Int64
+
+    public init(_ photo: MediaMetadataSummary) {
+        path = photo.filePath
+        fileSize = photo.fileSizeBytes
+        modifiedMs = photo.modifiedAtUnixMs
+    }
+}
+
+/// What one photo shows. The vectors are 32-bit little-endian numbers.
+public struct PhotoScan: Encodable, Sendable {
+    let dhash: UInt64?
+    let rotationDeg: Int
+    let ocrDateIso: String?
+    let ocrDateRaw: String?
+    let ocrText: String?
+    let sceneTags: [String]
+    let sharpness: Double
+    let colorCast: String
+    let featurePrint: Data
+}
+
+public struct DetectedFace: Encodable, Sendable {
+    /// Center and size of the face, from 0 to 1, from the top left corner.
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+    let embedding: Data
+}
+
+public struct PhotoAnalysis: Encodable, Sendable {
+    let photo: PhotoStamp
+    let scan: PhotoScan
+    let faces: [DetectedFace]
+}
+
+extension Data {
+    init(vector: [Float]) {
+        self = vector.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
+}
+
+/// Photo index of the shared core. It stores the analyses and finds people, copies and look-alikes.
+extension SharedCore {
+    /// Paths of the photos that are new, changed or analyzed with another face model.
+    public func outdatedPhotos(_ photos: [PhotoStamp], model: String) throws -> [String] {
+        struct Request: Encodable {
+            let model: String
+            let photos: [PhotoStamp]
+        }
+        return try call("outdatedPhotos", Request(model: model, photos: photos))
+    }
+
+    public func saveAnalyses(_ analyses: [PhotoAnalysis], model: String) throws {
+        struct Request: Encodable {
+            let model: String
+            let analyses: [PhotoAnalysis]
+        }
+        let _: Int? = try call("saveAnalyses", Request(model: model, analyses: analyses))
+    }
+
+    /// Forgets the photos that are no longer in `folder`. `existing` lists all of its photos.
+    public func forgetMissingPhotos(in folder: String, existing: [String]) throws {
+        struct Request: Encodable {
+            let folder: String
+            let existing: [String]
+        }
+        let _: Int? = try call("forgetMissingPhotos", Request(folder: folder, existing: existing))
+    }
+
+    /// People on `photos`. The names already given in `gallery` are recognized too.
+    public func analyzePeople(
+        in photos: [MediaMetadataSummary],
+        gallery: [MediaMetadataSummary],
+        model: String
+    ) throws -> CoreJSON {
+        struct Request: Encodable {
+            let model: String
+            let photos: [MediaMetadataSummary]
+            let gallery: [MediaMetadataSummary]
+        }
+        return try callJSON("analyzePeople", Request(model: model, photos: photos, gallery: gallery))
+    }
+
+    public func analyzeScans(_ photos: [MediaMetadataSummary]) throws -> CoreJSON {
+        try callJSON("analyzeScans", photos)
+    }
+
+    public func findSimilarPhotos(
+        to anchor: String,
+        in photos: [MediaMetadataSummary],
+        maxResults: Int,
+        minSimilarityPct: Int
+    ) throws -> CoreJSON {
+        struct Request: Encodable {
+            let anchor: String
+            let photos: [MediaMetadataSummary]
+            let maxResults: Int
+            let minSimilarityPct: Int
+        }
+        let request = Request(
+            anchor: anchor,
+            photos: photos,
+            maxResults: max(0, maxResults),
+            minSimilarityPct: minSimilarityPct
+        )
+        return try callJSON("findSimilarPhotos", request)
+    }
+
+    /// Never shows these suggestions again. Returns how many were not refused before.
+    public func dismissSuggestions(_ keys: [String]) throws -> Int {
+        try call("dismissSuggestions", keys)
+    }
+
+    public func indexStats(model: String) throws -> CoreJSON {
+        try callJSON("indexStats", model)
+    }
+
+    /// Deletes every analysis and every refused suggestion.
+    public func clearIndex() throws {
+        let _: Int? = try call("clearIndex", Int?.none)
+    }
+}

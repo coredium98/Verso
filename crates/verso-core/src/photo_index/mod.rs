@@ -1,0 +1,68 @@
+//! Local analysis of the photos: who is on them, what they show and which ones look alike.
+//!
+//! The hosts look at the pictures, with Vision and Core ML on macOS and `ai_engine` elsewhere.
+//! Everything that follows is the same on every system: storage, suggestions and grouping.
+
+mod people;
+mod scans;
+mod store;
+#[cfg(test)]
+mod testing;
+
+pub use people::{analyze_people, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
+pub use scans::{
+    analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,
+    SimilarPhoto, SimilarPhotos,
+};
+pub use store::{DetectedFace, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
+
+use crate::metadata::MediaMetadataDTO;
+use crate::naming::MediaKind;
+use serde::Serialize;
+use std::cmp::Ordering;
+
+/// Different bits allowed between the perceptual hashes of two copies of the same photo.
+const DUPLICATE_MAX_DISTANCE: u32 = 5;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexStats {
+    pub indexed_photo_count: usize,
+    pub indexed_face_count: usize,
+    pub dismissed_suggestion_count: usize,
+    pub database_size_bytes: u64,
+    pub active_face_model: String,
+}
+
+impl From<&MediaMetadataDTO> for PhotoStamp {
+    fn from(photo: &MediaMetadataDTO) -> Self {
+        Self {
+            path: photo.file_path.clone(),
+            file_size: photo.file_size_bytes,
+            modified_ms: photo.modified_at_unix_ms,
+        }
+    }
+}
+
+/// Photos whose content is on this computer. Opening the others would download them.
+fn local_photos(items: &[MediaMetadataDTO]) -> Vec<&MediaMetadataDTO> {
+    items
+        .iter()
+        .filter(|item| item.media_kind == MediaKind::Photo && !item.is_cloud_evicted)
+        .collect()
+}
+
+/// Shows originals before copies, then the least nested file, then the shortest path.
+fn originals_first(a: &MediaMetadataDTO, b: &MediaMetadataDTO) -> Ordering {
+    let key = |photo: &MediaMetadataDTO| {
+        let full = format!("{}/{}", photo.relative_folder, photo.filename).to_lowercase();
+        let is_copy = full
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| word == "copy" || word == "copie");
+        let folders = photo.relative_folder.split(['/', '\\']);
+        let depth = folders.filter(|name| !name.is_empty()).count();
+        (is_copy, depth, photo.file_path.len())
+    };
+    let by_key = key(a).cmp(&key(b));
+    by_key.then_with(|| a.file_path.cmp(&b.file_path))
+}

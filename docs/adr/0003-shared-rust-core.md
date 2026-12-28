@@ -13,7 +13,7 @@ ADR 0001 planned a shared engine, but each host grew its own copy of the busines
 1. **`crates/verso-core` owns every rule that does not depend on an operating system**: naming, planning, undo history, persisted state, the index database, clustering, metadata writing, export, and the folder-watching policy.
 2. **Hosts are thin adapters.** `apps/desktop-macos` (Swift, AppKit) and `apps/desktop-tauri` (Rust, Tauri 2) own windows, menus, system dialogs, and platform services such as Vision, Contacts, Quick Look, and speech.
 3. **The core never calls an operating system service directly.** It asks the host through a trait, so a missing capability is an explicit answer and never a silent stub.
-4. **The Swift host reaches the core through a small C interface** that exchanges the JSON payloads already defined in `shared/schema`. Large arrays of numbers, such as face vectors, are passed directly because JSON would cost more than the work itself.
+4. **The Swift host reaches the core through a small C interface** that exchanges the JSON payloads already defined in `shared/schema`. Vectors, such as those of the faces, are base64 texts inside them. Results meant for the interface go through Swift without being decoded, so their fields are described only once, in Rust.
 5. **ExifTool is bundled on both systems and is the only metadata writer.** Tests on Apple ImageIO showed silent failures: an existing capture date was not replaced and GPS was not written to HEIC files.
 6. **The macOS code moves over one domain at a time.** The Swift copy of a domain is deleted in the same pull request that switches it to the core. No permanent duplicate is allowed.
 

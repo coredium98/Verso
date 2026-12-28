@@ -63,7 +63,10 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
               });
             }
             if (msg.command === "analyzeFolderScans") {
-              return JSON.stringify({ ok: true, data: { insights: {}, duplicateGroups: [] } });
+              return JSON.stringify({
+                ok: true,
+                data: { insights: {}, duplicateGroups: [], dismissedKeys: [] },
+              });
             }
             if (msg.command === "applyMetadataBatch") {
               const filePaths = (msg.payload?.filePaths as string[]) ?? [];

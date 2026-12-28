@@ -273,11 +273,6 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let dto = try decodePayload(CreateContactPayloadDTO.self, from: payload)
             return try encodeSuccess(await daemon.createContact(dto))
 
-        case "suggestFaces":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(await daemon.suggestFaces(ruleID: ruleID, relativeSubfolderPath: rel))
-
         case "approveFaceSuggestions":
             let dto = try decodePayload(ApproveFaceSuggestionsPayloadDTO.self, from: payload)
             return try encodeSuccess(await daemon.approveFaceSuggestions(dto))
@@ -286,32 +281,26 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
             let forceIndex = (payload["forceIndex"] as? Bool) ?? false
-            return try encodeSuccess(
-                await daemon.analyzeFolderPeople(
-                    ruleID: ruleID,
-                    relativeSubfolderPath: rel,
-                    forceIndex: forceIndex
-                )
+            return try await encodeSuccess(
+                daemon.photoIndex.analyzePeople(ruleID: ruleID, subfolder: rel, analyzeFirst: forceIndex)
             )
 
         case "dismissAISuggestions":
             let keys = (payload["keys"] as? [String]) ?? []
-            let kind = (payload["kind"] as? String) ?? "face"
-            let count = daemon.dismissAISuggestions(keys: keys, kind: kind)
-            return try encodeSuccess(["dismissedCount": count])
+            return try await encodeSuccess(["dismissedCount": daemon.photoIndex.dismissSuggestions(keys)])
 
         case "getAIIndexStats":
-            return try encodeSuccess(daemon.getAIIndexStats())
+            return try await encodeSuccess(daemon.photoIndex.stats())
 
         case "clearAIIndex":
-            return try encodeSuccess(daemon.clearAIIndex())
+            return try await encodeSuccess(daemon.photoIndex.clear())
 
         case "getAIIndexProgress":
-            return try encodeSuccess(daemon.getAIIndexProgress())
+            return try encodeSuccess(daemon.photoIndex.progress)
 
         case "setAIIndexPaused":
             let paused = (payload["paused"] as? Bool) ?? false
-            return try encodeSuccess(daemon.setAIIndexPaused(paused))
+            return try encodeSuccess(daemon.photoIndex.setPaused(paused))
 
         case "splitFlatbedScan":
             let filePath = (payload["filePath"] as? String) ?? ""
@@ -358,12 +347,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let ruleID = (payload["ruleID"] as? String) ?? ""
             let rel = payload["relativeSubfolderPath"] as? String
             let forceIndex = (payload["forceIndex"] as? Bool) ?? false
-            return try encodeSuccess(
-                await daemon.analyzeFolderScans(
-                    ruleID: ruleID,
-                    relativeSubfolderPath: rel,
-                    forceIndex: forceIndex
-                )
+            return try await encodeSuccess(
+                daemon.photoIndex.analyzeScans(ruleID: ruleID, subfolder: rel, analyzeFirst: forceIndex)
             )
 
         case "findVisuallySimilarPhotos":
@@ -372,11 +357,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let rel = payload["relativeSubfolderPath"] as? String
             let maxResults = (payload["maxResults"] as? Int) ?? 24
             let minSimilarityPct = (payload["minSimilarityPct"] as? Int) ?? 74
-            return try encodeSuccess(
-                await daemon.findVisuallySimilarPhotos(
+            return try await encodeSuccess(
+                daemon.photoIndex.findSimilarPhotos(
+                    to: anchorFilePath,
                     ruleID: ruleID,
-                    anchorFilePath: anchorFilePath,
-                    relativeSubfolderPath: rel,
+                    subfolder: rel,
                     maxResults: maxResults,
                     minSimilarityPct: minSimilarityPct
                 )
@@ -438,6 +423,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
     private func encodeSuccess<T: Encodable>(_ value: T) throws -> String {
         let data = try JSONEncoder().encode(SuccessEnvelope(ok: true, data: value))
         return String(decoding: data, as: UTF8.self)
+    }
+
+    private func encodeSuccess(_ result: CoreJSON) -> String {
+        "{\"ok\":true,\"data\":\(result.text)}"
     }
 
     private func encodeError(_ message: String) -> String {

@@ -244,7 +244,7 @@ public final class ThumbnailService: @unchecked Sendable {
             if isCloudEvicted { return nil }
             let parts = cropStr.split(separator: ",").compactMap { Double($0) }
             if parts.count == 4 {
-                return FaceMatcher.createCroppedFaceJPEG(
+                return FaceCropper.createCroppedFaceJPEG(
                     forFilePath: fileURL.path,
                     x: parts[0],
                     y: parts[1],

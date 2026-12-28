@@ -539,7 +539,7 @@ export function PeopleClusterBanner({
       });
       const dismissKeys = unchecked.map((u) => u.dismissKey ?? "").filter(Boolean);
       if (dismissKeys.length > 0) {
-        await versoBridge.invoke("dismissAISuggestions", { keys: dismissKeys, kind: "face" });
+        await versoBridge.invoke("dismissAISuggestions", { keys: dismissKeys });
       }
       setSelectedGroup(null);
       onBatchApplied(
@@ -566,7 +566,7 @@ export function PeopleClusterBanner({
 
     setBusy(true);
     try {
-      await versoBridge.invoke("dismissAISuggestions", { keys, kind: "face" });
+      await versoBridge.invoke("dismissAISuggestions", { keys });
       setSelectedGroup(null);
       await runAnalysis();
     } catch (err: unknown) {
@@ -618,7 +618,7 @@ export function PeopleClusterBanner({
 
     setBusy(true);
     try {
-      await versoBridge.invoke("dismissAISuggestions", { keys, kind: "face" });
+      await versoBridge.invoke("dismissAISuggestions", { keys });
       setSelectedGroup(null);
       await runAnalysis();
     } catch (err: unknown) {

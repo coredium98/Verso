@@ -42,6 +42,12 @@ pub struct FileOutcome {
     pub error: Option<EditError>,
 }
 
+/// Files that were really changed.
+pub fn changed_paths(outcomes: &[FileOutcome]) -> Vec<&Path> {
+    let changed = outcomes.iter().filter(|outcome| outcome.error.is_none());
+    changed.map(|outcome| outcome.path.as_path()).collect()
+}
+
 pub struct MetadataEngine {
     command: Option<ExifToolCommand>,
     journal: Mutex<UndoJournal>,

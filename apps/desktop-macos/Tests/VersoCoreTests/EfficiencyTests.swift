@@ -90,23 +90,6 @@ struct EfficiencyTests {
         #expect(concerns(kFSEventStreamEventFlagMustScanSubDirs))
     }
 
-    @Test("Groups photos and faces through the shared core")
-    func groupsThroughTheCore() {
-        #expect(
-            PhotoGrouping.similarHashes([0b0111, .max, 0b0001, 1 << 40], maxDistance: 2)
-                == [PhotoGrouping.HashGroup(members: [0, 2, 3], minDistance: 2)]
-        )
-        #expect(PhotoGrouping.similarHashes([], maxDistance: 5).isEmpty)
-
-        let groups = PhotoGrouping.similarFaces(
-            embeddings: [[1, 0], [0, 1], [1, 0], [1, 0], []],
-            photoPaths: ["a", "a", "b", "b", "c"],
-            minimumAverage: 0.5,
-            minimumSimilarity: 0.4
-        )
-        #expect(groups == [[0, 2], [1], [3], [4]])
-    }
-
     @Test("Removes the thumbnails used the longest ago when the disk cache is full")
     func limitsThumbnails() throws {
         let folder = try temporaryFolder()

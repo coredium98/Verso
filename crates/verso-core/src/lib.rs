@@ -1,11 +1,12 @@
 pub mod ai_engine;
 pub mod daemon;
 pub mod grouping;
-pub mod index_db;
 pub mod inventory_export;
 pub mod metadata;
 pub mod metadata_engine;
 pub mod naming;
+pub mod photo_index;
+pub mod photo_indexer;
 pub mod safe_file;
 pub mod scan_restoration;
 pub mod souvenir_pdf;

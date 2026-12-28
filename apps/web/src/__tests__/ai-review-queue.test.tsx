@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { AIReviewQueue } from "../components/AIReviewQueue";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
@@ -74,6 +75,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
                       sharpnessScore: 41.2,
                     },
                   },
+                  dismissedKeys: [],
                   duplicateGroups: [
                     {
                       groupID: "dup-noel",
@@ -271,5 +273,41 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
       expect(restoredCalls).toEqual([photos[0].filePath]);
     });
     expect(notices.some((n) => n.includes("originaux intacts"))).toBe(true);
+  });
+
+  it("does not suggest again what was refused earlier", () => {
+    const items: MediaMetadataDTO[] = ["001.jpg", "002.jpg"].map((filename) => ({
+      filePath: `/archive/1997 - Noel/${filename}`,
+      filename,
+      mediaKind: "photo",
+      fileSizeBytes: 512_000,
+      relativeFolder: "1997 - Noel",
+      modifiedAtUnixMs: 1_700_000_000_000,
+      isCloudEvicted: false,
+      metadataLoaded: true,
+    }));
+    const queue = (refusedKeys: string[]) => (
+      <AIReviewQueue
+        ruleID="rule"
+        relativeSubfolderPath={null}
+        items={items}
+        scanInsights={{}}
+        refusedKeys={refusedKeys}
+        streamingMetadata
+        language="fr"
+        t={getCatalog("fr")}
+        onQuickLook={() => {}}
+        onBatchApplied={() => {}}
+        onReloadNeeded={() => {}}
+        onInsightsMutated={() => {}}
+        onError={() => {}}
+      />
+    );
+    const { rerender } = render(queue([]));
+    expect(screen.queryByTestId("ai-review-queue")).toBeTruthy();
+
+    const scopes = ["pred_date", "ai_caption"];
+    rerender(queue(items.flatMap((i) => scopes.map((scope) => `${scope}:${i.filePath}`))));
+    expect(screen.queryByTestId("ai-review-queue")).toBeNull();
   });
 });

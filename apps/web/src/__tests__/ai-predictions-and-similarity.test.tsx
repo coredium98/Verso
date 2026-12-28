@@ -177,6 +177,7 @@ describe("Local AI event/roll predictions, bilingual captions, and same-scene pr
                     },
                   },
                   duplicateGroups: [],
+                  dismissedKeys: [],
                 },
               });
             }

@@ -46,18 +46,19 @@ public final class SharedCore: @unchecked Sendable {
 
     private struct Configuration: Encodable {
         let undoDirectory: String
+        let indexFile: String
         let exiftoolDirectories: [String]
     }
 
-    private struct Reply<Value: Decodable>: Decodable {
-        let ok: Value?
-        let error: String?
+    private struct Failure: Decodable {
+        let error: String
     }
 
-    /// `undoDirectory` keeps the metadata undo history between two launches.
-    public init(undoDirectory: URL) {
+    /// `directory` keeps the metadata undo history and the photo index between two launches.
+    public init(directory: URL) {
         let configuration = Configuration(
-            undoDirectory: undoDirectory.path,
+            undoDirectory: directory.appendingPathComponent("metadata-undo").path,
+            indexFile: directory.appendingPathComponent("verso-index.sqlite").path,
             exiftoolDirectories: Self.exiftoolDirectories
         )
         guard let json = try? Self.encode(configuration), let handle = verso_core_create(json) else {
@@ -109,18 +110,22 @@ public final class SharedCore: @unchecked Sendable {
         let _: Int?? = try? call("followRenames", renames)
     }
 
-    private func call<Result: Decodable>(_ command: String, _ payload: some Encodable) throws -> Result {
-        let reply = try verso_core_call(handle, command, Self.encode(payload))
-        defer { verso_string_free(reply) }
-        let decoded = try JSONDecoder().decode(Reply<Result>.self, from: Data(String(cString: reply).utf8))
-        if let message = decoded.error {
-            throw CoreError(message: message)
+    func call<Result: Decodable>(_ command: String, _ payload: some Encodable) throws -> Result {
+        try JSONDecoder().decode(Result.self, from: Data(callJSON(command, payload).text.utf8))
+    }
+
+    /// The core answers `{"ok":result}` or `{"error":message}`. The result is not decoded.
+    func callJSON(_ command: String, _ payload: some Encodable) throws -> CoreJSON {
+        let pointer = try verso_core_call(handle, command, Self.encode(payload))
+        defer { verso_string_free(pointer) }
+        let reply = String(cString: pointer)
+        let success = "{\"ok\":"
+        guard reply.hasPrefix(success) else {
+            throw CoreError(
+                message: try JSONDecoder().decode(Failure.self, from: Data(reply.utf8)).error
+            )
         }
-        if let value = decoded.ok {
-            return value
-        }
-        // `ok` was null: only commands with an optional result answer that.
-        return try JSONDecoder().decode(Result.self, from: Data("null".utf8))
+        return CoreJSON(text: String(reply.dropFirst(success.count).dropLast()))
     }
 
     private static func encode(_ value: some Encodable) throws -> String {
@@ -141,4 +146,9 @@ public final class SharedCore: @unchecked Sendable {
         #endif
         return directories
     }
+}
+
+/// Result of the core that goes to the interface as it is. Its fields are described once, in Rust.
+public struct CoreJSON: Sendable, Equatable {
+    public let text: String
 }

@@ -61,14 +61,6 @@ public final class FaceEmbeddingEngine: @unchecked Sendable {
         return try? MLModel(contentsOf: url, configuration: cfg)
     }
 
-    /// Computes cosine similarity (`-1.0 ... 1.0`) between two L2-normalized vectors of identical dimension.
-    public static func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {
-        guard a.count == b.count, !a.isEmpty else { return -1.0 }
-        var dot: Float = 0
-        vDSP_dotpr(a, 1, b, 1, &dot, vDSP_Length(a.count))
-        return dot
-    }
-
     /// L2-normalizes a vector in-place using Accelerate SIMD (`vDSP`).
     public static func l2Normalize(_ vector: [Float]) -> [Float] {
         guard !vector.isEmpty else { return [] }
@@ -82,30 +74,9 @@ public final class FaceEmbeddingEngine: @unchecked Sendable {
         return out
     }
 
-    /// Computes the L2-normalized centroid of multiple unit vectors.
-    public static func computeCentroid(_ vectors: [[Float]]) -> [Float] {
-        guard let first = vectors.first, !first.isEmpty else { return [] }
-        let dim = first.count
-        var acc = [Float](repeating: 0, count: dim)
-        var count = 0
-        for v in vectors where v.count == dim {
-            vDSP_vadd(acc, 1, v, 1, &acc, 1, vDSP_Length(dim))
-            count += 1
-        }
-        guard count > 0 else { return [] }
-        return l2Normalize(acc)
-    }
-
-    /// Decodes `filePath` once at `1280px`, runs face + 5-point landmark detection, aligns each face to `112x112`,
-    /// and extracts its L2-normalized biometric embedding vector.
-    public func extractFaces(inFilePath filePath: String) -> (faces: [IndexedFaceRow], suggestedRotationDeg: Int) {
-        guard let cgImage = FaceDetector.decodeUprightCGImage(inFilePath: filePath, maxPixelSize: 1280) else {
-            return ([], 0)
-        }
-        return extractFaces(inCGImage: cgImage, filePath: filePath)
-    }
-
-    public func extractFaces(inCGImage cgImage: CGImage, filePath: String) -> (faces: [IndexedFaceRow], suggestedRotationDeg: Int) {
+    /// Finds the faces from left to right, aligns each one to `112x112` and extracts its
+    /// L2-normalized vector. Also tells how to turn a photo on which most people lie sideways.
+    public func extractFaces(in cgImage: CGImage) -> (faces: [DetectedFace], suggestedRotationDeg: Int) {
         let request = VNDetectFaceLandmarksRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
         do {
@@ -121,12 +92,11 @@ public final class FaceEmbeddingEngine: @unchecked Sendable {
         let imgW = CGFloat(cgImage.width)
         let imgH = CGFloat(cgImage.height)
 
-        // Sort left-to-right for deterministic faceKey ordering across runs.
         let sortedObs = observations.sorted { $0.boundingBox.midX < $1.boundingBox.midX }
-        var rows: [IndexedFaceRow] = []
+        var faces: [DetectedFace] = []
         var rollVotes: [Int: Int] = [:]
 
-        for (idx, obs) in sortedObs.enumerated() {
+        for obs in sortedObs {
             let box = obs.boundingBox
             let pixelW = box.width * imgW
             let pixelH = box.height * imgH
@@ -153,22 +123,8 @@ public final class FaceEmbeddingEngine: @unchecked Sendable {
                 continue
             }
 
-            let qx = Int((cx * 1000.0).rounded())
-            let qy = Int((cy * 1000.0).rounded())
-            let faceKey = "\(filePath)#\(idx)_\(qx)_\(qy)"
-
-            rows.append(
-                IndexedFaceRow(
-                    faceKey: faceKey,
-                    filePath: filePath,
-                    x: cx,
-                    y: cy,
-                    width: rw,
-                    height: rh,
-                    rollDeg: rollDeg,
-                    embeddingModel: activeModelID,
-                    embedding: vec
-                )
+            faces.append(
+                DetectedFace(x: cx, y: cy, width: rw, height: rh, embedding: Data(vector: vec))
             )
         }
 
@@ -180,7 +136,7 @@ public final class FaceEmbeddingEngine: @unchecked Sendable {
             dominantRot = 0
         }
 
-        return (rows, dominantRot)
+        return (faces, dominantRot)
     }
 
     private static func snapSuggestedRotationDegrees(fromFaceRollDegrees rollDeg: Double) -> Int {

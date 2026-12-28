@@ -31,7 +31,7 @@ struct ScanRestorationEngineTests {
     }
 
     @Test("Splits a 2-photo flatbed scan into 2 separate JPEGs while preserving original master bytes")
-    func splitsTwoPhotoFlatbedSheetPreservingMaster() throws {
+    func splitsTwoPhotoFlatbedSheetPreservingMaster() async throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("verso-flatbed-split-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -57,7 +57,9 @@ struct ScanRestorationEngineTests {
         }
 
         let originalBytes = try Data(contentsOf: sheetURL)
-        let res = try ScanRestorationEngine.splitFlatbedScan(filePath: sheetURL.path)
+        let res = try await PictureAnalysis.run {
+            try ScanRestorationEngine.splitFlatbedScan(filePath: sheetURL.path)
+        }
 
         #expect(res.detectedCount == 2)
         #expect(res.createdFiles.count == 2)

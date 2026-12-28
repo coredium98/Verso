@@ -12,6 +12,9 @@ final class DaemonController {
     private let store: RuleStore
     /// Rust core shared with the Windows app. The only writer of photo metadata.
     private let core: SharedCore
+    private(set) lazy var photoIndex = PhotoIndexController(core: core) { [weak self] in
+        self?.state.rules ?? []
+    }
     private let watcher = DirectoryTreeWatcher(latencySeconds: 0.35)
     private var state: PersistedAppState
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
@@ -21,34 +24,21 @@ final class DaemonController {
     private nonisolated static let subfolderCache = DirectoryCache<FolderRule, DiscoveredSubfolderDTO>()
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
     private var mediaBatchObservers: [UUID: (MediaMetadataBatchEventDTO) -> Void] = [:]
-    private var aiIndexProgressObservers: [UUID: (AIIndexProgressEventDTO) -> Void] = [:]
     private var stateChangeObservers: [UUID: () -> Void] = [:]
     private var snapshotBroadcastTask: Task<Void, Never>?
     private var mediaStreamTask: Task<Void, Never>?
-    private var startupAIIndexTask: Task<Void, Never>?
-    private var aiIndexPaused: Bool = false
-    private var aiIndexProgress = AIIndexProgressEventDTO(
-        isIndexing: false,
-        isPaused: false,
-        processedCount: 0,
-        totalCount: 0,
-        currentFilename: nil
-    )
     /// Last known answer of the core, so menus never wait for a running edit.
     private var canUndoMetadata = false
     private var lastError: String?
 
     init(store: RuleStore = RuleStore()) {
         self.store = store
-        self.core = SharedCore(
-            undoDirectory: store.fileURL.deletingLastPathComponent()
-                .appendingPathComponent("metadata-undo", isDirectory: true)
-        )
+        self.core = SharedCore(directory: store.fileURL.deletingLastPathComponent())
         self.state = store.load()
         self.canUndoMetadata = core.canUndoMetadata
         restoreSecurityScopedBookmarks()
         refreshWatchers()
-        scheduleStartupAIIndexingPass()
+        photoIndex.start()
     }
 
     func shutdown() {
@@ -56,8 +46,7 @@ final class DaemonController {
         snapshotBroadcastTask = nil
         mediaStreamTask?.cancel()
         mediaStreamTask = nil
-        startupAIIndexTask?.cancel()
-        startupAIIndexTask = nil
+        photoIndex.stop()
         watcher.stop()
         for url in activeSecurityScopedURLs.values {
             url.stopAccessingSecurityScopedResource()
@@ -97,50 +86,6 @@ final class DaemonController {
 
     func removeMediaBatchObserver(_ token: UUID) {
         mediaBatchObservers.removeValue(forKey: token)
-    }
-
-    @discardableResult
-    func addAIIndexProgressObserver(_ handler: @escaping (AIIndexProgressEventDTO) -> Void) -> UUID {
-        let token = UUID()
-        aiIndexProgressObservers[token] = handler
-        return token
-    }
-
-    func removeAIIndexProgressObserver(_ token: UUID) {
-        aiIndexProgressObservers.removeValue(forKey: token)
-    }
-
-    func getAIIndexProgress() -> AIIndexProgressEventDTO {
-        aiIndexProgress
-    }
-
-    func setAIIndexPaused(_ paused: Bool) -> AIIndexProgressEventDTO {
-        aiIndexPaused = paused
-        if paused {
-            startupAIIndexTask?.cancel()
-            startupAIIndexTask = nil
-            aiIndexProgress.isIndexing = false
-            aiIndexProgress.isPaused = true
-            aiIndexProgress.currentFilename = nil
-            emitAIIndexProgress()
-        } else {
-            aiIndexProgress.isPaused = false
-            emitAIIndexProgress()
-            scheduleStartupAIIndexingPass()
-        }
-        return aiIndexProgress
-    }
-
-    private func emitAIIndexProgress() {
-        let current = aiIndexProgress
-        for observer in aiIndexProgressObservers.values {
-            observer(current)
-        }
-    }
-
-    private func updateAIIndexProgress(_ next: AIIndexProgressEventDTO) {
-        aiIndexProgress = next
-        emitAIIndexProgress()
     }
 
     @discardableResult
@@ -287,7 +232,7 @@ final class DaemonController {
 
         if lastAddedID != nil {
             persistAndBroadcast(refreshFSEvents: true)
-            scheduleStartupAIIndexingPass()
+            photoIndex.start()
         }
         return lastAddedID
     }
@@ -1897,7 +1842,7 @@ final class DaemonController {
         }
     }
 
-    private nonisolated static func collectDirectMediaPaths(
+    nonisolated static func collectDirectMediaPaths(
         in dirPath: String,
         relativeFolder: String
     ) -> [(path: String, relativeFolder: String)] {
@@ -1917,7 +1862,7 @@ final class DaemonController {
         return results
     }
 
-    private nonisolated static func collectMediaPathsRecursively(
+    nonisolated static func collectMediaPathsRecursively(
         under targetDirURL: URL,
         rootPath: String
     ) -> [(path: String, relativeFolder: String)] {
@@ -2813,9 +2758,7 @@ final class DaemonController {
     }
 
     func detectFaces(filePath: String) async -> [FaceRegion] {
-        return await Task.detached(priority: .userInitiated) {
-            FaceDetector.detectFaces(inFilePath: filePath)
-        }.value
+        await PictureAnalysis.run { FaceDetector.detectFaces(inFilePath: filePath) }
     }
 
     func searchContacts(query: String) async -> [String] {
@@ -2894,368 +2837,6 @@ final class DaemonController {
         await AppleContactsService.createContact(payload, language: state.uiLanguage)
     }
 
-    /// Runs biometric face detection + scan OCR/scene indexing strictly once in the background at application launch
-    /// (and when a new root folder is added), so navigating between subfolders is 100% instant and never runs Vision/CoreML.
-    private func scheduleStartupAIIndexingPass() {
-        guard !aiIndexPaused else { return }
-        let rulesSnapshot = state.rules.filter { $0.isEnabled }
-        guard !rulesSnapshot.isEmpty else { return }
-
-        startupAIIndexTask?.cancel()
-        startupAIIndexTask = Task.detached(priority: .utility) { [weak self] in
-            // Brief startup yield so initial window launch and fast folder rendering finish with zero contention
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            if Task.isCancelled { return }
-
-            let indexDB = VersoIndexDB.shared
-            let faceEngine = FaceEmbeddingEngine.shared
-            let activeModel = faceEngine.activeModelID
-
-            var allLocalPhotos: [MediaMetadataSummary] = []
-            var seenPaths = Set<String>()
-
-            for rule in rulesSnapshot {
-                if Task.isCancelled { return }
-                let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
-                let candidates: [(path: String, relativeFolder: String)]
-                if rule.targetMode == .subfolders || rule.includeNestedSubfolders {
-                    candidates = Self.collectMediaPathsRecursively(under: rootURL, rootPath: rootURL.path)
-                } else {
-                    candidates = Self.collectDirectMediaPaths(in: rootURL.path, relativeFolder: "")
-                }
-
-                for cand in candidates {
-                    guard seenPaths.insert(cand.path).inserted else { continue }
-                    let url = URL(fileURLWithPath: cand.path)
-                    if let summary = MediaMetadataInspector.fastSummary(fileURL: url, relativeFolder: cand.relativeFolder),
-                       summary.mediaKind == .photo,
-                       !summary.isCloudEvicted {
-                        allLocalPhotos.append(summary)
-                    }
-                }
-            }
-
-            guard !allLocalPhotos.isEmpty, !Task.isCancelled else { return }
-
-            let paths = allLocalPhotos.map(\.filePath)
-            let existingMedia = indexDB.lookupMedia(forPaths: paths)
-            let faceModels = indexDB.faceModelsByPath()
-
-            let pendingPhotos = allLocalPhotos.filter { photo in
-                guard let row = existingMedia[photo.filePath] else { return true }
-                if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
-                    return true
-                }
-                if row.dhash == nil || row.sharpnessScore == nil || row.featurePrint.isEmpty {
-                    return true
-                }
-                return faceModels[photo.filePath, default: [activeModel]] != [activeModel]
-            }
-
-            let totalPhotos = allLocalPhotos.count
-            let alreadyDone = totalPhotos - pendingPhotos.count
-
-            guard !pendingPhotos.isEmpty else {
-                await MainActor.run { [weak self] in
-                    self?.updateAIIndexProgress(
-                        AIIndexProgressEventDTO(
-                            isIndexing: false,
-                            isPaused: false,
-                            processedCount: totalPhotos,
-                            totalCount: totalPhotos,
-                            currentFilename: nil
-                        )
-                    )
-                }
-                return
-            }
-
-            await MainActor.run { [weak self] in
-                self?.updateAIIndexProgress(
-                    AIIndexProgressEventDTO(
-                        isIndexing: true,
-                        isPaused: false,
-                        processedCount: alreadyDone,
-                        totalCount: totalPhotos,
-                        currentFilename: pendingPhotos.first?.filename
-                    )
-                )
-            }
-
-            let maxConcurrency = 2
-            var batchBuffer: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
-            batchBuffer.reserveCapacity(min(16, pendingPhotos.count))
-            var completedCount = alreadyDone
-
-            let indexOnePhoto: @Sendable (MediaMetadataSummary) -> (IndexedMediaRow, [IndexedFaceRow], String)? = { photo in
-                if Task.isCancelled { return nil }
-                let prevMedia = existingMedia[photo.filePath]
-                let prevFaces = indexDB.lookupFaces(forPaths: [photo.filePath])[photo.filePath] ?? []
-                let sameFile = prevMedia?.fileSize == photo.fileSizeBytes && prevMedia?.mtimeMs == photo.modifiedAtUnixMs
-                let hasCurrentFaces = sameFile && prevMedia != nil && (prevFaces.isEmpty || prevFaces.allSatisfy { $0.embeddingModel == activeModel })
-                let hasCurrentScan = sameFile
-                    && prevMedia?.dhash != nil
-                    && prevMedia?.sharpnessScore != nil
-                    && !(prevMedia?.featurePrint.isEmpty ?? true)
-
-                let faces: [IndexedFaceRow]
-                let rot: Int
-                if hasCurrentFaces, let pm = prevMedia {
-                    faces = prevFaces
-                    rot = pm.suggestedRotationDeg
-                } else {
-                    let extracted = faceEngine.extractFaces(inFilePath: photo.filePath)
-                    faces = extracted.faces
-                    rot = extracted.suggestedRotationDeg
-                }
-
-                if Task.isCancelled { return nil }
-
-                let mediaRow: IndexedMediaRow
-                if hasCurrentScan, let pm = prevMedia {
-                    mediaRow = IndexedMediaRow(
-                        filePath: pm.filePath,
-                        fileSize: pm.fileSize,
-                        mtimeMs: pm.mtimeMs,
-                        dhash: pm.dhash,
-                        suggestedRotationDeg: rot,
-                        ocrDateISO: pm.ocrDateISO,
-                        ocrDateRaw: pm.ocrDateRaw,
-                        ocrText: pm.ocrText,
-                        sceneTags: pm.sceneTags,
-                        sharpnessScore: pm.sharpnessScore,
-                        detectedColorCast: pm.detectedColorCast,
-                        featurePrint: pm.featurePrint
-                    )
-                } else if let scanned = ScanIntelligenceEngine.extractSinglePhotoMediaRow(
-                    photo: photo,
-                    fallbackRotationDeg: rot
-                ) {
-                    mediaRow = scanned
-                } else {
-                    mediaRow = IndexedMediaRow(
-                        filePath: photo.filePath,
-                        fileSize: photo.fileSizeBytes,
-                        mtimeMs: photo.modifiedAtUnixMs,
-                        dhash: nil,
-                        suggestedRotationDeg: rot,
-                        ocrDateISO: nil,
-                        ocrDateRaw: nil,
-                        ocrText: nil,
-                        sceneTags: [],
-                        sharpnessScore: nil,
-                        detectedColorCast: nil,
-                        featurePrint: []
-                    )
-                }
-                return (mediaRow, faces, photo.filename)
-            }
-
-            await withTaskGroup(of: (IndexedMediaRow, [IndexedFaceRow], String)?.self) { group in
-                var iterator = pendingPhotos.makeIterator()
-                var active = 0
-
-                while active < maxConcurrency, let next = iterator.next() {
-                    active += 1
-                    group.addTask(priority: .utility) {
-                        indexOnePhoto(next)
-                    }
-                }
-
-                while let completed = await group.next() {
-                    active -= 1
-                    if Task.isCancelled {
-                        group.cancelAll()
-                        break
-                    }
-                    if let (mediaRow, faces, filename) = completed {
-                        completedCount += 1
-                        batchBuffer.append((media: mediaRow, faces: faces))
-                        if batchBuffer.count >= 12 {
-                            indexDB.upsertPhotoBatch(batchBuffer)
-                            batchBuffer.removeAll(keepingCapacity: true)
-                            await Task.yield()
-                        }
-                        if completedCount % 4 == 0 || completedCount == totalPhotos {
-                            let snapCount = completedCount
-                            await MainActor.run { [weak self] in
-                                guard let self, !self.aiIndexPaused else { return }
-                                self.updateAIIndexProgress(
-                                    AIIndexProgressEventDTO(
-                                        isIndexing: snapCount < totalPhotos,
-                                        isPaused: false,
-                                        processedCount: snapCount,
-                                        totalCount: totalPhotos,
-                                        currentFilename: snapCount < totalPhotos ? filename : nil
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    if !Task.isCancelled, let next = iterator.next() {
-                        active += 1
-                        group.addTask(priority: .utility) {
-                            indexOnePhoto(next)
-                        }
-                    }
-                }
-            }
-
-            if !batchBuffer.isEmpty && !Task.isCancelled {
-                indexDB.upsertPhotoBatch(batchBuffer)
-            }
-            if !Task.isCancelled {
-                let finalDone = completedCount
-                await MainActor.run { [weak self] in
-                    guard let self, !self.aiIndexPaused else { return }
-                    self.updateAIIndexProgress(
-                        AIIndexProgressEventDTO(
-                            isIndexing: false,
-                            isPaused: false,
-                            processedCount: finalDone,
-                            totalCount: totalPhotos,
-                            currentFilename: nil
-                        )
-                    )
-                }
-            }
-        }
-    }
-
-    func suggestFaces(ruleID: String, relativeSubfolderPath: String?) async -> [FaceSuggestion] {
-        let analysis = await analyzeFolderPeople(
-            ruleID: ruleID,
-            relativeSubfolderPath: relativeSubfolderPath,
-            forceIndex: false
-        )
-        return analysis.knownSuggestions
-    }
-
-    func analyzeFolderPeople(
-        ruleID: String,
-        relativeSubfolderPath: String?,
-        forceIndex: Bool = false
-    ) async -> PeopleAnalysisDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return await FaceClusterer.analyze(items: [], indexMissing: false)
-        }
-        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
-        let targetDirURL: URL
-        if let rel = relativeSubfolderPath, !rel.isEmpty {
-            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
-        } else {
-            targetDirURL = rootURL
-        }
-        let hasSubfolderScope = (relativeSubfolderPath?.isEmpty == false)
-
-        return await Task.detached(priority: .userInitiated) {
-            let targetCandidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootURL.path)
-            let targetItems: [MediaMetadataSummary] = targetCandidates.compactMap { cand in
-                MediaMetadataInspector.fastSummary(
-                    fileURL: URL(fileURLWithPath: cand.path),
-                    relativeFolder: cand.relativeFolder
-                )
-            }
-
-            var galleryItems: [MediaMetadataSummary] = []
-            if hasSubfolderScope {
-                let rootCandidates = Self.collectMediaPathsRecursively(under: rootURL, rootPath: rootURL.path)
-                galleryItems = rootCandidates.compactMap { cand in
-                    MediaMetadataInspector.fastSummary(
-                        fileURL: URL(fileURLWithPath: cand.path),
-                        relativeFolder: cand.relativeFolder
-                    )
-                }
-            }
-
-            return await FaceClusterer.analyze(
-                items: targetItems,
-                galleryItems: galleryItems,
-                indexMissing: forceIndex
-            )
-        }.value
-    }
-
-    func dismissAISuggestions(keys: [String], kind: String) -> Int {
-        VersoIndexDB.shared.addDismissedKeys(keys, kind: kind)
-    }
-
-    func getAIIndexStats() -> VersoIndexStatsDTO {
-        VersoIndexDB.shared.stats(activeFaceModel: FaceEmbeddingEngine.shared.activeModelID)
-    }
-
-    func clearAIIndex() -> VersoIndexStatsDTO {
-        VersoIndexDB.shared.clearAll()
-        return VersoIndexDB.shared.stats(activeFaceModel: FaceEmbeddingEngine.shared.activeModelID)
-    }
-
-    func analyzeFolderScans(
-        ruleID: String,
-        relativeSubfolderPath: String?,
-        forceIndex: Bool = false
-    ) async -> FolderScanAnalysisDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return FolderScanAnalysisDTO(insights: [:], duplicateGroups: [])
-        }
-        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
-        let targetDirURL: URL
-        if let rel = relativeSubfolderPath, !rel.isEmpty {
-            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
-        } else {
-            targetDirURL = rootURL
-        }
-
-        return await Task.detached(priority: .userInitiated) {
-            let candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootURL.path)
-            let items: [MediaMetadataSummary] = candidates.compactMap { cand in
-                MediaMetadataInspector.fastSummary(
-                    fileURL: URL(fileURLWithPath: cand.path),
-                    relativeFolder: cand.relativeFolder
-                )
-            }
-            return await ScanIntelligenceEngine.analyzeFolder(items: items, indexMissing: forceIndex)
-        }.value
-    }
-
-    func findVisuallySimilarPhotos(
-        ruleID: String,
-        anchorFilePath: String,
-        relativeSubfolderPath: String?,
-        maxResults: Int = 24,
-        minSimilarityPct: Int = 74
-    ) async -> SimilarPhotosResultDTO {
-        guard !anchorFilePath.isEmpty,
-              let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
-        }
-        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
-        let targetDirURL: URL
-        if let rel = relativeSubfolderPath, !rel.isEmpty {
-            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
-        } else {
-            targetDirURL = rootURL
-        }
-
-        return await Task.detached(priority: .userInitiated) {
-            let candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootURL.path)
-            let items: [MediaMetadataSummary] = candidates.compactMap { cand in
-                MediaMetadataInspector.fastSummary(
-                    fileURL: URL(fileURLWithPath: cand.path),
-                    relativeFolder: cand.relativeFolder
-                )
-            }
-            return ScanIntelligenceEngine.findVisuallySimilar(
-                anchorFilePath: anchorFilePath,
-                items: items,
-                maxResults: maxResults,
-                minSimilarityPct: minSimilarityPct
-            )
-        }.value
-    }
-
     func rotateMediaLossless(
         filePaths: [String],
         degreesClockwise: Int,
@@ -3264,11 +2845,7 @@ final class DaemonController {
         let paths = filePaths.filter { !$0.isEmpty }
         let group = undoGroupID ?? UUID().uuidString
         return await editPhotos(paths) { core in
-            let outcomes = try core.rotatePhotos(paths, degreesClockwise: degreesClockwise, undoGroup: group)
-            VersoIndexDB.shared.clearSuggestedRotation(
-                forPaths: outcomes.filter { $0.error == nil }.map(\.path)
-            )
-            return outcomes
+            try core.rotatePhotos(paths, degreesClockwise: degreesClockwise, undoGroup: group)
         }
     }
 
@@ -3279,9 +2856,9 @@ final class DaemonController {
             inFlightDirectories.remove(dir)
             suppressedMetadataDirectories[dir] = Date().addingTimeInterval(2.5)
         }
-        return try await Task.detached(priority: .userInitiated) {
+        return try await PictureAnalysis.run {
             try ScanRestorationEngine.splitFlatbedScan(filePath: filePath)
-        }.value
+        }
     }
 
     func previewPhotoRestoration(filePath: String, strength: Double) async throws -> PhotoRestorationPreviewDTO {

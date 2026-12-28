@@ -197,6 +197,8 @@ export interface DuplicateScanGroupDTO {
 export interface FolderScanAnalysisDTO {
   insights: Record<string, PhotoScanInsightDTO>;
   duplicateGroups: DuplicateScanGroupDTO[];
+  /** Refused date, place and caption predictions, which the interface makes by itself. */
+  dismissedKeys: string[];
 }
 
 export interface SimilarPhotoMatchDTO {

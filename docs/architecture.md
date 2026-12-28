@@ -22,6 +22,14 @@ Verso separates deterministic file-naming rules, macOS operating system adapters
 5. **`@verso/web` (`web/`)**
    React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `web/src/bridge/client.ts`.
 
+## Photo index
+
+`crates/verso-core/src/photo_index` stores what Verso learned from the photos in one SQLite file, `verso-index.sqlite`, and finds people, copies and look-alike photos in it. Each host only looks at the pictures: Vision and Core ML on macOS (`PhotoIndexer.swift`), `ai_engine.rs` elsewhere.
+
+- An analysis belongs to one version of a file (size and modification date) and to one face model. When either changes, the photo is analyzed again.
+- Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
+- Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
+
 ## Backend portability (Rust / Tauri migration path)
 
 Because `@verso/web` communicates strictly through `VersoBridgeClient.invoke(command, payload)` and `RuleStore` persists standard JSON (`state.json`), migrating the daemon layer to Rust/Tauri only requires implementing the commands listed in `shared/schema/commands.json` in Rust. `client.ts` already includes automatic detection for `window.__TAURI_INTERNALS__`.
