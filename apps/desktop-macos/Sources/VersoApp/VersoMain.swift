@@ -34,13 +34,9 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
     /// Follows the language and the appearance that the person chose.
     private func showState() {
         mainMenu.update()
-        let name: NSAppearance.Name? = switch state.preferences.appearance {
-        case .system: nil
-        case .light: .aqua
-        case .dark: .darkAqua
-        }
-        if NSApp.appearance?.name != name {
-            NSApp.appearance = name.flatMap(NSAppearance.init(named:))
+        let appearance = state.preferences.appearance.forWindows
+        if NSApp.appearance?.name != appearance?.name {
+            NSApp.appearance = appearance
         }
         // The texts of macOS itself, such as file panels, follow at the next launch.
         if UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first != state.uiLanguage {

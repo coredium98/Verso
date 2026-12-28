@@ -24,14 +24,23 @@ export function forgetOldPreferences(): void {
   for (const key of Object.values(OLD_KEYS)) window.localStorage.removeItem(key);
 }
 
-/** Lets the styles follow what the person chose. */
-export function applyPreferences(preferences: PreferencesDTO): void {
-  const { appearance, textScale, highContrast } = preferences;
+const isAskedOfSystem = (query: string) =>
+  typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+
+/**
+ * Lets the styles follow what the person chose here and in the settings of the system. The app around
+ * the page applies the light or dark appearance itself.
+ */
+export function applyPreferences({ textScale, highContrast }: PreferencesDTO): void {
   const root = document.documentElement;
-  root.toggleAttribute("data-theme", appearance !== "system");
-  if (appearance !== "system") root.dataset.theme = appearance;
-  root.toggleAttribute("data-text-scale", textScale === "large");
-  if (textScale === "large") root.dataset.textScale = "large";
-  root.toggleAttribute("data-contrast", highContrast);
-  if (highContrast) root.dataset.contrast = "high";
+  const isLarge = textScale === "large";
+  root.toggleAttribute("data-text-scale", isLarge);
+  if (isLarge) root.dataset.textScale = "large";
+  const isHigh = highContrast || isAskedOfSystem("(prefers-contrast: more)");
+  root.toggleAttribute("data-contrast", isHigh);
+  if (isHigh) root.dataset.contrast = "high";
+  // WebKit does not know this setting: the Mac app sets the attribute itself.
+  if (isAskedOfSystem("(prefers-reduced-transparency: reduce)")) {
+    root.toggleAttribute("data-reduce-transparency", true);
+  }
 }

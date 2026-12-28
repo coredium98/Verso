@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 import Testing
+import VersoSystem
+import WebKit
 @testable import VersoApp
 
 @Suite("Native window around the interface")
@@ -67,6 +69,49 @@ struct MainWindowTests {
         defer { daemon.shutdown() }
         await daemon.folders.change("setLanguage", ["language": "en"])
         try await body(daemon)
+    }
+
+    @Test("The menus follow the language, the tab and the selected folder")
+    func buildsMenus() async throws {
+        try await withDaemon { daemon in
+            let controller = WebWindowController(daemon: daemon)
+            let settings = SettingsWindowController(daemon: daemon, windowController: controller)
+            let menus = MainMenu(daemon: daemon, windowController: controller, settings: settings)
+            let previous = NSApp.mainMenu
+            defer { NSApp.mainMenu = previous }
+            menus.update()
+            @MainActor func titles() -> [String]? { NSApp.mainMenu?.items.compactMap(\.submenu?.title) }
+            #expect(titles() == ["Verso", "File", "Edit", "View", "Folder", "Window", "Help"])
+
+            let view = try #require(NSApp.mainMenu?.items[3].submenu)
+            #expect(!menus.validateMenuItem(view.items[1]), "There is no window yet")
+            controller.makeWindow()
+            defer { controller.window?.close() }
+            controller.apply(try update(#"{ "activeTab": "studio", "selectedFolderID": "r1", \#(folders) }"#))
+            controller.window?.orderBack(nil)
+            #expect(menus.validateMenuItem(view.items[1]))
+            let states = view.items.prefix(3).map { item in
+                _ = menus.validateMenuItem(item)
+                return item.state
+            }
+            #expect(states == [.off, .on, .off])
+
+            await daemon.folders.change("setLanguage", ["language": "fr"])
+            menus.update()
+            #expect(titles() == ["Verso", "Fichier", "Édition", "Présentation", "Dossier", "Fenêtre", "Aide"])
+        }
+    }
+
+    @Test("Gives the page the accent colour of macOS")
+    func givesSystemColours() async throws {
+        let page = WKWebView()
+        _ = try await page.evaluateJavaScript(SystemLook.script)
+        let accent = try await page.evaluateJavaScript(
+            "document.documentElement.style.getPropertyValue('--system-accent-dark')"
+        ) as? String
+        #expect(accent?.wholeMatch(of: /#[0-9a-f]{6}/) != nil)
+        #expect(WatchedFolders.Appearance.system.forWindows == nil)
+        #expect(WatchedFolders.Appearance.dark.forWindows?.name == .darkAqua)
     }
 
     @Test("The settings window follows the language and the settings changed elsewhere")

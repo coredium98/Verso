@@ -10,7 +10,7 @@ Verso serves both technical users managing large media folders and non-technical
 
 ## Decision
 
-1. **Appearance & Accessibility**: Provide explicit Light and Dark semantic color tokens plus `@media (prefers-contrast: more)` overrides in `web/src/styles/tokens.css`, keeping the Safelight rose accent strictly surgical and WCAG AA compliant.
+1. **Appearance & Accessibility**: Provide Light and Dark semantic color tokens and high contrast overrides in `apps/web/src/styles/tokens.css`. Each app gives its web view the appearance that the person chose, so every value is written once. Windows keeps the rose accent. A Mac uses the accent color of the person and neutral backgrounds; the lightness of the accent is limited so that text stays readable (WCAG AA).
 2. **Platform Adaptation (`data-platform`)**:
    - **macOS (Apple HIG)**: `SF Pro` / `SF Mono` typography, a native `NSToolbar`, sidebar, menu bar and sheets around the shared photo views, `6px`/`10px`/`12px` radii, and `⌘` shortcuts owned by the menus.
    - **Windows 11 (Fluent 2)**: `Segoe UI Variable` / `Cascadia Code` typography, `0px` leading inset (native right-side caption controls), Fluent `4px`/`8px` radii, `Ctrl` shortcuts, and consistent `CommandBar` / `NavigationView` structure.

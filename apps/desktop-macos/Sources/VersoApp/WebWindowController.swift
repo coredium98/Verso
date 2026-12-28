@@ -20,6 +20,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private let sheets = WebSheets()
     private var observerToken: UUID?
     private var stateToken: UUID?
+    private var lookTokens: [any NSObjectProtocol] = []
     private var mediaBatchToken: UUID?
     private var aiProgressToken: UUID?
     private var isFrontendReady = false
@@ -44,6 +45,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     /// Creates the window and loads the interface, without showing it yet.
     func makeWindow() {
         let contentController = WKUserContentController()
+        contentController.addUserScript(
+            WKUserScript(source: SystemLook.script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
         let router = BridgeRouter(daemon: daemon, windowController: self)
         contentController.addScriptMessageHandler(router, contentWorld: .page, name: "verso")
         self.bridgeRouter = router
@@ -116,6 +120,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             self?.callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: progress)
         }
         stateToken = daemon.addStateChangeObserver { [weak self] in self?.showState() }
+        lookTokens = SystemLook.observe { [weak self] in
+            self?.webView?.evaluateJavaScript(SystemLook.script)
+        }
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] event in
             self?.callBridgeJSON(functionName: "__VERSO_VOICE_TRANSCRIPT__", payload: event)
         }
@@ -284,6 +291,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             daemon.removeStateChangeObserver(token)
             stateToken = nil
         }
+        SystemLook.stopObserving(lookTokens)
+        lookTokens = []
 
         sheets.closeAll()
         if let wv = webView {

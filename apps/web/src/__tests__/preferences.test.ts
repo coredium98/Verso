@@ -28,7 +28,6 @@ describe("Preferences", () => {
       checksForUpdates: true,
     });
     expect({ ...root.dataset }).toMatchObject({
-      theme: "light",
       textScale: "large",
       contrast: "high",
     });
@@ -38,7 +37,6 @@ describe("Preferences", () => {
       highContrast: false,
       checksForUpdates: true,
     });
-    for (const name of ["theme", "textScale", "contrast"])
-      expect(root.dataset[name]).toBeUndefined();
+    for (const name of ["textScale", "contrast"]) expect(root.dataset[name]).toBeUndefined();
   });
 });

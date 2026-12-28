@@ -184,7 +184,7 @@ export function Sidebar({
           className="wordmark"
           title={snapshot.isGloballyPaused ? t.statusPaused : t.statusWatching}
         >
-          <span className={`safelight-led ${snapshot.isGloballyPaused ? "is-paused" : ""}`} />
+          <span className={`status-led ${snapshot.isGloballyPaused ? "is-paused" : ""}`} />
           <span>{t.appName}</span>
         </div>
         <button type="button" className="btn btn-quiet" onClick={onToggleGlobalPause}>
