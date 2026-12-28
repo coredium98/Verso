@@ -4224,6 +4224,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "verso-ffi"
+version = "1.11.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "verso-core",
+]
+
+[[package]]
 name = "vswhom"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

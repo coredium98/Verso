@@ -1,10 +1,10 @@
+use crate::metadata_engine::MetadataEngine;
 use crate::naming::{classify_media, is_hidden_or_temp, MediaKind};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -79,6 +79,8 @@ pub struct MediaMetadataPatch {
     pub caption: Option<String>,
     pub people: Option<Vec<String>>,
     pub face_regions: Option<Vec<FaceRegion>>,
+    /// Faces to merge with the ones already stored in the photo.
+    pub added_face_regions: Option<Vec<FaceRegion>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,7 +127,7 @@ impl MetadataCache {
     pub fn default_cache_path() -> Option<PathBuf> {
         dirs::cache_dir().map(|base| {
             base.join("io.github.coredium98.Verso")
-                .join("metadata-cache-v1.json")
+                .join("metadata-cache-v2.json")
         })
     }
 
@@ -443,209 +445,38 @@ pub fn collect_folder_media_paths(
     results
 }
 
-/// Locates ExifTool across macOS and Windows standard install locations or PATH.
-pub fn locate_exiftool() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    let candidates = [
-        "exiftool.exe",
-        r"C:\Program Files\ExifTool\exiftool.exe",
-        r"C:\Windows\exiftool.exe",
-    ];
-    #[cfg(not(target_os = "windows"))]
-    let candidates = [
-        "/opt/homebrew/bin/exiftool",
-        "/usr/local/bin/exiftool",
-        "/usr/bin/exiftool",
-        "exiftool",
-    ];
-
-    for candidate in candidates {
-        let p = PathBuf::from(candidate);
-        if p.is_file() {
-            return Some(p);
-        }
-        if Command::new(candidate)
-            .arg("-ver")
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-        {
-            return Some(p);
-        }
-    }
-    None
-}
-
-/// Writes EXIF, IPTC, and XMP (including MWG face regions) metadata losslessly via ExifTool.
-pub fn apply_metadata_with_exiftool(
-    exiftool: &Path,
-    file_paths: &[PathBuf],
-    patch: &MediaMetadataPatch,
-) -> Result<(), String> {
-    if file_paths.is_empty() {
-        return Ok(());
-    }
-    let mut args: Vec<String> = vec![
-        "-overwrite_original".into(),
-        "-charset".into(),
-        "utf8".into(),
-    ];
-
-    if let Some(ref exif_date) = patch.exif_date_string {
-        if !exif_date.is_empty() {
-            args.push(format!("-EXIF:DateTimeOriginal={}", exif_date));
-            args.push(format!("-XMP-photoshop:DateCreated={}", exif_date));
-        }
-    }
-    if let Some(ref iptc_date) = patch.iptc_date_string {
-        if !iptc_date.is_empty() {
-            args.push(format!("-IPTC:DateCreated={}", iptc_date));
-        }
-    }
-    if let Some(ref gps) = patch.gps {
-        args.push(format!("-GPSLatitude={}", gps.latitude.abs()));
-        args.push(format!(
-            "-GPSLatitudeRef={}",
-            if gps.latitude < 0.0 { "South" } else { "North" }
-        ));
-        args.push(format!("-GPSLongitude={}", gps.longitude.abs()));
-        args.push(format!(
-            "-GPSLongitudeRef={}",
-            if gps.longitude < 0.0 { "West" } else { "East" }
-        ));
-    }
-    if let Some(ref city) = patch.city {
-        args.push(format!("-IPTC:City={}", city));
-        args.push(format!("-XMP-photoshop:City={}", city));
-    }
-    if let Some(ref state) = patch.state {
-        args.push(format!("-IPTC:Province-State={}", state));
-        args.push(format!("-XMP-photoshop:State={}", state));
-    }
-    if let Some(ref country) = patch.country {
-        args.push(format!("-IPTC:Country-PrimaryLocationName={}", country));
-        args.push(format!("-XMP-photoshop:Country={}", country));
-    }
-    if let Some(ref sublocation) = patch.sublocation {
-        args.push(format!("-IPTC:Sub-location={}", sublocation));
-        args.push(format!("-XMP-iptcCore:Location={}", sublocation));
-    }
-    if let Some(ref caption) = patch.caption {
-        args.push(format!("-IPTC:Caption-Abstract={}", caption));
-        args.push(format!("-XMP-dc:Description={}", caption));
-    }
-
-    let mut merged_people: Vec<String> = patch.people.clone().unwrap_or_default();
-    if let Some(ref regions) = patch.face_regions {
-        for r in regions {
-            let trimmed = r.name.trim();
-            if !trimmed.is_empty()
-                && !merged_people
-                    .iter()
-                    .any(|existing| existing.eq_ignore_ascii_case(trimmed))
-            {
-                merged_people.push(trimmed.to_string());
-            }
-        }
-    }
-
-    if patch.people.is_some() || patch.face_regions.is_some() {
-        args.push("-XMP-iptcExt:PersonInImage=".into());
-        args.push("-IPTC:Keywords=".into());
-        args.push("-XMP-dc:Subject=".into());
-        for person in &merged_people {
-            let trimmed = person.trim();
-            if !trimmed.is_empty() {
-                args.push(format!("-XMP-iptcExt:PersonInImage+={}", trimmed));
-                args.push(format!("-IPTC:Keywords+={}", trimmed));
-                args.push(format!("-XMP-dc:Subject+={}", trimmed));
-            }
-        }
-    }
-
-    for fp in file_paths {
-        args.push(fp.to_string_lossy().to_string());
-    }
-
-    let output = Command::new(exiftool)
-        .args(&args)
-        .output()
-        .map_err(|e| format!("Failed to invoke ExifTool: {}", e))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("ExifTool failed: {}", stderr.trim()));
-    }
-    Ok(())
-}
-
-/// Applies a metadata patch in-memory onto an existing `MediaMetadataDTO` so cached metadata stays accurate immediately.
-pub fn merge_patch_into_dto(dto: &mut MediaMetadataDTO, patch: &MediaMetadataPatch) {
-    if let Some(ref date_str) = patch.exif_date_string {
-        if !date_str.is_empty() {
-            dto.capture_date_raw = Some(date_str.clone());
-        }
-    }
-    if let Some(ref gps) = patch.gps {
-        dto.gps = Some(gps.clone());
-    }
-    if let Some(ref city) = patch.city {
-        dto.city = if city.is_empty() {
-            None
-        } else {
-            Some(city.clone())
+/// Reads several files at once: cached entries first, then everything the engine can read.
+pub fn inspect_media_files(
+    files: Vec<(PathBuf, String)>,
+    cache: &MetadataCache,
+    engine: &MetadataEngine,
+) -> Vec<MediaMetadataDTO> {
+    let mut items = Vec::with_capacity(files.len());
+    let mut unread = Vec::new();
+    for (path, relative_folder) in files {
+        let Some(fast) = fast_media_summary(&path, relative_folder.clone()) else {
+            continue;
         };
-    }
-    if let Some(ref state) = patch.state {
-        dto.state = if state.is_empty() {
-            None
-        } else {
-            Some(state.clone())
-        };
-    }
-    if let Some(ref country) = patch.country {
-        dto.country = if country.is_empty() {
-            None
-        } else {
-            Some(country.clone())
-        };
-    }
-    if let Some(ref sublocation) = patch.sublocation {
-        dto.sublocation = if sublocation.is_empty() {
-            None
-        } else {
-            Some(sublocation.clone())
-        };
-    }
-    if let Some(ref caption) = patch.caption {
-        dto.caption = if caption.is_empty() {
-            None
-        } else {
-            Some(caption.clone())
-        };
-    }
-    if let Some(ref people) = patch.people {
-        dto.people = people
-            .iter()
-            .map(|p| p.trim().to_string())
-            .filter(|p| !p.is_empty())
-            .collect();
-    }
-    if let Some(ref regions) = patch.face_regions {
-        dto.face_regions = regions.clone();
-        for r in regions {
-            let clean = r.name.trim();
-            if !clean.is_empty()
-                && !dto
-                    .people
-                    .iter()
-                    .any(|existing| existing.eq_ignore_ascii_case(clean))
-            {
-                dto.people.push(clean.to_string());
-            }
+        let cached = cache.lookup(
+            &fast.file_path,
+            fast.file_size_bytes,
+            fast.modified_at_unix_ms,
+            &relative_folder,
+        );
+        if let Some(cached) = cached {
+            items.push(cached);
+        } else if let Some(item) = inspect_media_file(&path, relative_folder, None) {
+            unread.push(items.len());
+            items.push(item);
         }
     }
-    dto.metadata_loaded = true;
+    let mut fresh: Vec<MediaMetadataDTO> = unread.iter().map(|&i| items[i].clone()).collect();
+    engine.describe(&mut fresh);
+    for (index, item) in unread.into_iter().zip(fresh) {
+        cache.store(&item);
+        items[index] = item;
+    }
+    items
 }
 
 /// Queries OpenStreetMap Nominatim for place autocomplete suggestions (matching the macOS Swift implementation).
@@ -806,7 +637,7 @@ mod tests {
         let cache_path = tmp.join("cache.json");
 
         let cache = MetadataCache::new(Some(cache_path.clone()));
-        let mut sample = MediaMetadataDTO {
+        let sample = MediaMetadataDTO {
             file_path: "/photos/1985.jpg".to_string(),
             filename: "1985.jpg".to_string(),
             media_kind: MediaKind::Photo,
@@ -840,13 +671,6 @@ mod tests {
         assert!(reloaded
             .lookup("/photos/1985.jpg", 1024, 1700000000999, "1980s")
             .is_none());
-
-        let patch = MediaMetadataPatch {
-            caption: Some("Visite au musée".to_string()),
-            ..Default::default()
-        };
-        merge_patch_into_dto(&mut sample, &patch);
-        assert_eq!(sample.caption.as_deref(), Some("Visite au musée"));
 
         let _ = fs::remove_dir_all(&tmp);
     }
