@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Enterprise Semantic Versioning (SemVer 2.0.0) helper for Verso.
- * Synchronizes version across package.json, apps/web/package.json,
+ * Synchronizes version across package.json, apps/web/package.json, package-lock.json,
  * apps/desktop-tauri/tauri.conf.json, the workspace Cargo.toml and Cargo.lock,
  * and apps/desktop-macos/Resources/Info.plist.
  *
@@ -71,6 +71,13 @@ writeJson("package.json", rootPkg);
 const webPkg = readJson("apps/web/package.json");
 webPkg.version = nextVersion;
 writeJson("apps/web/package.json", webPkg);
+
+// Their copies in the lockfile, which npm would otherwise rewrite at the next install
+const npmLock = readJson("package-lock.json");
+npmLock.version = nextVersion;
+npmLock.packages[""].version = nextVersion;
+npmLock.packages["apps/web"].version = nextVersion;
+writeJson("package-lock.json", npmLock);
 
 // 3. apps/desktop-tauri/tauri.conf.json
 const tauriConf = readJson("apps/desktop-tauri/tauri.conf.json");
