@@ -750,6 +750,43 @@ pub fn compute_dhash64_file(path: &std::path::Path) -> Option<u64> {
     Some(crate::ai_engine::compute_dhash64_image(&img))
 }
 
+/// Puts the copy worth keeping first: lossless, then as large as the largest one, then sharpest.
+///
+/// Each copy is compared with the best values of the group, never with its neighbor. Comparing
+/// neighbors with "almost equal" rules has no consistent order, and sorting then panics.
+fn sort_best_copy_first(
+    copies: &mut [&MediaMetadataDTO],
+    sharpness: impl Fn(&MediaMetadataDTO) -> f64,
+) {
+    let is_lossless = |photo: &MediaMetadataDTO| {
+        let name = photo.filename.to_lowercase();
+        [".tif", ".tiff", ".png"].iter().any(|e| name.ends_with(e))
+    };
+    let pixels = |photo: &MediaMetadataDTO| {
+        u64::from(photo.pixel_width.unwrap_or(0)) * u64::from(photo.pixel_height.unwrap_or(0))
+    };
+    let lossless = copies.iter().any(|photo| is_lossless(photo));
+    let best = || copies.iter().filter(|photo| is_lossless(photo) == lossless);
+    let most_pixels = best().map(|photo| pixels(photo)).max().unwrap_or(0);
+    let is_large = |photo: &MediaMetadataDTO| pixels(photo) as f64 >= most_pixels as f64 * 0.90;
+    let sharpest = best()
+        .filter(|photo| is_large(photo))
+        .map(|photo| sharpness(photo))
+        .fold(0.0, f64::max);
+
+    copies.sort_by_cached_key(|photo| {
+        let sharpness = sharpness(photo);
+        std::cmp::Reverse((
+            is_lossless(photo),
+            is_large(photo),
+            sharpness > sharpest - 2.0,
+            pixels(photo),
+            sharpness > sharpest - 0.5,
+            photo.file_size_bytes,
+        ))
+    });
+}
+
 pub fn analyze_folder_scans_rust(
     items: &[MediaMetadataDTO],
     index_db: &VersoIndexDB,
@@ -886,50 +923,9 @@ pub fn analyze_folder_scans_rust(
         .map(|group| {
             let mut members: Vec<&MediaMetadataDTO> =
                 group.members.iter().map(|&index| hashed[index].0).collect();
-            members.sort_by(|a, b| {
-                let a_lossless = a.filename.to_lowercase().ends_with(".tif")
-                    || a.filename.to_lowercase().ends_with(".tiff")
-                    || a.filename.to_lowercase().ends_with(".png");
-                let b_lossless = b.filename.to_lowercase().ends_with(".tif")
-                    || b.filename.to_lowercase().ends_with(".tiff")
-                    || b.filename.to_lowercase().ends_with(".png");
-                let a_pixels =
-                    (a.pixel_width.unwrap_or(0) as u64) * (a.pixel_height.unwrap_or(0) as u64);
-                let b_pixels =
-                    (b.pixel_width.unwrap_or(0) as u64) * (b.pixel_height.unwrap_or(0) as u64);
-                let max_p = a_pixels.max(b_pixels);
-                let min_p = a_pixels.min(b_pixels);
-                let similar_res = max_p == 0 || (min_p as f64) / (max_p as f64) >= 0.90;
-                let a_sharp = media_rows
-                    .get(&a.file_path)
-                    .and_then(|r| r.sharpness_score)
-                    .unwrap_or(0.0);
-                let b_sharp = media_rows
-                    .get(&b.file_path)
-                    .and_then(|r| r.sharpness_score)
-                    .unwrap_or(0.0);
-
-                b_lossless
-                    .cmp(&a_lossless)
-                    .then_with(|| {
-                        if similar_res && (b_sharp - a_sharp).abs() >= 2.0 {
-                            b_sharp
-                                .partial_cmp(&a_sharp)
-                                .unwrap_or(std::cmp::Ordering::Equal)
-                        } else {
-                            b_pixels.cmp(&a_pixels)
-                        }
-                    })
-                    .then_with(|| {
-                        if (b_sharp - a_sharp).abs() >= 0.5 {
-                            b_sharp
-                                .partial_cmp(&a_sharp)
-                                .unwrap_or(std::cmp::Ordering::Equal)
-                        } else {
-                            std::cmp::Ordering::Equal
-                        }
-                    })
-                    .then_with(|| b.file_size_bytes.cmp(&a.file_size_bytes))
+            sort_best_copy_first(&mut members, |photo| {
+                let row = media_rows.get(&photo.file_path);
+                row.and_then(|r| r.sharpness_score).unwrap_or(0.0)
             });
 
             let dtos: Vec<DuplicateScanMemberDTO> = members
@@ -1534,14 +1530,10 @@ pub fn cluster_indexed_faces_with_gallery_and_dhashes(
                 })
                 .collect();
             scored.sort_by(|a, b| {
+                // Steps instead of "almost equal", which would not be a consistent order.
+                let step = |similarity: f32| (similarity / 0.005).round() as i32;
                 b.2.cmp(&a.2)
-                    .then_with(|| {
-                        if (b.1 - a.1).abs() > 0.005 {
-                            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
-                        } else {
-                            std::cmp::Ordering::Equal
-                        }
-                    })
+                    .then_with(|| step(b.1).cmp(&step(a.1)))
                     .then_with(|| {
                         let cl = &remaining[a.0];
                         let cr = &remaining[b.0];
@@ -1857,5 +1849,24 @@ mod tests {
         assert_eq!(by_path[p040_copy], Some(expected.as_str()));
         assert_eq!(by_path[p047], Some(expected.as_str()));
         assert_eq!(by_path[p099], None);
+    }
+
+    #[test]
+    fn sorts_large_duplicate_groups_without_panicking() {
+        let copies: Vec<MediaMetadataDTO> = (0..400u32)
+            .map(|index| MediaMetadataDTO {
+                pixel_width: Some(1_000 + index * 37 % 300),
+                pixel_height: Some(1_000),
+                ..sample_photo("/a", &format!("{index}.jpg"), Vec::new())
+            })
+            .collect();
+        let sharpness = |photo: &MediaMetadataDTO| {
+            let index: u32 = photo.filename.trim_end_matches(".jpg").parse().unwrap();
+            f64::from(index * 53 % 97) / 10.0
+        };
+        let mut sorted: Vec<&MediaMetadataDTO> = copies.iter().collect();
+        sort_best_copy_first(&mut sorted, sharpness);
+        assert!(sorted[0].pixel_width.unwrap() >= 1_169);
+        assert!(sharpness(sorted[0]) > 7.0);
     }
 }
