@@ -81,7 +81,7 @@ struct FilenameParserAndStabilizerTests {
             DispatchQueue.global(qos: .userInteractive).async {
                 startedCont.resume()
                 var idx = 1
-                while !stopFlag.isStopped && idx <= 80 {
+                while !stopFlag.isStopped {
                     Thread.sleep(forTimeInterval: 0.025)
                     if let handle = try? FileHandle(forWritingTo: growingURL) {
                         _ = try? handle.seekToEnd()

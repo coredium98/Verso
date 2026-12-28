@@ -133,7 +133,7 @@ async fn verso_ipc(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let daemon = Arc::new(VersoDaemon::new(
-        VersoDaemon::default_state_path(),
+        verso_core::rules::RuleBook::default_state_file(),
         verso_core::photo_index::PhotoIndex::default_file(),
     ));
     let thumbs = Arc::new(ThumbnailService::new(ThumbnailService::default_disk_dir()));

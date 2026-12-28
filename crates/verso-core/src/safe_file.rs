@@ -1,5 +1,6 @@
 //! File operations that never leave a half-written or overwritten file behind.
 
+use crate::naming::name_key;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -25,6 +26,42 @@ pub fn temporary_sibling(path: &Path) -> PathBuf {
 pub fn stays_inside(relative: &str) -> bool {
     let mut parts = Path::new(relative).components().peekable();
     parts.peek().is_some() && parts.all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// First free name in a folder: `photo.jpg`, then `photo (2).jpg`.
+pub fn free_path(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    let suffix = if extension.is_empty() { String::new() } else { format!(".{extension}") };
+    let mut candidate = folder.join(format!("{stem}{suffix}"));
+    let mut number = 2;
+    while candidate.symlink_metadata().is_ok() {
+        candidate = folder.join(format!("{stem} ({number}){suffix}"));
+        number += 1;
+    }
+    candidate
+}
+
+/// Renames a file or a folder without ever replacing another one. Also changes only the case or
+/// the accents of a name, on disks that see both names as the same.
+pub fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    if from == to {
+        return Ok(());
+    }
+    let taken = || io::Error::new(io::ErrorKind::AlreadyExists, "this name is already used");
+    let name = |path: &Path| path.file_name().map(|name| name_key(&name.to_string_lossy()));
+    if from.parent() != to.parent() || name(from) != name(to) {
+        if to.symlink_metadata().is_ok() {
+            return Err(taken());
+        }
+        return fs::rename(from, to);
+    }
+    let hop = temporary_sibling(from);
+    fs::rename(from, &hop)?;
+    // Once the file has left, a file that is still there is another one.
+    let renamed = if to.symlink_metadata().is_ok() { Err(taken()) } else { fs::rename(&hop, to) };
+    renamed.map_err(|error| match fs::rename(&hop, from) {
+        Ok(()) => error,
+        Err(_) => io::Error::other(format!("{error} (now named {})", hop.display())),
+    })
 }
 
 /// Resolves links, without the `\\?\` form that many Windows programs do not understand.
@@ -139,6 +176,26 @@ mod tests {
         ] {
             assert_eq!(without_verbatim_prefix(verbatim), simple);
         }
+    }
+
+    #[test]
+    fn renaming_never_replaces_a_file_but_can_change_only_the_case() {
+        let dir = temporary_sibling(&std::env::temp_dir().join("rename"));
+        fs::create_dir_all(&dir).unwrap();
+        let names = || {
+            let mut names: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+            names.sort();
+            names
+        };
+        fs::write(dir.join("a.jpg"), "a").unwrap();
+        fs::write(dir.join("b.jpg"), "b").unwrap();
+        assert!(rename_without_replacing(&dir.join("a.jpg"), &dir.join("b.jpg")).is_err());
+        rename_without_replacing(&dir.join("a.jpg"), &dir.join("A.jpg")).unwrap();
+        assert_eq!(names(), ["A.jpg", "b.jpg"]);
+        assert!(rename_without_replacing(&dir.join("absent.jpg"), &dir.join("Absent.jpg")).is_err());
+        assert_eq!(free_path(&dir, "b", "jpg"), dir.join("b (2).jpg"));
+        assert_eq!(fs::read(dir.join("b.jpg")).unwrap(), b"b");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

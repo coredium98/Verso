@@ -6,8 +6,7 @@ use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryR
 use crate::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
 };
-use crate::safe_file;
-use crate::state_store::StateStore;
+use crate::safe_file::free_path;
 use crate::souvenir_pdf::{
     export_souvenir_book_pdf_rust, SouvenirBookPayloadDTO, SouvenirBookResultDTO,
 };
@@ -17,231 +16,15 @@ use crate::metadata::{
 };
 use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::thumbnails::open_upright;
-use crate::naming::{
-    capitalize_first_letter, classify_media, detect_folder_pattern, detect_suggested_noise_prefix,
-    extract_display_keyword, format_sequence, is_hidden_or_temp, match_existing_subfolder,
-    normalize_folder_name, normalize_for_matching, parse_sequence_number, plan_combine_all_series,
-    plan_directory_renames, plan_rename_series, plan_whitespace_cleanup, sanitize_prefix,
-    sanitize_separator, CounterScope, DetectedSeries, MediaFilterMode, RuleTargetMode,
-    WhitespaceIssueKind,
-};
+use crate::naming::RuleTargetMode;
+use crate::rules::{iso_timestamp, unique_id, AppSnapshot, RuleBook};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
-use walkdir::WalkDir;
-
-static ID_COUNTER: AtomicU64 = AtomicU64::new(1);
-
-fn next_unique_id(prefix: &str) -> String {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let seq = ID_COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("{}-{}-{}", prefix, millis, seq)
-}
-
-fn now_iso_timestamp() -> String {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
-    iso_timestamp(millis)
-}
-
-/// Formats Unix milliseconds as ISO 8601 UTC (days-to-civil conversion of the Gregorian calendar).
-/// These texts sort in time order.
-fn iso_timestamp(millis: i64) -> String {
-    let (seconds, millis) = (millis.div_euclid(1_000), millis.rem_euclid(1_000));
-    let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    let (hour, minute, second) = (time / 3_600, time / 60 % 60, time % 60);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
-}
-
-/// Renames without ever replacing another file, including when only the letter case changes.
-fn safe_rename_case_aware(from: &Path, to: &Path) -> Result<(), String> {
-    if from == to {
-        return Ok(());
-    }
-    let from_str = from.to_string_lossy();
-    let to_str = to.to_string_lossy();
-    if from_str.to_lowercase() != to_str.to_lowercase() {
-        if to.exists() {
-            return Err(format!("Destination already exists: {}", to_str));
-        }
-        return fs::rename(from, to).map_err(|e| e.to_string());
-    }
-    // Case-insensitive volumes need an intermediate name. Go back if the second step fails.
-    let hop = safe_file::temporary_sibling(from);
-    fs::rename(from, &hop).map_err(|e| e.to_string())?;
-    fs::rename(&hop, to).map_err(|error| match fs::rename(&hop, from) {
-        Ok(()) => error.to_string(),
-        Err(_) => format!("{error} (the file is now named {})", hop.display()),
-    })
-}
-
-/// First free name for an export: `photo.jpg`, then `photo (2).jpg`.
-fn free_export_path(directory: &Path, stem: &str, extension: &str) -> PathBuf {
-    let mut candidate = directory.join(format!("{stem}.{extension}"));
-    let mut number = 2;
-    while candidate.exists() {
-        candidate = directory.join(format!("{stem} ({number}).{extension}"));
-        number += 1;
-    }
-    candidate
-}
-
-/// Latest actions sent to the interface. The complete history stays in the state file.
-const VISIBLE_ACTIVITY: usize = 250;
-const MAX_ACTIVITY: usize = 10_000;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SubfolderOverrideRecord {
-    pub custom_prefix: String,
-    pub is_paused: bool,
-    pub counter_scope_override: Option<CounterScope>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StoredFolderRule {
-    pub id: String,
-    pub folder_path: String,
-    pub is_enabled: bool,
-    pub target_mode: RuleTargetMode,
-    pub custom_prefix: String,
-    pub separator: String,
-    pub zero_pad_digits: usize,
-    pub counter_scope: CounterScope,
-    pub media_filter: MediaFilterMode,
-    pub lowercase_extension: bool,
-    pub include_nested_subfolders: bool,
-    pub auto_normalize_subfolders: bool,
-    pub known_prefixes: Vec<String>,
-    pub ignored_root_prefixes: Vec<String>,
-    pub saved_inbox_routes: HashMap<String, String>,
-    pub subfolder_overrides: HashMap<String, SubfolderOverrideRecord>,
-    pub baseline_by_dir: HashMap<String, HashSet<String>>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RenameRecordDTO {
-    pub id: String,
-    #[serde(rename = "ruleID")]
-    pub rule_id: String,
-    pub directory_path: String,
-    pub original_filename: String,
-    pub new_filename: String,
-    pub applied_prefix: String,
-    pub sequence_number: u32,
-    pub timestamp: String,
-    pub destination_path: String,
-    #[serde(rename = "batchID", skip_serializing_if = "Option::is_none")]
-    pub batch_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PersistedState {
-    pub is_globally_paused: bool,
-    #[serde(default)]
-    pub master_files_locked: bool,
-    pub launch_at_login_enabled: bool,
-    pub show_menu_bar_extra: bool,
-    pub ui_language: String,
-    pub last_error: Option<String>,
-    pub rules: Vec<StoredFolderRule>,
-    pub recent_activity: Vec<RenameRecordDTO>,
-}
-
-impl Default for PersistedState {
-    fn default() -> Self {
-        Self {
-            is_globally_paused: false,
-            master_files_locked: false,
-            launch_at_login_enabled: false,
-            show_menu_bar_extra: true,
-            ui_language: "fr".to_string(),
-            last_error: None,
-            rules: Vec::new(),
-            recent_activity: Vec::new(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DiscoveredSubfolderDTO {
-    pub relative_path: String,
-    pub folder_name: String,
-    pub effective_prefix: String,
-    pub custom_prefix: String,
-    pub detected_prefix: Option<String>,
-    pub is_pattern_auto_detected: bool,
-    pub is_paused: bool,
-    pub counter_scope_override: Option<CounterScope>,
-    pub known_prefixes: Vec<String>,
-    pub detected_series: Vec<DetectedSeries>,
-    pub media_file_count: usize,
-    pub unnumbered_file_count: usize,
-    pub next_sequence_preview: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderRuleDTO {
-    pub id: String,
-    pub folder_path: String,
-    pub folder_name: String,
-    pub is_enabled: bool,
-    pub needs_permission: bool,
-    pub target_mode: RuleTargetMode,
-    pub custom_prefix: String,
-    pub effective_direct_prefix: String,
-    pub direct_detected_prefix: Option<String>,
-    pub is_direct_pattern_auto_detected: bool,
-    pub separator: String,
-    pub zero_pad_digits: usize,
-    pub counter_scope: CounterScope,
-    pub media_filter: MediaFilterMode,
-    pub lowercase_extension: bool,
-    pub include_nested_subfolders: bool,
-    pub auto_normalize_subfolders: bool,
-    pub known_prefixes: Vec<String>,
-    pub direct_next_sequence_preview: String,
-    pub root_inbox_count: usize,
-    pub discovered_subfolders: Vec<DiscoveredSubfolderDTO>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppSnapshotDTO {
-    pub version: String,
-    pub is_globally_paused: bool,
-    pub launch_at_login_enabled: bool,
-    pub show_menu_bar_extra: bool,
-    pub ui_language: String,
-    pub last_error: Option<String>,
-    pub rules: Vec<FolderRuleDTO>,
-    pub recent_activity: Vec<RenameRecordDTO>,
-}
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -268,7 +51,7 @@ pub struct ApplyMetadataBatchResultDTO {
 pub struct UndoLatestActionResultDTO {
     /// `none`, `rename` or `metadata`.
     pub kind: &'static str,
-    pub snapshot: Option<AppSnapshotDTO>,
+    pub snapshot: Option<AppSnapshot>,
     pub metadata: Option<ApplyMetadataBatchResultDTO>,
 }
 
@@ -286,8 +69,7 @@ impl ApplyMetadataBatchResultDTO {
 }
 
 pub struct VersoDaemon {
-    store: Option<StateStore>,
-    state: Mutex<PersistedState>,
+    rules: RuleBook,
     library: Arc<PhotoLibrary>,
     pub photo_indexer: Arc<PhotoIndexer>,
 }
@@ -300,16 +82,13 @@ impl VersoDaemon {
             .map_or_else(std::env::temp_dir, Path::to_path_buf)
             .join("metadata-undo");
         let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
-        let store = state_file.map(StateStore::new);
-        let loaded = store.as_ref().and_then(StateStore::load).unwrap_or_default();
         // Earlier versions kept the metadata of the photos in this file.
         let _ = fs::remove_file(index_file.with_file_name("metadata-cache-v2.json"));
-        let library = PhotoLibrary::new(exiftool, undo_directory, index_file);
+        let library = Arc::new(PhotoLibrary::new(exiftool, undo_directory, index_file));
         Self {
-            store,
-            state: Mutex::new(loaded),
+            rules: RuleBook::new(state_file, Arc::clone(&library), "fr"),
             photo_indexer: Arc::new(PhotoIndexer::new(Arc::clone(&library.index))),
-            library: Arc::new(library),
+            library,
         }
     }
 
@@ -318,11 +97,10 @@ impl VersoDaemon {
     }
 
     fn folders_to_index(&self) -> Vec<PathBuf> {
-        let Ok(state) = self.state.lock() else {
-            return Vec::new();
-        };
-        let rules = state.rules.iter().filter(|rule| rule.is_enabled);
-        rules.map(|rule| PathBuf::from(&rule.folder_path)).collect()
+        self.rules.read(|state| {
+            let rules = state.rules.iter().filter(|rule| rule.is_enabled);
+            rules.map(|rule| rule.root().to_path_buf()).collect()
+        })
     }
 
     /// Analyzes new and changed photos in the background.
@@ -340,595 +118,21 @@ impl VersoDaemon {
         }
     }
 
-    fn rule_root(&self, rule_id: &str) -> Result<Option<PathBuf>, String> {
-        let state = self.state.lock().map_err(|e| e.to_string())?;
-        let rule = state.rules.iter().find(|rule| rule.id == rule_id);
-        Ok(rule.map(|rule| PathBuf::from(&rule.folder_path)))
-    }
-
     /// Photos and videos of a watched folder, or of one of its subfolders.
     fn inspect_rule(
         &self,
         rule_id: &str,
         subfolder: Option<&str>,
-    ) -> Result<Vec<MediaMetadataDTO>, String> {
-        let Some(root) = self.rule_root(rule_id)? else {
-            return Ok(Vec::new());
-        };
-        let directory = match subfolder {
-            Some(subfolder) if !subfolder.is_empty() => root.join(subfolder),
-            _ => root.clone(),
-        };
-        Ok(self.inspect_folder(&root, &directory))
-    }
-
-    pub fn default_state_path() -> Option<PathBuf> {
-        dirs::config_dir().map(|base| {
-            base.join("io.github.coredium98.Verso")
-                .join("state-v1.json")
-        })
-    }
-
-    fn persist_locked(&self, state: &PersistedState) {
-        if let Some(store) = &self.store {
-            let _ = store.save(state);
-        }
-    }
-
-    /// Adds the renames of one action to the history and tells the undo journal about them.
-    fn record_renames(&self, state: &mut PersistedState, mut records: Vec<RenameRecordDTO>) {
-        if records.is_empty() {
-            return;
-        }
-        let moves: Vec<(PathBuf, PathBuf)> = records
-            .iter()
-            .map(|r| {
-                let from = Path::new(&r.directory_path).join(&r.original_filename);
-                (from, PathBuf::from(&r.destination_path))
-            })
-            .collect();
-        self.library.follow_renames(&moves);
-        // The latest action is always kept whole, so it can be undone completely.
-        let limit = MAX_ACTIVITY.max(records.len());
-        records.append(&mut state.recent_activity);
-        records.truncate(limit);
-        state.recent_activity = records;
-        self.persist_locked(state);
-    }
-
-    /// Moves everything Verso knows about renamed folders to their new paths.
-    fn follow_moved_folders(&self, state: &mut PersistedState, moves: &[(PathBuf, PathBuf)]) {
-        if moves.is_empty() {
-            return;
-        }
-        self.library.follow_renames(moves);
-        let moved = |path: &str| -> String {
-            let mut current = PathBuf::from(path);
-            for (from, to) in moves {
-                if let Ok(inside) = current.strip_prefix(from) {
-                    current = to.join(inside).components().collect();
-                }
-            }
-            current.to_string_lossy().to_string()
-        };
-        for rule in &mut state.rules {
-            rule.baseline_by_dir = std::mem::take(&mut rule.baseline_by_dir)
-                .into_iter()
-                .map(|(directory, names)| (moved(&directory), names))
-                .collect();
-            let root = PathBuf::from(&rule.folder_path);
-            let relative = |path: &str| -> String {
-                let absolute = moved(&root.join(path).to_string_lossy());
-                Path::new(&absolute)
-                    .strip_prefix(&root)
-                    .map_or_else(|_| path.to_string(), |p| p.to_string_lossy().replace('\\', "/"))
-            };
-            rule.subfolder_overrides = std::mem::take(&mut rule.subfolder_overrides)
-                .into_iter()
-                .map(|(path, value)| (relative(&path), value))
-                .collect();
-            for target in rule.saved_inbox_routes.values_mut() {
-                *target = relative(target);
-            }
-        }
-        for record in &mut state.recent_activity {
-            record.directory_path = moved(&record.directory_path);
-            record.destination_path = moved(&record.destination_path);
-        }
-        self.persist_locked(state);
-    }
-
-    /// Puts files back under their previous names and returns the records that were reverted.
-    fn revert_renames(&self, records: &[RenameRecordDTO]) -> HashSet<String> {
-        let mut reverted = HashSet::new();
-        let mut moves = Vec::new();
-        for record in records {
-            let directory = Path::new(&record.directory_path);
-            let current = directory.join(&record.new_filename);
-            let original = directory.join(&record.original_filename);
-            if current.is_file() && safe_rename_case_aware(&current, &original).is_ok() {
-                reverted.insert(record.id.clone());
-                moves.push((current, original));
-            }
-        }
-        self.library.follow_renames(&moves);
-        reverted
-    }
-
-    fn read_dir_filenames(dir: &Path) -> Vec<String> {
-        let Ok(entries) = fs::read_dir(dir) else {
+    ) -> Vec<MediaMetadataDTO> {
+        let Some(rule) = self.rules.rule(rule_id) else {
             return Vec::new();
         };
-        let mut names = Vec::new();
-        for entry in entries.flatten() {
-            if entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
-                if let Some(name) = entry.file_name().to_str() {
-                    if !is_hidden_or_temp(name) {
-                        names.push(name.to_string());
-                    }
-                }
-            }
-        }
-        names.sort();
-        names
-    }
-
-    fn discover_relative_subfolders(root: &Path, include_nested: bool) -> Vec<String> {
-        let max_depth = if include_nested { usize::MAX } else { 1 };
-        let mut rels = Vec::new();
-        for entry in WalkDir::new(root)
-            .min_depth(1)
-            .max_depth(max_depth)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                e.file_name()
-                    .to_str()
-                    .map(|n| !n.starts_with('.'))
-                    .unwrap_or(false)
-            })
-            .flatten()
-        {
-            if entry.file_type().is_dir() {
-                if let Ok(rel) = entry.path().strip_prefix(root) {
-                    let s = rel.to_string_lossy().replace('\\', "/");
-                    if !s.is_empty() {
-                        rels.push(s);
-                    }
-                }
-            }
-        }
-        rels.sort();
-        rels
-    }
-
-    fn compute_next_preview(
-        filenames: &[String],
-        prefix: &str,
-        separator: &str,
-        zero_pad_digits: usize,
-        scope: CounterScope,
-        known_prefixes: &[String],
-    ) -> (String, usize) {
-        let mut max_seq = 0u32;
-        let mut unnumbered = 0usize;
-
-        for name in filenames {
-            if classify_media(name) == crate::naming::MediaKind::Other {
-                continue;
-            }
-            let mut matched_any = false;
-            if let Some(n) = parse_sequence_number(name, prefix, separator) {
-                max_seq = max_seq.max(n);
-                matched_any = true;
-            }
-            for p in known_prefixes {
-                if let Some(n) = parse_sequence_number(name, p, separator) {
-                    if scope == CounterScope::PerFolder {
-                        max_seq = max_seq.max(n);
-                    }
-                    matched_any = true;
-                }
-            }
-            if !matched_any {
-                unnumbered += 1;
-            }
-        }
-
-        let next = format!(
-            "{}{}{}",
-            prefix,
-            separator,
-            format_sequence(max_seq + 1, zero_pad_digits)
-        );
-        (next, unnumbered)
-    }
-
-    fn build_rule_dto(rule: &StoredFolderRule) -> FolderRuleDTO {
-        let root = Path::new(&rule.folder_path);
-        let folder_name = root
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("Folder")
-            .to_string();
-        let exists = root.is_dir();
-
-        let root_files = if exists {
-            Self::read_dir_filenames(root)
-        } else {
-            Vec::new()
+        let root = rule.root();
+        let directory = match subfolder {
+            Some(subfolder) if !subfolder.is_empty() => root.join(subfolder),
+            _ => root.to_path_buf(),
         };
-        let root_media_files: Vec<String> = root_files
-            .iter()
-            .filter(|f| rule.media_filter.matches(classify_media(f)))
-            .cloned()
-            .collect();
-
-        let direct_pattern =
-            detect_folder_pattern(&root_media_files, &folder_name, rule.media_filter);
-        let direct_detected_prefix = direct_pattern.as_ref().map(|p| p.prefix.clone());
-        let is_direct_auto = rule.custom_prefix.trim().is_empty() && direct_detected_prefix.is_some();
-        let effective_direct_prefix = if !rule.custom_prefix.trim().is_empty() {
-            sanitize_prefix(&rule.custom_prefix)
-        } else if let Some(ref dp) = direct_detected_prefix {
-            dp.clone()
-        } else {
-            sanitize_prefix(&folder_name)
-        };
-
-        let (direct_next_sequence_preview, _) = Self::compute_next_preview(
-            &root_media_files,
-            &effective_direct_prefix,
-            &rule.separator,
-            rule.zero_pad_digits,
-            rule.counter_scope,
-            &rule.known_prefixes,
-        );
-
-        let root_inbox_count = if rule.target_mode == RuleTargetMode::Subfolders {
-            root_media_files.len()
-        } else {
-            0
-        };
-
-        let mut discovered_subfolders = Vec::new();
-        if exists && rule.target_mode == RuleTargetMode::Subfolders {
-            for rel in Self::discover_relative_subfolders(root, rule.include_nested_subfolders) {
-                let sub_path = root.join(&rel);
-                let sub_name = sub_path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(&rel)
-                    .to_string();
-                let files = Self::read_dir_filenames(&sub_path);
-                let media_files: Vec<String> = files
-                    .iter()
-                    .filter(|f| rule.media_filter.matches(classify_media(f)))
-                    .cloned()
-                    .collect();
-                let ov = rule.subfolder_overrides.get(&rel);
-                let custom_prefix = ov.map(|o| o.custom_prefix.clone()).unwrap_or_default();
-                let is_paused = ov.map(|o| o.is_paused).unwrap_or(false);
-                let counter_scope_override = ov.and_then(|o| o.counter_scope_override);
-
-                let detected =
-                    detect_folder_pattern(&media_files, &sub_name, rule.media_filter);
-                let detected_prefix = detected.as_ref().map(|d| d.prefix.clone());
-                let is_auto = custom_prefix.trim().is_empty() && detected_prefix.is_some();
-                let effective_prefix = if !custom_prefix.trim().is_empty() {
-                    sanitize_prefix(&custom_prefix)
-                } else if let Some(ref dp) = detected_prefix {
-                    dp.clone()
-                } else {
-                    sanitize_prefix(&sub_name)
-                };
-                let effective_sep = if custom_prefix.trim().is_empty() {
-                    detected
-                        .as_ref()
-                        .map(|d| d.separator.clone())
-                        .unwrap_or_else(|| rule.separator.clone())
-                } else {
-                    rule.separator.clone()
-                };
-                let effective_pad = if custom_prefix.trim().is_empty() {
-                    detected
-                        .as_ref()
-                        .map(|d| d.zero_pad_digits.max(rule.zero_pad_digits))
-                        .unwrap_or(rule.zero_pad_digits)
-                } else {
-                    rule.zero_pad_digits
-                };
-
-                let mut known_prefixes = rule.known_prefixes.clone();
-                if let Some(ref det) = detected {
-                    for p in &det.all_detected_prefixes {
-                        if !known_prefixes.iter().any(|k| k.eq_ignore_ascii_case(p)) {
-                            known_prefixes.push(p.clone());
-                        }
-                    }
-                }
-                if !known_prefixes
-                    .iter()
-                    .any(|k| k.eq_ignore_ascii_case(&effective_prefix))
-                {
-                    known_prefixes.push(effective_prefix.clone());
-                }
-
-                let scope = counter_scope_override.unwrap_or(rule.counter_scope);
-                let (next_preview, unnumbered_count) = Self::compute_next_preview(
-                    &media_files,
-                    &effective_prefix,
-                    &effective_sep,
-                    effective_pad,
-                    scope,
-                    &known_prefixes,
-                );
-
-                discovered_subfolders.push(DiscoveredSubfolderDTO {
-                    relative_path: rel,
-                    folder_name: sub_name,
-                    effective_prefix,
-                    custom_prefix,
-                    detected_prefix,
-                    is_pattern_auto_detected: is_auto,
-                    is_paused,
-                    counter_scope_override,
-                    known_prefixes,
-                    detected_series: detected
-                        .map(|d| d.detected_series)
-                        .unwrap_or_default(),
-                    media_file_count: media_files.len(),
-                    unnumbered_file_count: unnumbered_count,
-                    next_sequence_preview: next_preview,
-                });
-            }
-        }
-
-        FolderRuleDTO {
-            id: rule.id.clone(),
-            folder_path: rule.folder_path.clone(),
-            folder_name,
-            is_enabled: rule.is_enabled,
-            needs_permission: !exists,
-            target_mode: rule.target_mode,
-            custom_prefix: rule.custom_prefix.clone(),
-            effective_direct_prefix,
-            direct_detected_prefix,
-            is_direct_pattern_auto_detected: is_direct_auto,
-            separator: rule.separator.clone(),
-            zero_pad_digits: rule.zero_pad_digits,
-            counter_scope: rule.counter_scope,
-            media_filter: rule.media_filter,
-            lowercase_extension: rule.lowercase_extension,
-            include_nested_subfolders: rule.include_nested_subfolders,
-            auto_normalize_subfolders: rule.auto_normalize_subfolders,
-            known_prefixes: rule.known_prefixes.clone(),
-            direct_next_sequence_preview,
-            root_inbox_count,
-            discovered_subfolders,
-        }
-    }
-
-    pub fn build_snapshot(&self) -> AppSnapshotDTO {
-        let guard = self.state.lock().expect("daemon state poisoned");
-        Self::snapshot_from_locked(&guard)
-    }
-
-    fn snapshot_from_locked(state: &PersistedState) -> AppSnapshotDTO {
-        AppSnapshotDTO {
-            version: env!("CARGO_PKG_VERSION").to_string(),
-            is_globally_paused: state.is_globally_paused,
-            launch_at_login_enabled: state.launch_at_login_enabled,
-            show_menu_bar_extra: state.show_menu_bar_extra,
-            ui_language: state.ui_language.clone(),
-            last_error: state.last_error.clone(),
-            rules: state.rules.iter().map(Self::build_rule_dto).collect(),
-            recent_activity: state
-                .recent_activity
-                .iter()
-                .take(VISIBLE_ACTIVITY)
-                .cloned()
-                .collect(),
-        }
-    }
-
-    pub fn add_folder_path(
-        &self,
-        folder: PathBuf,
-        target_mode: RuleTargetMode,
-    ) -> AppSnapshotDTO {
-        let canonical = safe_file::canonical(&folder).unwrap_or(folder);
-        let path_str = canonical.to_string_lossy().to_string();
-
-        let mut baseline_by_dir: HashMap<String, HashSet<String>> = HashMap::new();
-        if canonical.is_dir() {
-            let root_files: HashSet<String> =
-                Self::read_dir_filenames(&canonical).into_iter().collect();
-            baseline_by_dir.insert(path_str.clone(), root_files);
-            for rel in Self::discover_relative_subfolders(&canonical, true) {
-                let sub = canonical.join(&rel);
-                let sub_files: HashSet<String> =
-                    Self::read_dir_filenames(&sub).into_iter().collect();
-                baseline_by_dir.insert(sub.to_string_lossy().to_string(), sub_files);
-            }
-        }
-
-        let mut guard = self.state.lock().expect("daemon state poisoned");
-        if !guard.rules.iter().any(|r| r.folder_path == path_str) {
-            guard.rules.push(StoredFolderRule {
-                id: next_unique_id("rule"),
-                folder_path: path_str,
-                is_enabled: true,
-                target_mode,
-                custom_prefix: String::new(),
-                separator: "-".to_string(),
-                zero_pad_digits: 1,
-                counter_scope: CounterScope::PerPrefix,
-                media_filter: MediaFilterMode::PhotosAndVideos,
-                lowercase_extension: false,
-                include_nested_subfolders: true,
-                auto_normalize_subfolders: true,
-                known_prefixes: Vec::new(),
-                ignored_root_prefixes: Vec::new(),
-                saved_inbox_routes: HashMap::new(),
-                subfolder_overrides: HashMap::new(),
-                baseline_by_dir,
-            });
-            self.persist_locked(&guard);
-        }
-        Self::snapshot_from_locked(&guard)
-    }
-
-    fn is_master_locked_with_msg(&self) -> Option<String> {
-        let guard = self.state.lock().ok()?;
-        if !guard.master_files_locked {
-            return None;
-        }
-        Some(if guard.ui_language == "en" {
-            "Master files lock is enabled. Disable Read-Only Master Protection in Settings to modify original files.".to_string()
-        } else {
-            "Le verrouillage des fichiers maîtres est actif. Désactivez la protection lecture seule dans Réglages pour modifier les originaux.".to_string()
-        })
-    }
-
-    pub fn scan_rule_now(&self, rule_id: &str) -> AppSnapshotDTO {
-        let mut guard = self.state.lock().expect("daemon state poisoned");
-        if guard.master_files_locked {
-            guard.last_error = Some(if guard.ui_language == "en" {
-                "Master files lock is enabled. Disable Read-Only Master Protection in Settings to modify original files.".to_string()
-            } else {
-                "Le verrouillage des fichiers maîtres est actif. Désactivez la protection lecture seule dans Réglages pour modifier les originaux.".to_string()
-            });
-            return Self::snapshot_from_locked(&guard);
-        }
-        if guard.is_globally_paused {
-            return Self::snapshot_from_locked(&guard);
-        }
-        let Some(rule_idx) = guard.rules.iter().position(|r| r.id == rule_id) else {
-            return Self::snapshot_from_locked(&guard);
-        };
-        if !guard.rules[rule_idx].is_enabled {
-            return Self::snapshot_from_locked(&guard);
-        }
-
-        let rule_clone = guard.rules[rule_idx].clone();
-        let dto = Self::build_rule_dto(&rule_clone);
-        let root = PathBuf::from(&rule_clone.folder_path);
-        if !root.is_dir() {
-            return Self::snapshot_from_locked(&guard);
-        }
-
-        let batch_id = next_unique_id("batch");
-        let mut new_records = Vec::new();
-
-        if rule_clone.target_mode == RuleTargetMode::DirectFolder {
-            let files = Self::read_dir_filenames(&root);
-            let dir_key = root.to_string_lossy().to_string();
-            let empty = HashSet::new();
-            let baseline = rule_clone.baseline_by_dir.get(&dir_key).unwrap_or(&empty);
-            let plans = plan_directory_renames(
-                &files,
-                &dto.effective_direct_prefix,
-                &rule_clone.separator,
-                rule_clone.zero_pad_digits,
-                rule_clone.counter_scope,
-                &rule_clone.known_prefixes,
-                baseline,
-                rule_clone.lowercase_extension,
-            );
-            for p in plans {
-                let from = root.join(&p.original_filename);
-                let to = root.join(&p.new_filename);
-                if safe_rename_case_aware(&from, &to).is_ok() {
-                    let seq = parse_sequence_number(
-                        &p.new_filename,
-                        &dto.effective_direct_prefix,
-                        &rule_clone.separator,
-                    )
-                    .unwrap_or(1);
-                    new_records.push(RenameRecordDTO {
-                        id: next_unique_id("act"),
-                        rule_id: rule_clone.id.clone(),
-                        directory_path: dir_key.clone(),
-                        original_filename: p.original_filename,
-                        new_filename: p.new_filename,
-                        applied_prefix: dto.effective_direct_prefix.clone(),
-                        sequence_number: seq,
-                        timestamp: now_iso_timestamp(),
-                        destination_path: to.to_string_lossy().to_string(),
-                        batch_id: Some(batch_id.clone()),
-                    });
-                }
-            }
-        } else {
-            for sub in &dto.discovered_subfolders {
-                if sub.is_paused {
-                    continue;
-                }
-                let sub_dir = root.join(&sub.relative_path);
-                let dir_key = sub_dir.to_string_lossy().to_string();
-                let files = Self::read_dir_filenames(&sub_dir);
-                let empty = HashSet::new();
-                let baseline = rule_clone.baseline_by_dir.get(&dir_key).unwrap_or(&empty);
-                let scope = sub.counter_scope_override.unwrap_or(rule_clone.counter_scope);
-                let plans = plan_directory_renames(
-                    &files,
-                    &sub.effective_prefix,
-                    &rule_clone.separator,
-                    rule_clone.zero_pad_digits,
-                    scope,
-                    &sub.known_prefixes,
-                    baseline,
-                    rule_clone.lowercase_extension,
-                );
-                for p in plans {
-                    let from = sub_dir.join(&p.original_filename);
-                    let to = sub_dir.join(&p.new_filename);
-                    if safe_rename_case_aware(&from, &to).is_ok() {
-                        let seq = parse_sequence_number(
-                            &p.new_filename,
-                            &sub.effective_prefix,
-                            &rule_clone.separator,
-                        )
-                        .unwrap_or(1);
-                        new_records.push(RenameRecordDTO {
-                            id: next_unique_id("act"),
-                            rule_id: rule_clone.id.clone(),
-                            directory_path: dir_key.clone(),
-                            original_filename: p.original_filename,
-                            new_filename: p.new_filename,
-                            applied_prefix: sub.effective_prefix.clone(),
-                            sequence_number: seq,
-                            timestamp: now_iso_timestamp(),
-                            destination_path: to.to_string_lossy().to_string(),
-                            batch_id: Some(batch_id.clone()),
-                        });
-                    }
-                }
-            }
-        }
-
-        self.record_renames(&mut guard, new_records);
-        Self::snapshot_from_locked(&guard)
-    }
-
-    fn target_directories_for_rule(
-        rule: &StoredFolderRule,
-        relative_subfolder: Option<&str>,
-    ) -> Vec<(PathBuf, String)> {
-        let root = PathBuf::from(&rule.folder_path);
-        if let Some(rel) = relative_subfolder {
-            if !rel.trim().is_empty() {
-                return vec![(root.join(rel), rel.to_string())];
-            }
-        }
-        let mut dirs = vec![(root.clone(), String::new())];
-        if rule.target_mode == RuleTargetMode::Subfolders {
-            for rel in Self::discover_relative_subfolders(&root, rule.include_nested_subfolders) {
-                dirs.push((root.join(&rel), rel));
-            }
-        }
-        dirs
+        self.inspect_folder(root, &directory)
     }
 
     /// The only entry point for metadata edits, so the master lock cannot be bypassed.
@@ -937,70 +141,43 @@ impl VersoDaemon {
         edits: &[MetadataEdit],
         undo_group: Option<String>,
     ) -> ApplyMetadataBatchResultDTO {
-        if let Some(message) = self.refuse_when_locked() {
+        if let Some(message) = self.rules.refuse_when_locked() {
             let can_undo = self.library.can_undo();
             return ApplyMetadataBatchResultDTO::refused(edits.len(), message, can_undo);
         }
-        let group = undo_group.unwrap_or_else(|| next_unique_id("edit"));
+        let group = undo_group.unwrap_or_else(|| unique_id("edit"));
         self.metadata_result(&self.library.apply(edits, &group))
     }
 
     fn undo_metadata(&self) -> ApplyMetadataBatchResultDTO {
-        match self.refuse_when_locked() {
+        match self.rules.refuse_when_locked() {
             Some(message) => ApplyMetadataBatchResultDTO::refused(0, message, true),
             None => self.metadata_result(&self.library.undo_latest()),
         }
     }
 
-    fn undo_latest_rename(&self) -> Result<AppSnapshotDTO, String> {
-        let locked = self.refuse_when_locked().is_some();
-        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-        let latest = guard.recent_activity.first().cloned();
-        if let Some(first) = latest.filter(|_| !locked) {
-            let same_action = |r: &&RenameRecordDTO| {
-                r.id == first.id || (r.batch_id.is_some() && r.batch_id == first.batch_id)
-            };
-            let batch: Vec<RenameRecordDTO> =
-                guard.recent_activity.iter().filter(same_action).cloned().collect();
-            let reverted = self.revert_renames(&batch);
-            guard.recent_activity.retain(|r| !reverted.contains(&r.id));
-            self.persist_locked(&guard);
-        }
-        Ok(Self::snapshot_from_locked(&guard))
-    }
-
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    fn undo_latest_action(&self) -> Result<UndoLatestActionResultDTO, String> {
+    fn undo_latest_action(&self) -> UndoLatestActionResultDTO {
         let edited_at = self.library.latest_action_at();
         let edited_at = edited_at.map(|millis| iso_timestamp(millis as i64));
-        let renamed_at = {
-            let guard = self.state.lock().map_err(|e| e.to_string())?;
-            guard.recent_activity.first().map(|r| r.timestamp.clone())
-        };
+        let renamed_at = self.rules.latest_rename_at();
         let mut result = UndoLatestActionResultDTO {
             kind: "none",
             snapshot: None,
             metadata: None,
         };
         if edited_at.is_none() && renamed_at.is_none() {
-            return Ok(result);
+            return result;
         }
         if edited_at >= renamed_at {
             result.kind = "metadata";
             result.metadata = Some(self.undo_metadata());
         } else {
             result.kind = "rename";
-            result.snapshot = Some(self.undo_latest_rename()?);
+            self.rules.undo_latest_action();
+            result.snapshot = Some(self.rules.snapshot());
         }
-        Ok(result)
-    }
-
-    fn refuse_when_locked(&self) -> Option<String> {
-        let message = self.is_master_locked_with_msg()?;
-        if let Ok(mut state) = self.state.lock() {
-            state.last_error = Some(message.clone());
-        }
-        Some(message)
+        result
     }
 
     /// Summarizes the outcomes and reads the changed photos again.
@@ -1030,16 +207,11 @@ impl VersoDaemon {
 
     /// Folder of a photo relative to the watched folder that contains it.
     fn relative_folder_of(&self, path: &Path) -> String {
-        let Ok(state) = self.state.lock() else {
-            return String::new();
-        };
-        state
-            .rules
-            .iter()
-            .filter_map(|rule| path.parent()?.strip_prefix(&rule.folder_path).ok())
-            .min_by_key(|relative| relative.components().count())
-            .map(|relative| relative.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default()
+        let found = self.rules.read(|state| {
+            let (_, relative) = state.rule_for_folder(path.parent()?)?;
+            Some(relative)
+        });
+        found.unwrap_or_default()
     }
 
     fn export_jpeg(&self, source: &Path, target: &Path, max: Option<u32>) -> Result<(), String> {
@@ -1078,6 +250,9 @@ impl VersoDaemon {
         payload: Value,
         push_media_batch: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync>,
     ) -> Result<Value, String> {
+        if let Some(answer) = self.rules.call(command, &payload) {
+            return answer;
+        }
         let str_field = |key: &str| -> String {
             payload
                 .get(key)
@@ -1099,165 +274,19 @@ impl VersoDaemon {
         match command {
             "ping" => Ok(json!({ "ok": true, "runtime": "tauri-rust" })),
 
-            "getSnapshot" => serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string()),
-
             "pickAndAddFolder" => {
                 let target_mode = match payload.get("targetMode").and_then(|v| v.as_str()) {
                     Some("directFolder") => RuleTargetMode::DirectFolder,
                     _ => RuleTargetMode::Subfolders,
                 };
-                if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                    let snap = self.add_folder_path(folder, target_mode);
+                let folders = rfd::FileDialog::new().pick_folders().unwrap_or_default();
+                for folder in &folders {
+                    self.rules.add_folder(folder, target_mode);
+                }
+                if !folders.is_empty() {
                     self.start_photo_indexing_if_shown();
-                    serde_json::to_value(snap).map_err(|e| e.to_string())
-                } else {
-                    serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
                 }
-            }
-
-            "updateRule" => {
-                let rule_id = str_field("ruleID");
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                if let Some(rule) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                    if let Some(v) = payload.get("isEnabled").and_then(|v| v.as_bool()) {
-                        rule.is_enabled = v;
-                    }
-                    if let Some(v) = payload.get("targetMode") {
-                        if let Ok(parsed) = serde_json::from_value::<RuleTargetMode>(v.clone()) {
-                            rule.target_mode = parsed;
-                        }
-                    }
-                    if let Some(v) = payload.get("customPrefix").and_then(|v| v.as_str()) {
-                        rule.custom_prefix = sanitize_prefix(v);
-                    }
-                    if let Some(v) = payload.get("separator").and_then(|v| v.as_str()) {
-                        rule.separator = sanitize_separator(v);
-                    }
-                    if let Some(v) = payload.get("zeroPadDigits").and_then(|v| v.as_u64()) {
-                        rule.zero_pad_digits = (v as usize).clamp(1, 6);
-                    }
-                    if let Some(v) = payload.get("counterScope") {
-                        if let Ok(parsed) = serde_json::from_value::<CounterScope>(v.clone()) {
-                            rule.counter_scope = parsed;
-                        }
-                    }
-                    if let Some(v) = payload.get("mediaFilter") {
-                        if let Ok(parsed) = serde_json::from_value::<MediaFilterMode>(v.clone()) {
-                            rule.media_filter = parsed;
-                        }
-                    }
-                    if let Some(v) = payload.get("lowercaseExtension").and_then(|v| v.as_bool()) {
-                        rule.lowercase_extension = v;
-                    }
-                    if let Some(v) =
-                        payload.get("includeNestedSubfolders").and_then(|v| v.as_bool())
-                    {
-                        rule.include_nested_subfolders = v;
-                    }
-                    if let Some(v) =
-                        payload.get("autoNormalizeSubfolders").and_then(|v| v.as_bool())
-                    {
-                        rule.auto_normalize_subfolders = v;
-                    }
-                    self.persist_locked(&guard);
-                }
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "removeRule" => {
-                let rule_id = str_field("ruleID");
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.rules.retain(|r| r.id != rule_id);
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "setSubfolderOverride" => {
-                let rule_id = str_field("ruleID");
-                let rel = str_field("relativePath");
-                let custom_prefix = sanitize_prefix(&str_field("customPrefix"));
-                let is_paused = payload
-                    .get("isPaused")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let counter_scope_override = payload
-                    .get("counterScopeOverride")
-                    .and_then(|v| serde_json::from_value::<Option<CounterScope>>(v.clone()).ok())
-                    .flatten();
-
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                if let Some(rule) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                    rule.subfolder_overrides.insert(
-                        rel,
-                        SubfolderOverrideRecord {
-                            custom_prefix,
-                            is_paused,
-                            counter_scope_override,
-                        },
-                    );
-                    self.persist_locked(&guard);
-                }
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "removeSubfolderOverride" => {
-                let rule_id = str_field("ruleID");
-                let rel = str_field("relativePath");
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                if let Some(rule) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                    rule.subfolder_overrides.remove(&rel);
-                    self.persist_locked(&guard);
-                }
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "scanRuleNow" => {
-                let rule_id = str_field("ruleID");
-                serde_json::to_value(self.scan_rule_now(&rule_id)).map_err(|e| e.to_string())
-            }
-
-            "setGlobalPause" => {
-                let paused = payload
-                    .get("paused")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.is_globally_paused = paused;
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "setShowMenuBarExtra" => {
-                let visible = payload
-                    .get("visible")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(true);
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.show_menu_bar_extra = visible;
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "setLaunchAtLogin" => {
-                let enabled = payload
-                    .get("enabled")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.launch_at_login_enabled = enabled;
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "setLanguage" => {
-                let lang = match payload.get("language").and_then(|v| v.as_str()) {
-                    Some("en") => "en",
-                    _ => "fr",
-                };
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.ui_language = lang.to_string();
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
+                serde_json::to_value(self.rules.snapshot()).map_err(|e| e.to_string())
             }
 
             "setWindowTitle" | "beginWindowDrag" | "zoomWindow" => Ok(json!({ "ok": true })),
@@ -1282,15 +311,8 @@ impl VersoDaemon {
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
 
-                let folder_path = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard
-                        .rules
-                        .iter()
-                        .find(|r| r.id == rule_id)
-                        .map(|r| PathBuf::from(&r.folder_path))
-                };
-                let Some(rule_root) = folder_path else {
+                let Some(rule_root) = self.rules.rule(&rule_id).map(|rule| rule.root().to_path_buf())
+                else {
                     return Ok(json!([]));
                 };
                 let target_dir = match rel.as_deref() {
@@ -1372,8 +394,7 @@ impl VersoDaemon {
             }
 
             "undoLatestAction" => {
-                let result = self.undo_latest_action()?;
-                serde_json::to_value(result).map_err(|e| e.to_string())
+                serde_json::to_value(self.undo_latest_action()).map_err(|e| e.to_string())
             }
 
             "quickLookMedia" => {
@@ -1423,785 +444,14 @@ impl VersoDaemon {
                 Ok(json!({ "ok": true }))
             }
 
-            "clearActivity" => {
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.recent_activity.clear();
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "dismissError" => {
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.last_error = None;
-                self.persist_locked(&guard);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
             "reauthorizeFolder" => {
-                let rule_id = str_field("ruleID");
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                    let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                    if let Some(rule) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                        rule.folder_path = folder.to_string_lossy().to_string();
-                        self.persist_locked(&guard);
-                    }
-                    return serde_json::to_value(Self::snapshot_from_locked(&guard))
-                        .map_err(|e| e.to_string());
+                    self.rules.relocate_folder(&str_field("ruleID"), &folder);
                 }
-                serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
+                serde_json::to_value(self.rules.snapshot()).map_err(|e| e.to_string())
             }
 
             "openPrivacySettings" => Ok(json!({ "ok": true })),
-
-            "previewWhitespaceCleanup" | "executeWhitespaceCleanup" => {
-                let is_exec = command == "executeWhitespaceCleanup";
-                if is_exec {
-                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
-                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                        guard.last_error = Some(lock_msg);
-                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
-                            .map_err(|e| e.to_string());
-                    }
-                }
-                let rule_id = str_field("ruleID");
-                let rel = opt_str_field("relativeSubfolderPath");
-                let allowed_kinds: HashSet<WhitespaceIssueKind> = payload
-                    .get("kinds")
-                    .and_then(|v| v.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|x| x.as_str().and_then(WhitespaceIssueKind::from_name))
-                            .collect()
-                    })
-                    .unwrap_or_else(WhitespaceIssueKind::all);
-
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                let Some(rule) = rule_opt else {
-                    if is_exec {
-                        return serde_json::to_value(self.build_snapshot())
-                            .map_err(|e| e.to_string());
-                    }
-                    return Ok(json!({
-                        "totalFiles": 0,
-                        "affectedDirectories": 0,
-                        "categories": [],
-                        "samples": []
-                    }));
-                };
-
-                let dirs = Self::target_directories_for_rule(&rule, rel.as_deref());
-                let mut all_plans = Vec::new();
-                let mut affected_dirs = 0usize;
-                for (dir_path, _) in dirs {
-                    if !dir_path.is_dir() {
-                        continue;
-                    }
-                    let files = Self::read_dir_filenames(&dir_path);
-                    let plans = plan_whitespace_cleanup(
-                        &dir_path.to_string_lossy(),
-                        &files,
-                        &allowed_kinds,
-                    );
-                    if !plans.is_empty() {
-                        affected_dirs += 1;
-                        all_plans.extend(plans);
-                    }
-                }
-
-                if !is_exec {
-                    let mut cat_counts: HashMap<WhitespaceIssueKind, (usize, (String, String))> =
-                        HashMap::new();
-                    for p in &all_plans {
-                        for k in &p.kinds {
-                            cat_counts
-                                .entry(*k)
-                                .and_modify(|e| e.0 += 1)
-                                .or_insert((
-                                    1,
-                                    (p.original_filename.clone(), p.cleaned_filename.clone()),
-                                ));
-                        }
-                    }
-                    let categories: Vec<Value> = [
-                        WhitespaceIssueKind::Leading,
-                        WhitespaceIssueKind::Trailing,
-                        WhitespaceIssueKind::DoubleSpaces,
-                    ]
-                    .iter()
-                    .filter_map(|k| {
-                        cat_counts.get(k).map(|(count, (orig, clean))| {
-                            json!({
-                                "kind": k,
-                                "fileCount": count,
-                                "sample": {
-                                    "originalFilename": orig,
-                                    "cleanedFilename": clean
-                                }
-                            })
-                        })
-                    })
-                    .collect();
-
-                    let samples: Vec<Value> = all_plans
-                        .iter()
-                        .take(12)
-                        .map(|p| {
-                            json!({
-                                "originalFilename": p.original_filename,
-                                "cleanedFilename": p.cleaned_filename
-                            })
-                        })
-                        .collect();
-
-                    return Ok(json!({
-                        "totalFiles": all_plans.len(),
-                        "affectedDirectories": affected_dirs,
-                        "categories": categories,
-                        "samples": samples
-                    }));
-                }
-
-                let batch_id = next_unique_id("batch");
-                let mut records = Vec::new();
-                for p in all_plans {
-                    let dir = PathBuf::from(&p.directory_path);
-                    let from = dir.join(&p.original_filename);
-                    let to = dir.join(&p.cleaned_filename);
-                    if safe_rename_case_aware(&from, &to).is_ok() {
-                        records.push(RenameRecordDTO {
-                            id: next_unique_id("act"),
-                            rule_id: rule.id.clone(),
-                            directory_path: p.directory_path,
-                            original_filename: p.original_filename,
-                            new_filename: p.cleaned_filename,
-                            applied_prefix: "trim".to_string(),
-                            sequence_number: 0,
-                            timestamp: now_iso_timestamp(),
-                            destination_path: to.to_string_lossy().to_string(),
-                            batch_id: Some(batch_id.clone()),
-                        });
-                    }
-                }
-
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                self.record_renames(&mut guard, records);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "previewSeriesAction" | "executeSeriesAction" => {
-                let is_exec = command == "executeSeriesAction";
-                if is_exec {
-                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
-                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                        guard.last_error = Some(lock_msg);
-                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
-                            .map_err(|e| e.to_string());
-                    }
-                }
-                let rule_id = str_field("ruleID");
-                let rel = str_field("relativeSubfolderPath");
-                let mode = str_field("mode");
-                let source_prefix = str_field("sourcePrefix");
-                let source_sep = opt_str_field("sourceSeparator");
-                let target_prefix = str_field("targetPrefix");
-
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                let Some(rule) = rule_opt else {
-                    return if is_exec {
-                        serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
-                    } else {
-                        Ok(json!({ "totalFiles": 0, "samples": [] }))
-                    };
-                };
-
-                let root = PathBuf::from(&rule.folder_path);
-                let target_dir = if rel.is_empty() {
-                    root
-                } else {
-                    root.join(&rel)
-                };
-                let folder_name = target_dir
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("Folder")
-                    .to_string();
-                let files = Self::read_dir_filenames(&target_dir);
-                let dir_str = target_dir.to_string_lossy().to_string();
-
-                let plans = if mode == "combine" {
-                    plan_combine_all_series(
-                        &dir_str,
-                        &files,
-                        &folder_name,
-                        rule.media_filter,
-                        &target_prefix,
-                        &rule.separator,
-                        rule.zero_pad_digits,
-                        rule.lowercase_extension,
-                    )
-                } else {
-                    plan_rename_series(
-                        &dir_str,
-                        &files,
-                        &source_prefix,
-                        source_sep.as_deref().unwrap_or(&rule.separator),
-                        &target_prefix,
-                        &rule.separator,
-                        rule.zero_pad_digits,
-                        rule.lowercase_extension,
-                    )
-                };
-
-                if !is_exec {
-                    let samples: Vec<Value> = plans
-                        .iter()
-                        .take(12)
-                        .map(|p| {
-                            json!({
-                                "originalFilename": p.original_filename,
-                                "newFilename": p.new_filename
-                            })
-                        })
-                        .collect();
-                    return Ok(json!({
-                        "totalFiles": plans.len(),
-                        "samples": samples
-                    }));
-                }
-
-                let batch_id = next_unique_id("batch");
-                let mut records = Vec::new();
-                for p in plans {
-                    let from = target_dir.join(&p.original_filename);
-                    let to = target_dir.join(&p.new_filename);
-                    if safe_rename_case_aware(&from, &to).is_ok() {
-                        records.push(RenameRecordDTO {
-                            id: next_unique_id("act"),
-                            rule_id: rule.id.clone(),
-                            directory_path: p.directory_path,
-                            original_filename: p.original_filename,
-                            new_filename: p.new_filename,
-                            applied_prefix: p.applied_prefix,
-                            sequence_number: p.sequence_number,
-                            timestamp: now_iso_timestamp(),
-                            destination_path: to.to_string_lossy().to_string(),
-                            batch_id: Some(batch_id.clone()),
-                        });
-                    }
-                }
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                self.record_renames(&mut guard, records);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "previewCapitalizeFolders" | "executeCapitalizeFolders" => {
-                let is_exec = command == "executeCapitalizeFolders";
-                if is_exec {
-                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
-                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                        guard.last_error = Some(lock_msg);
-                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
-                            .map_err(|e| e.to_string());
-                    }
-                }
-                let rule_id = str_field("ruleID");
-                let sync_files = payload
-                    .get("syncFilenames")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(true);
-
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                let Some(rule) = rule_opt else {
-                    return if is_exec {
-                        serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
-                    } else {
-                        Ok(json!({
-                            "totalFolders": 0,
-                            "totalFiles": 0,
-                            "folderSamples": [],
-                            "fileSamples": []
-                        }))
-                    };
-                };
-
-                let root = PathBuf::from(&rule.folder_path);
-                let mut rels =
-                    Self::discover_relative_subfolders(&root, rule.include_nested_subfolders);
-                rels.sort_by(|a, b| {
-                    b.split('/')
-                        .count()
-                        .cmp(&a.split('/').count())
-                        .then_with(|| a.cmp(b))
-                });
-
-                let mut folder_plans: Vec<(PathBuf, String, String)> = Vec::new();
-                let mut file_plans: Vec<(PathBuf, String, String)> = Vec::new();
-
-                for rel in &rels {
-                    let sub_dir = root.join(rel);
-                    let Some(name) = sub_dir.file_name().and_then(|n| n.to_str()).map(String::from)
-                    else {
-                        continue;
-                    };
-                    let cap_name = capitalize_first_letter(&name);
-                    if sync_files {
-                        let name_char_count = name.chars().count();
-                        let name_lower = name.to_lowercase();
-                        for file in Self::read_dir_filenames(&sub_dir) {
-                            let file_char_count = file.chars().count();
-                            if file_char_count >= name_char_count {
-                                let file_prefix: String =
-                                    file.chars().take(name_char_count).collect();
-                                if file_prefix.to_lowercase() == name_lower {
-                                    let tail: String =
-                                        file.chars().skip(name_char_count).collect();
-                                    let boundary_ok = tail.is_empty()
-                                        || tail.starts_with('-')
-                                        || tail.starts_with('_')
-                                        || tail.starts_with('.')
-                                        || tail.starts_with(' ');
-                                    if boundary_ok {
-                                        let updated = format!("{}{}", cap_name, tail);
-                                        if updated != file {
-                                            file_plans.push((sub_dir.clone(), file, updated));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if cap_name != name {
-                        if let Some(parent) = sub_dir.parent() {
-                            folder_plans.push((parent.to_path_buf(), name, cap_name));
-                        }
-                    }
-                }
-
-                if !is_exec {
-                    let folder_samples: Vec<Value> = folder_plans
-                        .iter()
-                        .take(8)
-                        .map(|(_, orig, cap)| json!({ "original": orig, "capitalized": cap }))
-                        .collect();
-                    let file_samples: Vec<Value> = file_plans
-                        .iter()
-                        .take(8)
-                        .map(|(_, orig, cap)| json!({ "original": orig, "capitalized": cap }))
-                        .collect();
-                    return Ok(json!({
-                        "totalFolders": folder_plans.len(),
-                        "totalFiles": file_plans.len(),
-                        "folderSamples": folder_samples,
-                        "fileSamples": file_samples
-                    }));
-                }
-
-                let batch_id = next_unique_id("batch");
-                let mut records = Vec::new();
-                for (dir, orig, cap) in file_plans {
-                    let from = dir.join(&orig);
-                    let to = dir.join(&cap);
-                    if safe_rename_case_aware(&from, &to).is_ok() {
-                        records.push(RenameRecordDTO {
-                            id: next_unique_id("act"),
-                            rule_id: rule.id.clone(),
-                            directory_path: dir.to_string_lossy().to_string(),
-                            original_filename: orig,
-                            new_filename: cap,
-                            applied_prefix: "capitalize".to_string(),
-                            sequence_number: 0,
-                            timestamp: now_iso_timestamp(),
-                            destination_path: to.to_string_lossy().to_string(),
-                            batch_id: Some(batch_id.clone()),
-                        });
-                    }
-                }
-                let mut moved_folders = Vec::new();
-                for (parent, orig, cap) in folder_plans {
-                    let (from, to) = (parent.join(&orig), parent.join(&cap));
-                    if safe_rename_case_aware(&from, &to).is_ok() {
-                        moved_folders.push((from, to));
-                    }
-                }
-
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                self.record_renames(&mut guard, records);
-                self.follow_moved_folders(&mut guard, &moved_folders);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "previewNumberExisting" | "executeNumberExisting" => {
-                let is_exec = command == "executeNumberExisting";
-                if is_exec {
-                    if let Some(lock_msg) = self.is_master_locked_with_msg() {
-                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                        guard.last_error = Some(lock_msg);
-                        return serde_json::to_value(Self::snapshot_from_locked(&guard))
-                            .map_err(|e| e.to_string());
-                    }
-                }
-                let rule_id = str_field("ruleID");
-                let rel = opt_str_field("relativeSubfolderPath");
-
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                let Some(rule) = rule_opt else {
-                    return if is_exec {
-                        serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
-                    } else {
-                        Ok(json!({ "totalFiles": 0, "affectedDirectories": 0, "samples": [] }))
-                    };
-                };
-
-                let dto = Self::build_rule_dto(&rule);
-                let root = PathBuf::from(&rule.folder_path);
-                let empty_baseline = HashSet::new();
-
-                let mut planned: Vec<(PathBuf, String, String, String)> = Vec::new();
-                let mut affected_dirs = 0usize;
-
-                if rule.target_mode == RuleTargetMode::DirectFolder {
-                    let files = Self::read_dir_filenames(&root);
-                    let dir_plans = plan_directory_renames(
-                        &files,
-                        &dto.effective_direct_prefix,
-                        &rule.separator,
-                        rule.zero_pad_digits,
-                        rule.counter_scope,
-                        &rule.known_prefixes,
-                        &empty_baseline,
-                        rule.lowercase_extension,
-                    );
-                    if !dir_plans.is_empty() {
-                        affected_dirs += 1;
-                        for p in dir_plans {
-                            planned.push((
-                                root.clone(),
-                                dto.effective_direct_prefix.clone(),
-                                p.original_filename,
-                                p.new_filename,
-                            ));
-                        }
-                    }
-                } else {
-                    for sub in &dto.discovered_subfolders {
-                        if let Some(ref only_rel) = rel {
-                            if &sub.relative_path != only_rel {
-                                continue;
-                            }
-                        }
-                        let sub_dir = root.join(&sub.relative_path);
-                        let files = Self::read_dir_filenames(&sub_dir);
-                        let scope = sub.counter_scope_override.unwrap_or(rule.counter_scope);
-                        let dir_plans = plan_directory_renames(
-                            &files,
-                            &sub.effective_prefix,
-                            &rule.separator,
-                            rule.zero_pad_digits,
-                            scope,
-                            &sub.known_prefixes,
-                            &empty_baseline,
-                            rule.lowercase_extension,
-                        );
-                        if !dir_plans.is_empty() {
-                            affected_dirs += 1;
-                            for p in dir_plans {
-                                planned.push((
-                                    sub_dir.clone(),
-                                    sub.effective_prefix.clone(),
-                                    p.original_filename,
-                                    p.new_filename,
-                                ));
-                            }
-                        }
-                    }
-                }
-
-                if !is_exec {
-                    let samples: Vec<Value> = planned
-                        .iter()
-                        .take(12)
-                        .map(|(_, _, orig, new_f)| {
-                            json!({ "originalFilename": orig, "newFilename": new_f })
-                        })
-                        .collect();
-                    return Ok(json!({
-                        "totalFiles": planned.len(),
-                        "affectedDirectories": affected_dirs,
-                        "samples": samples
-                    }));
-                }
-
-                let batch_id = next_unique_id("batch");
-                let mut records = Vec::new();
-                for (dir, prefix, orig, new_f) in planned {
-                    let from = dir.join(&orig);
-                    let to = dir.join(&new_f);
-                    if safe_rename_case_aware(&from, &to).is_ok() {
-                        let seq =
-                            parse_sequence_number(&new_f, &prefix, &rule.separator).unwrap_or(1);
-                        records.push(RenameRecordDTO {
-                            id: next_unique_id("act"),
-                            rule_id: rule.id.clone(),
-                            directory_path: dir.to_string_lossy().to_string(),
-                            original_filename: orig,
-                            new_filename: new_f,
-                            applied_prefix: prefix,
-                            sequence_number: seq,
-                            timestamp: now_iso_timestamp(),
-                            destination_path: to.to_string_lossy().to_string(),
-                            batch_id: Some(batch_id.clone()),
-                        });
-                    }
-                }
-
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                self.record_renames(&mut guard, records);
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "previewRootInbox" | "addIgnoredRootPrefix" | "removeIgnoredRootPrefix" => {
-                let rule_id = str_field("ruleID");
-                if command == "addIgnoredRootPrefix" {
-                    let p = str_field("prefix");
-                    if !p.trim().is_empty() {
-                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                        if let Some(r) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                            if !r
-                                .ignored_root_prefixes
-                                .iter()
-                                .any(|x| x.eq_ignore_ascii_case(p.trim()))
-                            {
-                                r.ignored_root_prefixes.push(p.trim().to_string());
-                                self.persist_locked(&guard);
-                            }
-                        }
-                    }
-                } else if command == "removeIgnoredRootPrefix" {
-                    let p = str_field("prefix");
-                    let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                    if let Some(r) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                        r.ignored_root_prefixes
-                            .retain(|x| !x.eq_ignore_ascii_case(p.trim()));
-                        self.persist_locked(&guard);
-                    }
-                }
-
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                let Some(rule) = rule_opt else {
-                    return Ok(json!({
-                        "totalFiles": 0,
-                        "groups": [],
-                        "availableSubfolders": [],
-                        "suggestedNoisePrefix": null,
-                        "ignoredRootPrefixes": []
-                    }));
-                };
-
-                let root = PathBuf::from(&rule.folder_path);
-                let root_files: Vec<String> = Self::read_dir_filenames(&root)
-                    .into_iter()
-                    .filter(|f| rule.media_filter.matches(classify_media(f)))
-                    .collect();
-                let subfolders =
-                    Self::discover_relative_subfolders(&root, rule.include_nested_subfolders);
-                let suggested_noise = detect_suggested_noise_prefix(
-                    &root_files,
-                    &rule.ignored_root_prefixes,
-                    rule.media_filter,
-                );
-
-                let mut grouped: Vec<(String, String, Vec<String>)> = Vec::new();
-                for file in &root_files {
-                    let display = extract_display_keyword(file, &rule.ignored_root_prefixes);
-                    let norm = normalize_for_matching(&display);
-                    if norm.is_empty() {
-                        continue;
-                    }
-                    if let Some(entry) = grouped.iter_mut().find(|g| g.0 == norm) {
-                        entry.2.push(file.clone());
-                    } else {
-                        grouped.push((norm, display, vec![file.clone()]));
-                    }
-                }
-
-                let groups: Vec<Value> = grouped
-                    .into_iter()
-                    .map(|(norm, display, filenames)| {
-                        let first_raw = filenames.first().cloned().unwrap_or_default();
-                        let matched = rule
-                            .saved_inbox_routes
-                            .get(&norm)
-                            .cloned()
-                            .filter(|t| subfolders.iter().any(|s| s.eq_ignore_ascii_case(t)))
-                            .or_else(|| match_existing_subfolder(&norm, &first_raw, &subfolders));
-                        json!({
-                            "normalizedKeyword": norm,
-                            "displayKeyword": display,
-                            "filenames": filenames,
-                            "suggestedExistingSubfolder": matched,
-                            "suggestedNewFolderName": normalize_folder_name(&display)
-                        })
-                    })
-                    .collect();
-
-                Ok(json!({
-                    "totalFiles": root_files.len(),
-                    "groups": groups,
-                    "availableSubfolders": subfolders,
-                    "suggestedNoisePrefix": suggested_noise,
-                    "ignoredRootPrefixes": rule.ignored_root_prefixes
-                }))
-            }
-
-            "createSubfolder" => {
-                let rule_id = str_field("ruleID");
-                let raw_name = str_field("folderName");
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                if let Some(rule) = rule_opt {
-                    let clean_name = if rule.auto_normalize_subfolders {
-                        normalize_folder_name(&raw_name)
-                    } else {
-                        raw_name.trim().to_string()
-                    };
-                    let created = if safe_file::stays_inside(&clean_name) {
-                        let target = Path::new(&rule.folder_path).join(&clean_name);
-                        fs::create_dir_all(target).map_err(|e| e.to_string())
-                    } else {
-                        Err(format!("Invalid folder name: {clean_name}"))
-                    };
-                    if let (Err(error), Ok(mut state)) = (created, self.state.lock()) {
-                        state.last_error = Some(error);
-                    }
-                }
-                serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
-            }
-
-            "applyRootInboxRouting" => {
-                if let Some(lock_msg) = self.is_master_locked_with_msg() {
-                    let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.last_error = Some(lock_msg);
-                    return serde_json::to_value(Self::snapshot_from_locked(&guard))
-                        .map_err(|e| e.to_string());
-                }
-                let rule_id = str_field("ruleID");
-                let decisions = payload
-                    .get("decisions")
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-
-                let rule_opt = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard.rules.iter().find(|r| r.id == rule_id).cloned()
-                };
-                if let Some(rule) = rule_opt {
-                    let root = PathBuf::from(&rule.folder_path);
-                    let mut remembered: Vec<(String, String)> = Vec::new();
-                    for d in decisions {
-                        let mode = d.get("mode").and_then(|v| v.as_str()).unwrap_or("skip");
-                        if mode == "skip" {
-                            continue;
-                        }
-                        let raw_target = d
-                            .get("targetSubfolder")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .trim();
-                        if raw_target.is_empty() {
-                            continue;
-                        }
-                        let target_rel =
-                            if mode == "createAndMove" && rule.auto_normalize_subfolders {
-                                normalize_folder_name(raw_target)
-                            } else {
-                                raw_target.to_string()
-                            };
-                        if !safe_file::stays_inside(&target_rel) {
-                            continue;
-                        }
-                        let dest_dir = root.join(&target_rel);
-                        let _ = fs::create_dir_all(&dest_dir);
-
-                        if let Some(files) = d.get("filenames").and_then(|v| v.as_array()) {
-                            for f in files.iter().filter_map(|x| x.as_str()) {
-                                let from = root.join(f);
-                                let to = dest_dir.join(f);
-                                if safe_file::stays_inside(f)
-                                    && from.is_file()
-                                    && !to.exists()
-                                    && fs::rename(&from, &to).is_ok()
-                                {
-                                    self.library.follow_renames(&[(from, to)]);
-                                }
-                            }
-                        }
-
-                        if d.get("rememberRoute")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false)
-                        {
-                            if let Some(norm) = d.get("normalizedKeyword").and_then(|v| v.as_str())
-                            {
-                                if !norm.is_empty() {
-                                    remembered.push((norm.to_string(), target_rel));
-                                }
-                            }
-                        }
-                    }
-
-                    if !remembered.is_empty() {
-                        let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                        if let Some(r) = guard.rules.iter_mut().find(|r| r.id == rule_id) {
-                            for (k, v) in remembered {
-                                r.saved_inbox_routes.insert(k, v);
-                            }
-                            self.persist_locked(&guard);
-                        }
-                    }
-                    return serde_json::to_value(self.scan_rule_now(&rule_id))
-                        .map_err(|e| e.to_string());
-                }
-                serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
-            }
-
-            "undoRename" => {
-                let target_id = opt_str_field("recordID");
-                let locked = self.refuse_when_locked().is_some();
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                let pos = match target_id {
-                    Some(ref id) => guard.recent_activity.iter().position(|r| &r.id == id),
-                    None => (!guard.recent_activity.is_empty()).then_some(0),
-                };
-                let record = pos.map(|index| guard.recent_activity[index].clone());
-                if let Some(record) = record.filter(|_| !locked) {
-                    let reverted = self.revert_renames(&[record]);
-                    guard.recent_activity.retain(|r| !reverted.contains(&r.id));
-                    self.persist_locked(&guard);
-                }
-                serde_json::to_value(Self::snapshot_from_locked(&guard)).map_err(|e| e.to_string())
-            }
-
-            "undoLatestBatch" => {
-                serde_json::to_value(self.undo_latest_rename()?).map_err(|e| e.to_string())
-            }
 
             "searchPlaces" => {
                 let query = str_field("query");
@@ -2272,13 +522,13 @@ impl VersoDaemon {
             "analyzeFolderPeople" => {
                 let rule_id = str_field("ruleID");
                 let subfolder = opt_str_field("relativeSubfolderPath");
-                let photos = self.inspect_rule(&rule_id, subfolder.as_deref())?;
+                let photos = self.inspect_rule(&rule_id, subfolder.as_deref());
                 if bool_field("forceIndex") {
                     self.photo_indexer.analyze_now(&photos)?;
                 }
                 // People named anywhere in the watched folder are recognized in its subfolders.
                 let gallery = match subfolder {
-                    Some(_) => self.inspect_rule(&rule_id, None)?,
+                    Some(_) => self.inspect_rule(&rule_id, None),
                     None => Vec::new(),
                 };
                 let people = analyze_people(self.index(), &photos, &gallery, LOCAL_AI_MODEL_ID)?;
@@ -2394,22 +644,6 @@ impl VersoDaemon {
                 serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
-            "getMasterFilesLocked" => {
-                let guard = self.state.lock().map_err(|e| e.to_string())?;
-                Ok(json!({ "masterFilesLocked": guard.master_files_locked }))
-            }
-
-            "setMasterFilesLocked" => {
-                let locked = payload
-                    .get("locked")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let mut guard = self.state.lock().map_err(|e| e.to_string())?;
-                guard.master_files_locked = locked;
-                self.persist_locked(&guard);
-                Ok(json!({ "masterFilesLocked": guard.master_files_locked }))
-            }
-
             "exportArchivalInventory" => {
                 let rule_id = opt_str_field("ruleID");
                 let rel = opt_str_field("relativeSubfolderPath");
@@ -2429,23 +663,11 @@ impl VersoDaemon {
                     .map_err(|e| e.to_string());
                 };
 
-                let rule_roots: Vec<PathBuf> = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    if let Some(ref rid) = rule_id {
-                        guard
-                            .rules
-                            .iter()
-                            .filter(|r| &r.id == rid)
-                            .map(|r| PathBuf::from(&r.folder_path))
-                            .collect()
-                    } else {
-                        guard
-                            .rules
-                            .iter()
-                            .map(|r| PathBuf::from(&r.folder_path))
-                            .collect()
-                    }
-                };
+                let is_wanted = |id: &str| rule_id.as_deref().is_none_or(|wanted| wanted == id);
+                let rule_roots: Vec<PathBuf> = self.rules.read(|state| {
+                    let rules = state.rules.iter().filter(|rule| is_wanted(&rule.id));
+                    rules.map(|rule| rule.root().to_path_buf()).collect()
+                });
 
                 let mut items = Vec::new();
                 let mut seen = HashSet::new();
@@ -2469,7 +691,7 @@ impl VersoDaemon {
                 let photos = self.inspect_rule(
                     &str_field("ruleID"),
                     opt_str_field("relativeSubfolderPath").as_deref(),
-                )?;
+                );
                 if bool_field("forceIndex") {
                     self.photo_indexer.analyze_now(&photos)?;
                 }
@@ -2482,7 +704,7 @@ impl VersoDaemon {
                 let photos = self.inspect_rule(
                     &str_field("ruleID"),
                     opt_str_field("relativeSubfolderPath").as_deref(),
-                )?;
+                );
                 let number = |key: &str| payload.get(key).and_then(|v| v.as_u64());
                 let max_results = number("maxResults").unwrap_or(24) as usize;
                 let min_similarity = number("minSimilarityPct").unwrap_or(74) as i32;
@@ -2507,7 +729,7 @@ impl VersoDaemon {
                     .get("degreesClockwise")
                     .and_then(|v| v.as_i64())
                     .unwrap_or(90);
-                let result = match self.refuse_when_locked() {
+                let result = match self.rules.refuse_when_locked() {
                     Some(message) => ApplyMetadataBatchResultDTO::refused(
                         file_paths.len(),
                         message,
@@ -2515,7 +737,7 @@ impl VersoDaemon {
                     ),
                     None => {
                         let group =
-                            opt_str_field("undoGroupID").unwrap_or_else(|| next_unique_id("rotate"));
+                            opt_str_field("undoGroupID").unwrap_or_else(|| unique_id("rotate"));
                         self.metadata_result(&self.library.rotate(&file_paths, degrees, &group))
                     }
                 };
@@ -2591,12 +813,12 @@ impl VersoDaemon {
                         .unwrap_or("jpg");
 
                     let result = if format == "original" {
-                        let out_path = free_export_path(&dest_dir, stem, src_ext);
+                        let out_path = free_path(&dest_dir, stem, src_ext);
                         fs::copy(src, &out_path)
                             .map(|_| ())
                             .map_err(|e| e.to_string())
                     } else {
-                        let out_path = free_export_path(&dest_dir, stem, "jpg");
+                        let out_path = free_path(&dest_dir, stem, "jpg");
                         self.export_jpeg(src, &out_path, max_dim)
                     };
                     match result {
@@ -2624,6 +846,9 @@ impl VersoDaemon {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::safe_file::canonical;
+    use std::sync::Mutex;
+    use std::time::UNIX_EPOCH;
 
     fn write_real_png(path: &Path, width: u32, height: u32) {
         let img: image::ImageBuffer<image::Rgba<u8>, Vec<u8>> =
@@ -2647,9 +872,7 @@ mod tests {
             tmp.join("index.sqlite"),
         ));
 
-        let snap = daemon.add_folder_path(root.clone(), RuleTargetMode::Subfolders);
-        assert_eq!(snap.rules.len(), 1);
-        let rule_id = snap.rules[0].id.clone();
+        let rule_id = daemon.rules.add_folder(&root, RuleTargetMode::Subfolders).unwrap();
 
         let noop: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> = Arc::new(|_| {});
 
@@ -2773,8 +996,7 @@ mod tests {
             Some(tmp.join("state.json")),
             tmp.join("index.sqlite"),
         ));
-        let snap = daemon.add_folder_path(root, RuleTargetMode::Subfolders);
-        let rule_id = snap.rules[0].id.clone();
+        let rule_id = daemon.rules.add_folder(&root, RuleTargetMode::Subfolders).unwrap();
 
         let progress_events = Arc::new(Mutex::new(Vec::new()));
         let pe_clone = Arc::clone(&progress_events);
@@ -2820,7 +1042,7 @@ mod tests {
                 Arc::clone(&noop),
             )
             .unwrap();
-        let p1_key = crate::safe_file::canonical(&p1)
+        let p1_key = canonical(&p1)
             .unwrap_or_else(|_| p1.clone())
             .to_string_lossy()
             .to_string();
@@ -2906,15 +1128,15 @@ mod tests {
 
     impl Archive {
         fn new(label: &str) -> Self {
-            let temporary = safe_file::canonical(&std::env::temp_dir()).unwrap();
+            let temporary = canonical(&std::env::temp_dir()).unwrap();
             let base = temporary.join(format!("verso-{label}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&base);
             let root = base.join("Photos");
             fs::create_dir_all(&root).unwrap();
             let daemon = Self::start(&base);
-            let snapshot = daemon.add_folder_path(root.clone(), RuleTargetMode::Subfolders);
+            let rule_id = daemon.rules.add_folder(&root, RuleTargetMode::Subfolders);
             Self {
-                rule_id: snapshot.rules[0].id.clone(),
+                rule_id: rule_id.unwrap(),
                 base,
                 root,
                 daemon,
@@ -3051,21 +1273,11 @@ mod tests {
             "applyMetadataBatch",
             json!({ "filePaths": [photo], "patch": { "caption": "x" } }),
         );
-        let baseline_before: usize = {
-            let state = archive.daemon.state.lock().unwrap();
-            state.rules[0].baseline_by_dir.values().map(HashSet::len).sum()
-        };
         archive.call("executeCapitalizeFolders", json!({ "ruleID": archive.rule_id }));
 
-        let state = archive.daemon.state.lock().unwrap();
-        let rule = &state.rules[0];
+        let rule = archive.daemon.rules.rule(&archive.rule_id).unwrap();
         assert_eq!(rule.subfolder_overrides["Noël"].custom_prefix, "Fête");
-        assert_eq!(
-            rule.baseline_by_dir.values().map(HashSet::len).sum::<usize>(),
-            baseline_before
-        );
-        assert!(rule.baseline_by_dir.keys().all(|dir| !dir.contains("noël")));
-        drop(state);
+        assert!(rule.subfolder_overrides["Noël"].is_paused);
         let undone = archive.call("undoMetadataBatch", json!({}));
         assert_eq!(undone["updatedCount"], 1);
         assert_eq!(undone["updatedItems"][0]["relativeFolder"], "Noël");
@@ -3095,7 +1307,7 @@ mod tests {
     #[test]
     fn new_subfolders_cannot_leave_the_watched_folder() {
         let archive = Archive::new("escape");
-        archive.call("updateRule", json!({ "id": archive.rule_id, "autoNormalizeSubfolders": false }));
+        archive.call("updateRule", json!({ "ruleID": archive.rule_id, "autoNormalizeSubfolders": false }));
         archive.call(
             "createSubfolder",
             json!({ "ruleID": archive.rule_id, "folderName": "../dehors" }),
@@ -3127,12 +1339,5 @@ mod tests {
             .collect();
         assert_eq!(kinds, ["metadata", "rename", "metadata", "none"]);
         assert!(Path::new(&photo).exists());
-    }
-
-    #[test]
-    fn timestamps_are_iso_8601() {
-        assert_eq!(iso_timestamp(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(iso_timestamp(951_827_696_007), "2000-02-29T12:34:56.007Z");
-        assert_eq!(iso_timestamp(-1), "1969-12-31T23:59:59.999Z");
     }
 }

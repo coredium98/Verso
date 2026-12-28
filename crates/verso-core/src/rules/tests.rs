@@ -1,0 +1,301 @@
+use super::*;
+use crate::metadata_engine::ExifToolCommand;
+use serde_json::{json, Value};
+use std::fs;
+
+struct Archive {
+    base: PathBuf,
+    root: PathBuf,
+    book: RuleBook,
+    rule_id: String,
+}
+
+impl Archive {
+    /// A watched folder that already holds `files`.
+    fn new(files: &[&str]) -> Self {
+        Self::with_mode(files, RuleTargetMode::Subfolders)
+    }
+
+    fn with_mode(files: &[&str], mode: RuleTargetMode) -> Self {
+        let temporary = canonical(&std::env::temp_dir()).unwrap();
+        let base = crate::safe_file::temporary_sibling(&temporary.join("rules"));
+        let root = base.join("Photos");
+        fs::create_dir_all(&root).unwrap();
+        for file in files {
+            write(&root.join(file));
+        }
+        let book = Self::open(&base);
+        let rule_id = book.add_folder(&root, mode).unwrap();
+        Self { base, root, book, rule_id }
+    }
+
+    fn open(base: &Path) -> RuleBook {
+        let exiftool = ExifToolCommand::locate(&[]);
+        let library = PhotoLibrary::new(exiftool, base.join("undo"), base.join("index.sqlite"));
+        RuleBook::new(Some(base.join("state.json")), Arc::new(library), "en")
+    }
+
+    fn add(&self, files: &[&str]) {
+        files.iter().for_each(|file| write(&self.root.join(file)));
+    }
+
+    fn call(&self, command: &str, mut payload: Value) -> Value {
+        payload["ruleID"] = json!(self.rule_id);
+        let answer = self.book.call(command, &payload).expect(command);
+        answer.unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn rule(&self) -> FolderRule {
+        self.book.rule(&self.rule_id).unwrap()
+    }
+
+    fn names(&self, folder: &str) -> Vec<String> {
+        files::read_folder(&self.root.join(folder)).unwrap()
+    }
+}
+
+impl Drop for Archive {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.base);
+    }
+}
+
+fn write(file: &Path) {
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, file.to_string_lossy().as_bytes()).unwrap();
+}
+
+#[test]
+fn new_photos_continue_the_numbers_of_the_folder_in_natural_order() {
+    let archive = Archive::new(&["Noël/Fête_007.jpg", "Noël/Fête_008.jpg", "Noël/old.jpg"]);
+    archive.add(&["Noël/new10.jpg", "Noël/new9.jpg", "Noël/notes.txt", "Noël/copy.jpg.part"]);
+    fs::write(archive.root.join("Noël/empty.jpg"), "").unwrap();
+    let snapshot = archive.call("scanRuleNow", json!({}));
+    let expected = [
+        "Fête_007.jpg", "Fête_008.jpg", "Fête_009.jpg", "Fête_010.jpg", "copy.jpg.part",
+        "empty.jpg", "notes.txt", "old.jpg",
+    ];
+    assert_eq!(archive.names("Noël"), expected);
+    let nine = fs::read_to_string(archive.root.join("Noël/Fête_009.jpg")).unwrap();
+    assert!(nine.ends_with("new9.jpg"));
+    let activity = &snapshot["recentActivity"][0];
+    assert_eq!(activity["newFilename"], "Fête_010.jpg");
+    assert_eq!(activity["sequenceNumber"], 10);
+    assert!(activity["destinationPath"].as_str().unwrap().ends_with("Fête_010.jpg"));
+    let folder = &snapshot["rules"][0]["discoveredSubfolders"][0];
+    assert_eq!(folder["nextSequencePreview"], "Fête_011");
+    // `old.jpg` and `empty.jpg`.
+    assert_eq!(folder["unnumberedFileCount"], 2);
+}
+
+#[test]
+fn undone_files_are_not_numbered_again() {
+    let archive = Archive::new(&["Lot/a.jpg"]);
+    archive.add(&["Lot/b.jpg", "Lot/c.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Lot"), ["Lot-1.jpg", "Lot-2.jpg", "a.jpg"]);
+    archive.call("undoLatestBatch", json!({}));
+    let snapshot = archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Lot"), ["a.jpg", "b.jpg", "c.jpg"]);
+    assert_eq!(snapshot["recentActivity"], json!([]));
+    assert_eq!(snapshot["lastError"], Value::Null);
+}
+
+#[test]
+fn an_undo_that_is_not_possible_says_why_and_can_be_tried_again() {
+    let archive = Archive::new(&["Lot/x.txt"]);
+    archive.add(&["Lot/b.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    archive.add(&["Lot/b.jpg"]);
+    let refused = archive.call("undoRename", json!({}));
+    let reason = "Cannot undo: b.jpg already exists in that folder.";
+    assert_eq!(refused["lastError"], reason);
+    assert_eq!(archive.call("setLanguage", json!({ "language": "fr" }))["lastError"],
+        "Impossible d'annuler : b.jpg existe déjà dans ce dossier.");
+    fs::remove_file(archive.root.join("Lot/b.jpg")).unwrap();
+    let id = refused["recentActivity"][0]["id"].clone();
+    let undone = archive.call("undoRename", json!({ "recordID": id }));
+    assert_eq!(undone["lastError"], Value::Null);
+    assert_eq!(archive.names("Lot"), ["b.jpg", "x.txt"]);
+}
+
+#[test]
+fn a_new_prefix_keeps_the_names_of_the_photos_already_there() {
+    let archive = Archive::new(&["Lot/x.txt"]);
+    archive.add(&["Lot/a.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    archive.add(&["Lot/b.jpg"]);
+    let settings = json!({ "relativePath": "Lot", "customPrefix": "Été", "isPaused": false,
+                           "counterScopeOverride": null });
+    archive.call("setSubfolderOverride", settings);
+    archive.add(&["Lot/c.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Lot"), ["Lot-1.jpg", "b.jpg", "x.txt", "Été-1.jpg"]);
+
+    archive.call("removeSubfolderOverride", json!({ "relativePath": "Lot" }));
+    assert_eq!(archive.rule().subfolder_overrides["Lot"].custom_prefix, "");
+}
+
+#[test]
+fn a_paused_subfolder_and_a_protected_library_are_left_alone() {
+    let archive = Archive::new(&["Lot/x.txt", "Photos.photoslibrary/originals/x.txt"]);
+    archive.add(&["Lot/a.jpg", "Photos.photoslibrary/originals/a.jpg"]);
+    let settings = json!({ "relativePath": "Lot", "customPrefix": "", "isPaused": true });
+    let snapshot = archive.call("setSubfolderOverride", settings);
+    assert_eq!(snapshot["rules"][0]["discoveredSubfolders"].as_array().unwrap().len(), 1);
+    archive.call("scanRuleNow", json!({}));
+    archive.call("setMasterFilesLocked", json!({ "locked": true }));
+    let locked = archive.call("executeNumberExisting", json!({}));
+    assert!(locked["lastError"].as_str().unwrap().contains("Master files lock"));
+    assert_eq!(archive.names("Lot"), ["a.jpg", "x.txt"]);
+    assert_eq!(archive.names("Photos.photoslibrary/originals"), ["a.jpg", "x.txt"]);
+}
+
+#[test]
+fn series_get_a_name_that_the_next_photos_use() {
+    let archive = Archive::new(&["Lot/A-1.jpg", "Lot/A-2.jpg", "Lot/B-1.jpg", "Lot/B-2.jpg"]);
+    let request = json!({ "relativeSubfolderPath": "Lot", "mode": "combine", "targetPrefix": "Noël" });
+    let preview = archive.call("previewSeriesAction", request.clone());
+    assert_eq!(preview["totalFiles"], 4);
+    archive.call("executeSeriesAction", request);
+    archive.add(&["Lot/new.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    let expected = ["Noël-1.jpg", "Noël-2.jpg", "Noël-3.jpg", "Noël-4.jpg", "Noël-5.jpg"];
+    assert_eq!(archive.names("Lot"), expected);
+    assert_eq!(archive.rule().subfolder_overrides["Lot"].custom_prefix, "Noël");
+}
+
+#[test]
+fn space_cleanup_shows_the_clearest_example_and_keeps_files_protected() {
+    let archive = Archive::new(&["Lot/ a  b.jpg", "Lot/ long name.jpg", "root  file.jpg"]);
+    let preview = archive.call("previewWhitespaceCleanup", json!({}));
+    assert_eq!([&preview["totalFiles"], &preview["affectedDirectories"]], [3, 2]);
+    let leading = json!({ "originalFilename": " long name.jpg", "cleanedFilename": "long name.jpg" });
+    assert_eq!(preview["categories"][0]["sample"], leading);
+
+    archive.call("executeWhitespaceCleanup", json!({ "kinds": ["leading"] }));
+    assert_eq!(archive.names("Lot"), ["a  b.jpg", "long name.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Lot"), ["a  b.jpg", "long name.jpg"]);
+}
+
+#[test]
+fn photos_at_the_root_go_where_the_person_decides() {
+    let archive = Archive::new(&["Chalet/Chalet-1.jpg", "Ski/ski.txt"]);
+    archive.add(&["chalet.jpg", "mariage.jpg", "ski.txt", "xy.jpg"]);
+    let preview = archive.call("previewRootInbox", json!({}));
+    let groups: Vec<_> = preview["groups"].as_array().unwrap().iter()
+        .map(|group| group["displayKeyword"].as_str().unwrap()).collect();
+    assert_eq!(groups, ["mariage", "xy"]);
+    archive.call("applyRootInboxRouting", json!({ "decisions": [
+        { "normalizedKeyword": "mariage", "filenames": ["mariage.jpg", "../state.json"],
+          "mode": "createAndMove", "targetSubfolder": "../mariage léa", "rememberRoute": true },
+        { "normalizedKeyword": "xy", "filenames": ["xy.jpg"], "mode": "moveToExisting",
+          "targetSubfolder": "../..", "rememberRoute": true },
+    ] }));
+    assert_eq!(archive.names("Mariage léa"), ["Mariage léa-1.jpg"]);
+    assert_eq!(archive.names(""), ["chalet.jpg", "ski.txt", "xy.jpg"]);
+    assert_eq!(archive.rule().saved_inbox_routes.len(), 1);
+    assert!(archive.base.join("state.json").exists());
+
+    archive.add(&["mariage.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Mariage léa"), ["Mariage léa-1.jpg", "Mariage léa-2.jpg"]);
+    assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg"]);
+}
+
+#[test]
+fn new_folders_get_a_clean_name_and_keep_their_settings() {
+    let archive = Archive::new(&["été/vieux/été.txt", "été/été-1.jpg"]);
+    let settings = json!({ "relativePath": "été/vieux", "customPrefix": "V", "isPaused": false });
+    archive.call("setSubfolderOverride", settings);
+    archive.add(&["été/new.jpg", "été/vieux/new.jpg"]);
+    let snapshot = archive.call("scanRuleNow", json!({}));
+    let folders = snapshot["rules"][0]["discoveredSubfolders"].as_array().unwrap();
+    let paths: Vec<_> = folders.iter().map(|folder| folder["relativePath"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["Été", "Été/Vieux"]);
+    assert_eq!(archive.names("Été/Vieux"), ["V-1.jpg", "été.txt"]);
+    assert_eq!(archive.names("Été"), ["été-1.jpg", "été-2.jpg"]);
+}
+
+#[test]
+fn a_folder_is_watched_once_and_system_folders_are_refused() {
+    let archive = Archive::with_mode(&["a.jpg"], RuleTargetMode::DirectFolder);
+    let again = archive.book.add_folder(&archive.root, RuleTargetMode::Subfolders);
+    assert_eq!(again.as_ref(), Some(&archive.rule_id));
+    let home = dirs::home_dir().unwrap();
+    assert_eq!(archive.book.add_folder(&home, RuleTargetMode::Subfolders), None);
+    assert!(archive.book.snapshot().last_error.unwrap().contains("cannot be watched"));
+    archive.add(&["b.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names(""), ["Photos-1.jpg", "a.jpg"]);
+}
+
+#[test]
+fn a_moved_folder_keeps_its_rule_and_its_history() {
+    let archive = Archive::new(&["Lot/x.txt"]);
+    archive.add(&["Lot/a.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    let moved = archive.base.join("Archives");
+    fs::rename(&archive.root, &moved).unwrap();
+    assert!(archive.book.snapshot().rules[0].needs_permission);
+    archive.book.relocate_folder(&archive.rule_id, &moved);
+    archive.book.undo_latest_action();
+    assert!(moved.join("Lot/a.jpg").exists());
+}
+
+#[test]
+fn an_invalid_request_is_refused_with_a_reason() {
+    let archive = Archive::new(&[]);
+    let answer = archive.book.call("setGlobalPause", &json!({ "paused": "yes" })).unwrap();
+    assert!(answer.unwrap_err().starts_with("Invalid setGlobalPause request"));
+    assert!(archive.book.call("detectFaces", &json!({})).is_none());
+}
+
+#[test]
+fn a_state_saved_by_version_1_11_5_on_windows_is_kept() {
+    let archive = Archive::new(&["noël/a.jpg", "b.jpg"]);
+    let folder = |path: &str| archive.root.join(path).to_string_lossy().to_string();
+    let rule = json!({
+        "id": "rule-1", "folderPath": folder(""), "isEnabled": true, "targetMode": "subfolders",
+        "customPrefix": "", "separator": "_", "zeroPadDigits": 3, "counterScope": "perFolder",
+        "mediaFilter": "photosOnly", "lowercaseExtension": true, "includeNestedSubfolders": true,
+        "autoNormalizeSubfolders": false, "knownPrefixes": ["Vieux"], "ignoredRootPrefixes": ["x_"],
+        "savedInboxRoutes": { "noel": "noël" },
+        "subfolderOverrides": {
+            "noël": { "customPrefix": "Fête", "isPaused": true, "counterScopeOverride": null }
+        },
+        "baselineByDir": { folder(""): ["b.jpg"], folder("noël"): ["a.jpg"] }
+    });
+    let record = json!({
+        "id": "act-1", "ruleID": "rule-1", "directoryPath": folder("noël"),
+        "originalFilename": "z.jpg", "newFilename": "Fête_001.jpg", "appliedPrefix": "Fête",
+        "sequenceNumber": 1, "timestamp": "2026-12-01T00:00:00.000Z",
+        "destinationPath": folder("noël/Fête_001.jpg"), "batchID": "batch-1"
+    });
+    let state = json!({
+        "isGloballyPaused": true, "masterFilesLocked": true, "launchAtLoginEnabled": false,
+        "showMenuBarExtra": true, "uiLanguage": "en", "lastError": null,
+        "rules": [rule], "recentActivity": [record]
+    });
+    fs::write(archive.base.join("state.json"), state.to_string()).unwrap();
+
+    let book = Archive::open(&archive.base);
+    let rule = book.rule("rule-1").unwrap();
+    let settings = &rule.subfolder_overrides["noël"];
+    assert_eq!(settings.custom_prefix, "Fête");
+    assert!(settings.is_paused && settings.baseline_filenames.contains("a.jpg"));
+    assert!(rule.baseline_filenames.contains("b.jpg"));
+    assert_eq!((rule.separator.as_str(), rule.zero_pad_digits), ("_", 3));
+    book.read(|state| {
+        assert!(state.is_globally_paused && state.master_files_locked);
+        assert_eq!(state.latest_action()[0].id, "act-1");
+    });
+
+    // Saved in the new form, then read again.
+    book.report(None);
+    book.call("setGlobalPause", &json!({ "paused": false })).unwrap().unwrap();
+    let saved = fs::read_to_string(archive.base.join("state.json")).unwrap();
+    assert!(!saved.contains("baselineByDir"));
+    assert_eq!(Archive::open(&archive.base).rule("rule-1"), Some(rule));
+}

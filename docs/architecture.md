@@ -22,6 +22,16 @@ Verso separates deterministic file-naming rules, macOS operating system adapters
 5. **`@verso/web` (`web/`)**
    React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `web/src/bridge/client.ts`.
 
+## Watched folders
+
+`crates/verso-core/src/naming` holds the naming rules: numbers, series, spaces, capitals and the choice of a subfolder. It never touches the disk. `crates/verso-core/src/rules` keeps the settings and the history, and does every rename. `RuleBook` is its only entry point: `RuleBook::call` answers the commands of the interface about watched folders. The Windows app uses it; the macOS app still uses its Swift copy until it is switched over.
+
+- `shared/fixtures/naming-reference.json` holds names and the answers both apps must give. A Swift test and a Rust test check the same file.
+- One action at a time renames files. The state is locked only to read or change it, never during work on the disk.
+- A rename never replaces a file. The renames of one action share a batch and are undone together.
+- Numbering waits until new files stop changing, once for all folders.
+- A state file from an earlier version is converted when it is opened (`AppState::upgrade`).
+
 ## Photo index
 
 `crates/verso-core/src/photo_index` stores the metadata of the photos and what Verso learned by looking at them in one SQLite file, `verso-index.sqlite`, and finds people, copies and look-alike photos in it. `photo_library.rs` is the only entry point for reading, editing, rotating and following photos, so both apps keep the index and the undo history in step. Each host only looks at the pictures: Vision and Core ML on macOS (`PhotoIndexer.swift`), `ai_engine.rs` elsewhere.
