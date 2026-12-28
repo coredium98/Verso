@@ -2758,9 +2758,7 @@ final class DaemonController {
     }
 
     func detectFaces(filePath: String) async -> [FaceRegion] {
-        return await Task.detached(priority: .userInitiated) {
-            FaceDetector.detectFaces(inFilePath: filePath)
-        }.value
+        await PictureAnalysis.run { FaceDetector.detectFaces(inFilePath: filePath) }
     }
 
     func searchContacts(query: String) async -> [String] {
@@ -2858,9 +2856,9 @@ final class DaemonController {
             inFlightDirectories.remove(dir)
             suppressedMetadataDirectories[dir] = Date().addingTimeInterval(2.5)
         }
-        return try await Task.detached(priority: .userInitiated) {
+        return try await PictureAnalysis.run {
             try ScanRestorationEngine.splitFlatbedScan(filePath: filePath)
-        }.value
+        }
     }
 
     func previewPhotoRestoration(filePath: String, strength: Double) async throws -> PhotoRestorationPreviewDTO {
