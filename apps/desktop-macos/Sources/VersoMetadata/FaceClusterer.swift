@@ -439,84 +439,27 @@ public enum FaceClusterer {
         var unknownClusters: [UnknownFaceClusterDTO] = []
 
         if n > 0 {
-            // Cap pairwise matrix to 1,200 faces per scope to guarantee < 25 ms clustering time
-            let capped = Array(remainingForClustering.prefix(1200))
-            let m = capped.count
-            var simMatrix = [Float](repeating: -1.0, count: m * m)
-            for i in 0..<m {
-                simMatrix[i * m + i] = 1.0
-                for j in (i + 1)..<m {
-                    let s = FaceEmbeddingEngine.cosineSimilarity(capped[i].row.embedding, capped[j].row.embedding)
-                    simMatrix[i * m + j] = s
-                    simMatrix[j * m + i] = s
-                }
-            }
+            let clusters = PhotoGrouping.similarFaces(
+                embeddings: remainingForClustering.map(\.row.embedding),
+                photoPaths: remainingForClustering.map(\.row.filePath),
+                minimumAverage: clusterAvgThreshold,
+                minimumSimilarity: clusterMinThreshold
+            )
 
-            var clusters: [[Int]] = (0..<m).map { [$0] }
-            var clusterPhotoPaths: [Set<String>] = (0..<m).map { [capped[$0].row.filePath] }
-
-            while clusters.count > 1 {
-                var bestPair: (a: Int, b: Int, avgSim: Float)?
-
-                for a in 0..<clusters.count {
-                    for b in (a + 1)..<clusters.count {
-                        // Same-photo disjointness constraint: two faces in the exact same photo cannot belong to the same person
-                        if !clusterPhotoPaths[a].isDisjoint(with: clusterPhotoPaths[b]) {
-                            continue
-                        }
-
-                        var sumSim: Float = 0
-                        var minSim: Float = 1.0
-                        let membersA = clusters[a]
-                        let membersB = clusters[b]
-
-                        outerLoop: for idxA in membersA {
-                            for idxB in membersB {
-                                let s = simMatrix[idxA * m + idxB]
-                                if s < clusterMinThreshold {
-                                    minSim = s
-                                    break outerLoop
-                                }
-                                if s < minSim { minSim = s }
-                                sumSim += s
-                            }
-                        }
-
-                        guard minSim >= clusterMinThreshold else { continue }
-                        let avgSim = sumSim / Float(membersA.count * membersB.count)
-                        guard avgSim >= clusterAvgThreshold else { continue }
-
-                        if let currentBest = bestPair {
-                            if avgSim > currentBest.avgSim {
-                                bestPair = (a, b, avgSim)
-                            }
-                        } else {
-                            bestPair = (a, b, avgSim)
-                        }
-                    }
-                }
-
-                guard let merge = bestPair else { break }
-                clusters[merge.a].append(contentsOf: clusters[merge.b])
-                clusterPhotoPaths[merge.a].formUnion(clusterPhotoPaths[merge.b])
-                clusters.remove(at: merge.b)
-                clusterPhotoPaths.remove(at: merge.b)
-            }
-
-            let includeSingletons = m <= 24
+            let includeSingletons = n <= 24
 
             for memberIndices in clusters {
                 if memberIndices.count < 2 && !includeSingletons {
                     continue
                 }
 
-                let vectors = memberIndices.map { capped[$0].row.embedding }
+                let vectors = memberIndices.map { remainingForClustering[$0].row.embedding }
                 let centroid = FaceEmbeddingEngine.computeCentroid(vectors)
 
                 let scoredMembers: [(idx: Int, sim: Float, pct: Int)] = memberIndices.map { idx in
                     let sim = centroid.isEmpty
                         ? 1.0
-                        : FaceEmbeddingEngine.cosineSimilarity(capped[idx].row.embedding, centroid)
+                        : FaceEmbeddingEngine.cosineSimilarity(remainingForClustering[idx].row.embedding, centroid)
                     let pct = memberIndices.count == 1
                         ? 95
                         : Self.cosineToConfidencePct(sim, floor: clusterMinThreshold)
@@ -528,8 +471,8 @@ public enum FaceClusterer {
                     if abs(lhs.sim - rhs.sim) > 0.005 {
                         return lhs.sim > rhs.sim
                     }
-                    let cL = capped[lhs.idx]
-                    let cR = capped[rhs.idx]
+                    let cL = remainingForClustering[lhs.idx]
+                    let cR = remainingForClustering[rhs.idx]
                     return Self.isPreferredRepresentative(
                         lhsFilename: cL.item.filename,
                         lhsRelativeFolder: cL.item.relativeFolder,
@@ -540,14 +483,14 @@ public enum FaceClusterer {
                     )
                 }
 
-                let clusterCandidates = scoredMembers.map { capped[$0.idx] }
+                let clusterCandidates = scoredMembers.map { remainingForClustering[$0.idx] }
                 let dupGroupByLocalIdx = Self.computeVisualDuplicateGroupIDs(
                     candidates: clusterCandidates,
                     mediaDHashesByPath: mediaDHashesByPath
                 )
 
                 let faceDTOs: [ClusteredFaceItemDTO] = scoredMembers.enumerated().map { (localIdx, entry) in
-                    let c = capped[entry.idx]
+                    let c = remainingForClustering[entry.idx]
                     return ClusteredFaceItemDTO(
                         id: c.row.faceKey,
                         dismissKey: c.clusterDismissKey,
@@ -643,54 +586,50 @@ public enum FaceClusterer {
         let count = candidates.count
         guard count >= 2 else { return [:] }
 
-        var parent = Array(0..<count)
-        func find(_ x: Int) -> Int {
-            var cur = x
-            while parent[cur] != cur {
-                parent[cur] = parent[parent[cur]]
-                cur = parent[cur]
-            }
-            return cur
-        }
-        func union(_ a: Int, _ b: Int) {
-            let ra = find(a)
-            let rb = find(b)
-            if ra != rb {
-                parent[rb] = ra
+        // Photos with a hash are grouped by photo. The others are compared by face position.
+        var groupOf = Array(0..<count)
+        var hashed: [(face: Int, hash: UInt64)] = []
+        var firstFace: [String: Int] = [:]
+        for (index, candidate) in candidates.enumerated() {
+            guard let hash = mediaDHashesByPath[candidate.row.filePath] else { continue }
+            if let known = firstFace[candidate.row.filePath] {
+                groupOf[index] = known
+            } else {
+                firstFace[candidate.row.filePath] = index
+                hashed.append((index, hash))
             }
         }
-
-        for i in 0..<count {
-            let ci = candidates[i]
-            let hi = mediaDHashesByPath[ci.row.filePath]
-            for j in (i + 1)..<count {
-                let cj = candidates[j]
-                if ci.row.filePath == cj.row.filePath { continue }
-                let hj = mediaDHashesByPath[cj.row.filePath]
-                if let a = hi, let b = hj {
-                    if (a ^ b).nonzeroBitCount <= maxHammingDistance {
-                        union(i, j)
-                    }
-                } else {
-                    let sameBbox =
-                        abs(ci.row.x - cj.row.x) <= 0.005
-                        && abs(ci.row.y - cj.row.y) <= 0.005
-                        && abs(ci.row.width - cj.row.width) <= 0.005
-                        && abs(ci.row.height - cj.row.height) <= 0.005
-                    if sameBbox && FaceEmbeddingEngine.cosineSimilarity(ci.row.embedding, cj.row.embedding) >= 0.995 {
-                        union(i, j)
-                    }
+        for group in PhotoGrouping.similarHashes(hashed.map(\.hash), maxDistance: maxHammingDistance) {
+            let faces = Set(group.members.map { hashed[$0].face })
+            let first = hashed[group.members[0]].face
+            for index in groupOf.indices where faces.contains(groupOf[index]) {
+                groupOf[index] = first
+            }
+        }
+        for i in 0..<count where mediaDHashesByPath[candidates[i].row.filePath] == nil {
+            let row = candidates[i].row
+            for j in 0..<count {
+                let other = candidates[j].row
+                let samePlace = abs(row.x - other.x) <= 0.005
+                    && abs(row.y - other.y) <= 0.005
+                    && abs(row.width - other.width) <= 0.005
+                    && abs(row.height - other.height) <= 0.005
+                guard row.filePath != other.filePath, samePlace,
+                      FaceEmbeddingEngine.cosineSimilarity(row.embedding, other.embedding) >= 0.995 else { continue }
+                let (from, to) = (groupOf[j], groupOf[i])
+                for index in groupOf.indices where groupOf[index] == from {
+                    groupOf[index] = to
                 }
             }
         }
 
         var buckets: [Int: [Int]] = [:]
-        for idx in 0..<count {
-            buckets[find(idx), default: []].append(idx)
+        for index in 0..<count {
+            buckets[groupOf[index], default: []].append(index)
         }
 
         var result: [Int: String] = [:]
-        for (_, members) in buckets where members.count >= 2 {
+        for members in buckets.values where Set(members.map { candidates[$0].row.filePath }).count >= 2 {
             let primaryIdx = members.min { lhs, rhs in
                 let cL = candidates[lhs]
                 let cR = candidates[rhs]

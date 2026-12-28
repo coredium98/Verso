@@ -816,43 +816,11 @@ public enum ScanIntelligenceEngine {
             guard let h = mediaRows[p.filePath]?.dhash else { return nil }
             return (p, h)
         }
-        guard hashedPhotos.count >= 2, hashedPhotos.count <= 2500 else { return [] }
 
-        let n = hashedPhotos.count
-        var parent = Array(0..<n)
-        var groupMinDist = Array(repeating: Int.max, count: n)
-
-        func find(_ x: Int) -> Int {
-            var cur = x
-            while parent[cur] != cur {
-                parent[cur] = parent[parent[cur]]
-                cur = parent[cur]
-            }
-            return cur
-        }
-
-        for i in 0..<n {
-            for j in (i + 1)..<n {
-                let dist = hammingDistance(hashedPhotos[i].hash, hashedPhotos[j].hash)
-                if dist <= maxHammingDistance {
-                    let ri = find(i)
-                    let rj = find(j)
-                    let mergedDist = min(dist, min(groupMinDist[ri], groupMinDist[rj]))
-                    if ri != rj {
-                        parent[rj] = ri
-                    }
-                    groupMinDist[ri] = mergedDist
-                }
-            }
-        }
-
-        var buckets: [Int: [MediaMetadataSummary]] = [:]
-        for i in 0..<n {
-            buckets[find(i), default: []].append(hashedPhotos[i].photo)
-        }
-
+        let similar = PhotoGrouping.similarHashes(hashedPhotos.map(\.hash), maxDistance: maxHammingDistance)
         var groups: [DuplicateScanGroupDTO] = []
-        for (rootIdx, members) in buckets where members.count >= 2 {
+        for group in similar {
+            let members = group.members.map { hashedPhotos[$0].photo }
             // Rank master candidate: lossless TIFF/PNG > pixel area (or optical sharpness when resolution is within 10%) > largest byte size
             let sorted = members.sorted { lhs, rhs in
                 let lhsLossless = isLosslessExtension(lhs.filename) ? 1 : 0
@@ -890,11 +858,10 @@ public enum ScanIntelligenceEngine {
                     sharpnessScore: mediaRows[m.filePath]?.sharpnessScore
                 )
             }
-            let minD = groupMinDist[rootIdx] == Int.max ? 0 : groupMinDist[rootIdx]
             groups.append(
                 DuplicateScanGroupDTO(
                     groupID: "dup-\(dtos[0].filePath)",
-                    hammingDistance: minD,
+                    hammingDistance: group.minDistance,
                     members: dtos
                 )
             )

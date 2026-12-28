@@ -1,3 +1,4 @@
+use crate::grouping::{cluster_faces, group_similar_hashes, similarity, FaceThresholds};
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::naming::MediaKind;
 use rusqlite::{params, Connection};
@@ -7,6 +8,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Different bits allowed between the perceptual hashes of two copies of the same photo.
+const DUPLICATE_MAX_DISTANCE: u32 = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -871,51 +875,17 @@ pub fn analyze_folder_scans_rust(
         );
     }
 
-    // Group duplicates with Hamming distance <= 5
-    let hashed_vec: Vec<(&MediaMetadataDTO, u64)> = local_photos
+    let hashed: Vec<(&MediaMetadataDTO, u64)> = local_photos
         .iter()
         .filter_map(|&p| hashes.get(&p.file_path).map(|&h| (p, h)))
         .collect();
-    let n = hashed_vec.len();
-    let mut duplicate_groups = Vec::new();
-
-    if (2..=2500).contains(&n) {
-        let mut parent: Vec<usize> = (0..n).collect();
-        let mut min_dist: Vec<u32> = vec![u32::MAX; n];
-
-        fn find(parent: &mut [usize], mut x: usize) -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
-            }
-            x
-        }
-
-        for i in 0..n {
-            for j in (i + 1)..n {
-                let d = (hashed_vec[i].1 ^ hashed_vec[j].1).count_ones();
-                if d <= 5 {
-                    let ri = find(&mut parent, i);
-                    let rj = find(&mut parent, j);
-                    let md = d.min(min_dist[ri].min(min_dist[rj]));
-                    if ri != rj {
-                        parent[rj] = ri;
-                    }
-                    min_dist[ri] = md;
-                }
-            }
-        }
-
-        let mut buckets: HashMap<usize, Vec<&MediaMetadataDTO>> = HashMap::new();
-        for i in 0..n {
-            let r = find(&mut parent, i);
-            buckets.entry(r).or_default().push(hashed_vec[i].0);
-        }
-
-        for (root_idx, mut members) in buckets {
-            if members.len() < 2 {
-                continue;
-            }
+    let photo_hashes: Vec<u64> = hashed.iter().map(|&(_, hash)| hash).collect();
+    let mut duplicate_groups: Vec<DuplicateScanGroupDTO> =
+        group_similar_hashes(&photo_hashes, DUPLICATE_MAX_DISTANCE)
+        .into_iter()
+        .map(|group| {
+            let mut members: Vec<&MediaMetadataDTO> =
+                group.members.iter().map(|&index| hashed[index].0).collect();
             members.sort_by(|a, b| {
                 let a_lossless = a.filename.to_lowercase().ends_with(".tif")
                     || a.filename.to_lowercase().ends_with(".tiff")
@@ -977,19 +947,14 @@ pub fn analyze_folder_scans_rust(
                     sharpness_score: media_rows.get(&m.file_path).and_then(|r| r.sharpness_score),
                 })
                 .collect();
-            let dist = if min_dist[root_idx] == u32::MAX {
-                0
-            } else {
-                min_dist[root_idx]
-            };
-            duplicate_groups.push(DuplicateScanGroupDTO {
+            DuplicateScanGroupDTO {
                 group_id: format!("dup-{}", dtos[0].file_path),
-                hamming_distance: dist,
+                hamming_distance: group.min_distance,
                 members: dtos,
-            });
-        }
-        duplicate_groups.sort_by(|a, b| a.hamming_distance.cmp(&b.hamming_distance));
-    }
+            }
+        })
+        .collect();
+    duplicate_groups.sort_by_key(|group| group.hamming_distance);
 
     FolderScanAnalysisDTO {
         insights,
@@ -1049,7 +1014,7 @@ pub fn find_visually_similar_photos_rust(
         if row.feature_print.len() != anchor_fp.len() {
             continue;
         }
-        let cos = cosine_similarity(&anchor_fp, &row.feature_print);
+        let cos = similarity(&anchor_fp, &row.feature_print);
         let pct = ((cos as f64) * 100.0).round().clamp(0.0, 100.0) as i32;
         if pct < min_similarity_pct {
             continue;
@@ -1094,13 +1059,6 @@ pub fn find_visually_similar_photos_rust(
         anchor_file_path: anchor_file_path.to_string(),
         matches,
     }
-}
-
-pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
-    if a.is_empty() || a.len() != b.len() {
-        return -1.0;
-    }
-    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
 
 pub fn l2_normalize(v: &[f32]) -> Vec<f32> {
@@ -1209,53 +1167,61 @@ fn compute_visual_duplicate_group_ids(
         return HashMap::new();
     }
 
-    let mut parent: Vec<usize> = (0..count).collect();
-    fn find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
+    // Photos with a hash are grouped by photo. The others are compared by face position.
+    let mut group_of: Vec<usize> = (0..count).collect();
+    let mut hashed: Vec<(usize, u64)> = Vec::new();
+    let mut first_face: HashMap<&str, usize> = HashMap::new();
+    for (index, (row, _)) in candidates.iter().enumerate() {
+        if let Some(&hash) = media_dhashes.get(&row.file_path) {
+            group_of[index] = *first_face.entry(&row.file_path).or_insert_with(|| {
+                hashed.push((index, hash));
+                index
+            });
         }
-        x
     }
-
-    for i in 0..count {
-        let (ri, _) = candidates[i];
-        let hi = media_dhashes.get(&ri.file_path).copied();
-        for j in (i + 1)..count {
-            let (rj, _) = candidates[j];
-            if ri.file_path == rj.file_path {
-                continue;
+    let hashes: Vec<u64> = hashed.iter().map(|&(_, hash)| hash).collect();
+    for group in group_similar_hashes(&hashes, max_hamming_distance) {
+        let faces: Vec<usize> = group.members.iter().map(|&m| hashed[m].0).collect();
+        for label in &mut group_of {
+            if faces.contains(label) {
+                *label = faces[0];
             }
-            let hj = media_dhashes.get(&rj.file_path).copied();
-            let is_dup = match (hi, hj) {
-                (Some(a), Some(b)) => (a ^ b).count_ones() <= max_hamming_distance,
-                _ => {
-                    let same_bbox = (ri.x - rj.x).abs() <= 0.005
-                        && (ri.y - rj.y).abs() <= 0.005
-                        && (ri.width - rj.width).abs() <= 0.005
-                        && (ri.height - rj.height).abs() <= 0.005;
-                    same_bbox && cosine_similarity(&ri.embedding, &rj.embedding) >= 0.995
-                }
-            };
-            if is_dup {
-                let root_i = find(&mut parent, i);
-                let root_j = find(&mut parent, j);
-                if root_i != root_j {
-                    parent[root_j] = root_i;
+        }
+    }
+    for i in 0..count {
+        let row = candidates[i].0;
+        if media_dhashes.contains_key(&row.file_path) {
+            continue;
+        }
+        for j in 0..count {
+            let other = candidates[j].0;
+            let same_place = (row.x - other.x).abs() <= 0.005
+                && (row.y - other.y).abs() <= 0.005
+                && (row.width - other.width).abs() <= 0.005
+                && (row.height - other.height).abs() <= 0.005;
+            if row.file_path != other.file_path
+                && same_place
+                && similarity(&row.embedding, &other.embedding) >= 0.995
+            {
+                let (from, to) = (group_of[j], group_of[i]);
+                for label in &mut group_of {
+                    if *label == from {
+                        *label = to;
+                    }
                 }
             }
         }
     }
 
     let mut buckets: HashMap<usize, Vec<usize>> = HashMap::new();
-    for idx in 0..count {
-        let root = find(&mut parent, idx);
-        buckets.entry(root).or_default().push(idx);
+    for (index, &group) in group_of.iter().enumerate() {
+        buckets.entry(group).or_default().push(index);
     }
 
     let mut result = HashMap::new();
-    for (_, members) in buckets {
-        if members.len() < 2 {
+    for members in buckets.into_values() {
+        let photo = |index: usize| candidates[index].0.file_path.as_str();
+        if members.iter().all(|&m| photo(m) == photo(members[0])) {
             continue;
         }
         let primary_idx = *members
@@ -1449,9 +1415,9 @@ pub fn cluster_indexed_faces_with_gallery_and_dhashes(
             if dismissed_keys.contains(&d_key) {
                 continue;
             }
-            let mut score = cosine_similarity(&cand.row.embedding, centroid);
+            let mut score = similarity(&cand.row.embedding, centroid);
             for ex in exemplars {
-                let s = cosine_similarity(&cand.row.embedding, ex);
+                let s = similarity(&cand.row.embedding, ex);
                 if s > score {
                     score = s;
                 }
@@ -1524,69 +1490,22 @@ pub fn cluster_indexed_faces_with_gallery_and_dhashes(
     });
 
     let mut unknown_clusters: Vec<UnknownFaceClusterDTO> = Vec::new();
-    let m = remaining.len().min(1200);
+    let m = remaining.len();
     if m > 0 {
-        let mut sim_matrix = vec![-1.0f32; m * m];
-        for i in 0..m {
-            sim_matrix[i * m + i] = 1.0;
-            for j in (i + 1)..m {
-                let s = cosine_similarity(&remaining[i].row.embedding, &remaining[j].row.embedding);
-                sim_matrix[i * m + j] = s;
-                sim_matrix[j * m + i] = s;
-            }
-        }
-
-        let mut clusters: Vec<Vec<usize>> = (0..m).map(|i| vec![i]).collect();
-        let mut cluster_paths: Vec<HashSet<String>> = (0..m)
-            .map(|i| {
-                let mut s = HashSet::new();
-                s.insert(remaining[i].row.file_path.clone());
-                s
+        let mut photo_ids: HashMap<&str, u32> = HashMap::new();
+        let photos: Vec<u32> = remaining
+            .iter()
+            .map(|face| {
+                let next = photo_ids.len() as u32;
+                *photo_ids.entry(&face.row.file_path).or_insert(next)
             })
             .collect();
-
-        while clusters.len() > 1 {
-            let mut best_pair: Option<(usize, usize, f32)> = None;
-            for a in 0..clusters.len() {
-                for b in (a + 1)..clusters.len() {
-                    if !cluster_paths[a].is_disjoint(&cluster_paths[b]) {
-                        continue;
-                    }
-                    let mut sum_sim = 0.0f32;
-                    let mut min_sim = 1.0f32;
-                    'outer: for &ia in &clusters[a] {
-                        for &ib in &clusters[b] {
-                            let s = sim_matrix[ia * m + ib];
-                            if s < cluster_min_threshold {
-                                min_sim = s;
-                                break 'outer;
-                            }
-                            if s < min_sim {
-                                min_sim = s;
-                            }
-                            sum_sim += s;
-                        }
-                    }
-                    if min_sim < cluster_min_threshold {
-                        continue;
-                    }
-                    let avg = sum_sim / ((clusters[a].len() * clusters[b].len()) as f32);
-                    if avg < cluster_avg_threshold {
-                        continue;
-                    }
-                    if best_pair.as_ref().map(|bp| avg > bp.2).unwrap_or(true) {
-                        best_pair = Some((a, b, avg));
-                    }
-                }
-            }
-            let Some((a, b, _)) = best_pair else {
-                break;
-            };
-            let moved = clusters.remove(b);
-            let moved_paths = cluster_paths.remove(b);
-            clusters[a].extend(moved);
-            cluster_paths[a].extend(moved_paths);
-        }
+        let embeddings: Vec<&[f32]> = remaining.iter().map(|f| f.row.embedding.as_slice()).collect();
+        let thresholds = FaceThresholds {
+            average: cluster_avg_threshold,
+            minimum: cluster_min_threshold,
+        };
+        let clusters = cluster_faces(&embeddings, &photos, thresholds);
 
         let include_singletons = m <= 24;
         for members in clusters {
@@ -1604,7 +1523,7 @@ pub fn cluster_indexed_faces_with_gallery_and_dhashes(
                     let s = if centroid.is_empty() {
                         1.0
                     } else {
-                        cosine_similarity(&remaining[i].row.embedding, &centroid)
+                        similarity(&remaining[i].row.embedding, &centroid)
                     };
                     let pct = if members.len() == 1 {
                         95

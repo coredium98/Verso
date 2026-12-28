@@ -949,7 +949,8 @@ pub fn index_single_photo_rust(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index_db::{cluster_indexed_faces, cosine_similarity, VersoIndexDB};
+    use crate::grouping::similarity;
+    use crate::index_db::{cluster_indexed_faces, VersoIndexDB};
     use crate::naming::MediaKind;
     use image::Rgb;
     use std::collections::HashSet;
@@ -1081,7 +1082,7 @@ mod tests {
         assert_eq!(faces1[0].embedding.len(), 128);
         assert!(row1.scene_tags.iter().any(|t| t == "sky"));
         assert!(row1.scene_tags.iter().any(|t| t == "people"));
-        assert!(cosine_similarity(&faces1[0].embedding, &faces2[0].embedding) > 0.90);
+        assert!(similarity(&faces1[0].embedding, &faces2[0].embedding) > 0.90);
 
         let db_path = tmp.join("index.sqlite");
         let db = VersoIndexDB::new(Some(db_path));
@@ -1133,7 +1134,7 @@ mod tests {
         let fp_b = extract_scene_feature_print(&sharp_img);
         let fp_c = extract_scene_feature_print(&yellow_img);
         assert_eq!(fp_a.len(), 96);
-        assert!(cosine_similarity(&fp_a, &fp_b) > 0.99);
-        assert!(cosine_similarity(&fp_a, &fp_c) < 0.70);
+        assert!(similarity(&fp_a, &fp_b) > 0.99);
+        assert!(similarity(&fp_a, &fp_c) < 0.70);
     }
 }
