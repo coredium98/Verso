@@ -18,7 +18,8 @@ enum PhotoApps {
         let perFormat = formats.values.map { NSWorkspace.shared.urlsForApplications(toOpen: $0) }
         guard let first = perFormat.first, let photo = photos.first else { return [] }
         let common = perFormat.dropFirst().map(Set.init)
-        let isDefault = { [usual = NSWorkspace.shared.urlForApplication(toOpen: photo)] in $0 == usual }
+        let usual = NSWorkspace.shared.urlForApplication(toOpen: photo)
+        let isDefault = { (app: URL) -> Bool in app == usual }
 
         var names = Set<String>()
         let apps = first

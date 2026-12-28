@@ -8,12 +8,15 @@ use crate::metadata_engine::{
     changed_paths, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
 };
 use crate::photo_index::PhotoIndex;
+use crate::safe_file::is_held_by_a_writer;
 use crate::sidecar;
 use image::codecs::jpeg::JpegEncoder;
 use image::DynamicImage;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const JPEG_QUALITY: u8 = 92;
 
@@ -53,9 +56,13 @@ impl PhotoLibrary {
             .filter(|(_, item)| !item.metadata_loaded)
             .map(|(position, item)| (position, item.clone()))
             .unzip();
+        wait_for_other_programs(&fresh);
         fresh.iter_mut().for_each(read_header);
         self.metadata.describe(&mut fresh);
-        let _ = self.index.save_metadata(&fresh);
+        // What could not be read now must be read the next time.
+        let complete: Vec<MediaMetadataDTO> =
+            fresh.iter().filter(|item| !is_busy(item)).cloned().collect();
+        let _ = self.index.save_metadata(&complete);
         for (position, item) in unread.into_iter().zip(fresh) {
             items[position] = item;
         }
@@ -157,6 +164,24 @@ impl PhotoLibrary {
     }
 }
 
+/// True while another program holds the photo or its sidecar.
+fn is_busy(item: &MediaMetadataDTO) -> bool {
+    let photo = Path::new(&item.file_path);
+    is_held_by_a_writer(photo)
+        || sidecar::existing(photo).is_some_and(|sidecar| is_held_by_a_writer(&sidecar))
+}
+
+/// Programs usually close a file just after they save it.
+fn wait_for_other_programs(items: &[MediaMetadataDTO]) {
+    const LONGEST_WAIT: Duration = Duration::from_secs(1);
+    let start = Instant::now();
+    for item in items {
+        while is_busy(item) && start.elapsed() < LONGEST_WAIT {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,6 +271,9 @@ mod tests {
         fs::write(&sidecar, text).unwrap();
         let file = File::options().write(true).open(&sidecar).unwrap();
         file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        // The other program still holds the file. Windows then refuses to open it.
+        let _ = test.caption();
+        drop(file);
         assert_eq!(test.caption().as_deref(), Some("other"));
     }
 }

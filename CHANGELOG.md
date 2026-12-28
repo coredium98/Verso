@@ -13,6 +13,7 @@ All notable changes to Verso are documented in this file.
 
 ### Changed
 
+- A photo that another program is still saving is read again as soon as it is free, on Windows.
 - The details of a camera RAW photo are written in a `.xmp` file beside it, and the photo itself is not modified. That file follows the photo when it is renamed, moved, exported or put in the trash.
 
 ## [1.14.0] - 2026-12-28
