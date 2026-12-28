@@ -16,7 +16,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    target: "safari17",
+    // The web views of macOS and of Windows. Edge 111 is the first with `color-mix`.
+    target: ["safari17", "edge111"],
   },
   test: {
     environment: "jsdom",

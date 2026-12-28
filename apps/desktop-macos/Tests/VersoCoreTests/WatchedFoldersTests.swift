@@ -66,20 +66,18 @@ struct WatchedFoldersTests {
             defer { folders.stop() }
             _ = try #require(await folders.add([album], targetMode: .directFolder))
 
+            // An empty file is a copy that has not started. The other photo shows that Verso looked.
             let copy = album.appendingPathComponent("scan.jpg")
-            let handle = try {
-                try Data("start".utf8).write(to: copy)
-                return try FileHandle(forWritingTo: copy)
-            }()
-            for _ in 0..<40 {
-                try handle.seekToEnd()
-                try handle.write(contentsOf: Data("more".utf8))
-                try await Task.sleep(for: .milliseconds(25))
-            }
-            #expect(try names(album) == ["scan.jpg"])
+            try Data().write(to: copy)
+            try Data("photo".utf8).write(to: album.appendingPathComponent("other.jpg"))
+            try await waitUntil { try names(album).contains("Album-1.jpg") }
+            #expect(try names(album) == ["Album-1.jpg", "scan.jpg"])
+
+            let handle = try FileHandle(forWritingTo: copy)
+            try handle.write(contentsOf: Data("scan".utf8))
             try handle.close()
-            try await waitUntil { try names(album) == ["Album-1.jpg"] }
-            #expect(try names(album) == ["Album-1.jpg"])
+            try await waitUntil { try names(album) == ["Album-1.jpg", "Album-2.jpg"] }
+            #expect(try names(album) == ["Album-1.jpg", "Album-2.jpg"])
         }
     }
 
