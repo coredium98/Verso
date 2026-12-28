@@ -278,6 +278,7 @@ describe("Local AI event/roll predictions, bilingual captions, and same-scene pr
         language="fr"
         t={getCatalog("fr")}
         onQuickLook={() => {}}
+        runCommand={async () => null}
         onStatusNotice={(m) => notices.push(m)}
         onError={() => {}}
       />,

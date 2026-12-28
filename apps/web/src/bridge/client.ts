@@ -147,6 +147,18 @@ export type BridgeCommandMap = {
     payload: { ruleID: string; prefix: string };
     result: RootInboxPreviewDTO;
   };
+  renamePhoto: {
+    payload: { filePath: string; name: string };
+    result: AppSnapshot;
+  };
+  movePhotos: {
+    payload: { ruleID: string; filePaths: string[]; relativePath: string };
+    result: AppSnapshot;
+  };
+  trashPhotos: {
+    payload: { filePaths: string[] };
+    result: AppSnapshot;
+  };
   undoRename: {
     payload?: { recordID?: string | null };
     result: AppSnapshot;

@@ -6,6 +6,7 @@ struct NativeMenuAction: Encodable, Sendable {
     enum Kind: String, Encodable {
         case toggleInspector
         case quickLookSelected
+        case photoAction
         case focusSubfolderSearch
         case newSubfolder
         case undoLatestAction

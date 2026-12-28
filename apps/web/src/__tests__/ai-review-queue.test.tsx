@@ -239,6 +239,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
         t={getCatalog("fr")}
         onQuickLook={() => {}}
         onOpenStudio={() => {}}
+        runCommand={async () => null}
         onStatusNotice={(m) => notices.push(m)}
         onError={() => {}}
       />,

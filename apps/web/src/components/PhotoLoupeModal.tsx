@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLatest } from "../hooks/useLatest";
 import { useStoredPhotoDraft } from "../hooks/useStoredPhotoDraft";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { useZoomPan } from "../hooks/useZoomPan";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
+import { hasNativeToolbar } from "../utils/platform";
 import { LoupeFooter } from "./loupe/LoupeFooter";
 import { LoupeInspector } from "./loupe/LoupeInspector";
 import { LoupeStage } from "./loupe/LoupeStage";
 import { SfIcon } from "./SfIcons";
+
+const SLIDE_SECONDS = 4;
 
 interface PhotoLoupeModalProps {
   items: MediaMetadataDTO[];
@@ -22,6 +26,7 @@ interface PhotoLoupeModalProps {
   /** Resolves to `true` once the photo is saved. */
   onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<boolean>;
   onNativeQuickLook: (filePath: string) => void;
+  onTrash?: (filePath: string) => void;
   onClose: () => void;
 }
 
@@ -37,6 +42,7 @@ export function PhotoLoupeModal({
   onOpenFaceTagModal,
   onApplyMetadata,
   onNativeQuickLook,
+  onTrash,
   onClose,
 }: PhotoLoupeModalProps) {
   const [showFaces, setShowFaces] = useState(true);
@@ -44,6 +50,7 @@ export function PhotoLoupeModal({
     Boolean(onApplyMetadata) && defaultInspectorOpen,
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const photo = items[activeIndex] ?? null;
   const filePath = photo?.filePath;
@@ -54,6 +61,14 @@ export function PhotoLoupeModal({
 
   const goPrevious = activeIndex > 0 ? () => onChangeIndex(activeIndex - 1) : undefined;
   const goNext = activeIndex < items.length - 1 ? () => onChangeIndex(activeIndex + 1) : undefined;
+
+  // The slideshow starts again after the last photo.
+  const showNextRef = useLatest(() => onChangeIndex((activeIndex + 1) % items.length));
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = window.setTimeout(() => showNextRef.current(), SLIDE_SECONDS * 1000);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, isPlaying, showNextRef]);
 
   const save = async (thenNext: boolean) => {
     if (!filePath || !onApplyMetadata || isSaving) return;
@@ -71,7 +86,7 @@ export function PhotoLoupeModal({
   /** What a key does, if anything. */
   const actionFor = (event: KeyboardEvent): (() => void) | undefined => {
     const hasModifier = event.metaKey || event.ctrlKey;
-    if (event.key === "Escape") return onClose;
+    if (event.key === "Escape") return isPlaying ? () => setIsPlaying(false) : onClose;
     if (hasModifier && event.key === "Enter" && isInspectorOpen && onApplyMetadata) {
       return () => void save(true);
     }
@@ -84,6 +99,16 @@ export function PhotoLoupeModal({
         return goPrevious;
       case "ArrowRight":
         return goNext;
+      case "Delete":
+        return onTrash && filePath ? () => onTrash(filePath) : undefined;
+      case "Backspace":
+        return onTrash && filePath && event.metaKey && !hasNativeToolbar()
+          ? () => onTrash(filePath)
+          : undefined;
+      case " ":
+        // Space still presses the button that has the focus.
+        if (event.target instanceof Element && event.target.closest(".loupe-shell button")) return;
+        return isPlaying ? () => setIsPlaying(false) : onClose;
       case "=":
       case "+":
         return zoomPan.zoomIn;
@@ -138,7 +163,19 @@ export function PhotoLoupeModal({
               ))}
             </div>
 
-            {photo.mediaKind === "photo" && (
+            {items.length > 1 && (
+              <button
+                type="button"
+                className={`btn studio-compact-btn ${isPlaying ? "btn-primary" : "btn-secondary"}`}
+                aria-pressed={isPlaying}
+                onClick={() => setIsPlaying((playing) => !playing)}
+              >
+                <SfIcon name={isPlaying ? "pause.fill" : "play.fill"} size={12} />
+                <span>{t.slideshowAction}</span>
+              </button>
+            )}
+
+            {photo.mediaKind === "photo" && !isPlaying && (
               <>
                 <button
                   type="button"
@@ -179,7 +216,7 @@ export function PhotoLoupeModal({
               </>
             )}
 
-            {onApplyMetadata && (
+            {onApplyMetadata && !isPlaying && (
               <button
                 type="button"
                 data-testid="loupe-inspector-toggle"
@@ -191,6 +228,17 @@ export function PhotoLoupeModal({
               </button>
             )}
 
+            {onTrash && !isPlaying && (
+              <button
+                type="button"
+                className="btn btn-quiet studio-compact-btn"
+                title={t.trashPhotosAction}
+                aria-label={t.trashPhotosAction}
+                onClick={() => onTrash(photo.filePath)}
+              >
+                <SfIcon name="trash" size={14} />
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-quiet studio-compact-btn"
@@ -213,12 +261,13 @@ export function PhotoLoupeModal({
           <LoupeStage
             photo={photo}
             zoomPan={zoomPan}
-            showFaces={showFaces}
+            showFaces={showFaces && !isPlaying}
             t={t}
+            onPlayVideo={() => onNativeQuickLook(photo.filePath)}
             onPrevious={goPrevious}
             onNext={goNext}
           />
-          {isInspectorOpen && onApplyMetadata && (
+          {isInspectorOpen && onApplyMetadata && !isPlaying && (
             <LoupeInspector
               photo={photo}
               draft={draft}

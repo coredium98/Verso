@@ -27,6 +27,16 @@ enum WindowTab: String, CaseIterable, Decodable {
     case organize
 }
 
+/// What the Photo menu does with the photos chosen in the interface.
+enum PhotoAction: String, CaseIterable {
+    case open
+    case rename
+    case move
+    case rotateLeft
+    case rotateRight
+    case trash
+}
+
 /// What the interface wants its window to show. A field that is left out keeps its value.
 struct WindowUpdate: Decodable {
     var title: String?
@@ -34,6 +44,7 @@ struct WindowUpdate: Decodable {
     var activeTab: WindowTab?
     var isInspectorVisible: Bool?
     var isEditingText: Bool?
+    var selectedPhotoCount: Int?
     var selectedFolderID: String?
     var selectionRequest: Int?
     var folders: [SidebarFolder]?
@@ -49,6 +60,7 @@ final class WindowModel {
     private(set) var activeTab = WindowTab.overview
     private(set) var isInspectorVisible = true
     private(set) var isEditingText = false
+    private(set) var selectedPhotoCount = 0
     private(set) var folders: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
     var expandedFolderIDs: Set<String> = []
@@ -73,12 +85,19 @@ final class WindowModel {
         if let activeTab = update.activeTab { self.activeTab = activeTab }
         if let isVisible = update.isInspectorVisible { isInspectorVisible = isVisible }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
+        if let count = update.selectedPhotoCount { selectedPhotoCount = count }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
         // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.
         if let id = update.selectedFolderID, (update.selectionRequest ?? 0) >= lastRequest {
             select(id.isEmpty ? nil : id)
         }
         revealSelection()
+    }
+
+    /// Whether the chosen photos allow this. Command-Delete belongs to the text while a person types.
+    func canRun(_ action: PhotoAction) -> Bool {
+        guard !isEditingText else { return false }
+        return action == .rename ? selectedPhotoCount == 1 : selectedPhotoCount > 0
     }
 
     /// Shows a choice of the person right away. Returns what the interface must open.

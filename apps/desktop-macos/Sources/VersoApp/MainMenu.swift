@@ -28,7 +28,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         guard installedText != text else { return }
         installedText = text
         let bar = NSMenu()
-        for menu in [appMenu(), fileMenu(), editMenu(), viewMenu(), actionsMenu(), windowMenu(), helpMenu()] {
+        for menu in [appMenu(), fileMenu(), editMenu(), viewMenu(), photoMenu(), actionsMenu(), windowMenu(), helpMenu()] {
             let item = NSMenuItem()
             item.submenu = menu
             bar.addItem(item)
@@ -99,6 +99,27 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item(text.quickLook, #selector(quickLook), "y", target: self),
             .separator(),
             item(text.enterFullScreen, #selector(toggleFullScreen), "f", [.command, .control], target: self),
+        ])
+    }
+
+    private func photoMenu() -> NSMenu {
+        func photoItem(
+            _ action: PhotoAction, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
+        ) -> NSMenuItem {
+            let photoItem = item(action.title(text), #selector(runPhotoAction), key, modifiers, target: self)
+            photoItem.representedObject = action
+            return photoItem
+        }
+        return menu(text.photo, [
+            photoItem(.open),
+            .separator(),
+            photoItem(.rename),
+            photoItem(.move, "m", [.command, .shift]),
+            .separator(),
+            photoItem(.rotateLeft, "r", [.command, .shift]),
+            photoItem(.rotateRight, "r", [.command, .option]),
+            .separator(),
+            photoItem(.trash, "\u{8}"),
         ])
     }
 
@@ -174,6 +195,9 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             return isOpen
         case #selector(quickLook):
             return isOpen
+        case #selector(runPhotoAction):
+            guard isOpen, !isEditingText, let action = item.representedObject as? PhotoAction else { return false }
+            return model.canRun(action)
         default:
             break
         }
@@ -216,8 +240,26 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         windowController.send(NativeMenuAction(.selectTab, value: tab.rawValue))
     }
 
+    @objc private func runPhotoAction(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? PhotoAction else { return }
+        windowController.send(NativeMenuAction(.photoAction, value: action.rawValue))
+    }
+
     @objc private func openDocumentation() {
         guard let url = URL(string: "https://github.com/coredium98/Verso") else { return }
         NSWorkspace.shared.open(url)
+    }
+}
+
+extension PhotoAction {
+    fileprivate func title(_ text: AppText) -> String {
+        switch self {
+        case .open: text.openPhoto
+        case .rename: text.renamePhoto
+        case .move: text.movePhotos
+        case .rotateLeft: text.rotateLeft
+        case .rotateRight: text.rotateRight
+        case .trash: text.trashPhotos
+        }
     }
 }

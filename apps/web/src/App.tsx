@@ -407,7 +407,8 @@ export function App() {
         undoBatchCount={latestBatch(recentActivity).length}
         onUndoLatest={() => void undoLatestBatch()}
         onQuickLook={quickLook}
-        onStatusNotice={(message) => setNotice({ message })}
+        runCommand={runCommand}
+        onStatusNotice={(message, canUndo) => setNotice({ message, canUndo })}
         onError={reportError}
         onToggleSidebar={sidebar.toggle}
         onToggleInspector={inspector.toggle}
@@ -435,7 +436,8 @@ export function App() {
         onSubfolderContextMenu={showSubfolderMenu}
       />
 
-      {!inspector.isCollapsed && (
+      {/* Beside the photos, the panel on the right describes the chosen photo instead. */}
+      {!inspector.isCollapsed && !(selectedRule && activeTab === "studio") && (
         <>
           <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
           <ActivityAndInspector

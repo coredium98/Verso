@@ -57,6 +57,34 @@ struct WatchedFoldersTests {
         }
     }
 
+    @Test("Moves a photo by the path that its list gave, then undoes it")
+    func movesListedPhotos() async throws {
+        try await inTemporaryFolder { base in
+            // Foundation shortens `/private/var`, which must not make the photo unknown.
+            let photos = URL(fileURLWithPath: "/private" + base.path, isDirectory: true)
+                .appendingPathComponent("Photos", isDirectory: true)
+            let chalet = photos.appendingPathComponent("Chalet", isDirectory: true)
+            let noel = photos.appendingPathComponent("Noël", isDirectory: true)
+            for folder in [chalet, noel] {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
+            let photo = chalet.appendingPathComponent("Chalet-1.jpg")
+            try TestPicture.write(TestPicture.grid(cell: 24), to: photo)
+            let folders = WatchedFolders(core: makeSharedCore(in: base))
+            defer { folders.stop() }
+            let id = try #require(await folders.add([photos]))
+            let listed = try #require(MediaMetadataInspector.fastSummary(fileURL: photo))
+            #expect(listed.filePath == photo.path)
+
+            let move = ["ruleID": id, "filePaths": [listed.filePath], "relativePath": "Noël"] as [String: Any]
+            let payload = try JSONSerialization.data(withJSONObject: move)
+            _ = try await folders.forwardChange("movePhotos", payload: String(decoding: payload, as: UTF8.self))
+            #expect(try names(noel) == ["Noël-1.jpg"])
+            _ = try await folders.forwardChange("undoLatestBatch", payload: "{}")
+            #expect(try names(chalet) == ["Chalet-1.jpg"])
+        }
+    }
+
     @Test("Looks again at a photo whose copy ends later")
     func waitsForCopies() async throws {
         try await inTemporaryFolder { base in

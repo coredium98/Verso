@@ -42,6 +42,12 @@ export function ActivityAndInspector({
     }
   };
 
+  const previousPlace = (record: RenameRecordDTO): string => {
+    if (record.kind === "trash") return t.activityTrashed;
+    const folder = record.originalDirectory?.split(/[\\/]/).pop();
+    return folder ? `${folder} / ${record.originalFilename}` : record.originalFilename;
+  };
+
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (activity.length === 0) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -87,8 +93,10 @@ export function ActivityAndInspector({
                 }}
               >
                 <div className="activity-row-main">
-                  <span className="activity-new">{rec.newFilename}</span>
-                  <span className="activity-old">{rec.originalFilename}</span>
+                  <span className="activity-new">
+                    {rec.kind === "trash" ? rec.originalFilename : rec.newFilename}
+                  </span>
+                  <span className="activity-old">{previousPlace(rec)}</span>
                 </div>
                 <button
                   type="button"
@@ -169,9 +177,6 @@ export function ActivityAndInspector({
                 </span>
               </div>
             </div>
-            <p className="muted-note" style={{ fontSize: "11px" }}>
-              {t.metaPhase2Note}
-            </p>
           </>
         )}
       </section>

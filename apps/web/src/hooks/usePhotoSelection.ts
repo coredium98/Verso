@@ -10,8 +10,10 @@ export function usePhotoSelection(
   scopeKey: string,
 ) {
   const [selectedPaths, setSelectedPaths] = useScopedState<Set<string>>(scopeKey, () => new Set());
-  /** Where a range chosen with Shift begins. */
-  const anchorRef = useRef<number | null>(null);
+  /** The photo where the arrows of the keyboard are. */
+  const [cursorPath, setCursorPath] = useScopedState<string | null>(scopeKey, null);
+  /** The photo where a range chosen with Shift begins. */
+  const anchorRef = useRef<string | null>(null);
 
   useEffect(() => {
     anchorRef.current = null;
@@ -46,19 +48,42 @@ export function usePhotoSelection(
     [setSelectedPaths],
   );
 
+  /** From the anchor to a photo, or `null` when the anchor is not shown anymore. */
+  const rangeTo = (index: number): string[] | null => {
+    const anchor = visibleItems.findIndex((item) => item.filePath === anchorRef.current);
+    if (anchor === -1) return null;
+    const range = visibleItems.slice(Math.min(anchor, index), Math.max(anchor, index) + 1);
+    return range.map((item) => item.filePath);
+  };
+
   const click = (index: number, filePath: string, event: React.MouseEvent) => {
-    const anchor = anchorRef.current;
-    if (event.shiftKey && anchor !== null) {
-      const range = visibleItems.slice(Math.min(anchor, index), Math.max(anchor, index) + 1);
-      return setSelected(
-        range.map((item) => item.filePath),
-        true,
-      );
-    }
-    anchorRef.current = index;
+    setCursorPath(filePath);
+    const range = event.shiftKey ? rangeTo(index) : null;
+    if (range) return setSelected(range, true);
+    anchorRef.current = filePath;
     if (event.metaKey || event.ctrlKey) setSelected([filePath], !selectedPaths.has(filePath));
     else selectOnly(filePath);
   };
+
+  /** Goes to a photo with the keyboard. With Shift, the photos on the way are chosen too. */
+  const moveCursor = (index: number, extend: boolean) => {
+    const item = visibleItems[index];
+    if (!item) return;
+    setCursorPath(item.filePath);
+    const range = extend ? rangeTo(index) : null;
+    if (range) return setSelectedPaths(new Set(range));
+    anchorRef.current = item.filePath;
+    selectOnly(item.filePath);
+  };
+
+  const cursorIndex = useMemo(() => {
+    const isCursor = (item: MediaMetadataDTO) => item.filePath === cursorPath;
+    const cursor =
+      cursorPath && selectedPaths.has(cursorPath) ? visibleItems.findIndex(isCursor) : -1;
+    return cursor !== -1
+      ? cursor
+      : visibleItems.findIndex((item) => selectedPaths.has(item.filePath));
+  }, [cursorPath, selectedPaths, visibleItems]);
 
   const selectedItems = useMemo(
     () => items.filter((item) => selectedPaths.has(item.filePath)),
@@ -71,13 +96,17 @@ export function usePhotoSelection(
     single: selectedItems.length === 1 ? selectedItems[0] : null,
     isAllVisible:
       visibleItems.length > 0 && visibleItems.every((item) => selectedPaths.has(item.filePath)),
+    /** `-1` without a selection. */
+    cursorIndex,
+    moveCursor,
     click,
     setSelected,
     selectOnly,
     /** Chooses one photo, where the next range begins. */
     moveTo: (item: MediaMetadataDTO) => {
       selectOnly(item.filePath);
-      anchorRef.current = visibleItems.indexOf(item);
+      setCursorPath(item.filePath);
+      anchorRef.current = item.filePath;
     },
     selectAllVisible: () => setSelectedPaths(new Set(visibleItems.map((item) => item.filePath))),
     clear: () => setSelectedPaths(new Set()),

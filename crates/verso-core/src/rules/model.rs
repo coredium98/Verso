@@ -353,14 +353,35 @@ pub fn moved(path: &Path, moves: &[(PathBuf, PathBuf)]) -> PathBuf {
     })
 }
 
-/// One file that Verso renamed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecordKind {
+    #[default]
+    Rename,
+    Move,
+    Trash,
+}
+
+impl RecordKind {
+    fn is_rename(&self) -> bool {
+        *self == Self::Rename
+    }
+}
+
+/// One file that Verso renamed, moved, or put in the trash.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameRecord {
     pub id: String,
     #[serde(rename = "ruleID")]
     pub rule_id: String,
+    #[serde(default, skip_serializing_if = "RecordKind::is_rename")]
+    pub kind: RecordKind,
+    /// The folder where the file is now.
     pub directory_path: String,
+    /// The folder where it was, when it is another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_directory: Option<String>,
     pub original_filename: String,
     pub new_filename: String,
     pub applied_prefix: String,
@@ -372,8 +393,12 @@ pub struct RenameRecord {
 }
 
 impl RenameRecord {
+    pub fn original_folder(&self) -> &Path {
+        Path::new(self.original_directory.as_ref().unwrap_or(&self.directory_path))
+    }
+
     pub fn original_path(&self) -> PathBuf {
-        Path::new(&self.directory_path).join(&self.original_filename)
+        self.original_folder().join(&self.original_filename)
     }
 
     pub fn current_path(&self) -> PathBuf {
@@ -491,7 +516,7 @@ impl AppState {
 
     /// Protects a file that has its previous name again.
     pub fn protect_restored(&mut self, record: &RenameRecord) {
-        let folder = Path::new(&record.directory_path);
+        let folder = record.original_folder();
         let id = match self.rules.iter().find(|rule| rule.id == record.rule_id) {
             Some(rule) => Some(rule.id.clone()),
             None => self.rule_for_folder(folder).map(|(rule, _)| rule.id.clone()),
@@ -500,8 +525,19 @@ impl AppState {
             return;
         };
         if let Some(relative) = rule.relative_path(folder) {
-            rule.rename_protected(&relative, &record.new_filename, None);
+            if record.original_directory.is_none() {
+                rule.rename_protected(&relative, &record.new_filename, None);
+            }
             rule.protect(&relative, [record.original_filename.clone()]);
+        }
+    }
+
+    /// Protects the name that a person gave to a file.
+    pub fn protect_chosen_name(&mut self, record: &RenameRecord) {
+        if let Some(rule) = self.rule_mut(&record.rule_id) {
+            if let Some(relative) = rule.relative_path(Path::new(&record.directory_path)) {
+                rule.protect(&relative, [record.new_filename.clone()]);
+            }
         }
     }
 
@@ -512,6 +548,9 @@ impl AppState {
         for record in &mut self.recent_activity {
             let folder = moved(Path::new(&record.directory_path), moves);
             record.directory_path = folder.to_string_lossy().to_string();
+            if let Some(original) = &mut record.original_directory {
+                *original = moved(Path::new(original), moves).to_string_lossy().to_string();
+            }
         }
     }
 }

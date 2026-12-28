@@ -48,14 +48,23 @@ export function ContextMenu({ x, y, items, opener, onClose }: ContextMenuProps) 
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        // Before the view behind the menu sees the key.
+        event.preventDefault();
+        event.stopPropagation();
+        const entries = Array.from(menuRef.current?.querySelectorAll("button") ?? []);
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const at = entries.findIndex((entry) => entry === document.activeElement);
+        const next = at === -1 && step === -1 ? entries.length - 1 : at + step;
+        entries[(next + entries.length) % entries.length]?.focus();
       }
     };
 
     window.addEventListener("mousedown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
     return () => {
       window.removeEventListener("mousedown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [opener, onClose]);
 

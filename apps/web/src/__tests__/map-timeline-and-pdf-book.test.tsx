@@ -148,6 +148,7 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
         t={t}
         onQuickLook={() => {}}
         onOpenStudio={() => {}}
+        runCommand={async () => null}
         onStatusNotice={(m) => notices.push(m)}
         onError={(err) => {
           throw new Error(err);

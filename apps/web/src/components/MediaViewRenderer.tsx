@@ -1,3 +1,4 @@
+import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { formatBytes } from "../utils/format";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
@@ -24,8 +25,13 @@ interface MediaViewRendererProps {
   t: TranslationCatalog;
   getBadge?: (item: MediaMetadataDTO) => MediaBadgeInfo | null;
   onItemClick?: (index: number, filePath: string, event: React.MouseEvent) => void;
-  /** The keyboard moved to another photo in the gallery. */
-  onNavigate?: (filePath: string) => void;
+  onItemContextMenu?: (index: number, filePath: string, event: React.MouseEvent) => void;
+  /** The photo where the keyboard is, or `-1`. */
+  cursorIndex?: number;
+  /** The keyboard moved to another photo. */
+  onNavigate?: (index: number, extend: boolean) => void;
+  /** False while something is open over the photos. */
+  isKeyboardActive?: boolean;
   onQuickLook: (filePath: string) => void;
 }
 
@@ -63,7 +69,10 @@ export function MediaViewRenderer({
   t,
   getBadge,
   onItemClick,
+  onItemContextMenu,
+  cursorIndex = -1,
   onNavigate,
+  isKeyboardActive = true,
   onQuickLook,
 }: MediaViewRendererProps) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -84,6 +93,10 @@ export function MediaViewRenderer({
       setActiveIndex(0);
       return;
     }
+    if (cursorIndex >= 0) {
+      setActiveIndex(cursorIndex);
+      return;
+    }
     if (selectedPaths && selectedPaths.size > 0) {
       const idx = items.findIndex((i) => selectedPaths.has(i.filePath));
       if (idx >= 0) {
@@ -92,28 +105,7 @@ export function MediaViewRenderer({
       }
     }
     setActiveIndex((prev) => Math.min(prev, items.length - 1));
-  }, [items, selectedPaths]);
-
-  useEffect(() => {
-    if (viewMode !== "gallery" || items.length <= 1) return;
-    const goTo = (index: number) => {
-      setActiveIndex(index);
-      onNavigate?.(items[index].filePath);
-    };
-    const handleKeys = (event: KeyboardEvent) => {
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        goTo(Math.min(items.length - 1, activeIndex + 1));
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        goTo(Math.max(0, activeIndex - 1));
-      }
-    };
-    window.addEventListener("keydown", handleKeys);
-    return () => window.removeEventListener("keydown", handleKeys);
-  }, [activeIndex, items, onNavigate, viewMode]);
+  }, [cursorIndex, items, selectedPaths]);
 
   const listVirtualizer = useVirtualizer({
     count: viewMode === "list" ? items.length : 0,
@@ -138,6 +130,23 @@ export function MediaViewRenderer({
     estimateSize: () => 76,
     initialRect: { width: 960, height: 96 },
     overscan: 5,
+  });
+
+  useWindowKeyDown((event) => {
+    if (!isKeyboardActive || items.length <= 1 || isTyping(event)) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const [previous, next] =
+      viewMode === "gallery" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (event.key !== previous && event.key !== next) return;
+    event.preventDefault();
+    const step = event.key === next ? 1 : -1;
+    // Without a selection, the first key only shows where the keyboard is.
+    const start = onNavigate && cursorIndex < 0 ? activeIndex : activeIndex + step;
+    const index = Math.min(items.length - 1, Math.max(0, start));
+    setActiveIndex(index);
+    onNavigate?.(index, event.shiftKey);
+    if (viewMode === "list") listVirtualizer.scrollToIndex(index, { align: "auto" });
+    if (viewMode === "columns") colVirtualizer.scrollToIndex(index, { align: "auto" });
   });
 
   // Keep active gallery thumb scrolled into view
@@ -207,6 +216,7 @@ export function MediaViewRenderer({
                     onItemClick?.(idx, item.filePath, e);
                   }}
                   onDoubleClick={() => onQuickLook(item.filePath)}
+                  onContextMenu={(e) => onItemContextMenu?.(idx, item.filePath, e)}
                 >
                   <span className="finder-list-name-cell">
                     <img src={thumbUrl} alt="" className="finder-list-thumb" loading="lazy" />
@@ -283,6 +293,7 @@ export function MediaViewRenderer({
                       onItemClick?.(flatIndex, item.filePath, e);
                     }}
                     onDoubleClick={() => onQuickLook(item.filePath)}
+                    onContextMenu={(e) => onItemContextMenu?.(flatIndex, item.filePath, e)}
                   >
                     <span className="finder-col-row-left">
                       <img src={thumbUrl} alt="" className="finder-col-thumb" loading="lazy" />
@@ -366,6 +377,7 @@ export function MediaViewRenderer({
             className="finder-gallery-hero"
             onClick={(e) => onItemClick?.(activeIndex, activeItem.filePath, e)}
             onDoubleClick={() => onQuickLook(activeItem.filePath)}
+            onContextMenu={(e) => onItemContextMenu?.(activeIndex, activeItem.filePath, e)}
           >
             <img
               src={buildThumbUrl(activeItem.filePath, 800, {
@@ -433,6 +445,7 @@ export function MediaViewRenderer({
                   onItemClick?.(idx, item.filePath, e);
                 }}
                 onDoubleClick={() => onQuickLook(item.filePath)}
+                onContextMenu={(e) => onItemContextMenu?.(idx, item.filePath, e)}
               >
                 <img src={thumbUrl} alt={item.filename} loading="lazy" />
               </button>

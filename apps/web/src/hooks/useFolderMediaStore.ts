@@ -24,24 +24,27 @@ function describeFiles(snapshot: AppSnapshot): string {
   const folders = snapshot.rules.map((rule) => [
     rule.id,
     rule.filesKey,
-    rule.discoveredSubfolders.map((folder) => [folder.relativePath, folder.filesKey]),
+    (rule.discoveredSubfolders ?? []).map((folder) => [folder.relativePath, folder.filesKey]),
   ]);
   return JSON.stringify([snapshot.recentActivity[0]?.id, folders]);
+}
+
+/** Reads the lists again when a state, pushed or answered by a command, has other files. */
+export function followFiles(snapshot: AppSnapshot): void {
+  const files = describeFiles(snapshot);
+  // The first snapshot counts too: nothing says that the lists shown are as recent.
+  if (files === lastSeenFiles) return;
+  lastSeenFiles = files;
+  clearAllMediaScopeCaches();
+  for (const listener of invalidationListeners) {
+    listener(null);
+  }
 }
 
 function ensureSnapshotInvalidationSubscription() {
   if (snapshotSubInitialized) return;
   snapshotSubInitialized = true;
-  versoBridge.subscribe((snapshot) => {
-    const files = describeFiles(snapshot);
-    // The first snapshot counts too: nothing says that the lists shown are as recent.
-    if (files === lastSeenFiles) return;
-    lastSeenFiles = files;
-    clearAllMediaScopeCaches();
-    for (const listener of invalidationListeners) {
-      listener(null);
-    }
-  });
+  versoBridge.subscribe(followFiles);
 }
 
 function makeScopeKey(ruleID: string, subfolderPath: string | null): string {

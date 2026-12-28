@@ -14,6 +14,9 @@ type WindowsText =
   | "toggleSidebarTooltip"
   | "toggleInspectorTooltip"
   | "quickLookAction"
+  | "trashPhotosAction"
+  | "trashedPhotosNotice"
+  | "activityTrashed"
   | "shortcutQuickLook"
   | "subfoldersEmpty"
   | "filterSubfoldersPlaceholder"
@@ -44,12 +47,15 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     toggleSidebarTooltip: "Toggle Sidebar",
     toggleInspectorTooltip: "Toggle Inspector",
     quickLookAction: "Open",
+    trashPhotosAction: "Delete",
+    trashedPhotosNotice: "Moved {count} photo(s) to the Recycle Bin.",
+    activityTrashed: "Moved to the Recycle Bin",
     shortcutQuickLook: "Large view / Open",
     subfoldersEmpty:
       "No subfolders detected yet. Create a subfolder here or in File Explorer and Verso will pick it up automatically.",
     filterSubfoldersPlaceholder: "Filter subfolders… (Ctrl+F)",
     undoLastActionTooltip: "Undo last action (Ctrl+Z)",
-    inspectorEmpty: "Select a stamped file from recent activity (or press Space to open it).",
+    inspectorEmpty: "Select a file (or press Space to open it).",
     cloudOnlyBadge: "Online only",
     faceModalDetectButton: "Detect faces",
     faceModalHint:
@@ -77,6 +83,9 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     toggleSidebarTooltip: "Afficher/masquer la barre latérale",
     toggleInspectorTooltip: "Afficher/masquer l'inspecteur",
     quickLookAction: "Ouvrir",
+    trashPhotosAction: "Supprimer",
+    trashedPhotosNotice: "{count} photo(s) mise(s) à la Corbeille.",
+    activityTrashed: "Mise à la Corbeille",
     shortcutQuickLook: "Vue agrandie / Ouvrir",
     subfoldersEmpty:
       "Aucun sous-dossier détecté pour l'instant. Crée un sous-dossier ici ou dans l'Explorateur et Verso le prendra en charge automatiquement.",

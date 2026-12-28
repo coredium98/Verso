@@ -2,12 +2,14 @@ import type { ZoomPan } from "../../hooks/useZoomPan";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO } from "../../types/domain";
 import { buildThumbUrl } from "../../utils/thumbUrl";
+import { SfIcon } from "../SfIcons";
 
 interface LoupeStageProps {
   photo: MediaMetadataDTO;
   zoomPan: ZoomPan;
   showFaces: boolean;
   t: TranslationCatalog;
+  onPlayVideo: () => void;
   /** Not given at the ends of the list. */
   onPrevious?: () => void;
   onNext?: () => void;
@@ -19,6 +21,7 @@ export function LoupeStage({
   zoomPan: { zoom, pan, handlers },
   showFaces,
   t,
+  onPlayVideo,
   onPrevious,
   onNext,
 }: LoupeStageProps) {
@@ -68,6 +71,20 @@ export function LoupeStage({
             ))}
         </div>
       </div>
+      {photo.mediaKind === "video" && (
+        <button
+          type="button"
+          className="loupe-play-btn"
+          aria-label={t.playVideoAction}
+          title={t.playVideoAction}
+          onClick={(event) => {
+            event.stopPropagation();
+            onPlayVideo();
+          }}
+        >
+          <SfIcon name="play.fill" size={30} />
+        </button>
+      )}
       {arrow("next", "›", t.nextPhotoAction, onNext)}
     </div>
   );

@@ -113,6 +113,8 @@ export function SettingsModal({
     { keys: formatPrimaryShortcut("A", { platform }), label: t.shortcutSelectAll },
     { keys: "Space", label: t.shortcutQuickLook },
     { keys: formatPrimaryShortcut("Z", { platform }), label: t.shortcutUndo },
+    { keys: "F2", label: t.shortcutRename },
+    { keys: platform === "macos" ? "⌘⌫" : "Delete", label: t.trashPhotosAction },
     { keys: formatPrimaryShortcut("↵", { platform }), label: t.shortcutApplyNext },
     { keys: formatPrimaryShortcut("R", { platform }), label: t.shortcutScan },
     { keys: formatPrimaryShortcut("N", { shift: true, platform }), label: t.shortcutNewFolder },

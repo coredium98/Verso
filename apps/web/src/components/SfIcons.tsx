@@ -24,7 +24,10 @@ export type SfIconName =
   | "rectangle.split.3x1"
   | "squares.below.rectangle"
   | "mic"
-  | "square.and.arrow.up";
+  | "square.and.arrow.up"
+  | "trash"
+  | "play.fill"
+  | "pause.fill";
 
 export function SfIcon({
   name,
@@ -278,6 +281,27 @@ export function SfIcon({
           <path d="M4.8 9.2a5.2 5.2 0 0 0 10.4 0" />
           <line x1="10" y1="14.5" x2="10" y2="17.5" />
           <line x1="7.2" y1="17.5" x2="12.8" y2="17.5" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...common}>
+          <path d="M3.5 5.4h13" />
+          <path d="M7.6 5.2V3.6a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v1.6" />
+          <path d="M5 5.6l.8 10.4a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L15 5.6" />
+        </svg>
+      );
+    case "play.fill":
+      return (
+        <svg {...common}>
+          <path d="M6 3.6v12.8L16.4 10z" fill="currentColor" />
+        </svg>
+      );
+    case "pause.fill":
+      return (
+        <svg {...common}>
+          <rect x="5" y="3.8" width="3.4" height="12.4" rx="0.8" fill="currentColor" />
+          <rect x="11.6" y="3.8" width="3.4" height="12.4" rx="0.8" fill="currentColor" />
         </svg>
       );
     case "square.and.arrow.up":

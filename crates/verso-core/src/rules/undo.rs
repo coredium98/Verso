@@ -1,24 +1,34 @@
 //! Puts files back under their previous names.
 
-use super::model::RenameRecord;
+use super::model::{RecordKind, RenameRecord};
 use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::same_name;
 use crate::safe_file::rename_without_replacing;
+use crate::system_trash;
 use std::collections::HashSet;
 
 fn restore(record: &RenameRecord) -> Result<(), Problem> {
     let (current, original) = (record.current_path(), record.original_path());
     let name = record.new_filename.clone();
     if !current.is_file() {
-        return Err(Problem::UndoFileMissing { name });
+        return Err(if record.kind == RecordKind::Trash {
+            Problem::NotInTrash { name: record.original_filename.clone() }
+        } else {
+            Problem::UndoFileMissing { name }
+        });
     }
-    let is_other_name = !same_name(&record.new_filename, &record.original_filename);
-    if is_other_name && original.symlink_metadata().is_ok() {
+    let is_other_place = record.original_directory.is_some()
+        || !same_name(&record.new_filename, &record.original_filename);
+    if is_other_place && original.symlink_metadata().is_ok() {
         return Err(Problem::UndoNameTaken { name: record.original_filename.clone() });
     }
     rename_without_replacing(&current, &original)
-        .map_err(|error| Problem::NotUndone { name, detail: error.to_string() })
+        .map_err(|error| Problem::NotUndone { name, detail: error.to_string() })?;
+    if record.kind == RecordKind::Trash {
+        system_trash::forget(&current);
+    }
+    Ok(())
 }
 
 impl RuleBook {

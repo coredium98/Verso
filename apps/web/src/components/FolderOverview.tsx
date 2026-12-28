@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
+import type { RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { fill } from "../i18n/fill";
@@ -32,7 +33,8 @@ interface FolderOverviewProps {
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
   onOpenStudio: () => void;
-  onStatusNotice: (message: string) => void;
+  runCommand: RunCommand;
+  onStatusNotice: (message: string, canUndo?: boolean) => void;
   onError: (message: string) => void;
 }
 
@@ -48,6 +50,7 @@ export function FolderOverview({
   t,
   onQuickLook,
   onOpenStudio,
+  runCommand,
   onStatusNotice,
   onError,
 }: FolderOverviewProps) {
@@ -140,6 +143,7 @@ export function FolderOverview({
             compactDrilldownMode={true}
             language={language}
             t={t}
+            runCommand={runCommand}
             onQuickLook={onQuickLook}
             onStatusNotice={onStatusNotice}
             onError={onError}

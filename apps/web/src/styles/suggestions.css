@@ -1,8 +1,14 @@
 /* Verifiable Side-Panel AI Suggestions for Missing Metadata (Tranche 2) */
 .studio-quick-tools-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.studio-quick-tools-row > button {
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 
 .studio-ai-suggestion {

@@ -3,18 +3,31 @@ import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { hasPhotoCaption, photoPeople, photoPlace } from "../../utils/photoFields";
 import { buildThumbUrl } from "../../utils/thumbUrl";
+import { SfIcon } from "../SfIcons";
 
 interface StudioTileProps {
   item: MediaMetadataDTO;
+  /** Width of the tile, to ask for a picture that is sharp enough. */
+  tileSize: number;
   isSelected: boolean;
   language: UILanguage;
   t: TranslationCatalog;
   onClick: (event: React.MouseEvent) => void;
   onOpen: () => void;
+  onContextMenu: (event: React.MouseEvent) => void;
 }
 
 /** A photo of the contact sheet. The dots say which details it already has. */
-export function StudioTile({ item, isSelected, language, t, onClick, onOpen }: StudioTileProps) {
+export function StudioTile({
+  item,
+  tileSize,
+  isSelected,
+  language,
+  t,
+  onClick,
+  onOpen,
+  onContextMenu,
+}: StudioTileProps) {
   const date = formatExistingExifDate(item.captureDateRaw, language);
   const place = photoPlace(item);
   const dots = [
@@ -37,10 +50,13 @@ export function StudioTile({ item, isSelected, language, t, onClick, onOpen }: S
       className={`studio-tile ${isSelected ? "is-selected" : ""}`}
       onClick={onClick}
       onDoubleClick={onOpen}
+      onContextMenu={onContextMenu}
     >
       <div className="studio-tile-thumb-wrap">
         <img
-          src={buildThumbUrl(item.filePath, 180, { mtime: item.modifiedAtUnixMs })}
+          src={buildThumbUrl(item.filePath, tileSize > 200 ? 320 : 180, {
+            mtime: item.modifiedAtUnixMs,
+          })}
           alt={item.filename}
           width={240}
           height={180}
@@ -49,6 +65,11 @@ export function StudioTile({ item, isSelected, language, t, onClick, onOpen }: S
           className="studio-tile-thumb"
         />
         {item.isCloudEvicted && <span className="studio-cloud-badge">{t.cloudOnlyBadge}</span>}
+        {item.mediaKind === "video" && (
+          <span className="studio-video-badge" title={t.kindVideo}>
+            <SfIcon name="play.fill" size={12} />
+          </span>
+        )}
         <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
           {isSelected ? "✓" : ""}
         </span>

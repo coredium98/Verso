@@ -12,6 +12,7 @@ use crate::safe_file::stays_inside;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::path::PathBuf;
 
 pub type Answer = Result<Value, String>;
 
@@ -120,6 +121,29 @@ struct InboxRequest {
     #[serde(rename = "ruleID")]
     rule_id: String,
     decisions: Vec<InboxDecision>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NameRequest {
+    file_path: PathBuf,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MoveRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    file_paths: Vec<PathBuf>,
+    /// Empty for the watched folder itself.
+    relative_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrashRequest {
+    file_paths: Vec<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -266,6 +290,12 @@ impl RuleBook {
                 self.stop_ignoring_prefix(&r.rule_id, &r.prefix);
                 self.inbox_preview(&r.rule_id)
             }),
+
+            "renamePhoto" => run!(|r: NameRequest| self.rename_photo(&r.file_path, &r.name)),
+            "movePhotos" => run!(|r: MoveRequest| {
+                self.move_photos(&r.rule_id, &r.file_paths, &r.relative_path);
+            }),
+            "trashPhotos" => run!(|r: TrashRequest| self.trash_photos(&r.file_paths)),
 
             "undoRename" => run!(|r: UndoRequest| {
                 self.undo_rename(r.record_id.as_deref().filter(|id| !id.is_empty()));

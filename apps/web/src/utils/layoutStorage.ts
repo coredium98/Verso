@@ -7,7 +7,9 @@ export type LayoutKey =
   | "inspectorWidth"
   | "sidebarCollapsed"
   | "inspectorCollapsed"
-  | "viewMode";
+  | "viewMode"
+  | "photoSort"
+  | "tileSize";
 
 export function readLayout(key: LayoutKey): string | null {
   return typeof window === "undefined" ? null : window.localStorage.getItem(PREFIX + key);

@@ -2,6 +2,26 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.14.0] - 2026-12-28
+
+### Added
+
+- Photos can be renamed, moved to another folder and put in the trash, from their context menu, the new Photo menu of the Mac or the keyboard. Undo reverts each of these actions.
+- Photos sort by name, by date or by last change, and their thumbnails can be larger or smaller.
+- The arrow keys move between photos in every view, and Shift extends the selection.
+- The large view plays a slideshow, and videos have a play button.
+
+### Changed
+
+- In the photo view, the panel on the right describes the chosen photo instead of the recent activity, so more photos stay visible.
+- Several titles are written in plain words.
+
+### Fixed
+
+- The photo list follows an undo at once, even while Verso is paused.
+- The list of a folder follows new photos in deep subfolders, and in folders that number their photos directly.
+- A photo keeps the exact path of its folder on the Mac.
+
 ## [1.13.4] - 2026-12-28
 
 ### Fixed

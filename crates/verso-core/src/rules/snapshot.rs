@@ -58,7 +58,7 @@ pub struct FolderRuleSnapshot {
     pub known_prefixes: BTreeSet<String>,
     pub direct_next_sequence_preview: String,
     pub root_inbox_count: usize,
-    /// See `files_key`, for the files directly inside.
+    /// See `files_key`, for the files directly inside and in the folders that are not listed below.
     pub files_key: String,
     pub discovered_subfolders: Vec<DiscoveredSubfolder>,
 }
@@ -112,12 +112,12 @@ impl SubfolderContext {
 
 /// Changes when a photo comes, leaves or gets another name, so the interface lists the folder again.
 /// It only has a meaning until the app closes.
-fn files_key(rule: &FolderRule, names: &[String]) -> String {
+fn files_key(media_filter: MediaFilterMode, names: &[String]) -> u64 {
     let mut hasher = DefaultHasher::new();
-    for name in names.iter().filter(|name| rule.media_filter.accepts(name)) {
+    for name in names.iter().filter(|name| media_filter.accepts(name)) {
         name.hash(&mut hasher);
     }
-    format!("{:x}", hasher.finish())
+    hasher.finish()
 }
 
 fn describe_subfolder(rule: &FolderRule, relative: &str, folder: &Path) -> DiscoveredSubfolder {
@@ -142,7 +142,7 @@ fn describe_subfolder(rule: &FolderRule, relative: &str, folder: &Path) -> Disco
             0
         },
         next_sequence_preview: numbering.next_name(&names),
-        files_key: files_key(rule, &names),
+        files_key: format!("{:x}", files_key(rule.media_filter, &names)),
         relative_path: relative.to_string(),
         detected_series: found.series,
     }
@@ -202,7 +202,7 @@ impl RuleBook {
             },
             folder_name: rule.folder_name(),
             needs_permission,
-            files_key: files_key(&rule, &names),
+            files_key: self.folder_key(&rule, &names, sorts_subfolders),
             effective_direct_prefix: root.numbering.prefix.clone(),
             direct_detected_prefix: root.series.first().map(|series| series.prefix.clone()),
             is_direct_pattern_auto_detected: root.is_detected,
@@ -222,6 +222,22 @@ impl RuleBook {
             auto_normalize_subfolders: rule.auto_normalize_subfolders,
             known_prefixes: rule.known_prefixes,
         }
+    }
+
+    fn folder_key(&self, rule: &FolderRule, names: &[String], lists_subfolders: bool) -> String {
+        let mut hasher = DefaultHasher::new();
+        files_key(rule.media_filter, names).hash(&mut hasher);
+        if !(lists_subfolders && rule.include_nested_subfolders) {
+            for relative in self.subfolders_of(rule.root(), true) {
+                let folder = rule.folder(&relative);
+                let read = || {
+                    files_key(rule.media_filter, &read_folder(&folder).unwrap_or_default())
+                };
+                self.contents.get(&folder, rule.media_filter, read).hash(&mut hasher);
+                relative.hash(&mut hasher);
+            }
+        }
+        format!("{:x}", hasher.finish())
     }
 
     fn describe_subfolders(&self, rule: &FolderRule) -> Vec<DiscoveredSubfolder> {
