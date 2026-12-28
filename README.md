@@ -56,17 +56,19 @@ Verso/
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
 │   └── desktop-tauri/                 # Rust + Tauri 2 host (Windows)
-├── crates/verso-core/                 # Shared Rust engine used by the hosts (see ADR 0003)
-├── shared/schema/commands.json        # Shared 65-command / 8-event IPC contract
+├── crates/
+│   ├── verso-core/                    # Shared Rust engine used by the hosts (see ADR 0003)
+│   └── verso-ffi/                     # C interface that links the engine into the Swift app
+├── shared/schema/commands.json        # Shared 66-command / 8-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs
-└── scripts/                           # fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
+└── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```
 
 ## Quickstart
 
 ### Prerequisites
 
-- **macOS**: macOS 14+ with Swift 6 (`Xcode` or Command Line Tools) and Node.js 20+
+- **macOS**: macOS 14+ with Swift 6 (`Xcode` or Command Line Tools), a stable Rust toolchain, and Node.js 20+
 - **Windows (Tauri)**: Rust toolchain + WebView2 + Node.js 20+
 
 ### Build and Install `Verso.app` (macOS)
@@ -77,13 +79,14 @@ make check
 make install
 ```
 
-`make check` enforces zero-mock repository hygiene, SemVer manifest parity, Prettier formatting, strict ESLint rules, TypeScript type checking, Vitest frontend suites, and Swift Testing suites. `make install` fetches and SHA-256-verifies the compiled on-device Apple Neural Engine face model (`FaceEmbedding.mlmodelc`), builds a signed release bundle, and installs `/Applications/Verso.app`.
+`make check` enforces zero-mock repository hygiene, SemVer manifest parity, Prettier formatting, strict ESLint rules, TypeScript type checking, Vitest frontend suites, Rust tests, and Swift Testing suites. `make install` fetches and SHA-256-verifies the compiled on-device Apple Neural Engine face model (`FaceEmbedding.mlmodelc`), builds a signed release bundle, and installs `/Applications/Verso.app`.
 
 ### Development Commands
 
 ```bash
 npm run dev            # Start Vite UI preview in browser
-make check             # Run hygiene, format, lint, typecheck, web tests, and Swift tests
+make core              # Build the shared Rust core and fetch ExifTool (needed before swift build)
+make check             # Run hygiene, format, lint, typecheck, web, Rust, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app
 make dmg               # Build a drag-and-drop macOS Verso-macOS-arm64.dmg + SHA-256 checksums
 make install           # Atomically build, bundle ANE model, and install /Applications/Verso.app
@@ -92,3 +95,5 @@ make install           # Atomically build, bundle ANE model, and install /Applic
 ## License
 
 MIT
+
+Verso bundles [ExifTool](https://exiftool.org) by Phil Harvey to write photo metadata. ExifTool is free software distributed under the same terms as Perl itself; its own notice is included with the app.

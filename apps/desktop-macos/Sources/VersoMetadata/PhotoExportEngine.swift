@@ -44,6 +44,11 @@ public struct PhotoExportResultDTO: Codable, Sendable, Equatable {
     }
 }
 
+private struct PhotoExportError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 /// Exports share-ready or Apple-Photos-ready copies (JPEG, HEIC, or lossless original copy)
 /// while preserving 100% of embedded EXIF/IPTC/XMP/GPS/People/FaceRegions metadata and optionally
 /// aligning the exported file's APFS Creation & Modification timestamps to `EXIF:DateTimeOriginal` (including pre-1970 dates).
@@ -142,7 +147,7 @@ public enum PhotoExportEngine {
         }
 
         guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil) else {
-            throw MetadataWriteError.unsupportedFormat(srcExt)
+            throw PhotoExportError(message: "Unsupported format: \(srcExt)")
         }
 
         let existingMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
@@ -157,7 +162,7 @@ public enum PhotoExportEngine {
                 kCGImageSourceShouldCacheImmediately: true,
             ]
             guard let img = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) else {
-                throw MetadataWriteError.imageIOFailed("Could not decode \(sourceURL.lastPathComponent)")
+                throw PhotoExportError(message: "Could not decode \(sourceURL.lastPathComponent)")
             }
             decodedCGImage = img
         } else {
@@ -173,12 +178,12 @@ public enum PhotoExportEngine {
                     kCGImageSourceShouldCacheImmediately: true,
                 ]
                 guard let img = CGImageSourceCreateThumbnailAtIndex(source, 0, uprightOpts as CFDictionary) else {
-                    throw MetadataWriteError.imageIOFailed("Could not decode \(sourceURL.lastPathComponent)")
+                    throw PhotoExportError(message: "Could not decode \(sourceURL.lastPathComponent)")
                 }
                 decodedCGImage = img
             } else {
                 guard let img = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                    throw MetadataWriteError.imageIOFailed("Could not decode \(sourceURL.lastPathComponent)")
+                    throw PhotoExportError(message: "Could not decode \(sourceURL.lastPathComponent)")
                 }
                 decodedCGImage = img
             }
@@ -186,7 +191,7 @@ public enum PhotoExportEngine {
 
         let outURL = collisionSafeURL(in: destinationDirURL, stem: stem, ext: targetExt)
         guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, targetUTI, 1, nil) else {
-            throw MetadataWriteError.imageIOFailed("Could not create destination \(outURL.lastPathComponent)")
+            throw PhotoExportError(message: "Could not create destination \(outURL.lastPathComponent)")
         }
 
         // Preserve all EXIF/IPTC/GPS dictionaries while resetting orientation to 1 (pixels are already upright)
@@ -208,7 +213,7 @@ public enum PhotoExportEngine {
 
         guard CGImageDestinationFinalize(dest) else {
             try? FileManager.default.removeItem(at: outURL)
-            throw MetadataWriteError.imageIOFailed("Could not finalize \(outURL.lastPathComponent)")
+            throw PhotoExportError(message: "Could not finalize \(outURL.lastPathComponent)")
         }
 
         return outURL

@@ -25,6 +25,9 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Bundle native Swift macOS Verso.app & drag-and-drop DMG
         run: |
           ./scripts/package-dmg.sh dist.noindex
@@ -63,6 +66,9 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Fetch the bundled ExifTool
+        run: node scripts/fetch-exiftool.mjs windows
 
       - name: Build Tauri 2 Windows installer
         uses: tauri-apps/tauri-action@v0

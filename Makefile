@@ -1,9 +1,13 @@
-.PHONY: dev build check test lint format app dmg install setup-signing clean
+.PHONY: dev core build check test lint format app dmg install setup-signing clean
 
 dev:
 	npm run dev
 
-build:
+# Rust core linked by the Swift app, and the bundled ExifTool.
+core:
+	./scripts/build-core.sh
+
+build: core
 	npm run build
 	swift build -c release
 
@@ -11,16 +15,18 @@ lint:
 	npm run lint
 	npm run typecheck
 
-test:
+test: core
 	npm test
+	cargo test --workspace --locked
 	swift test
 
-check:
+check: core
 	npm run hygiene
 	npm run format:check
 	npm run lint
 	npm run typecheck
 	npm test
+	cargo test --workspace --locked
 	swift test
 
 format:

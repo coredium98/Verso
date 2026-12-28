@@ -230,7 +230,7 @@ public final class ThumbnailService: @unchecked Sendable {
         }
 
         // 4. Local photos (including 70 MB .tif scans): decode directly in-process via ImageIO (~2x faster than XPC QuickLook)
-        return MediaMetadataWriter.createThumbnailJPEG(
+        return ThumbnailEncoder.createThumbnailJPEG(
             forFilePath: fileURL.path,
             maxPixelSize: bucketSize
         )
@@ -256,7 +256,7 @@ public final class ThumbnailService: @unchecked Sendable {
                     continuation.resume(returning: nil)
                     return
                 }
-                let data = MediaMetadataWriter.encodeJPEG(cgImage: cgImage, maxPixelSize: maxPixelSize)
+                let data = ThumbnailEncoder.encodeJPEG(cgImage: cgImage, maxPixelSize: maxPixelSize)
                 continuation.resume(returning: data)
             }
         }

@@ -56,7 +56,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
              #selector(handleMenuFocusSearch),
              #selector(handleMenuNewSubfolder):
             return !daemon.rules.isEmpty
-        case #selector(handleMenuUndoLastRename):
+        case #selector(handleMenuUndoLatestAction):
             return daemon.hasUndoableActivity
         case #selector(handleMenuQuickLook):
             return windowController.isWindowOpen
@@ -196,14 +196,14 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         let editMenu = NSMenu(title: isEN ? "Edit" : "Édition")
         editMenu.addItem(withTitle: isEN ? "Undo" : "Annuler", action: Selector(("undo:")), keyEquivalent: "z")
         editMenu.addItem(withTitle: isEN ? "Redo" : "Rétablir", action: Selector(("redo:")), keyEquivalent: "Z")
-        let undoRenameItem = NSMenuItem(
-            title: isEN ? "Undo Last Rename" : "Annuler le dernier renommage",
-            action: #selector(handleMenuUndoLastRename),
+        let undoActionItem = NSMenuItem(
+            title: isEN ? "Undo Last Action in Verso" : "Annuler la dernière action de Verso",
+            action: #selector(handleMenuUndoLatestAction),
             keyEquivalent: "z"
         )
-        undoRenameItem.keyEquivalentModifierMask = [.command, .option]
-        undoRenameItem.target = self
-        editMenu.addItem(undoRenameItem)
+        undoActionItem.keyEquivalentModifierMask = [.command, .option]
+        undoActionItem.target = self
+        editMenu.addItem(undoActionItem)
         editMenu.addItem(.separator())
         editMenu.addItem(withTitle: isEN ? "Cut" : "Couper", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: isEN ? "Copy" : "Copier", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -339,10 +339,15 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         }
     }
 
-    @objc private func handleMenuUndoLastRename() {
+    @objc private func handleMenuUndoLatestAction() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.daemon.undoLatestBatch()
+            if self.windowController.isWindowOpen {
+                // The workbench runs the undo, so its photos are updated too.
+                self.windowController.sendMenuAction("undoLatestAction")
+            } else {
+                _ = await self.daemon.undoLatestAction()
+            }
         }
     }
 

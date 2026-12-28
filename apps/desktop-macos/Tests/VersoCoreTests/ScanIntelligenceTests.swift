@@ -178,8 +178,10 @@ struct ScanIntelligenceTests {
         CGImageDestinationAddImage(dest, img, nil)
         #expect(CGImageDestinationFinalize(dest))
 
-        let prev = try MediaMetadataWriter.rotateLossless(filePath: jpgURL.path, degreesClockwise: 90)
-        #expect(prev == 1)
+        let outcomes = try makeSharedCore(in: tempDir)
+            .rotatePhotos([jpgURL.path], degreesClockwise: 90, undoGroup: "rotation")
+        #expect(outcomes.map(\.path) == [jpgURL.path])
+        #expect(outcomes.first?.error == nil)
 
         let src = CGImageSourceCreateWithURL(jpgURL as CFURL, nil)!
         let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]

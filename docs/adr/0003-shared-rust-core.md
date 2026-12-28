@@ -27,4 +27,6 @@ ADR 0001 planned a shared engine, but each host grew its own copy of the busines
 
 - A fix or feature reaches macOS and Windows at the same time.
 - Building the macOS app now requires the Rust toolchain.
+- ExifTool runs through the `/usr/bin/perl` shipped with macOS. If Apple removes it, Verso will have to bundle Perl. The Windows build of ExifTool includes its own Perl.
+- A metadata edit works on a copy, reads it back, records how to undo it, and only then replaces the photo.
 - `Cargo.lock` is committed, so every build uses the same dependency versions.

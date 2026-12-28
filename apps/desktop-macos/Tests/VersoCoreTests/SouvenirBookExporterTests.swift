@@ -53,7 +53,7 @@ struct SouvenirBookExporterTests {
         try createSampleJPEG(url: p2, r: 0.72, g: 0.35, b: 0.25)
         try createSampleJPEG(url: p3, r: 0.30, g: 0.62, b: 0.42)
 
-        try MediaMetadataWriter.apply(
+        try writeMetadata(
             MediaMetadataPatch(
                 exifDateString: "1985:07:14 12:00:00",
                 city: "Montréal",
@@ -61,7 +61,8 @@ struct SouvenirBookExporterTests {
                 caption: "Souvenir d'été en famille",
                 people: ["Jeanne", "Paul"]
             ),
-            toFilePath: p1.path
+            to: p1,
+            core: makeSharedCore(in: tempDir)
         )
 
         let onePerPagePDF = tempDir.appendingPathComponent("album_one.pdf")

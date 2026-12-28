@@ -483,7 +483,7 @@ public enum ScanIntelligenceEngine {
             return 0
         }
 
-        // Orientation mapping matching EXIF & MediaMetadataWriter.rotateLossless:
+        // Orientation mapping matching the rotation applied by the shared core:
         // .right (EXIF 6) interprets pixels rotated 90 deg CW -> needs 90 CW fix
         // .left  (EXIF 8) interprets pixels rotated 270 deg CW -> needs 270 CW fix
         // .down  (EXIF 3) interprets pixels rotated 180 deg CW -> needs 180 CW fix
