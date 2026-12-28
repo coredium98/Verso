@@ -80,6 +80,24 @@ struct BridgeTests {
             #expect((places["data"] as? [Any])?.isEmpty == true)
 
             #expect(try await send("addFolder", ["path": "/"], from: page)["ok"] as? Bool == false)
+
+            // A forgotten or wrong value is refused, not read as an empty text.
+            #expect(try await send("listFolderMedia", [:], from: page)["ok"] as? Bool == false)
+            #expect(try await send("inspectMedia", ["filePath": 3], from: page)["ok"] as? Bool == false)
+
+            // The list of the folder and its key follow a photo that is deleted.
+            @MainActor func filesKey() async throws -> String? {
+                (try await data("getSnapshot")["rules"] as? [[String: Any]])?.first?["filesKey"] as? String
+            }
+            @MainActor func listed() async throws -> [String?] {
+                let answer = try await send("listFolderMedia", ["ruleID": id, "recursive": true], from: page)
+                return try #require(answer["data"] as? [[String: Any]]).map { $0["filename"] as? String }
+            }
+            let before = try #require(await filesKey())
+            #expect(try await listed() == ["SCAN.JPG"])
+            try FileManager.default.removeItem(at: album.appendingPathComponent("SCAN.JPG"))
+            #expect(try await filesKey() != before)
+            #expect(try await listed() == [])
         }
     }
 }

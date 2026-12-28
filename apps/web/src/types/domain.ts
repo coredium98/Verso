@@ -25,6 +25,8 @@ export interface DiscoveredSubfolderDTO {
   knownPrefixes: string[];
   detectedSeries?: DetectedSeriesDTO[];
   mediaFileCount: number;
+  /** Changes when a photo comes, leaves or gets another name. */
+  filesKey?: string;
   unnumberedFileCount?: number;
   nextSequencePreview: string;
 }
@@ -50,6 +52,8 @@ export interface FolderRuleDTO {
   knownPrefixes: string[];
   directNextSequencePreview: string;
   rootInboxCount?: number;
+  /** Same as in a subfolder, for the files directly inside. */
+  filesKey?: string;
   discoveredSubfolders: DiscoveredSubfolderDTO[];
 }
 

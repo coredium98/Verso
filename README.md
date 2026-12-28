@@ -1,6 +1,8 @@
 # Verso
 
-Verso is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
+Verso is a **local-first, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
+
+Photos and what Verso finds in them never leave the computer. Two things use the network: the text typed in the place search goes to OpenStreetMap, and the update check, which can be turned off, asks GitHub for the latest version.
 
 Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a virtualized visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, 100% offline biometric face clustering, verifiable scan OCR suggestions, natural-language visual search, on-device voice storytelling, and share-ready export.
 

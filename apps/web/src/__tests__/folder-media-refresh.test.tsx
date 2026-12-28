@@ -17,53 +17,59 @@ function FileNames({ ruleID }: { ruleID: string }) {
   return <p data-testid="names">{items.map((item) => item.filename).join(" ")}</p>;
 }
 
-/** The snapshot of the app once `count` files are in the first subfolder. */
-function withFileCount(snapshot: AppSnapshot, count: number): AppSnapshot {
+/** The snapshot of the app once the files of the folder, or of its first subfolder, are others. */
+function withFiles(snapshot: AppSnapshot, place: "folder" | "subfolder", filesKey: string) {
   const [rule, ...otherRules] = snapshot.rules;
   const [folder, ...otherFolders] = rule.discoveredSubfolders;
-  const discoveredSubfolders = [{ ...folder, mediaFileCount: count }, ...otherFolders];
-  return { ...snapshot, rules: [{ ...rule, discoveredSubfolders }, ...otherRules] };
+  const changed =
+    place === "folder"
+      ? { ...rule, filesKey }
+      : { ...rule, discoveredSubfolders: [{ ...folder, filesKey }, ...otherFolders] };
+  return { ...snapshot, rules: [changed, ...otherRules] };
 }
 
 describe("photo lists follow the disk", () => {
-  it("reads a folder again when files came or left, and only then", async () => {
-    const snapshot = await versoBridge.invoke("getSnapshot", {});
-    const filenames = ["a.jpg"];
-    let readCount = 0;
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async () => {
-            readCount += 1;
-            const data = filenames.map((filename) => ({
-              filePath: `/archive/${filename}`,
-              filename,
-              mediaKind: "photo",
-              fileSizeBytes: 1,
-              metadataLoaded: true,
-            }));
-            return JSON.stringify({ ok: true, data });
+  it.each(["folder", "subfolder"] as const)(
+    "reads again when files of a %s changed, and only then",
+    async (place) => {
+      const snapshot = await versoBridge.invoke("getSnapshot", {});
+      const filenames = ["a.jpg"];
+      let readCount = 0;
+      window.webkit = {
+        messageHandlers: {
+          verso: {
+            postMessage: async () => {
+              readCount += 1;
+              const data = filenames.map((filename) => ({
+                filePath: `/archive/${filename}`,
+                filename,
+                mediaKind: "photo",
+                fileSizeBytes: 1,
+                metadataLoaded: true,
+              }));
+              return JSON.stringify({ ok: true, data });
+            },
           },
         },
-      },
-    };
-    const push = (count: number) =>
-      act(async () => window.__VERSO_PUSH_SNAPSHOT__?.(withFileCount(snapshot, count)));
+      };
+      const push = (filesKey: string) =>
+        act(async () => window.__VERSO_PUSH_SNAPSHOT__?.(withFiles(snapshot, place, filesKey)));
 
-    render(<FileNames ruleID={snapshot.rules[0].id} />);
-    await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("a.jpg"));
+      render(<FileNames ruleID={snapshot.rules[0].id} />);
+      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("a.jpg"));
 
-    // The very first push already brings a new photo.
-    filenames.push("b.jpg");
-    await push(2);
-    await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("a.jpg b.jpg"));
+      // The very first push already brings a new photo.
+      filenames.push("b.jpg");
+      await push(`${place} 2`);
+      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("a.jpg b.jpg"));
 
-    filenames.shift();
-    await push(1);
-    await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("b.jpg"));
+      filenames.shift();
+      await push(`${place} 1`);
+      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("b.jpg"));
 
-    const readsBefore = readCount;
-    await push(1);
-    expect(readCount).toBe(readsBefore);
-  });
+      const readsBefore = readCount;
+      await push(`${place} 1`);
+      expect(readCount).toBe(readsBefore);
+    },
+  );
 });

@@ -2,6 +2,107 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.13.4] - 2026-12-28
+
+### Fixed
+
+- The photo list follows a photo that is deleted or renamed on the disk in a folder without subfolders.
+- On Windows, "photo 2" is listed before "photo 10", and the libraries of other programs are not opened to look for photos.
+- A command with a missing or wrong value is refused on the Mac instead of being read as empty.
+- The privacy texts name the two uses of the network: the place search and the update check.
+
+### Changed
+
+- The shared core lists photos and knows their extensions. The copy of the Mac app is gone.
+
+## [1.13.3] - 2026-12-28
+
+### Changed
+
+- All dependencies are up to date, and Dependabot groups its small updates.
+- Opening another folder never shows the state of the previous one for an instant.
+
+## [1.13.2] - 2026-12-28
+
+### Fixed
+
+- The development server works again, with a single version of Vite.
+
+## [1.13.1] - 2026-12-28
+
+### Changed
+
+- Large files are split by subject, and what was written twice is written once.
+
+### Fixed
+
+- File sizes follow the language, the settings and the series organizer show their errors, and the folder menu is no longer cut in a narrow window.
+
+## [1.13.0] - 2026-12-28
+
+### Added
+
+- **Windows**: folders are really watched, Verso stays near the clock and can open with the session, and HEIC and RAW photos open with the formats installed in Windows.
+- Each version has its installers again: DMG, ZIP, Windows setup and MSI, with their checksums.
+
+### Fixed
+
+- **Windows**: photos that are only in OneDrive are not downloaded by surprise. Restored and split photos keep the direction, the date and the place of the original.
+
+## [1.12.0] - 2026-12-28
+
+### Added
+
+- **macOS**: native toolbar, sidebar, complete menus and settings window. Verso follows the accent color, the theme, the contrast and the transparency of the system.
+
+## [1.11.8] - 2026-12-28
+
+### Changed
+
+- **macOS**: dialogs and file choosers are real sheets. A click beside a dialog no longer closes it, so typed text is not lost.
+
+## [1.11.7] - 2026-12-28
+
+### Changed
+
+- **macOS**: naming, sorting, undo and settings use the same Rust rules as Windows. An older version cannot read the settings saved by this one; it sets them aside without deleting them.
+
+## [1.11.6] - 2026-12-28
+
+### Fixed
+
+- **Windows**: numbering continues with the separator and the zeros of the folder, a file that is still being copied is not renamed, and the inside of photo libraries is left alone.
+
+## [1.11.5] - 2026-12-28
+
+### Changed
+
+- What photos contain is remembered in the shared index, without a limit on their number.
+
+## [1.11.4] - 2026-12-28
+
+### Fixed
+
+- One photo analysis for both systems. Dismissed suggestions no longer come back, and renaming a photo no longer starts its analysis again.
+
+## [1.11.3] - 2026-12-28
+
+### Fixed
+
+- Faces beyond 1,200 and duplicates beyond 2,500 photos are no longer ignored, and folders without changes are not read again.
+
+## [1.11.2] - 2026-12-28
+
+### Fixed
+
+- One engine writes metadata, on a copy that is checked before it replaces the photo. The undo history survives a restart, and an export never replaces a file.
+
+## [1.11.1] - 2026-12-28
+
+### Changed
+
+- The Rust core is shared in `crates/verso-core`.
+
 ## [1.11.0] - 2026-12-19
 
 ### Added

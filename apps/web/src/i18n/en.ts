@@ -281,7 +281,7 @@ export const enCatalog: TranslationCatalog = {
   menuBarIconLabel: "Show menu bar icon",
   launchAtLoginLabel: "Launch at login",
   settingsUpdatesSection: "Version & Updates",
-  settingsLocalPrivacyNote: "100% local, zero telemetry",
+  settingsLocalPrivacyNote: "Your photos stay on this computer, zero telemetry",
   settingsCheckUpdatesButton: "Check for updates",
   settingsCheckingUpdates: "Checking…",
   settingsUpToDateLabel: "You are on the latest version of Verso.",

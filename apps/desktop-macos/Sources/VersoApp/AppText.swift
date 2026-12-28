@@ -1,4 +1,6 @@
 import Foundation
+import VersoMetadata
+import VersoSystem
 
 /// The texts that macOS shows around the interface: menus, toolbar and sidebar.
 ///
@@ -165,5 +167,55 @@ struct AppText: Equatable, Sendable {
     var statusPaused: String { text("Verso: Paused", "Verso : en pause") }
     func statusWatching(_ count: Int) -> String {
         text("Verso: Watching (\(count))", "Verso : surveillance active (\(count))")
+    }
+
+    // Problems
+    func message(for error: any Error) -> String {
+        switch error {
+        case let failure as VoiceDictationFailure: message(for: failure)
+        case let failure as CreateContactFailure: message(for: failure)
+        default: error.localizedDescription
+        }
+    }
+
+    private func message(for failure: VoiceDictationFailure) -> String {
+        switch failure {
+        case .speechNotAllowed:
+            text(
+                "Speech recognition permission was not granted in System Settings > Privacy & Security.",
+                "L'autorisation de reconnaissance vocale n'est pas activée dans Réglages Système > Confidentialité et sécurité."
+            )
+        case .microphoneNotAllowed:
+            text(
+                "Microphone access was not granted in System Settings > Privacy & Security.",
+                "L'accès au microphone n'est pas autorisé dans Réglages Système > Confidentialité et sécurité."
+            )
+        case .recognizerUnavailable:
+            text(
+                "Local speech recognizer is currently unavailable on this Mac.",
+                "Le moteur vocal local n'est pas disponible sur ce Mac pour le moment."
+            )
+        case .languageNotInstalled:
+            text(
+                "On-device offline speech model is not installed for this language in macOS System Settings > Keyboard > Dictation.",
+                "Le modèle vocal hors-ligne n'est pas encore téléchargé pour cette langue dans Réglages Système > Clavier > Dictée."
+            )
+        case .noMicrophone:
+            text("No active audio input device detected.", "Aucun microphone actif détecté sur ce Mac.")
+        }
+    }
+
+    private func message(for failure: CreateContactFailure) -> String {
+        switch failure {
+        case .nameMissing:
+            text("Please enter at least a first name.", "Saisis au moins un prénom.")
+        case .notAllowed:
+            text(
+                "Apple Contacts permission is required. Enable Verso in System Settings > Privacy & Security > Contacts.",
+                "L'autorisation Contacts Apple est requise. Active Verso dans Réglages Système > Confidentialité et sécurité > Contacts."
+            )
+        case let .notSaved(detail):
+            text("Could not create Apple Contact: \(detail)", "Impossible de créer le contact Apple : \(detail)")
+        }
     }
 }

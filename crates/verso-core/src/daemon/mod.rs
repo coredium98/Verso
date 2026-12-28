@@ -9,7 +9,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 
-use crate::metadata::{collect_folder_media_paths, MediaMetadataDTO};
+use crate::metadata::{list_media, MediaMetadataDTO};
 use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::photo_index::PhotoIndex;
 use crate::photo_indexer::PhotoIndexer;
@@ -232,7 +232,7 @@ impl VersoDaemon {
         if !directory.is_dir() {
             return Vec::new();
         }
-        self.library.read(collect_folder_media_paths(root, directory, true))
+        self.library.read(list_media(root, directory, true))
     }
 
     /// Runs a command of the interface. Each group of commands has its own file.

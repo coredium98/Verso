@@ -16,6 +16,9 @@ char *_Nonnull verso_core_call(const VersoCore *_Nonnull core,
                                const char *_Nonnull command,
                                const char *_Nonnull payload);
 
+/// 1 for a photo, 2 for a video and 0 for anything else.
+int verso_media_kind(const char *_Nonnull filename);
+
 void verso_string_free(char *_Nullable text);
 
 void verso_core_destroy(VersoCore *_Nullable core);

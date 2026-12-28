@@ -95,6 +95,24 @@ public final class SharedCore: @unchecked Sendable {
         (try? call("canUndoMetadata", Optional<Int>.none)) ?? false
     }
 
+    /// The photos and videos of `folder`, sorted like in the Finder. `root` is the watched folder.
+    public func listMedia(root: URL, folder: URL, recursive: Bool) throws -> [MetadataReader.File] {
+        struct Request: Encodable {
+            let root: String
+            let folder: String
+            let recursive: Bool
+        }
+        struct File: Decodable {
+            let path: String
+            let relativeFolder: String
+        }
+        let files: [File] = try call(
+            "listMedia",
+            Request(root: root.path, folder: folder.path, recursive: recursive)
+        )
+        return files.map { ($0.path, $0.relativeFolder) }
+    }
+
     /// Waits for the core without holding a thread that the rest of the app needs.
     public func inBackground<Value: Sendable>(
         _ work: @escaping @Sendable (SharedCore) throws -> Value

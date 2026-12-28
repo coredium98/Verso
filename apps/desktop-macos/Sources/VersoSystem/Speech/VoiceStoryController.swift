@@ -12,6 +12,15 @@ public struct VoiceDictationStartResultDTO: Codable, Sendable, Equatable {
     }
 }
 
+/// Why the Mac cannot listen.
+public enum VoiceDictationFailure: Error {
+    case speechNotAllowed
+    case microphoneNotAllowed
+    case recognizerUnavailable
+    case languageNotInstalled
+    case noMicrophone
+}
+
 public struct VoiceDictationStopResultDTO: Codable, Sendable, Equatable {
     public let transcript: String
 
@@ -46,25 +55,19 @@ public final class VoiceStoryController {
 
     public init() {}
 
-    public func startDictation(language: String) async -> VoiceDictationStartResultDTO {
+    public func startDictation(language: String) async throws {
         if isRecording {
             _ = stopDictation()
         }
 
         let speechStatus = await Self.requestSpeechAuthorization()
         guard speechStatus == .authorized else {
-            let msg = language == "en"
-                ? "Speech recognition permission was not granted in System Settings > Privacy & Security."
-                : "L'autorisation de reconnaissance vocale n'est pas activée dans Réglages Système > Confidentialité et sécurité."
-            return VoiceDictationStartResultDTO(started: false, error: msg)
+            throw VoiceDictationFailure.speechNotAllowed
         }
 
         let micGranted = await AVCaptureDevice.requestAccess(for: .audio)
         guard micGranted else {
-            let msg = language == "en"
-                ? "Microphone access was not granted in System Settings > Privacy & Security."
-                : "L'accès au microphone n'est pas autorisé dans Réglages Système > Confidentialité et sécurité."
-            return VoiceDictationStartResultDTO(started: false, error: msg)
+            throw VoiceDictationFailure.microphoneNotAllowed
         }
 
         let localeID = language == "en" ? "en-US" : "fr-CA"
@@ -73,17 +76,11 @@ public final class VoiceStoryController {
             ?? SFSpeechRecognizer(locale: Locale(identifier: fallbackLocaleID))
 
         guard let recognizer, recognizer.isAvailable else {
-            let msg = language == "en"
-                ? "Local speech recognizer is currently unavailable on this Mac."
-                : "Le moteur vocal local n'est pas disponible sur ce Mac pour le moment."
-            return VoiceDictationStartResultDTO(started: false, error: msg)
+            throw VoiceDictationFailure.recognizerUnavailable
         }
 
         guard recognizer.supportsOnDeviceRecognition else {
-            let msg = language == "en"
-                ? "On-device offline speech model is not installed for this language in macOS System Settings > Keyboard > Dictation."
-                : "Le modèle vocal hors-ligne n'est pas encore téléchargé pour cette langue dans Réglages Système > Clavier > Dictée."
-            return VoiceDictationStartResultDTO(started: false, error: msg)
+            throw VoiceDictationFailure.languageNotInstalled
         }
 
         let engine = AVAudioEngine()
@@ -98,10 +95,7 @@ public final class VoiceStoryController {
         let inputNode = engine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
         guard recordingFormat.sampleRate > 0, recordingFormat.channelCount > 0 else {
-            let msg = language == "en"
-                ? "No active audio input device detected."
-                : "Aucun microphone actif détecté sur ce Mac."
-            return VoiceDictationStartResultDTO(started: false, error: msg)
+            throw VoiceDictationFailure.noMicrophone
         }
 
         latestTranscript = ""
@@ -115,7 +109,7 @@ public final class VoiceStoryController {
             try engine.start()
         } catch {
             inputNode.removeTap(onBus: 0)
-            return VoiceDictationStartResultDTO(started: false, error: error.localizedDescription)
+            throw error
         }
 
         self.audioEngine = engine
@@ -136,7 +130,6 @@ public final class VoiceStoryController {
             }
         }
 
-        return VoiceDictationStartResultDTO(started: true, error: nil)
     }
 
     public func stopDictation() -> VoiceDictationStopResultDTO {

@@ -22,6 +22,7 @@ mod undo;
 mod tests;
 
 pub use arrivals::DiskChange;
+pub use files::is_skipped_folder;
 pub(crate) use commands::answer;
 pub use commands::Answer;
 pub use host::{HostState, LatestAction};

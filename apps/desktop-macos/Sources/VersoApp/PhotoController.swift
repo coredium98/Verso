@@ -47,20 +47,18 @@ final class PhotoController {
         let subfolder = subfolder ?? ""
         let directory = subfolder.isEmpty ? root : root.appendingPathComponent(subfolder, isDirectory: true)
         let reader = MetadataReader(core: core)
-        let findFiles = { @Sendable in
-            recursive
-                ? MediaFiles.recursive(under: directory, rootPath: root.path)
-                : MediaFiles.direct(in: directory.path, relativeFolder: subfolder)
+        let findFiles = { @Sendable [core] in
+            (try? core.listMedia(root: root, folder: directory, recursive: recursive)) ?? []
         }
 
         guard fastOnly else {
             return await Task.detached(priority: .userInitiated) {
-                MediaFiles.sorted(await reader.read(findFiles()))
+                await reader.read(findFiles())
             }.value
         }
         reading?.cancel()
         let items = await Task.detached(priority: .userInitiated) {
-            MediaFiles.sorted(reader.known(findFiles()))
+            reader.known(findFiles())
         }.value
         let unread = items.filter { !$0.metadataLoaded }.map { ($0.filePath, $0.relativeFolder) }
         if !unread.isEmpty {
@@ -76,7 +74,7 @@ final class PhotoController {
                 let end = min(start + Self.batchSize, files.count)
                 let batch = Array(files[start..<end])
                 let items = await Task.detached(priority: .utility) {
-                    MediaFiles.sorted(await reader.read(batch, maxConcurrency: 6))
+                    await reader.read(batch, maxConcurrency: 6)
                 }.value
                 guard !Task.isCancelled, let self else { return }
                 batches.send(
