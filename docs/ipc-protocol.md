@@ -61,6 +61,9 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `applyRootInboxRouting`    | `ApplyInboxRoutingPayload`                                                                               | `AppSnapshot`                 |
 | `addIgnoredRootPrefix`     | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`         |
 | `removeIgnoredRootPrefix`  | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`         |
+| `renamePhoto`              | `{ filePath: string, name: string }`                                                                     | `AppSnapshot`                 |
+| `movePhotos`               | `{ ruleID: string, filePaths: string[], relativePath: string }`                                          | `AppSnapshot`                 |
+| `trashPhotos`              | `{ filePaths: string[] }`                                                                                | `AppSnapshot`                 |
 | `undoRename`               | `{ recordID?: string \| null }`                                                                          | `AppSnapshot`                 |
 | `undoLatestBatch`          | `{}`                                                                                                     | `AppSnapshot`                 |
 | `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`   |

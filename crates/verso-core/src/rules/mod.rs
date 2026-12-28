@@ -12,6 +12,7 @@ mod folder_cache;
 mod host;
 mod inbox;
 mod model;
+mod photos;
 mod previews;
 mod problem;
 mod snapshot;
@@ -26,12 +27,12 @@ pub use files::is_skipped_folder;
 pub(crate) use commands::answer;
 pub use commands::Answer;
 pub use host::{HostState, LatestAction};
-pub use model::{AppState, Appearance, FolderRule, Preferences, RenameRecord, SubfolderOverride};
+pub use model::{AppState, Appearance, FolderRule, Preferences, RecordKind, RenameRecord, SubfolderOverride};
 pub use problem::Problem;
 pub use snapshot::AppSnapshot;
 pub use timestamp::{iso_timestamp, unique_id};
 
-use crate::naming::{same_name, RuleTargetMode};
+use crate::naming::{same_name, MediaFilterMode, RuleTargetMode};
 use crate::photo_library::PhotoLibrary;
 use crate::safe_file::{canonical, stays_inside};
 use crate::state_store::StateStore;
@@ -53,6 +54,7 @@ pub struct RuleBook {
     waiting: Mutex<Waiting>,
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
+    contents: FolderCache<MediaFilterMode, u64>,
 }
 
 struct Shared {
@@ -79,6 +81,7 @@ impl RuleBook {
             waiting: Mutex::default(),
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),
+            contents: FolderCache::default(),
         }
     }
 

@@ -11,7 +11,6 @@ interface PhotoToolsProps {
   isSplitting: boolean;
   t: TranslationCatalog;
   onTagFaces: (photo: MediaMetadataDTO) => void;
-  onOpen: (filePath: string) => void;
   onRotate: (degreesClockwise: number) => void;
   onRestore: (photo: MediaMetadataDTO) => void;
   onSplit: (filePath: string) => void;
@@ -24,7 +23,6 @@ export function PhotoTools({
   isSplitting,
   t,
   onTagFaces,
-  onOpen,
   onRotate,
   onRestore,
   onSplit,
@@ -44,13 +42,6 @@ export function PhotoTools({
               <SfIcon name="person.crop.circle" size={16} />
               <span>{t.studioTagFacesButton}</span>
               {faceCount > 0 && <span className="studio-faces-badge">{faceCount}</span>}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary studio-compact-btn"
-              onClick={() => onOpen(photo.filePath)}
-            >
-              {t.loupeOpenButton}
             </button>
           </>
         )}

@@ -53,7 +53,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "dismissError", "updateRule", "removeRule", "setSubfolderOverride", "removeSubfolderOverride",
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
-             "executeNumberExisting", "undoRename", "undoLatestBatch", "clearActivity",
+             "executeNumberExisting", "renamePhoto", "movePhotos", "trashPhotos", "undoRename", "undoLatestBatch", "clearActivity",
              "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences":
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))
 

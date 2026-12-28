@@ -1,5 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import type { MediaMetadataDTO } from "../types/domain";
 
 export interface VirtualGridSection {
@@ -22,6 +23,10 @@ interface VirtualizedPhotoGridProps {
   minTileWidth?: number;
   gap?: number;
   metaHeight?: number;
+  /** The photo where the keyboard is, or `-1`. */
+  cursorIndex?: number;
+  /** Goes to another photo with the arrows. Absent while something is open over the grid. */
+  onMoveCursor?: (flatIndex: number, extend: boolean) => void;
   renderTile: (item: MediaMetadataDTO, flatIndex: number) => ReactNode;
 }
 
@@ -31,6 +36,8 @@ export function VirtualizedPhotoGrid({
   minTileWidth = 142,
   gap = 10,
   metaHeight = 46,
+  cursorIndex = -1,
+  onMoveCursor,
   renderTile,
 }: VirtualizedPhotoGridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -90,6 +97,48 @@ export function VirtualizedPhotoGrid({
   useEffect(() => {
     virtualizer.measure();
   }, [virtualizer, estimatedTileRowHeight, rows.length, scopeKey]);
+
+  /** The photo that a key leads to, as it is drawn: above and below stay in the same column. */
+  const targetOf = (key: string): number | undefined => {
+    const tileRows = rows.flatMap((row) => (row.kind === "tiles" ? [row.entries] : []));
+    const order = tileRows.flat().map((entry) => entry.flatIndex);
+    const at = order.indexOf(cursorIndex);
+    if (at === -1) return order[0];
+    const rowIndex = tileRows.findIndex((row) =>
+      row.some((entry) => entry.flatIndex === cursorIndex),
+    );
+    const column = tileRows[rowIndex].findIndex((entry) => entry.flatIndex === cursorIndex);
+    const inRow = (row: (typeof tileRows)[number] | undefined) =>
+      row?.[Math.min(column, row.length - 1)]?.flatIndex;
+    switch (key) {
+      case "ArrowLeft":
+        return order[at - 1];
+      case "ArrowRight":
+        return order[at + 1];
+      case "ArrowUp":
+        return inRow(tileRows[rowIndex - 1]);
+      case "ArrowDown":
+        return inRow(tileRows[rowIndex + 1]);
+      case "Home":
+        return order[0];
+      default:
+        return order[order.length - 1];
+    }
+  };
+
+  useWindowKeyDown((event) => {
+    const isMove = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+    if (!onMoveCursor || !isMove.includes(event.key) || isTyping(event)) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+    event.preventDefault();
+    const target = targetOf(event.key);
+    if (target === undefined) return;
+    onMoveCursor(target, event.shiftKey);
+    const row = rows.findIndex(
+      (row) => row.kind === "tiles" && row.entries.some((entry) => entry.flatIndex === target),
+    );
+    virtualizer.scrollToIndex(row, { align: "auto" });
+  });
 
   const virtualItems = virtualizer.getVirtualItems();
 

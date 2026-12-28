@@ -1,7 +1,11 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
-import { clearAllMediaScopeCaches, useFolderMedia } from "../hooks/useFolderMediaStore";
+import {
+  clearAllMediaScopeCaches,
+  followFiles,
+  useFolderMedia,
+} from "../hooks/useFolderMediaStore";
 import type { AppSnapshot } from "../types/domain";
 
 afterEach(() => {
@@ -70,6 +74,11 @@ describe("photo lists follow the disk", () => {
       const readsBefore = readCount;
       await push(`${place} 1`);
       expect(readCount).toBe(readsBefore);
+
+      // The answer of a command, such as an undo, counts like a push.
+      filenames.push("c.jpg");
+      act(() => followFiles(withFiles(snapshot, place, `${place} 3`)));
+      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("b.jpg c.jpg"));
     },
   );
 });

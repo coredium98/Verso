@@ -1,10 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { versoBridge } from "../bridge/client";
 import { PhotoLoupeModal } from "../components/PhotoLoupeModal";
 import { VersoStudio } from "../components/VersoStudio";
-import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
+import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type { FolderRuleDTO, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
+import type {
+  AppSnapshot,
+  FolderRuleDTO,
+  MediaMetadataDTO,
+  MediaMetadataPatchDTO,
+} from "../types/domain";
 
 const t = getCatalog("fr");
 
@@ -28,6 +34,8 @@ function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetada
   };
 }
 
+const folder1978 = [{ relativePath: "1978" }, { relativePath: "Noël" }];
+
 const rule: FolderRuleDTO = {
   id: "rule-1",
   folderPath: "/archive",
@@ -44,11 +52,18 @@ const rule: FolderRuleDTO = {
   includeNestedSubfolders: true,
   autoNormalizeSubfolders: true,
   createdAt: "2026-01-01T00:00:00Z",
-  subfolders: [],
-  subfolderOverrides: [],
+  discoveredSubfolders: folder1978,
 } as unknown as FolderRuleDTO;
 
 type Request = { command: string; payload: Record<string, unknown> };
+
+let changeCount = 0;
+/** What the app answers after it changed files. */
+const newState = (changed: object = rule) => ({
+  lastError: null,
+  rules: [changed],
+  recentActivity: [{ id: `change ${++changeCount}` }],
+});
 
 /** In-memory host that really stores the edits it receives. */
 function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
@@ -79,6 +94,18 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
           caption: patch.caption ?? item.caption,
           captureDateRaw: patch.exifDateString ?? item.captureDateRaw,
         }));
+      }
+      case "trashPhotos": {
+        const removed = payload.filePaths as string[];
+        stored = stored.filter((item) => !removed.includes(item.filePath));
+        return newState();
+      }
+      case "renamePhoto":
+      case "movePhotos":
+        return newState();
+      case "createSubfolder": {
+        const folders = [...folder1978, { relativePath: "Chalet" }];
+        return newState({ ...rule, discoveredSubfolders: folders });
       }
       case "rotateMediaLossless":
         return edit((item) => item);
@@ -118,6 +145,11 @@ function renderStudio(viewMode: "gallery" | "icons" = "gallery") {
       language="fr"
       t={t}
       onQuickLook={() => {}}
+      runCommand={async (command, payload) => {
+        const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
+        followFiles(next);
+        return next;
+      }}
       onStatusNotice={() => {}}
       onError={(message) => errors.push(message)}
     />,
@@ -231,5 +263,117 @@ describe("Editing photos", () => {
     expect(valueOf(screen.getByTestId("loupe-people-input"))).toBe("Jeanne");
     view.rerender(show(photo("b.jpg")));
     expect(valueOf(story)).toBe("");
+  });
+});
+
+describe("photos as files", () => {
+  const names = ["a.jpg", "b.jpg", "c.jpg"];
+  // The panel on the right shows the chosen photo too.
+  const findTile = (name: string) =>
+    document.querySelector(`.studio-tile-thumb[alt="${name}"]`)?.closest("button");
+  const tile = (name: string) => findTile(name) as HTMLElement;
+  const press = (key: string, extra = {}) => fireEvent.keyDown(window, { key, ...extra });
+  const selected = () => names.filter((name) => findTile(name)?.classList.contains("is-selected"));
+
+  // The test browser draws nothing, so the grid needs a size to know what is visible.
+  const sizes = ["clientWidth", "clientHeight"] as const;
+  beforeEach(() => {
+    for (const size of sizes) {
+      Object.defineProperty(HTMLElement.prototype, size, { configurable: true, value: 600 });
+    }
+  });
+  afterEach(() => {
+    // The real ones belong to `Element`, and show again without these.
+    for (const size of sizes) Reflect.deleteProperty(HTMLElement.prototype, size);
+  });
+
+  async function openGrid(photos = names.map((name) => photo(name))) {
+    const host = startHost(photos);
+    renderStudio("icons");
+    await screen.findByAltText("a.jpg");
+    return host;
+  }
+
+  it("moves with the arrows and extends the selection with Shift", async () => {
+    await openGrid();
+    press("ArrowRight");
+    expect(selected()).toEqual(["a.jpg"]);
+    press("ArrowRight");
+    expect(selected()).toEqual(["b.jpg"]);
+    press("ArrowRight", { shiftKey: true });
+    expect(selected()).toEqual(["b.jpg", "c.jpg"]);
+    press("ArrowLeft", { shiftKey: true });
+    press("ArrowLeft", { shiftKey: true });
+    expect(selected()).toEqual(["a.jpg", "b.jpg"]);
+    press("End");
+    expect(selected()).toEqual(["c.jpg"]);
+  });
+
+  it("puts the selection in the trash, then selects the next photo", async () => {
+    const host = await openGrid();
+    fireEvent.click(tile("b.jpg"));
+    press("Delete");
+    await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
+    expect(host.sent("trashPhotos")[0].payload).toEqual({ filePaths: ["/archive/1978/b.jpg"] });
+    await waitFor(() => expect(selected()).toEqual(["c.jpg"]));
+  });
+
+  it("renames the photo of the menu and keeps its extension", async () => {
+    const host = await openGrid();
+    fireEvent.contextMenu(tile("b.jpg"));
+    fireEvent.click(screen.getByRole("menuitem", { name: t.renamePhotoAction }));
+    const field = screen.getByLabelText(t.renamePhotoLabel);
+    expect(valueOf(field)).toBe("b");
+    fireEvent.change(field, { target: { value: "Grand-maman" } });
+    fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
+    await waitFor(() =>
+      expect(host.sent("renamePhoto")[0]?.payload).toEqual({
+        filePath: "/archive/1978/b.jpg",
+        name: "Grand-maman",
+      }),
+    );
+  });
+
+  it("moves several photos to a folder found without accents, or to a new one", async () => {
+    const host = await openGrid();
+    const openMove = (typed: string) => {
+      fireEvent.contextMenu(tile("a.jpg"));
+      fireEvent.click(screen.getByRole("menuitem", { name: t.movePhotosAction }));
+      const field = screen.getByLabelText(t.movePhotosSearchPlaceholder);
+      fireEvent.change(field, { target: { value: typed } });
+    };
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("c.jpg"), { metaKey: true });
+    openMove("noel");
+    fireEvent.click(screen.getByRole("button", { name: t.movePhotosConfirm }));
+    const filePaths = ["/archive/1978/a.jpg", "/archive/1978/c.jpg"];
+    await waitFor(() =>
+      expect(host.sent("movePhotos")[0]?.payload).toEqual({
+        ruleID: "rule-1",
+        filePaths,
+        relativePath: "Noël",
+      }),
+    );
+    openMove("Chalet");
+    fireEvent.click(screen.getByRole("button", { name: t.movePhotosCreateConfirm }));
+    await waitFor(() =>
+      expect(host.sent("movePhotos")[1]?.payload).toMatchObject({ relativePath: "Chalet" }),
+    );
+  });
+
+  it("sorts by date, with the photos without a date at the end", async () => {
+    await openGrid([
+      photo("a.jpg"),
+      photo("b.jpg", { captureDateRaw: "1981:01:01 00:00:00" }),
+      photo("c.jpg", { captureDateRaw: "1964:12:25 00:00:00" }),
+    ]);
+    const order = () =>
+      Array.from(document.querySelectorAll(".studio-tile-name"), (name) => name.textContent);
+    expect(order()).toEqual(names);
+    fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value: "oldest" } });
+    expect(order()).toEqual(["c.jpg", "b.jpg", "a.jpg"]);
+    fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value: "newest" } });
+    expect(order()).toEqual(["b.jpg", "c.jpg", "a.jpg"]);
+    fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value: "name" } });
   });
 });

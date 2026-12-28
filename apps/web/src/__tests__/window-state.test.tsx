@@ -95,6 +95,7 @@ describe("What the window around the interface shows", () => {
         undoBatchCount={1}
         onUndoLatest={noop}
         onQuickLook={noop}
+        runCommand={async () => null}
         onStatusNotice={noop}
         onError={noop}
         onToggleSidebar={noop}

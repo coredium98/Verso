@@ -60,6 +60,19 @@ struct MainWindowTests {
         #expect(model.selectedFolderID == "r1")
     }
 
+    @Test("The Photo menu follows the chosen photos, and leaves its keys to the text")
+    func allowsPhotoActions() throws {
+        let model = WindowModel()
+        func allowed() -> [PhotoAction] { PhotoAction.allCases.filter(model.canRun) }
+        #expect(allowed().isEmpty)
+        model.apply(try update(#"{ "selectedPhotoCount": 1 }"#))
+        #expect(allowed() == PhotoAction.allCases)
+        model.apply(try update(#"{ "selectedPhotoCount": 2 }"#))
+        #expect(allowed() == PhotoAction.allCases.filter { $0 != .rename })
+        model.apply(try update(#"{ "isEditingText": true }"#))
+        #expect(allowed().isEmpty)
+    }
+
     /// The app with an empty state in its own folder.
     private func withDaemon(_ body: (DaemonController) async throws -> Void) async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("VersoWindow-\(UUID().uuidString)")
@@ -81,7 +94,7 @@ struct MainWindowTests {
             defer { NSApp.mainMenu = previous }
             menus.update()
             @MainActor func titles() -> [String]? { NSApp.mainMenu?.items.compactMap(\.submenu?.title) }
-            #expect(titles() == ["Verso", "File", "Edit", "View", "Folder", "Window", "Help"])
+            #expect(titles() == ["Verso", "File", "Edit", "View", "Photo", "Folder", "Window", "Help"])
 
             let view = try #require(NSApp.mainMenu?.items[3].submenu)
             #expect(!menus.validateMenuItem(view.items[1]), "There is no window yet")
@@ -98,7 +111,7 @@ struct MainWindowTests {
 
             await daemon.folders.change("setLanguage", ["language": "fr"])
             menus.update()
-            #expect(titles() == ["Verso", "Fichier", "Édition", "Présentation", "Dossier", "Fenêtre", "Aide"])
+            #expect(titles() == ["Verso", "Fichier", "Édition", "Présentation", "Photo", "Dossier", "Fenêtre", "Aide"])
         }
     }
 

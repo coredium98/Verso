@@ -7,7 +7,7 @@ mod inbox;
 mod sequence;
 mod series;
 mod spaces;
-mod text;
+pub(crate) mod text;
 
 #[cfg(test)]
 mod reference_tests;

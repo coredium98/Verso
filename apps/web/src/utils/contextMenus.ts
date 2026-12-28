@@ -61,6 +61,57 @@ export function subfolderMenu(
   return entries;
 }
 
+interface PhotoMenuActions {
+  open: () => void;
+  /** Shows the photo or plays the video with the system. */
+  quickLook: () => void;
+  reveal: () => void;
+  rename: () => void;
+  /** Absent when the folder has no other place for photos. */
+  move?: () => void;
+  /** Absent without a photo that can turn. */
+  rotate?: (degreesClockwise: number) => void;
+  exportCopies?: () => void;
+  trash: () => void;
+}
+
+/** What to do with the chosen photos. Some choices only make sense for one of them. */
+export function photoMenu(
+  count: number,
+  t: TranslationCatalog,
+  actions: PhotoMenuActions,
+): ContextMenuEntry[] {
+  const { rotate } = actions;
+  const entries: ContextMenuEntry[] = [];
+  if (count === 1) {
+    entries.push(
+      { id: "open", label: t.loupeOpenButton, onSelect: actions.open },
+      { id: "quickLook", label: t.quickLookAction, onSelect: actions.quickLook },
+      { id: "reveal", label: t.revealInFinder, onSelect: actions.reveal },
+      { id: "fileSeparator", separator: true },
+      { id: "rename", label: t.renamePhotoAction, onSelect: actions.rename },
+    );
+  }
+  if (actions.move) entries.push({ id: "move", label: t.movePhotosAction, onSelect: actions.move });
+  if (rotate) {
+    entries.push(
+      { id: "rotateLeft", label: t.rotateLeftTooltip, onSelect: () => rotate(270) },
+      { id: "rotateRight", label: t.rotateRightTooltip, onSelect: () => rotate(90) },
+    );
+  }
+  if (actions.exportCopies) {
+    entries.push({ id: "export", label: t.exportPhotosAction, onSelect: actions.exportCopies });
+  }
+  if (entries.length > 0) entries.push({ id: "trashSeparator", separator: true });
+  entries.push({
+    id: "trash",
+    label: t.trashPhotosAction,
+    destructive: true,
+    onSelect: actions.trash,
+  });
+  return entries;
+}
+
 interface RenameMenuActions {
   quickLook: () => void;
   reveal: () => void;

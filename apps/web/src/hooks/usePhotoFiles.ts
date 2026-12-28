@@ -1,0 +1,56 @@
+import type { BridgeCommandMap, SnapshotCommand } from "../bridge/client";
+import { fill } from "../i18n/fill";
+import type { TranslationCatalog } from "../i18n/types";
+import type { AppSnapshot, FolderRuleDTO } from "../types/domain";
+
+/** Runs a command and shows its new state. Gives `null` when it failed. */
+export type RunCommand = <K extends SnapshotCommand>(
+  command: K,
+  payload?: BridgeCommandMap[K]["payload"],
+) => Promise<AppSnapshot | null>;
+
+interface PhotoFilesOptions {
+  rule: FolderRuleDTO;
+  t: TranslationCatalog;
+  runCommand: RunCommand;
+  onStatusNotice: (message: string, canUndo?: boolean) => void;
+}
+
+/** Renames photos, moves them, or puts them in the trash. Command-Z reverts each action. */
+export function usePhotoFiles({ rule, t, runCommand, onStatusNotice }: PhotoFilesOptions) {
+  const run = async <K extends SnapshotCommand>(
+    command: K,
+    payload: BridgeCommandMap[K]["payload"],
+    notice: string,
+  ): Promise<AppSnapshot | null> => {
+    const next = await runCommand(command, payload);
+    // The window already shows what went wrong.
+    if (!next || next.lastError) return null;
+    onStatusNotice(notice, true);
+    return next;
+  };
+
+  const move = (filePaths: string[], relativePath: string) =>
+    run(
+      "movePhotos",
+      { ruleID: rule.id, filePaths, relativePath },
+      fill(t.movedPhotosNotice, { count: filePaths.length, folder: relativePath }),
+    );
+
+  return {
+    trash: (filePaths: string[]) =>
+      run("trashPhotos", { filePaths }, fill(t.trashedPhotosNotice, { count: filePaths.length })),
+    rename: (filePath: string, name: string) =>
+      run("renamePhoto", { filePath, name }, t.renamedPhotoNotice),
+    move,
+    /** The name of the new folder can be cleaned on its way, so it is read from the answer. */
+    moveToNewFolder: async (filePaths: string[], folderName: string) => {
+      const known = new Set((rule.discoveredSubfolders ?? []).map((folder) => folder.relativePath));
+      const next = await runCommand("createSubfolder", { ruleID: rule.id, folderName });
+      const created = next?.rules
+        .find(({ id }) => id === rule.id)
+        ?.discoveredSubfolders.find((folder) => !known.has(folder.relativePath));
+      return created ? move(filePaths, created.relativePath) : null;
+    },
+  };
+}

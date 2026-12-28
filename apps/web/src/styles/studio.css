@@ -7,6 +7,10 @@
   min-height: 0;
 }
 
+.studio-layout.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .studio-grid-pane {
   container-type: inline-size;
   container-name: studiogrid;
@@ -807,4 +811,61 @@
   gap: 10px;
   padding: 12px 20px 16px;
   border-top: 1px solid var(--color-hairline);
+}
+
+.studio-view-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.studio-size-slider {
+  width: 96px;
+  accent-color: var(--color-accent);
+}
+
+.studio-video-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  padding: 5px;
+  border-radius: 50%;
+  background: rgba(16, 18, 24, 0.74);
+  color: #fff;
+}
+
+.photo-name-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.photo-name-field .input-field {
+  flex: 1;
+}
+
+.move-folder-list {
+  height: 240px;
+  overflow-y: auto;
+}
+
+.move-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  text-align: left;
+}
+
+.move-folder-row.is-selected {
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
 }

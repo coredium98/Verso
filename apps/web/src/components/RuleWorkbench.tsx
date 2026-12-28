@@ -9,6 +9,7 @@ import type {
   UpdateRulePayload,
   WorkbenchTab,
 } from "../types/domain";
+import type { RunCommand } from "../hooks/usePhotoFiles";
 import { hasNativeToolbar, joinDisplayPath } from "../utils/platform";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
@@ -37,7 +38,8 @@ interface RuleWorkbenchProps {
   undoBatchCount: number;
   onUndoLatest: () => void;
   onQuickLook: (filePath: string) => void;
-  onStatusNotice: (message: string) => void;
+  runCommand: RunCommand;
+  onStatusNotice: (message: string, canUndo?: boolean) => void;
   onError: (message: string) => void;
   onToggleSidebar: () => void;
   onToggleInspector: () => void;
@@ -79,6 +81,7 @@ export function RuleWorkbench({
   undoBatchCount,
   onUndoLatest,
   onQuickLook,
+  runCommand,
   onStatusNotice,
   onError,
   onToggleSidebar,
@@ -148,6 +151,7 @@ export function RuleWorkbench({
           t={t}
           onQuickLook={onQuickLook}
           onOpenStudio={() => onChangeTab("studio")}
+          runCommand={runCommand}
           onStatusNotice={onStatusNotice}
           onError={onError}
         />
@@ -161,6 +165,8 @@ export function RuleWorkbench({
           language={language}
           t={t}
           searchInputRef={searchInputRef}
+          isEditorVisible={!inspectorCollapsed}
+          runCommand={runCommand}
           onQuickLook={onQuickLook}
           onStatusNotice={onStatusNotice}
           onError={onError}

@@ -60,7 +60,11 @@ export interface FolderRuleDTO {
 export interface RenameRecordDTO {
   id: string;
   ruleID: string;
+  /** Absent for a rename. */
+  kind?: "move" | "trash";
   directoryPath: string;
+  /** The previous folder, when the file changed folder. */
+  originalDirectory?: string;
   originalFilename: string;
   newFilename: string;
   appliedPrefix: string;
@@ -532,6 +536,8 @@ export interface WindowStateDTO {
   activeTab?: WorkbenchTab;
   isInspectorVisible?: boolean;
   isEditingText?: boolean;
+  /** How many photos the commands of the Photo menu apply to. */
+  selectedPhotoCount?: number;
   /** Empty when no folder is watched. */
   selectedFolderID?: string;
   /** The last `request` of a `selectFolder` action that this selection answers. */
@@ -539,10 +545,13 @@ export interface WindowStateDTO {
   folders?: SidebarFolderDTO[];
 }
 
+export type PhotoActionID = "open" | "rename" | "move" | "rotateLeft" | "rotateRight" | "trash";
+
 /** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
 export type NativeMenuActionEvent =
   | { action: "toggleInspector" }
   | { action: "quickLookSelected" }
+  | { action: "photoAction"; value: PhotoActionID }
   | { action: "focusSubfolderSearch" }
   | { action: "newSubfolder" }
   | { action: "undoLatestAction" }

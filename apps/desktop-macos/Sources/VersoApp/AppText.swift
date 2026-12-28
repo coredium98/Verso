@@ -74,6 +74,15 @@ struct AppText: Equatable, Sendable {
     var enterFullScreen: String { text("Enter Full Screen", "Activer le mode plein écran") }
     var exitFullScreen: String { text("Exit Full Screen", "Quitter le mode plein écran") }
 
+    // Photo menu
+    var photo: String { text("Photo", "Photo") }
+    var openPhoto: String { text("Open Large", "Ouvrir en grand") }
+    var renamePhoto: String { text("Rename…", "Renommer…") }
+    var movePhotos: String { text("Move to…", "Déplacer vers…") }
+    var rotateLeft: String { text("Rotate Left", "Pivoter à gauche") }
+    var rotateRight: String { text("Rotate Right", "Pivoter à droite") }
+    var trashPhotos: String { text("Move to Trash", "Mettre à la corbeille") }
+
     // Folder menu
     var folder: String { text("Folder", "Dossier") }
     var noFolder: String { text("No Folder Selected", "Aucun dossier sélectionné") }

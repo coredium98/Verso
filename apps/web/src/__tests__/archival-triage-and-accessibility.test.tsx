@@ -133,6 +133,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
         language="fr"
         t={t}
         onQuickLook={() => {}}
+        runCommand={async () => null}
         onStatusNotice={() => {}}
         onError={(err) => {
           throw new Error(err);

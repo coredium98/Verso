@@ -31,6 +31,7 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - `shared/fixtures/naming-reference.json` holds names and the answers of the first macOS engine. A Rust test checks that they never change.
 - One action at a time renames files. The state is locked only to read or change it, never during work on the disk.
 - A rename never replaces a file. The renames of one action share a batch and are undone together.
+- A move and a trip to the trash are records of the same history (`RecordKind`), so one undo reverts them too. Nothing deletes a photo: `system_trash.rs` uses the trash of the system.
 - Numbering waits until new files stop changing, once for all folders. The host reports what changed (`diskChanged`), and the core says when to look again at unfinished files (`lookAgain`).
 - Photos are not renamed while their metadata is edited: both hold the same lock.
 - A state file from an earlier version is converted when it is opened (`AppState::upgrade`).

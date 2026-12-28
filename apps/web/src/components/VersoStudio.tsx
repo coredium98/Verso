@@ -1,11 +1,14 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { draftPlaceLabel, usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
+import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
+import { usePhotoView } from "../hooks/usePhotoView";
 import { useScanInsights } from "../hooks/useScanInsights";
+import { useLatest } from "../hooks/useLatest";
 import { useSimilarScenes } from "../hooks/useSimilarScenes";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { fill } from "../i18n/fill";
@@ -15,9 +18,11 @@ import type {
   FolderRuleDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
+  PhotoActionID,
   PhotoExportFormat,
   UILanguage,
 } from "../types/domain";
+import { photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import {
@@ -28,6 +33,9 @@ import {
   photoPeople,
   uniqueNames,
 } from "../utils/photoFields";
+import { groupByFolder, sortPhotos } from "../utils/photoSort";
+import { hasNativeToolbar } from "../utils/platform";
+import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
@@ -38,9 +46,12 @@ import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { FolderPathBar } from "./studio/FolderPathBar";
+import { MovePhotosDialog } from "./studio/MovePhotosDialog";
+import { RenamePhotoDialog } from "./studio/RenamePhotoDialog";
 import { SimilarScenesBanner } from "./studio/SimilarScenesBanner";
 import { StudioInspector } from "./studio/StudioInspector";
 import { StudioTile } from "./studio/StudioTile";
+import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
 
@@ -51,6 +62,12 @@ const FILTERS = {
   incomplete: isPhotoIncomplete,
 };
 type StudioFilter = keyof typeof FILTERS;
+
+/** Command-Delete on a Mac, where the menu owns it, and Delete on Windows. */
+function isTrashShortcut(event: KeyboardEvent): boolean {
+  if (event.key === "Delete") return !event.shiftKey;
+  return event.key === "Backspace" && event.metaKey && !hasNativeToolbar();
+}
 
 interface VersoStudioProps {
   rule: FolderRuleDTO;
@@ -65,8 +82,11 @@ interface VersoStudioProps {
   subsetFilter?: ((item: MediaMetadataDTO) => boolean) | null;
   hidePeopleBanner?: boolean;
   compactDrilldownMode?: boolean;
+  /** Follows the button that shows the panel on the right. */
+  isEditorVisible?: boolean;
   onQuickLook: (filePath: string) => void;
-  onStatusNotice: (message: string) => void;
+  runCommand: RunCommand;
+  onStatusNotice: (message: string, canUndo?: boolean) => void;
   onError: (message: string) => void;
 }
 
@@ -83,7 +103,9 @@ export function VersoStudio({
   subsetFilter = null,
   hidePeopleBanner = false,
   compactDrilldownMode = false,
+  isEditorVisible = true,
   onQuickLook,
+  runCommand,
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
@@ -92,6 +114,11 @@ export function VersoStudio({
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>([]);
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
+  const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
+  const [movedPaths, setMovedPaths] = useState<string[] | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(
+    null,
+  );
   const [isSplitting, setIsSplitting] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -125,11 +152,13 @@ export function VersoStudio({
     () => (subsetFilter ? items.filter(subsetFilter) : items),
     [items, subsetFilter],
   );
-  const visibleItems = useMemo(
-    () =>
-      filterMediaBySearch(folderItems.filter(FILTERS[filter]), searchQuery, searchTokens, insights),
-    [filter, folderItems, insights, searchQuery, searchTokens],
-  );
+  const view = usePhotoView();
+  const { sort } = view;
+  const visibleItems = useMemo(() => {
+    const kept = folderItems.filter(FILTERS[filter]);
+    const found = sortPhotos(filterMediaBySearch(kept, searchQuery, searchTokens, insights), sort);
+    return viewMode === "icons" ? groupByFolder(found) : found;
+  }, [filter, folderItems, insights, searchQuery, searchTokens, sort, viewMode]);
   const filters = useMemo(
     () =>
       [
@@ -286,10 +315,104 @@ export function VersoStudio({
     }
   };
 
-  // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return.
+  // Photos as files
 
+  const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
+  const folders = rule.discoveredSubfolders?.map((folder) => folder.relativePath) ?? [];
+  const canMove = rule.targetMode === "subfolders";
+
+  const trashPhotos = async (filePaths: string[]) => {
+    const removed = new Set(filePaths);
+    const isOther = (item: MediaMetadataDTO) => !removed.has(item.filePath);
+    const last = visibleItems.map(isOther).lastIndexOf(false);
+    const next = visibleItems.slice(last + 1).find(isOther) ?? visibleItems.filter(isOther).at(-1);
+    if (!(await files.trash(filePaths))) return;
+    if (next) selection.moveTo(next);
+    if (loupe) setLoupe(next ? { ...loupe, filePath: next.filePath } : null);
+  };
+
+  const rotatePhotos = (photos: MediaMetadataDTO[], degrees: number) => {
+    const turning = photos.filter((item) => item.mediaKind === "photo");
+    void rotate(
+      turning.map((photo) => photo.filePath),
+      degrees,
+    );
+  };
+
+  const showPhotoMenu = (index: number, filePath: string, event: React.MouseEvent) => {
+    event.preventDefault();
+    const clicked = visibleItems[index];
+    // Like the Finder: a click outside the selection starts a new one.
+    const isInSelection = selectedPaths.has(filePath);
+    if (!isInSelection) selection.moveTo(clicked);
+    const photos = isInSelection ? selectedItems : [clicked];
+    const paths = photos.map((photo) => photo.filePath);
+    const items = photoMenu(photos.length, t, {
+      open: () => openLoupe(filePath),
+      quickLook: () => onQuickLook(filePath),
+      reveal: () => {
+        const shown = versoBridge.invoke("revealInFinder", { path: filePath });
+        shown.catch((error: unknown) => onError(errorMessage(error)));
+      },
+      rename: () => setRenamedPhoto(clicked),
+      move: canMove ? () => setMovedPaths(paths) : undefined,
+      rotate: photos.some((photo) => photo.mediaKind === "photo")
+        ? (degrees) => rotatePhotos(photos, degrees)
+        : undefined,
+      exportCopies: photos.some(isLocalPhoto) ? () => setIsExportOpen(true) : undefined,
+      trash: () => void trashPhotos(paths),
+    });
+    setMenu({ x: event.clientX, y: event.clientY, items });
+  };
+
+  /** The commands of the Photo menu and their shortcuts. */
+  const runPhotoAction = (action: PhotoActionID) => {
+    const [first] = selectedItems;
+    if (!first) return;
+    const paths = selectedItems.map((item) => item.filePath);
+    switch (action) {
+      case "open":
+        return openLoupe(first.filePath);
+      case "rename":
+        return selectedItems.length === 1 ? setRenamedPhoto(first) : undefined;
+      case "move":
+        return canMove ? setMovedPaths(paths) : undefined;
+      case "rotateLeft":
+        return rotatePhotos(selectedItems, 270);
+      case "rotateRight":
+        return rotatePhotos(selectedItems, 90);
+      case "trash":
+        return void trashPhotos(paths);
+    }
+  };
+  const runPhotoActionRef = useLatest(runPhotoAction);
+  useEffect(
+    () =>
+      versoBridge.onMenuAction((event) => {
+        if (event.action === "photoAction") runPhotoActionRef.current(event.value);
+      }),
+    [runPhotoActionRef],
+  );
+
+  const selectedPhotoCount = selectedItems.length;
+  useEffect(() => {
+    if (!hasNativeToolbar()) return;
+    void versoBridge.invoke("updateWindow", { selectedPhotoCount });
+  }, [selectedPhotoCount]);
+  useEffect(
+    () => () => {
+      if (hasNativeToolbar()) void versoBridge.invoke("updateWindow", { selectedPhotoCount: 0 });
+    },
+    [],
+  );
+
+  // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return, Delete, F2.
+
+  const isCovered = Boolean(
+    faceTagPhoto || loupe || isExportOpen || restorePhoto || menu || renamedPhoto || movedPaths,
+  );
   useWindowKeyDown((event) => {
-    if (faceTagPhoto || loupe || isExportOpen) return;
+    if (isCovered) return;
     const hasModifier = event.metaKey || event.ctrlKey;
     const run = (action: () => void) => {
       event.preventDefault();
@@ -308,6 +431,10 @@ export function VersoStudio({
       if (first) run(() => openLoupe(first.filePath));
     } else if (event.key === "Escape" && selectedPaths.size > 0) {
       run(selection.clear);
+    } else if (selectedPaths.size > 0 && isTrashShortcut(event)) {
+      run(() => runPhotoAction("trash"));
+    } else if (event.key === "F2" && selectedPaths.size === 1) {
+      run(() => runPhotoAction("rename"));
     }
   });
 
@@ -334,7 +461,7 @@ export function VersoStudio({
   };
 
   return (
-    <div className="studio-layout">
+    <div className={`studio-layout ${isEditorVisible ? "" : "is-single"}`}>
       <div className="studio-grid-pane">
         <SmartSearchBar
           query={searchQuery}
@@ -417,6 +544,7 @@ export function VersoStudio({
                 <span className="studio-filter-count">{count}</span>
               </button>
             ))}
+            <ViewOptions view={view} hasTiles={viewMode === "icons"} t={t} />
           </div>
         )}
 
@@ -472,11 +600,17 @@ export function VersoStudio({
             t={t}
             onItemClick={selection.click}
             onQuickLook={openLoupe}
-            onNavigate={selection.selectOnly}
+            onItemContextMenu={showPhotoMenu}
+            cursorIndex={selection.cursorIndex}
+            onNavigate={selection.moveCursor}
+            isKeyboardActive={!isCovered}
           />
         ) : (
           <VirtualizedPhotoGrid
             scopeKey={`${rule.id}::${subfolderPath ?? "*"}`}
+            minTileWidth={view.tileSize}
+            cursorIndex={selection.cursorIndex}
+            onMoveCursor={isCovered ? undefined : selection.moveCursor}
             sections={sections.map((section) => ({
               key: section.folder || "__root__",
               entries: section.entries,
@@ -486,45 +620,43 @@ export function VersoStudio({
               <StudioTile
                 key={item.filePath}
                 item={item}
+                tileSize={view.tileSize}
                 isSelected={selectedPaths.has(item.filePath)}
                 language={language}
                 t={t}
                 onClick={(event) => selection.click(index, item.filePath, event)}
                 onOpen={() => openLoupe(item.filePath)}
+                onContextMenu={(event) => showPhotoMenu(index, item.filePath, event)}
               />
             )}
           />
         )}
       </div>
 
-      <aside className="studio-editor-pane">
-        <StudioInspector
-          selection={selection}
-          draft={draft}
-          suggestions={suggestions}
-          knownPeople={knownPeople}
-          isSaving={isSaving}
-          isSplitting={isSplitting}
-          language={language}
-          t={t}
-          onOpen={openLoupe}
-          onTagFaces={setFaceTagPhoto}
-          onRestore={setRestorePhoto}
-          onSplit={(filePath) => void splitScan(filePath)}
-          onRotate={(degrees) => {
-            const photos = selectedItems.filter((item) => item.mediaKind === "photo");
-            void rotate(
-              photos.map((photo) => photo.filePath),
-              degrees,
-            );
-          }}
-          onApply={(thenNext) => void applyDraft(thenNext)}
-          onDismissScan={dismissScanSuggestion}
-          onDismiss={dismiss}
-          onStatusNotice={onStatusNotice}
-          onError={(error) => onError(errorMessage(error))}
-        />
-      </aside>
+      {isEditorVisible && (
+        <aside className="studio-editor-pane">
+          <StudioInspector
+            selection={selection}
+            draft={draft}
+            suggestions={suggestions}
+            knownPeople={knownPeople}
+            isSaving={isSaving}
+            isSplitting={isSplitting}
+            language={language}
+            t={t}
+            onOpen={openLoupe}
+            onTagFaces={setFaceTagPhoto}
+            onRestore={setRestorePhoto}
+            onSplit={(filePath) => void splitScan(filePath)}
+            onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
+            onApply={(thenNext) => void applyDraft(thenNext)}
+            onDismissScan={dismissScanSuggestion}
+            onDismiss={dismiss}
+            onStatusNotice={onStatusNotice}
+            onError={(error) => onError(errorMessage(error))}
+          />
+        </aside>
+      )}
 
       {faceTagPhoto && (
         <FaceTagModal
@@ -556,6 +688,7 @@ export function VersoStudio({
             return outcome?.allSaved ?? false;
           }}
           onNativeQuickLook={onQuickLook}
+          onTrash={(filePath) => void trashPhotos([filePath])}
           onClose={() => setLoupe(null)}
         />
       )}
@@ -571,6 +704,37 @@ export function VersoStudio({
             void reload(true);
           }}
           onError={onError}
+        />
+      )}
+
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+
+      {renamedPhoto && (
+        <RenamePhotoDialog
+          photo={renamedPhoto}
+          t={t}
+          onClose={() => setRenamedPhoto(null)}
+          onRename={(name) => {
+            setRenamedPhoto(null);
+            void files.rename(renamedPhoto.filePath, name);
+          }}
+        />
+      )}
+
+      {movedPaths && (
+        <MovePhotosDialog
+          photoCount={movedPaths.length}
+          folders={folders}
+          t={t}
+          onClose={() => setMovedPaths(null)}
+          onMove={(folder) => {
+            setMovedPaths(null);
+            void files.move(movedPaths, folder);
+          }}
+          onMoveToNewFolder={(name) => {
+            setMovedPaths(null);
+            void files.moveToNewFolder(movedPaths, name);
+          }}
         />
       )}
 

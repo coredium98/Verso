@@ -132,7 +132,6 @@ export function StudioInspector({
             isSplitting={isSplitting}
             t={t}
             onTagFaces={onTagFaces}
-            onOpen={onOpen}
             onRotate={onRotate}
             onRestore={onRestore}
             onSplit={onSplit}

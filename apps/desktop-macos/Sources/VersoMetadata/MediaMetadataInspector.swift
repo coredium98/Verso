@@ -178,7 +178,8 @@ public enum MediaMetadataInspector {
 
     /// Resolves file attributes and iCloud/FileProvider eviction status using lightweight metadata syscalls without reading file contents.
     public static func resolveFileURLAndCloudState(rawPath: String) -> ResolvedFileState {
-        let rawURL = URL(fileURLWithPath: rawPath).standardizedFileURL
+        // Not standardized: the core only knows the photo by the path it gave.
+        let rawURL = URL(fileURLWithPath: rawPath)
         let rawName = rawURL.lastPathComponent
         let keys: Set<URLResourceKey> = [
             .isRegularFileKey,

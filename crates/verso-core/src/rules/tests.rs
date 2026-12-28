@@ -426,3 +426,72 @@ fn the_host_adds_folders_and_keeps_its_permission_to_open_them() {
     assert_eq!(added["path"], json!(moved));
     assert!(archive.book.call("addFolder", &json!({})).is_none(), "the interface cannot do this");
 }
+
+#[test]
+fn a_direct_folder_says_when_a_photo_of_a_folder_inside_changes() {
+    let archive = Archive::with_mode(&["a.jpg", "Old/Deep/b.jpg"], RuleTargetMode::DirectFolder);
+    let key = || archive.call("getSnapshot", json!({}))["rules"][0]["filesKey"].clone();
+    let before = key();
+    assert_eq!(before, key());
+    fs::remove_file(archive.root.join("Old/Deep/b.jpg")).unwrap();
+    assert_ne!(before, key());
+}
+
+#[test]
+fn a_name_that_a_person_chose_keeps_its_extension_and_is_never_numbered() {
+    let archive = Archive::new(&["Noël/Noël-1.jpg", "Noël/Noël-2.jpg"]);
+    let rename = |file: &str, name: &str| {
+        let path = archive.root.join("Noël").join(file);
+        archive.call("renamePhoto", json!({ "filePath": path, "name": name }))["lastError"].clone()
+    };
+    assert_eq!(rename("Noël-2.jpg", " Grand-maman/1.JPG "), Value::Null);
+    assert_eq!(archive.names("Noël"), ["Grand-maman1.jpg", "Noël-1.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Noël"), ["Grand-maman1.jpg", "Noël-1.jpg"]);
+    assert!(rename("Noël-1.jpg", "Grand-maman1").as_str().unwrap().contains("already exists"));
+    assert!(rename("Noël-1.jpg", " .. ").as_str().unwrap().contains("cannot be used"));
+    assert!(rename("absent.jpg", "x").as_str().unwrap().contains("no longer"));
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
+}
+
+#[test]
+fn moved_photos_get_the_next_numbers_and_one_undo_brings_them_back() {
+    let archive = Archive::new(&["Noël/Noël-1.jpg", "Été/scan2.jpg", "Été/scan10.jpg"]);
+    let paths = ["scan10.jpg", "scan2.jpg"].map(|name| archive.root.join("Été").join(name));
+    let request = json!({ "filePaths": paths, "relativePath": "Noël" });
+    let snapshot = archive.call("movePhotos", request.clone());
+    assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg", "Noël-3.jpg"]);
+    assert!(archive.names("Été").is_empty());
+    let second = fs::read_to_string(archive.root.join("Noël/Noël-2.jpg")).unwrap();
+    assert!(second.ends_with("scan2.jpg"));
+    assert_eq!(snapshot["recentActivity"][0]["kind"], "move");
+    archive.call("undoLatestBatch", json!({}));
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Noël"), ["Noël-1.jpg"]);
+    assert_eq!(archive.names("Été"), ["scan10.jpg", "scan2.jpg"]);
+
+    archive.call("setMasterFilesLocked", json!({ "locked": true }));
+    archive.call("movePhotos", request);
+    archive.call("trashPhotos", json!({ "filePaths": paths }));
+    assert_eq!(archive.names("Été"), ["scan10.jpg", "scan2.jpg"]);
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn a_photo_in_the_trash_comes_back_with_undo() {
+    let archive = Archive::new(&["Noël/Noël-1.jpg", "Noël/Noël-2.jpg"]);
+    let path = archive.root.join("Noël/Noël-1.jpg");
+    let outside = archive.base.join("outside.jpg");
+    write(&outside);
+    let snapshot = archive.call("trashPhotos", json!({ "filePaths": [outside, path] }));
+    assert!(snapshot["lastError"].as_str().unwrap().contains("outside.jpg"));
+    assert!(outside.exists());
+    assert_eq!(archive.names("Noël"), ["Noël-2.jpg"]);
+    assert_eq!(snapshot["recentActivity"][0]["kind"], "trash");
+    let trashed = snapshot["recentActivity"][0]["destinationPath"].as_str().unwrap().to_string();
+    assert!(Path::new(&trashed).exists());
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
+    assert!(!Path::new(&trashed).exists());
+}
