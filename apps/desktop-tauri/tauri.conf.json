@@ -21,7 +21,12 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost https://api.github.com https://nominatim.openstreetmap.org",
+        "img-src": "'self' data: blob: verso: http://verso.localhost",
+        "object-src": "'none'"
+      }
     }
   },
   "bundle": {
