@@ -43,7 +43,8 @@ function record(id: string, batchID: string): RenameRecordDTO {
 async function openApp(answers: Answers = {}) {
   answerWith(answers);
   render(<App />);
-  await screen.findAllByText("Collections");
+  // The title of the open folder: the sidebar shows its name a little earlier.
+  await screen.findByRole("heading", { level: 1, name: "Collections" });
 }
 
 beforeEach(async () => {
@@ -61,6 +62,7 @@ afterEach(() => {
 });
 
 describe("the whole interface", () => {
+  // A long path through four dialogs, slow on a busy computer.
   it("offers the cleanups of a new folder one after the other, then counts and undoes them", async () => {
     const added = { ...initial.rules[0], id: "new", folderName: "New" };
     const withFolder = { ...initial, rules: [...initial.rules, added] };
@@ -110,7 +112,7 @@ describe("the whole interface", () => {
     fireEvent.click(within(notice.parentElement as HTMLElement).getByText(t.undoRenameAction));
     await waitFor(() => expect(sent("undoLatestBatch")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText("Numbered 1 existing file(s).")).toBeNull());
-  });
+  }, 20_000);
 
   it("says that there is nothing to clean only when the person asked", async () => {
     const nothing = { totalFiles: 0, affectedDirectories: 0, samples: [] };

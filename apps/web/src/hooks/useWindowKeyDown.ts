@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /** Listens to the keyboard while the view is open. `onKeyDown` always sees the latest state. */
 export function useWindowKeyDown(onKeyDown: (event: KeyboardEvent) => void) {
   const latest = useRef(onKeyDown);
-  useEffect(() => {
+  // Before the screen shows the new state, so that a key never acts on the previous one.
+  useLayoutEffect(() => {
     latest.current = onKeyDown;
   });
   useEffect(() => {
