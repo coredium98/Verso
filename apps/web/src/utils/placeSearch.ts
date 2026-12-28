@@ -228,7 +228,7 @@ export async function searchOpenStreetMapPlaces(
   const trimmed = query.trim();
   if (trimmed.length < 3) return [];
 
-  // Inside native macOS / Tauri shell, proxy through native URLSession/reqwest to avoid WKWebView CORS limits.
+  // Inside the Mac and Windows apps, the shared core searches: the web view cannot ask other sites.
   if (
     typeof window !== "undefined" &&
     (window.webkit?.messageHandlers?.verso || window.__TAURI_INTERNALS__)
