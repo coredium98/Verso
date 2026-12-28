@@ -1,10 +1,11 @@
-//! What Verso learned by looking at photos, kept in one SQLite file.
+//! What Verso knows about photos, kept in one SQLite file: the metadata they contain and what
+//! was learned by looking at them.
 //!
-//! The analysis can always be done again, but it takes hours on a large library and the
-//! suggestions a person refused cannot be guessed. Both follow the photos when Verso moves them.
+//! The metadata is quick to read again. The analysis can always be done again, but it takes hours on a large library and the
+//! suggestions a person refused cannot be guessed. All of it follows the photos when Verso moves them.
 
 use super::IndexStats;
-use crate::metadata::{file_stat_ms, FaceRegion};
+use crate::metadata::{file_stat_ms, FaceRegion, MediaMetadataDTO};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
 use serde::{Deserialize, Deserializer};
@@ -16,9 +17,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
-const SCHEMA: &str = "
+const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
         id INTEGER PRIMARY KEY,
         path TEXT NOT NULL UNIQUE,
@@ -53,7 +54,18 @@ const SCHEMA: &str = "
     ) WITHOUT ROWID;
 ";
 
-/// One version of a photo file. The analysis is valid as long as it does not change.
+/// `summary` is the JSON of `MediaMetadataDTO`. When more is read from the photos, a new step of
+/// `migrate` must empty this table, or known photos would never show it.
+const METADATA_TABLE: &str = "
+    CREATE TABLE metadata (
+        path TEXT PRIMARY KEY,
+        file_size INTEGER NOT NULL,
+        modified_ms INTEGER NOT NULL,
+        summary TEXT NOT NULL
+    );
+";
+
+/// One version of a photo file. What is known about it is valid as long as it does not change.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PhotoStamp {
@@ -143,8 +155,75 @@ impl PhotoIndex {
     }
 
     pub fn default_file() -> PathBuf {
-        let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
-        base.join("Verso").join("verso-index.sqlite")
+        let base = dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
+        base.join("io.github.coredium98.Verso").join("verso-index.sqlite")
+    }
+
+    /// Completes `items` with the metadata already read from the same version of their files.
+    pub fn recall_metadata(&self, items: &mut [MediaMetadataDTO]) -> Result<(), String> {
+        self.run(|connection| {
+            let sql = "SELECT file_size, modified_ms, summary FROM metadata WHERE path = ?1";
+            let mut statement = connection.prepare(sql)?;
+            for item in items {
+                let read = |row: &Row| Ok((stamp(row, 0)?, row.get::<_, String>(2)?));
+                let known = statement.query_row([&item.file_path], read).optional()?;
+                let Some(((file_size, modified_ms), summary)) = known else {
+                    continue;
+                };
+                if !PhotoStamp::from(&*item).matches(file_size, modified_ms) {
+                    continue;
+                }
+                // An unreadable summary is only read again from the photo.
+                if let Ok(summary) = serde_json::from_str::<MediaMetadataDTO>(&summary) {
+                    // The file may have moved since, or left this computer for the cloud.
+                    let file = std::mem::replace(item, summary);
+                    item.file_path = file.file_path;
+                    item.filename = file.filename;
+                    item.media_kind = file.media_kind;
+                    item.relative_folder = file.relative_folder;
+                    item.is_cloud_evicted = file.is_cloud_evicted;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Remembers what was read from these files. Items that were not read are ignored.
+    pub fn save_metadata(&self, items: &[MediaMetadataDTO]) -> Result<(), String> {
+        let is_read = |item: &&MediaMetadataDTO| {
+            item.metadata_loaded && !item.is_cloud_evicted && item.modified_at_unix_ms > 0
+        };
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            {
+                let mut statement = transaction.prepare(
+                    "INSERT OR REPLACE INTO metadata (path, file_size, modified_ms, summary)
+                     VALUES (?1, ?2, ?3, ?4)",
+                )?;
+                for item in items.iter().filter(is_read) {
+                    statement.execute(params![
+                        item.file_path,
+                        item.file_size_bytes as i64,
+                        item.modified_at_unix_ms,
+                        serde_json::to_string(item).unwrap_or_default(),
+                    ])?;
+                }
+            }
+            transaction.commit()
+        })
+    }
+
+    /// Forgets the metadata of files that were just changed. Some disks store dates too roughly
+    /// to notice it.
+    pub fn forget_metadata(&self, paths: &[&Path]) -> Result<(), String> {
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            for path in paths {
+                transaction
+                    .execute("DELETE FROM metadata WHERE path = ?1", [path.to_string_lossy()])?;
+            }
+            transaction.commit()
+        })
     }
 
     /// Photos that `model` never analyzed, or that changed since.
@@ -365,7 +444,7 @@ impl PhotoIndex {
             for (from, to) in renames {
                 let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
                 let (first, last) = paths_inside(&from);
-                for table in ["photos", "dismissals"] {
+                for table in ["photos", "metadata", "dismissals"] {
                     // What was known about a replaced file is not true anymore.
                     transaction.execute(
                         &format!(
@@ -380,7 +459,7 @@ impl PhotoIndex {
         })
     }
 
-    /// Removes the analysis of photos that are no longer in `folder`. `existing` lists all of its
+    /// Forgets the photos that are no longer in `folder`, except their refused suggestions. `existing` lists all of its
     /// photos. An empty list is ignored: the disk is probably not connected.
     pub fn forget_missing(&self, folder: &Path, existing: &[&str]) -> Result<(), String> {
         if existing.is_empty() {
@@ -390,16 +469,17 @@ impl PhotoIndex {
         self.run(|connection| {
             let transaction = connection.transaction()?;
             let (first, last) = paths_inside(&folder.to_string_lossy());
-            let missing: Vec<i64> = transaction
-                .prepare("SELECT id, path FROM photos WHERE path > ?1 AND path < ?2")?
-                .query_map([first, last], |row| Ok((row.get(0)?, row.get(1)?)))?
-                .filter(|row: &rusqlite::Result<(i64, String)>| {
-                    row.as_ref().map_or(true, |(_, path)| !existing.contains(path.as_str()))
-                })
-                .map(|row| row.map(|(id, _)| id))
-                .collect::<rusqlite::Result<_>>()?;
-            for id in missing {
-                transaction.execute("DELETE FROM photos WHERE id = ?1", [id])?;
+            for table in ["photos", "metadata"] {
+                let sql = format!("SELECT path FROM {table} WHERE path > ?1 AND path < ?2");
+                let known: Vec<String> = transaction
+                    .prepare(&sql)?
+                    .query_map([&first, &last], |row| row.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                let sql = format!("DELETE FROM {table} WHERE path = ?1");
+                let mut forget = transaction.prepare(&sql)?;
+                for path in known.iter().filter(|path| !existing.contains(path.as_str())) {
+                    forget.execute([path])?;
+                }
             }
             transaction.commit()
         })
@@ -528,15 +608,21 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     if version >= SCHEMA_VERSION {
         return Ok(());
     }
+    // The first version had no number.
     let has_first_version: bool = connection.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'indexed_media')",
         [],
         |row| row.get(0),
     )?;
     let transaction = connection.transaction()?;
-    transaction.execute_batch(SCHEMA)?;
-    if has_first_version {
-        import_first_version(&transaction)?;
+    if version < 2 {
+        transaction.execute_batch(ANALYSIS_TABLES)?;
+        if has_first_version {
+            import_first_version(&transaction)?;
+        }
+    }
+    if version < 3 {
+        transaction.execute_batch(METADATA_TABLE)?;
     }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
@@ -642,8 +728,8 @@ fn bytes_of(values: &[f32]) -> Vec<u8> {
 }
 
 fn floats_of(bytes: &[u8]) -> Vec<f32> {
-    let values = bytes.chunks_exact(size_of::<f32>());
-    values.map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+    let (values, _) = bytes.as_chunks();
+    values.iter().map(|value| f32::from_le_bytes(*value)).collect()
 }
 
 fn floats(row: &Row, column: usize) -> rusqlite::Result<Vec<f32>> {

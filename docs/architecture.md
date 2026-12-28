@@ -8,7 +8,7 @@ Verso separates deterministic file-naming rules, macOS operating system adapters
    Pure Swift domain types (`FolderRule`, `SubfolderOverride`, `MediaKind`, `RenameRecord`) and `SequencePlanner`. This target has no `AppKit`, `WebKit`, or disk dependencies. Given a directory path, rule configuration, and filename list, `SequencePlanner` deterministically returns planned renames and explicit skip reason codes (`SkipReasonCode`).
 
 2. **`VersoMetadata` (`macos/Sources/VersoMetadata`)**
-   Wraps Apple `ImageIO` (`CGImageSource`) to inspect pixel dimensions, EXIF capture timestamps, device make/model, and GPS coordinates without decoding full bitmap buffers into memory. It also defines `MediaMetadataPatch` as the extension point for batch EXIF and GPS writing.
+   Wraps Apple `ImageIO` (`CGImageSource`) to inspect pixel dimensions, EXIF capture timestamps, device make/model, and GPS coordinates without decoding full bitmap buffers into memory. `MetadataReader` opens only the photos that the shared core does not know yet. `SharedCore` is the Swift entry point to that core, which writes all metadata.
 
 3. **`VersoSystem` (`macos/Sources/VersoSystem`)**
    - `DirectoryTreeWatcher`: subscribes to macOS kernel `FSEvents` (`kFSEventStreamCreateFlagFileEvents`) on a utility dispatch queue. Idle CPU usage is 0.0%.
@@ -24,9 +24,10 @@ Verso separates deterministic file-naming rules, macOS operating system adapters
 
 ## Photo index
 
-`crates/verso-core/src/photo_index` stores what Verso learned from the photos in one SQLite file, `verso-index.sqlite`, and finds people, copies and look-alike photos in it. Each host only looks at the pictures: Vision and Core ML on macOS (`PhotoIndexer.swift`), `ai_engine.rs` elsewhere.
+`crates/verso-core/src/photo_index` stores the metadata of the photos and what Verso learned by looking at them in one SQLite file, `verso-index.sqlite`, and finds people, copies and look-alike photos in it. `photo_library.rs` is the only entry point for reading, editing, rotating and following photos, so both apps keep the index and the undo history in step. Each host only looks at the pictures: Vision and Core ML on macOS (`PhotoIndexer.swift`), `ai_engine.rs` elsewhere.
 
-- An analysis belongs to one version of a file (size and modification date) and to one face model. When either changes, the photo is analyzed again.
+- Metadata belongs to one version of a file (size and modification date). The number of remembered photos is not limited.
+- An analysis also belongs to one face model. When either changes, the photo is analyzed again.
 - Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
 - Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
 

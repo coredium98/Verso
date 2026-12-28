@@ -224,11 +224,10 @@ public enum MediaMetadataInspector {
         )
     }
 
-    /// Instant (<0.02 ms/file) Phase-1 metadata summary: returns full cached metadata on hit, cloud-evicted marker on dataless iCloud files, or an unparsed stub ready for background streaming.
+    /// Describes a file without opening it. `metadataLoaded` stays `false` when it has more to say.
     public static func fastSummary(
         fileURL: URL,
-        relativeFolder: String = "",
-        cache: MetadataCache = .shared
+        relativeFolder: String = ""
     ) -> MediaMetadataSummary? {
         let state = resolveFileURLAndCloudState(rawPath: fileURL.path)
         let kind = MediaKind.classify(filename: state.displayFilename)
@@ -247,15 +246,6 @@ public enum MediaMetadataInspector {
             )
         }
 
-        if let cached = cache.lookup(
-            filePath: state.canonicalPath,
-            fileSizeBytes: state.fileSizeBytes,
-            modifiedAtUnixMs: state.modifiedAtUnixMs,
-            relativeFolder: relativeFolder
-        ) {
-            return cached
-        }
-
         return MediaMetadataSummary(
             filePath: state.canonicalPath,
             filename: state.displayFilename,
@@ -269,12 +259,11 @@ public enum MediaMetadataInspector {
     }
 
     /// Reads EXIF, TIFF, GPS, and dimension metadata natively via Apple ImageIO without loading full bitmap pixels into RAM.
-    /// Skips iCloud-evicted files unless `allowCloudDownload` is explicitly true, and memoizes results in `MetadataCache`.
+    /// Skips iCloud-evicted files unless `allowCloudDownload` is explicitly true. `MetadataReader` remembers the results.
     public static func inspect(
         filePath: String,
         relativeFolder: String = "",
-        allowCloudDownload: Bool = false,
-        cache: MetadataCache = .shared
+        allowCloudDownload: Bool = false
     ) -> MediaMetadataSummary? {
         let fileState = resolveFileURLAndCloudState(rawPath: filePath)
         guard FileManager.default.fileExists(atPath: fileState.url.path) else {
@@ -296,15 +285,6 @@ public enum MediaMetadataInspector {
                 isCloudEvicted: true,
                 metadataLoaded: true
             )
-        }
-
-        if let cached = cache.lookup(
-            filePath: fileState.canonicalPath,
-            fileSizeBytes: fileSize,
-            modifiedAtUnixMs: fileState.modifiedAtUnixMs,
-            relativeFolder: relativeFolder
-        ) {
-            return cached
         }
 
         var width: Int?
@@ -395,7 +375,7 @@ public enum MediaMetadataInspector {
             }
         }
 
-        let summary = MediaMetadataSummary(
+        return MediaMetadataSummary(
             filePath: fileState.canonicalPath,
             filename: filename,
             mediaKind: kind,
@@ -418,8 +398,6 @@ public enum MediaMetadataInspector {
             isCloudEvicted: false,
             metadataLoaded: true
         )
-        cache.store(summary)
-        return summary
     }
 
     private static func readTextList(from meta: CGImageMetadata, path: String) -> [String] {

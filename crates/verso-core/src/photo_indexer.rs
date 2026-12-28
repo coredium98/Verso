@@ -28,7 +28,7 @@ pub struct IndexingProgress {
 pub type ProgressListener = Arc<dyn Fn(IndexingProgress) + Send + Sync>;
 
 pub struct PhotoIndexer {
-    pub index: PhotoIndex,
+    pub index: Arc<PhotoIndex>,
     progress: Mutex<IndexingProgress>,
     listener: Mutex<Option<ProgressListener>>,
     running: AtomicBool,
@@ -39,7 +39,7 @@ pub struct PhotoIndexer {
 }
 
 impl PhotoIndexer {
-    pub fn new(index: PhotoIndex) -> Self {
+    pub fn new(index: Arc<PhotoIndex>) -> Self {
         Self {
             index,
             progress: Mutex::default(),
@@ -241,7 +241,7 @@ mod tests {
         }
 
         fn indexer(&self) -> Arc<PhotoIndexer> {
-            Arc::new(PhotoIndexer::new(PhotoIndex::new(self.0.join("index.sqlite"))))
+            Arc::new(PhotoIndexer::new(Arc::new(PhotoIndex::new(self.0.join("index.sqlite")))))
         }
     }
 

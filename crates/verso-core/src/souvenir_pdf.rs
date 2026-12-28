@@ -1,10 +1,12 @@
-use crate::metadata::{inspect_media_file, MediaMetadataDTO, MetadataCache};
+use crate::metadata::MediaMetadataDTO;
+use crate::photo_library::PhotoLibrary;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageFormat};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Cursor, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -316,7 +318,7 @@ fn draw_centered_text(
 pub fn export_souvenir_book_pdf_rust(
     payload: &SouvenirBookPayloadDTO,
     destination: &Path,
-    cache: Option<&MetadataCache>,
+    library: &PhotoLibrary,
 ) -> Result<SouvenirBookResultDTO, String> {
     let valid_paths: Vec<String> = payload
         .file_paths
@@ -343,11 +345,18 @@ pub fn export_souvenir_book_pdf_rust(
         sort_key: String,
     }
 
+    let files = valid_paths.iter().map(|path| (PathBuf::from(path), String::new())).collect();
+    let metadata: HashMap<String, MediaMetadataDTO> = library
+        .read(files)
+        .into_iter()
+        .map(|item| (item.file_path.clone(), item))
+        .collect();
     let mut entries: Vec<Entry> = valid_paths
         .into_iter()
         .map(|fp| {
             let p = Path::new(&fp);
-            let meta = inspect_media_file(p, String::new(), cache);
+            // The same photo can be chosen twice.
+            let meta = metadata.get(&fp).cloned();
             let raw_date = meta
                 .as_ref()
                 .and_then(|m| m.capture_date_raw.as_deref())
@@ -806,6 +815,7 @@ mod tests {
             .unwrap();
 
         let out_pdf = tmp.join("souvenir.pdf");
+        let library = PhotoLibrary::new(None, tmp.join("undo"), tmp.join("index.sqlite"));
         let res = export_souvenir_book_pdf_rust(
             &SouvenirBookPayloadDTO {
                 file_paths: vec![
@@ -821,7 +831,7 @@ mod tests {
                 output_path: Some(out_pdf.to_string_lossy().to_string()),
             },
             &out_pdf,
-            None,
+            &library,
         )
         .unwrap();
 
@@ -848,7 +858,7 @@ mod tests {
                 output_path: Some(mosaic_pdf.to_string_lossy().to_string()),
             },
             &mosaic_pdf,
-            None,
+            &library,
         )
         .unwrap();
         assert_eq!(res_mosaic.page_count, 2); // 1 triptych cover + 1 3-photo mosaic spread

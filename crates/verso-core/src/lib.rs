@@ -7,6 +7,7 @@ pub mod metadata_engine;
 pub mod naming;
 pub mod photo_index;
 pub mod photo_indexer;
+pub mod photo_library;
 pub mod safe_file;
 pub mod scan_restoration;
 pub mod souvenir_pdf;

@@ -149,6 +149,56 @@ fn an_unreadable_file_is_set_aside_and_others_cannot_read_the_index() {
 }
 
 #[test]
+fn recalls_the_metadata_of_unchanged_files_wherever_they_are() {
+    let mut test = TestIndex::new();
+    let unread = |path: &str| {
+        let photo = photo(path);
+        MediaMetadataDTO { metadata_loaded: false, pixel_width: None, pixel_height: None, ..photo }
+    };
+    let recall = |test: &TestIndex, item: MediaMetadataDTO| {
+        let mut items = [item];
+        test.index.recall_metadata(&mut items).unwrap();
+        let [item] = items;
+        item
+    };
+    let (old, new) = (path_in("1964", "a.jpg"), path_in("1965", "b.jpg"));
+    let read = MediaMetadataDTO { people: vec!["Zoé".into()], ..photo(&old) };
+    test.index.save_metadata(&[read.clone(), unread("/unread.jpg")]).unwrap();
+    test.reopen();
+    assert_eq!(recall(&test, unread(&old)), read);
+    assert_eq!(recall(&test, unread("/unread.jpg")), unread("/unread.jpg"));
+
+    let changed = MediaMetadataDTO { file_size_bytes: 1, ..unread(&old) };
+    assert_eq!(recall(&test, changed.clone()), changed);
+
+    let renames = [
+        (PathBuf::from("1964"), PathBuf::from("1965")),
+        (Path::new("1965").join("a.jpg"), PathBuf::from(&new)),
+    ];
+    test.index.follow_renames(&renames).unwrap();
+    let moved = MediaMetadataDTO { is_cloud_evicted: true, ..unread(&new) };
+    let expected =
+        MediaMetadataDTO { people: read.people, is_cloud_evicted: true, ..photo(&new) };
+    assert_eq!(recall(&test, moved), expected);
+    assert_eq!(recall(&test, unread(&old)), unread(&old));
+
+    test.index.forget_missing(Path::new("1965"), &["other.jpg"]).unwrap();
+    assert_eq!(recall(&test, unread(&new)), unread(&new));
+}
+
+#[test]
+fn upgrades_the_second_version_without_a_new_analysis() {
+    let mut test = TestIndex::new();
+    test.save("/a.jpg", scan("kept"), vec![face(0.2, &[1.0, 0.0])]);
+    Connection::open(&test.index.file)
+        .and_then(|c| c.execute_batch("DROP TABLE metadata; PRAGMA user_version = 2;"))
+        .unwrap();
+    test.reopen();
+    test.index.save_metadata(&[photo("/a.jpg")]).unwrap();
+    assert_eq!(test.index.faces(MODEL, &["/a.jpg"]).unwrap()["/a.jpg"].len(), 1);
+}
+
+#[test]
 fn upgrades_the_first_version_without_losing_anything() {
     let test = TestIndex::new();
     fs::create_dir_all(&test.folder).unwrap();

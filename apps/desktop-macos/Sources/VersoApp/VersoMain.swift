@@ -10,6 +10,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     private var lastMenuSignature: (String, Bool, Bool)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.removeOldMetadataCache()
         daemon = DaemonController()
         windowController = WebWindowController(daemon: daemon)
         menuBarController = MenuBarController(daemon: daemon, windowController: windowController)
@@ -28,6 +29,15 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         } else {
             windowController.showWindow()
         }
+    }
+
+    /// Earlier versions kept the metadata of the photos in this file. It is now in the photo index.
+    private static func removeOldMetadataCache() {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        guard let file = caches?.appendingPathComponent(
+            "io.github.coredium98.Verso/metadata-cache-v1.json"
+        ) else { return }
+        try? FileManager.default.removeItem(at: file)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

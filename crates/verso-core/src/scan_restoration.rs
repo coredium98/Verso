@@ -1,4 +1,5 @@
-use crate::metadata::{inspect_media_file, MediaMetadataDTO, MetadataCache};
+use crate::metadata::MediaMetadataDTO;
+use crate::photo_library::PhotoLibrary;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageFormat, RgbImage};
 use serde::{Deserialize, Serialize};
@@ -217,7 +218,7 @@ pub fn preview_photo_restoration_rust(
 pub fn save_restored_photo_copy_rust(
     file_path: &str,
     strength: f64,
-    cache: Option<&MetadataCache>,
+    library: &PhotoLibrary,
 ) -> Result<SaveRestoredCopyResultDTO, String> {
     let src = Path::new(file_path);
     let img = image::open(src).map_err(|e| e.to_string())?;
@@ -234,7 +235,7 @@ pub fn save_restored_photo_copy_rust(
         .save_with_format(&out_path, ImageFormat::Jpeg)
         .map_err(|e| e.to_string())?;
 
-    let updated = inspect_media_file(&out_path, String::new(), cache);
+    let updated = library.read(vec![(out_path.clone(), String::new())]).pop();
     Ok(SaveRestoredCopyResultDTO {
         output_path: out_path.to_string_lossy().to_string(),
         master_preserved: true,
@@ -438,8 +439,9 @@ mod tests {
         assert_eq!(preview.detected_cast, "warm_yellow");
         assert!(preview.after_data_url.starts_with("data:image/jpeg;base64,"));
 
+        let library = PhotoLibrary::new(None, tmp.join("undo"), tmp.join("index.sqlite"));
         let saved =
-            save_restored_photo_copy_rust(faded_path.to_str().unwrap(), 0.8, None).unwrap();
+            save_restored_photo_copy_rust(faded_path.to_str().unwrap(), 0.8, &library).unwrap();
         assert!(saved.master_preserved);
         assert!(Path::new(&saved.output_path).exists());
 

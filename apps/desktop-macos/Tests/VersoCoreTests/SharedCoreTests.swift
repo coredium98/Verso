@@ -44,13 +44,11 @@ struct SharedCoreTests {
             #expect(edited.people == ["Jeanne"])
 
             #expect(try core.undoMetadata().allSatisfy { $0.error == nil })
-            MetadataCache.shared.invalidate(filePath: renamed.path)
             let afterFirstUndo = try #require(MediaMetadataInspector.inspect(filePath: renamed.path))
             #expect(afterFirstUndo.people == before.people)
             #expect(afterFirstUndo.caption == "Première légende")
 
             #expect(try core.undoMetadata().allSatisfy { $0.error == nil })
-            MetadataCache.shared.invalidate(filePath: renamed.path)
             #expect(MediaMetadataInspector.inspect(filePath: renamed.path)?.caption == before.caption)
             #expect(!core.canUndoMetadata)
         }
