@@ -46,7 +46,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         // The core answers these without changing anything.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
-             "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked":
+             "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces":
             return encodeSuccess(try await folders.forward(command, payload: json(payload)))
 
         // The answer is the new state of the app, which the interface then shows.
@@ -92,7 +92,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "inspectMedia":
             let path = (payload["filePath"] as? String) ?? ""
-            return try encodeSuccess(await daemon.inspectMedia(filePath: path))
+            return try encodeSuccess(await daemon.photos.inspect(path))
 
         case "listFolderMedia":
             let ruleID = (payload["ruleID"] as? String) ?? ""
@@ -100,9 +100,9 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let recursive = (payload["recursive"] as? Bool) ?? (rel == nil || rel?.isEmpty == true)
             let fastOnly = (payload["fastOnly"] as? Bool) ?? false
             return try encodeSuccess(
-                await daemon.listFolderMedia(
+                await daemon.photos.list(
                     ruleID: ruleID,
-                    relativeSubfolderPath: rel,
+                    subfolder: rel,
                     recursive: recursive,
                     fastOnly: fastOnly
                 )
@@ -110,10 +110,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "applyMetadataBatch":
             let dto = try decodePayload(ApplyMetadataBatchPayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.applyMetadataBatch(dto))
+            return try encodeSuccess(await daemon.photos.apply(dto))
 
         case "undoMetadataBatch":
-            return try encodeSuccess(await daemon.undoMetadataBatch())
+            return try encodeSuccess(await daemon.photos.undo())
 
         case "quickLookMedia":
             let path = (payload["filePath"] as? String) ?? ""
@@ -135,26 +135,21 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             windowController?.apply(try decodePayload(WindowUpdate.self, from: payload))
             return try encodeSuccess(["ok": true])
 
-        case "searchPlaces":
-            let query = (payload["query"] as? String) ?? ""
-            let language = (payload["language"] as? String) ?? "fr"
-            return try encodeSuccess(await daemon.searchPlaces(query: query, language: language))
-
         case "detectFaces":
             let filePath = (payload["filePath"] as? String) ?? ""
-            return try encodeSuccess(await daemon.detectFaces(filePath: filePath))
+            return try encodeSuccess(await daemon.photos.detectFaces(in: filePath))
 
         case "searchContacts":
             let query = (payload["query"] as? String) ?? ""
-            return try encodeSuccess(await daemon.searchContacts(query: query))
+            return try encodeSuccess(await AppleContactsService.search(query))
 
         case "createContact":
             let dto = try decodePayload(CreateContactPayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.createContact(dto))
+            return try encodeSuccess(await AppleContactsService.createContact(dto, language: daemon.language))
 
         case "approveFaceSuggestions":
             let dto = try decodePayload(ApproveFaceSuggestionsPayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.approveFaceSuggestions(dto))
+            return try encodeSuccess(await daemon.photos.approveFaces(dto))
 
         case "analyzeFolderPeople":
             let ruleID = (payload["ruleID"] as? String) ?? ""
@@ -183,35 +178,35 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "splitFlatbedScan":
             let filePath = (payload["filePath"] as? String) ?? ""
-            return try encodeSuccess(try await daemon.splitFlatbedScan(filePath: filePath))
+            return try encodeSuccess(try await daemon.photos.splitScan(filePath))
 
         case "previewPhotoRestoration":
             let filePath = (payload["filePath"] as? String) ?? ""
             let strength = (payload["strength"] as? Double) ?? 0.75
             return try encodeSuccess(
-                try await daemon.previewPhotoRestoration(filePath: filePath, strength: strength)
+                try await daemon.photos.previewRestoration(of: filePath, strength: strength)
             )
 
         case "saveRestoredPhotoCopy":
             let filePath = (payload["filePath"] as? String) ?? ""
             let strength = (payload["strength"] as? Double) ?? 0.75
             return try encodeSuccess(
-                try await daemon.saveRestoredPhotoCopy(filePath: filePath, strength: strength)
+                try await daemon.photos.saveRestoredCopy(of: filePath, strength: strength)
             )
 
         case "exportSouvenirBookPdf":
             let dto = try decodePayload(SouvenirBookPayloadDTO.self, from: payload)
-            return try encodeSuccess(try await daemon.exportSouvenirBookPdf(dto))
+            return try encodeSuccess(try await daemon.exports.exportBook(dto))
 
         case "exportArchivalInventory":
             let ruleID = payload["ruleID"] as? String
             let rel = payload["relativeSubfolderPath"] as? String
             let outDir = payload["outputDirectory"] as? String
             return try encodeSuccess(
-                try await daemon.exportArchivalInventory(
+                try await daemon.exports.exportInventory(
                     ruleID: ruleID,
-                    relativeSubfolderPath: rel,
-                    outputDirectory: outDir
+                    subfolder: rel,
+                    directory: outDir
                 )
             )
 
@@ -243,10 +238,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let filePaths = (payload["filePaths"] as? [String]) ?? []
             let degrees = (payload["degreesClockwise"] as? Int) ?? 90
             return try encodeSuccess(
-                await daemon.rotateMediaLossless(
-                    filePaths: filePaths,
+                await daemon.photos.rotate(
+                    filePaths,
                     degreesClockwise: degrees,
-                    undoGroupID: payload["undoGroupID"] as? String
+                    undoGroup: payload["undoGroupID"] as? String
                 )
             )
 
@@ -270,7 +265,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 maxDimensionPx: maxDim,
                 alignFilesystemDates: alignDates
             )
-            return try encodeSuccess(await daemon.exportPhotosNormalized(req))
+            return try encodeSuccess(await daemon.exports.exportPhotos(req))
 
         default:
             return encodeError("Unknown command: \(command)")

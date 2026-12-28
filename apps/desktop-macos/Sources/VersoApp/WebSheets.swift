@@ -113,6 +113,19 @@ extension NSWindow {
     }
 }
 
+extension NSOpenPanel {
+    /// Chooses folders instead of files.
+    static func forFolders(prompt: String) -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = prompt
+        return panel
+    }
+}
+
 extension NSSavePanel {
     /// Asks the person, in a sheet of the window they are using. Answers `false` when they cancel.
     func ask() async -> Bool {

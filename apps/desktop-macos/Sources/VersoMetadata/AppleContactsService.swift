@@ -90,6 +90,15 @@ public enum AppleContactsService {
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
 
+    /// Asks the person the first time.
+    static func hasAccess() async -> Bool {
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .authorized: true
+        case .notDetermined: (try? await CNContactStore().requestAccess(for: .contacts)) ?? false
+        default: false
+        }
+    }
+
     /// Builds a `CNMutableContact` populated from validated fields plus an optional face-cropped JPEG avatar.
     public static func buildMutableContact(from payload: CreateContactPayloadDTO) -> CNMutableContact {
         let contact = CNMutableContact()
@@ -213,12 +222,9 @@ public enum AppleContactsService {
             )
         }
 
-        let status = CNContactStore.authorizationStatus(for: .contacts)
-        let store = CNContactStore()
-
-        if status == .notDetermined {
-            let granted = (try? await store.requestAccess(for: .contacts)) ?? false
-            if !granted {
+        let wasAsked = CNContactStore.authorizationStatus(for: .contacts) != .notDetermined
+        guard await hasAccess() else {
+            if !wasAsked {
                 return CreateContactResultDTO(
                     created: false,
                     alreadyExists: false,
@@ -228,7 +234,6 @@ public enum AppleContactsService {
                         : "Accès à Contacts Apple refusé. Active Verso dans Réglages Système > Confidentialité et sécurité > Contacts."
                 )
             }
-        } else if status != .authorized {
             return CreateContactResultDTO(
                 created: false,
                 alreadyExists: false,

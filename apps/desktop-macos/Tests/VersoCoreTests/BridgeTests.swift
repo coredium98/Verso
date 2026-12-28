@@ -74,6 +74,11 @@ struct BridgeTests {
             #expect(refused["failedCount"] as? Int == 1)
             #expect(refused["firstError"] is String)
 
+            // Too short to be sent to OpenStreetMap.
+            let places = try await send("searchPlaces", ["query": " ab ", "language": "fr"], from: page)
+            #expect(places["ok"] as? Bool == true)
+            #expect((places["data"] as? [Any])?.isEmpty == true)
+
             #expect(try await send("addFolder", ["path": "/"], from: page)["ok"] as? Bool == false)
         }
     }

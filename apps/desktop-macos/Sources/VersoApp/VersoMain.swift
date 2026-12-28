@@ -19,7 +19,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         let settings = SettingsWindowController(daemon: daemon, windowController: windowController)
         mainMenu = MainMenu(daemon: daemon, windowController: windowController, settings: settings)
         showState()
-        _ = daemon.addStateChangeObserver { [weak self] in self?.showState() }
+        daemon.stateChanges.add { [weak self] in self?.showState() }
 
         let launchedSilently = CommandLine.arguments.contains("--background")
         if !launchedSilently {
