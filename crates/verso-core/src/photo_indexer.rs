@@ -34,6 +34,8 @@ pub struct PhotoIndexer {
     running: AtomicBool,
     /// Set when the folders changed. A running pass stops and starts over with the new ones.
     requested: AtomicBool,
+    /// Counts the resets. An analysis started before a reset must not be saved after it.
+    resets: Mutex<u64>,
 }
 
 impl PhotoIndexer {
@@ -44,6 +46,7 @@ impl PhotoIndexer {
             listener: Mutex::default(),
             running: AtomicBool::new(false),
             requested: AtomicBool::new(false),
+            resets: Mutex::default(),
         }
     }
 
@@ -149,6 +152,13 @@ impl PhotoIndexer {
         Ok(())
     }
 
+    /// Deletes everything the analysis found, even when a photo is being analyzed.
+    pub fn clear(&self) -> Result<(), String> {
+        let mut resets = lock(&self.resets);
+        *resets += 1;
+        self.index.clear()
+    }
+
     /// Analyzes what is missing among `photos` before it returns.
     pub fn analyze_now(&self, photos: &[MediaMetadataDTO]) -> Result<(), String> {
         let mut outdated = self.outdated(photos)?.into_iter();
@@ -172,11 +182,16 @@ impl PhotoIndexer {
 
     fn analyze_one(&self, photo: &MediaMetadataDTO) -> Result<(), String> {
         let photo = PhotoStamp::from(photo);
+        let resets_before = *lock(&self.resets);
         // One unusual picture must not stop the analysis of all the others.
-        match catch_unwind(|| analyze_photo(photo)) {
-            Ok(Some(analysis)) => self.index.save(LOCAL_AI_MODEL_ID, &[analysis]),
-            _ => Ok(()),
+        let Ok(Some(analysis)) = catch_unwind(|| analyze_photo(photo)) else {
+            return Ok(());
+        };
+        let resets = lock(&self.resets);
+        if *resets != resets_before {
+            return Ok(());
         }
+        self.index.save(LOCAL_AI_MODEL_ID, &[analysis])
     }
 
     fn report(&self, change: impl FnOnce(&mut IndexingProgress)) -> IndexingProgress {
@@ -218,7 +233,7 @@ mod tests {
             let folder = self.0.join(folder);
             fs::create_dir_all(&folder).unwrap();
             for number in 0..count {
-                let color = |x: u32, y: u32| Rgb([(x * 4) as u8, (y * 4) as u8, number * 40]);
+                let color = |x: u32, y: u32| Rgb([(x * 4) as u8, (y * 4) as u8, number * 30]);
                 let picture = RgbImage::from_fn(64, 64, color);
                 picture.save(folder.join(format!("{number}.png"))).unwrap();
             }
@@ -286,5 +301,26 @@ mod tests {
         lock(&folders).push(library.add("second", 2));
         start(&indexer);
         wait_for_photos(&indexer, 6);
+    }
+
+    #[test]
+    fn saves_nothing_after_a_reset() {
+        let library = Library::new();
+        let folder = library.add("album", 8);
+        let indexer = library.indexer();
+        let running = Arc::clone(&indexer);
+        indexer.start(move || vec![folder.clone()]);
+        let start = Instant::now();
+        while indexed_photos(&running) < 2 {
+            assert!(start.elapsed() < Duration::from_secs(30));
+            std::thread::yield_now();
+        }
+
+        indexer.set_paused(true);
+        indexer.clear().unwrap();
+        while indexer.running.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(indexed_photos(&indexer), 0);
     }
 }

@@ -14,8 +14,9 @@ use crate::metadata::{
     collect_folder_media_paths, fast_media_summary, inspect_media_files, search_places_nominatim,
     FaceRegion, MediaMetadataDTO, MediaMetadataPatch, MetadataCache,
 };
-use crate::metadata_engine::{changed_paths, 
-    ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine};
+use crate::metadata_engine::{
+    changed_paths, ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
+};
 use crate::thumbnails::open_upright;
 use crate::naming::{
     capitalize_first_letter, classify_media, detect_folder_pattern, detect_suggested_noise_prefix,
@@ -357,7 +358,11 @@ impl VersoDaemon {
     }
 
     /// Photos and videos of a watched folder, or of one of its subfolders.
-    fn inspect_rule(&self, rule_id: &str, subfolder: Option<&str>) -> Result<Vec<MediaMetadataDTO>, String> {
+    fn inspect_rule(
+        &self,
+        rule_id: &str,
+        subfolder: Option<&str>,
+    ) -> Result<Vec<MediaMetadataDTO>, String> {
         let Some(root) = self.rule_root(rule_id)? else {
             return Ok(Vec::new());
         };
@@ -2337,7 +2342,7 @@ impl VersoDaemon {
             }
 
             "clearAIIndex" => {
-                self.index().clear()?;
+                self.photo_indexer.clear()?;
                 let stats = self.index().stats(LOCAL_AI_MODEL_ID)?;
                 self.start_photo_indexing_if_shown();
                 serde_json::to_value(stats).map_err(|e| e.to_string())
