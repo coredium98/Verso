@@ -4,7 +4,7 @@ import Testing
 
 /// Real shared core with its undo history and photo index inside `folder`.
 func makeSharedCore(in folder: URL) -> SharedCore {
-    SharedCore(directory: folder)
+    SharedCore(directory: folder, language: "en")
 }
 
 func writeMetadata(_ patch: MediaMetadataPatch, to file: URL, core: SharedCore) throws {

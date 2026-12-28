@@ -4,11 +4,11 @@ use super::batch::RenameBatch;
 use super::files::{read_folder, settled};
 use super::model::{moved, rule_for_folder, FolderRule};
 use super::{lock, RuleBook};
-use crate::naming::{normalize_folder_name, plan_inbox, same_text, split_extension, RuleTargetMode};
+use crate::naming::{is_unfinished, normalize_folder_name, plan_inbox, same_text, split_extension, RuleTargetMode};
 use crate::safe_file::{free_path, rename_without_replacing};
 use std::cmp::Reverse;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The root of these rules only receives photos, which then go to a subfolder.
 fn is_inbox(rule: &FolderRule, relative: &str) -> bool {
@@ -31,12 +31,14 @@ impl RuleBook {
     }
 
     /// The caller holds the `actions` lock.
-    pub(super) fn sort_and_number(&self, folders: Vec<PathBuf>) {
+    /// Answers which of these folders still have unfinished files.
+    pub(super) fn sort_and_number(&self, folders: Vec<PathBuf>) -> Vec<PathBuf> {
         let folders = self.normalize_folder_names(folders);
         let rules = self.read(|state| state.rules.clone());
         let mut to_number: Vec<(&FolderRule, String)> = Vec::new();
         let mut routes: Vec<(&FolderRule, String, String)> = Vec::new();
         let mut waiting: Vec<PathBuf> = Vec::new();
+        let mut unfinished: Vec<PathBuf> = Vec::new();
 
         for folder in folders {
             let Some((rule, relative)) = rule_for_folder(&rules, &folder) else {
@@ -56,10 +58,19 @@ impl RuleBook {
                 let files = numbering.unnumbered(&names, protected);
                 waiting.extend(files.into_iter().map(|name| folder.join(name)));
                 to_number.push((rule, relative));
+            } else {
+                continue;
+            }
+            if names.iter().any(|name| is_unfinished(name)) {
+                unfinished.push(folder);
             }
         }
 
-        let mut ready = settled(waiting);
+        let mut ready = settled(waiting.clone());
+        let late = waiting.iter().filter(|file| !ready.contains(*file) && file.exists());
+        unfinished.extend(late.filter_map(|file| file.parent()).map(Path::to_path_buf));
+        unfinished.sort_unstable();
+        unfinished.dedup();
         let mut moves = Vec::new();
         for (rule, name, target) in routes {
             let from = rule.root().join(&name);
@@ -79,6 +90,7 @@ impl RuleBook {
         }
         self.library.follow_renames(&moves);
         self.number_ready_files(&to_number, &ready);
+        unfinished
     }
 
     fn number_ready_files(&self, folders: &[(&FolderRule, String)], ready: &HashSet<PathBuf>) {

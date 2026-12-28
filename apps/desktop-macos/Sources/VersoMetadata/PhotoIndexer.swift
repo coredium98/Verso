@@ -1,5 +1,4 @@
 import Foundation
-import VersoCore
 
 /// Looks at the photos that changed, and stores what it sees in the shared core.
 public struct PhotoIndexer: Sendable {
@@ -46,7 +45,7 @@ public struct PhotoIndexer: Sendable {
                 guard !Task.isCancelled, let photo = remaining.next() else { return }
                 group.addTask {
                     guard !Task.isCancelled else { return (photo.filename, nil) }
-                    return (photo.filename, await PictureAnalysis.run { Self.analyze(photo) })
+                    return (photo.filename, await BlockingWork.run { Self.analyze(photo) })
                 }
             }
 

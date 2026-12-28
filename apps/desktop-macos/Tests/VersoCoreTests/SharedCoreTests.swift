@@ -24,7 +24,7 @@ struct SharedCoreTests {
         return copy
     }
 
-    @Test("Edits a HEIC photo, follows a rename, and undoes each action in turn", arguments: ["camera.heic", "camera.jpg"])
+    @Test("Edits a photo and undoes each action in turn", arguments: ["camera.heic", "camera.jpg"])
     func editsAndUndoesInTurn(name: String) throws {
         try inTemporaryFolder { folder in
             let core = makeSharedCore(in: folder)
@@ -35,21 +35,17 @@ struct SharedCoreTests {
             try writeMetadata(MediaMetadataPatch(caption: "Première légende"), to: photo, core: core)
             try writeMetadata(MediaMetadataPatch(people: ["Jeanne"]), to: photo, core: core)
 
-            let renamed = folder.appendingPathComponent("renamed.\(photo.pathExtension)")
-            try FileManager.default.moveItem(at: photo, to: renamed)
-            core.followRenames([SharedCore.Rename(from: photo.path, to: renamed.path)])
-
-            let edited = try #require(MediaMetadataInspector.inspect(filePath: renamed.path))
+            let edited = try #require(MediaMetadataInspector.inspect(filePath: photo.path))
             #expect(edited.caption == "Première légende")
             #expect(edited.people == ["Jeanne"])
 
             #expect(try core.undoMetadata().allSatisfy { $0.error == nil })
-            let afterFirstUndo = try #require(MediaMetadataInspector.inspect(filePath: renamed.path))
+            let afterFirstUndo = try #require(MediaMetadataInspector.inspect(filePath: photo.path))
             #expect(afterFirstUndo.people == before.people)
             #expect(afterFirstUndo.caption == "Première légende")
 
             #expect(try core.undoMetadata().allSatisfy { $0.error == nil })
-            #expect(MediaMetadataInspector.inspect(filePath: renamed.path)?.caption == before.caption)
+            #expect(MediaMetadataInspector.inspect(filePath: photo.path)?.caption == before.caption)
             #expect(!core.canUndoMetadata)
         }
     }

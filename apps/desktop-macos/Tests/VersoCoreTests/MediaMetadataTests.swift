@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import Testing
-@testable import VersoCore
 @testable import VersoMetadata
 
 @Suite("MediaMetadataInspector Tests")
@@ -102,7 +101,7 @@ struct MediaMetadataTests {
         #expect((thumb?.count ?? 0) > 100)
     }
 
-    @Test("Opens each photo once, and follows renames and edits")
+    @Test("Opens each photo once, and again after an edit")
     func remembersMetadata() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("VersoMetadataReader-\(UUID().uuidString)", isDirectory: true)
@@ -122,18 +121,10 @@ struct MediaMetadataTests {
         let afterRestart = MetadataReader(core: makeSharedCore(in: folder))
         #expect(afterRestart.known([(photo.path, "")]) == read)
 
-        let renamed = folder.appendingPathComponent("hiver.jpg")
-        try FileManager.default.moveItem(at: photo, to: renamed)
-        core.followRenames([SharedCore.Rename(from: photo.path, to: renamed.path)])
-        let moved = try #require(reader.known([(renamed.path, "1980s")]).first)
-        #expect(moved.people == ["Claire"])
-        #expect(moved.filename == "hiver.jpg")
-        #expect(moved.relativeFolder == "1980s")
-
-        try writeMetadata(MediaMetadataPatch(city: "Québec"), to: renamed, core: core)
-        #expect(reader.known([(renamed.path, "")]).first?.metadataLoaded == false)
-        #expect(reader.readAgain([renamed.path]).first?.city == "Québec")
-        #expect(reader.known([(renamed.path, "")]).first?.city == "Québec")
+        try writeMetadata(MediaMetadataPatch(city: "Québec"), to: photo, core: core)
+        #expect(reader.known([(photo.path, "")]).first?.metadataLoaded == false)
+        #expect(reader.readAgain([photo.path]).first?.city == "Québec")
+        #expect(reader.known([(photo.path, "")]).first?.city == "Québec")
     }
 
     @Test("Detects legacy .icloud placeholder stubs as cloud-evicted without reading image data")

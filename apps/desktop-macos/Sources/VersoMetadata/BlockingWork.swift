@@ -1,13 +1,13 @@
 import Foundation
 
-/// Runs Vision and Core ML away from the threads of Swift concurrency.
+/// Runs Vision, Core ML and the shared core away from the threads of Swift concurrency.
 ///
 /// They block their thread until other work is done, sometimes on those same few threads. When all
-/// of them wait, nothing ever continues. Every call to Vision from asynchronous code goes through
-/// here.
-public enum PictureAnalysis {
+/// of them wait, nothing ever continues. Every call to Vision, and every long call to the core, from
+/// asynchronous code goes through here.
+public enum BlockingWork {
     private static let queue = DispatchQueue(
-        label: "io.github.coredium98.Verso.picture-analysis",
+        label: "io.github.coredium98.Verso.blocking-work",
         attributes: .concurrent
     )
 

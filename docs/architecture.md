@@ -1,35 +1,34 @@
 # Architecture
 
-Verso separates deterministic file-naming rules, macOS operating system adapters, and the visual workbench so each layer can be tested independently or swapped without rewriting the others.
+Verso has one interface (React), one shared core (Rust) and one thin host per system (Swift on macOS, Tauri on Windows). Rules that do not depend on a system are written once, in the core: see [ADR 0003](adr/0003-shared-rust-core.md).
 
 ## Module boundaries
 
-1. **`VersoCore` (`macos/Sources/VersoCore`)**
-   Pure Swift domain types (`FolderRule`, `SubfolderOverride`, `MediaKind`, `RenameRecord`) and `SequencePlanner`. This target has no `AppKit`, `WebKit`, or disk dependencies. Given a directory path, rule configuration, and filename list, `SequencePlanner` deterministically returns planned renames and explicit skip reason codes (`SkipReasonCode`).
+1. **`verso-core` (`crates/verso-core`)**
+   Naming rules, renames, undo history, saved settings, photo index and metadata edits. Both apps use it. `crates/verso-ffi` exposes it to Swift.
 
-2. **`VersoMetadata` (`macos/Sources/VersoMetadata`)**
-   Wraps Apple `ImageIO` (`CGImageSource`) to inspect pixel dimensions, EXIF capture timestamps, device make/model, and GPS coordinates without decoding full bitmap buffers into memory. `MetadataReader` opens only the photos that the shared core does not know yet. `SharedCore` is the Swift entry point to that core, which writes all metadata.
+2. **`VersoMetadata` (`apps/desktop-macos/Sources/VersoMetadata`)**
+   Looks at pictures with the frameworks of macOS: `ImageIO`, Vision and Core ML. `MetadataReader` opens only the photos that the shared core does not know yet. `SharedCore` is the Swift entry point to that core, which writes all metadata.
 
-3. **`VersoSystem` (`macos/Sources/VersoSystem`)**
+3. **`VersoSystem` (`apps/desktop-macos/Sources/VersoSystem`)**
+   - `WatchedFolders`: keeps the permission to open folders, reports changes to the core, forwards the commands of the interface, and manages Launch at Login.
    - `DirectoryTreeWatcher`: subscribes to macOS kernel `FSEvents` (`kFSEventStreamCreateFlagFileEvents`) on a utility dispatch queue. Idle CPU usage is 0.0%.
-   - `FileWriteStabilizer`: verifies regular files are non-empty, readable, and stable across a short probe interval before renaming, scheduling automatic retries for in-progress large video copies.
-   - `FileSystemRenamer`: executes atomic moves via `FileManager` with destination collision checks.
-   - `RuleStore`: persists portable ISO-8601 JSON state at `~/Library/Application Support/Verso/state.json`.
 
-4. **`VersoApp` (`macos/Sources/VersoApp`)**
+4. **`VersoApp` (`apps/desktop-macos/Sources/VersoApp`)**
    Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
 
-5. **`@verso/web` (`web/`)**
-   React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `web/src/bridge/client.ts`.
+5. **`@verso/web` (`apps/web`)**
+   React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`apps/web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `apps/web/src/bridge/client.ts`.
 
 ## Watched folders
 
-`crates/verso-core/src/naming` holds the naming rules: numbers, series, spaces, capitals and the choice of a subfolder. It never touches the disk. `crates/verso-core/src/rules` keeps the settings and the history, and does every rename. `RuleBook` is its only entry point: `RuleBook::call` answers the commands of the interface about watched folders. The Windows app uses it; the macOS app still uses its Swift copy until it is switched over.
+`crates/verso-core/src/naming` holds the naming rules: numbers, series, spaces, capitals and the choice of a subfolder. It never touches the disk. `crates/verso-core/src/rules` keeps the settings and the history, and does every rename. `RuleBook` is its only entry point: `RuleBook::call` answers the commands of the interface about watched folders. The app itself uses `RuleBook::call_from_host` for menus, permissions and changes on the disk.
 
-- `shared/fixtures/naming-reference.json` holds names and the answers both apps must give. A Swift test and a Rust test check the same file.
+- `shared/fixtures/naming-reference.json` holds names and the answers of the first macOS engine. A Rust test checks that they never change.
 - One action at a time renames files. The state is locked only to read or change it, never during work on the disk.
 - A rename never replaces a file. The renames of one action share a batch and are undone together.
-- Numbering waits until new files stop changing, once for all folders.
+- Numbering waits until new files stop changing, once for all folders. The host reports what changed (`diskChanged`), and the core says when to look again at unfinished files (`lookAgain`).
+- Photos are not renamed while their metadata is edited: both hold the same lock.
 - A state file from an earlier version is converted when it is opened (`AppState::upgrade`).
 
 ## Photo index
@@ -40,7 +39,3 @@ Verso separates deterministic file-naming rules, macOS operating system adapters
 - An analysis also belongs to one face model. When either changes, the photo is analyzed again.
 - Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
 - Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
-
-## Backend portability (Rust / Tauri migration path)
-
-Because `@verso/web` communicates strictly through `VersoBridgeClient.invoke(command, payload)` and `RuleStore` persists standard JSON (`state.json`), migrating the daemon layer to Rust/Tauri only requires implementing the commands listed in `shared/schema/commands.json` in Rust. `client.ts` already includes automatic detection for `window.__TAURI_INTERNALS__`.

@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
-import VersoCore
 import VersoMetadata
 
 @Suite("PhotoExportEngine Share-Ready Export & Historical Filesystem Date Alignment")

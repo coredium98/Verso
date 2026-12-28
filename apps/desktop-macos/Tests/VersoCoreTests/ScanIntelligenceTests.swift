@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
-import VersoCore
 @testable import VersoMetadata
 
 @Suite("Photo scans")
@@ -68,7 +67,7 @@ struct ScanIntelligenceTests {
         let grid = TestPicture.grid(cell: 16)
         let yellowed = TestPicture.plain(red: 0.88, green: 0.78, blue: 0.42)
 
-        let (sharp, copy, blurry) = await PictureAnalysis.run {
+        let (sharp, copy, blurry) = await BlockingWork.run {
             (
                 ScanIntelligenceEngine.scan(grid, faceRotationDeg: 0),
                 ScanIntelligenceEngine.scan(TestPicture.resized(grid, to: 160), faceRotationDeg: 0),

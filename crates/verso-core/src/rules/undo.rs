@@ -23,7 +23,7 @@ fn restore(record: &RenameRecord) -> Result<(), Problem> {
 
 impl RuleBook {
     /// When the latest rename was done, to compare it with changes of another kind.
-    pub fn latest_rename_at(&self) -> Option<String> {
+    pub(super) fn latest_rename_at(&self) -> Option<String> {
         self.read(|state| state.recent_activity.first().map(|record| record.timestamp.clone()))
     }
 

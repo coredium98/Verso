@@ -1,6 +1,5 @@
 import Foundation
 import ImageIO
-import VersoCore
 
 public struct GPSCoordinate: Codable, Sendable, Equatable {
     public var latitude: Double

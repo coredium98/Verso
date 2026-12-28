@@ -3,11 +3,13 @@
 //! Both apps keep the same state file and send the same commands here.
 
 mod actions;
+mod arrivals;
 mod auto_rename;
 mod batch;
 mod commands;
 mod files;
 mod folder_cache;
+mod host;
 mod inbox;
 mod model;
 mod previews;
@@ -19,6 +21,8 @@ mod undo;
 #[cfg(test)]
 mod tests;
 
+pub use arrivals::DiskChange;
+pub use host::LatestAction;
 pub use model::{AppState, FolderRule, RenameRecord, SubfolderOverride};
 pub use problem::Problem;
 pub use snapshot::AppSnapshot;
@@ -28,6 +32,7 @@ use crate::naming::{same_name, RuleTargetMode};
 use crate::photo_library::PhotoLibrary;
 use crate::safe_file::{canonical, stays_inside};
 use crate::state_store::StateStore;
+use arrivals::Waiting;
 use batch::RenameBatch;
 use folder_cache::FolderCache;
 use snapshot::{DiscoveredSubfolder, SubfolderContext};
@@ -42,6 +47,7 @@ pub struct RuleBook {
     actions: Mutex<()>,
     /// Held only to read or change the state, never while reading or renaming files.
     shared: Mutex<Shared>,
+    waiting: Mutex<Waiting>,
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
 }
@@ -67,6 +73,7 @@ impl RuleBook {
             library,
             actions: Mutex::new(()),
             shared: Mutex::new(Shared { state, problem: None }),
+            waiting: Mutex::default(),
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),
         }

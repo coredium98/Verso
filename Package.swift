@@ -11,35 +11,29 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .library(name: "VersoCore", targets: ["VersoCore"]),
         .library(name: "VersoMetadata", targets: ["VersoMetadata"]),
         .library(name: "VersoSystem", targets: ["VersoSystem"]),
         .executable(name: "Verso", targets: ["VersoApp"])
     ],
     targets: [
-        .target(
-            name: "VersoCore",
-            path: "apps/desktop-macos/Sources/VersoCore"
-        ),
         .systemLibrary(
             name: "CVersoCore",
             path: "crates/verso-ffi/include"
         ),
         .target(
             name: "VersoMetadata",
-            dependencies: ["VersoCore", "CVersoCore"],
+            dependencies: ["CVersoCore"],
             path: "apps/desktop-macos/Sources/VersoMetadata",
             linkerSettings: [.unsafeFlags(["-L\(rustLibraryDirectory)"])]
         ),
         .target(
             name: "VersoSystem",
-            dependencies: ["VersoCore", "VersoMetadata"],
+            dependencies: ["VersoMetadata"],
             path: "apps/desktop-macos/Sources/VersoSystem"
         ),
         .executableTarget(
             name: "VersoApp",
             dependencies: [
-                "VersoCore",
                 "VersoMetadata",
                 "VersoSystem"
             ],
@@ -48,7 +42,7 @@ let package = Package(
         .testTarget(
             name: "VersoCoreTests",
             dependencies: [
-                "VersoCore",
+                "VersoApp",
                 "VersoMetadata",
                 "VersoSystem"
             ],

@@ -1,5 +1,4 @@
 import Foundation
-import VersoCore
 
 /// One version of a photo file. Its analysis is valid as long as it does not change.
 public struct PhotoStamp: Encodable, Sendable {

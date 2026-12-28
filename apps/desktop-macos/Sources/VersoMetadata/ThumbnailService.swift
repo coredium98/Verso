@@ -4,7 +4,6 @@ import Foundation
 import ImageIO
 import os
 import QuickLookThumbnailing
-import VersoCore
 
 /// Bounded LIFO concurrency limiter so fast scrolling prioritizes visible thumbnails and cancels stale offscreen work before decoding 68 MB TIFFs.
 actor ThumbnailDecodeLimiter {

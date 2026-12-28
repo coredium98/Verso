@@ -1,5 +1,4 @@
 import Foundation
-import VersoCore
 
 public struct ArchivalInventoryResultDTO: Codable, Sendable, Equatable {
     public let csvPath: String?

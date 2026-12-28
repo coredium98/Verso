@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import Testing
-import VersoCore
 @testable import VersoMetadata
 
 @Suite("Photo index of the Mac app")

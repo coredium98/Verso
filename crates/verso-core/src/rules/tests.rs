@@ -299,3 +299,108 @@ fn a_state_saved_by_version_1_11_5_on_windows_is_kept() {
     assert!(!saved.contains("baselineByDir"));
     assert_eq!(Archive::open(&archive.base).rule("rule-1"), Some(rule));
 }
+
+fn changed(path: PathBuf) -> DiskChange {
+    DiskChange { path, includes_subfolders: false }
+}
+
+#[test]
+fn photos_are_numbered_when_the_disk_changes_and_unfinished_ones_wait() {
+    let archive = Archive::new(&["Chalet/Chalet-1.jpg"]);
+    archive.add(&["Chalet/new.jpg", "Chalet/next.jpg.part"]);
+    let wait = archive.book.disk_changed(&[changed(archive.root.join("Chalet/new.jpg"))]);
+    assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg", "next.jpg.part"]);
+    let wait = wait.expect("the unfinished file is checked again");
+
+    fs::rename(archive.root.join("Chalet/next.jpg.part"), archive.root.join("Chalet/next.jpg")).unwrap();
+    std::thread::sleep(wait);
+    assert_eq!(archive.book.look_again(), None);
+    assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg", "Chalet-3.jpg"]);
+}
+
+#[test]
+fn lost_details_and_links_still_lead_to_the_changed_folders() {
+    let archive = Archive::new(&["1990/Lac/Lac-1.jpg"]);
+    archive.add(&["1990/Lac/new.jpg"]);
+    let change = DiskChange { path: archive.root.clone(), includes_subfolders: true };
+    assert_eq!(archive.book.disk_changed(&[change]), None);
+    assert_eq!(archive.names("1990/Lac"), ["Lac-1.jpg", "Lac-2.jpg"]);
+
+    #[cfg(unix)]
+    {
+        let link = archive.base.join("link");
+        std::os::unix::fs::symlink(&archive.root, &link).unwrap();
+        let path = link.to_string_lossy().to_string();
+        archive.book.update_rule(&archive.rule_id, |rule| rule.folder_path = path);
+        archive.add(&["1990/Lac/late.jpg"]);
+        archive.book.disk_changed(&[changed(archive.root.join("1990/Lac"))]);
+        assert_eq!(archive.names("1990/Lac"), ["Lac-1.jpg", "Lac-2.jpg", "Lac-3.jpg"]);
+    }
+}
+
+#[test]
+fn nothing_is_renamed_during_a_pause_or_when_originals_are_protected() {
+    let archive = Archive::new(&["Chalet/Chalet-1.jpg"]);
+    archive.add(&["Chalet/new.jpg"]);
+    let change = [changed(archive.root.join("Chalet"))];
+    for (command, on, off) in [
+        ("setGlobalPause", json!({ "paused": true }), json!({ "paused": false })),
+        ("setMasterFilesLocked", json!({ "locked": true }), json!({ "locked": false })),
+    ] {
+        archive.call(command, on);
+        assert_eq!(archive.book.disk_changed(&change), None);
+        assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "new.jpg"]);
+        archive.call(command, off);
+    }
+    archive.book.disk_changed(&change);
+    assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg"]);
+}
+
+#[test]
+fn the_state_of_the_previous_mac_version_is_kept_whole() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/fixtures/state-mac-1.11.5.json");
+    let saved: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    let mut state: AppState = serde_json::from_value(saved.clone()).unwrap();
+    state.upgrade();
+    let mut kept = serde_json::to_value(&state).unwrap();
+
+    /// Files and prefixes are sets: only their order can differ.
+    fn sort(value: &mut Value) {
+        match value {
+            Value::Array(items) => {
+                items.iter_mut().for_each(sort);
+                if items.iter().all(Value::is_string) {
+                    items.sort_by_key(Value::to_string);
+                }
+            }
+            Value::Object(fields) => fields.values_mut().for_each(sort),
+            _ => {}
+        }
+    }
+    let mut saved = saved;
+    sort(&mut saved);
+    sort(&mut kept);
+    assert_eq!(kept.as_object_mut().unwrap().remove("launchAtLoginEnabled"), Some(json!(false)));
+    assert_eq!(kept, saved);
+}
+
+#[test]
+fn the_host_adds_folders_and_keeps_its_permission_to_open_them() {
+    let archive = Archive::new(&[]);
+    let other = archive.base.join("Scans");
+    fs::create_dir_all(&other).unwrap();
+    let host = |command: &str, payload: Value| {
+        archive.book.call_from_host(command, &payload).expect(command).unwrap()
+    };
+    let folder = json!({ "path": other, "targetMode": "directFolder", "bookmarkData": "AQI=" });
+    let id = host("addFolder", folder);
+    let moved = archive.base.join("Moved");
+    fs::rename(&other, &moved).unwrap();
+    host("saveFolderAccess", json!({ "ruleID": id, "path": moved, "bookmarkData": "Aw==" }));
+
+    let state = host("hostState", json!(null));
+    let added = &state["folders"][1];
+    assert_eq!((&added["id"], &added["bookmarkData"]), (&id, &json!("Aw==")));
+    assert_eq!(added["path"], json!(moved));
+    assert!(archive.book.call("addFolder", &json!({})).is_none(), "the interface cannot do this");
+}

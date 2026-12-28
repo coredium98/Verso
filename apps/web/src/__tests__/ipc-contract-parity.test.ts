@@ -24,9 +24,9 @@ function extractTypeScriptCommands(clientSource: string): string[] {
 
 function extractSwiftCommands(source: string): string[] {
   const set = new Set<string>();
-  for (const m of source.matchAll(/case "([a-zA-Z0-9_]+)":/g)) {
-    if (m[1]) {
-      set.add(m[1]);
+  for (const [label] of source.matchAll(/case (?:"[a-zA-Z0-9_]+"[,\s]*)+:/g)) {
+    for (const m of label.matchAll(/"([a-zA-Z0-9_]+)"/g)) {
+      if (m[1]) set.add(m[1]);
     }
   }
   return Array.from(set).sort();
