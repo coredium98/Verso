@@ -182,8 +182,8 @@ final class PhotoController {
     }
 
     func saveRestoredCopy(of path: String, strength: Double) async throws -> SaveRestoredCopyResultDTO {
-        try await Task.detached(priority: .userInitiated) {
-            try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength)
+        try await Task.detached(priority: .userInitiated) { [core] in
+            try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength, core: core)
         }.value
     }
 }

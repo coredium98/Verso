@@ -28,7 +28,7 @@ pub struct FaceRegion {
     pub source: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaMetadataDTO {
     pub file_path: String,
@@ -46,6 +46,8 @@ pub struct MediaMetadataDTO {
     pub country: Option<String>,
     pub sublocation: Option<String>,
     pub caption: Option<String>,
+    /// From 1 to 5 stars. `None` without a rating.
+    pub rating: Option<u8>,
     pub people: Vec<String>,
     pub face_regions: Vec<FaceRegion>,
     pub relative_folder: String,
@@ -65,6 +67,8 @@ pub struct MediaMetadataPatch {
     pub country: Option<String>,
     pub sublocation: Option<String>,
     pub caption: Option<String>,
+    /// From 1 to 5 stars. 0 removes them.
+    pub rating: Option<u8>,
     pub people: Option<Vec<String>>,
     pub face_regions: Option<Vec<FaceRegion>>,
     /// Faces to merge with the ones already stored in the photo.
@@ -131,6 +135,7 @@ pub fn fast_media_summary(path: &Path, relative_folder: String) -> Option<MediaM
         country: None,
         sublocation: None,
         caption: None,
+        rating: None,
         people: Vec::new(),
         face_regions: Vec::new(),
         relative_folder,

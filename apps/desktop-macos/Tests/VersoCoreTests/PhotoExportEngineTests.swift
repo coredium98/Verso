@@ -56,7 +56,8 @@ struct PhotoExportEngineTests {
                 )
             ]
         )
-        try writeMetadata(patch, to: masterTiff, core: makeSharedCore(in: masterTiff.deletingLastPathComponent()))
+        let core = makeSharedCore(in: masterTiff.deletingLastPathComponent())
+        try writeMetadata(patch, to: masterTiff, core: core)
 
         // 3. Export lightweight JPEG (max 1000px) with filesystem date alignment enabled
         let res = PhotoExportEngine.exportBatch(
@@ -64,7 +65,8 @@ struct PhotoExportEngineTests {
             toDirectory: exportDir,
             format: "jpeg",
             maxDimensionPx: 1000,
-            alignFilesystemDates: true
+            alignFilesystemDates: true,
+            core: core
         )
         #expect(res.exportedCount == 1)
         #expect(res.failedCount == 0)

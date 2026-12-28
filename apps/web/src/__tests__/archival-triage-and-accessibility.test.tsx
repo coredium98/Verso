@@ -96,6 +96,10 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
                 },
               });
             }
+            // The online search starts when the test is slower than the pause before it.
+            if (msg.command === "searchPlaces") {
+              return JSON.stringify({ ok: true, data: [] });
+            }
             return JSON.stringify({ ok: true, data: {} });
           },
         },

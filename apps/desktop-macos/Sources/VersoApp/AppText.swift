@@ -77,6 +77,9 @@ struct AppText: Equatable, Sendable {
     // Photo menu
     var photo: String { text("Photo", "Photo") }
     var openPhoto: String { text("Open Large", "Ouvrir en grand") }
+    var openPhotosWith: String { text("Open With…", "Ouvrir avec…") }
+    var openWithChosenApp: String { text("Open", "Ouvrir") }
+    var toggleFavorite: String { text("Favorite", "Favori") }
     var renamePhoto: String { text("Rename…", "Renommer…") }
     var movePhotos: String { text("Move to…", "Déplacer vers…") }
     var rotateLeft: String { text("Rotate Left", "Pivoter à gauche") }

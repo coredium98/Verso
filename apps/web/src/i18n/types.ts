@@ -174,6 +174,20 @@ export interface TranslationCatalog {
   playVideoAction: string;
   slideshowAction: string;
   renamePhotoAction: string;
+  openWithAction: string;
+  openWithTitle: string;
+  openWithHint: string;
+  openWithNoApp: string;
+  openWithOther: string;
+  openWithConfirm: string;
+  addFavoriteAction: string;
+  removeFavoriteAction: string;
+  ratingLabel: string;
+  ratingStarsLabel: string;
+  favoriteLabel: string;
+  favoriteHint: string;
+  ratedPhotosNotice: string;
+  unratedPhotosNotice: string;
   renamePhotoTitle: string;
   renamePhotoLabel: string;
   renamePhotoConfirm: string;
@@ -194,6 +208,7 @@ export interface TranslationCatalog {
   photoSortOldest: string;
   photoSortNewest: string;
   photoSortModified: string;
+  photoSortRating: string;
   photoSizeLabel: string;
   studioSelectAll: string;
   studioDeselectAll: string;
@@ -229,6 +244,7 @@ export interface TranslationCatalog {
   studioFilterMissingDate: string;
   studioFilterMissingPlace: string;
   studioFilterIncomplete: string;
+  studioFilterFavorites: string;
   studioBatchLeaveBlankHint: string;
   studioTagFacesButton: string;
   faceModalTitle: string;
@@ -298,6 +314,8 @@ export interface TranslationCatalog {
   shortcutSelectAll: string;
   shortcutQuickLook: string;
   shortcutRename: string;
+  shortcutRating: string;
+  shortcutFavorite: string;
   shortcutUndo: string;
   shortcutScan: string;
   shortcutNewFolder: string;

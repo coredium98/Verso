@@ -69,7 +69,9 @@
     "exportArchivalInventory",
     "renamePhoto",
     "movePhotos",
-    "trashPhotos"
+    "trashPhotos",
+    "listPhotoApps",
+    "openPhotosWith"
   ],
   "events": [
     "snapshotUpdated",

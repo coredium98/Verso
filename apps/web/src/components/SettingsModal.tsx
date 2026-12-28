@@ -114,6 +114,8 @@ export function SettingsModal({
     { keys: "Space", label: t.shortcutQuickLook },
     { keys: formatPrimaryShortcut("Z", { platform }), label: t.shortcutUndo },
     { keys: "F2", label: t.shortcutRename },
+    { keys: "0 – 5", label: t.shortcutRating },
+    { keys: ".", label: t.shortcutFavorite },
     { keys: platform === "macos" ? "⌘⌫" : "Delete", label: t.trashPhotosAction },
     { keys: formatPrimaryShortcut("↵", { platform }), label: t.shortcutApplyNext },
     { keys: formatPrimaryShortcut("R", { platform }), label: t.shortcutScan },

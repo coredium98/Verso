@@ -13,8 +13,7 @@ struct BookPhoto {
     /// Photos without a date come last.
     let sortKey: String
 
-    init(path: String, isEnglish: Bool) {
-        let meta = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: false)
+    init(path: String, details meta: MediaMetadataSummary?, isEnglish: Bool) {
         let rawDate = Self.filled(meta?.captureDateRaw)
         self.path = path
         faces = meta?.faceRegions ?? []

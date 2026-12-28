@@ -121,6 +121,7 @@ impl VersoDaemon {
         let target = if request.text("format").eq_ignore_ascii_case("original") {
             let target = free_path(folder, &stem, &part(source.extension(), "jpg"));
             fs::copy(source, &target).map_err(|error| error.to_string())?;
+            self.library.carry_sidecar(source, &target)?;
             target
         } else {
             let target = free_path(folder, &stem, "jpg");

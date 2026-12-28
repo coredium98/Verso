@@ -18,6 +18,9 @@ const MAX_GROUPS: usize = 200;
 #[serde(rename_all = "camelCase")]
 pub struct JournalEntry {
     pub path: PathBuf,
+    /// The change is in the sidecar of the photo.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_sidecar: bool,
     pub before: TagMap,
     pub after: TagMap,
 }

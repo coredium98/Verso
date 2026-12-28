@@ -178,6 +178,7 @@ mod tests {
             country: Some("Canada".to_string()),
             sublocation: Some("Parc du Mont-Royal".to_string()),
             caption: Some("Été en famille, \"souvenir\" précieux".to_string()),
+            rating: None,
             people: vec!["Jeanne".to_string(), "Paul".to_string()],
             face_regions: vec![FaceRegion {
                 id: "f1".to_string(),

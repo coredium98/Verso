@@ -112,6 +112,9 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         }
         return menu(text.photo, [
             photoItem(.open),
+            photoItem(.openWith),
+            .separator(),
+            photoItem(.toggleFavorite),
             .separator(),
             photoItem(.rename),
             photoItem(.move, "m", [.command, .shift]),
@@ -255,6 +258,8 @@ extension PhotoAction {
     fileprivate func title(_ text: AppText) -> String {
         switch self {
         case .open: text.openPhoto
+        case .openWith: text.openPhotosWith
+        case .toggleFavorite: text.toggleFavorite
         case .rename: text.renamePhoto
         case .move: text.movePhotos
         case .rotateLeft: text.rotateLeft

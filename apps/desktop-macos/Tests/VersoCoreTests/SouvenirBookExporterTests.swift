@@ -66,6 +66,7 @@ struct SouvenirBookExporterTests {
         )
 
         let onePerPagePDF = tempDir.appendingPathComponent("album_one.pdf")
+        let core = makeSharedCore(in: tempDir)
         let res1 = try SouvenirBookExporter.exportPDF(
             payload: SouvenirBookPayloadDTO(
                 filePaths: [p1.path, p2.path],
@@ -77,7 +78,8 @@ struct SouvenirBookExporterTests {
                 sortChronologically: true,
                 outputPath: onePerPagePDF.path
             ),
-            destinationURL: onePerPagePDF
+            destinationURL: onePerPagePDF,
+            core: core
         )
         #expect(res1.pageCount == 3) // 1 cover + 2 single-photo pages
         #expect(res1.photoCount == 2)
@@ -96,7 +98,8 @@ struct SouvenirBookExporterTests {
                 sortChronologically: true,
                 outputPath: twoPerPagePDF.path
             ),
-            destinationURL: twoPerPagePDF
+            destinationURL: twoPerPagePDF,
+            core: core
         )
         #expect(res2.pageCount == 2) // 1 cover + 1 diptych spread
         #expect(CGPDFDocument(twoPerPagePDF as CFURL)?.numberOfPages == 2)
@@ -113,7 +116,8 @@ struct SouvenirBookExporterTests {
                 sortChronologically: true,
                 outputPath: mosaicPDF.path
             ),
-            destinationURL: mosaicPDF
+            destinationURL: mosaicPDF,
+            core: core
         )
         #expect(res3.pageCount == 2) // 1 triptych cover + 1 three-photo mosaic spread
         #expect(CGPDFDocument(mosaicPDF as CFURL)?.numberOfPages == 2)

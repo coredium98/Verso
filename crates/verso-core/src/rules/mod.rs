@@ -41,6 +41,7 @@ use batch::RenameBatch;
 use folder_cache::FolderCache;
 use snapshot::{DiscoveredSubfolder, SubfolderContext};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The rules of the watched folders and the history of what they renamed.
@@ -55,6 +56,8 @@ pub struct RuleBook {
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
     contents: FolderCache<MediaFilterMode, u64>,
+    /// Grows when another program changes photos that Verso already read.
+    edits_elsewhere: AtomicU64,
 }
 
 struct Shared {
@@ -82,6 +85,7 @@ impl RuleBook {
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),
             contents: FolderCache::default(),
+            edits_elsewhere: AtomicU64::new(0),
         }
     }
 

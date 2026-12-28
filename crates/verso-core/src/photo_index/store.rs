@@ -6,6 +6,7 @@
 
 use super::IndexStats;
 use crate::metadata::{file_stat_ms, FaceRegion, MediaMetadataDTO};
+use crate::sidecar;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
 use serde::{Deserialize, Deserializer};
@@ -17,7 +18,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -61,6 +62,7 @@ const METADATA_TABLE: &str = "
         path TEXT PRIMARY KEY,
         file_size INTEGER NOT NULL,
         modified_ms INTEGER NOT NULL,
+        sidecar_ms INTEGER,
         summary TEXT NOT NULL
     );
 ";
@@ -162,15 +164,20 @@ impl PhotoIndex {
     /// Completes `items` with the metadata already read from the same version of their files.
     pub fn recall_metadata(&self, items: &mut [MediaMetadataDTO]) -> Result<(), String> {
         self.run(|connection| {
-            let sql = "SELECT file_size, modified_ms, summary FROM metadata WHERE path = ?1";
+            let sql =
+                "SELECT file_size, modified_ms, summary, sidecar_ms FROM metadata WHERE path = ?1";
             let mut statement = connection.prepare(sql)?;
             for item in items {
-                let read = |row: &Row| Ok((stamp(row, 0)?, row.get::<_, String>(2)?));
+                let read = |row: &Row| {
+                    Ok((stamp(row, 0)?, row.get::<_, String>(2)?, row.get::<_, Option<i64>>(3)?))
+                };
                 let known = statement.query_row([&item.file_path], read).optional()?;
-                let Some(((file_size, modified_ms), summary)) = known else {
+                let Some(((file_size, modified_ms), summary, sidecar_ms)) = known else {
                     continue;
                 };
-                if !PhotoStamp::from(&*item).matches(file_size, modified_ms) {
+                if !PhotoStamp::from(&*item).matches(file_size, modified_ms)
+                    || sidecar::modified_ms(Path::new(&item.file_path)) != sidecar_ms
+                {
                     continue;
                 }
                 // An unreadable summary is only read again from the photo.
@@ -188,6 +195,26 @@ impl PhotoIndex {
         })
     }
 
+    /// True when one of these photos is not anymore the version that was read. Photos that were
+    /// never read do not count.
+    pub fn has_outdated_metadata(&self, photos: &[PathBuf]) -> Result<bool, String> {
+        self.run(|connection| {
+            let sql = "SELECT file_size, modified_ms, sidecar_ms FROM metadata WHERE path = ?1";
+            let mut statement = connection.prepare(sql)?;
+            for photo in photos {
+                let read = |row: &Row| Ok((stamp(row, 0)?, row.get::<_, Option<i64>>(2)?));
+                let known = statement.query_row([photo.to_string_lossy()], read).optional()?;
+                if known.is_some_and(|((file_size, modified_ms), sidecar_ms)| {
+                    !PhotoStamp::read(photo).matches(file_size, modified_ms)
+                        || sidecar::modified_ms(photo) != sidecar_ms
+                }) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+    }
+
     /// Remembers what was read from these files. Items that were not read are ignored.
     pub fn save_metadata(&self, items: &[MediaMetadataDTO]) -> Result<(), String> {
         let is_read = |item: &&MediaMetadataDTO| {
@@ -197,14 +224,16 @@ impl PhotoIndex {
             let transaction = connection.transaction()?;
             {
                 let mut statement = transaction.prepare(
-                    "INSERT OR REPLACE INTO metadata (path, file_size, modified_ms, summary)
-                     VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT OR REPLACE INTO metadata
+                         (path, file_size, modified_ms, sidecar_ms, summary)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
                 )?;
                 for item in items.iter().filter(is_read) {
                     statement.execute(params![
                         item.file_path,
                         item.file_size_bytes as i64,
                         item.modified_at_unix_ms,
+                        sidecar::modified_ms(Path::new(&item.file_path)),
                         serde_json::to_string(item).unwrap_or_default(),
                     ])?;
                 }
@@ -621,7 +650,8 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
             import_first_version(&transaction)?;
         }
     }
-    if version < 3 {
+    if version < 4 {
+        transaction.execute_batch("DROP TABLE IF EXISTS metadata;")?;
         transaction.execute_batch(METADATA_TABLE)?;
     }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;

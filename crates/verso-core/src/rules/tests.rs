@@ -319,6 +319,35 @@ fn photos_are_numbered_when_the_disk_changes_and_unfinished_ones_wait() {
 }
 
 #[test]
+fn only_photos_edited_by_another_program_are_listed_again() {
+    let archive = Archive::new(&["Lac/Lac-1.nef"]);
+    let photo = archive.root.join("Lac/Lac-1.nef");
+    let sidecar = archive.root.join("Lac/Lac-1.xmp");
+    let key = |path: &Path| {
+        archive.book.disk_changed(&[changed(path.to_path_buf())]);
+        archive.book.snapshot().rules[0].files_key.clone()
+    };
+    let unread = key(&photo);
+    let read = || archive.book.library.read(vec![(photo.clone(), String::new())]);
+    // Nothing says that this photo could be read.
+    let mut known = read();
+    known[0].metadata_loaded = true;
+    archive.book.library.index.save_metadata(&known).unwrap();
+    assert_eq!(key(&photo), unread);
+
+    fs::write(&photo, "edited").unwrap();
+    let edited = key(&photo);
+    assert_ne!(edited, unread);
+    let mut known = read();
+    known[0].metadata_loaded = true;
+    archive.book.library.index.save_metadata(&known).unwrap();
+    assert_eq!(key(&photo), edited);
+
+    fs::write(&sidecar, "<x/>").unwrap();
+    assert_ne!(key(&sidecar), edited);
+}
+
+#[test]
 fn lost_details_and_links_still_lead_to_the_changed_folders() {
     let archive = Archive::new(&["1990/Lac/Lac-1.jpg"]);
     archive.add(&["1990/Lac/new.jpg"]);
@@ -494,4 +523,38 @@ fn a_photo_in_the_trash_comes_back_with_undo() {
     archive.call("undoLatestBatch", json!({}));
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
     assert!(!Path::new(&trashed).exists());
+}
+
+#[test]
+fn the_sidecar_of_a_raw_photo_follows_it_everywhere() {
+    let files = ["Noël/IMG_7.CR2", "Noël/IMG_7.xmp", "Été/scan1.jpg"];
+    let archive = Archive::new(&files);
+    let exists = |file: &str| archive.root.join(file).is_file();
+    // A sidecar never gets a number of its own.
+    assert_eq!(archive.names("Noël"), ["IMG_7.CR2"]);
+
+    let path = archive.root.join("Noël/IMG_7.CR2");
+    archive.call("renamePhoto", json!({ "filePath": path, "name": "Sapin" }));
+    assert!(exists("Noël/Sapin.CR2") && exists("Noël/Sapin.xmp") && !exists("Noël/IMG_7.xmp"));
+
+    let path = archive.root.join("Noël/Sapin.CR2");
+    archive.call("movePhotos", json!({ "filePaths": [path], "relativePath": "Été" }));
+    let names = archive.names("Été");
+    let moved = names.iter().find(|name| name.ends_with(".CR2")).unwrap();
+    assert!(exists(&format!("Été/{}", moved.replace(".CR2", ".xmp"))), "{names:?}");
+    archive.call("undoLatestBatch", json!({}));
+    assert!(exists("Noël/Sapin.CR2") && exists("Noël/Sapin.xmp"));
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn a_raw_photo_and_its_sidecar_come_back_from_the_trash_together() {
+    let archive = Archive::new(&["Noël/IMG_8.CR2", "Noël/IMG_8.xmp"]);
+    let path = archive.root.join("Noël/IMG_8.CR2");
+    let snapshot = archive.call("trashPhotos", json!({ "filePaths": [path] }));
+    assert_eq!(snapshot["recentActivity"][0]["originalFilename"], "IMG_8.CR2", "{snapshot}");
+    assert!(fs::read_dir(archive.root.join("Noël")).unwrap().next().is_none());
+    let snapshot = archive.call("undoLatestBatch", json!({}));
+    assert!(snapshot["lastError"].is_null(), "{snapshot}");
+    assert!(path.is_file() && path.with_extension("xmp").is_file());
 }

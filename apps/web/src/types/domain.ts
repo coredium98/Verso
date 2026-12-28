@@ -311,12 +311,20 @@ export interface MediaMetadataDTO {
   country?: string | null;
   sublocation?: string | null;
   caption?: string | null;
+  /** From 1 to 5 stars. A favorite has 5. */
+  rating?: number | null;
   people?: string[];
   faceRegions?: FaceRegionDTO[];
   relativeFolder?: string;
   modifiedAtUnixMs?: number;
   isCloudEvicted?: boolean;
   metadataLoaded?: boolean;
+}
+
+/** Another app that opens photos. */
+export interface PhotoAppDTO {
+  id: string;
+  name: string;
 }
 
 export interface MediaMetadataPatchDTO {
@@ -328,6 +336,8 @@ export interface MediaMetadataPatchDTO {
   country?: string | null;
   sublocation?: string | null;
   caption?: string | null;
+  /** From 1 to 5 stars. 0 removes them. */
+  rating?: number;
   people?: string[] | null;
   faceRegions?: FaceRegionDTO[] | null;
 }
@@ -545,7 +555,15 @@ export interface WindowStateDTO {
   folders?: SidebarFolderDTO[];
 }
 
-export type PhotoActionID = "open" | "rename" | "move" | "rotateLeft" | "rotateRight" | "trash";
+export type PhotoActionID =
+  | "open"
+  | "openWith"
+  | "toggleFavorite"
+  | "rename"
+  | "move"
+  | "rotateLeft"
+  | "rotateRight"
+  | "trash";
 
 /** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
 export type NativeMenuActionEvent =

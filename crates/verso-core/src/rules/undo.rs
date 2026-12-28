@@ -5,6 +5,7 @@ use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::same_name;
 use crate::safe_file::rename_without_replacing;
+use crate::sidecar::rename_photo;
 use crate::system_trash;
 use std::collections::HashSet;
 
@@ -23,7 +24,10 @@ fn restore(record: &RenameRecord) -> Result<(), Problem> {
     if is_other_place && original.symlink_metadata().is_ok() {
         return Err(Problem::UndoNameTaken { name: record.original_filename.clone() });
     }
-    rename_without_replacing(&current, &original)
+    // In the trash, a sidecar has a record of its own.
+    let rename =
+        if record.kind == RecordKind::Trash { rename_without_replacing } else { rename_photo };
+    rename(&current, &original)
         .map_err(|error| Problem::NotUndone { name, detail: error.to_string() })?;
     if record.kind == RecordKind::Trash {
         system_trash::forget(&current);

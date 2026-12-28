@@ -2,16 +2,19 @@ import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
+import { photoRating } from "../../utils/rating";
 import { SfIcon } from "../SfIcons";
+import { StarRating } from "../StarRating";
 
 interface LoupeFooterProps {
   photo: MediaMetadataDTO;
   language: UILanguage;
   t: TranslationCatalog;
+  onRate?: (rating: number) => void;
 }
 
 /** The back of the photo, in one line. */
-export function LoupeFooter({ photo, language, t }: LoupeFooterProps) {
+export function LoupeFooter({ photo, language, t, onRate }: LoupeFooterProps) {
   const chips = [
     {
       icon: "calendar" as const,
@@ -22,6 +25,9 @@ export function LoupeFooter({ photo, language, t }: LoupeFooterProps) {
   ];
   return (
     <footer className="loupe-footer">
+      {onRate && photo.mediaKind === "photo" && (
+        <StarRating rating={photoRating(photo)} t={t} onRate={onRate} />
+      )}
       {chips.map(
         ({ icon, text }) =>
           text && (

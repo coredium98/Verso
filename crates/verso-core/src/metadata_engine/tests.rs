@@ -513,3 +513,196 @@ fn a_large_batch_reports_one_result_per_photo_in_order() {
     );
     assert_eq!(space.engine.undo_latest().len(), 60);
 }
+
+fn stars(rating: u8) -> MediaMetadataPatch {
+    MediaMetadataPatch { rating: Some(rating), ..Default::default() }
+}
+
+impl Workspace {
+    /// A photo like those of a camera. ExifTool sees a TIFF, as in most RAW formats.
+    fn raw_photo(&self, name: &str) -> PathBuf {
+        let tiff = self.photo("raw.tif");
+        self.apply(&tiff, MediaMetadataPatch { caption: Some("CAMERA".into()), ..stars(2) }, "camera");
+        self.engine.forget_latest();
+        let path = self.dir.join(name);
+        fs::rename(tiff, &path).unwrap();
+        path
+    }
+
+    fn described(&self, path: &Path) -> MediaMetadataDTO {
+        let mut items = [MediaMetadataDTO {
+            file_path: path.to_string_lossy().into(),
+            ..Default::default()
+        }];
+        self.engine.describe(&mut items);
+        items[0].clone()
+    }
+}
+
+impl MetadataEngine {
+    fn forget_latest(&self) {
+        let journal = lock(&self.journal);
+        let group = journal.latest_group().unwrap();
+        journal.finish(&group, &[]).unwrap();
+    }
+}
+
+#[test]
+fn stars_use_the_field_that_photo_programs_share() {
+    let space = Workspace::new();
+    for name in ["a.jpg", "b.heic", "c.png", "d.tif"] {
+        let path = space.photo(name);
+        space.apply(&path, stars(4), name);
+        assert_eq!(space.text(&path, tags::RATING).as_deref(), Some("4"), "{name}");
+        assert_eq!(space.text(&path, tags::RATING_EXIF), None, "{name}");
+        assert_eq!(space.described(&path).rating, Some(4), "{name}");
+        space.engine.undo_latest();
+        assert_eq!(space.described(&path).rating, None, "{name}");
+    }
+    let refused = MetadataEdit { path: space.photo("e.jpg"), patch: stars(6) };
+    assert!(space.engine.apply(&[refused], "six")[0].error.is_some());
+}
+
+/// Asks Explorer itself, which counts from 1 to 99.
+#[cfg(windows)]
+#[test]
+fn windows_explorer_shows_the_same_stars() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    space.apply(&path, stars(4), "four");
+    let script = "$folder = (New-Object -ComObject Shell.Application).Namespace($env:VERSO_FOLDER); \
+                  $folder.ParseName('a.jpg').ExtendedProperty('System.Rating')";
+    let answer = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .env("VERSO_FOLDER", &space.dir)
+        .output()
+        .unwrap();
+    let shown = String::from_utf8_lossy(&answer.stdout);
+    assert_eq!(shown.trim(), "75", "{}", String::from_utf8_lossy(&answer.stderr));
+}
+
+#[test]
+fn stars_written_by_an_older_program_never_contradict_the_new_ones() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let mut session = ExifToolSession::start(space.engine.command.as_ref().unwrap()).unwrap();
+    let older = TagMap::from([
+        (tags::RATING_EXIF.to_string(), TagValue::Text("5".into())),
+        (tags::RATING_PERCENT_EXIF.to_string(), TagValue::Text("99".into())),
+        (tags::RATING_PERCENT_XMP.to_string(), TagValue::Text("99".into())),
+    ]);
+    replace_verified(&mut session, &path, &older, || Ok(())).unwrap();
+    assert_eq!(space.described(&path).rating, Some(5));
+    space.apply(&path, stars(3), "three");
+    assert_eq!(space.text(&path, tags::RATING_EXIF).as_deref(), Some("3"));
+    assert_eq!(space.text(&path, tags::RATING_PERCENT_EXIF).as_deref(), Some("50"));
+    assert_eq!(space.text(&path, tags::RATING_PERCENT_XMP).as_deref(), Some("50"));
+    space.apply(&path, stars(0), "none");
+    assert_eq!(space.described(&path).rating, None);
+}
+
+#[test]
+fn a_raw_photo_never_changes_and_its_details_go_beside_it() {
+    let space = Workspace::new();
+    let photo = space.raw_photo("IMG_1.nef");
+    let original = fs::read(&photo).unwrap();
+    let sidecar = space.dir.join("IMG_1.xmp");
+    assert_eq!(space.described(&photo).caption.as_deref(), Some("CAMERA"));
+
+    space.apply(&photo, full_patch(), "all");
+    space.apply(&photo, stars(5), "stars");
+    let faces = MediaMetadataPatch { face_regions: Some(vec![face("Émile", 0.3)]), ..Default::default() };
+    space.apply(&photo, faces, "faces");
+    assert_eq!(fs::read(&photo).unwrap(), original);
+    let found = space.described(&photo);
+    let expected = full_patch();
+    assert_eq!(found.capture_date_raw, expected.exif_date_string);
+    assert_eq!(found.caption, expected.caption);
+    assert_eq!((found.city, found.sublocation), (expected.city, expected.sublocation));
+    assert_eq!(found.people, expected.people.unwrap());
+    assert_eq!(found.face_regions.len(), 1);
+    assert_eq!(found.rating, Some(5));
+    let (gps, wanted) = (found.gps.unwrap(), expected.gps.unwrap());
+    assert!((gps.latitude - wanted.latitude).abs() < 1e-5, "{gps:?}");
+    assert!((gps.longitude - wanted.longitude).abs() < 1e-5, "{gps:?}");
+
+    for _ in 0..3 {
+        assert!(sidecar.is_file());
+        assert_success(&space.engine.undo_latest());
+    }
+    assert!(!sidecar.exists());
+    assert_eq!(fs::read(&photo).unwrap(), original);
+    assert_eq!(space.described(&photo).rating, Some(2));
+}
+
+#[test]
+fn what_is_removed_from_a_raw_photo_stays_removed() {
+    let space = Workspace::new();
+    let photo = space.raw_photo("a.cr2");
+    space.apply(&photo, MediaMetadataPatch { caption: Some(String::new()), ..stars(0) }, "clear");
+    let found = space.described(&photo);
+    assert_eq!((found.caption, found.rating), (None, None));
+    assert_success(&space.engine.undo_latest());
+    let found = space.described(&photo);
+    assert_eq!((found.caption.as_deref(), found.rating), (Some("CAMERA"), Some(2)));
+}
+
+#[test]
+fn a_sidecar_made_by_another_program_keeps_what_verso_does_not_know() {
+    let space = Workspace::new();
+    let photo = space.raw_photo("a.nef");
+    let sidecar = space.dir.join("a.xmp");
+    let settings = EMPTY_SIDECAR.replace(
+        "syntax-ns#\"/>",
+        "syntax-ns#\"><rdf:Description rdf:about=\"\" \
+         xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\" crs:Exposure2012=\"+0.50\" \
+         xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"4\"/></rdf:RDF>",
+    );
+    fs::write(&sidecar, settings).unwrap();
+    assert_eq!(space.described(&photo).rating, Some(4));
+    space.apply(&photo, caption("Noël"), "caption");
+    assert_eq!(space.text(&sidecar, "XMP-crs:Exposure2012").as_deref(), Some("+0.50"));
+    assert_eq!(space.described(&photo).caption.as_deref(), Some("Noël"));
+    assert_success(&space.engine.undo_latest());
+    assert_eq!(space.text(&sidecar, "XMP-crs:Exposure2012").as_deref(), Some("+0.50"));
+}
+
+#[test]
+fn a_picture_exported_from_a_raw_photo_holds_what_its_sidecar_says() {
+    let space = Workspace::new();
+    let photo = space.raw_photo("a.nef");
+    space.apply(&photo, MediaMetadataPatch { rating: Some(5), ..full_patch() }, "all");
+    let exported = space.photo("export.jpg");
+    space.engine.copy_metadata(&photo, &exported).unwrap();
+    let found = space.described(&exported);
+    assert_eq!(found.caption, full_patch().caption);
+    assert_eq!(found.capture_date_raw, full_patch().exif_date_string);
+    assert_eq!(found.rating, Some(5));
+    space.engine.align_file_date(&photo).unwrap();
+    let modified = modified_year(&photo);
+    assert_eq!(modified, 1964);
+}
+
+/// Close enough: no date of these tests is near the first of January.
+fn modified_year(path: &Path) -> i64 {
+    let modified = fs::metadata(path).unwrap().modified().unwrap();
+    let seconds = match modified.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => after.as_secs() as i64,
+        Err(before) => -(before.duration().as_secs() as i64),
+    };
+    1970 + seconds.div_euclid(31_556_952)
+}
+
+#[test]
+fn a_photoshop_file_holds_its_own_details() {
+    let space = Workspace::new();
+    let path = space.dir.join("Montage.psd");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/layers.psd");
+    fs::copy(fixture, &path).unwrap();
+    space.apply(&path, MediaMetadataPatch { rating: Some(5), ..full_patch() }, "all");
+    assert!(!space.dir.join("Montage.xmp").exists());
+    let found = space.described(&path);
+    assert_eq!((found.caption, found.rating), (full_patch().caption, Some(5)));
+    assert_eq!(found.people, full_patch().people.unwrap());
+    assert!(found.pixel_width.is_some());
+}

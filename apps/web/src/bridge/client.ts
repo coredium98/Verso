@@ -17,6 +17,7 @@ import type {
   NativeMenuActionEvent,
   NumberExistingPreviewDTO,
   PeopleAnalysisDTO,
+  PhotoAppDTO,
   PhotoExportPayloadDTO,
   PhotoExportResultDTO,
   PhotoRestorationPreviewDTO,
@@ -82,6 +83,10 @@ export type BridgeCommandMap = {
   };
   quickLookMedia: { payload: { filePath: string }; result: { ok: boolean } };
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
+  /** The installed apps that open all of these photos, the usual one first. */
+  listPhotoApps: { payload: { filePaths: string[] }; result: PhotoAppDTO[] };
+  /** Without `appID`, the person chooses the app in a window of the system. */
+  openPhotosWith: { payload: { filePaths: string[]; appID?: string }; result: { ok: boolean } };
   copyToClipboard: { payload: { text: string }; result: { ok: boolean } };
   clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
   dismissError: { payload?: Record<string, never>; result: AppSnapshot };
@@ -484,6 +489,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
         } as BridgeCommandMap[K]["result"];
       case "quickLookMedia":
       case "revealInFinder":
+      case "openPhotosWith":
       case "copyToClipboard":
       case "updateWindow":
       case "openPrivacySettings":
@@ -521,6 +527,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "dismissError":
         this.previewState = { ...this.previewState, lastError: null };
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
+      case "listPhotoApps":
       case "searchContacts":
         return [] as BridgeCommandMap[K]["result"];
       case "createContact": {

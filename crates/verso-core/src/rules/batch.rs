@@ -4,7 +4,7 @@ use super::model::{AppState, FolderRule, RecordKind, RenameRecord};
 use super::problem::Problem;
 use super::timestamp::{now, unique_id};
 use crate::naming::PlannedRename;
-use crate::safe_file::rename_without_replacing;
+use crate::sidecar::rename_photo;
 use std::path::Path;
 
 /// Files renamed together, which are also undone together.
@@ -32,7 +32,7 @@ impl RenameBatch {
         if original.symlink_metadata().is_err() {
             return;
         }
-        if let Err(error) = rename_without_replacing(&original, &folder.join(&plan.new_filename)) {
+        if let Err(error) = rename_photo(&original, &folder.join(&plan.new_filename)) {
             self.problem.get_or_insert(Problem::NotRenamed {
                 name: plan.original_filename,
                 detail: error.to_string(),
@@ -79,7 +79,7 @@ impl RenameBatch {
             return;
         };
         let (from, to) = (folder.join(&plan.original_filename), folder.join(&plan.new_filename));
-        match rename_without_replacing(&from, &to) {
+        match rename_photo(&from, &to) {
             Ok(()) => {
                 record.new_filename = plan.new_filename;
                 record.applied_prefix = plan.prefix;

@@ -3,6 +3,7 @@ import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { hasPhotoCaption, photoPeople, photoPlace } from "../../utils/photoFields";
 import { buildThumbUrl } from "../../utils/thumbUrl";
+import { RatingBadge } from "../RatingBadge";
 import { SfIcon } from "../SfIcons";
 
 interface StudioTileProps {
@@ -70,6 +71,7 @@ export function StudioTile({
             <SfIcon name="play.fill" size={12} />
           </span>
         )}
+        <RatingBadge photo={item} t={t} />
         <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
           {isSelected ? "✓" : ""}
         </span>

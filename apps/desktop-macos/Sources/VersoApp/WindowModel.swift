@@ -30,6 +30,8 @@ enum WindowTab: String, CaseIterable, Decodable {
 /// What the Photo menu does with the photos chosen in the interface.
 enum PhotoAction: String, CaseIterable {
     case open
+    case openWith
+    case toggleFavorite
     case rename
     case move
     case rotateLeft

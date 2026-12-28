@@ -59,6 +59,8 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
     public var country: String?
     public var sublocation: String?
     public var caption: String?
+    /// From 1 to 5 stars.
+    public var rating: Int?
     public var people: [String]
     public var faceRegions: [FaceRegion]
     public var relativeFolder: String
@@ -82,6 +84,7 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
         country: String? = nil,
         sublocation: String? = nil,
         caption: String? = nil,
+        rating: Int? = nil,
         people: [String] = [],
         faceRegions: [FaceRegion] = [],
         relativeFolder: String = "",
@@ -104,6 +107,7 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
         self.country = country
         self.sublocation = sublocation
         self.caption = caption
+        self.rating = rating
         self.people = people
         self.faceRegions = faceRegions
         self.relativeFolder = relativeFolder
@@ -123,6 +127,8 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     public var country: String?
     public var sublocation: String?
     public var caption: String?
+    /// From 1 to 5 stars. 0 removes them.
+    public var rating: Int?
     public var people: [String]?
     public var faceRegions: [FaceRegion]?
     /// Faces to merge with the ones already stored in the photo.
@@ -137,6 +143,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         country: String? = nil,
         sublocation: String? = nil,
         caption: String? = nil,
+        rating: Int? = nil,
         people: [String]? = nil,
         faceRegions: [FaceRegion]? = nil,
         addedFaceRegions: [FaceRegion]? = nil
@@ -149,6 +156,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         self.country = country
         self.sublocation = sublocation
         self.caption = caption
+        self.rating = rating
         self.people = people
         self.faceRegions = faceRegions
         self.addedFaceRegions = addedFaceRegions
@@ -298,6 +306,7 @@ public enum MediaMetadataInspector {
         var country: String?
         var sublocation: String?
         var caption: String?
+        var rating: Int?
         var people: [String] = []
         var faceRegions: [FaceRegion] = []
 
@@ -363,6 +372,8 @@ public enum MediaMetadataInspector {
                     caption = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "dc:description[1]" as CFString) as String?
                         ?? CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "dc:description" as CFString) as String?
                 }
+                let stars = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "xmp:Rating" as CFString) as String?
+                rating = Self.stars(stars.flatMap(Double.init))
                 // Keywords only stand for people in photos written before PersonInImage was used.
                 let named = Self.readTextList(from: xmpMeta, path: "Iptc4xmpExt:PersonInImage")
                 if !named.isEmpty {
@@ -391,6 +402,7 @@ public enum MediaMetadataInspector {
             country: country,
             sublocation: sublocation,
             caption: caption,
+            rating: rating,
             people: people,
             faceRegions: faceRegions,
             relativeFolder: relativeFolder,
@@ -398,6 +410,12 @@ public enum MediaMetadataInspector {
             isCloudEvicted: false,
             metadataLoaded: true
         )
+    }
+
+    /// -1 stands for a rejected photo, and 0 for one without stars.
+    private static func stars(_ rating: Double?) -> Int? {
+        guard let rating, (1...5).contains(rating.rounded()) else { return nil }
+        return Int(rating.rounded())
     }
 
     private static func readTextList(from meta: CGImageMetadata, path: String) -> [String] {

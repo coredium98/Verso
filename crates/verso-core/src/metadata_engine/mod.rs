@@ -4,6 +4,7 @@
 //! compared with the request, and only then does it replace the original.
 
 mod error;
+mod facts;
 mod journal;
 mod session;
 mod tags;
@@ -13,6 +14,7 @@ pub use session::ExifToolCommand;
 
 use crate::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use crate::safe_file::{self, TemporaryFile};
+use crate::sidecar;
 use journal::{GroupWriter, JournalEntry, UndoJournal};
 use serde::Serialize;
 use serde_json::Value;
@@ -22,11 +24,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
-use tags::{ContainerSupport, TagMap, TagValue};
+use tags::{is_blank, ContainerSupport, TagMap, TagValue};
 
 const MAX_PARALLEL_SESSIONS: usize = 4;
 const FILES_PER_SESSION: usize = 8;
 const FILES_PER_READ: usize = 50;
+
+/// A sidecar that says nothing yet.
+const EMPTY_SIDECAR: &str = concat!(
+    "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n",
+    "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">",
+    "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"/>",
+    "</x:xmpmeta>\n<?xpacket end=\"w\"?>",
+);
 
 /// One photo and the change it should receive.
 #[derive(Debug, Clone)]
@@ -134,7 +144,7 @@ impl MetadataEngine {
         self.run_parallel(&chunks, 1, |session, chunk| {
             let mut chunk = lock(chunk);
             let paths: Vec<PathBuf> = chunk.iter().map(|i| PathBuf::from(&i.file_path)).collect();
-            let found = read_many(session, &paths, tags::DETAIL_TAGS)?;
+            let found = read_with_sidecars(session, &paths)?;
             for (item, tags) in chunk.iter_mut().zip(found) {
                 if let Some(tags) = tags {
                     tags::describe(&tags, item);
@@ -169,6 +179,12 @@ impl MetadataEngine {
             for source in ["IPTC:DateCreated", "XMP:DateCreated", "DateTimeOriginal"] {
                 args.extend(dates.iter().map(|date| format!("-{date}<{source}")));
             }
+            if let Some(sidecar) = sidecar::existing(path) {
+                args.extend(["-TagsFromFile".into(), path_argument(&sidecar)?]);
+                for source in ["XMP-exif:DateTimeOriginal", "XMP-photoshop:DateCreated"] {
+                    args.extend(dates.iter().map(|date| format!("-{date}<{source}")));
+                }
+            }
             args.push(path_argument(path)?);
             session.execute(&args).map(drop)
         })
@@ -194,15 +210,23 @@ impl MetadataEngine {
                 path_argument(exported)?,
             ];
             let output = session.execute(&args)?;
-            if output.stdout.contains("1 image files updated") {
-                Ok(())
-            } else {
-                Err(failure(
+            if !output.stdout.contains("1 image files updated") {
+                return Err(failure(
                     ErrorCode::WriteFailed,
                     "The metadata could not be copied",
                     &output,
-                ))
+                ));
             }
+            write_sidecar_into(session, source, exported)
+        })
+        .remove(0)
+    }
+
+    /// Puts what the sidecar of `source` says inside a picture exported from it.
+    pub fn copy_sidecar_into(&self, source: &Path, exported: &Path) -> Result<(), EditError> {
+        let job = (source, exported);
+        self.run_parallel(&[job], 1, |session, (source, exported)| {
+            write_sidecar_into(session, source, exported)
         })
         .remove(0)
     }
@@ -268,7 +292,13 @@ impl MetadataEngine {
         change: &Change<'_>,
         writer: &Mutex<GroupWriter>,
     ) -> Result<(), EditError> {
-        let support = support_for(path);
+        // Turning a photo changes the photo itself: other programs would show it as it was.
+        let sidecar = match change {
+            Change::Patch(_) => sidecar::path_of(path),
+            Change::Rotate(_) => None,
+        };
+        let support =
+            if sidecar.is_some() { ContainerSupport::SIDECAR } else { support_for(path) };
         let touched = match change {
             Change::Patch(patch) => tags::tags_for_patch(patch, support),
             Change::Rotate(_) => tags::rotation_tags(support),
@@ -276,16 +306,33 @@ impl MetadataEngine {
         if touched.is_empty() {
             return Ok(());
         }
-        let before = read_tags(session, path, &touched)?;
-        let after = match change {
-            Change::Patch(patch) => tags::plan_patch(patch, &before, support)?,
-            Change::Rotate(degrees) => tags::plan_rotation(*degrees, &before, support)?,
+        let embedded = match &sidecar {
+            Some(_) => read_tags(session, path, &facts::related(&touched))?,
+            None => read_tags(session, path, &touched)?,
         };
+        let (before, known) = match &sidecar {
+            Some(sidecar) => {
+                let before = read_sidecar(session, sidecar, &touched)?;
+                let known = facts::overlay(&embedded, &before);
+                (before, known)
+            }
+            None => (embedded.clone(), embedded.clone()),
+        };
+        let mut after = match change {
+            Change::Patch(patch) => tags::plan_patch(patch, &known, support)?,
+            Change::Rotate(degrees) => tags::plan_rotation(*degrees, &known, support)?,
+        };
+        if sidecar.is_some() {
+            facts::answer_blanks(&mut after, &embedded);
+        }
         let changed: TagMap = after
             .into_iter()
             .filter(|(tag, value)| {
                 let current = before.get(tag).unwrap_or(&TagValue::Absent);
-                current != value && !(is_blank(current) && is_blank(value))
+                let answers_nothing = is_blank(value) && *value != TagValue::Absent;
+                let is_new_answer =
+                    sidecar.is_some() && answers_nothing && *current == TagValue::Absent;
+                current != value && (is_new_answer || !(is_blank(current) && is_blank(value)))
             })
             .collect();
         if changed.is_empty() {
@@ -293,6 +340,7 @@ impl MetadataEngine {
         }
         let entry = JournalEntry {
             path: path.to_path_buf(),
+            in_sidecar: sidecar.is_some(),
             before: changed
                 .keys()
                 .map(|tag| {
@@ -302,7 +350,8 @@ impl MetadataEngine {
                 .collect(),
             after: changed.clone(),
         };
-        replace_verified(session, path, &changed, || lock(writer).record(&entry))
+        let target = sidecar.as_deref().unwrap_or(path);
+        replace_verified(session, target, &changed, || lock(writer).record(&entry))
     }
 
     fn restore(
@@ -311,7 +360,11 @@ impl MetadataEngine {
         entry: &JournalEntry,
     ) -> Result<(), EditError> {
         let touched: Vec<&str> = entry.before.keys().map(String::as_str).collect();
-        let current = read_tags(session, &entry.path, &touched)?;
+        let sidecar = sidecar::path_of(&entry.path).filter(|_| entry.in_sidecar);
+        let current = match &sidecar {
+            Some(sidecar) => read_sidecar(session, sidecar, &touched)?,
+            None => read_tags(session, &entry.path, &touched)?,
+        };
         let holds = |state: &TagMap| {
             state.iter().all(|(tag, value)| {
                 tags::values_match(tag, value, current.get(tag).unwrap_or(&TagValue::Absent))
@@ -327,7 +380,12 @@ impl MetadataEngine {
                 "The photo was changed by another program since",
             ));
         }
-        replace_verified(session, &entry.path, &entry.before, || Ok(()))
+        let target = sidecar.as_deref().unwrap_or(&entry.path);
+        replace_verified(session, target, &entry.before, || Ok(()))?;
+        match sidecar {
+            Some(sidecar) => remove_when_empty(session, &sidecar),
+            None => Ok(()),
+        }
     }
 
     /// Runs `work` on every item with a few ExifTool processes, keeping the input order.
@@ -402,15 +460,6 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn is_blank(value: &TagValue) -> bool {
-    match value {
-        TagValue::Absent => true,
-        TagValue::Text(text) => text.trim().is_empty(),
-        TagValue::List(items) => items.is_empty(),
-        TagValue::Struct(_) => false,
-    }
-}
-
 fn support_for(path: &Path) -> ContainerSupport {
     ContainerSupport::for_extension(path.extension().and_then(|e| e.to_str()).unwrap_or(""))
 }
@@ -419,7 +468,9 @@ fn support_for(path: &Path) -> ContainerSupport {
 fn merge_entries(entries: &[JournalEntry]) -> Vec<JournalEntry> {
     let mut merged: Vec<JournalEntry> = Vec::new();
     for entry in entries {
-        match merged.iter_mut().find(|kept| kept.path == entry.path) {
+        let is_same_file =
+            |kept: &&mut JournalEntry| kept.path == entry.path && kept.in_sidecar == entry.in_sidecar;
+        match merged.iter_mut().find(is_same_file) {
             Some(kept) => {
                 for (tag, value) in &entry.before {
                     kept.before
@@ -518,7 +569,74 @@ fn read_many(
         .collect())
 }
 
-/// Edits a copy, checks it, records the undo entry, then replaces the original.
+/// Everything these photos say, with their sidecars.
+fn read_with_sidecars(
+    session: &mut ExifToolSession,
+    photos: &[PathBuf],
+) -> Result<Vec<Option<TagMap>>, EditError> {
+    let mut found = read_many(session, photos, tags::DETAIL_TAGS)?;
+    let (positions, sidecars): (Vec<usize>, Vec<PathBuf>) = photos
+        .iter()
+        .enumerate()
+        .filter_map(|(position, photo)| Some((position, sidecar::existing(photo)?)))
+        .unzip();
+    if !sidecars.is_empty() {
+        let said = read_many(session, &sidecars, tags::DETAIL_TAGS)?;
+        for (position, said) in positions.into_iter().zip(said) {
+            if let (Some(embedded), Some(said)) = (&mut found[position], said) {
+                *embedded = facts::overlay(embedded, &said);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// A sidecar that does not exist yet says nothing.
+fn read_sidecar(
+    session: &mut ExifToolSession,
+    sidecar: &Path,
+    requested: &[&str],
+) -> Result<TagMap, EditError> {
+    if sidecar.symlink_metadata().is_ok() {
+        return read_tags(session, sidecar, requested);
+    }
+    Ok(requested.iter().map(|tag| (tag.to_string(), TagValue::Absent)).collect())
+}
+
+fn write_sidecar_into(
+    session: &mut ExifToolSession,
+    source: &Path,
+    exported: &Path,
+) -> Result<(), EditError> {
+    if sidecar::existing(source).is_none() {
+        return Ok(());
+    }
+    let known = read_with_sidecars(session, &[source.to_path_buf()])?.remove(0);
+    let known = known
+        .ok_or_else(|| EditError::new(ErrorCode::FileUnreadable, "ExifTool cannot read this file"))?;
+    let patch = tags::as_patch(&known);
+    let support = support_for(exported);
+    let touched = tags::tags_for_patch(&patch, support);
+    let before = read_tags(session, exported, &touched)?;
+    let plan = tags::plan_patch(&patch, &before, support)?;
+    replace_verified(session, exported, &plan, || Ok(()))
+}
+
+/// Undoing the first change of a RAW photo leaves no file behind.
+fn remove_when_empty(session: &mut ExifToolSession, sidecar: &Path) -> Result<(), EditError> {
+    let args = ["-j", "-G1", "-charset", "filename=utf8", "-XMP:all"].map(String::from);
+    let args: Vec<String> = args.into_iter().chain([path_argument(sidecar)?]).collect();
+    let output = session.execute(&args)?;
+    let found: Vec<serde_json::Map<String, Value>> =
+        serde_json::from_str(output.stdout.trim()).unwrap_or_default();
+    let is_empty = found.first().is_some_and(|tags| {
+        tags.keys().all(|tag| matches!(tag.as_str(), "SourceFile" | "XMP-x:XMPToolkit"))
+    });
+    if is_empty { fs::remove_file(sidecar).map_err(write_failed) } else { Ok(()) }
+}
+
+/// Edits a copy, checks it, records the undo entry, then replaces the original. A sidecar that
+/// does not exist yet is created.
 fn replace_verified(
     session: &mut ExifToolSession,
     path: &Path,
@@ -533,16 +651,22 @@ fn replace_verified(
     } else {
         path
     };
-    let original = fs::metadata(path).map_err(missing)?;
-    if safe_file::is_locked(&original) {
+    let is_new = path.extension().is_some_and(|extension| extension == "xmp")
+        && path.symlink_metadata().is_err();
+    let original = if is_new { None } else { Some(fs::metadata(path).map_err(missing)?) };
+    if original.as_ref().is_some_and(safe_file::is_locked) {
         return Err(EditError::new(
             ErrorCode::FileLocked,
             "The file is locked or read-only",
         ));
     }
     let copy = TemporaryFile::beside(path);
-    // `fs::copy` keeps permissions and, on macOS, extended attributes such as Finder tags.
-    fs::copy(path, copy.path()).map_err(write_failed)?;
+    if is_new {
+        fs::write(copy.path(), EMPTY_SIDECAR).map_err(write_failed)?;
+    } else {
+        // `fs::copy` keeps permissions and, on macOS, extended attributes such as Finder tags.
+        fs::copy(path, copy.path()).map_err(write_failed)?;
+    }
 
     let mut args: Vec<String> = [
         "-n",
@@ -571,14 +695,16 @@ fn replace_verified(
         return Err(failure(ErrorCode::VerificationFailed, &summary, &output));
     }
 
-    let current = fs::metadata(path).map_err(missing)?;
-    if current.len() != original.len() || current.modified().ok() != original.modified().ok() {
-        return Err(EditError::new(
-            ErrorCode::ChangedElsewhere,
-            "The file changed during the edit",
-        ));
+    let changed = || EditError::new(ErrorCode::ChangedElsewhere, "The file changed during the edit");
+    if let Some(original) = &original {
+        let current = fs::metadata(path).map_err(missing)?;
+        if current.len() != original.len() || current.modified().ok() != original.modified().ok() {
+            return Err(changed());
+        }
+        safe_file::keep_creation_date(original, copy.path());
+    } else if path.symlink_metadata().is_ok() {
+        return Err(changed());
     }
-    safe_file::keep_creation_date(&original, copy.path());
     record_undo()?;
     copy.replace(path).map_err(write_failed)
 }

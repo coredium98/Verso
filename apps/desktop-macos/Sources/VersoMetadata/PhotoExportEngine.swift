@@ -58,7 +58,8 @@ public enum PhotoExportEngine {
         toDirectory destinationDirURL: URL,
         format: String,
         maxDimensionPx: Int?,
-        alignFilesystemDates: Bool
+        alignFilesystemDates: Bool,
+        core: SharedCore
     ) -> PhotoExportResultDTO {
         let fm = FileManager.default
         do {
@@ -78,14 +79,14 @@ public enum PhotoExportEngine {
         let normalizedFormat = format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         for rawPath in filePaths where !rawPath.isEmpty {
-            let srcURL = URL(fileURLWithPath: rawPath).standardizedFileURL
+            let srcURL = URL(fileURLWithPath: rawPath)
             guard fm.fileExists(atPath: srcURL.path) else {
                 failed += 1
                 if firstErr == nil { firstErr = "File not found: \(srcURL.lastPathComponent)" }
                 continue
             }
 
-            let inspected = MediaMetadataInspector.inspect(filePath: srcURL.path, allowCloudDownload: true)
+            let inspected = MetadataReader(core: core).readAgain([srcURL.path]).first
             let historicalDate = alignFilesystemDates
                 ? Self.parseEXIFDateToFoundationDate(inspected?.captureDateRaw)
                 : nil
@@ -97,6 +98,7 @@ public enum PhotoExportEngine {
                     format: normalizedFormat,
                     maxDimensionPx: maxDimensionPx
                 )
+                try core.carrySidecar(from: srcURL, to: outURL)
                 if let historicalDate {
                     Self.applyFilesystemTimestamp(historicalDate, toFileURL: outURL)
                 }

@@ -8,11 +8,15 @@ use crate::metadata_engine::{
     changed_paths, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
 };
 use crate::photo_index::PhotoIndex;
+use crate::safe_file::is_held_by_a_writer;
+use crate::sidecar;
 use image::codecs::jpeg::JpegEncoder;
 use image::DynamicImage;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const JPEG_QUALITY: u8 = 92;
 
@@ -52,13 +56,34 @@ impl PhotoLibrary {
             .filter(|(_, item)| !item.metadata_loaded)
             .map(|(position, item)| (position, item.clone()))
             .unzip();
+        wait_for_other_programs(&fresh);
         fresh.iter_mut().for_each(read_header);
         self.metadata.describe(&mut fresh);
-        let _ = self.index.save_metadata(&fresh);
+        // What could not be read now must be read the next time.
+        let complete: Vec<MediaMetadataDTO> =
+            fresh.iter().filter(|item| !is_busy(item)).cloned().collect();
+        let _ = self.index.save_metadata(&complete);
         for (position, item) in unread.into_iter().zip(fresh) {
             items[position] = item;
         }
         items
+    }
+
+    /// Remembers what the Mac app read from these photos. Answers with those that macOS cannot read
+    /// alone, completed: the ones with a sidecar, and Photoshop files on older systems.
+    pub fn remember(&self, items: Vec<MediaMetadataDTO>) -> Vec<MediaMetadataDTO> {
+        let is_incomplete = |item: &MediaMetadataDTO| {
+            let path = Path::new(&item.file_path);
+            let is_photoshop = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("psd"));
+            item.metadata_loaded
+                && !item.is_cloud_evicted
+                && (is_photoshop || sidecar::existing(path).is_some())
+        };
+        let (mut completed, mut items): (Vec<_>, Vec<_>) = items.into_iter().partition(is_incomplete);
+        self.metadata.describe(&mut completed);
+        items.extend_from_slice(&completed);
+        let _ = self.index.save_metadata(&items);
+        completed
     }
 
     pub fn apply(&self, edits: &[MetadataEdit], undo_group: &str) -> Vec<FileOutcome> {
@@ -118,6 +143,17 @@ impl PhotoLibrary {
         })
     }
 
+    /// Completes a file exported from a RAW photo with what its sidecar says.
+    pub fn carry_sidecar(&self, source: &Path, exported: &Path) -> Result<(), String> {
+        if sidecar::existing(source).is_none() {
+            return Ok(());
+        }
+        if sidecar::path_of(exported).is_some() {
+            return sidecar::copy(source, exported).map_err(|error| error.to_string());
+        }
+        self.metadata.copy_sidecar_into(source, exported).map_err(|error| error.detail)
+    }
+
     /// Gives a file the date of its photo.
     pub fn align_file_date(&self, path: &Path) -> Result<(), String> {
         self.metadata.align_file_date(path).map_err(|error| error.detail)
@@ -127,6 +163,24 @@ impl PhotoLibrary {
     pub fn follow_renames(&self, renames: &[(PathBuf, PathBuf)]) {
         self.metadata.follow_renames(renames);
         let _ = self.index.follow_renames(renames);
+    }
+}
+
+/// True while another program holds the photo or its sidecar.
+fn is_busy(item: &MediaMetadataDTO) -> bool {
+    let photo = Path::new(&item.file_path);
+    is_held_by_a_writer(photo)
+        || sidecar::existing(photo).is_some_and(|sidecar| is_held_by_a_writer(&sidecar))
+}
+
+/// Programs usually close a file just after they save it.
+fn wait_for_other_programs(items: &[MediaMetadataDTO]) {
+    const LONGEST_WAIT: Duration = Duration::from_secs(1);
+    let start = Instant::now();
+    for item in items {
+        while is_busy(item) && start.elapsed() < LONGEST_WAIT {
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
@@ -204,5 +258,24 @@ mod tests {
         assert_eq!(test.caption().as_deref(), Some("first"));
         test.library.undo_latest();
         assert_eq!(test.caption(), original);
+    }
+
+    #[test]
+    fn a_sidecar_changed_by_another_program_is_read_again() {
+        let mut test = Fixture::new();
+        let photo = test.folder.join("a.nef");
+        fs::rename(&test.photo, &photo).unwrap();
+        test.photo = photo;
+        test.write_caption("first");
+        assert_eq!(test.caption().as_deref(), Some("first"));
+        let sidecar = test.folder.join("a.xmp");
+        let text = fs::read_to_string(&sidecar).unwrap().replace("first", "other");
+        fs::write(&sidecar, text).unwrap();
+        let file = File::options().write(true).open(&sidecar).unwrap();
+        file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        // The other program still holds the file. Windows then refuses to open it.
+        let _ = test.caption();
+        drop(file);
+        assert_eq!(test.caption().as_deref(), Some("other"));
     }
 }

@@ -1,5 +1,6 @@
 use crate::metadata::{file_stat_ms, is_only_in_cloud};
 use crate::safe_file::temporary_sibling;
+use crate::psd;
 use crate::system_media;
 use image::codecs::jpeg::JpegEncoder;
 use image::DynamicImage;
@@ -301,7 +302,9 @@ fn remove_oldest(folder: &Path, limit: u64) {
 /// Decodes a photo the way it should be seen, with its orientation applied.
 pub fn open_upright(path: &Path) -> Option<DynamicImage> {
     let Ok(decoded) = image::open(path) else {
-        return system_media::open_upright(path);
+        let psd = psd::open(path);
+        let psd = psd.map(|(picture, turned)| ThumbnailService::apply_orientation(picture, turned));
+        return psd.or_else(|| system_media::open_upright(path));
     };
     let orientation = ThumbnailService::read_exif_orientation(path);
     Some(ThumbnailService::apply_orientation(decoded, orientation))

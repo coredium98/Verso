@@ -22,6 +22,22 @@ pub fn temporary_sibling(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// True while another program can still write in this file. ExifTool cannot read it then.
+#[cfg(windows)]
+pub fn is_held_by_a_writer(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
+    use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+    let opened = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(path);
+    opened.is_err_and(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION.0 as i32))
+}
+
+/// Other systems let every program read a file at any time.
+#[cfg(not(windows))]
+pub fn is_held_by_a_writer(_path: &Path) -> bool {
+    false
+}
+
 /// True when a relative path, once joined to a folder, cannot leave that folder.
 pub fn stays_inside(relative: &str) -> bool {
     let mut parts = Path::new(relative).components().peekable();

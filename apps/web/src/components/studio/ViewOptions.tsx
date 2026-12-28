@@ -26,6 +26,7 @@ export function ViewOptions({ view, hasTiles, t }: ViewOptionsProps) {
         <option value="oldest">{t.photoSortOldest}</option>
         <option value="newest">{t.photoSortNewest}</option>
         <option value="modified">{t.photoSortModified}</option>
+        <option value="rating">{t.photoSortRating}</option>
       </select>
       {hasTiles && (
         <input
