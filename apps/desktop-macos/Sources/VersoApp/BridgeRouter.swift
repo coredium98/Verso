@@ -33,9 +33,18 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 let jsonString = try await dispatch(command: command, payload: payload)
                 replyHandler(jsonString, nil)
             } catch {
-                replyHandler(encodeError(AppText(language: daemon.language).message(for: error)), nil)
+                replyHandler(encodeError(explain(error)), nil)
             }
         }
+    }
+
+    /// The text of the problem. When an access is missing, an alert also offers to change it.
+    private func explain(_ error: any Error) -> String {
+        let text = AppText(language: daemon.language)
+        if let refusal = error as? PrivacyRefusal {
+            PrivacyAlert.show(refusal.access, text: text, on: windowController?.window)
+        }
+        return text.message(for: error)
     }
 
     private func dispatch(command: String, payload: CommandPayload) async throws -> String {
@@ -266,8 +275,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                 try await VoiceStoryController.shared.startDictation(language: language)
                 return try encodeSuccess(VoiceDictationStartResultDTO(started: true))
             } catch {
-                let message = AppText(language: language).message(for: error)
-                return try encodeSuccess(VoiceDictationStartResultDTO(started: false, error: message))
+                return try encodeSuccess(VoiceDictationStartResultDTO(started: false, error: explain(error)))
             }
 
         case "stopVoiceDictation":

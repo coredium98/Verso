@@ -8,7 +8,7 @@ import VersoSystem
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let daemon: DaemonController
     private let windowController: WebWindowController
-    private let model: SettingsModel
+    let model: SettingsModel
     private(set) var window: NSWindow?
     private var tabs: NSTabViewController?
     private var shownLanguage = ""
@@ -56,6 +56,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.setFrameAutosaveName("VersoSettingsFrame")
     }
 
+    /// The person can come back from System Settings with another answer.
+    func windowDidBecomeKey(_ notification: Notification) {
+        model.readAccess()
+    }
+
     func windowWillClose(_ notification: Notification) {
         window = nil
         tabs = nil
@@ -78,6 +83,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 enum SettingsPane: String, CaseIterable {
     case general
     case photos
+    case permissions
     case protection
     case updates
 
@@ -85,6 +91,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: "gearshape"
         case .photos: "sparkles"
+        case .permissions: "hand.raised"
         case .protection: "lock.shield"
         case .updates: "arrow.down.circle"
         }
@@ -94,6 +101,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: text.general
         case .photos: text.analysis
+        case .permissions: text.permissions
         case .protection: text.protection
         case .updates: text.updates
         }
@@ -115,6 +123,7 @@ final class SettingsModel {
     private(set) var statistics: Statistics?
     private(set) var isWorking = false
     private(set) var exportedPhotoCount: Int?
+    var access: [PrivacyAccess: PrivacyAccess.Status] = [:]
     var problem: String?
 
     @ObservationIgnored private let daemon: DaemonController
@@ -122,6 +131,7 @@ final class SettingsModel {
     init(daemon: DaemonController) {
         self.daemon = daemon
         state = daemon.folders.state
+        readAccess()
     }
 
     var text: AppText { AppText(language: state.uiLanguage) }
@@ -139,6 +149,15 @@ final class SettingsModel {
             }
             daemon.folders.pushSnapshot()
         }
+    }
+
+    func readAccess() {
+        access = Dictionary(uniqueKeysWithValues: PrivacyAccess.allCases.map { ($0, $0.status) })
+    }
+
+    func ask(for kind: PrivacyAccess) async {
+        await kind.ask()
+        readAccess()
     }
 
     func readStatistics() async {

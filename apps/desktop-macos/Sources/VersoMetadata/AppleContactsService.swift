@@ -69,7 +69,6 @@ public struct CreateContactResultDTO: Codable, Sendable, Equatable {
 
 public enum CreateContactFailure: Error {
     case nameMissing
-    case notAllowed
     case notSaved(String)
 }
 
@@ -94,15 +93,6 @@ public enum AppleContactsService {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-    }
-
-    /// Asks the person the first time.
-    static func hasAccess() async -> Bool {
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized: true
-        case .notDetermined: (try? await CNContactStore().requestAccess(for: .contacts)) ?? false
-        default: false
-        }
     }
 
     /// Builds a `CNMutableContact` populated from validated fields plus an optional face-cropped JPEG avatar.
@@ -216,7 +206,7 @@ public enum AppleContactsService {
             nickname: payload.nickname
         )
         guard !displayName.isEmpty else { throw CreateContactFailure.nameMissing }
-        guard await hasAccess() else { throw CreateContactFailure.notAllowed }
+        try await PrivacyAccess.contacts.require()
 
         return try await Task.detached(priority: .userInitiated) { () -> CreateContactResultDTO in
             let localStore = CNContactStore()

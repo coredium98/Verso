@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import VersoMetadata
 
 public struct VoiceDictationStartResultDTO: Codable, Sendable, Equatable {
     public let started: Bool
@@ -14,8 +15,6 @@ public struct VoiceDictationStartResultDTO: Codable, Sendable, Equatable {
 
 /// Why the Mac cannot listen.
 public enum VoiceDictationFailure: Error {
-    case speechNotAllowed
-    case microphoneNotAllowed
     case recognizerUnavailable
     case languageNotInstalled
     case noMicrophone
@@ -60,15 +59,8 @@ public final class VoiceStoryController {
             _ = stopDictation()
         }
 
-        let speechStatus = await Self.requestSpeechAuthorization()
-        guard speechStatus == .authorized else {
-            throw VoiceDictationFailure.speechNotAllowed
-        }
-
-        let micGranted = await AVCaptureDevice.requestAccess(for: .audio)
-        guard micGranted else {
-            throw VoiceDictationFailure.microphoneNotAllowed
-        }
+        try await PrivacyAccess.speech.require()
+        try await PrivacyAccess.microphone.require()
 
         let localeID = language == "en" ? "en-US" : "fr-CA"
         let fallbackLocaleID = language == "en" ? "en-GB" : "fr-FR"
@@ -148,17 +140,5 @@ public final class VoiceStoryController {
         isRecording = false
 
         return VoiceDictationStopResultDTO(transcript: latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    private nonisolated static func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
-        let current = SFSpeechRecognizer.authorizationStatus()
-        if current != .notDetermined {
-            return current
-        }
-        return await withCheckedContinuation { cont in
-            SFSpeechRecognizer.requestAuthorization { status in
-                cont.resume(returning: status)
-            }
-        }
     }
 }

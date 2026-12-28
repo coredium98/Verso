@@ -8,7 +8,7 @@ extension AppleContactsService {
     /// Names of the contacts whose name, nickname, organization or relations contain the text.
     public static func search(_ query: String) async -> [String] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.count >= minQueryLength, await hasAccess() else { return [] }
+        guard query.count >= minQueryLength, await PrivacyAccess.contacts.ask() == .allowed else { return [] }
         return await Task.detached(priority: .userInitiated) {
             names(of: contactNames(), matching: query)
         }.value

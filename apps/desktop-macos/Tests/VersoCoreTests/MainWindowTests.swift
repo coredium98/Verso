@@ -153,7 +153,7 @@ struct MainWindowTests {
             let window = try #require(settings.window)
             defer { window.close() }
             let tabs = try #require(window.contentViewController as? NSTabViewController)
-            #expect(tabs.tabViewItems.map(\.label) == ["General", "Photo Analysis", "Protection", "Updates"])
+            #expect(tabs.tabViewItems.map(\.label) == ["General", "Photo Analysis", "Permissions", "Protection", "Updates"])
             #expect(window.title == "General")
 
             await daemon.folders.change("setPreferences", ["appearance": "dark"])

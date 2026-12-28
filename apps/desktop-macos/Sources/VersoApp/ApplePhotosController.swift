@@ -16,7 +16,7 @@ final class ApplePhotosController {
         let previous = latest
         let sending = Task { [core] in
             _ = await previous?.result
-            try await ApplePhotosLibrary.askAccess()
+            try await PrivacyAccess.photos.require()
             let photos = await MetadataReader(core: core).read(paths.map { ($0, "") }).map(OutgoingPhoto.init)
             let missingCount = paths.count - photos.count
             return try await BlockingWork.run { () throws -> ApplePhotosSender.Outcome in

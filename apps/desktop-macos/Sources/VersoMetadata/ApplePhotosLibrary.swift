@@ -2,20 +2,12 @@ import CoreLocation
 import Photos
 
 public enum ApplePhotosFailure: Error {
-    case notAllowed
     case notSaved
 }
 
 /// The library of the person in Apple Photos.
 public struct ApplePhotosLibrary: PhotosLibrary {
     public init() {}
-
-    /// Reading is needed too: to find an album by its name, and the photos that were already sent.
-    public static func askAccess() async throws {
-        guard await PHPhotoLibrary.requestAuthorization(for: .readWrite) == .authorized else {
-            throw ApplePhotosFailure.notAllowed
-        }
-    }
 
     public func find(_ ids: [String]) -> [String: PictureSize?] {
         guard !ids.isEmpty else { return [:] }
