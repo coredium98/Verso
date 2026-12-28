@@ -134,7 +134,7 @@ async fn verso_ipc(
 pub fn run() {
     let daemon = Arc::new(VersoDaemon::new(
         VersoDaemon::default_state_path(),
-        verso_core::metadata::MetadataCache::default_cache_path(),
+        verso_core::photo_index::PhotoIndex::default_file(),
     ));
     let thumbs = Arc::new(ThumbnailService::new(ThumbnailService::default_disk_dir()));
     let thumbs_for_protocol = Arc::clone(&thumbs);

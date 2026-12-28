@@ -102,60 +102,38 @@ struct MediaMetadataTests {
         #expect((thumb?.count ?? 0) > 100)
     }
 
-    @Test("MetadataCache persists to disk, hits on matching (size, mtime), and invalidates on file change")
-    func metadataCacheRoundTripAndInvalidation() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VersoCacheTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+    @Test("Opens each photo once, and follows renames and edits")
+    func remembersMetadata() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VersoMetadataReader-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let core = makeSharedCore(in: folder)
+        let reader = MetadataReader(core: core)
+        let photo = folder.appendingPathComponent("été.jpg")
+        try TestPicture.write(TestPicture.grid(cell: 16), to: photo)
+        try writeMetadata(MediaMetadataPatch(city: "Montréal", people: ["Claire"]), to: photo, core: core)
 
-        let cacheFile = tempDir.appendingPathComponent("meta-cache.json")
-        let cache = MetadataCache(cacheFileURL: cacheFile)
+        #expect(reader.known([(photo.path, "")]).map(\.metadataLoaded) == [false])
+        let read = await reader.read([(photo.path, "")])
+        #expect(read.first?.city == "Montréal")
+        let gone = folder.appendingPathComponent("gone.jpg").path
+        #expect(await reader.read([(gone, ""), (photo.path, "")]) == read)
+        let afterRestart = MetadataReader(core: makeSharedCore(in: folder))
+        #expect(afterRestart.known([(photo.path, "")]) == read)
 
-        let item = MediaMetadataSummary(
-            filePath: "/Archive/1980/Scan-001.tif",
-            filename: "Scan-001.tif",
-            mediaKind: .photo,
-            fileSizeBytes: 68_157_440,
-            pixelWidth: 4064,
-            pixelHeight: 5839,
-            captureDateRaw: "1980:07:14 12:00:00",
-            city: "Montréal",
-            people: ["Claire"],
-            modifiedAtUnixMs: 1_700_000_000_000,
-            isCloudEvicted: false,
-            metadataLoaded: true
-        )
-        cache.store(item)
-        cache.flushSynchronously()
+        let renamed = folder.appendingPathComponent("hiver.jpg")
+        try FileManager.default.moveItem(at: photo, to: renamed)
+        core.followRenames([SharedCore.Rename(from: photo.path, to: renamed.path)])
+        let moved = try #require(reader.known([(renamed.path, "1980s")]).first)
+        #expect(moved.people == ["Claire"])
+        #expect(moved.filename == "hiver.jpg")
+        #expect(moved.relativeFolder == "1980s")
 
-        // Reload from disk into a fresh MetadataCache instance
-        let reloaded = MetadataCache(cacheFileURL: cacheFile)
-        let hit = reloaded.lookup(
-            filePath: "/Archive/1980/Scan-001.tif",
-            fileSizeBytes: 68_157_440,
-            modifiedAtUnixMs: 1_700_000_000_000,
-            relativeFolder: "1980s/Vacances"
-        )
-        #expect(hit?.city == "Montréal")
-        #expect(hit?.relativeFolder == "1980s/Vacances")
-
-        // Mtime change must miss cache
-        let missMtime = reloaded.lookup(
-            filePath: "/Archive/1980/Scan-001.tif",
-            fileSizeBytes: 68_157_440,
-            modifiedAtUnixMs: 1_700_000_005_000
-        )
-        #expect(missMtime == nil)
-
-        // Explicit invalidation must remove entry
-        reloaded.invalidate(filePath: "/Archive/1980/Scan-001.tif")
-        let afterInvalidate = reloaded.lookup(
-            filePath: "/Archive/1980/Scan-001.tif",
-            fileSizeBytes: 68_157_440,
-            modifiedAtUnixMs: 1_700_000_000_000
-        )
-        #expect(afterInvalidate == nil)
+        try writeMetadata(MediaMetadataPatch(city: "Québec"), to: renamed, core: core)
+        #expect(reader.known([(renamed.path, "")]).first?.metadataLoaded == false)
+        #expect(reader.readAgain([renamed.path]).first?.city == "Québec")
+        #expect(reader.known([(renamed.path, "")]).first?.city == "Québec")
     }
 
     @Test("Detects legacy .icloud placeholder stubs as cloud-evicted without reading image data")

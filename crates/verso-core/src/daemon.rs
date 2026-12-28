@@ -1,6 +1,7 @@
 use crate::ai_engine::{detect_faces_in_file_rust, LOCAL_AI_MODEL_ID};
 use crate::photo_index::{analyze_people, analyze_scans, find_similar_photos, PhotoIndex};
 use crate::photo_indexer::PhotoIndexer;
+use crate::photo_library::PhotoLibrary;
 use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
@@ -11,12 +12,10 @@ use crate::souvenir_pdf::{
     export_souvenir_book_pdf_rust, SouvenirBookPayloadDTO, SouvenirBookResultDTO,
 };
 use crate::metadata::{
-    collect_folder_media_paths, fast_media_summary, inspect_media_files, search_places_nominatim,
-    FaceRegion, MediaMetadataDTO, MediaMetadataPatch, MetadataCache,
+    collect_folder_media_paths, fast_media_summary, search_places_nominatim, FaceRegion,
+    MediaMetadataDTO, MediaMetadataPatch,
 };
-use crate::metadata_engine::{
-    changed_paths, ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
-};
+use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::thumbnails::open_upright;
 use crate::naming::{
     capitalize_first_letter, classify_media, detect_folder_pattern, detect_suggested_noise_prefix,
@@ -289,13 +288,12 @@ impl ApplyMetadataBatchResultDTO {
 pub struct VersoDaemon {
     store: Option<StateStore>,
     state: Mutex<PersistedState>,
-    pub metadata_cache: Arc<MetadataCache>,
+    library: Arc<PhotoLibrary>,
     pub photo_indexer: Arc<PhotoIndexer>,
-    metadata_engine: Arc<MetadataEngine>,
 }
 
 impl VersoDaemon {
-    pub fn new(state_file: Option<PathBuf>, metadata_cache_file: Option<PathBuf>) -> Self {
+    pub fn new(state_file: Option<PathBuf>, index_file: PathBuf) -> Self {
         let undo_directory = state_file
             .as_ref()
             .and_then(|file| file.parent())
@@ -304,21 +302,19 @@ impl VersoDaemon {
         let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
         let store = state_file.map(StateStore::new);
         let loaded = store.as_ref().and_then(StateStore::load).unwrap_or_default();
-        let index_file = metadata_cache_file
-            .as_ref()
-            .and_then(|p| p.parent().map(|dir| dir.join("verso-index.sqlite")))
-            .unwrap_or_else(PhotoIndex::default_file);
+        // Earlier versions kept the metadata of the photos in this file.
+        let _ = fs::remove_file(index_file.with_file_name("metadata-cache-v2.json"));
+        let library = PhotoLibrary::new(exiftool, undo_directory, index_file);
         Self {
             store,
             state: Mutex::new(loaded),
-            metadata_cache: Arc::new(MetadataCache::new(metadata_cache_file)),
-            photo_indexer: Arc::new(PhotoIndexer::new(PhotoIndex::new(index_file))),
-            metadata_engine: Arc::new(MetadataEngine::new(exiftool, undo_directory)),
+            photo_indexer: Arc::new(PhotoIndexer::new(Arc::clone(&library.index))),
+            library: Arc::new(library),
         }
     }
 
     fn index(&self) -> &PhotoIndex {
-        &self.photo_indexer.index
+        &self.library.index
     }
 
     fn folders_to_index(&self) -> Vec<PathBuf> {
@@ -342,13 +338,6 @@ impl VersoDaemon {
         if self.photo_indexer.has_listener() {
             self.start_photo_indexing();
         }
-    }
-
-    /// Keeps the undo history and the analysis of the photos after renames or moves.
-    fn follow_renames(&self, moves: &[(PathBuf, PathBuf)]) {
-        self.metadata_engine.follow_renames(moves);
-        // Without the index, the photos are only analyzed again.
-        let _ = self.index().follow_renames(moves);
     }
 
     fn rule_root(&self, rule_id: &str) -> Result<Option<PathBuf>, String> {
@@ -398,7 +387,7 @@ impl VersoDaemon {
                 (from, PathBuf::from(&r.destination_path))
             })
             .collect();
-        self.follow_renames(&moves);
+        self.library.follow_renames(&moves);
         // The latest action is always kept whole, so it can be undone completely.
         let limit = MAX_ACTIVITY.max(records.len());
         records.append(&mut state.recent_activity);
@@ -412,7 +401,7 @@ impl VersoDaemon {
         if moves.is_empty() {
             return;
         }
-        self.follow_renames(moves);
+        self.library.follow_renames(moves);
         let moved = |path: &str| -> String {
             let mut current = PathBuf::from(path);
             for (from, to) in moves {
@@ -462,7 +451,7 @@ impl VersoDaemon {
                 moves.push((current, original));
             }
         }
-        self.follow_renames(&moves);
+        self.library.follow_renames(&moves);
         reverted
     }
 
@@ -949,20 +938,17 @@ impl VersoDaemon {
         undo_group: Option<String>,
     ) -> ApplyMetadataBatchResultDTO {
         if let Some(message) = self.refuse_when_locked() {
-            let can_undo = self.metadata_engine.can_undo();
+            let can_undo = self.library.can_undo();
             return ApplyMetadataBatchResultDTO::refused(edits.len(), message, can_undo);
         }
         let group = undo_group.unwrap_or_else(|| next_unique_id("edit"));
-        let paths: Vec<PathBuf> = edits.iter().map(|edit| edit.path.clone()).collect();
-        let apply = || self.metadata_engine.apply(edits, &group);
-        let outcomes = self.index().keep_through_edit(&paths, apply);
-        self.metadata_result(&outcomes)
+        self.metadata_result(&self.library.apply(edits, &group))
     }
 
     fn undo_metadata(&self) -> ApplyMetadataBatchResultDTO {
         match self.refuse_when_locked() {
             Some(message) => ApplyMetadataBatchResultDTO::refused(0, message, true),
-            None => self.metadata_result(&self.metadata_engine.undo_latest()),
+            None => self.metadata_result(&self.library.undo_latest()),
         }
     }
 
@@ -985,7 +971,7 @@ impl VersoDaemon {
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
     fn undo_latest_action(&self) -> Result<UndoLatestActionResultDTO, String> {
-        let edited_at = self.metadata_engine.latest_action_at();
+        let edited_at = self.library.latest_action_at();
         let edited_at = edited_at.map(|millis| iso_timestamp(millis as i64));
         let renamed_at = {
             let guard = self.state.lock().map_err(|e| e.to_string())?;
@@ -1022,18 +1008,13 @@ impl VersoDaemon {
         let updated: Vec<(PathBuf, String)> = outcomes
             .iter()
             .filter(|outcome| outcome.error.is_none())
-            .map(|outcome| {
-                self.metadata_cache.invalidate(&outcome.path.to_string_lossy());
-                (outcome.path.clone(), self.relative_folder_of(&outcome.path))
-            })
+            .map(|outcome| (outcome.path.clone(), self.relative_folder_of(&outcome.path)))
             .collect();
         let updated_count = updated.len();
         let first_failure = outcomes
             .iter()
             .find_map(|outcome| Some((&outcome.path, outcome.error.as_ref()?)));
-        let updated_items =
-            inspect_media_files(updated, &self.metadata_cache, &self.metadata_engine);
-        self.metadata_cache.flush();
+        let updated_items = self.library.read(updated);
         ApplyMetadataBatchResultDTO {
             updated_count,
             failed_count: outcomes.len() - updated_count,
@@ -1042,7 +1023,7 @@ impl VersoDaemon {
                 format!("{}: {}", name.to_string_lossy(), error.detail)
             }),
             first_error_code: first_failure.map(|(_, error)| error.code),
-            can_undo_metadata: self.metadata_engine.can_undo(),
+            can_undo_metadata: self.library.can_undo(),
             updated_items,
         }
     }
@@ -1075,7 +1056,7 @@ impl VersoDaemon {
         fs::write(target, jpeg)
             .map_err(|e| e.to_string())
             .and_then(|_| {
-                let copied = self.metadata_engine.copy_metadata(source, target);
+                let copied = self.library.copy_metadata(source, target);
                 copied.map_err(|e| e.detail)
             })
             .inspect_err(|_| {
@@ -1088,11 +1069,7 @@ impl VersoDaemon {
         if !directory.is_dir() {
             return Vec::new();
         }
-        inspect_media_files(
-            collect_folder_media_paths(root, directory, true),
-            &self.metadata_cache,
-            &self.metadata_engine,
-        )
+        self.library.read(collect_folder_media_paths(root, directory, true))
     }
 
     pub fn dispatch(
@@ -1289,13 +1266,7 @@ impl VersoDaemon {
                 let file_path = str_field("filePath");
                 let path = PathBuf::from(&file_path);
                 let relative_folder = self.relative_folder_of(&path);
-                let inspected = inspect_media_files(
-                    vec![(path, relative_folder)],
-                    &self.metadata_cache,
-                    &self.metadata_engine,
-                )
-                .pop();
-                self.metadata_cache.flush();
+                let inspected = self.library.read(vec![(path, relative_folder)]).pop();
                 serde_json::to_value(inspected).map_err(|e| e.to_string())
             }
 
@@ -1332,31 +1303,21 @@ impl VersoDaemon {
 
                 let entries = collect_folder_media_paths(&rule_root, &target_dir, recursive);
                 if !fast_only {
-                    let out =
-                        inspect_media_files(entries, &self.metadata_cache, &self.metadata_engine);
-                    self.metadata_cache.flush();
-                    return serde_json::to_value(out).map_err(|e| e.to_string());
+                    let items = self.library.read(entries);
+                    return serde_json::to_value(items).map_err(|e| e.to_string());
                 }
 
-                let mut phase1 = Vec::with_capacity(entries.len());
-                let mut uncached: Vec<(PathBuf, String)> = Vec::new();
-
-                for (fp, rf) in entries {
-                    let Some(fast) = fast_media_summary(&fp, rf.clone()) else {
-                        continue;
-                    };
-                    if let Some(cached) = self.metadata_cache.lookup(
-                        &fast.file_path,
-                        fast.file_size_bytes,
-                        fast.modified_at_unix_ms,
-                        &rf,
-                    ) {
-                        phase1.push(cached);
-                    } else {
-                        phase1.push(fast);
-                        uncached.push((fp, rf));
-                    }
-                }
+                let mut phase1: Vec<MediaMetadataDTO> = entries
+                    .into_iter()
+                    .filter_map(|(path, folder)| fast_media_summary(&path, folder))
+                    .collect();
+                // Without the index, every photo is read again.
+                let _ = self.index().recall_metadata(&mut phase1);
+                let uncached: Vec<(PathBuf, String)> = phase1
+                    .iter()
+                    .filter(|item| !item.metadata_loaded)
+                    .map(|item| (PathBuf::from(&item.file_path), item.relative_folder.clone()))
+                    .collect();
 
                 if uncached.is_empty() {
                     push_media_batch(MediaMetadataBatchEventDTO {
@@ -1365,16 +1326,14 @@ impl VersoDaemon {
                         is_complete: true,
                     });
                 } else {
-                    let cache = Arc::clone(&self.metadata_cache);
-                    let engine = Arc::clone(&self.metadata_engine);
+                    let library = Arc::clone(&self.library);
                     std::thread::spawn(move || {
                         const CHUNK_SIZE: usize = 200;
                         let total = uncached.len();
                         let mut index = 0usize;
                         while index < total {
                             let end = (index + CHUNK_SIZE).min(total);
-                            let chunk_items =
-                                inspect_media_files(uncached[index..end].to_vec(), &cache, &engine);
+                            let chunk_items = library.read(uncached[index..end].to_vec());
                             let is_complete = end >= total;
                             push_media_batch(MediaMetadataBatchEventDTO {
                                 rule_id: rule_id.clone(),
@@ -1383,7 +1342,6 @@ impl VersoDaemon {
                             });
                             index = end;
                         }
-                        cache.flush();
                     });
                 }
 
@@ -2191,7 +2149,7 @@ impl VersoDaemon {
                                     && !to.exists()
                                     && fs::rename(&from, &to).is_ok()
                                 {
-                                    self.follow_renames(&[(from, to)]);
+                                    self.library.follow_renames(&[(from, to)]);
                                 }
                             }
                         }
@@ -2384,7 +2342,7 @@ impl VersoDaemon {
                     .and_then(|v| v.as_f64())
                     .unwrap_or(0.75);
                 let res =
-                    save_restored_photo_copy_rust(&file_path, strength, Some(&self.metadata_cache))?;
+                    save_restored_photo_copy_rust(&file_path, strength, &self.library)?;
                 serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
@@ -2432,8 +2390,7 @@ impl VersoDaemon {
                     };
                     picked
                 };
-                let res =
-                    export_souvenir_book_pdf_rust(&dto, &dest, Some(&self.metadata_cache))?;
+                let res = export_souvenir_book_pdf_rust(&dto, &dest, &self.library)?;
                 serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
@@ -2554,15 +2511,12 @@ impl VersoDaemon {
                     Some(message) => ApplyMetadataBatchResultDTO::refused(
                         file_paths.len(),
                         message,
-                        self.metadata_engine.can_undo(),
+                        self.library.can_undo(),
                     ),
                     None => {
                         let group =
                             opt_str_field("undoGroupID").unwrap_or_else(|| next_unique_id("rotate"));
-                        let outcomes = self.metadata_engine.rotate(&file_paths, degrees, &group);
-                        // Without the index, the photos are only analyzed again.
-                        let _ = self.index().forget_rotations(&changed_paths(&outcomes));
-                        self.metadata_result(&outcomes)
+                        self.metadata_result(&self.library.rotate(&file_paths, degrees, &group))
                     }
                 };
                 serde_json::to_value(result).map_err(|e| e.to_string())
@@ -2690,7 +2644,7 @@ mod tests {
 
         let daemon = Arc::new(VersoDaemon::new(
             Some(tmp.join("state.json")),
-            Some(tmp.join("metacache.json")),
+            tmp.join("index.sqlite"),
         ));
 
         let snap = daemon.add_folder_path(root.clone(), RuleTargetMode::Subfolders);
@@ -2817,7 +2771,7 @@ mod tests {
 
         let daemon = Arc::new(VersoDaemon::new(
             Some(tmp.join("state.json")),
-            Some(tmp.join("meta.json")),
+            tmp.join("index.sqlite"),
         ));
         let snap = daemon.add_folder_path(root, RuleTargetMode::Subfolders);
         let rule_id = snap.rules[0].id.clone();
@@ -2970,7 +2924,7 @@ mod tests {
         fn start(base: &Path) -> Arc<VersoDaemon> {
             Arc::new(VersoDaemon::new(
                 Some(base.join("config/state.json")),
-                Some(base.join("cache/metadata.json")),
+                base.join("cache/index.sqlite"),
             ))
         }
 

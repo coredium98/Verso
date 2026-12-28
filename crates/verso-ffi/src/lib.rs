@@ -10,14 +10,14 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
-use verso_core::metadata_engine::{changed_paths, ExifToolCommand, MetadataEdit, MetadataEngine};
+use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::photo_index::{
-    analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoIndex, PhotoStamp,
+    analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp,
 };
+use verso_core::photo_library::PhotoLibrary;
 
 pub struct VersoCore {
-    metadata: MetadataEngine,
-    index: PhotoIndex,
+    library: PhotoLibrary,
 }
 
 #[derive(Deserialize)]
@@ -96,16 +96,21 @@ impl VersoCore {
         directories.extend(ExifToolCommand::bundled_directories());
         let exiftool = ExifToolCommand::locate(&directories);
         Self {
-            metadata: MetadataEngine::new(exiftool, config.undo_directory),
-            index: PhotoIndex::new(config.index_file),
+            library: PhotoLibrary::new(exiftool, config.undo_directory, config.index_file),
         }
     }
 
+    /// The host only says which files it found. What they contain is already in the index.
+    fn recall(&self, mut items: Vec<MediaMetadataDTO>) -> Result<Vec<MediaMetadataDTO>, String> {
+        self.library.index.recall_metadata(&mut items)?;
+        Ok(items)
+    }
+
     fn call(&self, command: &str, payload: &str) -> Result<Value, String> {
+        let index = &self.library.index;
         match command {
             "applyMetadata" => {
                 let request: ApplyRequest = parse(payload)?;
-                let paths: Vec<PathBuf> = request.edits.iter().map(|e| e.path.clone()).collect();
                 let edits: Vec<MetadataEdit> = request
                     .edits
                     .into_iter()
@@ -114,64 +119,66 @@ impl VersoCore {
                         patch: edit.patch,
                     })
                     .collect();
-                let apply = || self.metadata.apply(&edits, &request.undo_group);
-                answer(self.index.keep_through_edit(&paths, apply))
+                answer(self.library.apply(&edits, &request.undo_group))
             }
             "rotatePhotos" => {
                 let request: RotateRequest = parse(payload)?;
-                let degrees = request.degrees_clockwise;
-                let outcomes = self.metadata.rotate(&request.paths, degrees, &request.undo_group);
-                // Without the index, the photos are only analyzed again.
-                let _ = self.index.forget_rotations(&changed_paths(&outcomes));
-                answer(outcomes)
+                let RotateRequest { paths, degrees_clockwise, undo_group } = &request;
+                answer(self.library.rotate(paths, *degrees_clockwise, undo_group))
             }
-            "undoMetadata" => answer(self.metadata.undo_latest()),
-            "latestMetadataActionAt" => answer(self.metadata.latest_action_at()),
+            "undoMetadata" => answer(self.library.undo_latest()),
+            "latestMetadataActionAt" => answer(self.library.latest_action_at()),
             "followRenames" => {
                 let renames: Vec<RenameRequest> = parse(payload)?;
                 let renames: Vec<_> = renames.into_iter().map(|r| (r.from, r.to)).collect();
-                self.metadata.follow_renames(&renames);
-                let _ = self.index.follow_renames(&renames);
+                self.library.follow_renames(&renames);
                 answer(())
+            }
+            "recallMetadata" => answer(self.recall(parse(payload)?)?),
+            "saveMetadata" => {
+                let items: Vec<MediaMetadataDTO> = parse(payload)?;
+                answer(index.save_metadata(&items)?)
             }
             "outdatedPhotos" => {
                 let request: OutdatedPhotosRequest = parse(payload)?;
-                answer(self.index.outdated(&request.model, &request.photos)?)
+                answer(index.outdated(&request.model, &request.photos)?)
             }
             "saveAnalyses" => {
                 let request: SaveAnalysesRequest = parse(payload)?;
-                answer(self.index.save(&request.model, &request.analyses)?)
+                answer(index.save(&request.model, &request.analyses)?)
             }
             "forgetMissingPhotos" => {
                 let request: ForgetMissingRequest = parse(payload)?;
                 let existing: Vec<&str> = request.existing.iter().map(String::as_str).collect();
-                answer(self.index.forget_missing(&request.folder, &existing)?)
+                answer(index.forget_missing(&request.folder, &existing)?)
             }
             "analyzePeople" => {
                 let request: PeopleRequest = parse(payload)?;
-                let PeopleRequest { model, photos, gallery } = &request;
-                answer(analyze_people(&self.index, photos, gallery, model)?)
+                let photos = self.recall(request.photos)?;
+                let gallery = self.recall(request.gallery)?;
+                answer(analyze_people(index, &photos, &gallery, &request.model)?)
             }
             "analyzeScans" => {
-                let photos: Vec<MediaMetadataDTO> = parse(payload)?;
-                answer(analyze_scans(&self.index, &photos)?)
+                let photos = self.recall(parse(payload)?)?;
+                answer(analyze_scans(index, &photos)?)
             }
             "findSimilarPhotos" => {
                 let request: SimilarPhotosRequest = parse(payload)?;
+                let photos = self.recall(request.photos)?;
                 answer(find_similar_photos(
-                    &self.index,
+                    index,
                     &request.anchor,
-                    &request.photos,
+                    &photos,
                     request.max_results,
                     request.min_similarity_pct,
                 )?)
             }
             "dismissSuggestions" => {
                 let keys: Vec<String> = parse(payload)?;
-                answer(self.index.dismiss(&keys)?)
+                answer(index.dismiss(&keys)?)
             }
-            "indexStats" => answer(self.index.stats(&parse::<String>(payload)?)?),
-            "clearIndex" => answer(self.index.clear()?),
+            "indexStats" => answer(index.stats(&parse::<String>(payload)?)?),
+            "clearIndex" => answer(index.clear()?),
             other => Err(format!("Unknown core command: {other}")),
         }
     }

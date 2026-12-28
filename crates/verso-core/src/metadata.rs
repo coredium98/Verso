@@ -1,11 +1,8 @@
-use crate::metadata_engine::MetadataEngine;
 use crate::naming::{classify_media, is_hidden_or_temp, MediaKind};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
 
@@ -96,99 +93,6 @@ pub struct PlaceSuggestionDTO {
     pub latitude: f64,
     pub longitude: f64,
     pub source: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CachedMetadataEntry {
-    file_size_bytes: u64,
-    modified_at_unix_ms: i64,
-    dto: MediaMetadataDTO,
-}
-
-/// Persistent RAM + disk metadata cache keyed by `(filePath, fileSizeBytes, modifiedAtUnixMs)`.
-pub struct MetadataCache {
-    cache_file: Option<PathBuf>,
-    entries: Mutex<HashMap<String, CachedMetadataEntry>>,
-}
-
-impl MetadataCache {
-    pub fn new(cache_file: Option<PathBuf>) -> Self {
-        let loaded = cache_file
-            .as_ref()
-            .and_then(|p| fs::read(p).ok())
-            .and_then(|bytes| serde_json::from_slice::<HashMap<String, CachedMetadataEntry>>(&bytes).ok())
-            .unwrap_or_default();
-        Self {
-            cache_file,
-            entries: Mutex::new(loaded),
-        }
-    }
-
-    pub fn default_cache_path() -> Option<PathBuf> {
-        dirs::cache_dir().map(|base| {
-            base.join("io.github.coredium98.Verso")
-                .join("metadata-cache-v2.json")
-        })
-    }
-
-    pub fn lookup(
-        &self,
-        file_path: &str,
-        file_size_bytes: u64,
-        modified_at_unix_ms: i64,
-        relative_folder: &str,
-    ) -> Option<MediaMetadataDTO> {
-        if modified_at_unix_ms <= 0 {
-            return None;
-        }
-        let guard = self.entries.lock().ok()?;
-        let hit = guard.get(file_path)?;
-        if hit.file_size_bytes == file_size_bytes && hit.modified_at_unix_ms == modified_at_unix_ms
-        {
-            let mut dto = hit.dto.clone();
-            dto.relative_folder = relative_folder.to_string();
-            dto.metadata_loaded = true;
-            Some(dto)
-        } else {
-            None
-        }
-    }
-
-    pub fn store(&self, dto: &MediaMetadataDTO) {
-        if dto.modified_at_unix_ms <= 0 {
-            return;
-        }
-        if let Ok(mut guard) = self.entries.lock() {
-            guard.insert(
-                dto.file_path.clone(),
-                CachedMetadataEntry {
-                    file_size_bytes: dto.file_size_bytes,
-                    modified_at_unix_ms: dto.modified_at_unix_ms,
-                    dto: dto.clone(),
-                },
-            );
-        }
-    }
-
-    pub fn invalidate(&self, file_path: &str) {
-        if let Ok(mut guard) = self.entries.lock() {
-            guard.remove(file_path);
-        }
-    }
-
-    pub fn flush(&self) {
-        let Some(ref path) = self.cache_file else {
-            return;
-        };
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Ok(guard) = self.entries.lock() {
-            if let Ok(bytes) = serde_json::to_vec(&*guard) {
-                let _ = fs::write(path, bytes);
-            }
-        }
-    }
 }
 
 pub fn file_stat_ms(path: &Path) -> (u64, i64) {
@@ -286,26 +190,10 @@ fn exif_dms_degrees(exif_data: &exif::Exif, tag: exif::Tag) -> Option<f64> {
     None
 }
 
-/// Phase-2 full header inspection (image dimensions + EXIF tags), backed by `MetadataCache`.
-pub fn inspect_media_file(
-    path: &Path,
-    relative_folder: String,
-    cache: Option<&MetadataCache>,
-) -> Option<MediaMetadataDTO> {
-    let mut dto = fast_media_summary(path, relative_folder.clone())?;
-    let file_path_str = dto.file_path.clone();
-
-    if let Some(c) = cache {
-        if let Some(cached) = c.lookup(
-            &file_path_str,
-            dto.file_size_bytes,
-            dto.modified_at_unix_ms,
-            &relative_folder,
-        ) {
-            return Some(cached);
-        }
-    }
-
+/// Reads the size and the EXIF tags of a photo. `MetadataEngine::describe` completes them.
+pub fn read_header(dto: &mut MediaMetadataDTO) {
+    let path = Path::new(&dto.file_path).to_path_buf();
+    let path = path.as_path();
     if dto.media_kind == MediaKind::Photo {
         if let Ok((w, h)) = image::image_dimensions(path) {
             dto.pixel_width = Some(w);
@@ -346,10 +234,6 @@ pub fn inspect_media_file(
     }
 
     dto.metadata_loaded = true;
-    if let Some(c) = cache {
-        c.store(&dto);
-    }
-    Some(dto)
 }
 
 /// Recursively lists all supported photo and video files under `root`, tagging each with its relative subfolder path.
@@ -443,40 +327,6 @@ pub fn collect_folder_media_paths(
     }
     results.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
     results
-}
-
-/// Reads several files at once: cached entries first, then everything the engine can read.
-pub fn inspect_media_files(
-    files: Vec<(PathBuf, String)>,
-    cache: &MetadataCache,
-    engine: &MetadataEngine,
-) -> Vec<MediaMetadataDTO> {
-    let mut items = Vec::with_capacity(files.len());
-    let mut unread = Vec::new();
-    for (path, relative_folder) in files {
-        let Some(fast) = fast_media_summary(&path, relative_folder.clone()) else {
-            continue;
-        };
-        let cached = cache.lookup(
-            &fast.file_path,
-            fast.file_size_bytes,
-            fast.modified_at_unix_ms,
-            &relative_folder,
-        );
-        if let Some(cached) = cached {
-            items.push(cached);
-        } else if let Some(item) = inspect_media_file(&path, relative_folder, None) {
-            unread.push(items.len());
-            items.push(item);
-        }
-    }
-    let mut fresh: Vec<MediaMetadataDTO> = unread.iter().map(|&i| items[i].clone()).collect();
-    engine.describe(&mut fresh);
-    for (index, item) in unread.into_iter().zip(fresh) {
-        cache.store(&item);
-        items[index] = item;
-    }
-    items
 }
 
 /// Queries OpenStreetMap Nominatim for place autocomplete suggestions (matching the macOS Swift implementation).
@@ -621,56 +471,11 @@ mod tests {
         assert!(!fast.metadata_loaded);
         assert!(fast.file_size_bytes > 50);
 
-        let full = inspect_media_file(&real_png, "1970-1980/Box 1".to_string(), None).unwrap();
+        let mut full = fast;
+        read_header(&mut full);
         assert!(full.metadata_loaded);
         assert_eq!(full.pixel_width, Some(64));
         assert_eq!(full.pixel_height, Some(48));
-
-        let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn metadata_cache_persists_and_invalidates_on_mtime_change() {
-        let tmp = std::env::temp_dir().join(format!("verso-metacache-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp).unwrap();
-        let cache_path = tmp.join("cache.json");
-
-        let cache = MetadataCache::new(Some(cache_path.clone()));
-        let sample = MediaMetadataDTO {
-            file_path: "/photos/1985.jpg".to_string(),
-            filename: "1985.jpg".to_string(),
-            media_kind: MediaKind::Photo,
-            file_size_bytes: 1024,
-            pixel_width: Some(800),
-            pixel_height: Some(600),
-            capture_date_raw: Some("1985:07:14 12:00:00".to_string()),
-            camera_make: None,
-            camera_model: None,
-            gps: None,
-            city: Some("Montréal".to_string()),
-            state: None,
-            country: Some("Canada".to_string()),
-            sublocation: None,
-            caption: None,
-            people: vec!["Jeanne".to_string()],
-            face_regions: Vec::new(),
-            relative_folder: "1980s".to_string(),
-            modified_at_unix_ms: 1700000000000,
-            is_cloud_evicted: false,
-            metadata_loaded: true,
-        };
-        cache.store(&sample);
-        cache.flush();
-
-        let reloaded = MetadataCache::new(Some(cache_path));
-        let hit = reloaded
-            .lookup("/photos/1985.jpg", 1024, 1700000000000, "1980s")
-            .unwrap();
-        assert_eq!(hit.city.as_deref(), Some("Montréal"));
-        assert!(reloaded
-            .lookup("/photos/1985.jpg", 1024, 1700000000999, "1980s")
-            .is_none());
 
         let _ = fs::remove_dir_all(&tmp);
     }

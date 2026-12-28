@@ -1736,8 +1736,9 @@ final class DaemonController {
     }
 
     func inspectMedia(filePath: String) async -> MediaMetadataSummary? {
-        await Task.detached(priority: .userInitiated) {
-            MediaMetadataInspector.inspect(filePath: filePath)
+        let reader = MetadataReader(core: core)
+        return await Task.detached(priority: .userInitiated) {
+            await reader.read([(filePath, "")]).first
         }.value
     }
 
@@ -1764,6 +1765,7 @@ final class DaemonController {
         }
         let dirPath = targetDirURL.path
         let rootPath = rootURL.path
+        let reader = MetadataReader(core: core)
 
         if fastOnly {
             mediaStreamTask?.cancel()
@@ -1776,21 +1778,9 @@ final class DaemonController {
                     candidates = Self.collectDirectMediaPaths(in: dirPath, relativeFolder: relativeSubfolderPath ?? "")
                 }
 
-                var items: [MediaMetadataSummary] = []
-                var misses: [(path: String, relativeFolder: String)] = []
-                items.reserveCapacity(candidates.count)
-
-                for cand in candidates {
-                    let url = URL(fileURLWithPath: cand.path)
-                    if let summary = MediaMetadataInspector.fastSummary(fileURL: url, relativeFolder: cand.relativeFolder) {
-                        items.append(summary)
-                        if !summary.metadataLoaded && !summary.isCloudEvicted {
-                            misses.append(cand)
-                        }
-                    }
-                }
-                let sorted = Self.sortMediaSummaries(items)
-                return (sorted, misses)
+                let items = reader.known(candidates)
+                let misses = items.filter { !$0.metadataLoaded }.map { ($0.filePath, $0.relativeFolder) }
+                return (Self.sortMediaSummaries(items), misses)
             }.value
 
             if !uncachedCandidates.isEmpty {
@@ -1806,7 +1796,7 @@ final class DaemonController {
             } else {
                 candidates = Self.collectDirectMediaPaths(in: dirPath, relativeFolder: relativeSubfolderPath ?? "")
             }
-            return await Self.inspectMediaConcurrently(candidates)
+            return Self.sortMediaSummaries(await reader.read(candidates))
         }.value
     }
 
@@ -1815,6 +1805,7 @@ final class DaemonController {
         candidates: [(path: String, relativeFolder: String)]
     ) {
         mediaStreamTask?.cancel()
+        let reader = MetadataReader(core: core)
         mediaStreamTask = Task { @MainActor [weak self] in
             let chunkSize = 24
             var offset = 0
@@ -1825,7 +1816,7 @@ final class DaemonController {
                 offset = end
 
                 let inspected = await Task.detached(priority: .utility) {
-                    await Self.inspectMediaConcurrently(slice, maxConcurrency: 6)
+                    Self.sortMediaSummaries(await reader.read(slice, maxConcurrency: 6))
                 }.value
 
                 if Task.isCancelled { return }
@@ -1921,42 +1912,6 @@ final class DaemonController {
         }
     }
 
-    private nonisolated static func inspectMediaConcurrently(
-        _ candidates: [(path: String, relativeFolder: String)],
-        maxConcurrency: Int = 8
-    ) async -> [MediaMetadataSummary] {
-        guard !candidates.isEmpty else { return [] }
-        let results: [MediaMetadataSummary] = await withTaskGroup(of: MediaMetadataSummary?.self) { group in
-            var nextIdx = 0
-            var collected: [MediaMetadataSummary] = []
-            collected.reserveCapacity(candidates.count)
-
-            while nextIdx < min(maxConcurrency, candidates.count) {
-                let item = candidates[nextIdx]
-                nextIdx += 1
-                group.addTask {
-                    MediaMetadataInspector.inspect(filePath: item.path, relativeFolder: item.relativeFolder)
-                }
-            }
-
-            while let maybe = await group.next() {
-                if let summary = maybe {
-                    collected.append(summary)
-                }
-                if nextIdx < candidates.count {
-                    let item = candidates[nextIdx]
-                    nextIdx += 1
-                    group.addTask {
-                        MediaMetadataInspector.inspect(filePath: item.path, relativeFolder: item.relativeFolder)
-                    }
-                }
-            }
-            return collected
-        }
-
-        return sortMediaSummaries(results)
-    }
-
     /// Applies one metadata patch to every selected photo.
     func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
         let edits = payload.filePaths.map { SharedCore.MetadataEdit(path: $0, patch: payload.patch) }
@@ -2014,10 +1969,7 @@ final class DaemonController {
                 let outcomes = try operation(core)
                 let edited = outcomes.filter { $0.error == nil }.map(\.path)
                 let failure = outcomes.first { $0.error != nil }
-                let updatedItems = edited.compactMap { path -> MediaMetadataSummary? in
-                    MetadataCache.shared.invalidate(filePath: path)
-                    return MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
-                }
+                let updatedItems = MetadataReader(core: core).readAgain(edited)
                 let result = ApplyMetadataBatchResultDTO(
                     updatedCount: edited.count,
                     failedCount: outcomes.count - edited.count,
@@ -2943,6 +2895,7 @@ final class DaemonController {
             targetRules = state.rules
         }
         let relClean = relativeSubfolderPath?.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        let reader = MetadataReader(core: core)
 
         return try await Task.detached(priority: .userInitiated) {
             var allCandidates: [(path: String, relativeFolder: String)] = []
@@ -2964,7 +2917,7 @@ final class DaemonController {
                 }
             }
 
-            let items = await Self.inspectMediaConcurrently(allCandidates, maxConcurrency: 6)
+            let items = Self.sortMediaSummaries(await reader.read(allCandidates, maxConcurrency: 6))
             return try ArchivalInventoryExporter.export(items: items, toDirectory: destDirURL)
         }.value
     }
