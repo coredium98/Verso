@@ -185,11 +185,12 @@ struct MediaMetadataTests {
             .deletingLastPathComponent()
             .appendingPathComponent("../../../../crates/verso-core/fixtures/layers.psd")
         try FileManager.default.copyItem(at: fixture.standardizedFileURL, to: psd)
+        let reader = MetadataReader(core: core)
         for photo in [jpeg, psd] {
             try writeMetadata(MediaMetadataPatch(rating: 5), to: photo, core: core)
-            #expect(MediaMetadataInspector.inspect(filePath: photo.path)?.rating == 5)
+            #expect(reader.readAgain([photo.path]).map(\.rating) == [5], "\(photo.lastPathComponent)")
             try writeMetadata(MediaMetadataPatch(rating: 0), to: photo, core: core)
-            #expect(MediaMetadataInspector.inspect(filePath: photo.path)?.rating == nil)
+            #expect(reader.readAgain([photo.path]).map(\.rating) == [nil], "\(photo.lastPathComponent)")
         }
     }
 

@@ -69,15 +69,17 @@ impl PhotoLibrary {
         items
     }
 
-    /// Remembers what the Mac app read from these photos. Answers with those that have a sidecar,
-    /// completed with what it says.
+    /// Remembers what the Mac app read from these photos. Answers with those that macOS cannot read
+    /// alone, completed: the ones with a sidecar, and Photoshop files on older systems.
     pub fn remember(&self, items: Vec<MediaMetadataDTO>) -> Vec<MediaMetadataDTO> {
-        let has_sidecar = |item: &MediaMetadataDTO| {
+        let is_incomplete = |item: &MediaMetadataDTO| {
+            let path = Path::new(&item.file_path);
+            let is_photoshop = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("psd"));
             item.metadata_loaded
                 && !item.is_cloud_evicted
-                && sidecar::existing(Path::new(&item.file_path)).is_some()
+                && (is_photoshop || sidecar::existing(path).is_some())
         };
-        let (mut completed, mut items): (Vec<_>, Vec<_>) = items.into_iter().partition(has_sidecar);
+        let (mut completed, mut items): (Vec<_>, Vec<_>) = items.into_iter().partition(is_incomplete);
         self.metadata.describe(&mut completed);
         items.extend_from_slice(&completed);
         let _ = self.index.save_metadata(&items);

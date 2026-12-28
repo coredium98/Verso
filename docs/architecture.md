@@ -52,7 +52,7 @@ Verso shares what it knows through the files, so it needs no plug-in.
 - Stars are `xmp:Rating` (0 to 5). Other rating fields are only updated when a photo already has them, so they never disagree. A favorite is a photo with 5 stars: there is no second field.
 - `sidecar.rs` holds everything about `.xmp` files. A camera RAW photo is never rewritten by a metadata edit: its details go in `<name>.xmp`, which follows each rename, move, trip to the trash and undo. Its fields win over those of the photo. Rotating a RAW photo still changes the orientation in the photo itself.
 - When another program changes a photo that Verso already read, or its sidecar, `disk_changed` changes the `filesKey` of the folder and the interface lists it again.
-- `psd.rs` reads the merged picture that Photoshop saves in a PSD, for Windows. macOS reads it by itself.
+- `psd.rs` reads the merged picture that Photoshop saves in a PSD, for Windows. macOS shows it by itself, but older versions do not read its details, so the core does.
 - "Open With" asks the system which programs open the photos: `open_with.rs` on Windows, `PhotoApps.swift` on macOS.
 
 ## Releases

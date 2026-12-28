@@ -94,7 +94,8 @@ extension SharedCore {
         photos.isEmpty ? [] : try call("recallMetadata", photos)
     }
 
-    /// Answers with the RAW photos that have an `.xmp` file, completed with what it says.
+    /// Answers with the photos that macOS cannot read alone, completed: the RAW photos with an
+    /// `.xmp` file, and the Photoshop files.
     func saveMetadata(_ photos: [MediaMetadataSummary]) throws -> [MediaMetadataSummary] {
         photos.isEmpty ? [] : try call("saveMetadata", photos)
     }
