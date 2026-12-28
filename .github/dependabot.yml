@@ -1,14 +1,28 @@
 version: 2
 updates:
+  # Small updates come together, once a week. A major version gets its own pull request.
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      web:
+        update-types: ["minor", "patch"]
+    ignore:
+      # typescript-eslint 8 supports TypeScript below 6.1.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      rust:
+        update-types: ["minor", "patch"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]

@@ -55,25 +55,32 @@ struct FoundPlace {
     address: FoundAddress,
 }
 
+fn ask(url: &str, query: &str, language: &str) -> Result<Vec<FoundPlace>, ureq::Error> {
+    ureq::get(url)
+        .config()
+        .timeout_global(Some(TIMEOUT))
+        .build()
+        .header("User-Agent", USER_AGENT)
+        .header(
+            "Accept-Language",
+            if language == "en" { "en" } else { "fr" },
+        )
+        .query("format", "jsonv2")
+        .query("addressdetails", "1")
+        .query("limit", MAX_RESULTS)
+        .query("q", query)
+        .call()?
+        .body_mut()
+        .read_json()
+}
+
 /// Places for what the person types. Without a connection, there are none.
 pub fn search_places(query: &str, language: &str) -> Vec<PlaceSuggestionDTO> {
     let query = query.trim();
     if query.chars().count() < MIN_QUERY_LENGTH {
         return Vec::new();
     }
-    let response = ureq::get(SEARCH_URL)
-        .timeout(TIMEOUT)
-        .set("User-Agent", USER_AGENT)
-        .set("Accept-Language", if language == "en" { "en" } else { "fr" })
-        .query("format", "jsonv2")
-        .query("addressdetails", "1")
-        .query("limit", MAX_RESULTS)
-        .query("q", query)
-        .call();
-    let found: Vec<FoundPlace> = response
-        .ok()
-        .and_then(|response| response.into_json().ok())
-        .unwrap_or_default();
+    let found = ask(SEARCH_URL, query, language).unwrap_or_default();
     found
         .into_iter()
         .filter_map(|place| suggestion(place, query))
@@ -126,9 +133,63 @@ fn first_filled<'a>(texts: &[&'a str]) -> Option<&'a str> {
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::thread;
 
     fn suggest(place: Value) -> Option<PlaceSuggestionDTO> {
         suggestion(serde_json::from_value(place).unwrap(), "typed text")
+    }
+
+    /// Answers one request on this computer and gives back what was asked.
+    fn answer_once(
+        status: &'static str,
+        body: &'static str,
+    ) -> (String, thread::JoinHandle<String>) {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/search", server.local_addr().unwrap());
+        let request = thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let lines = BufReader::new(stream.try_clone().unwrap())
+                .lines()
+                .map(Result::unwrap);
+            let request: Vec<String> = lines.take_while(|line| !line.is_empty()).collect();
+            let length = body.len();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            )
+            .unwrap();
+            request.join("\n")
+        });
+        (url, request)
+    }
+
+    #[test]
+    fn the_search_sends_the_text_and_the_language_and_reads_the_answer() {
+        let body = r#"[{"place_id": 7, "name": "Québec", "display_name": "Québec, Canada", "lat": "46.8", "lon": "-71.2"}]"#;
+        let (url, request) = answer_once("200 OK", body);
+        let found = ask(&url, "Québec & Lévis", "en").unwrap();
+        assert_eq!(found[0].display_name, "Québec, Canada");
+        let request = request.join().unwrap().to_lowercase();
+        assert!(
+            request.contains("format=jsonv2&addressdetails=1"),
+            "{request}"
+        );
+        assert!(request.contains("q=qu%c3%a9bec"), "{request}");
+        assert!(request.contains("%26"), "{request}");
+        assert!(request.contains("accept-language: en"), "{request}");
+        assert!(
+            request.contains(&format!("user-agent: {}", USER_AGENT.to_lowercase())),
+            "{request}"
+        );
+    }
+
+    #[test]
+    fn a_refused_search_is_an_error() {
+        let (url, request) = answer_once("429 Too Many Requests", "[]");
+        assert!(ask(&url, "Québec", "fr").is_err());
+        request.join().unwrap();
     }
 
     #[test]
