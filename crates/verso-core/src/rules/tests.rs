@@ -488,7 +488,7 @@ fn a_photo_in_the_trash_comes_back_with_undo() {
     assert!(snapshot["lastError"].as_str().unwrap().contains("outside.jpg"));
     assert!(outside.exists());
     assert_eq!(archive.names("Noël"), ["Noël-2.jpg"]);
-    assert_eq!(snapshot["recentActivity"][0]["kind"], "trash");
+    assert_eq!(snapshot["recentActivity"][0]["kind"], "trash", "{snapshot}");
     let trashed = snapshot["recentActivity"][0]["destinationPath"].as_str().unwrap().to_string();
     assert!(Path::new(&trashed).exists());
     archive.call("undoLatestBatch", json!({}));

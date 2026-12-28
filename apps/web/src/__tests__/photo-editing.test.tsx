@@ -1,8 +1,17 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  renderHook,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
 import { PhotoLoupeModal } from "../components/PhotoLoupeModal";
 import { VersoStudio } from "../components/VersoStudio";
+import { usePhotoFiles } from "../hooks/usePhotoFiles";
 import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import type {
@@ -316,6 +325,26 @@ describe("photos as files", () => {
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
     expect(host.sent("trashPhotos")[0].payload).toEqual({ filePaths: ["/archive/1978/b.jpg"] });
     await waitFor(() => expect(selected()).toEqual(["c.jpg"]));
+  });
+
+  it("offers to undo only the action that was just done", async () => {
+    const offers: (boolean | undefined)[] = [];
+    const trash = async (record: object) => {
+      const { result } = renderHook(() =>
+        usePhotoFiles({
+          rule,
+          t,
+          runCommand: async () => ({ lastError: null, recentActivity: [record] }) as never,
+          onStatusNotice: (_, canUndo) => offers.push(canUndo),
+        }),
+      );
+      await result.current.trash(["/archive/1978/b.jpg"]);
+    };
+    await trash({ kind: "trash", originalFilename: "b.jpg" });
+    // The system did not say where the photo is: the latest record is an older action.
+    await trash({ originalFilename: "b.jpg" });
+    await trash({ kind: "trash", originalFilename: "a.jpg" });
+    expect(offers).toEqual([true, false, false]);
   });
 
   it("renames the photo of the menu and keeps its extension", async () => {

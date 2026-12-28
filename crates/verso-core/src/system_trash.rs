@@ -22,6 +22,11 @@ pub fn put(file: &Path) -> Result<Option<PathBuf>, String> {
         SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
         FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW,
     };
+    // Windows remembers `C:\A\1.jpg`, even for a file given as `C:\A/1.jpg`. Only the folder is
+    // resolved: a link must go to the Recycle Bin itself, not the file that it leads to.
+    let name = file.file_name().ok_or("this path cannot be used")?;
+    let folder = file.parent().ok_or("this path cannot be used")?;
+    let file = &crate::safe_file::canonical(folder).map_err(|error| error.to_string())?.join(name);
     // A list of paths, which ends with an empty one.
     let paths: Vec<u16> = file.as_os_str().encode_wide().chain([0, 0]).collect();
     // Windows still asks before it deletes for good, on a disk without a Recycle Bin.
