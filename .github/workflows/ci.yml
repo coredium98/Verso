@@ -62,8 +62,7 @@ jobs:
         run: |
           swift build -c release
           swift test
-          # One shared thread: code that blocks it while waiting for others would stop here.
-          LIBDISPATCH_COOPERATIVE_POOL_STRICT=1 swift test --skip-build
+          ./scripts/test-one-thread.sh
 
   verify-rust-cross-platform:
     strategy:
