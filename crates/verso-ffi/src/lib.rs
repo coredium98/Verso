@@ -1,27 +1,30 @@
 //! C interface of the shared core, used by the Swift macOS host.
 //!
-//! Commands and results are JSON, so adding one never changes the interface itself. Only large
-//! arrays of numbers have their own functions, because JSON would be slower than the work itself.
+//! Commands and results are JSON, so adding one never changes the interface itself. Vectors are
+//! base64 texts of 32-bit little-endian numbers.
 
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::slice;
-use verso_core::grouping::{cluster_faces, group_similar_hashes, FaceThresholds};
-use verso_core::metadata::MediaMetadataPatch;
-use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit, MetadataEngine};
+use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
+use verso_core::metadata_engine::{changed_paths, ExifToolCommand, MetadataEdit, MetadataEngine};
+use verso_core::photo_index::{
+    analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoIndex, PhotoStamp,
+};
 
 pub struct VersoCore {
     metadata: MetadataEngine,
+    index: PhotoIndex,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
     undo_directory: PathBuf,
+    index_file: PathBuf,
     #[serde(default)]
     exiftool_directories: Vec<PathBuf>,
 }
@@ -53,6 +56,40 @@ struct RenameRequest {
     to: PathBuf,
 }
 
+#[derive(Deserialize)]
+struct OutdatedPhotosRequest {
+    model: String,
+    photos: Vec<PhotoStamp>,
+}
+
+#[derive(Deserialize)]
+struct SaveAnalysesRequest {
+    model: String,
+    analyses: Vec<PhotoAnalysis>,
+}
+
+#[derive(Deserialize)]
+struct ForgetMissingRequest {
+    folder: PathBuf,
+    existing: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct PeopleRequest {
+    model: String,
+    photos: Vec<MediaMetadataDTO>,
+    gallery: Vec<MediaMetadataDTO>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SimilarPhotosRequest {
+    anchor: String,
+    photos: Vec<MediaMetadataDTO>,
+    max_results: usize,
+    min_similarity_pct: i32,
+}
+
 impl VersoCore {
     fn new(config: Config) -> Self {
         let mut directories = config.exiftool_directories;
@@ -60,13 +97,15 @@ impl VersoCore {
         let exiftool = ExifToolCommand::locate(&directories);
         Self {
             metadata: MetadataEngine::new(exiftool, config.undo_directory),
+            index: PhotoIndex::new(config.index_file),
         }
     }
 
     fn call(&self, command: &str, payload: &str) -> Result<Value, String> {
-        let outcomes = match command {
+        match command {
             "applyMetadata" => {
                 let request: ApplyRequest = parse(payload)?;
+                let paths: Vec<PathBuf> = request.edits.iter().map(|e| e.path.clone()).collect();
                 let edits: Vec<MetadataEdit> = request
                     .edits
                     .into_iter()
@@ -75,26 +114,71 @@ impl VersoCore {
                         patch: edit.patch,
                     })
                     .collect();
-                self.metadata.apply(&edits, &request.undo_group)
+                let apply = || self.metadata.apply(&edits, &request.undo_group);
+                answer(self.index.keep_through_edit(&paths, apply))
             }
             "rotatePhotos" => {
                 let request: RotateRequest = parse(payload)?;
                 let degrees = request.degrees_clockwise;
-                self.metadata
-                    .rotate(&request.paths, degrees, &request.undo_group)
+                let outcomes = self.metadata.rotate(&request.paths, degrees, &request.undo_group);
+                // Without the index, the photos are only analyzed again.
+                let _ = self.index.forget_rotations(&changed_paths(&outcomes));
+                answer(outcomes)
             }
-            "undoMetadata" => self.metadata.undo_latest(),
-            "latestMetadataActionAt" => return Ok(json!(self.metadata.latest_action_at())),
+            "undoMetadata" => answer(self.metadata.undo_latest()),
+            "latestMetadataActionAt" => answer(self.metadata.latest_action_at()),
             "followRenames" => {
                 let renames: Vec<RenameRequest> = parse(payload)?;
                 let renames: Vec<_> = renames.into_iter().map(|r| (r.from, r.to)).collect();
                 self.metadata.follow_renames(&renames);
-                return Ok(Value::Null);
+                let _ = self.index.follow_renames(&renames);
+                answer(())
             }
-            other => return Err(format!("Unknown core command: {other}")),
-        };
-        serde_json::to_value(outcomes).map_err(|e| e.to_string())
+            "outdatedPhotos" => {
+                let request: OutdatedPhotosRequest = parse(payload)?;
+                answer(self.index.outdated(&request.model, &request.photos)?)
+            }
+            "saveAnalyses" => {
+                let request: SaveAnalysesRequest = parse(payload)?;
+                answer(self.index.save(&request.model, &request.analyses)?)
+            }
+            "forgetMissingPhotos" => {
+                let request: ForgetMissingRequest = parse(payload)?;
+                let existing: Vec<&str> = request.existing.iter().map(String::as_str).collect();
+                answer(self.index.forget_missing(&request.folder, &existing)?)
+            }
+            "analyzePeople" => {
+                let request: PeopleRequest = parse(payload)?;
+                let PeopleRequest { model, photos, gallery } = &request;
+                answer(analyze_people(&self.index, photos, gallery, model)?)
+            }
+            "analyzeScans" => {
+                let photos: Vec<MediaMetadataDTO> = parse(payload)?;
+                answer(analyze_scans(&self.index, &photos)?)
+            }
+            "findSimilarPhotos" => {
+                let request: SimilarPhotosRequest = parse(payload)?;
+                answer(find_similar_photos(
+                    &self.index,
+                    &request.anchor,
+                    &request.photos,
+                    request.max_results,
+                    request.min_similarity_pct,
+                )?)
+            }
+            "dismissSuggestions" => {
+                let keys: Vec<String> = parse(payload)?;
+                answer(self.index.dismiss(&keys)?)
+            }
+            "indexStats" => answer(self.index.stats(&parse::<String>(payload)?)?),
+            "clearIndex" => answer(self.index.clear()?),
+            other => Err(format!("Unknown core command: {other}")),
+        }
     }
+}
+
+fn answer(value: impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|e| e.to_string())
 }
 
 fn parse<T: DeserializeOwned>(payload: &str) -> Result<T, String> {
@@ -174,94 +258,6 @@ pub unsafe extern "C" fn verso_core_destroy(core: *mut VersoCore) {
     }
 }
 
-/// Marks a photo that belongs to no group.
-const NO_GROUP: u32 = u32::MAX;
-
-/// Groups look-alike photos. Writes the group of each photo in `groups`, and the distance between
-/// the two closest photos of that group in `distances`. Returns `false` when nothing was written.
-///
-/// # Safety
-/// `hashes`, `groups` and `distances` must each hold `count` values.
-#[no_mangle]
-pub unsafe extern "C" fn verso_group_similar_hashes(
-    hashes: *const u64,
-    count: usize,
-    max_distance: u32,
-    groups: *mut u32,
-    distances: *mut u32,
-) -> bool {
-    if count == 0 || hashes.is_null() || groups.is_null() || distances.is_null() {
-        return false;
-    }
-    // SAFETY: guaranteed by the caller.
-    let hashes = unsafe { slice::from_raw_parts(hashes, count) };
-    let Ok(found) = catch_unwind(|| group_similar_hashes(hashes, max_distance)) else {
-        return false;
-    };
-    // SAFETY: guaranteed by the caller.
-    let (groups, distances) = unsafe {
-        (
-            slice::from_raw_parts_mut(groups, count),
-            slice::from_raw_parts_mut(distances, count),
-        )
-    };
-    groups.fill(NO_GROUP);
-    distances.fill(0);
-    for (group, id) in found.iter().zip(0..) {
-        for &member in &group.members {
-            groups[member] = id;
-            distances[member] = group.min_distance;
-        }
-    }
-    true
-}
-
-/// Groups the faces that look like the same person. Writes the group of each face in `groups`.
-/// Returns `false` when nothing was written.
-///
-/// # Safety
-/// `embeddings` must hold `count * dimension` values. `photos` and `groups` must hold `count`.
-#[no_mangle]
-pub unsafe extern "C" fn verso_cluster_faces(
-    embeddings: *const f32,
-    dimension: usize,
-    photos: *const u32,
-    count: usize,
-    minimum_average: f32,
-    minimum_similarity: f32,
-    groups: *mut u32,
-) -> bool {
-    let Some(length) = count.checked_mul(dimension) else {
-        return false;
-    };
-    if length == 0 || embeddings.is_null() || photos.is_null() || groups.is_null() {
-        return false;
-    }
-    // SAFETY: guaranteed by the caller.
-    let (embeddings, photos) = unsafe {
-        (
-            slice::from_raw_parts(embeddings, length),
-            slice::from_raw_parts(photos, count),
-        )
-    };
-    let faces: Vec<&[f32]> = embeddings.chunks_exact(dimension).collect();
-    let thresholds = FaceThresholds {
-        average: minimum_average,
-        minimum: minimum_similarity,
-    };
-    let Ok(found) = catch_unwind(|| cluster_faces(&faces, photos, thresholds)) else {
-        return false;
-    };
-    // SAFETY: guaranteed by the caller.
-    let groups = unsafe { slice::from_raw_parts_mut(groups, count) };
-    for (members, id) in found.iter().zip(0..) {
-        for &member in members {
-            groups[member] = id;
-        }
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,7 +265,10 @@ mod tests {
     #[test]
     fn answers_errors_as_json_and_never_crashes_on_bad_input() {
         let directory = std::env::temp_dir().join(format!("verso-ffi-{}", std::process::id()));
-        let config = CString::new(json!({ "undoDirectory": directory }).to_string()).unwrap();
+        let config = CString::new(json!({
+            "undoDirectory": directory,
+            "indexFile": directory.join("index.sqlite"),
+        }).to_string()).unwrap();
         let call = |core: *const VersoCore, command: &str, payload: &str| -> Value {
             let (command, payload) = (CString::new(command), CString::new(payload));
             let (command, payload) = (command.unwrap(), payload.unwrap());

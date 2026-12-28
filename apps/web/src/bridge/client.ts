@@ -9,7 +9,6 @@ import type {
   CreateContactPayloadDTO,
   CreateContactResultDTO,
   FaceRegionDTO,
-  FaceSuggestionDTO,
   FolderScanAnalysisDTO,
   MasterFilesLockStateDTO,
   MediaMetadataBatchEventDTO,
@@ -185,10 +184,6 @@ export type BridgeCommandMap = {
     payload: CreateContactPayloadDTO;
     result: CreateContactResultDTO;
   };
-  suggestFaces: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
-    result: FaceSuggestionDTO[];
-  };
   approveFaceSuggestions: {
     payload: {
       approvals: Array<{ filePath: string; faceRegion: FaceRegionDTO }>;
@@ -201,7 +196,7 @@ export type BridgeCommandMap = {
     result: PeopleAnalysisDTO;
   };
   dismissAISuggestions: {
-    payload: { keys: string[]; kind?: string };
+    payload: { keys: string[] };
     result: { dismissedCount: number };
   };
   getAIIndexStats: {
@@ -587,6 +582,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return {
           insights: {},
           duplicateGroups: [],
+          dismissedKeys: [],
         } as BridgeCommandMap[K]["result"];
       case "findVisuallySimilarPhotos": {
         const p = payload as BridgeCommandMap["findVisuallySimilarPhotos"]["payload"];

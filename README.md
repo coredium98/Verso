@@ -51,7 +51,7 @@ Verso/
 │   │   └── src/utils/                 # Date parser, visual concepts, voice story parser, search
 │   ├── desktop-macos/                 # Native Swift 6 macOS app & tests
 │   │   ├── Sources/VersoCore/         # Deterministic sequence planner, cleaners & domain models
-│   │   ├── Sources/VersoMetadata/     # ImageIO EXIF/IPTC/XMP, SQLite AI index, ArcFace ANE, OCR, Export
+│   │   ├── Sources/VersoMetadata/     # ImageIO EXIF/IPTC/XMP, Vision and ArcFace analysis, OCR, export
 │   │   ├── Sources/VersoSystem/       # FSEvents watcher, on-device Speech dictation & JSON store
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite

@@ -28,6 +28,8 @@ interface AIReviewQueueProps {
   relativeSubfolderPath: string | null;
   items: MediaMetadataDTO[];
   scanInsights: Record<string, PhotoScanInsightDTO>;
+  /** Predictions refused earlier. */
+  refusedKeys: string[];
   streamingMetadata: boolean;
   language: UILanguage;
   t: TranslationCatalog;
@@ -79,6 +81,7 @@ export function AIReviewQueue({
   relativeSubfolderPath,
   items,
   scanInsights,
+  refusedKeys,
   streamingMetadata,
   language,
   t,
@@ -88,7 +91,11 @@ export function AIReviewQueue({
   onInsightsMutated,
   onError,
 }: AIReviewQueueProps) {
-  const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(new Set());
+  const [newlyRefusedKeys, setNewlyRefusedKeys] = useState<string[]>([]);
+  const dismissedKeys = useMemo(
+    () => new Set([...refusedKeys, ...newlyRefusedKeys]),
+    [newlyRefusedKeys, refusedKeys],
+  );
   const [highConfFaces, setHighConfFaces] = useState<FaceSuggestionDTO[]>([]);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [restoreProgress, setRestoreProgress] = useState<{ done: number; total: number } | null>(
@@ -237,13 +244,9 @@ export function AIReviewQueue({
     return null;
   }
 
-  const dismissKeysLocallyAndPersist = async (keys: string[], kind: string) => {
-    setDismissedKeys((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) next.add(k);
-      return next;
-    });
-    await versoBridge.invoke("dismissAISuggestions", { keys, kind }).catch(() => {});
+  const dismissKeysLocallyAndPersist = async (keys: string[]) => {
+    setNewlyRefusedKeys((prev) => [...prev, ...keys]);
+    await versoBridge.invoke("dismissAISuggestions", { keys }).catch(() => {});
   };
 
   const handleApplyEventGroup = async (group: BatchEventDateGroup) => {
@@ -366,7 +369,7 @@ export function AIReviewQueue({
         setRestoreProgress({ done: i + 1, total: vintageCastItems.length });
       }
       if (handledKeys.length > 0) {
-        await dismissKeysLocallyAndPersist(handledKeys, "color_cast");
+        await dismissKeysLocallyAndPersist(handledKeys);
       }
       onBatchApplied(
         {
@@ -522,12 +525,7 @@ export function AIReviewQueue({
                       type="button"
                       className="btn btn-quiet studio-compact-btn"
                       disabled={busyAction !== null}
-                      onClick={() =>
-                        void dismissKeysLocallyAndPersist(
-                          group.dismissKeys,
-                          group.source === "ocr" ? "ocr_date" : "pred_date",
-                        )
-                      }
+                      onClick={() => void dismissKeysLocallyAndPersist(group.dismissKeys)}
                     >
                       {t.suggestionDismissAction}
                     </button>
@@ -590,9 +588,7 @@ export function AIReviewQueue({
                       type="button"
                       className="btn btn-quiet studio-compact-btn"
                       disabled={busyAction !== null}
-                      onClick={() =>
-                        void dismissKeysLocallyAndPersist(group.dismissKeys, "pred_place")
-                      }
+                      onClick={() => void dismissKeysLocallyAndPersist(group.dismissKeys)}
                     >
                       {t.suggestionDismissAction}
                     </button>
@@ -653,10 +649,7 @@ export function AIReviewQueue({
                   className="btn btn-quiet studio-compact-btn"
                   disabled={busyAction !== null}
                   onClick={() =>
-                    void dismissKeysLocallyAndPersist(
-                      captionEntries.map((c) => c.dismissKey),
-                      "ai_caption",
-                    )
+                    void dismissKeysLocallyAndPersist(captionEntries.map((c) => c.dismissKey))
                   }
                 >
                   {t.suggestionDismissAction}
@@ -721,7 +714,6 @@ export function AIReviewQueue({
                       onClick={() =>
                         void dismissKeysLocallyAndPersist(
                           group.items.map((i) => `rotation:${i.filePath}`),
-                          "rotation",
                         )
                       }
                     >
@@ -794,7 +786,6 @@ export function AIReviewQueue({
                   onClick={() =>
                     void dismissKeysLocallyAndPersist(
                       vintageCastItems.map(({ item }) => `color_cast:${item.filePath}`),
-                      "color_cast",
                     )
                   }
                 >

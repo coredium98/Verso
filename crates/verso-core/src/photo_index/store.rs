@@ -1,0 +1,662 @@
+//! What Verso learned by looking at photos, kept in one SQLite file.
+//!
+//! The analysis can always be done again, but it takes hours on a large library and the
+//! suggestions a person refused cannot be guessed. Both follow the photos when Verso moves them.
+
+use super::IndexStats;
+use crate::metadata::{file_stat_ms, FaceRegion};
+use base64::prelude::{Engine, BASE64_STANDARD};
+use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
+use serde::{Deserialize, Deserializer};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+/// Raise it with every change of the tables, and add the matching step to `migrate`.
+const SCHEMA_VERSION: i64 = 2;
+
+const SCHEMA: &str = "
+    CREATE TABLE photos (
+        id INTEGER PRIMARY KEY,
+        path TEXT NOT NULL UNIQUE,
+        file_size INTEGER NOT NULL,
+        modified_ms INTEGER NOT NULL,
+        model TEXT,
+        dhash INTEGER,
+        rotation_deg INTEGER NOT NULL,
+        ocr_date_iso TEXT,
+        ocr_date_raw TEXT,
+        ocr_text TEXT,
+        scene_tags TEXT NOT NULL,
+        sharpness REAL,
+        color_cast TEXT,
+        feature_print BLOB NOT NULL
+    );
+    CREATE TABLE faces (
+        photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        width REAL NOT NULL,
+        height REAL NOT NULL,
+        embedding BLOB NOT NULL,
+        PRIMARY KEY (photo_id, position)
+    );
+    CREATE TABLE dismissals (
+        path TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        PRIMARY KEY (path, scope, detail)
+    ) WITHOUT ROWID;
+";
+
+/// One version of a photo file. The analysis is valid as long as it does not change.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoStamp {
+    pub path: String,
+    pub file_size: u64,
+    pub modified_ms: i64,
+}
+
+impl PhotoStamp {
+    fn read(path: &Path) -> Self {
+        let (file_size, modified_ms) = file_stat_ms(path);
+        Self {
+            path: path.to_string_lossy().into_owned(),
+            file_size,
+            modified_ms,
+        }
+    }
+
+    /// The hosts do not round times the same way, so one millisecond of difference is accepted.
+    fn matches(&self, file_size: u64, modified_ms: i64) -> bool {
+        self.file_size == file_size && self.modified_ms.abs_diff(modified_ms) <= 1
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoScan {
+    pub dhash: Option<u64>,
+    pub rotation_deg: i32,
+    pub ocr_date_iso: Option<String>,
+    pub ocr_date_raw: Option<String>,
+    pub ocr_text: Option<String>,
+    pub scene_tags: Vec<String>,
+    pub sharpness: Option<f64>,
+    pub color_cast: Option<String>,
+    /// Empty when it was not loaded.
+    #[serde(deserialize_with = "floats_from_base64")]
+    pub feature_print: Vec<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetectedFace {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    #[serde(deserialize_with = "floats_from_base64")]
+    pub embedding: Vec<f32>,
+}
+
+impl DetectedFace {
+    /// Region without a name. `position` is the place of the face in its photo.
+    pub fn region(&self, path: &str, position: usize, model: &str) -> FaceRegion {
+        FaceRegion {
+            id: format!("{path}#{position}"),
+            name: String::new(),
+            x: self.x,
+            y: self.y,
+            width: self.width,
+            height: self.height,
+            source: model.to_string(),
+        }
+    }
+}
+
+/// Everything one analysis found in a photo.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PhotoAnalysis {
+    pub photo: PhotoStamp,
+    pub scan: PhotoScan,
+    pub faces: Vec<DetectedFace>,
+}
+
+pub struct PhotoIndex {
+    file: PathBuf,
+    /// Opened by the first use, because upgrading a large index takes time.
+    connection: Mutex<Option<Connection>>,
+}
+
+impl PhotoIndex {
+    pub fn new(file: PathBuf) -> Self {
+        Self {
+            file,
+            connection: Mutex::new(None),
+        }
+    }
+
+    pub fn default_file() -> PathBuf {
+        let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+        base.join("Verso").join("verso-index.sqlite")
+    }
+
+    /// Photos that `model` never analyzed, or that changed since.
+    pub fn outdated(&self, model: &str, photos: &[PhotoStamp]) -> Result<Vec<String>, String> {
+        self.run(|connection| {
+            let sql = "SELECT file_size, modified_ms, model FROM photos WHERE path = ?1";
+            let mut statement = connection.prepare(sql)?;
+            let mut outdated = Vec::new();
+            for photo in photos {
+                let is_current = |row: &Row| {
+                    let used_model: Option<String> = row.get(2)?;
+                    let (file_size, modified_ms) = stamp(row, 0)?;
+                    Ok(photo.matches(file_size, modified_ms)
+                        && used_model.as_deref() == Some(model))
+                };
+                let current = statement.query_row([&photo.path], is_current).optional()?;
+                if current != Some(true) {
+                    outdated.push(photo.path.clone());
+                }
+            }
+            Ok(outdated)
+        })
+    }
+
+    /// Replaces everything known about these photos.
+    pub fn save(&self, model: &str, analyses: &[PhotoAnalysis]) -> Result<(), String> {
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            {
+                let mut save_photo = transaction.prepare(
+                    "INSERT INTO photos (path, file_size, modified_ms, model, dhash, rotation_deg,
+                         ocr_date_iso, ocr_date_raw, ocr_text, scene_tags, sharpness, color_cast,
+                         feature_print)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT (path) DO UPDATE SET
+                         file_size = excluded.file_size, modified_ms = excluded.modified_ms,
+                         model = excluded.model, dhash = excluded.dhash,
+                         rotation_deg = excluded.rotation_deg,
+                         ocr_date_iso = excluded.ocr_date_iso, ocr_date_raw = excluded.ocr_date_raw,
+                         ocr_text = excluded.ocr_text, scene_tags = excluded.scene_tags,
+                         sharpness = excluded.sharpness, color_cast = excluded.color_cast,
+                         feature_print = excluded.feature_print
+                     RETURNING id",
+                )?;
+                let mut remove_faces =
+                    transaction.prepare("DELETE FROM faces WHERE photo_id = ?1")?;
+                let mut save_face = transaction.prepare(
+                    "INSERT INTO faces (photo_id, position, x, y, width, height, embedding)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                )?;
+                for PhotoAnalysis { photo, scan, faces } in analyses {
+                    let values = params![
+                        photo.path,
+                        photo.file_size as i64,
+                        photo.modified_ms,
+                        model,
+                        scan.dhash.map(|hash| hash as i64),
+                        scan.rotation_deg,
+                        scan.ocr_date_iso,
+                        scan.ocr_date_raw,
+                        scan.ocr_text,
+                        serde_json::to_string(&scan.scene_tags).unwrap_or_default(),
+                        scan.sharpness,
+                        scan.color_cast,
+                        bytes_of(&scan.feature_print),
+                    ];
+                    let id: i64 = save_photo.query_row(values, |row| row.get(0))?;
+                    remove_faces.execute([id])?;
+                    for (position, face) in faces.iter().enumerate() {
+                        save_face.execute(params![
+                            id,
+                            position as i64,
+                            face.x,
+                            face.y,
+                            face.width,
+                            face.height,
+                            bytes_of(&face.embedding)
+                        ])?;
+                    }
+                }
+            }
+            transaction.commit()
+        })
+    }
+
+    /// What the scans show, without their feature prints.
+    pub fn scans(&self, paths: &[&str]) -> Result<HashMap<String, PhotoScan>, String> {
+        let sql = "SELECT dhash, rotation_deg, ocr_date_iso, ocr_date_raw, ocr_text, scene_tags,
+                       sharpness, color_cast
+                   FROM photos WHERE path = ?1";
+        self.find_each(paths, sql, |row| {
+            let scene_tags: String = row.get(5)?;
+            Ok(PhotoScan {
+                dhash: row.get::<_, Option<i64>>(0)?.map(|hash| hash as u64),
+                rotation_deg: row.get(1)?,
+                ocr_date_iso: row.get(2)?,
+                ocr_date_raw: row.get(3)?,
+                ocr_text: row.get(4)?,
+                scene_tags: serde_json::from_str(&scene_tags).unwrap_or_default(),
+                sharpness: row.get(6)?,
+                color_cast: row.get(7)?,
+                feature_print: Vec::new(),
+            })
+        })
+    }
+
+    /// Perceptual hash of every indexed photo. `None` when the picture has no hash.
+    pub fn hashes(&self, paths: &[&str]) -> Result<HashMap<String, Option<u64>>, String> {
+        self.find_each(paths, "SELECT dhash FROM photos WHERE path = ?1", |row| {
+            Ok(row.get::<_, Option<i64>>(0)?.map(|hash| hash as u64))
+        })
+    }
+
+    pub fn feature_prints(&self, paths: &[&str]) -> Result<HashMap<String, Vec<f32>>, String> {
+        let sql = "SELECT feature_print FROM photos WHERE path = ?1";
+        self.find_each(paths, sql, |row| floats(row, 0))
+    }
+
+    /// Faces found by `model`, from left to right.
+    pub fn faces(
+        &self,
+        model: &str,
+        paths: &[&str],
+    ) -> Result<HashMap<String, Vec<DetectedFace>>, String> {
+        self.run(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT x, y, width, height, embedding
+                 FROM faces JOIN photos ON photos.id = photo_id
+                 WHERE path = ?1 AND model = ?2 ORDER BY position",
+            )?;
+            let mut found = HashMap::new();
+            for path in paths {
+                let rows = statement.query_map([path, model], |row| {
+                    Ok(DetectedFace {
+                        x: row.get(0)?,
+                        y: row.get(1)?,
+                        width: row.get(2)?,
+                        height: row.get(3)?,
+                        embedding: floats(row, 4)?,
+                    })
+                })?;
+                let faces = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+                if !faces.is_empty() {
+                    found.insert(path.to_string(), faces);
+                }
+            }
+            Ok(found)
+        })
+    }
+
+    /// Remembers suggestions that must never come back. Returns how many were given.
+    pub fn dismiss(&self, keys: &[String]) -> Result<usize, String> {
+        let keys: Vec<&str> = keys.iter().map(|k| k.trim()).filter(|k| !k.is_empty()).collect();
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            save_dismissals(&transaction, &keys)?;
+            transaction.commit()?;
+            Ok(keys.len())
+        })
+    }
+
+    pub fn dismissed(&self) -> Result<HashSet<String>, String> {
+        self.run(|connection| {
+            connection
+                .prepare("SELECT scope || path || detail FROM dismissals")?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        })
+    }
+
+    /// Runs an edit that leaves the picture itself unchanged, then keeps the analysis valid.
+    pub fn keep_through_edit<T>(&self, paths: &[PathBuf], edit: impl FnOnce() -> T) -> T {
+        let current: Vec<&PathBuf> = {
+            let stamps: Vec<PhotoStamp> = paths.iter().map(|p| PhotoStamp::read(p)).collect();
+            let names: Vec<&str> = stamps.iter().map(|s| s.path.as_str()).collect();
+            let sql = "SELECT file_size, modified_ms FROM photos WHERE path = ?1";
+            // Without an answer, the photos are only analyzed again.
+            let known = self.find_each(&names, sql, |row| stamp(row, 0)).unwrap_or_default();
+            let is_current = |s: &PhotoStamp| {
+                known.get(&s.path).is_some_and(|&(size, modified)| s.matches(size, modified))
+            };
+            let pairs = paths.iter().zip(&stamps);
+            pairs.filter(|(_, s)| is_current(s)).map(|(path, _)| path).collect()
+        };
+        let result = edit();
+        let _ = self.run(|connection| {
+            let transaction = connection.transaction()?;
+            for path in current {
+                let now = PhotoStamp::read(path);
+                transaction.execute(
+                    "UPDATE photos SET file_size = ?2, modified_ms = ?3 WHERE path = ?1",
+                    params![now.path, now.file_size as i64, now.modified_ms],
+                )?;
+            }
+            transaction.commit()
+        });
+        result
+    }
+
+    /// Stops suggesting to turn photos that were just turned. They are analyzed again later.
+    pub fn forget_rotations(&self, paths: &[&Path]) -> Result<(), String> {
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            for path in paths {
+                transaction.execute(
+                    "UPDATE photos SET rotation_deg = 0 WHERE path = ?1",
+                    [path.to_string_lossy()],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
+    /// Follows files and folders that Verso renamed or moved, in order.
+    pub fn follow_renames(&self, renames: &[(PathBuf, PathBuf)]) -> Result<(), String> {
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            for (from, to) in renames {
+                let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
+                let (first, last) = paths_inside(&from);
+                for table in ["photos", "dismissals"] {
+                    // What was known about a replaced file is not true anymore.
+                    transaction.execute(
+                        &format!(
+                            "UPDATE OR REPLACE {table} SET path = ?2 || substr(path, ?3)
+                             WHERE path = ?1 OR (path > ?4 AND path < ?5)"
+                        ),
+                        params![from, to, from.chars().count() as i64 + 1, first, last],
+                    )?;
+                }
+            }
+            transaction.commit()
+        })
+    }
+
+    /// Removes the analysis of photos that are no longer in `folder`. `existing` lists all of its
+    /// photos. An empty list is ignored: the disk is probably not connected.
+    pub fn forget_missing(&self, folder: &Path, existing: &[&str]) -> Result<(), String> {
+        if existing.is_empty() {
+            return Ok(());
+        }
+        let existing: HashSet<&str> = existing.iter().copied().collect();
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            let (first, last) = paths_inside(&folder.to_string_lossy());
+            let missing: Vec<i64> = transaction
+                .prepare("SELECT id, path FROM photos WHERE path > ?1 AND path < ?2")?
+                .query_map([first, last], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .filter(|row: &rusqlite::Result<(i64, String)>| {
+                    row.as_ref().map_or(true, |(_, path)| !existing.contains(path.as_str()))
+                })
+                .map(|row| row.map(|(id, _)| id))
+                .collect::<rusqlite::Result<_>>()?;
+            for id in missing {
+                transaction.execute("DELETE FROM photos WHERE id = ?1", [id])?;
+            }
+            transaction.commit()
+        })
+    }
+
+    pub fn stats(&self, model: &str) -> Result<IndexStats, String> {
+        let [photos, faces, dismissals] = self.run(|connection| {
+            let count = |table: &str| {
+                let sql = format!("SELECT COUNT(*) FROM {table}");
+                connection.query_row(&sql, [], |row| row.get::<_, i64>(0))
+            };
+            Ok([count("photos")?, count("faces")?, count("dismissals")?])
+        })?;
+        let size = |file: &PathBuf| fs::metadata(file).map_or(0, |m| m.len());
+        Ok(IndexStats {
+            indexed_photo_count: photos as usize,
+            indexed_face_count: faces as usize,
+            dismissed_suggestion_count: dismissals as usize,
+            database_size_bytes: database_files(&self.file).iter().map(size).sum(),
+            active_face_model: model.to_string(),
+        })
+    }
+
+    /// Deletes the file itself, so no face stays on the disk.
+    pub fn clear(&self) -> Result<(), String> {
+        let mut connection = self.connection.lock().unwrap_or_else(PoisonError::into_inner);
+        *connection = None;
+        let mut files = database_files(&self.file).to_vec();
+        files.push(damaged_file(&self.file));
+        for file in files {
+            match fs::remove_file(&file) {
+                Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.to_string()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn find_each<T>(
+        &self,
+        paths: &[&str],
+        sql: &str,
+        read: impl Fn(&Row) -> rusqlite::Result<T>,
+    ) -> Result<HashMap<String, T>, String> {
+        self.run(|connection| {
+            let mut statement = connection.prepare(sql)?;
+            let mut found = HashMap::with_capacity(paths.len());
+            for path in paths {
+                if let Some(value) = statement.query_row([path], &read).optional()? {
+                    found.insert(path.to_string(), value);
+                }
+            }
+            Ok(found)
+        })
+    }
+
+    fn run<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
+    ) -> Result<T, String> {
+        let mut connection = self.connection.lock().unwrap_or_else(PoisonError::into_inner);
+        let connection = match &mut *connection {
+            Some(open) => open,
+            closed => closed.insert(open(&self.file)?),
+        };
+        work(connection).map_err(|e| format!("Photo index: {e}"))
+    }
+}
+
+/// Opens the index. An unreadable file is set aside and replaced by an empty index.
+fn open(file: &Path) -> Result<Connection, String> {
+    let describe = |e: &dyn std::fmt::Display| format!("Photo index: {e}");
+    prepare_file(file).map_err(|e| describe(&e))?;
+    match connect(file) {
+        Err(e) if is_damaged(&e) => {
+            let [database, journals @ ..] = database_files(file);
+            fs::rename(&database, damaged_file(file)).map_err(|e| describe(&e))?;
+            for journal in journals {
+                let _ = fs::remove_file(journal);
+            }
+            prepare_file(file).map_err(|e| describe(&e))?;
+            connect(file)
+        }
+        connected => connected,
+    }
+    .map_err(|e| describe(&e))
+}
+
+fn is_damaged(error: &rusqlite::Error) -> bool {
+    let code = error.sqlite_error_code();
+    matches!(code, Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase))
+}
+
+/// Faces are private: only the account that runs Verso can read the file.
+fn prepare_file(file: &Path) -> std::io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let mut options = fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let opened = options.mode(0o600).open(file)?;
+        opened.set_permissions(fs::Permissions::from_mode(0o600))
+    }
+    #[cfg(not(unix))]
+    options.open(file).map(|_| ())
+}
+
+fn connect(file: &Path) -> rusqlite::Result<Connection> {
+    let mut connection = Connection::open(file)?;
+    connection.busy_timeout(Duration::from_secs(5))?;
+    connection.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA foreign_keys = ON;
+         PRAGMA secure_delete = ON;",
+    )?;
+    migrate(&mut connection)?;
+    Ok(connection)
+}
+
+fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
+    let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version >= SCHEMA_VERSION {
+        return Ok(());
+    }
+    let has_first_version: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'indexed_media')",
+        [],
+        |row| row.get(0),
+    )?;
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(SCHEMA)?;
+    if has_first_version {
+        import_first_version(&transaction)?;
+    }
+    transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    transaction.commit()?;
+    if has_first_version {
+        connection.execute_batch("VACUUM")?;
+    }
+    Ok(())
+}
+
+/// Version 1 repeated the path of the photo in every table, and had no version number.
+fn import_first_version(connection: &Connection) -> rusqlite::Result<()> {
+    for column in ["sharpness_score REAL", "detected_color_cast TEXT", "feature_print_blob BLOB"] {
+        // The oldest files miss these columns. Adding one that exists fails, without effect.
+        let _ = connection.execute(&format!("ALTER TABLE indexed_media ADD COLUMN {column}"), []);
+    }
+    connection.execute_batch(
+        "INSERT INTO photos (path, file_size, modified_ms, model, dhash, rotation_deg,
+             ocr_date_iso, ocr_date_raw, ocr_text, scene_tags, sharpness, color_cast, feature_print)
+         SELECT file_path, file_size, mtime_ms,
+             -- Without a model, the photo is analyzed again. A photo without faces did not say
+             -- which model looked at it: the last one used is the best answer.
+             CASE WHEN dhash IS NOT NULL AND sharpness_score IS NOT NULL
+                      AND length(feature_print_blob) > 0
+                 THEN COALESCE(
+                     (SELECT embedding_model FROM indexed_faces f
+                      WHERE f.file_path = m.file_path LIMIT 1),
+                     (SELECT embedding_model FROM indexed_faces f
+                      ORDER BY f.rowid DESC LIMIT 1))
+             END,
+             dhash, suggested_rotation_deg, ocr_date_iso, ocr_date_raw, ocr_text, scene_tags_json,
+             sharpness_score, detected_color_cast, COALESCE(feature_print_blob, x'')
+         FROM indexed_media m;
+
+         INSERT INTO faces (photo_id, position, x, y, width, height, embedding)
+         SELECT photos.id, row_number() OVER (PARTITION BY photos.id ORDER BY x) - 1,
+             x, y, width, height, embedding_blob
+         FROM indexed_faces JOIN photos ON path = file_path;",
+    )?;
+    let keys: Vec<String> = connection
+        .prepare("SELECT dismiss_key FROM dismissed_suggestions")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    save_dismissals(connection, &keys.iter().map(String::as_str).collect::<Vec<_>>())?;
+    connection.execute_batch(
+        "DROP TABLE indexed_faces; DROP TABLE indexed_media; DROP TABLE dismissed_suggestions;",
+    )
+}
+
+fn save_dismissals(connection: &Connection, keys: &[&str]) -> rusqlite::Result<()> {
+    let mut statement = connection
+        .prepare("INSERT OR IGNORE INTO dismissals (scope, path, detail) VALUES (?1, ?2, ?3)")?;
+    for key in keys {
+        let (scope, path, detail) = split_dismissal(key);
+        statement.execute([scope, path, detail])?;
+    }
+    Ok(())
+}
+
+/// Splits `scope:path` or `scope:path:x:y…` into its scope, its path and the rest, so that the
+/// path can follow the photo. Joined again, the three parts give the same key.
+fn split_dismissal(key: &str) -> (&str, &str, &str) {
+    let Some(colon) = key.find(':') else {
+        return ("", key, "");
+    };
+    let (scope, rest) = key.split_at(colon + 1);
+    let is_number = |part: Option<&str>| {
+        part.is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let is_position = |text: &str| {
+        let mut parts = text.split(':');
+        is_number(parts.next()) && is_number(parts.next())
+    };
+    let position = rest.match_indices(':').find(|(at, _)| is_position(&rest[at + 1..]));
+    let (path, detail) = rest.split_at(position.map_or(rest.len(), |(at, _)| at));
+    (scope, path, detail)
+}
+
+/// Every path inside `folder` is strictly between the two returned texts.
+fn paths_inside(folder: &str) -> (String, String) {
+    let folder = folder.trim_end_matches(MAIN_SEPARATOR);
+    let after_separator = char::from(MAIN_SEPARATOR as u8 + 1);
+    (format!("{folder}{MAIN_SEPARATOR}"), format!("{folder}{after_separator}"))
+}
+
+fn database_files(file: &Path) -> [PathBuf; 3] {
+    ["", "-wal", "-shm"].map(|suffix| {
+        let mut name = file.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    })
+}
+
+fn damaged_file(file: &Path) -> PathBuf {
+    file.with_extension("damaged.sqlite")
+}
+
+fn stamp(row: &Row, first_column: usize) -> rusqlite::Result<(u64, i64)> {
+    Ok((row.get::<_, i64>(first_column)? as u64, row.get(first_column + 1)?))
+}
+
+fn bytes_of(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|value| value.to_le_bytes()).collect()
+}
+
+fn floats_of(bytes: &[u8]) -> Vec<f32> {
+    let values = bytes.chunks_exact(size_of::<f32>());
+    values.map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+}
+
+fn floats(row: &Row, column: usize) -> rusqlite::Result<Vec<f32>> {
+    Ok(floats_of(row.get_ref(column)?.as_blob()?))
+}
+
+/// Vectors cross the C interface as base64, which is much shorter than JSON numbers.
+fn floats_from_base64<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<f32>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let bytes = BASE64_STANDARD.decode(text).map_err(serde::de::Error::custom)?;
+    Ok(floats_of(&bytes))
+}
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;

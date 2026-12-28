@@ -18,7 +18,9 @@ Thumbnails are served from persistent SHA-256 disk JPEG caches without base64 IP
 
 When `mtime` is supplied, responses carry `Cache-Control: public, max-age=31536000, immutable` for zero-latency cache hits.
 
-## Request / response commands (45)
+## Request / response commands
+
+Main commands. `shared/schema/commands.json` holds the complete list.
 
 | Command                    | Payload                                                                                               | Result                        |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -66,7 +68,6 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                           | `PlaceSuggestionDTO[]`        |
 | `detectFaces`              | `{ filePath: string }`                                                                                | `FaceRegionDTO[]`             |
 | `searchContacts`           | `{ query: string }`                                                                                   | `string[]`                    |
-| `suggestFaces`             | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                          | `FaceSuggestionDTO[]`         |
 | `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`         | `ApplyMetadataBatchResultDTO` |
 
 ## Push events (6)

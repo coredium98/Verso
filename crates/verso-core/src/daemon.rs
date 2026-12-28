@@ -1,11 +1,6 @@
-use crate::ai_engine::{
-    detect_faces_in_file_rust, index_single_photo_rust, LOCAL_AI_MODEL_ID,
-};
-use crate::index_db::{
-    analyze_folder_scans_rust, cluster_indexed_faces_with_gallery,
-    cluster_indexed_faces_with_gallery_and_dhashes, find_visually_similar_photos_rust,
-    VersoIndexDB,
-};
+use crate::ai_engine::{detect_faces_in_file_rust, LOCAL_AI_MODEL_ID};
+use crate::photo_index::{analyze_people, analyze_scans, find_similar_photos, PhotoIndex};
+use crate::photo_indexer::PhotoIndexer;
 use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
@@ -19,7 +14,7 @@ use crate::metadata::{
     collect_folder_media_paths, fast_media_summary, inspect_media_files, search_places_nominatim,
     FaceRegion, MediaMetadataDTO, MediaMetadataPatch, MetadataCache,
 };
-use crate::metadata_engine::{
+use crate::metadata_engine::{changed_paths, 
     ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine};
 use crate::thumbnails::open_upright;
 use crate::naming::{
@@ -36,7 +31,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use walkdir::WalkDir;
@@ -290,27 +285,12 @@ impl ApplyMetadataBatchResultDTO {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct AIIndexProgressDTO {
-    pub is_indexing: bool,
-    pub is_paused: bool,
-    pub processed_count: usize,
-    pub total_count: usize,
-    pub current_filename: Option<String>,
-}
-
-type AIProgressCallback = Arc<dyn Fn(AIIndexProgressDTO) + Send + Sync>;
-
 pub struct VersoDaemon {
     store: Option<StateStore>,
     state: Mutex<PersistedState>,
     pub metadata_cache: Arc<MetadataCache>,
-    pub index_db: Arc<VersoIndexDB>,
+    pub photo_indexer: Arc<PhotoIndexer>,
     metadata_engine: Arc<MetadataEngine>,
-    ai_progress: Arc<Mutex<AIIndexProgressDTO>>,
-    ai_progress_callback: Arc<Mutex<Option<AIProgressCallback>>>,
-    ai_indexer_running: Arc<AtomicBool>,
 }
 
 impl VersoDaemon {
@@ -323,232 +303,69 @@ impl VersoDaemon {
         let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
         let store = state_file.map(StateStore::new);
         let loaded = store.as_ref().and_then(StateStore::load).unwrap_or_default();
-        let index_db_path = metadata_cache_file
+        let index_file = metadata_cache_file
             .as_ref()
-            .and_then(|p| p.parent().map(|dir| dir.join("verso-index.sqlite")));
+            .and_then(|p| p.parent().map(|dir| dir.join("verso-index.sqlite")))
+            .unwrap_or_else(PhotoIndex::default_file);
         Self {
             store,
             state: Mutex::new(loaded),
             metadata_cache: Arc::new(MetadataCache::new(metadata_cache_file)),
-            index_db: Arc::new(VersoIndexDB::new(index_db_path)),
+            photo_indexer: Arc::new(PhotoIndexer::new(PhotoIndex::new(index_file))),
             metadata_engine: Arc::new(MetadataEngine::new(exiftool, undo_directory)),
-            ai_progress: Arc::new(Mutex::new(AIIndexProgressDTO::default())),
-            ai_progress_callback: Arc::new(Mutex::new(None)),
-            ai_indexer_running: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    pub fn set_ai_progress_callback(&self, cb: AIProgressCallback) {
-        if let Ok(mut guard) = self.ai_progress_callback.lock() {
-            *guard = Some(cb);
-        }
+    fn index(&self) -> &PhotoIndex {
+        &self.photo_indexer.index
     }
 
-    fn emit_ai_progress_to(
-        cb_slot: &Arc<Mutex<Option<AIProgressCallback>>>,
-        progress: &AIIndexProgressDTO,
-    ) {
-        if let Ok(guard) = cb_slot.lock() {
-            if let Some(ref cb) = *guard {
-                cb(progress.clone());
-            }
-        }
-    }
-
-    fn collect_pending_ai_photos(
-        rule_roots: &[PathBuf],
-        metadata_cache: &MetadataCache,
-        metadata_engine: &MetadataEngine,
-        index_db: &VersoIndexDB,
-    ) -> Vec<MediaMetadataDTO> {
-        let mut seen = HashSet::new();
-        let mut all_local = Vec::new();
-        for root in rule_roots {
-            if !root.is_dir() {
-                continue;
-            }
-            let files = collect_folder_media_paths(root, root, true)
-                .into_iter()
-                .filter(|(path, _)| seen.insert(path.clone()))
-                .collect();
-            all_local.extend(
-                inspect_media_files(files, metadata_cache, metadata_engine)
-                    .into_iter()
-                    .filter(|item| {
-                        item.media_kind == crate::naming::MediaKind::Photo && !item.is_cloud_evicted
-                    }),
-            );
-        }
-        if all_local.is_empty() {
+    fn folders_to_index(&self) -> Vec<PathBuf> {
+        let Ok(state) = self.state.lock() else {
             return Vec::new();
-        }
-        let all_paths: Vec<String> = all_local.iter().map(|i| i.file_path.clone()).collect();
-        let existing_media = index_db.lookup_media(&all_paths);
-
-        all_local
-            .into_iter()
-            .filter(|photo| {
-                !existing_media.get(&photo.file_path).is_some_and(|row| {
-                    row.file_size == photo.file_size_bytes
-                        && row.mtime_ms == photo.modified_at_unix_ms
-                        && row.dhash.is_some()
-                        && row.sharpness_score.is_some()
-                        && !row.feature_print.is_empty()
-                })
-            })
-            .collect()
+        };
+        let rules = state.rules.iter().filter(|rule| rule.is_enabled);
+        rules.map(|rule| PathBuf::from(&rule.folder_path)).collect()
     }
 
-    fn execute_ai_indexing_loop(
-        rule_roots: Vec<PathBuf>,
-        metadata_cache: Arc<MetadataCache>,
-        metadata_engine: Arc<MetadataEngine>,
-        index_db: Arc<VersoIndexDB>,
-        ai_progress: Arc<Mutex<AIIndexProgressDTO>>,
-        cb_slot: Arc<Mutex<Option<AIProgressCallback>>>,
-        throttle_ms: u64,
-    ) {
-        let pending = Self::collect_pending_ai_photos(
-            &rule_roots,
-            &metadata_cache,
-            &metadata_engine,
-            &index_db,
-        );
-        if pending.is_empty() {
-            if let Ok(mut g) = ai_progress.lock() {
-                g.is_indexing = false;
-                g.current_filename = None;
-                Self::emit_ai_progress_to(&cb_slot, &g);
-            }
-            return;
-        }
+    /// Analyzes new and changed photos in the background.
+    pub fn start_photo_indexing(self: &Arc<Self>) {
+        let daemon = Arc::downgrade(self);
+        self.photo_indexer.start(move || {
+            let daemon = daemon.upgrade();
+            daemon.map_or_else(Vec::new, |daemon| daemon.folders_to_index())
+        });
+    }
 
-        let total = pending.len();
-        if let Ok(mut g) = ai_progress.lock() {
-            if g.is_paused {
-                g.is_indexing = false;
-                g.total_count = total;
-                Self::emit_ai_progress_to(&cb_slot, &g);
-                return;
-            }
-            g.is_indexing = true;
-            g.processed_count = 0;
-            g.total_count = total;
-            g.current_filename = pending.first().map(|p| p.filename.clone());
-            Self::emit_ai_progress_to(&cb_slot, &g);
-        }
-
-        for (idx, photo) in pending.iter().enumerate() {
-            let is_paused = ai_progress
-                .lock()
-                .map(|g| g.is_paused)
-                .unwrap_or(false);
-            if is_paused {
-                if let Ok(mut g) = ai_progress.lock() {
-                    g.is_indexing = false;
-                    g.current_filename = None;
-                    Self::emit_ai_progress_to(&cb_slot, &g);
-                }
-                return;
-            }
-
-            if let Some((row, faces)) = index_single_photo_rust(photo) {
-                index_db.upsert_photo_full(&row, &faces);
-            }
-
-            if let Ok(mut g) = ai_progress.lock() {
-                g.processed_count = idx + 1;
-                g.total_count = total;
-                g.current_filename = pending.get(idx + 1).map(|p| p.filename.clone());
-                Self::emit_ai_progress_to(&cb_slot, &g);
-            }
-
-            if throttle_ms > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(throttle_ms));
-            }
-        }
-
-        if let Ok(mut g) = ai_progress.lock() {
-            g.is_indexing = false;
-            g.processed_count = total;
-            g.total_count = total;
-            g.current_filename = None;
-            Self::emit_ai_progress_to(&cb_slot, &g);
+    fn start_photo_indexing_if_shown(self: &Arc<Self>) {
+        if self.photo_indexer.has_listener() {
+            self.start_photo_indexing();
         }
     }
 
-    /// Synchronous single-pass local AI indexer used by deterministic tests and explicit refreshes.
-    pub fn run_ai_indexing_pass_sync(&self) {
-        let rule_roots: Vec<PathBuf> = self
-            .state
-            .lock()
-            .map(|g| g.rules.iter().map(|r| PathBuf::from(&r.folder_path)).collect())
-            .unwrap_or_default();
-        Self::execute_ai_indexing_loop(
-            rule_roots,
-            Arc::clone(&self.metadata_cache),
-            Arc::clone(&self.metadata_engine),
-            Arc::clone(&self.index_db),
-            Arc::clone(&self.ai_progress),
-            Arc::clone(&self.ai_progress_callback),
-            0,
-        );
+    /// Keeps the undo history and the analysis of the photos after renames or moves.
+    fn follow_renames(&self, moves: &[(PathBuf, PathBuf)]) {
+        self.metadata_engine.follow_renames(moves);
+        // Without the index, the photos are only analyzed again.
+        let _ = self.index().follow_renames(moves);
     }
 
-    /// Launches a single low-priority background thread on startup (or when resuming / adding a folder)
-    /// to index all missing photos into local SQLite WAL without blocking subfolder navigation.
-    pub fn schedule_startup_ai_indexing(&self) {
-        if self.ai_progress.lock().map(|g| g.is_paused).unwrap_or(false) {
-            return;
-        }
-        if self
-            .ai_indexer_running
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
-            return;
-        }
-
-        let rule_roots: Vec<PathBuf> = self
-            .state
-            .lock()
-            .map(|g| g.rules.iter().map(|r| PathBuf::from(&r.folder_path)).collect())
-            .unwrap_or_default();
-        let metadata_cache = Arc::clone(&self.metadata_cache);
-        let metadata_engine = Arc::clone(&self.metadata_engine);
-        let index_db = Arc::clone(&self.index_db);
-        let ai_progress = Arc::clone(&self.ai_progress);
-        let cb_slot = Arc::clone(&self.ai_progress_callback);
-        let running_flag = Arc::clone(&self.ai_indexer_running);
-
-        let spawned = std::thread::Builder::new()
-            .name("verso-ai-indexer".to_string())
-            .spawn(move || {
-                Self::execute_ai_indexing_loop(
-                    rule_roots,
-                    metadata_cache,
-                    metadata_engine,
-                    index_db,
-                    ai_progress,
-                    cb_slot,
-                    12,
-                );
-                running_flag.store(false, Ordering::SeqCst);
-            });
-        if spawned.is_err() {
-            self.ai_indexer_running.store(false, Ordering::SeqCst);
-        }
+    fn rule_root(&self, rule_id: &str) -> Result<Option<PathBuf>, String> {
+        let state = self.state.lock().map_err(|e| e.to_string())?;
+        let rule = state.rules.iter().find(|rule| rule.id == rule_id);
+        Ok(rule.map(|rule| PathBuf::from(&rule.folder_path)))
     }
 
-    fn schedule_startup_ai_indexing_if_attached(&self) {
-        let has_cb = self
-            .ai_progress_callback
-            .lock()
-            .map(|g| g.is_some())
-            .unwrap_or(false);
-        if has_cb {
-            self.schedule_startup_ai_indexing();
-        }
+    /// Photos and videos of a watched folder, or of one of its subfolders.
+    fn inspect_rule(&self, rule_id: &str, subfolder: Option<&str>) -> Result<Vec<MediaMetadataDTO>, String> {
+        let Some(root) = self.rule_root(rule_id)? else {
+            return Ok(Vec::new());
+        };
+        let directory = match subfolder {
+            Some(subfolder) if !subfolder.is_empty() => root.join(subfolder),
+            _ => root.clone(),
+        };
+        Ok(self.inspect_folder(&root, &directory))
     }
 
     pub fn default_state_path() -> Option<PathBuf> {
@@ -576,7 +393,7 @@ impl VersoDaemon {
                 (from, PathBuf::from(&r.destination_path))
             })
             .collect();
-        self.metadata_engine.follow_renames(&moves);
+        self.follow_renames(&moves);
         // The latest action is always kept whole, so it can be undone completely.
         let limit = MAX_ACTIVITY.max(records.len());
         records.append(&mut state.recent_activity);
@@ -590,7 +407,7 @@ impl VersoDaemon {
         if moves.is_empty() {
             return;
         }
-        self.metadata_engine.follow_renames(moves);
+        self.follow_renames(moves);
         let moved = |path: &str| -> String {
             let mut current = PathBuf::from(path);
             for (from, to) in moves {
@@ -640,7 +457,7 @@ impl VersoDaemon {
                 moves.push((current, original));
             }
         }
-        self.metadata_engine.follow_renames(&moves);
+        self.follow_renames(&moves);
         reverted
     }
 
@@ -1131,7 +948,9 @@ impl VersoDaemon {
             return ApplyMetadataBatchResultDTO::refused(edits.len(), message, can_undo);
         }
         let group = undo_group.unwrap_or_else(|| next_unique_id("edit"));
-        let outcomes = self.metadata_engine.apply(edits, &group);
+        let paths: Vec<PathBuf> = edits.iter().map(|edit| edit.path.clone()).collect();
+        let apply = || self.metadata_engine.apply(edits, &group);
+        let outcomes = self.index().keep_through_edit(&paths, apply);
         self.metadata_result(&outcomes)
     }
 
@@ -1292,6 +1111,9 @@ impl VersoDaemon {
                 .filter(|s| !s.is_empty())
         };
 
+        let bool_field =
+            |key: &str| payload.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+
         match command {
             "ping" => Ok(json!({ "ok": true, "runtime": "tauri-rust" })),
 
@@ -1304,7 +1126,7 @@ impl VersoDaemon {
                 };
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
                     let snap = self.add_folder_path(folder, target_mode);
-                    self.schedule_startup_ai_indexing_if_attached();
+                    self.start_photo_indexing_if_shown();
                     serde_json::to_value(snap).map_err(|e| e.to_string())
                 } else {
                     serde_json::to_value(self.build_snapshot()).map_err(|e| e.to_string())
@@ -2364,7 +2186,7 @@ impl VersoDaemon {
                                     && !to.exists()
                                     && fs::rename(&from, &to).is_ok()
                                 {
-                                    self.metadata_engine.follow_renames(&[(from, to)]);
+                                    self.follow_renames(&[(from, to)]);
                                 }
                             }
                         }
@@ -2454,50 +2276,6 @@ impl VersoDaemon {
                 }))
             }
 
-            "suggestFaces" => {
-                let file_path = str_field("filePath");
-                let rule_id = str_field("ruleID");
-                let folder_path = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard
-                        .rules
-                        .iter()
-                        .find(|r| r.id == rule_id)
-                        .map(|r| PathBuf::from(&r.folder_path))
-                };
-                let Some(rule_root) = folder_path else {
-                    return Ok(json!([]));
-                };
-                let gallery_items = self.inspect_folder(&rule_root, &rule_root);
-                let target_items: Vec<MediaMetadataDTO> = gallery_items
-                    .iter()
-                    .filter(|i| i.file_path == file_path)
-                    .cloned()
-                    .collect();
-                if target_items.is_empty() {
-                    return Ok(json!([]));
-                }
-                let all_paths: Vec<String> =
-                    gallery_items.iter().map(|i| i.file_path.clone()).collect();
-                let faces_map = self.index_db.lookup_faces(&all_paths);
-                let media_map = self.index_db.lookup_media(&all_paths);
-                let media_dhashes: HashMap<String, u64> = media_map
-                    .into_iter()
-                    .filter_map(|(path, row)| row.dhash.map(|h| (path, h)))
-                    .collect();
-                let dismissed = self.index_db.load_dismissed_keys();
-                let analysis = cluster_indexed_faces_with_gallery_and_dhashes(
-                    &target_items,
-                    &gallery_items,
-                    &faces_map,
-                    &media_dhashes,
-                    &dismissed,
-                    LOCAL_AI_MODEL_ID,
-                    true,
-                );
-                serde_json::to_value(analysis.known_suggestions).map_err(|e| e.to_string())
-            }
-
             "approveFaceSuggestions" => {
                 #[derive(Deserialize)]
                 #[serde(rename_all = "camelCase")]
@@ -2530,61 +2308,18 @@ impl VersoDaemon {
 
             "analyzeFolderPeople" => {
                 let rule_id = str_field("ruleID");
-                let rel = opt_str_field("relativeSubfolderPath");
-                let folder_path = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard
-                        .rules
-                        .iter()
-                        .find(|r| r.id == rule_id)
-                        .map(|r| PathBuf::from(&r.folder_path))
+                let subfolder = opt_str_field("relativeSubfolderPath");
+                let photos = self.inspect_rule(&rule_id, subfolder.as_deref())?;
+                if bool_field("forceIndex") {
+                    self.photo_indexer.analyze_now(&photos)?;
+                }
+                // People named anywhere in the watched folder are recognized in its subfolders.
+                let gallery = match subfolder {
+                    Some(_) => self.inspect_rule(&rule_id, None)?,
+                    None => Vec::new(),
                 };
-                let Some(rule_root) = folder_path else {
-                    return serde_json::to_value(cluster_indexed_faces_with_gallery(
-                        &[],
-                        &[],
-                        &HashMap::new(),
-                        &HashSet::new(),
-                        LOCAL_AI_MODEL_ID,
-                        true,
-                    ))
-                    .map_err(|e| e.to_string());
-                };
-                let gallery_items = self.inspect_folder(&rule_root, &rule_root);
-                let target_items: Vec<MediaMetadataDTO> = match rel.as_deref() {
-                    Some(r) if !r.is_empty() => {
-                        let norm_prefix = r.replace('\\', "/").trim_matches('/').to_string();
-                        gallery_items
-                            .iter()
-                            .filter(|i| {
-                                let rf = i.relative_folder.replace('\\', "/");
-                                rf == norm_prefix
-                                    || rf.starts_with(&format!("{}/", norm_prefix))
-                            })
-                            .cloned()
-                            .collect()
-                    }
-                    _ => gallery_items.clone(),
-                };
-                let all_paths: Vec<String> =
-                    gallery_items.iter().map(|i| i.file_path.clone()).collect();
-                let faces_map = self.index_db.lookup_faces(&all_paths);
-                let media_map = self.index_db.lookup_media(&all_paths);
-                let media_dhashes: HashMap<String, u64> = media_map
-                    .into_iter()
-                    .filter_map(|(path, row)| row.dhash.map(|h| (path, h)))
-                    .collect();
-                let dismissed = self.index_db.load_dismissed_keys();
-                let analysis = cluster_indexed_faces_with_gallery_and_dhashes(
-                    &target_items,
-                    &gallery_items,
-                    &faces_map,
-                    &media_dhashes,
-                    &dismissed,
-                    LOCAL_AI_MODEL_ID,
-                    true,
-                );
-                serde_json::to_value(analysis).map_err(|e| e.to_string())
+                let people = analyze_people(self.index(), &photos, &gallery, LOCAL_AI_MODEL_ID)?;
+                serde_json::to_value(people).map_err(|e| e.to_string())
             }
 
             "dismissAISuggestions" => {
@@ -2592,47 +2327,33 @@ impl VersoDaemon {
                     .get("keys")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or_default();
-                let kind = opt_str_field("kind").unwrap_or_else(|| "face".to_string());
-                let count = self.index_db.add_dismissed_keys(&keys, &kind);
+                let count = self.index().dismiss(&keys)?;
                 Ok(json!({ "dismissedCount": count }))
             }
 
             "getAIIndexStats" => {
-                let stats = self.index_db.stats(LOCAL_AI_MODEL_ID);
+                let stats = self.index().stats(LOCAL_AI_MODEL_ID)?;
                 serde_json::to_value(stats).map_err(|e| e.to_string())
             }
 
             "clearAIIndex" => {
-                self.index_db.clear_all();
-                let stats = self.index_db.stats(LOCAL_AI_MODEL_ID);
-                self.schedule_startup_ai_indexing_if_attached();
+                self.index().clear()?;
+                let stats = self.index().stats(LOCAL_AI_MODEL_ID)?;
+                self.start_photo_indexing_if_shown();
                 serde_json::to_value(stats).map_err(|e| e.to_string())
             }
 
             "getAIIndexProgress" => {
-                let guard = self.ai_progress.lock().map_err(|e| e.to_string())?;
-                serde_json::to_value(&*guard).map_err(|e| e.to_string())
+                serde_json::to_value(self.photo_indexer.progress()).map_err(|e| e.to_string())
             }
 
             "setAIIndexPaused" => {
-                let paused = payload
-                    .get("paused")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let snapshot = {
-                    let mut guard = self.ai_progress.lock().map_err(|e| e.to_string())?;
-                    guard.is_paused = paused;
-                    if paused {
-                        guard.is_indexing = false;
-                        guard.current_filename = None;
-                    }
-                    Self::emit_ai_progress_to(&self.ai_progress_callback, &guard);
-                    guard.clone()
-                };
+                let paused = bool_field("paused");
+                let progress = self.photo_indexer.set_paused(paused);
                 if !paused {
-                    self.schedule_startup_ai_indexing_if_attached();
+                    self.start_photo_indexing_if_shown();
                 }
-                serde_json::to_value(snapshot).map_err(|e| e.to_string())
+                serde_json::to_value(progress).map_err(|e| e.to_string())
             }
 
             "splitFlatbedScan" => {
@@ -2783,81 +2504,36 @@ impl VersoDaemon {
             }
 
             "analyzeFolderScans" => {
-                let rule_id = str_field("ruleID");
-                let rel = opt_str_field("relativeSubfolderPath");
-                let force_index = payload
-                    .get("forceIndex")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let folder_path = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard
-                        .rules
-                        .iter()
-                        .find(|r| r.id == rule_id)
-                        .map(|r| PathBuf::from(&r.folder_path))
-                };
-                let Some(rule_root) = folder_path else {
-                    return serde_json::to_value(analyze_folder_scans_rust(
-                        &[],
-                        &self.index_db,
-                        false,
-                    ))
-                    .map_err(|e| e.to_string());
-                };
-                let target_dir = match rel.as_deref() {
-                    Some(r) if !r.is_empty() => rule_root.join(r),
-                    _ => rule_root.clone(),
-                };
-                let items = self.inspect_folder(&rule_root, &target_dir);
-                let result = analyze_folder_scans_rust(&items, &self.index_db, force_index);
-                serde_json::to_value(result).map_err(|e| e.to_string())
+                let photos = self.inspect_rule(
+                    &str_field("ruleID"),
+                    opt_str_field("relativeSubfolderPath").as_deref(),
+                )?;
+                if bool_field("forceIndex") {
+                    self.photo_indexer.analyze_now(&photos)?;
+                }
+                let scans = analyze_scans(self.index(), &photos)?;
+                serde_json::to_value(scans).map_err(|e| e.to_string())
             }
 
             "findVisuallySimilarPhotos" => {
-                let rule_id = str_field("ruleID");
-                let anchor_file_path = str_field("anchorFilePath");
-                let rel = opt_str_field("relativeSubfolderPath");
-                let max_results = payload
-                    .get("maxResults")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(24) as usize;
-                let min_similarity_pct = payload
-                    .get("minSimilarityPct")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(74) as i32;
-
-                let folder_path = {
-                    let guard = self.state.lock().map_err(|e| e.to_string())?;
-                    guard
-                        .rules
-                        .iter()
-                        .find(|r| r.id == rule_id)
-                        .map(|r| PathBuf::from(&r.folder_path))
-                };
-                let Some(rule_root) = folder_path else {
-                    return serde_json::to_value(find_visually_similar_photos_rust(
-                        &anchor_file_path,
-                        &[],
-                        &self.index_db,
-                        max_results,
-                        min_similarity_pct,
-                    ))
-                    .map_err(|e| e.to_string());
-                };
-                let target_dir = match rel.as_deref() {
-                    Some(r) if !r.is_empty() => rule_root.join(r),
-                    _ => rule_root.clone(),
-                };
-                let items = self.inspect_folder(&rule_root, &target_dir);
-                let result = find_visually_similar_photos_rust(
-                    &anchor_file_path,
-                    &items,
-                    &self.index_db,
+                let anchor = str_field("anchorFilePath");
+                let photos = self.inspect_rule(
+                    &str_field("ruleID"),
+                    opt_str_field("relativeSubfolderPath").as_deref(),
+                )?;
+                let number = |key: &str| payload.get(key).and_then(|v| v.as_u64());
+                let max_results = number("maxResults").unwrap_or(24) as usize;
+                let min_similarity = number("minSimilarityPct").unwrap_or(74) as i32;
+                let anchor_photo = fast_media_summary(Path::new(&anchor), String::new());
+                self.photo_indexer.analyze_now(anchor_photo.as_slice())?;
+                let similar = find_similar_photos(
+                    self.index(),
+                    &anchor,
+                    &photos,
                     max_results,
-                    min_similarity_pct,
-                );
-                serde_json::to_value(result).map_err(|e| e.to_string())
+                    min_similarity,
+                )?;
+                serde_json::to_value(similar).map_err(|e| e.to_string())
             }
 
             "rotateMediaLossless" => {
@@ -2879,12 +2555,8 @@ impl VersoDaemon {
                         let group =
                             opt_str_field("undoGroupID").unwrap_or_else(|| next_unique_id("rotate"));
                         let outcomes = self.metadata_engine.rotate(&file_paths, degrees, &group);
-                        let rotated: Vec<String> = outcomes
-                            .iter()
-                            .filter(|outcome| outcome.error.is_none())
-                            .map(|outcome| outcome.path.to_string_lossy().to_string())
-                            .collect();
-                        self.index_db.clear_suggested_rotation(&rotated);
+                        // Without the index, the photos are only analyzed again.
+                        let _ = self.index().forget_rotations(&changed_paths(&outcomes));
                         self.metadata_result(&outcomes)
                     }
                 };
@@ -3147,11 +2819,11 @@ mod tests {
 
         let progress_events = Arc::new(Mutex::new(Vec::new()));
         let pe_clone = Arc::clone(&progress_events);
-        daemon.set_ai_progress_callback(Arc::new(move |evt| {
+        daemon.photo_indexer.set_listener(Arc::new(move |evt| {
             pe_clone.lock().unwrap().push(evt);
         }));
 
-        daemon.run_ai_indexing_pass_sync();
+        daemon.photo_indexer.run(&daemon.folders_to_index(), std::time::Duration::ZERO);
 
         let noop: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> = Arc::new(|_| {});
         let prog = daemon

@@ -83,7 +83,7 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
       case "rotateMediaLossless":
         return edit((item) => item);
       case "analyzeFolderScans":
-        return { insights: {}, duplicateGroups: [] };
+        return { insights: {}, duplicateGroups: [], dismissedKeys: [] };
       case "analyzeFolderPeople":
         throw new Error("the face model is not available");
       case "findVisuallySimilarPhotos":

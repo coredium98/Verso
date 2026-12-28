@@ -754,6 +754,7 @@ export function VersoStudio({
       .then((res) => {
         if (seq === scanReqSeqRef.current) {
           setScanInsights(res.insights);
+          setDismissedPredictionKeys((prev) => new Set([...prev, ...res.dismissedKeys]));
         }
       })
       .catch(() => {});
@@ -833,13 +834,13 @@ export function VersoStudio({
     );
   }, [dismissedPredictionKeys, language, scanInsights, singleSelected]);
 
-  const handleDismissPrediction = async (dismissKey: string, kind: "pred_date" | "ai_caption") => {
+  const handleDismissPrediction = async (dismissKey: string) => {
     setDismissedPredictionKeys((prev) => {
       const next = new Set(prev);
       next.add(dismissKey);
       return next;
     });
-    await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey], kind }).catch(() => {});
+    await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey] }).catch(() => {});
   };
 
   const handleApplySimilarPropagation = async () => {
@@ -880,7 +881,7 @@ export function VersoStudio({
       };
       return { ...prev, [filePath]: updated };
     });
-    await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey], kind }).catch(() => {});
+    await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey] }).catch(() => {});
   };
 
   // Leaving the view must also release the microphone.
@@ -1841,10 +1842,7 @@ export function VersoStudio({
                         type="button"
                         className="btn btn-quiet studio-compact-btn"
                         onClick={() =>
-                          void handleDismissPrediction(
-                            pendingPredictedDateSuggestion.dismissKey,
-                            "pred_date",
-                          )
+                          void handleDismissPrediction(pendingPredictedDateSuggestion.dismissKey)
                         }
                       >
                         {t.suggestionDismissAction}
@@ -2109,10 +2107,7 @@ export function VersoStudio({
                         type="button"
                         className="btn btn-quiet studio-compact-btn"
                         onClick={() =>
-                          void handleDismissPrediction(
-                            pendingLocalCaptionSuggestion.dismissKey,
-                            "ai_caption",
-                          )
+                          void handleDismissPrediction(pendingLocalCaptionSuggestion.dismissKey)
                         }
                       >
                         {t.suggestionDismissAction}

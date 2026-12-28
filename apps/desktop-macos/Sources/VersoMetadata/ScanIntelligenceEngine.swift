@@ -4,309 +4,11 @@ import ImageIO
 import VersoCore
 import Vision
 
-public struct PhotoScanInsightDTO: Codable, Sendable, Equatable {
-    public let filePath: String
-    public let suggestedDateISO: String?
-    public let suggestedDateRaw: String?
-    public let suggestedStoryText: String?
-    public let suggestedRotationDeg: Int
-    public let sceneTags: [String]
-    public let dhashHex: String?
-    public let detectedColorCast: String?
-    public let sharpnessScore: Double?
-
-    public init(
-        filePath: String,
-        suggestedDateISO: String?,
-        suggestedDateRaw: String?,
-        suggestedStoryText: String?,
-        suggestedRotationDeg: Int,
-        sceneTags: [String],
-        dhashHex: String?,
-        detectedColorCast: String? = nil,
-        sharpnessScore: Double? = nil
-    ) {
-        self.filePath = filePath
-        self.suggestedDateISO = suggestedDateISO
-        self.suggestedDateRaw = suggestedDateRaw
-        self.suggestedStoryText = suggestedStoryText
-        self.suggestedRotationDeg = suggestedRotationDeg
-        self.sceneTags = sceneTags
-        self.dhashHex = dhashHex
-        self.detectedColorCast = detectedColorCast
-        self.sharpnessScore = sharpnessScore
-    }
-}
-
-public struct DuplicateScanMemberDTO: Codable, Sendable, Equatable {
-    public let filePath: String
-    public let filename: String
-    public let relativeFolder: String
-    public let fileSizeBytes: Int64
-    public let pixelWidth: Int?
-    public let pixelHeight: Int?
-    public let modifiedAtUnixMs: Int64
-    public let isRecommendedMaster: Bool
-    public let sharpnessScore: Double?
-
-    public init(
-        filePath: String,
-        filename: String,
-        relativeFolder: String,
-        fileSizeBytes: Int64,
-        pixelWidth: Int?,
-        pixelHeight: Int?,
-        modifiedAtUnixMs: Int64,
-        isRecommendedMaster: Bool,
-        sharpnessScore: Double? = nil
-    ) {
-        self.filePath = filePath
-        self.filename = filename
-        self.relativeFolder = relativeFolder
-        self.fileSizeBytes = fileSizeBytes
-        self.pixelWidth = pixelWidth
-        self.pixelHeight = pixelHeight
-        self.modifiedAtUnixMs = modifiedAtUnixMs
-        self.isRecommendedMaster = isRecommendedMaster
-        self.sharpnessScore = sharpnessScore
-    }
-}
-
-public struct SimilarPhotoMatchDTO: Codable, Sendable, Equatable {
-    public let filePath: String
-    public let filename: String
-    public let relativeFolder: String
-    public let similarityPct: Int
-    public let hasDate: Bool
-    public let hasPlace: Bool
-
-    public init(
-        filePath: String,
-        filename: String,
-        relativeFolder: String,
-        similarityPct: Int,
-        hasDate: Bool,
-        hasPlace: Bool
-    ) {
-        self.filePath = filePath
-        self.filename = filename
-        self.relativeFolder = relativeFolder
-        self.similarityPct = similarityPct
-        self.hasDate = hasDate
-        self.hasPlace = hasPlace
-    }
-}
-
-public struct SimilarPhotosResultDTO: Codable, Sendable, Equatable {
-    public let anchorFilePath: String
-    public let matches: [SimilarPhotoMatchDTO]
-
-    public init(anchorFilePath: String, matches: [SimilarPhotoMatchDTO]) {
-        self.anchorFilePath = anchorFilePath
-        self.matches = matches
-    }
-}
-
-public struct DuplicateScanGroupDTO: Codable, Sendable, Equatable {
-    public let groupID: String
-    public let hammingDistance: Int
-    public let members: [DuplicateScanMemberDTO]
-
-    public init(groupID: String, hammingDistance: Int, members: [DuplicateScanMemberDTO]) {
-        self.groupID = groupID
-        self.hammingDistance = hammingDistance
-        self.members = members
-    }
-}
-
-public struct FolderScanAnalysisDTO: Codable, Sendable, Equatable {
-    public let insights: [String: PhotoScanInsightDTO]
-    public let duplicateGroups: [DuplicateScanGroupDTO]
-
-    public init(
-        insights: [String: PhotoScanInsightDTO],
-        duplicateGroups: [DuplicateScanGroupDTO]
-    ) {
-        self.insights = insights
-        self.duplicateGroups = duplicateGroups
-    }
-}
-
-/// 100% on-device scan intelligence engine:
-/// - Extracts verifiable printed quartz film date suggestions (`'95 07 30`, `30 7 '95`, `1985.08.14`) without ever auto-mutating files.
-/// - Pairs back-of-photo (`_verso`, `_back`, `_dos`) OCR transcriptions as verifiable story suggestions.
-/// - Classifies 1,303 visual scene concepts via Apple Vision (`VNClassifyImageRequest`) for offline natural-language search.
-/// - Computes 64-bit perceptual difference hashes (`dHash`) to surface duplicate/near-duplicate scans.
+/// Looks at one photo with Apple Vision, only on this Mac: what it shows, the text and the date
+/// printed on it, its sharpness, its colors and its orientation. Never changes a file.
 public enum ScanIntelligenceEngine {
-    public static func makeDateDismissKey(filePath: String) -> String {
-        "ocr_date:\(filePath)"
-    }
-
-    public static func makeStoryDismissKey(filePath: String) -> String {
-        "ocr_story:\(filePath)"
-    }
-
-    public static func makeRotationDismissKey(filePath: String) -> String {
-        "rotation:\(filePath)"
-    }
-
-    public static func makeColorCastDismissKey(filePath: String) -> String {
-        "color_cast:\(filePath)"
-    }
-
-    public static func analyzeFolder(
-        items: [MediaMetadataSummary],
-        indexDB: VersoIndexDB = .shared,
-        indexMissing: Bool = true
-    ) async -> FolderScanAnalysisDTO {
-        let localPhotos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
-        guard !localPhotos.isEmpty else {
-            return FolderScanAnalysisDTO(insights: [:], duplicateGroups: [])
-        }
-
-        let allPaths = localPhotos.map(\.filePath)
-        var mediaRows = indexDB.lookupMedia(forPaths: allPaths)
-        let existingFaces = indexDB.lookupFaces(forPaths: allPaths)
-
-        let needsScanPass = indexMissing
-            ? localPhotos.filter { photo in
-                guard let row = mediaRows[photo.filePath] else { return true }
-                if row.fileSize != photo.fileSizeBytes || row.mtimeMs != photo.modifiedAtUnixMs {
-                    return true
-                }
-                return row.dhash == nil || row.sharpnessScore == nil || row.featurePrint.isEmpty
-            }
-            : []
-
-        if !needsScanPass.isEmpty {
-            let maxConcurrency = 2
-            var pendingUpdates: [(media: IndexedMediaRow, faces: [IndexedFaceRow])] = []
-            pendingUpdates.reserveCapacity(min(20, needsScanPass.count))
-
-            await withTaskGroup(of: IndexedMediaRow?.self) { group in
-                var iterator = needsScanPass.makeIterator()
-                var active = 0
-
-                while active < maxConcurrency, let photo = iterator.next() {
-                    active += 1
-                    let prevRot = mediaRows[photo.filePath]?.suggestedRotationDeg ?? 0
-                    group.addTask {
-                        Self.extractSinglePhotoMediaRow(photo: photo, fallbackRotationDeg: prevRot)
-                    }
-                }
-
-                while let result = await group.next() {
-                    active -= 1
-                    if let row = result {
-                        mediaRows[row.filePath] = row
-                        let keepFaces = existingFaces[row.filePath] ?? []
-                        pendingUpdates.append((media: row, faces: keepFaces))
-                        if pendingUpdates.count >= 16 {
-                            indexDB.upsertPhotoBatch(pendingUpdates)
-                            pendingUpdates.removeAll(keepingCapacity: true)
-                        }
-                    }
-
-                    if let nextPhoto = iterator.next() {
-                        active += 1
-                        let prevRot = mediaRows[nextPhoto.filePath]?.suggestedRotationDeg ?? 0
-                        group.addTask {
-                            Self.extractSinglePhotoMediaRow(photo: nextPhoto, fallbackRotationDeg: prevRot)
-                        }
-                    }
-                }
-            }
-
-            if !pendingUpdates.isEmpty {
-                indexDB.upsertPhotoBatch(pendingUpdates)
-            }
-        }
-
-        let dismissed = indexDB.loadDismissedKeys()
-        return buildAnalysis(
-            localPhotos: localPhotos,
-            mediaRows: mediaRows,
-            dismissedKeys: dismissed
-        )
-    }
-
-    /// Pure deterministic insight & duplicate builder over indexed rows (directly unit-testable).
-    public static func buildAnalysis(
-        localPhotos: [MediaMetadataSummary],
-        mediaRows: [String: IndexedMediaRow],
-        dismissedKeys: Set<String>
-    ) -> FolderScanAnalysisDTO {
-        // Map companion `_verso` / `_back` / `_dos` OCR texts to their front photo stem
-        var versoTextByFrontStem: [String: String] = [:]
-        for photo in localPhotos {
-            if let frontStem = extractFrontStemFromVersoFilename(
-                filename: photo.filename,
-                relativeFolder: photo.relativeFolder
-            ),
-            let text = mediaRows[photo.filePath]?.ocrText?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !text.isEmpty {
-                versoTextByFrontStem[frontStem] = text
-            }
-        }
-
-        var insights: [String: PhotoScanInsightDTO] = [:]
-        insights.reserveCapacity(localPhotos.count)
-
-        for photo in localPhotos {
-            guard let row = mediaRows[photo.filePath] else { continue }
-
-            let dateDismissed = dismissedKeys.contains(makeDateDismissKey(filePath: photo.filePath))
-            let storyDismissed = dismissedKeys.contains(makeStoryDismissKey(filePath: photo.filePath))
-            let rotDismissed = dismissedKeys.contains(makeRotationDismissKey(filePath: photo.filePath))
-            let castDismissed = dismissedKeys.contains(makeColorCastDismissKey(filePath: photo.filePath))
-
-            let stemKey = canonicalPhotoStemKey(filename: photo.filename, relativeFolder: photo.relativeFolder)
-            let pairedVersoText = versoTextByFrontStem[stemKey]
-            let directText = row.ocrText?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let candidateStory: String?
-            if storyDismissed {
-                candidateStory = nil
-            } else if let paired = pairedVersoText, !paired.isEmpty {
-                candidateStory = paired
-            } else if let direct = directText, direct.count >= 12 {
-                candidateStory = direct
-            } else {
-                candidateStory = nil
-            }
-
-            let dhashHex = row.dhash.map { String(format: "%016llx", $0) }
-            let effectiveCast: String? = castDismissed ? nil : row.detectedColorCast
-
-            insights[photo.filePath] = PhotoScanInsightDTO(
-                filePath: photo.filePath,
-                suggestedDateISO: dateDismissed ? nil : row.ocrDateISO,
-                suggestedDateRaw: dateDismissed ? nil : row.ocrDateRaw,
-                suggestedStoryText: candidateStory,
-                suggestedRotationDeg: rotDismissed ? 0 : row.suggestedRotationDeg,
-                sceneTags: row.sceneTags,
-                dhashHex: dhashHex,
-                detectedColorCast: effectiveCast,
-                sharpnessScore: row.sharpnessScore
-            )
-        }
-
-        let duplicateGroups = findDuplicateGroups(
-            localPhotos: localPhotos,
-            mediaRows: mediaRows,
-            maxHammingDistance: 5
-        )
-
-        return FolderScanAnalysisDTO(insights: insights, duplicateGroups: duplicateGroups)
-    }
-
-    public static func extractSinglePhotoMediaRow(
-        photo: MediaMetadataSummary,
-        fallbackRotationDeg: Int
-    ) -> IndexedMediaRow? {
-        guard let cgImage = FaceDetector.decodeUprightCGImage(inFilePath: photo.filePath, maxPixelSize: 1024) else {
-            return nil
-        }
-
+    /// `faceRotationDeg` is the rotation suggested by the faces, 0 when there is none.
+    static func scan(_ cgImage: CGImage, faceRotationDeg: Int) -> PhotoScan {
         let dhash = computeDHash64(cgImage: cgImage)
         let sharpnessScore = computeSharpnessScore(cgImage: cgImage)
         let colorCast = ScanRestorationEngine.classifyColorCast(cgImage: cgImage)
@@ -330,7 +32,7 @@ public enum ScanIntelligenceEngine {
 
         let suggestedRotation = detectSuggestedRotationDeg(
             cgImage: cgImage,
-            fallbackRotationDeg: fallbackRotationDeg
+            fallbackRotationDeg: faceRotationDeg
         )
 
         let sceneTags: [String] = (classifyReq.results ?? [])
@@ -359,19 +61,16 @@ public enum ScanIntelligenceEngine {
         }
         let joinedNarrative = narrativeLines.isEmpty ? nil : narrativeLines.joined(separator: " ")
 
-        return IndexedMediaRow(
-            filePath: photo.filePath,
-            fileSize: photo.fileSizeBytes,
-            mtimeMs: photo.modifiedAtUnixMs,
+        return PhotoScan(
             dhash: dhash,
-            suggestedRotationDeg: suggestedRotation,
-            ocrDateISO: parsedStamp?.isoDate,
+            rotationDeg: suggestedRotation,
+            ocrDateIso: parsedStamp?.isoDate,
             ocrDateRaw: parsedStamp?.rawSnippet,
             ocrText: joinedNarrative,
             sceneTags: sceneTags,
-            sharpnessScore: sharpnessScore,
-            detectedColorCast: colorCast,
-            featurePrint: featurePrint
+            sharpness: sharpnessScore,
+            colorCast: colorCast,
+            featurePrint: Data(vector: featurePrint)
         )
     }
 
@@ -428,17 +127,6 @@ public enum ScanIntelligenceEngine {
         let variance = max(0.0, (sumSq / Double(count)) - (mean * mean))
         let scaled = min(100.0, (log10(1.0 + variance) / 4.2) * 100.0)
         return (scaled * 10.0).rounded() / 10.0
-    }
-
-    /// Extracts an L2-normalized float scene descriptor via Apple Vision `VNGenerateImageFeaturePrintRequest`.
-    public static func extractFeaturePrint(cgImage: CGImage) -> [Float] {
-        let req = VNGenerateImageFeaturePrintRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
-        try? handler.perform([req])
-        guard let obs = req.results?.first as? VNFeaturePrintObservation else {
-            return []
-        }
-        return extractNormalizedFloats(from: obs)
     }
 
     private static func extractNormalizedFloats(from observation: VNFeaturePrintObservation) -> [Float] {
@@ -511,95 +199,6 @@ public enum ScanIntelligenceEngine {
             }
         }
         return bestDegrees
-    }
-
-    /// Finds visually similar same-scene photos within `items` purely read-only against cached SQLite feature prints.
-    public static func findVisuallySimilar(
-        anchorFilePath: String,
-        items: [MediaMetadataSummary],
-        indexDB: VersoIndexDB = .shared,
-        maxResults: Int = 24,
-        minSimilarityPct: Int = 74
-    ) -> SimilarPhotosResultDTO {
-        let localPhotos = items.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
-        guard !localPhotos.isEmpty else {
-            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
-        }
-
-        var allPaths = localPhotos.map(\.filePath)
-        if !allPaths.contains(anchorFilePath) {
-            allPaths.append(anchorFilePath)
-        }
-        let mediaRows = indexDB.lookupMedia(forPaths: allPaths)
-
-        var anchorPrint = mediaRows[anchorFilePath]?.featurePrint ?? []
-        if anchorPrint.isEmpty,
-           let anchorCG = FaceDetector.decodeUprightCGImage(inFilePath: anchorFilePath, maxPixelSize: 512) {
-            anchorPrint = extractFeaturePrint(cgImage: anchorCG)
-        }
-        guard !anchorPrint.isEmpty else {
-            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
-        }
-
-        return findVisuallySimilar(
-            anchorFilePath: anchorFilePath,
-            anchorFeaturePrint: anchorPrint,
-            localPhotos: localPhotos,
-            mediaRows: mediaRows,
-            maxResults: maxResults,
-            minSimilarityPct: minSimilarityPct
-        )
-    }
-
-    /// Pure deterministic visual similarity matcher over preloaded feature print vectors (directly unit-testable).
-    public static func findVisuallySimilar(
-        anchorFilePath: String,
-        anchorFeaturePrint: [Float],
-        localPhotos: [MediaMetadataSummary],
-        mediaRows: [String: IndexedMediaRow],
-        maxResults: Int = 24,
-        minSimilarityPct: Int = 74
-    ) -> SimilarPhotosResultDTO {
-        guard !anchorFeaturePrint.isEmpty else {
-            return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: [])
-        }
-
-        var scored: [SimilarPhotoMatchDTO] = []
-        for photo in localPhotos where photo.filePath != anchorFilePath {
-            guard let fp = mediaRows[photo.filePath]?.featurePrint,
-                  fp.count == anchorFeaturePrint.count else {
-                continue
-            }
-            let cos = FaceEmbeddingEngine.cosineSimilarity(anchorFeaturePrint, fp)
-            let pct = max(0, min(100, Int((Double(cos) * 100.0).rounded())))
-            guard pct >= minSimilarityPct else { continue }
-
-            let hasDate = !(photo.captureDateRaw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-            let hasPlace = photo.gps != nil
-                || !(photo.city?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                || !(photo.sublocation?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-
-            scored.append(
-                SimilarPhotoMatchDTO(
-                    filePath: photo.filePath,
-                    filename: photo.filename,
-                    relativeFolder: photo.relativeFolder,
-                    similarityPct: pct,
-                    hasDate: hasDate,
-                    hasPlace: hasPlace
-                )
-            )
-        }
-
-        scored.sort { lhs, rhs in
-            if lhs.similarityPct != rhs.similarityPct {
-                return lhs.similarityPct > rhs.similarityPct
-            }
-            return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
-        }
-
-        let capped = maxResults > 0 ? Array(scored.prefix(maxResults)) : scored
-        return SimilarPhotosResultDTO(anchorFilePath: anchorFilePath, matches: capped)
     }
 
     private static func recognizeRotatedEdgeText(cgImage: CGImage) -> [String] {
@@ -737,32 +336,7 @@ public enum ScanIntelligenceEngine {
         return (String(text[fullRange]), groups)
     }
 
-    // MARK: - Back-of-Photo (`_verso` / `_back` / `_dos`) Stem Pairing
-
-    public static func canonicalPhotoStemKey(filename: String, relativeFolder: String) -> String {
-        let ext = (filename as NSString).pathExtension
-        var stem = ext.isEmpty ? filename : String(filename.dropLast(ext.count + 1))
-        stem = stem.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return "\(relativeFolder.lowercased())::\(stem)"
-    }
-
-    public static func extractFrontStemFromVersoFilename(filename: String, relativeFolder: String) -> String? {
-        let ext = (filename as NSString).pathExtension
-        let rawStem = (ext.isEmpty ? filename : String(filename.dropLast(ext.count + 1)))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        let suffixes = ["_verso", "-verso", " verso", "_back", "-back", " back", "_dos", "-dos", " dos"]
-        for suffix in suffixes where rawStem.hasSuffix(suffix) {
-            let base = String(rawStem.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !base.isEmpty {
-                return "\(relativeFolder.lowercased())::\(base)"
-            }
-        }
-        return nil
-    }
-
-    // MARK: - 64-Bit Perceptual Difference Hash (`dHash`) & Duplicate Grouping
+    // MARK: - 64-Bit Perceptual Difference Hash (`dHash`)
 
     /// Renders `cgImage` into a `9x8` grayscale buffer and computes a 64-bit horizontal gradient hash (`dHash`).
     public static func computeDHash64(cgImage: CGImage) -> UInt64? {
@@ -801,82 +375,5 @@ public enum ScanIntelligenceEngine {
             }
         }
         return hash
-    }
-
-    public static func hammingDistance(_ a: UInt64, _ b: UInt64) -> Int {
-        (a ^ b).nonzeroBitCount
-    }
-
-    public static func findDuplicateGroups(
-        localPhotos: [MediaMetadataSummary],
-        mediaRows: [String: IndexedMediaRow],
-        maxHammingDistance: Int = 5
-    ) -> [DuplicateScanGroupDTO] {
-        let hashedPhotos: [(photo: MediaMetadataSummary, hash: UInt64)] = localPhotos.compactMap { p in
-            guard let h = mediaRows[p.filePath]?.dhash else { return nil }
-            return (p, h)
-        }
-
-        let similar = PhotoGrouping.similarHashes(hashedPhotos.map(\.hash), maxDistance: maxHammingDistance)
-        var groups: [DuplicateScanGroupDTO] = []
-        for group in similar {
-            let members = group.members.map { hashedPhotos[$0].photo }
-            // Rank master candidate: lossless TIFF/PNG > pixel area (or optical sharpness when resolution is within 10%) > largest byte size
-            let sorted = members.sorted { lhs, rhs in
-                let lhsLossless = isLosslessExtension(lhs.filename) ? 1 : 0
-                let rhsLossless = isLosslessExtension(rhs.filename) ? 1 : 0
-                if lhsLossless != rhsLossless { return lhsLossless > rhsLossless }
-
-                let lhsPixels = (lhs.pixelWidth ?? 0) * (lhs.pixelHeight ?? 0)
-                let rhsPixels = (rhs.pixelWidth ?? 0) * (rhs.pixelHeight ?? 0)
-                let maxPixels = max(lhsPixels, rhsPixels)
-                let minPixels = min(lhsPixels, rhsPixels)
-                let similarResolution = maxPixels == 0 || Double(minPixels) / Double(maxPixels) >= 0.90
-
-                let lhsSharp = mediaRows[lhs.filePath]?.sharpnessScore ?? 0.0
-                let rhsSharp = mediaRows[rhs.filePath]?.sharpnessScore ?? 0.0
-                if similarResolution && abs(lhsSharp - rhsSharp) >= 2.0 {
-                    return lhsSharp > rhsSharp
-                }
-
-                if lhsPixels != rhsPixels { return lhsPixels > rhsPixels }
-                if abs(lhsSharp - rhsSharp) >= 0.5 { return lhsSharp > rhsSharp }
-
-                return lhs.fileSizeBytes > rhs.fileSizeBytes
-            }
-
-            let dtos: [DuplicateScanMemberDTO] = sorted.enumerated().map { idx, m in
-                DuplicateScanMemberDTO(
-                    filePath: m.filePath,
-                    filename: m.filename,
-                    relativeFolder: m.relativeFolder,
-                    fileSizeBytes: m.fileSizeBytes,
-                    pixelWidth: m.pixelWidth,
-                    pixelHeight: m.pixelHeight,
-                    modifiedAtUnixMs: m.modifiedAtUnixMs,
-                    isRecommendedMaster: idx == 0,
-                    sharpnessScore: mediaRows[m.filePath]?.sharpnessScore
-                )
-            }
-            groups.append(
-                DuplicateScanGroupDTO(
-                    groupID: "dup-\(dtos[0].filePath)",
-                    hammingDistance: group.minDistance,
-                    members: dtos
-                )
-            )
-        }
-
-        return groups.sorted { lhs, rhs in
-            if lhs.hammingDistance != rhs.hammingDistance {
-                return lhs.hammingDistance < rhs.hammingDistance
-            }
-            return lhs.members.count > rhs.members.count
-        }
-    }
-
-    private static func isLosslessExtension(_ filename: String) -> Bool {
-        let ext = (filename as NSString).pathExtension.lowercased()
-        return ext == "tif" || ext == "tiff" || ext == "png"
     }
 }

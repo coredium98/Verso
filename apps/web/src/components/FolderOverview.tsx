@@ -118,6 +118,7 @@ export function FolderOverview({
   const aiIndexRevision = useAIIndexRevision();
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
+  const [refusedKeys, setRefusedKeys] = useState<string[]>([]);
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
   const [exportingBook, setExportingBook] = useState(false);
 
@@ -145,6 +146,7 @@ export function FolderOverview({
         if (!cancelled) {
           setDuplicateGroups(res.duplicateGroups);
           setScanInsights(res.insights);
+          setRefusedKeys(res.dismissedKeys);
         }
       })
       .catch(() => {});
@@ -516,6 +518,7 @@ export function FolderOverview({
         relativeSubfolderPath={selectedSubfolderPath}
         items={items}
         scanInsights={scanInsights}
+        refusedKeys={refusedKeys}
         streamingMetadata={streamingMetadata}
         language={language}
         t={t}

@@ -1,5 +1,6 @@
 
-use verso_core::daemon::{AIIndexProgressDTO, MediaMetadataBatchEventDTO, VersoDaemon};
+use verso_core::daemon::{MediaMetadataBatchEventDTO, VersoDaemon};
+use verso_core::photo_indexer::IndexingProgress;
 use verso_core::thumbnails::ThumbnailService;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -67,7 +68,7 @@ fn emit_media_batch_to_webview(app: &AppHandle, event: &MediaMetadataBatchEventD
     }
 }
 
-fn emit_ai_progress_to_webview(app: &AppHandle, event: &AIIndexProgressDTO) {
+fn emit_ai_progress_to_webview(app: &AppHandle, event: &IndexingProgress) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -145,10 +146,10 @@ pub fn run() {
         .manage(thumbs)
         .setup(move |app| {
             let app_handle = app.handle().clone();
-            daemon_for_setup.set_ai_progress_callback(Arc::new(move |progress| {
+            daemon_for_setup.photo_indexer.set_listener(Arc::new(move |progress| {
                 emit_ai_progress_to_webview(&app_handle, &progress);
             }));
-            daemon_for_setup.schedule_startup_ai_indexing();
+            daemon_for_setup.start_photo_indexing();
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("verso", move |_ctx, request, responder| {

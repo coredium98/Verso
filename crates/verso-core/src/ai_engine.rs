@@ -1,12 +1,15 @@
-use crate::index_db::{l2_normalize, IndexedFaceRow, IndexedMediaRow};
-use crate::metadata::{FaceRegion, MediaMetadataDTO};
+use crate::grouping::l2_normalize;
+use crate::metadata::FaceRegion;
+use crate::photo_index::{DetectedFace, PhotoAnalysis, PhotoScan, PhotoStamp};
 use crate::scan_restoration::classify_color_cast_image;
+use crate::thumbnails::open_upright;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbImage};
 use std::collections::VecDeque;
 use std::path::Path;
 
-pub const LOCAL_AI_MODEL_ID: &str = "verso-local-vision-128d";
+/// Change it with every change of the results, so that the photos are analyzed again.
+pub const LOCAL_AI_MODEL_ID: &str = "verso-local-vision-128d-2";
 
 /// Computes a 64-bit horizontal gradient perceptual hash (`dHash`) directly from an already decoded image.
 pub fn compute_dhash64_image(img: &DynamicImage) -> u64 {
@@ -142,19 +145,15 @@ pub fn extract_scene_feature_print(img: &DynamicImage) -> Vec<f32> {
 }
 
 /// Checks if a portrait photo with 0 upright faces yields a valid upright face when rotated 90 CW or 270 CW.
-pub fn detect_suggested_rotation_deg(
-    file_path: &str,
-    img: &DynamicImage,
-    upright_faces: &[IndexedFaceRow],
-) -> i32 {
+fn detect_suggested_rotation_deg(img: &DynamicImage, upright_faces: &[DetectedFace]) -> i32 {
     if !upright_faces.is_empty() {
         return 0;
     }
     let small = img.resize(200, 200, FilterType::Triangle);
     let rot90 = small.rotate90();
-    let f90 = detect_and_embed_faces(file_path, &rot90);
+    let f90 = detect_and_embed_faces(&rot90);
     let rot270 = small.rotate270();
-    let f270 = detect_and_embed_faces(file_path, &rot270);
+    let f270 = detect_and_embed_faces(&rot270);
 
     if f90.is_empty() && f270.is_empty() {
         return 0;
@@ -692,7 +691,7 @@ pub fn extract_face_embedding_for_region(rgb: &RgbImage, x: f64, y: f64, width: 
 
 /// Detects face candidate regions locally in pure Rust using YCbCr skin-chroma connected components
 /// + internal facial feature contrast validation, then extracts 128-D L2-normalized descriptors.
-pub fn detect_and_embed_faces(file_path: &str, img: &DynamicImage) -> Vec<IndexedFaceRow> {
+fn detect_and_embed_faces(img: &DynamicImage) -> Vec<DetectedFace> {
     let (orig_w, orig_h) = img.dimensions();
     if orig_w < 32 || orig_h < 32 {
         return Vec::new();
@@ -865,95 +864,65 @@ pub fn detect_and_embed_faces(file_path: &str, img: &DynamicImage) -> Vec<Indexe
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
-    let mut rows = Vec::with_capacity(kept.len());
-    for (idx, b) in kept.into_iter().enumerate() {
-        let emb = extract_face_embedding_for_region(&work, b.x, b.y, b.width, b.height);
-        if emb.is_empty() {
-            continue;
-        }
-        rows.push(IndexedFaceRow {
-            face_key: format!("{}#{}", file_path, idx),
-            file_path: file_path.to_string(),
+    kept.into_iter()
+        .map(|b| DetectedFace {
+            embedding: extract_face_embedding_for_region(&work, b.x, b.y, b.width, b.height),
             x: b.x,
             y: b.y,
             width: b.width,
             height: b.height,
-            roll_deg: 0.0,
-            embedding_model: LOCAL_AI_MODEL_ID.to_string(),
-            embedding: emb,
-        });
-    }
-    rows
+        })
+        .filter(|face| !face.embedding.is_empty())
+        .collect()
 }
 
 /// On-demand single-photo face detector for the `detectFaces` IPC command on Windows/cross-platform.
 pub fn detect_faces_in_file_rust(file_path: &str) -> Vec<FaceRegion> {
-    let Ok(img) = image::open(Path::new(file_path)) else {
-        return Vec::new();
-    };
-    detect_and_embed_faces(file_path, &img)
-        .into_iter()
-        .map(|row| row.as_face_region())
+    let faces = open_upright(Path::new(file_path)).map(|img| detect_and_embed_faces(&img));
+    let faces = faces.iter().flatten().enumerate();
+    faces
+        .map(|(position, face)| face.region(file_path, position, LOCAL_AI_MODEL_ID))
         .collect()
 }
 
-/// Complete 100% local single-photo AI indexing pass (dHash + scene tags + faces + 128-D embeddings + local OCR).
-pub fn index_single_photo_rust(
-    photo: &MediaMetadataDTO,
-) -> Option<(IndexedMediaRow, Vec<IndexedFaceRow>)> {
-    let path = Path::new(&photo.file_path);
-    let img = image::open(path).ok()?;
-
-    let dhash = compute_dhash64_image(&img);
-    let sharpness_score = compute_sharpness_score(&img);
-    let detected_color_cast = classify_color_cast_image(&img);
-    let feature_print = extract_scene_feature_print(&img);
-
+/// Complete local analysis of one photo. `None` when the picture cannot be read.
+pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
+    let path = Path::new(&photo.path);
+    let img = open_upright(path)?;
+    let faces = detect_and_embed_faces(&img);
     let mut scene_tags = classify_scene_tags(&img);
-    let faces = detect_and_embed_faces(&photo.file_path, &img);
     if !faces.is_empty() && !scene_tags.iter().any(|t| t == "people") {
         scene_tags.push("people".to_string());
     }
-    let suggested_rotation_deg = detect_suggested_rotation_deg(&photo.file_path, &img, &faces);
 
     let ocr_lines = recognize_text_lines_local(path);
-    let parsed_date = parse_film_date_stamp(&ocr_lines);
+    let (ocr_date_iso, ocr_date_raw) = parse_film_date_stamp(&ocr_lines).unzip();
     let narrative_lines: Vec<String> = ocr_lines
         .into_iter()
         .filter(|line| line.chars().filter(|c| c.is_alphabetic()).count() >= 4)
         .collect();
-    let ocr_text = if narrative_lines.is_empty() {
-        None
-    } else {
-        Some(narrative_lines.join(" "))
-    };
 
-    let row = IndexedMediaRow {
-        file_path: photo.file_path.clone(),
-        file_size: photo.file_size_bytes,
-        mtime_ms: photo.modified_at_unix_ms,
-        dhash: Some(dhash),
-        suggested_rotation_deg,
-        ocr_date_iso: parsed_date.as_ref().map(|d| d.0.clone()),
-        ocr_date_raw: parsed_date.as_ref().map(|d| d.1.clone()),
-        ocr_text,
+    let scan = PhotoScan {
+        dhash: Some(compute_dhash64_image(&img)),
+        rotation_deg: detect_suggested_rotation_deg(&img, &faces),
+        ocr_date_iso,
+        ocr_date_raw,
+        ocr_text: (!narrative_lines.is_empty()).then(|| narrative_lines.join(" ")),
         scene_tags,
-        sharpness_score: Some(sharpness_score),
-        detected_color_cast: Some(detected_color_cast),
-        feature_print,
+        sharpness: Some(compute_sharpness_score(&img)),
+        color_cast: Some(classify_color_cast_image(&img)),
+        feature_print: extract_scene_feature_print(&img),
     };
-
-    Some((row, faces))
+    Some(PhotoAnalysis { photo, scan, faces })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::grouping::similarity;
-    use crate::index_db::{cluster_indexed_faces, VersoIndexDB};
-    use crate::naming::MediaKind;
+    use crate::metadata::fast_media_summary;
+    use crate::photo_index::{analyze_people, analyze_scans, PhotoIndex};
     use image::Rgb;
-    use std::collections::HashSet;
 
     fn create_synthetic_portrait(path: &Path, bg: [u8; 3], skin: [u8; 3], eye_shift: i32) {
         let mut img = RgbImage::from_pixel(240, 240, Rgb(bg));
@@ -1047,65 +1016,28 @@ mod tests {
         create_synthetic_portrait(&p1, [70, 145, 225], [220, 168, 138], 0);
         create_synthetic_portrait(&p2, [65, 140, 220], [218, 166, 136], 0);
 
-        let make_dto = |p: &Path, name: &str| MediaMetadataDTO {
-            file_path: p.to_string_lossy().to_string(),
-            filename: name.to_string(),
-            media_kind: MediaKind::Photo,
-            file_size_bytes: std::fs::metadata(p).unwrap().len(),
-            pixel_width: Some(240),
-            pixel_height: Some(240),
-            capture_date_raw: None,
-            camera_make: None,
-            camera_model: None,
-            gps: None,
-            city: None,
-            state: None,
-            country: None,
-            sublocation: None,
-            caption: None,
-            people: Vec::new(),
-            face_regions: Vec::new(),
-            relative_folder: String::new(),
-            modified_at_unix_ms: 1700000000000,
-            is_cloud_evicted: false,
-            metadata_loaded: true,
-        };
+        let photos = [&p1, &p2].map(|path| fast_media_summary(path, String::new()).unwrap());
+        let analyses = photos.each_ref().map(|photo| analyze_photo(photo.into()).unwrap());
+        for analysis in &analyses {
+            assert_eq!(analysis.faces.len(), 1);
+            assert_eq!(analysis.faces[0].embedding.len(), 128);
+            assert_eq!(analysis.scan.feature_print.len(), 96);
+        }
+        let [first, second] = analyses.each_ref().map(|a| a.faces[0].embedding.as_slice());
+        assert!(similarity(first, second) > 0.90);
 
-        let dto1 = make_dto(&p1, "portrait_1.png");
-        let dto2 = make_dto(&p2, "portrait_2.png");
+        let index = PhotoIndex::new(tmp.join("index.sqlite"));
+        index.save(LOCAL_AI_MODEL_ID, &analyses).unwrap();
+        let people = analyze_people(&index, &photos, &[], LOCAL_AI_MODEL_ID).unwrap();
+        assert_eq!(people.unknown_clusters.len(), 1);
+        assert_eq!(people.unknown_clusters[0].distinct_photo_count, 2);
 
-        let (row1, faces1) = index_single_photo_rust(&dto1).expect("portrait 1 indexed");
-        let (row2, faces2) = index_single_photo_rust(&dto2).expect("portrait 2 indexed");
-
-        assert_eq!(faces1.len(), 1);
-        assert_eq!(faces2.len(), 1);
-        assert_eq!(faces1[0].embedding.len(), 128);
-        assert!(row1.scene_tags.iter().any(|t| t == "sky"));
-        assert!(row1.scene_tags.iter().any(|t| t == "people"));
-        assert!(similarity(&faces1[0].embedding, &faces2[0].embedding) > 0.90);
-
-        let db_path = tmp.join("index.sqlite");
-        let db = VersoIndexDB::new(Some(db_path));
-        db.upsert_photo_full(&row1, &faces1);
-        db.upsert_photo_full(&row2, &faces2);
-
-        let paths = vec![dto1.file_path.clone(), dto2.file_path.clone()];
-        let loaded_faces = db.lookup_faces(&paths);
-        let analysis = cluster_indexed_faces(
-            &[dto1, dto2],
-            &loaded_faces,
-            &HashSet::new(),
-            LOCAL_AI_MODEL_ID,
-            true,
-        );
-        assert_eq!(analysis.unknown_clusters.len(), 1);
-        assert_eq!(analysis.unknown_clusters[0].distinct_photo_count, 2);
-
-        let loaded_media = db.lookup_media(&paths);
-        assert_eq!(loaded_media.len(), 2);
-        assert!(loaded_media[&paths[0]].scene_tags.iter().any(|t| t == "sky"));
-        assert!(loaded_media[&paths[0]].sharpness_score.unwrap_or(0.0) > 10.0);
-        assert_eq!(loaded_media[&paths[0]].feature_print.len(), 96);
+        let scans = analyze_scans(&index, &photos).unwrap();
+        let insight = &scans.insights[&photos[0].file_path];
+        for tag in ["sky", "people"] {
+            assert!(insight.scene_tags.iter().any(|t| t == tag), "{tag}");
+        }
+        assert!(insight.sharpness_score.unwrap() > 10.0);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import VersoMetadata
 
-/// Real shared core with an undo history inside `folder`.
+/// Real shared core with its undo history and photo index inside `folder`.
 func makeSharedCore(in folder: URL) -> SharedCore {
-    SharedCore(undoDirectory: folder.appendingPathComponent("metadata-undo", isDirectory: true))
+    SharedCore(directory: folder)
 }
 
 func writeMetadata(_ patch: MediaMetadataPatch, to file: URL, core: SharedCore) throws {

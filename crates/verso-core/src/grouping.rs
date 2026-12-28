@@ -286,6 +286,27 @@ fn similar_faces<E: AsRef<[f32]> + Sync>(
     links
 }
 
+/// The vector with a length of 1, or nothing when it has no direction.
+pub fn l2_normalize(vector: &[f32]) -> Vec<f32> {
+    let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+    if norm <= 1e-8 {
+        return Vec::new();
+    }
+    vector.iter().map(|value| value / norm).collect()
+}
+
+/// Average direction of vectors of the same size. The others are ignored.
+pub fn centroid(vectors: &[&[f32]]) -> Vec<f32> {
+    let size = vectors.first().map_or(0, |first| first.len());
+    let mut sum = vec![0.0f32; size];
+    for vector in vectors.iter().filter(|vector| vector.len() == size) {
+        for (total, value) in sum.iter_mut().zip(*vector) {
+            *total += value;
+        }
+    }
+    l2_normalize(&sum)
+}
+
 /// Cosine similarity of two unit vectors, or -1 when they cannot be compared.
 pub fn similarity(a: &[f32], b: &[f32]) -> f32 {
     const LANES: usize = 16;

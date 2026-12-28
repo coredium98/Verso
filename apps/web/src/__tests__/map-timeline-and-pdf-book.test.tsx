@@ -73,7 +73,10 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
               });
             }
             if (msg.command === "analyzeFolderScans") {
-              return JSON.stringify({ ok: true, data: { insights: {}, duplicateGroups: [] } });
+              return JSON.stringify({
+                ok: true,
+                data: { insights: {}, duplicateGroups: [], dismissedKeys: [] },
+              });
             }
             if (msg.command === "applyMetadataBatch") {
               const p = msg.payload as { filePaths: string[]; patch: MediaMetadataPatchDTO };
