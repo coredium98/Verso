@@ -108,6 +108,8 @@ export const enCatalog: TranslationCatalog = {
   capitalizeFilesSectionLabel: "Synced filenames",
   numberExistingAction: "Number Existing Files",
   numberExistingTitle: "Number existing unnumbered files?",
+  numberExistingSummary:
+    "Unnumbered files: {files}, in {folders} folder(s). Files that already have a number stay as they are.",
   numberExistingAutoTitle: "Some existing files are not numbered yet",
   numberExistingConfirmButton: "Number Files",
   numberExistingNoneFound: "All media files are already numbered.",

@@ -66,8 +66,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     private unowned let daemon: DaemonController
     private var window: VersoWindow?
-    private var webView: VersoWebView?
+    private(set) var webView: VersoWebView?
     private var bridgeRouter: BridgeRouter?
+    private let sheets = WebSheets()
     private var observerToken: UUID?
     private var mediaBatchToken: UUID?
     private var aiProgressToken: UUID?
@@ -96,9 +97,12 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let router = BridgeRouter(daemon: daemon, windowController: self)
         contentController.addScriptMessageHandler(router, contentWorld: .page, name: "verso")
         self.bridgeRouter = router
+        contentController.addScriptMessageHandler(sheets, contentWorld: .page, name: WebSheets.handlerName)
 
         let config = WKWebViewConfiguration()
         config.userContentController = contentController
+        // The interface opens a sheet from an effect of React, not directly from a click.
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         if let webRoot = resolveWebRootDirectory() {
             config.setURLSchemeHandler(VersoAssetSchemeHandler(rootDirectory: webRoot), forURLScheme: "verso")
@@ -108,6 +112,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let wv = VersoWebView(frame: initialRect, configuration: config)
         wv.autoresizingMask = [.width, .height]
         wv.setValue(false, forKey: "drawsBackground")
+        wv.uiDelegate = sheets
 
         let dropContainer = FolderDropContainerView(frame: initialRect)
         dropContainer.autoresizingMask = [.width, .height]
@@ -271,8 +276,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             aiProgressToken = nil
         }
 
+        sheets.closeAll()
         if let wv = webView {
             wv.stopLoading()
+            wv.configuration.userContentController.removeScriptMessageHandler(
+                forName: WebSheets.handlerName,
+                contentWorld: .page
+            )
             wv.configuration.userContentController.removeScriptMessageHandler(forName: "verso", contentWorld: .page)
             wv.loadHTMLString("", baseURL: nil)
         }
@@ -290,7 +300,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
 
         let cwdWebDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("web/dist", isDirectory: true)
+            .appendingPathComponent("apps/web/dist", isDirectory: true)
         if FileManager.default.fileExists(atPath: cwdWebDir.appendingPathComponent("index.html").path) {
             return cwdWebDir
         }

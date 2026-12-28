@@ -55,6 +55,10 @@
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Platform chrome geometry */
+  /* Dialogs use these, because a sheet of macOS has its own viewport. */
+  --window-width: 100vw;
+  --window-height: 100vh;
+
   --titlebar-leading-inset: 76px;
   --titlebar-top-inset: 36px;
   --radius-control: 8px;

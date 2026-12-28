@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ContactFaceCropDTO, CreateContactResultDTO, UILanguage } from "../types/domain";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
 export interface CreateContactModalProps {
@@ -46,18 +46,6 @@ export function CreateContactModal({
   const [usePhotoAvatar, setUsePhotoAvatar] = useState(Boolean(photoFilePath));
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose]);
 
   const avatarPreviewUrl = photoFilePath
     ? buildThumbUrl(photoFilePath, 144, {
@@ -104,17 +92,15 @@ export function CreateContactModal({
     }
   };
 
-  return createPortal(
-    <div
-      className="modal-backdrop create-contact-backdrop"
-      data-testid="create-contact-modal"
-      onClick={onClose}
+  return (
+    <Dialog
+      title={t.createContactModalTitle}
+      className="modal-sheet"
+      testID="create-contact-modal"
+      busy={submitting}
+      onClose={onClose}
     >
-      <form
-        className="modal-sheet create-contact-sheet"
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => void handleSubmit(e)}
-      >
+      <form className="create-contact-sheet" onSubmit={(e) => void handleSubmit(e)}>
         <div className="create-contact-header">
           <div className="create-contact-avatar-shell">
             {avatarPreviewUrl && usePhotoAvatar ? (
@@ -217,6 +203,7 @@ export function CreateContactModal({
           </button>
           <button
             type="submit"
+            data-default-action
             className="btn btn-primary"
             data-testid="create-contact-submit-btn"
             disabled={!canSubmit}
@@ -225,7 +212,6 @@ export function CreateContactModal({
           </button>
         </div>
       </form>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }
