@@ -54,7 +54,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "undoRename", "undoLatestBatch", "clearActivity",
-             "setGlobalPause", "setShowMenuBarExtra", "setLanguage":
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences":
             return encodeSuccess(try await folders.forwardChange(command, payload: json(payload)))
 
         // The answer only holds a part of what changed.
@@ -64,7 +64,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             return encodeSuccess(answer)
 
         case "setLaunchAtLogin":
-            await folders.setLaunchAtLogin((payload["enabled"] as? Bool) ?? false)
+            try await folders.setLaunchAtLogin((payload["enabled"] as? Bool) ?? false)
             return encodeSuccess(try await folders.snapshot())
 
         case "pickAndAddFolder":

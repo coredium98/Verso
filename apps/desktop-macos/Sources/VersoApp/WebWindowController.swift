@@ -257,10 +257,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         window?.saveFrame(usingName: Self.frameAutosaveName)
         tearDownWebView()
-        if daemon.folders.state.showMenuBarExtra {
-            // Return to menu-bar-only accessory mode so zero Dock/GPU surface stays allocated while idle.
-            NSApp.setActivationPolicy(.accessory)
-        }
+        daemon.hideFromDockWhenIdle()
     }
 
     private func tearDownWebView() {

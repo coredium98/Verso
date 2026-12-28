@@ -2,7 +2,7 @@
 
 use super::actions::SeriesRequest;
 use super::inbox::InboxDecision;
-use super::model::FolderRule;
+use super::model::{Appearance, FolderRule, TextScale};
 use super::RuleBook;
 use crate::naming::{
     same_name, sanitize_prefix, sanitize_separator, CounterScope, MediaFilterMode, RuleTargetMode,
@@ -55,6 +55,16 @@ struct SubfolderRequest {
     #[serde(rename = "ruleID")]
     rule_id: String,
     relative_path: String,
+}
+
+/// Only what the person changed.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangedPreferences {
+    appearance: Option<Appearance>,
+    text_scale: Option<TextScale>,
+    high_contrast: Option<bool>,
+    checks_for_updates: Option<bool>,
 }
 
 /// One subfolder, or all of them.
@@ -197,6 +207,16 @@ impl RuleBook {
             "setLanguage" => run!(|r: Language| {
                 let language = if r.language == "en" { "en" } else { "fr" };
                 self.update(|state| state.ui_language = language.to_string());
+            }),
+            "setPreferences" => run!(|r: ChangedPreferences| {
+                self.update(|state| {
+                    let kept = &mut state.preferences;
+                    kept.appearance = r.appearance.unwrap_or(kept.appearance);
+                    kept.text_scale = r.text_scale.unwrap_or(kept.text_scale);
+                    kept.high_contrast = r.high_contrast.unwrap_or(kept.high_contrast);
+                    kept.checks_for_updates =
+                        r.checks_for_updates.unwrap_or(kept.checks_for_updates);
+                });
             }),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {

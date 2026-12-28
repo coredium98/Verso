@@ -9,7 +9,6 @@ struct NativeMenuAction: Encodable, Sendable {
         case focusSubfolderSearch
         case newSubfolder
         case undoLatestAction
-        case openSettings
         case checkForUpdates
         case selectTab
         case folderAdded

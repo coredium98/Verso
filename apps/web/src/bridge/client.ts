@@ -39,6 +39,7 @@ import type {
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
   WindowStateDTO,
+  PreferencesDTO,
 } from "../types/domain";
 
 export type BridgeCommandMap = {
@@ -59,6 +60,7 @@ export type BridgeCommandMap = {
   setShowMenuBarExtra: { payload: { visible: boolean }; result: AppSnapshot };
   setLaunchAtLogin: { payload: { enabled: boolean }; result: AppSnapshot };
   setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
+  setPreferences: { payload: Partial<PreferencesDTO>; result: AppSnapshot };
   updateWindow: { payload: WindowStateDTO; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   listFolderMedia: {
@@ -327,6 +329,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
     launchAtLoginEnabled: false,
     showMenuBarExtra: true,
     uiLanguage: "fr",
+    preferences: {
+      appearance: "system",
+      textScale: "normal",
+      highContrast: false,
+      checksForUpdates: true,
+    },
     rules: [
       {
         id: "demo-rule-1",
@@ -441,6 +449,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "setLanguage": {
         const p = payload as BridgeCommandMap["setLanguage"]["payload"];
         this.previewState = { ...this.previewState, uiLanguage: p.language };
+        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
+      }
+      case "setPreferences": {
+        const p = payload as BridgeCommandMap["setPreferences"]["payload"];
+        const preferences = { ...this.previewState.preferences, ...p };
+        this.previewState = { ...this.previewState, preferences };
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
       }
       case "inspectMedia":

@@ -359,12 +359,24 @@ export interface MediaMetadataBatchEventDTO {
   isComplete: boolean;
 }
 
+export type AppearanceMode = "system" | "light" | "dark";
+export type TextScaleMode = "normal" | "large";
+
+/** How a person likes the app to look and behave. */
+export interface PreferencesDTO {
+  appearance: AppearanceMode;
+  textScale: TextScaleMode;
+  highContrast: boolean;
+  checksForUpdates: boolean;
+}
+
 export interface AppSnapshot {
   version: string;
   isGloballyPaused: boolean;
   launchAtLoginEnabled: boolean;
   showMenuBarExtra: boolean;
   uiLanguage: UILanguage;
+  preferences: PreferencesDTO;
   lastError?: string | null;
   rules: FolderRuleDTO[];
   recentActivity: RenameRecordDTO[];
@@ -530,7 +542,6 @@ export type NativeMenuActionEvent =
   | { action: "focusSubfolderSearch" }
   | { action: "newSubfolder" }
   | { action: "undoLatestAction" }
-  | { action: "openSettings" }
   | { action: "checkForUpdates" }
   | { action: "selectTab"; value: WorkbenchTab }
   | { action: "folderAdded"; ruleID: string }

@@ -385,6 +385,45 @@ impl RenameRecord {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Appearance {
+    /// Follows the system.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextScale {
+    #[default]
+    Normal,
+    Large,
+}
+
+/// How a person likes the app to look and behave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preferences {
+    pub appearance: Appearance,
+    pub text_scale: TextScale,
+    pub high_contrast: bool,
+    pub checks_for_updates: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            appearance: Appearance::System,
+            text_scale: TextScale::Normal,
+            high_contrast: false,
+            checks_for_updates: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppState {
@@ -394,6 +433,7 @@ pub struct AppState {
     pub launch_at_login_enabled: bool,
     pub show_menu_bar_extra: bool,
     pub ui_language: String,
+    pub preferences: Preferences,
     pub rules: Vec<FolderRule>,
     /// The latest first.
     pub recent_activity: Vec<RenameRecord>,
@@ -414,6 +454,7 @@ impl AppState {
             launch_at_login_enabled: false,
             show_menu_bar_extra: true,
             ui_language: if language == "en" { "en" } else { "fr" }.to_string(),
+            preferences: Preferences::default(),
             rules: Vec::new(),
             recent_activity: Vec::new(),
         }

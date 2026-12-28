@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
-import type { UILanguage, VersoIndexStatsDTO } from "../types/domain";
+import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/domain";
 import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
-
-export type AppearanceMode = "system" | "light" | "dark";
-export type TextScaleMode = "normal" | "large";
 
 function formatIndexBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -39,19 +36,13 @@ function formatFaceModelName(activeFaceModel: string | undefined, t: Translation
 interface SettingsModalProps {
   t: TranslationCatalog;
   language: UILanguage;
-  appearance: AppearanceMode;
-  textScale?: TextScaleMode;
-  highContrast?: boolean;
-  autoCheckUpdates: boolean;
+  preferences: PreferencesDTO;
   showMenuBarExtra: boolean;
   launchAtLogin: boolean;
   updateState: UpdateCheckResult | null;
   checkingUpdate: boolean;
   onChangeLanguage: (lang: UILanguage) => void;
-  onChangeAppearance: (mode: AppearanceMode) => void;
-  onChangeTextScale?: (mode: TextScaleMode) => void;
-  onToggleHighContrast?: (enabled: boolean) => void;
-  onToggleAutoCheckUpdates: (enabled: boolean) => void;
+  onChangePreferences: (change: Partial<PreferencesDTO>) => void;
   onToggleShowMenuBarExtra: (visible: boolean) => void;
   onToggleLaunchAtLogin: (enabled: boolean) => void;
   onCheckUpdatesNow: () => void;
@@ -61,19 +52,13 @@ interface SettingsModalProps {
 export function SettingsModal({
   t,
   language,
-  appearance,
-  textScale = "normal",
-  highContrast = false,
-  autoCheckUpdates,
+  preferences,
   showMenuBarExtra,
   launchAtLogin,
   updateState,
   checkingUpdate,
   onChangeLanguage,
-  onChangeAppearance,
-  onChangeTextScale,
-  onToggleHighContrast,
-  onToggleAutoCheckUpdates,
+  onChangePreferences,
   onToggleShowMenuBarExtra,
   onToggleLaunchAtLogin,
   onCheckUpdatesNow,
@@ -198,8 +183,8 @@ export function SettingsModal({
                   <button
                     key={opt.id}
                     type="button"
-                    className={`glass-tab-btn ${appearance === opt.id ? "is-active" : ""}`}
-                    onClick={() => onChangeAppearance(opt.id)}
+                    className={`glass-tab-btn ${preferences.appearance === opt.id ? "is-active" : ""}`}
+                    onClick={() => onChangePreferences({ appearance: opt.id })}
                   >
                     {opt.label}
                   </button>
@@ -220,8 +205,8 @@ export function SettingsModal({
                     key={opt.id}
                     type="button"
                     data-testid={`text-scale-${opt.id}`}
-                    className={`glass-tab-btn ${textScale === opt.id ? "is-active" : ""}`}
-                    onClick={() => onChangeTextScale?.(opt.id)}
+                    className={`glass-tab-btn ${preferences.textScale === opt.id ? "is-active" : ""}`}
+                    onClick={() => onChangePreferences({ textScale: opt.id })}
                   >
                     {opt.label}
                   </button>
@@ -234,10 +219,10 @@ export function SettingsModal({
               <button
                 type="button"
                 role="switch"
-                aria-checked={highContrast}
+                aria-checked={preferences.highContrast}
                 data-testid="high-contrast-switch"
                 className="mac-switch"
-                onClick={() => onToggleHighContrast?.(!highContrast)}
+                onClick={() => onChangePreferences({ highContrast: !preferences.highContrast })}
               >
                 <span className="mac-switch-thumb" />
               </button>
@@ -464,9 +449,11 @@ export function SettingsModal({
               <button
                 type="button"
                 role="switch"
-                aria-checked={autoCheckUpdates}
+                aria-checked={preferences.checksForUpdates}
                 className="mac-switch"
-                onClick={() => onToggleAutoCheckUpdates(!autoCheckUpdates)}
+                onClick={() =>
+                  onChangePreferences({ checksForUpdates: !preferences.checksForUpdates })
+                }
               >
                 <span className="mac-switch-thumb" />
               </button>

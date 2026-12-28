@@ -16,9 +16,10 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         windowController = WebWindowController(daemon: daemon)
         menuBarController = MenuBarController(daemon: daemon, windowController: windowController)
 
-        mainMenu = MainMenu(daemon: daemon, windowController: windowController)
-        mainMenu.update()
-        _ = daemon.addStateChangeObserver { [weak self] in self?.mainMenu.update() }
+        let settings = SettingsWindowController(daemon: daemon, windowController: windowController)
+        mainMenu = MainMenu(daemon: daemon, windowController: windowController, settings: settings)
+        showState()
+        _ = daemon.addStateChangeObserver { [weak self] in self?.showState() }
 
         let launchedSilently = CommandLine.arguments.contains("--background")
         if !launchedSilently {
@@ -27,6 +28,23 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.setActivationPolicy(.accessory)
         } else {
             windowController.showWindow()
+        }
+    }
+
+    /// Follows the language and the appearance that the person chose.
+    private func showState() {
+        mainMenu.update()
+        let name: NSAppearance.Name? = switch state.preferences.appearance {
+        case .system: nil
+        case .light: .aqua
+        case .dark: .darkAqua
+        }
+        if NSApp.appearance?.name != name {
+            NSApp.appearance = name.flatMap(NSAppearance.init(named:))
+        }
+        // The texts of macOS itself, such as file panels, follow at the next launch.
+        if UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first != state.uiLanguage {
+            UserDefaults.standard.set([state.uiLanguage], forKey: "AppleLanguages")
         }
     }
 

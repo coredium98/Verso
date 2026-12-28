@@ -6,14 +6,20 @@ import VersoSystem
 final class MainMenu: NSObject, NSMenuItemValidation {
     private let daemon: DaemonController
     private let windowController: WebWindowController
+    private let settings: SettingsWindowController
     private let folderMenu: FolderMenu
     private var text: AppText { AppText(language: daemon.language) }
     private var installedText: AppText?
     private var model: WindowModel { windowController.model }
 
-    init(daemon: DaemonController, windowController: WebWindowController) {
+    init(
+        daemon: DaemonController,
+        windowController: WebWindowController,
+        settings: SettingsWindowController
+    ) {
         self.daemon = daemon
         self.windowController = windowController
+        self.settings = settings
         folderMenu = FolderMenu(windowController: windowController)
     }
 
@@ -181,7 +187,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     // MARK: - Actions
 
-    @objc private func openSettings() { windowController.send(NativeMenuAction(.openSettings)) }
+    @objc private func openSettings() { settings.show() }
     @objc private func checkForUpdates() { windowController.send(NativeMenuAction(.checkForUpdates)) }
     @objc private func toggleWatching() { Task { await daemon.togglePause() } }
     @objc private func toggleMenuBarIcon() { Task { await daemon.toggleMenuBarExtra() } }

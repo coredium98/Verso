@@ -11,11 +11,12 @@ import { InboxTriageDialog } from "./components/InboxTriageDialog";
 import { NumberExistingDialog } from "./components/NumberExistingDialog";
 import { RuleWorkbench } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
-import { SettingsModal, type AppearanceMode, type TextScaleMode } from "./components/SettingsModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { WhitespaceCleanupDialog } from "./components/WhitespaceCleanupDialog";
 import { getCatalog } from "./i18n";
 import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
+import { applyPreferences, forgetOldPreferences, readOldPreferences } from "./utils/preferences";
 import { checkForVersoUpdate, type UpdateCheckResult } from "./utils/updateChecker";
 import {
   folderActions,
@@ -49,10 +50,6 @@ const STORAGE_KEYS = {
   inspectorWidth: "verso.inspectorWidth",
   sidebarCollapsed: "verso.sidebarCollapsed",
   inspectorCollapsed: "verso.inspectorCollapsed",
-  appearance: "verso.appearance",
-  textScale: "verso.textScale",
-  highContrast: "verso.highContrast",
-  autoCheckUpdates: "verso.autoCheckUpdates",
   viewMode: "verso.viewMode",
 } as const;
 
@@ -84,22 +81,7 @@ export function App() {
     return stored === "list" || stored === "columns" || stored === "gallery" ? stored : "icons";
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [appearance, setAppearance] = useState<AppearanceMode>(() => {
-    if (typeof window === "undefined") return "system";
-    const stored = window.localStorage.getItem(STORAGE_KEYS.appearance);
-    return stored === "light" || stored === "dark" ? stored : "system";
-  });
-  const [textScale, setTextScale] = useState<TextScaleMode>(() => {
-    if (typeof window === "undefined") return "normal";
-    return window.localStorage.getItem(STORAGE_KEYS.textScale) === "large" ? "large" : "normal";
-  });
-  const [highContrast, setHighContrast] = useState(() =>
-    readStoredBoolean(STORAGE_KEYS.highContrast, false),
-  );
   const [aiProgress, setAiProgress] = useState<AIIndexProgressDTO | null>(null);
-  const [autoCheckUpdates, setAutoCheckUpdates] = useState(() =>
-    readStoredBoolean(STORAGE_KEYS.autoCheckUpdates, true),
-  );
   const [updateState, setUpdateState] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
@@ -199,12 +181,15 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void versoBridge
-      .invoke("getSnapshot")
-      .then(applySnapshot)
-      .catch((err: unknown) => {
-        setClientError(err instanceof Error ? err.message : String(err));
-      });
+    const loadSnapshot = async () => {
+      const current = await versoBridge.invoke("getSnapshot");
+      const old = readOldPreferences();
+      applySnapshot(old ? await versoBridge.invoke("setPreferences", old) : current);
+      forgetOldPreferences();
+    };
+    void loadSnapshot().catch((err: unknown) => {
+      setClientError(err instanceof Error ? err.message : String(err));
+    });
     const unsubSnap = versoBridge.subscribe(applySnapshot);
     const unsubActive = versoBridge.onWindowActiveChange(setIsWindowActive);
     const unsubDrag = versoBridge.onDragHoverChange(setIsDragHovering);
@@ -269,34 +254,10 @@ export function App() {
   const selectedRule =
     snapshot?.rules.find((r) => r.id === selectedRuleID) ?? snapshot?.rules[0] ?? null;
 
-  // Apply explicit Light / Dark / System appearance preference to document root
+  const preferences = snapshot?.preferences;
   useEffect(() => {
-    if (appearance === "system") {
-      delete document.documentElement.dataset.theme;
-    } else {
-      document.documentElement.dataset.theme = appearance;
-    }
-    window.localStorage.setItem(STORAGE_KEYS.appearance, appearance);
-  }, [appearance]);
-
-  // Apply user-selectable accessibility preferences (Large Text + High Contrast)
-  useEffect(() => {
-    if (textScale === "large") {
-      document.documentElement.dataset.textScale = "large";
-    } else {
-      delete document.documentElement.dataset.textScale;
-    }
-    window.localStorage.setItem(STORAGE_KEYS.textScale, textScale);
-  }, [textScale]);
-
-  useEffect(() => {
-    if (highContrast) {
-      document.documentElement.dataset.contrast = "high";
-    } else {
-      delete document.documentElement.dataset.contrast;
-    }
-    window.localStorage.setItem(STORAGE_KEYS.highContrast, String(highContrast));
-  }, [highContrast]);
+    if (preferences) applyPreferences(preferences);
+  }, [preferences]);
 
   const handleCheckUpdatesNow = useCallback(async () => {
     setCheckingUpdate(true);
@@ -306,16 +267,18 @@ export function App() {
       if (result.status === "update_available") {
         setUpdateBannerDismissed(false);
       }
+      return result;
     } finally {
       setCheckingUpdate(false);
     }
   }, []);
 
   // Optional non-blocking GitHub Release update check on launch
+  const checksForUpdates = preferences?.checksForUpdates ?? false;
   useEffect(() => {
-    if (!autoCheckUpdates) return;
+    if (!checksForUpdates) return;
     void handleCheckUpdatesNow();
-  }, [autoCheckUpdates, handleCheckUpdatesNow]);
+  }, [checksForUpdates, handleCheckUpdatesNow]);
 
   // The window around the interface shows its state. On Windows, only the title is used.
   useEffect(() => {
@@ -785,12 +748,15 @@ export function App() {
         case "toggleInspector":
           toggleInspector();
           break;
-        case "openSettings":
-          setSettingsOpen(true);
-          break;
         case "checkForUpdates":
-          setSettingsOpen(true);
-          void handleCheckUpdatesNow();
+          void handleCheckUpdatesNow().then((result) => {
+            // A new version has its own message.
+            if (result.status === "update_available") return;
+            const isCurrent = result.status === "up_to_date";
+            setStatusNotice({
+              message: isCurrent ? t.settingsUpToDateLabel : t.settingsUpdateErrorLabel,
+            });
+          });
           break;
         case "selectTab":
           setActiveTab(event.value);
@@ -918,6 +884,7 @@ export function App() {
     snapshot?.recentActivity,
     snapshot?.rules,
     startNewSubfolder,
+    t,
     toggleInspector,
   ]);
 
@@ -1499,22 +1466,13 @@ export function App() {
         <SettingsModal
           t={t}
           language={snapshot.uiLanguage}
-          appearance={appearance}
-          textScale={textScale}
-          highContrast={highContrast}
-          autoCheckUpdates={autoCheckUpdates}
+          preferences={snapshot.preferences}
           showMenuBarExtra={snapshot.showMenuBarExtra}
           launchAtLogin={snapshot.launchAtLoginEnabled}
           updateState={updateState}
           checkingUpdate={checkingUpdate}
           onChangeLanguage={handleChangeLanguage}
-          onChangeAppearance={setAppearance}
-          onChangeTextScale={setTextScale}
-          onToggleHighContrast={setHighContrast}
-          onToggleAutoCheckUpdates={(enabled) => {
-            setAutoCheckUpdates(enabled);
-            window.localStorage.setItem(STORAGE_KEYS.autoCheckUpdates, String(enabled));
-          }}
+          onChangePreferences={(change) => void runCommand("setPreferences", change)}
           onToggleShowMenuBarExtra={handleToggleShowMenuBarExtra}
           onToggleLaunchAtLogin={handleToggleLaunchAtLogin}
           onCheckUpdatesNow={() => void handleCheckUpdatesNow()}

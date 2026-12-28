@@ -2,6 +2,7 @@
 
 use super::arrivals::DiskChange;
 use super::commands::{answer, parse, Answer};
+use super::model::Preferences;
 use super::{iso_timestamp, lock, Problem, RuleBook};
 use crate::naming::RuleTargetMode;
 use crate::photo_library::PhotoLibrary;
@@ -18,6 +19,8 @@ pub struct HostState {
     pub launch_at_login_enabled: bool,
     pub show_menu_bar_extra: bool,
     pub ui_language: String,
+    pub preferences: Preferences,
+    pub master_files_locked: bool,
     pub has_renames: bool,
     pub folders: Vec<HostFolder>,
 }
@@ -101,12 +104,18 @@ impl RuleBook {
         })
     }
 
+    pub fn preferences(&self) -> Preferences {
+        self.read(|state| state.preferences.clone())
+    }
+
     fn host_state(&self) -> HostState {
         self.read(|state| HostState {
             is_globally_paused: state.is_globally_paused,
             launch_at_login_enabled: state.launch_at_login_enabled,
             show_menu_bar_extra: state.show_menu_bar_extra,
             ui_language: state.ui_language.clone(),
+            preferences: state.preferences.clone(),
+            master_files_locked: state.master_files_locked,
             has_renames: !state.recent_activity.is_empty(),
             folders: state
                 .rules

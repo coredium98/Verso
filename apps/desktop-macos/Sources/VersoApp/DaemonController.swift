@@ -53,6 +53,17 @@ final class DaemonController {
         folders.stop()
     }
 
+    /// Without a window, only the icon in the menu bar stays.
+    func hideFromDockWhenIdle() {
+        // The window that closes is still visible now.
+        Task {
+            guard folders.state.showMenuBarExtra,
+                  !NSApp.windows.contains(where: { $0.isVersoWindow && ($0.isVisible || $0.isMiniaturized) })
+            else { return }
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
     var language: String { folders.state.uiLanguage }
     var hasUndoableActivity: Bool { folders.state.hasRenames || canUndoMetadata }
 

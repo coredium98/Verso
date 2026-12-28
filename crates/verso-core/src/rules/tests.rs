@@ -381,7 +381,29 @@ fn the_state_of_the_previous_mac_version_is_kept_whole() {
     sort(&mut saved);
     sort(&mut kept);
     assert_eq!(kept.as_object_mut().unwrap().remove("launchAtLoginEnabled"), Some(json!(false)));
+    assert_eq!(
+        kept.as_object_mut().unwrap().remove("preferences"),
+        Some(json!({
+            "appearance": "system", "textScale": "normal", "highContrast": false, "checksForUpdates": true
+        }))
+    );
     assert_eq!(kept, saved);
+}
+
+#[test]
+fn a_change_of_one_preference_keeps_the_others_and_is_saved() {
+    let archive = Archive::new(&[]);
+    archive.call("setPreferences", json!({ "appearance": "dark", "checksForUpdates": false }));
+    let snapshot = archive.call("setPreferences", json!({ "textScale": "large" }));
+    let expected = json!({
+        "appearance": "dark", "textScale": "large", "highContrast": false, "checksForUpdates": false
+    });
+    assert_eq!(snapshot["preferences"], expected);
+
+    let unknown = json!({ "appearance": "sepia" });
+    assert!(archive.book.call("setPreferences", &unknown).unwrap().is_err());
+    let host = Archive::open(&archive.base).call_from_host("hostState", &json!({}));
+    assert_eq!(host.unwrap().unwrap()["preferences"], expected);
 }
 
 #[test]

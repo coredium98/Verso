@@ -35,6 +35,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `setShowMenuBarExtra`      | `{ visible: boolean }`                                                                                   | `AppSnapshot`                 |
 | `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                   | `AppSnapshot`                 |
 | `setLanguage`              | `{ language: "fr" \| "en" }`                                                                             | `AppSnapshot`                 |
+| `setPreferences`           | `Partial<PreferencesDTO>`: only what the person changed                                                  | `AppSnapshot`                 |
 | `updateWindow`             | `WindowStateDTO`: title, subtitle, tab, selection and folders. A field that is left out keeps its value. | `{ ok: boolean }`             |
 | `inspectMedia`             | `{ filePath: string }`                                                                                   | `MediaMetadataDTO \| null`    |
 | `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }`    | `MediaMetadataDTO[]`          |

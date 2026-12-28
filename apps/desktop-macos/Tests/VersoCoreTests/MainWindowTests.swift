@@ -58,37 +58,66 @@ struct MainWindowTests {
         #expect(model.selectedFolderID == "r1")
     }
 
-    @Test("Shows the state of the interface in the title, the toolbar and the menus")
-    func showsState() async throws {
+    /// The app with an empty state in its own folder.
+    private func withDaemon(_ body: (DaemonController) async throws -> Void) async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("VersoWindow-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: base) }
         let daemon = DaemonController(directory: base)
         defer { daemon.shutdown() }
         await daemon.folders.change("setLanguage", ["language": "en"])
-        let controller = WebWindowController(daemon: daemon)
-        controller.makeWindow()
-        let window = try #require(controller.window)
-        defer { window.close() }
+        try await body(daemon)
+    }
 
-        controller.apply(try update("""
-        { "title": "Photos", "subtitle": "Archive / Photos", "activeTab": "studio", "isInspectorVisible": false,
-          "selectedFolderID": "r1", "selectionRequest": 0, \(folders) }
-        """))
-        #expect(window.title == "Photos")
-        #expect(window.subtitle == "Archive / Photos")
-        let items = try #require(window.toolbar?.items)
-        let tabs = try #require(items.compactMap { $0 as? NSToolbarItemGroup }.first)
-        #expect(tabs.subitems.map(\.label) == ["Overview", "Photos", "Organization"])
-        #expect(tabs.selectedIndex == 1)
-        #expect(items.contains { $0.toolTip == "Show Inspector" })
+    @Test("The settings window follows the language and the settings changed elsewhere")
+    func showsSettings() async throws {
+        try await withDaemon { daemon in
+            let main = WebWindowController(daemon: daemon)
+            let settings = SettingsWindowController(daemon: daemon, windowController: main)
+            settings.makeWindow()
+            let window = try #require(settings.window)
+            defer { window.close() }
+            let tabs = try #require(window.contentViewController as? NSTabViewController)
+            #expect(tabs.tabViewItems.map(\.label) == ["General", "Photo Analysis", "Protection", "Updates"])
+            #expect(window.title == "General")
 
-        let menu = NSMenu()
-        let folderMenu = FolderMenu(windowController: controller)
-        folderMenu.menuNeedsUpdate(menu)
-        #expect(menu.items.map(\.title) == ["Scan Now", "", "Stop Watching…"])
+            await daemon.folders.change("setPreferences", ["appearance": "dark"])
+            await daemon.folders.change("setMasterFilesLocked", ["locked": true])
+            await daemon.folders.change("setLanguage", ["language": "fr"])
+            #expect(daemon.folders.state.preferences.appearance == .dark)
+            #expect(daemon.folders.state.preferences.checksForUpdates)
+            #expect(daemon.folders.state.masterFilesLocked)
+            #expect(window.title == "Général")
+        }
+    }
 
-        await daemon.folders.change("setLanguage", ["language": "fr"])
-        #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)
+    @Test("Shows the state of the interface in the title, the toolbar and the menus")
+    func showsState() async throws {
+        try await withDaemon { daemon in
+            let controller = WebWindowController(daemon: daemon)
+            controller.makeWindow()
+            let window = try #require(controller.window)
+            defer { window.close() }
+
+            controller.apply(try update("""
+            { "title": "Photos", "subtitle": "Archive / Photos", "activeTab": "studio", "isInspectorVisible": false,
+              "selectedFolderID": "r1", "selectionRequest": 0, \(folders) }
+            """))
+            #expect(window.title == "Photos")
+            #expect(window.subtitle == "Archive / Photos")
+            let items = try #require(window.toolbar?.items)
+            let tabs = try #require(items.compactMap { $0 as? NSToolbarItemGroup }.first)
+            #expect(tabs.subitems.map(\.label) == ["Overview", "Photos", "Organization"])
+            #expect(tabs.selectedIndex == 1)
+            #expect(items.contains { $0.toolTip == "Show Inspector" })
+
+            let menu = NSMenu()
+            let folderMenu = FolderMenu(windowController: controller)
+            folderMenu.menuNeedsUpdate(menu)
+            #expect(menu.items.map(\.title) == ["Scan Now", "", "Stop Watching…"])
+
+            await daemon.folders.change("setLanguage", ["language": "fr"])
+            #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)
+        }
     }
 }
