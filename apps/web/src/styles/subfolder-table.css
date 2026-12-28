@@ -1,0 +1,107 @@
+/* Contact-Sheet Subfolder Lot Table */
+.lot-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.lot-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-hairline);
+  white-space: nowrap;
+}
+
+.lot-table tbody tr:nth-child(even) {
+  background-color: var(--color-bg-row-alt);
+}
+
+.lot-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-hairline);
+  vertical-align: middle;
+}
+
+.lot-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.subfolder-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.subfolder-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.subfolder-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity 100ms ease;
+}
+
+.lot-table tbody tr:hover .subfolder-copy-btn,
+.subfolder-copy-btn:focus-visible {
+  opacity: 1;
+}
+
+.subfolder-copy-btn:hover {
+  background-color: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  color: var(--color-text-primary);
+}
+
+.subfolder-relpath {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.prior-note {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-text-tertiary);
+}
+
+.num-cell {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.files-count-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.unnumbered-pill {
+  border: 1px solid var(--color-border-accent);
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent-text);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.unnumbered-pill:hover {
+  background-color: var(--color-accent);
+  color: #ffffff;
+}

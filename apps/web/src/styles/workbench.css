@@ -1,0 +1,283 @@
+/* Main Workbench */
+.main-pane {
+  container-type: inline-size;
+  container-name: mainpane;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--pane-top-inset) clamp(16px, 2.4vw, 28px) 28px;
+  gap: 18px;
+}
+
+.pane-topbar {
+  position: sticky;
+  top: calc(var(--pane-top-inset) * -1);
+  z-index: 25;
+  margin: calc(var(--pane-top-inset) * -1) calc(clamp(16px, 2.4vw, 28px) * -1) 0;
+  padding: var(--pane-top-inset) clamp(16px, 2.4vw, 28px) 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-bottom: 1px solid var(--color-hairline);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* macOS 27 Liquid Glass Floating Capsules */
+.glass-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--glass-capsule-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim-shadow);
+  flex-shrink: 0;
+}
+
+.glass-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.glass-tab-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.glass-tab-btn.is-active {
+  background: var(--color-bg-tray);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.glass-tab-btn.is-active svg {
+  color: var(--color-accent-text);
+}
+
+.glass-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.glass-icon-btn:hover:not(:disabled) {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-text);
+}
+
+.glass-icon-btn.is-active {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-text);
+}
+
+.glass-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.overview-heading-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.overview-heading-with-icon svg {
+  color: var(--color-accent-text);
+}
+
+.pane-topbar-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pane-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.toolbar-switch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 2px;
+  user-select: none;
+}
+
+.toolbar-switch-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.toolbar-menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.toolbar-popover-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 80;
+  min-width: 192px;
+  padding: 4px;
+  border-radius: 8px;
+  background-color: var(--color-bg-popover);
+  border: 1px solid var(--color-hairline-strong);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  user-select: none;
+}
+
+.pane-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pane-title-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pane-title {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Signature Darkroom Verso Stamp */
+.verso-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px 2px 7px;
+  border-radius: 4px;
+  background-color: var(--color-accent-tint);
+  border-left: 2px solid var(--color-accent);
+  color: var(--color-text-primary);
+  user-select: text;
+}
+
+.verso-stamp-label {
+  font-family: var(--font-text);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.path-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+.path-bar-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+}
+
+.path-bar-btn:hover {
+  color: var(--color-text-secondary);
+}
+
+.path-copy-hint {
+  opacity: 0;
+  font-size: 10px;
+  color: var(--color-accent-text);
+  flex-shrink: 0;
+  transition: opacity 100ms ease;
+}
+
+.path-bar-btn:hover .path-copy-hint {
+  opacity: 1;
+}
+
+.pane-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Empty State */
+.empty-workbench {
+  margin: auto;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.empty-workbench h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
