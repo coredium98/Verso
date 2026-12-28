@@ -470,6 +470,8 @@ mod tests {
         assert!(original.capture_date_raw.is_some() || original.gps.is_some(), "{original:?}");
         assert_eq!(copy.capture_date_raw, original.capture_date_raw);
         assert_eq!(copy.caption, original.caption);
-        std::fs::remove_dir_all(&tmp).unwrap();
+        // Windows keeps a folder while the index inside it is open.
+        drop(library);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
