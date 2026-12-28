@@ -107,7 +107,7 @@ export function PhotoLoupeModal({
           : undefined;
       case " ":
         // Space still presses the button that has the focus.
-        if ((event.target as HTMLElement).closest(".loupe-shell button")) return;
+        if (event.target instanceof Element && event.target.closest(".loupe-shell button")) return;
         return isPlaying ? () => setIsPlaying(false) : onClose;
       case "=":
       case "+":
@@ -216,7 +216,7 @@ export function PhotoLoupeModal({
               </>
             )}
 
-            {onApplyMetadata && (
+            {onApplyMetadata && !isPlaying && (
               <button
                 type="button"
                 data-testid="loupe-inspector-toggle"

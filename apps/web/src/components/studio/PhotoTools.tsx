@@ -36,7 +36,6 @@ export function PhotoTools({
             <button
               type="button"
               className="studio-faces-pill-btn"
-              style={{ flex: 1 }}
               onClick={() => onTagFaces(photo)}
             >
               <SfIcon name="person.crop.circle" size={16} />
@@ -70,7 +69,6 @@ export function PhotoTools({
           <button
             type="button"
             className="btn btn-secondary studio-compact-btn"
-            style={{ flex: 1 }}
             onClick={() => onRestore(photo)}
           >
             <SfIcon name="sparkles" size={13} />
@@ -79,7 +77,6 @@ export function PhotoTools({
           <button
             type="button"
             className="btn btn-secondary studio-compact-btn"
-            style={{ flex: 1 }}
             disabled={isSplitting}
             onClick={() => onSplit(photo.filePath)}
           >
