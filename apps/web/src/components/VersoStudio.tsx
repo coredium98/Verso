@@ -26,10 +26,10 @@ import type {
   PhotoSourceDTO,
   UILanguage,
 } from "../types/domain";
-import { photoMenu } from "../utils/contextMenus";
+import { openWithMenu, photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
-import { isLocalPhoto, photoPeople, uniqueNames } from "../utils/photoFields";
+import { formatSamples, isLocalPhoto, photoPeople, uniqueNames } from "../utils/photoFields";
 import { PHOTO_FILTERS } from "../utils/photoFilters";
 import { groupByFolder, sortPhotos } from "../utils/photoSort";
 import { hasAppleServices, hasNativeToolbar } from "../utils/platform";
@@ -48,7 +48,6 @@ import { NameDialog } from "./NameDialog";
 import { AlbumPickerDialog } from "./studio/AlbumPickerDialog";
 import { FolderPathBar } from "./studio/FolderPathBar";
 import { MovePhotosDialog } from "./studio/MovePhotosDialog";
-import { OpenWithDialog } from "./studio/OpenWithDialog";
 import { RenamePhotoDialog } from "./studio/RenamePhotoDialog";
 import { SimilarScenesBanner } from "./studio/SimilarScenesBanner";
 import { StudioInspector } from "./studio/StudioInspector";
@@ -126,7 +125,6 @@ export function VersoStudio({
   const [albumPaths, setAlbumPaths] = useState<string[] | null>(null);
   const [applePhotosPaths, setApplePhotosPaths] = useState<string[] | null>(null);
   const [isSavingSearch, setIsSavingSearch] = useState(false);
-  const [openedPaths, setOpenedPaths] = useState<string[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(
     null,
   );
@@ -388,6 +386,24 @@ export function VersoStudio({
     );
   };
 
+  const openPhotosWith = (filePaths: string[], appID?: string) => {
+    versoBridge
+      .invoke("openPhotosWith", { filePaths, appID })
+      .catch((error: unknown) => onError(errorMessage(error)));
+  };
+
+  const loadOpenWithMenu = async (filePaths: string[]) => {
+    const apps = await versoBridge
+      .invoke("listPhotoApps", { filePaths })
+      .catch((error: unknown) => {
+        onError(errorMessage(error));
+        return [];
+      });
+    // Windows asks for one file at a time.
+    const canChooseAnother = hasAppleServices() || filePaths.length === 1;
+    return openWithMenu(apps, t, canChooseAnother, (appID) => openPhotosWith(filePaths, appID));
+  };
+
   const showPhotoMenu = (index: number, filePath: string, event: React.MouseEvent) => {
     event.preventDefault();
     const clicked = visibleItems[index];
@@ -403,7 +419,7 @@ export function VersoStudio({
         const shown = versoBridge.invoke("revealInFinder", { path: filePath });
         shown.catch((error: unknown) => onError(errorMessage(error)));
       },
-      openWith: () => setOpenedPaths(paths),
+      openWith: () => loadOpenWithMenu(paths),
       addToAlbum: () => setAlbumPaths(paths),
       sendToApplePhotos: hasAppleServices() ? () => setApplePhotosPaths(paths) : undefined,
       removeFromAlbum: removeFromAlbum ? () => removeFromAlbum(paths) : undefined,
@@ -432,8 +448,6 @@ export function VersoStudio({
     switch (action) {
       case "open":
         return openLoupe(first.filePath);
-      case "openWith":
-        return setOpenedPaths(paths);
       case "addToAlbum":
         return setAlbumPaths(paths);
       case "toggleFavorite":
@@ -451,22 +465,33 @@ export function VersoStudio({
     }
   };
   const runPhotoActionRef = useLatest(runPhotoAction);
+  const openSelectionWithRef = useLatest((appID?: string) => {
+    if (selectedItems.length === 0) return;
+    const paths = selectedItems.map((item) => item.filePath);
+    openPhotosWith(paths, appID);
+  });
   useEffect(
     () =>
       versoBridge.onMenuAction((event) => {
         if (event.action === "photoAction") runPhotoActionRef.current(event.value);
+        if (event.action === "openPhotosWith") openSelectionWithRef.current(event.value);
       }),
-    [runPhotoActionRef],
+    [runPhotoActionRef, openSelectionWithRef],
   );
 
   const selectedPhotoCount = selectedItems.length;
+  const selectedFormatSamples = useMemo(() => formatSamples(selectedItems), [selectedItems]);
   useEffect(() => {
     if (!hasNativeToolbar()) return;
-    void versoBridge.invoke("updateWindow", { selectedPhotoCount });
-  }, [selectedPhotoCount]);
+    void versoBridge.invoke("updateWindow", { selectedPhotoCount, selectedFormatSamples });
+  }, [selectedPhotoCount, selectedFormatSamples]);
   useEffect(
     () => () => {
-      if (hasNativeToolbar()) void versoBridge.invoke("updateWindow", { selectedPhotoCount: 0 });
+      if (hasNativeToolbar())
+        void versoBridge.invoke("updateWindow", {
+          selectedPhotoCount: 0,
+          selectedFormatSamples: [],
+        });
     },
     [],
   );
@@ -483,8 +508,7 @@ export function VersoStudio({
     movedPaths ||
     albumPaths ||
     applePhotosPaths ||
-    isSavingSearch ||
-    openedPaths,
+    isSavingSearch,
   );
   useWindowKeyDown((event) => {
     if (isCovered) return;
@@ -818,15 +842,6 @@ export function VersoStudio({
             setRenamedPhoto(null);
             void files.rename(renamedPhoto.filePath, name);
           }}
-        />
-      )}
-
-      {openedPaths && (
-        <OpenWithDialog
-          filePaths={openedPaths}
-          t={t}
-          onError={onError}
-          onClose={() => setOpenedPaths(null)}
         />
       )}
 

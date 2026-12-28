@@ -8,6 +8,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private let windowController: WebWindowController
     private let settings: SettingsWindowController
     private let folderMenu: FolderMenu
+    private let openWithMenu: OpenWithMenu
     private var text: AppText { AppText(language: daemon.language) }
     private var installedText: AppText?
     private var model: WindowModel { windowController.model }
@@ -21,6 +22,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         self.windowController = windowController
         self.settings = settings
         folderMenu = FolderMenu(windowController: windowController)
+        openWithMenu = OpenWithMenu(windowController: windowController)
     }
 
     /// Builds the menus again when the language changed. The rest updates when a menu opens.
@@ -110,9 +112,12 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             photoItem.representedObject = action
             return photoItem
         }
+        let openWith = item(text.openPhotosWith, nil)
+        openWith.submenu = NSMenu(title: text.openPhotosWith)
+        openWith.submenu?.delegate = openWithMenu
         return menu(text.photo, [
             photoItem(.open),
-            photoItem(.openWith),
+            openWith,
             photoItem(.addToAlbum),
             .separator(),
             photoItem(.toggleFavorite),
@@ -259,7 +264,6 @@ extension PhotoAction {
     fileprivate func title(_ text: AppText) -> String {
         switch self {
         case .open: text.openPhoto
-        case .openWith: text.openPhotosWith
         case .addToAlbum: text.addPhotosToAlbum
         case .toggleFavorite: text.toggleFavorite
         case .rename: text.renamePhoto

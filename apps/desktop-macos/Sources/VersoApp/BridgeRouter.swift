@@ -138,13 +138,13 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             return try encodeSuccess(["ok": true])
 
         case "listPhotoApps":
-            return try encodeSuccess(PhotoApps.apps(for: payload.required("filePaths")))
+            return try encodeSuccess(PhotoApps.withIcons(PhotoApps.apps(for: payload.required("filePaths"))))
 
         case "openPhotosWith":
             try await PhotoApps.open(
                 payload.required("filePaths"),
                 with: payload.optional("appID"),
-                chooseText: AppText(language: daemon.language).openWithChosenApp
+                text: AppText(language: daemon.language)
             )
             return try encodeSuccess(["ok": true])
 

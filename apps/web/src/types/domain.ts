@@ -365,6 +365,10 @@ export interface MediaMetadataDTO {
 export interface PhotoAppDTO {
   id: string;
   name: string;
+  /** The system opens these photos with it. Absent when unknown. */
+  isDefault?: boolean;
+  /** A small PNG picture, as a data URL. Absent on Windows. */
+  icon?: string;
 }
 
 export interface MediaMetadataPatchDTO {
@@ -632,6 +636,8 @@ export interface WindowStateDTO {
   isEditingText?: boolean;
   /** How many photos the commands of the Photo menu apply to. */
   selectedPhotoCount?: number;
+  /** One of these photos for each file format: enough to know which apps open them all. */
+  selectedFormatSamples?: string[];
   /** Empty when no folder is watched. */
   selectedFolderID?: string;
   /** The last `request` of a `selectFolder` action that this selection answers. */
@@ -642,7 +648,6 @@ export interface WindowStateDTO {
 
 export type PhotoActionID =
   | "open"
-  | "openWith"
   | "addToAlbum"
   | "toggleFavorite"
   | "rename"
@@ -656,6 +661,8 @@ export type NativeMenuActionEvent =
   | { action: "toggleInspector" }
   | { action: "quickLookSelected" }
   | { action: "photoAction"; value: PhotoActionID }
+  /** Without a value, the person chooses the app. */
+  | { action: "openPhotosWith"; value?: string }
   | { action: "focusSubfolderSearch" }
   | { action: "newSubfolder" }
   | { action: "undoLatestAction" }

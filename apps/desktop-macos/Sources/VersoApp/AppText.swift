@@ -77,9 +77,23 @@ struct AppText: Equatable, Sendable {
     // Photo menu
     var photo: String { text("Photo", "Photo") }
     var openPhoto: String { text("Open Large", "Ouvrir en grand") }
-    var openPhotosWith: String { text("Open With…", "Ouvrir avec…") }
+    var openPhotosWith: String { text("Open With", "Ouvrir avec") }
     var addPhotosToAlbum: String { text("Add to Album…", "Ajouter à un album…") }
+    func defaultApp(_ name: String) -> String { text("\(name) (default)", "\(name) (par défaut)") }
+    var openWithOther: String { text("Other…", "Autre…") }
     var openWithChosenApp: String { text("Open", "Ouvrir") }
+    func chooseApp(for photos: [URL]) -> String {
+        guard photos.count == 1, let name = photos.first?.lastPathComponent else {
+            return text(
+                "Choose an application to open the \(photos.count) items.",
+                "Choisissez une application pour ouvrir les \(photos.count) éléments."
+            )
+        }
+        return text(
+            "Choose an application to open the document “\(name)”.",
+            "Choisissez une application pour ouvrir le document « \(name) »."
+        )
+    }
     var toggleFavorite: String { text("Favorite", "Favori") }
     var renamePhoto: String { text("Rename…", "Renommer…") }
     var movePhotos: String { text("Move to…", "Déplacer vers…") }

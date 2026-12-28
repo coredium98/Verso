@@ -2,6 +2,18 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.17.1] - 2026-12-28
+
+### Changed
+
+- "Open With" is a submenu, like in the Finder: the default app first, the others by name with their icons on the Mac, then "Other…". One click opens the photos, without a window in between.
+- The menu bar of the Mac has the same submenu under Photo.
+- Submenus also work with the arrow keys, and context menus no longer let the text behind them show through.
+
+### Fixed
+
+- When the chosen photos have formats with different default apps, none of these apps is shown as the default for all of them.
+
 ## [1.17.0] - 2026-12-28
 
 ### Added

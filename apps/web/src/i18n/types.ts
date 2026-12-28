@@ -175,11 +175,9 @@ export interface TranslationCatalog {
   slideshowAction: string;
   renamePhotoAction: string;
   openWithAction: string;
-  openWithTitle: string;
-  openWithHint: string;
+  openWithDefault: string;
   openWithNoApp: string;
   openWithOther: string;
-  openWithConfirm: string;
   addFavoriteAction: string;
   removeFavoriteAction: string;
   ratingLabel: string;

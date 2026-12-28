@@ -24,5 +24,10 @@ struct PhotoAppsTests {
         let forFirst = Set(PhotoApps.apps(for: [paths[0]]).map(\.name))
         #expect(forFirst.isSuperset(of: forBoth.map(\.name)))
         #expect(PhotoApps.apps(for: []).isEmpty)
+
+        // At most one app is the default, and it comes first.
+        #expect(forBoth.dropFirst().filter(\.isDefault).isEmpty)
+        let icons = PhotoApps.withIcons(forBoth).compactMap(\.icon)
+        #expect(icons.filter { $0.hasPrefix("data:image/png;base64,") }.count == forBoth.count)
     }
 }
