@@ -9,7 +9,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 
-use crate::metadata::{list_media, MediaMetadataDTO};
+use crate::metadata::MediaMetadataDTO;
 use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::photo_index::PhotoIndex;
 use crate::photo_indexer::PhotoIndexer;
@@ -136,21 +136,13 @@ impl VersoDaemon {
         }
     }
 
-    /// Photos and videos of a watched folder, or of one of its subfolders.
+    /// Photos and videos of an album, of a watched folder or of one of its subfolders.
     fn inspect_rule(
         &self,
         rule_id: &str,
         subfolder: Option<&str>,
     ) -> Vec<MediaMetadataDTO> {
-        let Some(rule) = self.rules.rule(rule_id) else {
-            return Vec::new();
-        };
-        let root = rule.root();
-        let directory = match subfolder {
-            Some(subfolder) if !subfolder.is_empty() => root.join(subfolder),
-            _ => root.to_path_buf(),
-        };
-        self.inspect_folder(root, &directory)
+        self.library.read(self.rules.list_media(rule_id, subfolder, true))
     }
 
     fn edit_photos(
@@ -225,14 +217,6 @@ impl VersoDaemon {
             Some(relative)
         });
         found.unwrap_or_default()
-    }
-
-    /// Every photo and video below `directory`, with its metadata.
-    fn inspect_folder(&self, root: &Path, directory: &Path) -> Vec<MediaMetadataDTO> {
-        if !directory.is_dir() {
-            return Vec::new();
-        }
-        self.library.read(list_media(root, directory, true))
     }
 
     /// Runs a command of the interface. Each group of commands has its own file.

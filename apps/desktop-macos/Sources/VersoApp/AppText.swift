@@ -78,6 +78,7 @@ struct AppText: Equatable, Sendable {
     var photo: String { text("Photo", "Photo") }
     var openPhoto: String { text("Open Large", "Ouvrir en grand") }
     var openPhotosWith: String { text("Open With…", "Ouvrir avec…") }
+    var addPhotosToAlbum: String { text("Add to Album…", "Ajouter à un album…") }
     var openWithChosenApp: String { text("Open", "Ouvrir") }
     var toggleFavorite: String { text("Favorite", "Favori") }
     var renamePhoto: String { text("Rename…", "Renommer…") }
@@ -108,6 +109,7 @@ struct AppText: Equatable, Sendable {
 
     // Sidebar
     var watchedFolders: String { text("Watched Folders", "Dossiers surveillés") }
+    var albums: String { text("Albums", "Albums") }
     var watching: String { text("Watching", "Surveillance active") }
     var watchingPaused: String { text("Paused", "En pause") }
     var analyzing: String { text("Analyzing photos", "Analyse des photos") }
@@ -186,6 +188,7 @@ struct AppText: Equatable, Sendable {
         switch error {
         case let failure as VoiceDictationFailure: message(for: failure)
         case let failure as CreateContactFailure: message(for: failure)
+        case let failure as ApplePhotosFailure: message(for: failure)
         default: error.localizedDescription
         }
     }
@@ -214,6 +217,18 @@ struct AppText: Equatable, Sendable {
             )
         case .noMicrophone:
             text("No active audio input device detected.", "Aucun microphone actif détecté sur ce Mac.")
+        }
+    }
+
+    private func message(for failure: ApplePhotosFailure) -> String {
+        switch failure {
+        case .notAllowed:
+            text(
+                "Verso needs access to Apple Photos. Enable Verso in System Settings > Privacy & Security > Photos.",
+                "Verso a besoin d'accéder à Apple Photos. Active Verso dans Réglages Système > Confidentialité et sécurité > Photos."
+            )
+        case .notSaved:
+            text("Apple Photos did not keep the photo.", "Apple Photos n'a pas gardé la photo.")
         }
     }
 

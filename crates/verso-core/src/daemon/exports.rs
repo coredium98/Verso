@@ -72,17 +72,14 @@ impl VersoDaemon {
         };
         let rule_id = request.optional_text("ruleID");
         let is_wanted = |id: &str| rule_id.as_deref().is_none_or(|wanted| wanted == id);
-        let roots: Vec<PathBuf> = self.rules.read(|state| {
-            let rules = state.rules.iter().filter(|rule| is_wanted(&rule.id));
-            rules.map(|rule| rule.root().to_path_buf()).collect()
+        let folders: Vec<String> = self.rules.read(|state| {
+            state.rules.iter().map(|rule| rule.id.clone()).filter(|id| is_wanted(id)).collect()
         });
         let subfolder = request.optional_text("relativeSubfolderPath");
         let mut items = Vec::new();
         let mut seen = HashSet::new();
-        for root in roots {
-            let directory =
-                subfolder.as_ref().map_or_else(|| root.clone(), |subfolder| root.join(subfolder));
-            let found = self.inspect_folder(&root, &directory).into_iter();
+        for folder in folders {
+            let found = self.inspect_rule(&folder, subfolder.as_deref()).into_iter();
             items.extend(found.filter(|item| seen.insert(item.file_path.clone())));
         }
         answer(export_archival_inventory_rust(&items, &folder)?)

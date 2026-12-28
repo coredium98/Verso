@@ -113,6 +113,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         return menu(text.photo, [
             photoItem(.open),
             photoItem(.openWith),
+            photoItem(.addToAlbum),
             .separator(),
             photoItem(.toggleFavorite),
             .separator(),
@@ -259,6 +260,7 @@ extension PhotoAction {
         switch self {
         case .open: text.openPhoto
         case .openWith: text.openPhotosWith
+        case .addToAlbum: text.addPhotosToAlbum
         case .toggleFavorite: text.toggleFavorite
         case .rename: text.renamePhoto
         case .move: text.movePhotos

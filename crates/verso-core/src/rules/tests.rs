@@ -525,6 +525,88 @@ fn a_photo_in_the_trash_comes_back_with_undo() {
     assert!(!Path::new(&trashed).exists());
 }
 
+/// The names of the photos in an album, with the folder to show.
+fn album_photos(archive: &Archive, id: &Value) -> Vec<String> {
+    let files = archive.book.list_media(id.as_str().unwrap(), None, true).into_iter();
+    files.map(|(path, folder)| {
+        format!("{folder}: {}", path.file_name().unwrap().to_string_lossy())
+    }).collect()
+}
+
+#[test]
+fn an_album_follows_its_photos_and_is_kept_after_a_restart() {
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg", "Noël/c.jpg"]);
+    let path = |file: &str| archive.root.join(file);
+    let chosen = json!([path("Lac/a.jpg"), path("Noël/c.jpg"), path("Lac/a.jpg")]);
+    let request = json!({ "name": " Mamie ", "filePaths": chosen });
+    let snapshot = archive.call("createAlbum", request);
+    let album = &snapshot["albums"][0];
+    assert_eq!((&album["name"], &album["photoCount"]), (&json!("Mamie"), &json!(2)));
+    let id = album["id"].clone();
+    assert_eq!(album_photos(&archive, &id), ["Photos/Lac: a.jpg", "Photos/Noël: c.jpg"]);
+
+    archive.call("renamePhoto", json!({ "filePath": path("Lac/a.jpg"), "name": "Été" }));
+    archive.call("movePhotos", json!({ "filePaths": [path("Noël/c.jpg")], "relativePath": "Lac" }));
+    let photos = album_photos(&archive, &id);
+    assert_eq!(photos.len(), 2, "{photos:?}");
+    assert!(photos.iter().all(|photo| photo.starts_with("Photos/Lac: ")), "{photos:?}");
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(album_photos(&archive, &id), ["Photos/Lac: Été.jpg", "Photos/Noël: c.jpg"]);
+
+    // A folder renamed by Verso.
+    fs::rename(path("Lac"), path("Lac Noir")).unwrap();
+    archive.book.follow_moved_folders(&[(path("Lac"), path("Lac Noir"))]);
+    assert_eq!(album_photos(&archive, &id)[0], "Photos/Lac Noir: Été.jpg");
+    // A photo that was sent to Apple Photos is still known there under its new name.
+    let host = |command, payload| archive.book.call_from_host(command, &payload).unwrap().unwrap();
+    host("rememberApplePhoto", json!({ "path": path("Lac Noir/Été.jpg"), "id": "A1" }));
+    archive.call("renamePhoto", json!({ "filePath": path("Lac Noir/Été.jpg"), "name": "Hiver" }));
+    let asked = json!([path("Lac Noir/Hiver.jpg"), path("Lac Noir/Été.jpg")]);
+    let known = host("sentToApplePhotos", asked);
+    assert_eq!(known, json!({ path("Lac Noir/Hiver.jpg").to_str().unwrap(): "A1" }));
+    let reopened = Archive::open(&archive.base);
+    assert_eq!(reopened.list_media(id.as_str().unwrap(), None, true).len(), 2);
+}
+
+#[test]
+fn an_album_is_changed_and_removed_without_touching_the_photos() {
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg"]);
+    let path = |file: &str| archive.root.join(file);
+    let outside = archive.base.join("outside.jpg");
+    write(&outside);
+    let snapshot = archive.call("createAlbum", json!({ "name": "A", "filePaths": [outside] }));
+    let id = snapshot["albums"][0]["id"].clone();
+    assert_eq!(snapshot["albums"][0]["photoCount"], 0);
+    // Only photos of watched folders are shown.
+    assert!(album_photos(&archive, &id).is_empty());
+
+    let both = json!([path("Lac/a.jpg"), path("Lac/b.jpg")]);
+    let added = archive.call("addPhotosToAlbum", json!({ "albumID": id, "filePaths": both }));
+    assert_eq!(added["albums"][0]["photoCount"], 2);
+    let one = json!({ "albumID": id, "filePaths": [path("Lac/a.jpg")] });
+    let removed = archive.call("removePhotosFromAlbum", one);
+    assert_eq!(removed["albums"][0]["photoCount"], 1);
+    assert_ne!(added["albums"][0]["filesKey"], removed["albums"][0]["filesKey"]);
+    archive.call("renameAlbum", json!({ "albumID": id, "name": "  " }));
+    let renamed = archive.call("renameAlbum", json!({ "albumID": id, "name": "B" }));
+    assert_eq!(renamed["albums"][0]["name"], "B");
+    assert_eq!(archive.call("removeAlbum", json!({ "albumID": id }))["albums"], json!([]));
+    assert_eq!(archive.names("Lac"), ["a.jpg", "b.jpg"]);
+}
+
+#[test]
+fn a_smart_album_looks_in_every_watched_folder_once() {
+    let archive = Archive::new(&["Lac/a.jpg", "Noël/c.jpg"]);
+    archive.book.add_folder(&archive.root.join("Lac"), RuleTargetMode::DirectFolder).unwrap();
+    let search = json!({ "text": "mamie", "tokens": [], "filter": "favorites" });
+    let snapshot = archive.call("createAlbum", json!({ "name": "Mamie", "search": search }));
+    let album = &snapshot["albums"][0];
+    assert_eq!((&album["search"], &album["photoCount"]), (&search, &json!(null)));
+    assert_eq!(album_photos(&archive, &album["id"]), ["Photos/Lac: a.jpg", "Photos/Noël: c.jpg"]);
+    let folder = archive.book.list_media(&archive.rule_id, Some("../"), true);
+    assert!(folder.is_empty());
+}
+
 #[test]
 fn an_undated_photo_gets_a_period_that_births_make_shorter() {
     let files = ["Lac/1.jpg", "Lac/2.jpg", "Lac/3.jpg", "Lac/x.jpg"];

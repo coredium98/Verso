@@ -63,6 +63,12 @@ struct FolderAccess {
 }
 
 #[derive(Deserialize)]
+struct ApplePhoto {
+    path: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
 struct HostProblem {
     detail: String,
 }
@@ -93,6 +99,12 @@ impl RuleBook {
             }),
             "diskChanged" => parse(command, payload).and_then(|changes: Vec<DiskChange>| {
                 answer(milliseconds(self.disk_changed(&changes)))
+            }),
+            "sentToApplePhotos" => parse(command, payload)
+                .and_then(|paths: Vec<String>| answer(self.sent_to_apple_photos(&paths))),
+            "rememberApplePhoto" => parse(command, payload).and_then(|photo: ApplePhoto| {
+                self.remember_apple_photo(photo.path, photo.id);
+                answer(())
             }),
             "lookAgain" => answer(milliseconds(self.look_again())),
             "latestActionKind" => answer(self.latest_action_kind()),

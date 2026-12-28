@@ -161,7 +161,7 @@ impl RuleBook {
                 }
             }
         }
-        self.library.follow_renames(&moves);
+        self.follow_renames(&moves);
         Ok((!moves.is_empty(), problem))
     }
 }

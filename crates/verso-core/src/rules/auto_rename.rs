@@ -89,7 +89,7 @@ impl RuleBook {
                 }
             }
         }
-        self.library.follow_renames(&moves);
+        self.follow_renames(&moves);
         self.number_ready_files(&to_number, &ready);
         unfinished
     }

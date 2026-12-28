@@ -71,6 +71,12 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`   |
 | `estimatePhotoDate`        | `{ filePath: string }`                                                                                   | `DateEstimateDTO \| null`     |
 | `setBirthYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                 |
+| `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                        | `AppSnapshot`                 |
+| `renameAlbum`              | `{ albumID: string, name: string }`                                                                      | `AppSnapshot`                 |
+| `removeAlbum`              | `{ albumID: string }`                                                                                    | `AppSnapshot`                 |
+| `addPhotosToAlbum`         | `{ albumID: string, filePaths: string[] }`                                                               | `AppSnapshot`                 |
+| `removePhotosFromAlbum`    | `{ albumID: string, filePaths: string[] }`                                                               | `AppSnapshot`                 |
+| `sendToApplePhotos`        | `{ filePaths: string[], album: string \| null }`                                                         | `ApplePhotosResultDTO`        |
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`        |
 | `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`             |
 | `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                    |

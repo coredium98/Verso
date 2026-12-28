@@ -95,11 +95,15 @@ public final class SharedCore: @unchecked Sendable {
         (try? call("canUndoMetadata", Optional<Int>.none)) ?? false
     }
 
-    /// The photos and videos of `folder`, sorted like in the Finder. `root` is the watched folder.
-    public func listMedia(root: URL, folder: URL, recursive: Bool) throws -> [MetadataReader.File] {
+    /// The photos and videos of an album, of a watched folder or of one of its subfolders.
+    public func listMedia(
+        ruleID: String,
+        subfolder: String? = nil,
+        recursive: Bool = true
+    ) throws -> [MetadataReader.File] {
         struct Request: Encodable {
-            let root: String
-            let folder: String
+            let ruleID: String
+            let relativeSubfolderPath: String?
             let recursive: Bool
         }
         struct File: Decodable {
@@ -108,7 +112,7 @@ public final class SharedCore: @unchecked Sendable {
         }
         let files: [File] = try call(
             "listMedia",
-            Request(root: root.path, folder: folder.path, recursive: recursive)
+            Request(ruleID: ruleID, relativeSubfolderPath: subfolder, recursive: recursive)
         )
         return files.map { ($0.path, $0.relativeFolder) }
     }

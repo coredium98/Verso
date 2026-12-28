@@ -16,12 +16,14 @@ export function useAppSnapshot() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [selectedRuleID, setSelectedRuleID] = useState(() => readLayout("selectedRuleID"));
   const [selectedSubfolderPath, setSelectedSubfolderPath] = useState<string | null>(null);
+  const [selectedAlbumID, setSelectedAlbumID] = useState<string | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
   const [notice, setNotice] = useState<StatusNotice | null>(null);
 
   const selectRule = useCallback((id: string | null) => {
     setSelectedRuleID(id);
     setSelectedSubfolderPath(null);
+    setSelectedAlbumID(null);
     saveLayout("selectedRuleID", id);
   }, []);
 
@@ -79,6 +81,9 @@ export function useAppSnapshot() {
     selectedRule:
       snapshot?.rules.find((r) => r.id === selectedRuleID) ?? snapshot?.rules[0] ?? null,
     selectRule,
+    selectedAlbum: snapshot?.albums.find((album) => album.id === selectedAlbumID) ?? null,
+    /** `null` goes back to the open folder. */
+    selectAlbum: setSelectedAlbumID,
     selectedSubfolderPath,
     setSelectedSubfolderPath,
     error: clientError ?? snapshot?.lastError ?? null,

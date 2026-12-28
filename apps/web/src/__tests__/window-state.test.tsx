@@ -82,6 +82,8 @@ describe("What the window around the interface shows", () => {
     render(
       <RuleWorkbench
         rule={rule}
+        albums={[]}
+        album={null}
         activeTab="overview"
         onChangeTab={noop}
         viewMode="icons"

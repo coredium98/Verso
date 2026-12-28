@@ -60,6 +60,23 @@ struct MainWindowTests {
         #expect(model.selectedFolderID == "r1")
     }
 
+    @Test("An album is chosen like a folder, with its own actions")
+    func choosesAlbum() throws {
+        let model = WindowModel()
+        let albums = """
+        "albums": [{
+          "id": "a1", "ruleID": "a1", "relativePath": null, "name": "Mamie", "detail": "2", "isPaused": false,
+          "isSmart": false, "actions": [{ "id": "renameAlbum", "title": "Rename Album…" }], "children": []
+        }]
+        """
+        model.apply(try update(#"{ "selectedFolderID": "r1", \#(folders), \#(albums) }"#))
+        #expect(model.openItem?.id == "r1")
+        #expect(model.choose("a1")?.folder.name == "Mamie")
+        #expect(model.openItem?.actions.map(\.id) == ["renameAlbum"])
+        // The commands of a watched folder, such as looking for new photos, do not apply.
+        #expect(model.selectedRule == nil)
+    }
+
     @Test("The Photo menu follows the chosen photos, and leaves its keys to the text")
     func allowsPhotoActions() throws {
         let model = WindowModel()

@@ -76,7 +76,7 @@ impl RuleBook {
             return;
         }
         let moves: Vec<_> = restored.iter().map(|r| (r.current_path(), r.original_path())).collect();
-        self.library.follow_renames(&moves);
+        self.follow_renames(&moves);
         self.update(|state| {
             let done: HashSet<&str> = restored.iter().map(|record| record.id.as_str()).collect();
             state.recent_activity.retain(|record| !done.contains(record.id.as_str()));

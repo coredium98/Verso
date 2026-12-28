@@ -1,4 +1,6 @@
 import type {
+  AlbumSearchDTO,
+  ApplePhotosResultDTO,
   AIIndexProgressDTO,
   AppSnapshot,
   ApplyInboxRoutingPayload,
@@ -241,6 +243,18 @@ export type BridgeCommandMap = {
     result: SimilarPhotosResultDTO;
   };
   estimatePhotoDate: { payload: { filePath: string }; result: DateEstimateDTO | null };
+  createAlbum: {
+    payload: { name: string; filePaths?: string[]; search?: AlbumSearchDTO };
+    result: AppSnapshot;
+  };
+  renameAlbum: { payload: { albumID: string; name: string }; result: AppSnapshot };
+  removeAlbum: { payload: { albumID: string }; result: AppSnapshot };
+  addPhotosToAlbum: { payload: { albumID: string; filePaths: string[] }; result: AppSnapshot };
+  removePhotosFromAlbum: { payload: { albumID: string; filePaths: string[] }; result: AppSnapshot };
+  sendToApplePhotos: {
+    payload: { filePaths: string[]; album: string | null };
+    result: ApplePhotosResultDTO;
+  };
   setBirthYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
   rotateMediaLossless: {
     payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };
@@ -398,6 +412,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
         ],
       },
     ],
+    albums: [],
     recentActivity: [
       {
         id: "act-1",

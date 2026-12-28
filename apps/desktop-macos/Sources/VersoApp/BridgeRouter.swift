@@ -55,7 +55,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "renamePhoto", "movePhotos", "trashPhotos", "undoRename", "undoLatestBatch", "clearActivity",
-             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear":
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear",
+             "createAlbum", "renameAlbum", "removeAlbum", "addPhotosToAlbum", "removePhotosFromAlbum":
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))
 
         // The answer only holds a part of what changed.
@@ -271,6 +272,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "stopVoiceDictation":
             return try encodeSuccess(VoiceStoryController.shared.stopDictation())
+
+        case "sendToApplePhotos":
+            return try encodeSuccess(
+                try await daemon.applePhotos.send(
+                    payload.required("filePaths"),
+                    toAlbum: payload.optional("album")
+                )
+            )
 
         case "exportPhotosNormalized":
             let request = try payload.decode(PhotoExportRequestDTO.self)

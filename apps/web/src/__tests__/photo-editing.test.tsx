@@ -16,7 +16,10 @@ import { usePhotoFiles } from "../hooks/usePhotoFiles";
 import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
+import { albumSource } from "../utils/albums";
 import type {
+  AlbumDTO,
+  AlbumSearchDTO,
   AppSnapshot,
   FolderRuleDTO,
   MediaMetadataDTO,
@@ -24,6 +27,8 @@ import type {
 } from "../types/domain";
 
 const t = getCatalog("fr");
+
+const starred: AlbumSearchDTO = { text: "", tokens: [], filter: "favorites" };
 
 afterEach(() => {
   cleanup();
@@ -73,6 +78,7 @@ let changeCount = 0;
 const newState = (changed: object = rule) => ({
   lastError: null,
   rules: [changed],
+  albums: [],
   recentActivity: [{ id: `change ${++changeCount}` }],
 });
 
@@ -112,6 +118,11 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         stored = stored.filter((item) => !removed.includes(item.filePath));
         return newState();
       }
+      case "sendToApplePhotos":
+        return { addedCount: 1, updatedCount: 0, failedCount: 0 };
+      case "createAlbum":
+      case "addPhotosToAlbum":
+      case "removePhotosFromAlbum":
       case "renamePhoto":
       case "movePhotos":
         return newState();
@@ -171,12 +182,22 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
   return { requests, sent: (command: string) => requests.filter((r) => r.command === command) };
 }
 
-function renderStudio(viewMode: "gallery" | "icons" = "gallery") {
+interface StudioOptions {
+  albums?: AlbumDTO[];
+  album?: AlbumDTO;
+}
+
+function renderStudio(
+  viewMode: "gallery" | "icons" = "gallery",
+  { albums = [], album }: StudioOptions = {},
+) {
   const errors: string[] = [];
   render(
     <VersoStudio
-      rule={rule}
-      selectedSubfolderPath="1978"
+      rule={album ? albumSource(album) : rule}
+      albums={albums}
+      album={album}
+      selectedSubfolderPath={album ? null : "1978"}
       onSelectSubfolderPath={() => {}}
       viewMode={viewMode}
       onChangeViewMode={() => {}}
@@ -475,6 +496,123 @@ describe("photos as files", () => {
     fireEvent.click(screen.getByRole("button", { name: t.movePhotosCreateConfirm }));
     await waitFor(() =>
       expect(host.sent("movePhotos")[1]?.payload).toMatchObject({ relativePath: "Chalet" }),
+    );
+  });
+
+  const family: AlbumDTO = {
+    id: "album-1",
+    name: "Mamie",
+    photoCount: 2,
+    search: null,
+    filesKey: "1",
+  };
+
+  it("puts photos in an album found without accents, or in a new one", async () => {
+    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
+    const smart = { ...family, id: "album-2", name: "Étoiles", search: starred };
+    renderStudio("gallery", { albums: [{ ...family, name: "Été" }, smart] });
+    await selectPhoto("a.jpg");
+    fireEvent.keyDown(window, { key: "a", metaKey: true });
+
+    const open = async () => {
+      fireEvent.contextMenu(screen.getAllByAltText("a.jpg")[0]);
+      fireEvent.click(await screen.findByRole("menuitem", { name: t.albumAddAction }));
+      return screen.findByRole("textbox", { name: t.albumSearchPlaceholder });
+    };
+    const field = await open();
+    // A smart album chooses its photos itself.
+    expect(screen.getAllByRole("option").map((row) => row.textContent)).not.toContain("Étoiles");
+    fireEvent.change(field, { target: { value: "ete" } });
+    fireEvent.click(screen.getByRole("button", { name: t.albumAddConfirm }));
+    const filePaths = ["/archive/1978/a.jpg", "/archive/1978/b.jpg"];
+    await waitFor(() =>
+      expect(host.sent("addPhotosToAlbum").map((r) => r.payload)).toEqual([
+        { albumID: "album-1", filePaths },
+      ]),
+    );
+
+    fireEvent.change(await open(), { target: { value: "Noël" } });
+    fireEvent.click(screen.getByRole("button", { name: t.albumCreateConfirm }));
+    await waitFor(() =>
+      expect(host.sent("createAlbum").map((r) => r.payload)).toEqual([{ name: "Noël", filePaths }]),
+    );
+  });
+
+  it("keeps the photos and the selection while the list is read again", async () => {
+    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
+    renderStudio();
+    await selectPhoto("a.jpg");
+    const handler = window.webkit?.messageHandlers?.verso;
+    const answerNow = handler?.postMessage.bind(handler);
+    let finish = () => {};
+    const slow = new Promise<void>((done) => (finish = done));
+    window.webkit = {
+      messageHandlers: {
+        verso: { postMessage: (message) => slow.then(() => answerNow?.(message)) },
+      },
+    };
+    act(() => followFiles(newState() as unknown as AppSnapshot));
+    expect(screen.getAllByAltText("b.jpg").length).toBeGreaterThan(0);
+    const listings = host.sent("listFolderMedia").length;
+    await act(async () => finish());
+    await waitFor(() => expect(host.sent("listFolderMedia").length).toBeGreaterThan(listings));
+    fireEvent.keyDown(window, { key: "5" });
+    await waitFor(() =>
+      expect(host.sent("applyMetadataBatch")[0]?.payload.filePaths).toEqual([
+        "/archive/1978/a.jpg",
+      ]),
+    );
+  });
+
+  it("takes photos out of an album with the Delete key, and never trashes them", async () => {
+    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
+    renderStudio("gallery", { album: family });
+    await selectPhoto("a.jpg");
+    fireEvent.keyDown(window, { key: "Backspace" });
+    await waitFor(() =>
+      expect(host.sent("removePhotosFromAlbum").map((r) => r.payload)).toEqual([
+        { albumID: "album-1", filePaths: ["/archive/1978/a.jpg"] },
+      ]),
+    );
+    expect(host.sent("trashPhotos")).toEqual([]);
+  });
+
+  it("opens a smart album with its search, and saves a search as a smart album", async () => {
+    const host = startHost([photo("a.jpg", { rating: 5 }), photo("b.jpg")]);
+    renderStudio("gallery", { album: { ...family, photoCount: null, search: starred } });
+    await screen.findAllByAltText("a.jpg");
+    expect(screen.queryAllByAltText("b.jpg")).toEqual([]);
+    expect(screen.queryByRole("button", { name: t.saveSearchAction })).toBeNull();
+    cleanup();
+
+    renderStudio();
+    await screen.findAllByAltText("b.jpg");
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.studioFilterFavorites) }));
+    fireEvent.click(screen.getByRole("button", { name: t.saveSearchAction }));
+    fireEvent.change(await screen.findByRole("textbox", { name: t.albumNameLabel }), {
+      target: { value: "Favoris" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: t.albumCreateConfirm }));
+    await waitFor(() =>
+      expect(host.sent("createAlbum").map((r) => r.payload)).toEqual([
+        { name: "Favoris", search: starred },
+      ]),
+    );
+  });
+
+  it("sends the photos to Apple Photos, in the album of the same name", async () => {
+    const host = startHost([photo("a.jpg")]);
+    renderStudio("gallery", { album: family });
+    await selectPhoto("a.jpg");
+    fireEvent.contextMenu(screen.getAllByAltText("a.jpg")[0]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: t.applePhotosAction }));
+    const field = await screen.findByRole("textbox", { name: t.applePhotosAlbumLabel });
+    expect(valueOf(field)).toBe("Mamie");
+    fireEvent.click(screen.getByRole("button", { name: t.applePhotosConfirm }));
+    await waitFor(() =>
+      expect(host.sent("sendToApplePhotos").map((r) => r.payload)).toEqual([
+        { filePaths: ["/archive/1978/a.jpg"], album: "Mamie" },
+      ]),
     );
   });
 

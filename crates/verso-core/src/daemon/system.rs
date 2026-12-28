@@ -52,6 +52,7 @@ impl VersoDaemon {
                 let language = language.as_deref().unwrap_or("fr");
                 answer(search_places(&request.text("query"), language))
             }
+            "sendToApplePhotos" => Err("Apple Photos is only on the Mac.".into()),
             "searchContacts" => Ok(json!([])),
             "createContact" => Ok(refuse_contact(request)),
             "startVoiceDictation" => Ok(json!({

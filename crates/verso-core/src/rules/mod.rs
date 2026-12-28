@@ -3,6 +3,7 @@
 //! Both apps keep the same state file and send the same commands here.
 
 mod actions;
+mod albums;
 mod arrivals;
 mod auto_rename;
 mod batch;
@@ -22,6 +23,7 @@ mod undo;
 #[cfg(test)]
 mod tests;
 
+pub use albums::Album;
 pub use arrivals::DiskChange;
 pub use files::is_skipped_folder;
 pub(crate) use commands::answer;
@@ -198,7 +200,7 @@ impl RuleBook {
             return;
         }
         let moves: Vec<_> = records.iter().map(|r| (r.original_path(), r.current_path())).collect();
-        self.library.follow_renames(&moves);
+        self.follow_renames(&moves);
         self.update(|state| {
             change(state, &records);
             state.remember(records);
@@ -210,7 +212,7 @@ impl RuleBook {
         if moves.is_empty() {
             return;
         }
-        self.library.follow_renames(moves);
+        self.follow_renames(moves);
         self.update(|state| state.follow_moved_folders(moves));
     }
 

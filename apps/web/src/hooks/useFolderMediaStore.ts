@@ -26,7 +26,8 @@ function describeFiles(snapshot: AppSnapshot): string {
     rule.filesKey,
     (rule.discoveredSubfolders ?? []).map((folder) => [folder.relativePath, folder.filesKey]),
   ]);
-  return JSON.stringify([snapshot.recentActivity[0]?.id, folders]);
+  const albums = snapshot.albums.map((album) => [album.id, album.filesKey]);
+  return JSON.stringify([snapshot.recentActivity[0]?.id, folders, albums]);
 }
 
 /** Reads the lists again when a state, pushed or answered by a command, has other files. */
@@ -169,10 +170,8 @@ export function useFolderMedia(
         setStreamingMetadata(cached.streaming);
         setLoading(false);
         if (isComplete(cached.items)) return;
-      } else if (!cached) {
-        setItems((prev) => (prev.length === 0 ? prev : []));
-        setLoading(true);
       }
+      // The photos stay on the screen until the new list arrives, and the selection with them.
       await read();
     },
     [read, scopeKey],

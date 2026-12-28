@@ -1,21 +1,25 @@
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import type {
+  AlbumDTO,
   DiscoveredSubfolderDTO,
   FolderActionID,
   FolderRuleDTO,
+  PhotoSourceDTO,
   SetSubfolderOverridePayload,
   UILanguage,
   UpdateRulePayload,
   WorkbenchTab,
 } from "../types/domain";
 import type { RunCommand } from "../hooks/usePhotoFiles";
+import { albumSource } from "../utils/albums";
 import { hasNativeToolbar, joinDisplayPath } from "../utils/platform";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SubfolderTable } from "./SubfolderTable";
 import { SubfolderVisualOrganize } from "./SubfolderVisualOrganize";
 import { VersoStudio } from "./VersoStudio";
+import { AlbumWorkbench } from "./workbench/AlbumWorkbench";
 import { NoFolder } from "./workbench/NoFolder";
 import { RuleSettings } from "./workbench/RuleSettings";
 import { WorkbenchBanners } from "./workbench/WorkbenchBanners";
@@ -23,6 +27,9 @@ import { WorkbenchToolbar } from "./workbench/WorkbenchToolbar";
 
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
+  albums: AlbumDTO[];
+  /** Shown instead of the folder. */
+  album: AlbumDTO | null;
   activeTab: WorkbenchTab;
   onChangeTab: (tab: WorkbenchTab) => void;
   viewMode: FinderViewMode;
@@ -66,6 +73,8 @@ interface RuleWorkbenchProps {
 /** The folder that is open: its overview, its photos or its settings. */
 export function RuleWorkbench({
   rule,
+  albums,
+  album,
   activeTab,
   onChangeTab,
   viewMode,
@@ -104,6 +113,32 @@ export function RuleWorkbench({
   // Kept here: the settings stay open when the person looks at another tab or folder.
   const [openSettings, setOpenSettings] = useState({ main: false, advanced: false });
   const panels = { sidebarCollapsed, inspectorCollapsed, onToggleSidebar, onToggleInspector };
+  const studio = (source: PhotoSourceDTO, subfolderPath: string | null) => (
+    <VersoStudio
+      rule={source}
+      albums={albums}
+      album={album}
+      selectedSubfolderPath={subfolderPath}
+      onSelectSubfolderPath={onSelectSubfolderPath}
+      viewMode={viewMode}
+      onChangeViewMode={onChangeViewMode}
+      language={language}
+      t={t}
+      searchInputRef={searchInputRef}
+      isEditorVisible={!inspectorCollapsed}
+      runCommand={runCommand}
+      onQuickLook={onQuickLook}
+      onStatusNotice={onStatusNotice}
+      onError={onError}
+    />
+  );
+  if (album) {
+    return (
+      <AlbumWorkbench key={album.id} album={album} panels={panels} t={t}>
+        {studio(albumSource(album), null)}
+      </AlbumWorkbench>
+    );
+  }
   if (!rule) return <NoFolder panels={panels} t={t} onAddFolder={onAddFolder} />;
 
   const activeSubfolder = rule.discoveredSubfolders.find(
@@ -142,6 +177,7 @@ export function RuleWorkbench({
       {activeTab === "overview" ? (
         <FolderOverview
           rule={rule}
+          albums={albums}
           selectedSubfolderPath={selectedSubfolderPath}
           onSelectSubfolderPath={onSelectSubfolderPath}
           viewMode={viewMode}
@@ -156,21 +192,7 @@ export function RuleWorkbench({
           onError={onError}
         />
       ) : activeTab === "studio" ? (
-        <VersoStudio
-          rule={rule}
-          selectedSubfolderPath={selectedSubfolderPath}
-          onSelectSubfolderPath={onSelectSubfolderPath}
-          viewMode={viewMode}
-          onChangeViewMode={onChangeViewMode}
-          language={language}
-          t={t}
-          searchInputRef={searchInputRef}
-          isEditorVisible={!inspectorCollapsed}
-          runCommand={runCommand}
-          onQuickLook={onQuickLook}
-          onStatusNotice={onStatusNotice}
-          onError={onError}
-        />
+        studio(rule, selectedSubfolderPath)
       ) : activeSubfolder ? (
         <SubfolderVisualOrganize
           rule={rule}

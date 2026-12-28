@@ -1,7 +1,7 @@
 import SwiftUI
 import VersoSystem
 
-/// The watched folders and their subfolders, as a sidebar of macOS.
+/// The watched folders with their subfolders, and the albums, as a sidebar of macOS.
 struct SidebarView: View {
     let model: WindowModel
     let actions: SidebarActions
@@ -11,6 +11,17 @@ struct SidebarView: View {
             Section(model.text.watchedFolders) {
                 ForEach(model.folders) { folder in
                     FolderRow(folder: folder, model: model, actions: actions)
+                }
+            }
+            if !model.albums.isEmpty {
+                Section(model.text.albums) {
+                    ForEach(model.albums) { album in
+                        SidebarLabel(
+                            item: album,
+                            symbol: album.isSmart == true ? "gearshape" : "rectangle.stack",
+                            actions: actions
+                        )
+                    }
                 }
             }
         }
@@ -52,6 +63,7 @@ private struct FolderRow: View {
     let actions: SidebarActions
 
     var body: some View {
+        let label = SidebarLabel(item: folder, symbol: "folder", actions: actions)
         if folder.children.isEmpty {
             label
         } else {
@@ -65,22 +77,6 @@ private struct FolderRow: View {
         }
     }
 
-    private var label: some View {
-        Label(folder.name, systemImage: "folder")
-            .badge(folder.detail.isEmpty ? nil : Text(folder.detail))
-            .foregroundStyle(folder.isPaused ? .secondary : .primary)
-            .help(folder.relativePath ?? folder.name)
-            .tag(folder.id)
-            .contextMenu {
-                ForEach(folder.actions) { action in
-                    if action.isDestructive == true { Divider() }
-                    Button(action.title, role: action.isDestructive == true ? .destructive : nil) {
-                        actions.run(action, folder)
-                    }
-                }
-            }
-    }
-
     private var isExpanded: Binding<Bool> {
         Binding {
             model.expandedFolderIDs.contains(folder.id)
@@ -91,6 +87,28 @@ private struct FolderRow: View {
                 model.expandedFolderIDs.remove(folder.id)
             }
         }
+    }
+}
+
+private struct SidebarLabel: View {
+    let item: SidebarFolder
+    let symbol: String
+    let actions: SidebarActions
+
+    var body: some View {
+        Label(item.name, systemImage: symbol)
+            .badge(item.detail.isEmpty ? nil : Text(item.detail))
+            .foregroundStyle(item.isPaused ? .secondary : .primary)
+            .help(item.relativePath ?? item.name)
+            .tag(item.id)
+            .contextMenu {
+                ForEach(item.actions) { action in
+                    if action.isDestructive == true { Divider() }
+                    Button(action.title, role: action.isDestructive == true ? .destructive : nil) {
+                        actions.run(action, item)
+                    }
+                }
+            }
     }
 }
 

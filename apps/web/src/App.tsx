@@ -4,6 +4,7 @@ import { ActivityAndInspector } from "./components/ActivityAndInspector";
 import { AppNotices } from "./components/AppNotices";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
+import { NameDialog } from "./components/NameDialog";
 import { type FinderViewMode } from "./components/FinderViewSwitcher";
 import { FolderCleanupDialog } from "./components/FolderCleanupDialog";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
@@ -23,7 +24,10 @@ import { useSplitPane } from "./hooks/useSplitPane";
 import { useUpdateCheck } from "./hooks/useUpdateCheck";
 import { useWindowState } from "./hooks/useWindowState";
 import { getCatalog } from "./i18n";
+import { fill } from "./i18n/fill";
 import type {
+  AlbumActionID,
+  AlbumDTO,
   DiscoveredSubfolderDTO,
   FolderActionID,
   FolderRuleDTO,
@@ -32,7 +36,8 @@ import type {
   WorkbenchTab,
 } from "./types/domain";
 import { latestBatch } from "./utils/activity";
-import { folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
+import { sidebarAlbums } from "./utils/albums";
+import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
 import { readLayout, saveLayout } from "./utils/layoutStorage";
 import { describeEditFailure } from "./utils/photoEdits";
 import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
@@ -51,6 +56,8 @@ export function App() {
     runCommand,
     selectedRule,
     selectRule,
+    selectedAlbum,
+    selectAlbum,
     selectedSubfolderPath,
     setSelectedSubfolderPath,
     error,
@@ -77,9 +84,18 @@ export function App() {
     onError: reportError,
   });
 
-  const [activeTab, setActiveTab] = useState<WorkbenchTab>("overview");
+  const [folderTab, setFolderTab] = useState<WorkbenchTab>("overview");
+  // An album only has photos. The other tabs go back to the folder.
+  const activeTab = selectedAlbum ? "studio" : folderTab;
+  const setActiveTab = (tab: WorkbenchTab) => {
+    if (tab === "studio" && selectedAlbum) return;
+    selectAlbum(null);
+    setFolderTab(tab);
+  };
   const [viewMode, setViewMode] = useState(readViewMode);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [albumToRename, setAlbumToRename] = useState<AlbumDTO | null>(null);
+  const [albumToRemove, setAlbumToRemove] = useState<AlbumDTO | null>(null);
   const [ruleToRemove, setRuleToRemove] = useState<FolderRuleDTO | null>(null);
   const [seriesTarget, setSeriesTarget] = useState<{ ruleID: string; relativePath: string } | null>(
     null,
@@ -101,18 +117,27 @@ export function App() {
   // The window around the interface shows its state. On Windows, only the title is used.
   useEffect(() => {
     void versoBridge.invoke("updateWindow", {
-      title: selectedRule?.folderName ?? "",
-      subtitle: selectedRule ? windowSubtitle(selectedRule, selectedSubfolderPath, t) : "",
+      title: selectedAlbum?.name ?? selectedRule?.folderName ?? "",
+      subtitle: selectedAlbum
+        ? selectedAlbum.search
+          ? t.smartAlbumLabel
+          : t.albumLabel
+        : selectedRule
+          ? windowSubtitle(selectedRule, selectedSubfolderPath, t)
+          : "",
       activeTab,
       isInspectorVisible: !inspector.isCollapsed,
       isEditingText,
-      selectedFolderID: selectedRule ? sidebarFolderID(selectedRule.id, selectedSubfolderPath) : "",
+      selectedFolderID:
+        selectedAlbum?.id ??
+        (selectedRule ? sidebarFolderID(selectedRule.id, selectedSubfolderPath) : ""),
       selectionRequest,
     });
   }, [
     activeTab,
     inspector.isCollapsed,
     isEditingText,
+    selectedAlbum,
     selectedRule,
     selectedSubfolderPath,
     selectionRequest,
@@ -124,6 +149,12 @@ export function App() {
     if (!rules || !hasNativeToolbar()) return;
     void versoBridge.invoke("updateWindow", { folders: sidebarFolders(rules, t) });
   }, [rules, t]);
+
+  const albums = snapshot?.albums;
+  useEffect(() => {
+    if (!albums || !hasNativeToolbar()) return;
+    void versoBridge.invoke("updateWindow", { albums: sidebarAlbums(albums, t) });
+  }, [albums, t]);
 
   // Files
 
@@ -188,6 +219,15 @@ export function App() {
         return void runCommand("updateRule", { ruleID: rule.id, isEnabled: !rule.isEnabled });
       case "remove":
         return setRuleToRemove(rule);
+    }
+  };
+
+  const runAlbumAction = (action: AlbumActionID, album: AlbumDTO) => {
+    switch (action) {
+      case "renameAlbum":
+        return setAlbumToRename(album);
+      case "removeAlbum":
+        return setAlbumToRemove(album);
     }
   };
 
@@ -259,14 +299,23 @@ export function App() {
   useAppCommands({
     selectTab: setActiveTab,
     selectFolder: (ruleID, relativePath, request) => {
-      selectRule(ruleID);
-      setSelectedSubfolderPath(relativePath);
+      if (albums?.some((album) => album.id === ruleID)) {
+        selectAlbum(ruleID);
+      } else {
+        selectRule(ruleID);
+        setSelectedSubfolderPath(relativePath);
+      }
       setSelectionRequest(request);
     },
     folderAdded: openAddedFolder,
     runFolderAction: (action, ruleID) => {
+      const album = albums?.find((candidate) => candidate.id === ruleID);
       const rule = rules?.find((candidate) => candidate.id === ruleID);
-      if (rule) runFolderAction(action, rule);
+      if (action === "renameAlbum" || action === "removeAlbum") {
+        if (album) runAlbumAction(action, album);
+      } else if (rule) {
+        runFolderAction(action, rule);
+      }
     },
     search: focusSearch,
     newSubfolder: () => {
@@ -278,7 +327,8 @@ export function App() {
     toggleSettings: () => setIsSettingsOpen((isOpen) => !isOpen),
     checkForUpdates: () => void checkForUpdatesNow(),
     undo: () => void undoLatestAction(),
-    scanOpenFolder: selectedRule ? () => void scanFolder(selectedRule.id) : undefined,
+    scanOpenFolder:
+      selectedRule && !selectedAlbum ? () => void scanFolder(selectedRule.id) : undefined,
     quickLook: () => {
       const record = selectedRecord ?? recentActivity[0];
       if (record) quickLook(record.destinationPath);
@@ -361,14 +411,22 @@ export function App() {
             width={sidebar.width}
             snapshot={snapshot}
             t={t}
-            selectedRuleID={selectedRule?.id ?? null}
+            selectedRuleID={selectedAlbum ? null : (selectedRule?.id ?? null)}
+            selectedAlbumID={selectedAlbum?.id ?? null}
+            onSelectAlbum={selectAlbum}
+            onAlbumContextMenu={(event, album) =>
+              showMenu(
+                event,
+                albumMenu(t, (action) => runAlbumAction(action, album)),
+              )
+            }
             selectedSubfolderPath={selectedSubfolderPath}
             hasUpdateAvailable={updates.isAvailable}
             aiProgress={indexing.progress}
             onToggleAIIndexPaused={indexing.setPaused}
             onSelectRule={selectRule}
             onSelectSubfolder={(ruleID, relativePath) => {
-              if (ruleID !== selectedRule?.id) selectRule(ruleID);
+              if (selectedAlbum || ruleID !== selectedRule?.id) selectRule(ruleID);
               setSelectedSubfolderPath(relativePath);
             }}
             onRuleContextMenu={(event, rule) =>
@@ -389,6 +447,8 @@ export function App() {
 
       <RuleWorkbench
         rule={selectedRule}
+        albums={snapshot.albums}
+        album={selectedAlbum}
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         viewMode={viewMode}
@@ -437,7 +497,7 @@ export function App() {
       />
 
       {/* Beside the photos, the panel on the right describes the chosen photo instead. */}
-      {!inspector.isCollapsed && !(selectedRule && activeTab === "studio") && (
+      {!inspector.isCollapsed && !((selectedRule || selectedAlbum) && activeTab === "studio") && (
         <>
           <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
           <ActivityAndInspector
@@ -460,6 +520,35 @@ export function App() {
       )}
 
       {contextMenu && <ContextMenu {...contextMenu} onClose={() => setContextMenu(null)} />}
+
+      {albumToRename && (
+        <NameDialog
+          title={t.albumRenameTitle}
+          label={t.albumNameLabel}
+          initialName={albumToRename.name}
+          confirmLabel={t.renamePhotoConfirm}
+          t={t}
+          onClose={() => setAlbumToRename(null)}
+          onConfirm={(name) => {
+            setAlbumToRename(null);
+            void runCommand("renameAlbum", { albumID: albumToRename.id, name });
+          }}
+        />
+      )}
+
+      {albumToRemove && (
+        <ConfirmDialog
+          title={fill(t.albumRemoveTitle, { name: albumToRemove.name })}
+          body={t.albumRemoveBody}
+          cancelLabel={t.cancelAction}
+          confirmLabel={t.albumRemoveConfirm}
+          onCancel={() => setAlbumToRemove(null)}
+          onConfirm={() => {
+            setAlbumToRemove(null);
+            void runCommand("removeAlbum", { albumID: albumToRemove.id });
+          }}
+        />
+      )}
 
       {ruleToRemove && (
         <ConfirmDialog

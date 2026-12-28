@@ -1,6 +1,6 @@
 import AppKit
 
-/// The actions of the selected folder, in the toolbar and in the menu bar.
+/// The actions of the selected folder or album, in the toolbar and in the menu bar.
 @MainActor
 final class FolderMenu: NSObject, NSMenuDelegate {
     private unowned let windowController: WebWindowController
@@ -11,13 +11,13 @@ final class FolderMenu: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard let rule = windowController.model.selectedRule else {
+        guard let open = windowController.model.openItem else {
             let item = NSMenuItem(title: windowController.model.text.noFolder, action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
             return
         }
-        for action in rule.actions {
+        for action in open.actions {
             if action.isDestructive == true { menu.addItem(.separator()) }
             let item = NSMenuItem(title: action.title, action: #selector(run), keyEquivalent: "")
             switch action.id {
@@ -33,7 +33,7 @@ final class FolderMenu: NSObject, NSMenuDelegate {
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String,
-              let rule = windowController.model.selectedRule else { return }
-        windowController.send(NativeMenuAction(.folderAction, ruleID: rule.ruleID, value: action))
+              let open = windowController.model.openItem else { return }
+        windowController.send(NativeMenuAction(.folderAction, ruleID: open.ruleID, value: action))
     }
 }

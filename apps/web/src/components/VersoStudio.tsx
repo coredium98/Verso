@@ -5,6 +5,7 @@ import { draftPlaceLabel, usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
+import { useAlbums } from "../hooks/useAlbums";
 import { useDateEstimate } from "../hooks/useDateEstimate";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
@@ -15,27 +16,23 @@ import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
+  AlbumDTO,
   FaceRegionDTO,
-  FolderRuleDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   PhotoActionID,
   PhotoExportFormat,
+  PhotoFilterID,
+  PhotoSourceDTO,
   UILanguage,
 } from "../types/domain";
 import { photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
-import {
-  hasPhotoDate,
-  hasPhotoPlace,
-  isLocalPhoto,
-  isPhotoIncomplete,
-  photoPeople,
-  uniqueNames,
-} from "../utils/photoFields";
+import { isLocalPhoto, photoPeople, uniqueNames } from "../utils/photoFields";
+import { PHOTO_FILTERS } from "../utils/photoFilters";
 import { groupByFolder, sortPhotos } from "../utils/photoSort";
-import { hasNativeToolbar } from "../utils/platform";
+import { hasAppleServices, hasNativeToolbar } from "../utils/platform";
 import { isFavorite, ratingForKey, toggledFavorite } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
@@ -47,6 +44,8 @@ import { PhotoLoupeModal } from "./PhotoLoupeModal";
 import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
+import { NameDialog } from "./NameDialog";
+import { AlbumPickerDialog } from "./studio/AlbumPickerDialog";
 import { FolderPathBar } from "./studio/FolderPathBar";
 import { MovePhotosDialog } from "./studio/MovePhotosDialog";
 import { OpenWithDialog } from "./studio/OpenWithDialog";
@@ -58,14 +57,10 @@ import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
 
-const FILTERS = {
-  all: () => true,
-  missingDate: (item: MediaMetadataDTO) => !hasPhotoDate(item),
-  missingPlace: (item: MediaMetadataDTO) => !hasPhotoPlace(item),
-  incomplete: isPhotoIncomplete,
-  favorites: isFavorite,
-};
-type StudioFilter = keyof typeof FILTERS;
+function isDeleteKey(event: KeyboardEvent): boolean {
+  const hasModifier = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+  return !hasModifier && (event.key === "Delete" || event.key === "Backspace");
+}
 
 /** Command-Delete on a Mac, where the menu owns it, and Delete on Windows. */
 function isTrashShortcut(event: KeyboardEvent): boolean {
@@ -74,7 +69,10 @@ function isTrashShortcut(event: KeyboardEvent): boolean {
 }
 
 interface VersoStudioProps {
-  rule: FolderRuleDTO;
+  /** The watched folder, or the album. */
+  rule: PhotoSourceDTO;
+  albums: AlbumDTO[];
+  album?: AlbumDTO | null;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath: (path: string | null) => void;
   viewMode: FinderViewMode;
@@ -97,6 +95,8 @@ interface VersoStudioProps {
 /** The contact sheet of a folder, with the form that dates, places and tells its photos. */
 export function VersoStudio({
   rule,
+  albums,
+  album = null,
   selectedSubfolderPath,
   onSelectSubfolderPath,
   viewMode,
@@ -113,13 +113,19 @@ export function VersoStudio({
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
-  const [filter, setFilter] = useState<StudioFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchTokens, setSearchTokens] = useState<SearchToken[]>([]);
+  const openSearch = album?.search;
+  const [filter, setFilter] = useState<PhotoFilterID>(() =>
+    openSearch && openSearch.filter in PHOTO_FILTERS ? openSearch.filter : "all",
+  );
+  const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
+  const [searchTokens, setSearchTokens] = useState<SearchToken[]>(openSearch?.tokens ?? []);
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [movedPaths, setMovedPaths] = useState<string[] | null>(null);
+  const [albumPaths, setAlbumPaths] = useState<string[] | null>(null);
+  const [applePhotosPaths, setApplePhotosPaths] = useState<string[] | null>(null);
+  const [isSavingSearch, setIsSavingSearch] = useState(false);
   const [openedPaths, setOpenedPaths] = useState<string[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(
     null,
@@ -160,10 +166,10 @@ export function VersoStudio({
   const view = usePhotoView();
   const { sort } = view;
   const visibleItems = useMemo(() => {
-    const kept = folderItems.filter(FILTERS[filter]);
+    const kept = folderItems.filter(PHOTO_FILTERS[filter]);
     const found = sortPhotos(filterMediaBySearch(kept, searchQuery, searchTokens, insights), sort);
-    return viewMode === "icons" ? groupByFolder(found) : found;
-  }, [filter, folderItems, insights, searchQuery, searchTokens, sort, viewMode]);
+    return viewMode === "icons" && !album ? groupByFolder(found) : found;
+  }, [album, filter, folderItems, insights, searchQuery, searchTokens, sort, viewMode]);
   const filters = useMemo(
     () =>
       [
@@ -172,19 +178,20 @@ export function VersoStudio({
         { id: "missingPlace" as const, label: t.studioFilterMissingPlace },
         { id: "incomplete" as const, label: t.studioFilterIncomplete },
         { id: "favorites" as const, label: t.studioFilterFavorites },
-      ].map((entry) => ({ ...entry, count: folderItems.filter(FILTERS[entry.id]).length })),
+      ].map((entry) => ({ ...entry, count: folderItems.filter(PHOTO_FILTERS[entry.id]).length })),
     [folderItems, t],
   );
   const sections = useMemo(() => {
     const byFolder = new Map<string, Array<{ item: MediaMetadataDTO; flatIndex: number }>>();
     visibleItems.forEach((item, flatIndex) => {
-      const folder = item.relativeFolder ?? "";
+      // The photos of an album come from many folders, and are shown together.
+      const folder = album ? "" : (item.relativeFolder ?? "");
       const entries = byFolder.get(folder);
       if (entries) entries.push({ item, flatIndex });
       else byFolder.set(folder, [{ item, flatIndex }]);
     });
     return Array.from(byFolder, ([folder, entries]) => ({ folder, entries }));
-  }, [visibleItems]);
+  }, [album, visibleItems]);
   const knownPeople = useMemo(
     () => uniqueNames(items.flatMap(photoPeople)).sort((a, b) => a.localeCompare(b)),
     [items],
@@ -235,7 +242,7 @@ export function VersoStudio({
     const lastSaved = visibleItems.map((item) => saved.has(item.filePath)).lastIndexOf(true);
     const after = visibleItems.slice(lastSaved + 1).filter(isOther);
     const next =
-      after.find((item) => !hasPhotoDate(item) || !hasPhotoPlace(item)) ??
+      after.find((item) => PHOTO_FILTERS.missingDate(item) || PHOTO_FILTERS.missingPlace(item)) ??
       after[0] ??
       visibleItems.find(isOther);
     if (!next) return;
@@ -334,8 +341,34 @@ export function VersoStudio({
   // Photos as files
 
   const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
+  const albumPhotos = useAlbums({ albums, t, runCommand, onStatusNotice });
   const folders = rule.discoveredSubfolders?.map((folder) => folder.relativePath) ?? [];
   const canMove = rule.targetMode === "subfolders";
+
+  // A smart album chooses its photos itself.
+  const removeFromAlbum =
+    album && !album.search
+      ? (filePaths: string[]) => {
+          selection.clear();
+          void albumPhotos.remove(album.id, filePaths);
+        }
+      : null;
+
+  const sendToApplePhotos = async (filePaths: string[], albumName: string) => {
+    onStatusNotice(fill(t.applePhotosSendingNotice, { count: filePaths.length }));
+    try {
+      const album = albumName || null;
+      const result = await versoBridge.invoke("sendToApplePhotos", { filePaths, album });
+      const { addedCount: added, updatedCount: updated, failedCount: failed } = result;
+      if (failed > 0) {
+        const reason = result.firstError ?? "";
+        onError(fill(t.applePhotosFailedNotice, { count: failed, reason }).trim());
+      }
+      if (added + updated > 0) onStatusNotice(fill(t.applePhotosSentNotice, { added, updated }));
+    } catch (error: unknown) {
+      onError(errorMessage(error));
+    }
+  };
 
   const trashPhotos = async (filePaths: string[]) => {
     const removed = new Set(filePaths);
@@ -371,6 +404,9 @@ export function VersoStudio({
         shown.catch((error: unknown) => onError(errorMessage(error)));
       },
       openWith: () => setOpenedPaths(paths),
+      addToAlbum: () => setAlbumPaths(paths),
+      sendToApplePhotos: hasAppleServices() ? () => setApplePhotosPaths(paths) : undefined,
+      removeFromAlbum: removeFromAlbum ? () => removeFromAlbum(paths) : undefined,
       favorite: photos.some((photo) => photo.mediaKind === "photo")
         ? {
             isOn: photos.every(isFavorite),
@@ -398,6 +434,8 @@ export function VersoStudio({
         return openLoupe(first.filePath);
       case "openWith":
         return setOpenedPaths(paths);
+      case "addToAlbum":
+        return setAlbumPaths(paths);
       case "toggleFavorite":
         return rate(selectedItems, toggledFavorite(selectedItems));
       case "rename":
@@ -443,6 +481,9 @@ export function VersoStudio({
     menu ||
     renamedPhoto ||
     movedPaths ||
+    albumPaths ||
+    applePhotosPaths ||
+    isSavingSearch ||
     openedPaths,
   );
   useWindowKeyDown((event) => {
@@ -465,6 +506,9 @@ export function VersoStudio({
       if (first) run(() => openLoupe(first.filePath));
     } else if (event.key === "Escape" && selectedPaths.size > 0) {
       run(selection.clear);
+    } else if (removeFromAlbum && selectedPaths.size > 0 && isDeleteKey(event)) {
+      // Like in Apple Photos: in an album, this key never touches the files.
+      run(() => removeFromAlbum([...selectedPaths]));
     } else if (selectedPaths.size > 0 && isTrashShortcut(event)) {
       run(() => runPhotoAction("trash"));
     } else if (event.key === "F2" && selectedPaths.size === 1) {
@@ -518,7 +562,7 @@ export function VersoStudio({
 
         <div className="studio-toolbar">
           <div className="studio-toolbar-left">
-            {!compactDrilldownMode && (
+            {!compactDrilldownMode && !album && (
               <FolderPathBar
                 folderName={rule.folderName}
                 relativePath={subfolderPath}
@@ -542,6 +586,15 @@ export function VersoStudio({
                 onClick={() => void undoMetadata()}
               >
                 ↩ {t.studioUndoMetadataButton}
+              </button>
+            )}
+            {!album && (hasActiveSearch || filter !== "all") && (
+              <button
+                type="button"
+                className="btn btn-secondary studio-compact-btn"
+                onClick={() => setIsSavingSearch(true)}
+              >
+                {t.saveSearchAction}
               </button>
             )}
             {exportItems.length > 0 && (
@@ -595,7 +648,7 @@ export function VersoStudio({
           />
         )}
 
-        {!hidePeopleBanner && folderItems.length > 0 && (
+        {!hidePeopleBanner && !album && folderItems.length > 0 && (
           <PeopleClusterBanner
             ruleID={rule.id}
             relativeSubfolderPath={subfolderPath}
@@ -614,7 +667,13 @@ export function VersoStudio({
           <div className="studio-empty">{t.loadingLabel}</div>
         ) : visibleItems.length === 0 ? (
           <div className="studio-empty">
-            <div>{hasActiveSearch ? t.searchNoResultsTitle : t.studioEmptyFolder}</div>
+            <div>
+              {hasActiveSearch || openSearch
+                ? t.searchNoResultsTitle
+                : album
+                  ? t.albumEmpty
+                  : t.studioEmptyFolder}
+            </div>
             {hasActiveSearch && selectedSubfolderPath !== null && searchScope === "current" && (
               <button
                 type="button"
@@ -768,6 +827,58 @@ export function VersoStudio({
           t={t}
           onError={onError}
           onClose={() => setOpenedPaths(null)}
+        />
+      )}
+
+      {albumPaths && (
+        <AlbumPickerDialog
+          photoCount={albumPaths.length}
+          albums={albums}
+          t={t}
+          onClose={() => setAlbumPaths(null)}
+          onPick={(albumID) => {
+            setAlbumPaths(null);
+            void albumPhotos.add(albumID, albumPaths);
+          }}
+          onCreate={(name) => {
+            setAlbumPaths(null);
+            void albumPhotos.create(name, albumPaths);
+          }}
+        />
+      )}
+
+      {applePhotosPaths && (
+        <NameDialog
+          title={fill(t.applePhotosTitle, { count: applePhotosPaths.length })}
+          label={t.applePhotosAlbumLabel}
+          placeholder={t.applePhotosAlbumLabel}
+          hint={t.applePhotosHint}
+          initialName={album?.name ?? ""}
+          isOptional
+          confirmLabel={t.applePhotosConfirm}
+          t={t}
+          onClose={() => setApplePhotosPaths(null)}
+          onConfirm={(name) => {
+            setApplePhotosPaths(null);
+            void sendToApplePhotos(applePhotosPaths, name);
+          }}
+        />
+      )}
+
+      {isSavingSearch && (
+        <NameDialog
+          title={t.saveSearchTitle}
+          label={t.albumNameLabel}
+          hint={t.saveSearchHint}
+          initialName=""
+          confirmLabel={t.albumCreateConfirm}
+          t={t}
+          onClose={() => setIsSavingSearch(false)}
+          onConfirm={(name) => {
+            setIsSavingSearch(false);
+            const search = { text: searchQuery.trim(), tokens: searchTokens, filter };
+            void albumPhotos.saveSearch(name, search);
+          }}
         />
       )}
 

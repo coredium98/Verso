@@ -1,3 +1,4 @@
 "NSContactsUsageDescription" = "Verso peut chercher et créer des contacts sur votre Mac quand vous nommez les personnes de vos photos.";
 "NSMicrophoneUsageDescription" = "Verso écoute seulement pendant que vous dictez l'histoire d'une photo. Le son reste sur votre Mac.";
 "NSSpeechRecognitionUsageDescription" = "Verso transforme votre dictée en texte sur votre Mac, sans envoyer le son ailleurs.";
+"NSPhotoLibraryUsageDescription" = "Verso ajoute à Apple Photos les photos que vous choisissez, et retrouve celles que vous avez déjà envoyées.";

@@ -62,6 +62,8 @@ Verso shares what it knows through the files, so it needs no plug-in.
 - `sidecar.rs` holds everything about `.xmp` files. A camera RAW photo is never rewritten by a metadata edit: its details go in `<name>.xmp`, which follows each rename, move, trip to the trash and undo. Its fields win over those of the photo. Rotating a RAW photo still changes the orientation in the photo itself.
 - When another program changes a photo that Verso already read, or its sidecar, `disk_changed` changes the `filesKey` of the folder and the interface lists it again.
 - `psd.rs` reads the merged picture that Photoshop saves in a PSD, for Windows. macOS shows it by itself, but older versions do not read its details, so the core does.
+- `rules/albums.rs` keeps the albums: paths of chosen photos, or a saved search. `RuleBook::list_media` answers for an album like for a watched folder, so the lists, the suggestions and the exports work the same on both.
+- `ApplePhotosSender.swift` decides what Apple Photos receives and never adds a photo twice: the core remembers the identifier that Apple Photos gave to each path. `ApplePhotosLibrary.swift` is the only file that touches the library of the person; the tests use a stand-in.
 - "Open With" asks the system which programs open the photos: `open_with.rs` on Windows, `PhotoApps.swift` on macOS.
 
 ## Releases

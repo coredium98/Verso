@@ -271,6 +271,7 @@ describe("Local AI event/roll predictions, bilingual captions, and same-scene pr
     render(
       <VersoStudio
         rule={rule}
+        albums={[]}
         selectedSubfolderPath="1990s/1997 - Noel"
         onSelectSubfolderPath={() => {}}
         viewMode="gallery"
