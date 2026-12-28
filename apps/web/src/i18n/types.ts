@@ -465,6 +465,15 @@ export interface TranslationCatalog {
   splitScanNotice: string;
   splitScanNothingNotice: string;
   restoredCopyNotice: string;
+  photoCountLabel: string;
+  readingPhotosLabel: string;
+  bookCreatedNotice: string;
+  aiQueueDateAppliedNotice: string;
+  aiQueuePlaceAppliedNotice: string;
+  aiQueueCaptionsSavedNotice: string;
+  aiQueueRotatedNotice: string;
+  peopleConfirmedNotice: string;
+  peopleIdentifiedNotice: string;
   undoMetadataNotice: string;
   undoRenameNotice: string;
   undoNothingNotice: string;

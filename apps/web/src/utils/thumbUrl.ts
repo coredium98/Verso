@@ -42,3 +42,13 @@ export function buildThumbUrl(
   }
   return `${base}?${queryParts.join("&")}`;
 }
+
+/** Only the face, cut out of its photo. */
+export function faceThumbUrl(
+  photo: { filePath: string; modifiedAtUnixMs?: number },
+  face: { x: number; y: number; width: number; height: number },
+  cssPixelSize: number,
+): string {
+  const crop = [face.x, face.y, face.width, face.height].map((side) => side.toFixed(4)).join(",");
+  return buildThumbUrl(photo.filePath, cssPixelSize, { mtime: photo.modifiedAtUnixMs, crop });
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { draftPlaceLabel, usePhotoDraft } from "../hooks/usePhotoDraft";
@@ -7,6 +7,7 @@ import { usePhotoSelection } from "../hooks/usePhotoSelection";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { useSimilarScenes } from "../hooks/useSimilarScenes";
+import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
@@ -287,7 +288,7 @@ export function VersoStudio({
 
   // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return.
 
-  const handleKey = (event: KeyboardEvent) => {
+  useWindowKeyDown((event) => {
     if (faceTagPhoto || loupe || isExportOpen) return;
     const hasModifier = event.metaKey || event.ctrlKey;
     const run = (action: () => void) => {
@@ -299,8 +300,7 @@ export function VersoStudio({
       if (selectedPaths.size > 0 && draft.patch && !isSaving) run(() => void applyDraft(true));
       return;
     }
-    const tag = (event.target as HTMLElement | null)?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (isTyping(event)) return;
     if (hasModifier && !event.altKey && event.key.toLowerCase() === "a") {
       if (visibleItems.length > 0) run(selection.selectAllVisible);
     } else if (event.code === "Space" && !hasModifier && !event.altKey) {
@@ -309,16 +309,7 @@ export function VersoStudio({
     } else if (event.key === "Escape" && selectedPaths.size > 0) {
       run(selection.clear);
     }
-  };
-  const handleKeyRef = useRef(handleKey);
-  useEffect(() => {
-    handleKeyRef.current = handleKey;
   });
-  useEffect(() => {
-    const listen = (event: KeyboardEvent) => handleKeyRef.current(event);
-    window.addEventListener("keydown", listen);
-    return () => window.removeEventListener("keydown", listen);
-  }, []);
 
   const hasActiveSearch = searchQuery.trim().length > 0 || searchTokens.length > 0;
 

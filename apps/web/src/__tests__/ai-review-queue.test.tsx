@@ -292,14 +292,15 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
         relativeSubfolderPath={null}
         items={items}
         scanInsights={{}}
-        refusedKeys={refusedKeys}
+        dismissedKeys={new Set(refusedKeys)}
         streamingMetadata
         language="fr"
         t={getCatalog("fr")}
         onQuickLook={() => {}}
         onBatchApplied={() => {}}
         onReloadNeeded={() => {}}
-        onInsightsMutated={() => {}}
+        onRotated={() => {}}
+        onDismiss={() => {}}
         onError={() => {}}
       />
     );

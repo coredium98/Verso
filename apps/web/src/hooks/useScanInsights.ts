@@ -22,8 +22,8 @@ const REFUSED: Record<ScanSuggestionKind, Partial<PhotoScanInsightDTO>> = {
 };
 
 /**
- * What the analysis already found in the photos of a folder. It is read once per folder, then each
- * time a pass of the analysis ends. An empty answer is an answer, not a reason to ask again.
+ * What the analysis already found in the photos of a folder. It is read once per folder, then when
+ * files arrive or leave, and each time a pass of the analysis ends. An empty answer is an answer, not a reason to ask again.
  */
 export function useScanInsights({
   ruleID,
@@ -50,7 +50,8 @@ export function useScanInsights({
     [items, streamingMetadata],
   );
   useEffect(() => {
-    const read = `${scopeKey}::${revision}`;
+    // Files that arrive or leave can change the duplicates.
+    const read = `${scopeKey}::${revision}::${items.length}`;
     if (!isReady || readRef.current === read) return;
     readRef.current = read;
     void versoBridge
@@ -63,7 +64,7 @@ export function useScanInsights({
         setDismissedKeys((known) => new Set([...known, ...found.dismissedKeys]));
       })
       .catch(() => {});
-  }, [isReady, relativeSubfolderPath, revision, ruleID, scopeKey]);
+  }, [isReady, items.length, relativeSubfolderPath, revision, ruleID, scopeKey]);
 
   /** Hides suggestions, also the next time the app opens. */
   const dismiss = useCallback((keys: string[]) => {
