@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 import schema from "../../../../shared/schema/commands.json";
 import swiftSource from "../../../desktop-macos/Sources/VersoApp/BridgeRouter.swift?raw";
-import rustDaemonSource from "../../../../crates/verso-core/src/daemon.rs?raw";
+import rustAnalysisSource from "../../../../crates/verso-core/src/daemon/analysis.rs?raw";
+import rustExportsSource from "../../../../crates/verso-core/src/daemon/exports.rs?raw";
+import rustMediaSource from "../../../../crates/verso-core/src/daemon/media.rs?raw";
+import rustSystemSource from "../../../../crates/verso-core/src/daemon/system.rs?raw";
 import rustRulesSource from "../../../../crates/verso-core/src/rules/commands.rs?raw";
 import rustLibSource from "../../../desktop-tauri/src/lib.rs?raw";
 import tsSource from "../bridge/client.ts?raw";
@@ -53,7 +56,14 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
     const schemaCommands = [...schema.commands].sort();
     const tsCommands = extractTypeScriptCommands(tsSource);
     const swiftCommands = extractSwiftCommands(swiftSource);
-    const rustTokens = extractRustCommands(rustDaemonSource, rustRulesSource, rustLibSource);
+    const rustTokens = extractRustCommands(
+      rustAnalysisSource,
+      rustExportsSource,
+      rustMediaSource,
+      rustSystemSource,
+      rustRulesSource,
+      rustLibSource,
+    );
 
     expect(schemaCommands.length).toBe(64);
     expect(tsCommands).toEqual(schemaCommands);
