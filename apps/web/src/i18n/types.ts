@@ -98,6 +98,7 @@ export interface TranslationCatalog {
   capitalizeFilesSectionLabel: string;
   numberExistingAction: string;
   numberExistingTitle: string;
+  numberExistingSummary: string;
   numberExistingAutoTitle: string;
   numberExistingConfirmButton: string;
   numberExistingNoneFound: string;

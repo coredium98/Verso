@@ -108,6 +108,8 @@ export const frCatalog: TranslationCatalog = {
   capitalizeFilesSectionLabel: "Fichiers synchronisés",
   numberExistingAction: "Numéroter les fichiers existants",
   numberExistingTitle: "Numéroter les fichiers existants ?",
+  numberExistingSummary:
+    "Fichiers non numérotés : {files}, dans {folders} dossier(s). Les fichiers déjà numérotés restent intacts.",
   numberExistingAutoTitle: "Des fichiers existants ne sont pas encore numérotés",
   numberExistingConfirmButton: "Numéroter",
   numberExistingNoneFound: "Tous les fichiers médias sont déjà numérotés.",

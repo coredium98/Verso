@@ -2211,7 +2211,6 @@ export function VersoStudio({
       {exportDialogOpen && (
         <ExportPhotosDialog
           photoCount={exportTargetItems.length}
-          language={language}
           t={t}
           exporting={exportingPhotos}
           onConfirm={(opts) => void handleConfirmExport(opts)}

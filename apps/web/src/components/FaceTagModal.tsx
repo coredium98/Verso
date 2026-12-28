@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { detectDesktopPlatform } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
+import { Dialog } from "./Dialog";
 
 interface FaceTagModalProps {
   photo: MediaMetadataDTO;
@@ -90,22 +90,6 @@ export function FaceTagModal({
       void runVisionDetection();
     }
   }, [photo.faceRegions, runVisionDetection]);
-
-  // Escape key closes modal (unless CreateContactModal is open on top)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (creatingContactOpen) return;
-      if (e.key === "Escape") {
-        if (addMode) {
-          setAddMode(false);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addMode, creatingContactOpen, onClose]);
 
   // Query Apple Contacts when typing a face name
   const activeName = selectedFace?.name ?? "";
@@ -242,232 +226,232 @@ export function FaceTagModal({
 
   const previewUrl = buildThumbUrl(photo.filePath, 960, { mtime: photo.modifiedAtUnixMs });
 
-  return createPortal(
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-sheet face-modal-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="face-modal-header">
-          <div>
-            <h2 className="modal-title">{t.faceModalTitle}</h2>
-            <p className="form-row-hint" style={{ marginTop: "2px" }}>
-              {photo.filename} · {t.faceModalHint}
-            </p>
-          </div>
-          <div className="face-modal-header-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={detecting}
-              onClick={() => void runVisionDetection()}
-            >
-              {detecting ? t.faceModalDetecting : t.faceModalDetectButton}
-            </button>
-            <button
-              type="button"
-              className={`btn ${addMode ? "btn-primary" : "btn-secondary"}`}
-              onClick={() => setAddMode((v) => !v)}
-            >
-              {addMode ? t.faceModalAddManualActive : t.faceModalAddManualButton}
-            </button>
-          </div>
+  return (
+    <Dialog
+      title={t.faceModalTitle}
+      className="modal-sheet face-modal-sheet"
+      busy={saving}
+      onClose={addMode ? () => setAddMode(false) : onClose}
+    >
+      <div className="face-modal-header">
+        <div>
+          <h2 className="modal-title">{t.faceModalTitle}</h2>
+          <p className="form-row-hint" style={{ marginTop: "2px" }}>
+            {photo.filename} · {t.faceModalHint}
+          </p>
         </div>
-
-        <div className="face-modal-body">
-          {/* Interactive photo canvas with face circles */}
-          <div className="face-stage-shell">
-            <div
-              ref={stageRef}
-              className={`face-stage ${addMode ? "is-adding" : ""}`}
-              onClick={handleStageClick}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerLeave={handlePointerUp}
-            >
-              <img
-                src={previewUrl}
-                alt={photo.filename}
-                className="face-stage-img"
-                draggable={false}
-              />
-
-              {faces.map((face, index) => {
-                const isSelected = face.id === selectedFaceID;
-                return (
-                  <div
-                    key={face.id}
-                    className={`face-box ${isSelected ? "is-selected" : ""}`}
-                    style={{
-                      left: `${face.x * 100}%`,
-                      top: `${face.y * 100}%`,
-                      width: `${face.width * 100}%`,
-                      height: `${face.height * 100}%`,
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedFaceID(face.id);
-                      window.setTimeout(() => nameInputRef.current?.focus(), 20);
-                    }}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      setSelectedFaceID(face.id);
-                      dragStateRef.current = { faceID: face.id, mode: "move" };
-                    }}
-                  >
-                    {isSelected && (
-                      <span
-                        className="face-resize-handle"
-                        title={t.faceModalSizeLabel}
-                        onClick={(e) => e.stopPropagation()}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          setSelectedFaceID(face.id);
-                          dragStateRef.current = { faceID: face.id, mode: "resize" };
-                        }}
-                      />
-                    )}
-                    <span className="face-box-label">{face.name.trim() || `#${index + 1}`}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right side: list of faces + name/Contacts editor */}
-          <div className="face-sidebar">
-            {faces.length === 0 ? (
-              <p className="form-row-hint">
-                {detecting ? t.faceModalDetecting : t.faceModalNoFaces}
-              </p>
-            ) : (
-              <>
-                {selectedFace && (
-                  <div className="grouped-tray studio-card">
-                    <div className="studio-card-title">
-                      {language === "en" ? "Selected face" : "Visage sélectionné"}
-                    </div>
-                    <input
-                      ref={nameInputRef}
-                      type="text"
-                      className="input-field"
-                      placeholder={t.faceModalNamePlaceholder}
-                      value={selectedFace.name}
-                      onChange={(e) => {
-                        setContactCreatedNotice(null);
-                        updateFace(selectedFace.id, { name: e.target.value });
-                      }}
-                    />
-
-                    {(combinedSuggestions.length > 0 || showCreateContactOption) && (
-                      <div className="studio-place-dropdown" style={{ marginTop: "2px" }}>
-                        {combinedSuggestions.map((s) => (
-                          <button
-                            key={`${s.source}:${s.name}`}
-                            type="button"
-                            className="studio-place-option"
-                            onClick={() => {
-                              setContactCreatedNotice(null);
-                              updateFace(selectedFace.id, { name: s.name });
-                            }}
-                          >
-                            <span className="studio-place-option-label">{s.name}</span>
-                            <span className="studio-place-source">
-                              {s.source === "contacts"
-                                ? t.faceModalContactsHint
-                                : language === "en"
-                                  ? "Folder"
-                                  : "Dossier"}
-                            </span>
-                          </button>
-                        ))}
-                        {showCreateContactOption && (
-                          <button
-                            type="button"
-                            className="studio-place-option create-contact-option"
-                            data-testid="face-modal-create-contact-btn"
-                            onClick={() => setCreatingContactOpen(true)}
-                          >
-                            <span className="studio-place-option-label">
-                              + {t.createContactButtonLabel.replace("{name}", trimmedActiveName)}
-                            </span>
-                            <span className="studio-place-source">{t.faceModalContactsHint}</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {contactCreatedNotice && (
-                      <div className="create-contact-inline-notice" role="status">
-                        ✓ {contactCreatedNotice}
-                      </div>
-                    )}
-
-                    <label className="face-size-row">
-                      <span className="form-row-hint">{t.faceModalSizeLabel}</span>
-                      <input
-                        type="range"
-                        min={6}
-                        max={45}
-                        value={Math.round(selectedFace.width * 100)}
-                        onChange={(e) => {
-                          const w = Number(e.target.value) / 100;
-                          const ratio =
-                            selectedFace.width > 0
-                              ? selectedFace.height / selectedFace.width
-                              : 1.25;
-                          updateFace(selectedFace.id, {
-                            width: w,
-                            height: clamp(w * ratio, 0.06, 0.6),
-                          });
-                        }}
-                      />
-                    </label>
-                  </div>
-                )}
-
-                <div className="face-list">
-                  {faces.map((face, idx) => (
-                    <div
-                      key={face.id}
-                      className={`face-list-row ${face.id === selectedFaceID ? "is-active" : ""}`}
-                      onClick={() => {
-                        setSelectedFaceID(face.id);
-                        window.setTimeout(() => nameInputRef.current?.focus(), 20);
-                      }}
-                    >
-                      <span className="face-list-name">
-                        {face.name.trim() ||
-                          `${language === "en" ? "Person" : "Personne"} #${idx + 1}`}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-quiet"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeFace(face.id);
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            {language === "en" ? "Cancel" : "Annuler"}
+        <div className="face-modal-header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={detecting}
+            onClick={() => void runVisionDetection()}
+          >
+            {detecting ? t.faceModalDetecting : t.faceModalDetectButton}
           </button>
           <button
             type="button"
-            className="btn btn-primary"
-            disabled={saving}
-            onClick={() => void handleSave()}
+            className={`btn ${addMode ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setAddMode((v) => !v)}
           >
-            {t.faceModalSaveButton}
+            {addMode ? t.faceModalAddManualActive : t.faceModalAddManualButton}
           </button>
         </div>
+      </div>
+
+      <div className="face-modal-body">
+        {/* Interactive photo canvas with face circles */}
+        <div className="face-stage-shell">
+          <div
+            ref={stageRef}
+            className={`face-stage ${addMode ? "is-adding" : ""}`}
+            onClick={handleStageClick}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerUp}
+          >
+            <img
+              src={previewUrl}
+              alt={photo.filename}
+              className="face-stage-img"
+              draggable={false}
+            />
+
+            {faces.map((face, index) => {
+              const isSelected = face.id === selectedFaceID;
+              return (
+                <div
+                  key={face.id}
+                  className={`face-box ${isSelected ? "is-selected" : ""}`}
+                  style={{
+                    left: `${face.x * 100}%`,
+                    top: `${face.y * 100}%`,
+                    width: `${face.width * 100}%`,
+                    height: `${face.height * 100}%`,
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedFaceID(face.id);
+                    window.setTimeout(() => nameInputRef.current?.focus(), 20);
+                  }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setSelectedFaceID(face.id);
+                    dragStateRef.current = { faceID: face.id, mode: "move" };
+                  }}
+                >
+                  {isSelected && (
+                    <span
+                      className="face-resize-handle"
+                      title={t.faceModalSizeLabel}
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedFaceID(face.id);
+                        dragStateRef.current = { faceID: face.id, mode: "resize" };
+                      }}
+                    />
+                  )}
+                  <span className="face-box-label">{face.name.trim() || `#${index + 1}`}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right side: list of faces + name/Contacts editor */}
+        <div className="face-sidebar">
+          {faces.length === 0 ? (
+            <p className="form-row-hint">{detecting ? t.faceModalDetecting : t.faceModalNoFaces}</p>
+          ) : (
+            <>
+              {selectedFace && (
+                <div className="grouped-tray studio-card">
+                  <div className="studio-card-title">
+                    {language === "en" ? "Selected face" : "Visage sélectionné"}
+                  </div>
+                  <input
+                    ref={nameInputRef}
+                    type="text"
+                    className="input-field"
+                    placeholder={t.faceModalNamePlaceholder}
+                    value={selectedFace.name}
+                    onChange={(e) => {
+                      setContactCreatedNotice(null);
+                      updateFace(selectedFace.id, { name: e.target.value });
+                    }}
+                  />
+
+                  {(combinedSuggestions.length > 0 || showCreateContactOption) && (
+                    <div className="studio-place-dropdown" style={{ marginTop: "2px" }}>
+                      {combinedSuggestions.map((s) => (
+                        <button
+                          key={`${s.source}:${s.name}`}
+                          type="button"
+                          className="studio-place-option"
+                          onClick={() => {
+                            setContactCreatedNotice(null);
+                            updateFace(selectedFace.id, { name: s.name });
+                          }}
+                        >
+                          <span className="studio-place-option-label">{s.name}</span>
+                          <span className="studio-place-source">
+                            {s.source === "contacts"
+                              ? t.faceModalContactsHint
+                              : language === "en"
+                                ? "Folder"
+                                : "Dossier"}
+                          </span>
+                        </button>
+                      ))}
+                      {showCreateContactOption && (
+                        <button
+                          type="button"
+                          className="studio-place-option create-contact-option"
+                          data-testid="face-modal-create-contact-btn"
+                          onClick={() => setCreatingContactOpen(true)}
+                        >
+                          <span className="studio-place-option-label">
+                            + {t.createContactButtonLabel.replace("{name}", trimmedActiveName)}
+                          </span>
+                          <span className="studio-place-source">{t.faceModalContactsHint}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {contactCreatedNotice && (
+                    <div className="create-contact-inline-notice" role="status">
+                      ✓ {contactCreatedNotice}
+                    </div>
+                  )}
+
+                  <label className="face-size-row">
+                    <span className="form-row-hint">{t.faceModalSizeLabel}</span>
+                    <input
+                      type="range"
+                      min={6}
+                      max={45}
+                      value={Math.round(selectedFace.width * 100)}
+                      onChange={(e) => {
+                        const w = Number(e.target.value) / 100;
+                        const ratio =
+                          selectedFace.width > 0 ? selectedFace.height / selectedFace.width : 1.25;
+                        updateFace(selectedFace.id, {
+                          width: w,
+                          height: clamp(w * ratio, 0.06, 0.6),
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="face-list">
+                {faces.map((face, idx) => (
+                  <div
+                    key={face.id}
+                    className={`face-list-row ${face.id === selectedFaceID ? "is-active" : ""}`}
+                    onClick={() => {
+                      setSelectedFaceID(face.id);
+                      window.setTimeout(() => nameInputRef.current?.focus(), 20);
+                    }}
+                  >
+                    <span className="face-list-name">
+                      {face.name.trim() ||
+                        `${language === "en" ? "Person" : "Personne"} #${idx + 1}`}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFace(face.id);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="modal-actions">
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
+          {language === "en" ? "Cancel" : "Annuler"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-default-action
+          disabled={saving}
+          onClick={() => void handleSave()}
+        >
+          {t.faceModalSaveButton}
+        </button>
       </div>
       {creatingContactOpen && selectedFace && (
         <CreateContactModal
@@ -500,7 +484,6 @@ export function FaceTagModal({
           onClose={() => setCreatingContactOpen(false)}
         />
       )}
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

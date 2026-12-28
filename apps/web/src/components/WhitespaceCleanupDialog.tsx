@@ -7,6 +7,7 @@ import type {
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
 } from "../types/domain";
+import { Dialog } from "./Dialog";
 
 interface WhitespaceCleanupDialogProps {
   ruleID: string;
@@ -142,78 +143,68 @@ export function WhitespaceCleanupDialog({
     }
   };
 
+  const title = fromAutoOffer ? t.trimSpacesAutoOfferTitle : t.trimSpacesConfirmTitle;
+
   return (
-    <div
-      className="alert-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="trim-dialog-title"
-      onClick={onCancel}
-    >
-      <div className="alert-dialog trim-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="series-dialog-header">
-          <div>
-            <h2 id="trim-dialog-title" className="alert-title">
-              {fromAutoOffer ? t.trimSpacesAutoOfferTitle : t.trimSpacesConfirmTitle}
-            </h2>
-            <p className="alert-body" style={{ marginTop: "3px" }}>
-              {language === "en"
-                ? `${initialPreview.totalFiles} file(s) across ${initialPreview.affectedDirectories} folder(s). Choose what to clean:`
-                : `${initialPreview.totalFiles} fichier(s) dans ${initialPreview.affectedDirectories} dossier(s). Choisis ce que tu veux nettoyer :`}
-            </p>
-          </div>
-          <button type="button" className="btn btn-quiet" onClick={onCancel}>
-            ✕
-          </button>
-        </div>
-
-        <div className="grouped-tray">
-          {categories.map((cat) => {
-            const copy = getCategoryCopy(cat);
-            const checked = selectedKinds.includes(cat.kind);
-            return (
-              <div key={cat.kind} className="trim-category-block">
-                <label className="trim-category-header">
-                  <input type="checkbox" checked={checked} onChange={() => toggleKind(cat.kind)} />
-                  <div className="trim-category-copy">
-                    <span className="trim-category-title">
-                      {copy.title} <span className="trim-category-count">({cat.fileCount})</span>
-                    </span>
-                    <span className="form-row-hint">{copy.hint}</span>
-                  </div>
-                </label>
-
-                <div className={`trim-example-box ${checked ? "" : "is-dimmed"}`}>
-                  <div className="trim-example-line">
-                    <span className="trim-example-label">{t.diffBeforeLabel}</span>
-                    <span className="diff-old">
-                      {renderHighlightedOriginal(cat.sample.originalFilename, cat.kind)}
-                    </span>
-                  </div>
-                  <div className="trim-example-line">
-                    <span className="trim-example-label">{t.diffAfterLabel}</span>
-                    <span className="diff-new">{cat.sample.cleanedFilename}</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="alert-buttons">
-          <button type="button" className="btn" onClick={onCancel}>
-            {t.cancelAction}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={selectedKinds.length === 0 || liveCount === 0}
-            onClick={() => onConfirm(selectedKinds)}
-          >
-            {t.trimSpacesConfirmButton} ({liveCount})
-          </button>
+    <Dialog title={title} className="alert-dialog trim-dialog" onClose={onCancel}>
+      <div className="series-dialog-header">
+        <div>
+          <h2 className="alert-title">{title}</h2>
+          <p className="alert-body" style={{ marginTop: "3px" }}>
+            {language === "en"
+              ? `${initialPreview.totalFiles} file(s) across ${initialPreview.affectedDirectories} folder(s). Choose what to clean:`
+              : `${initialPreview.totalFiles} fichier(s) dans ${initialPreview.affectedDirectories} dossier(s). Choisis ce que tu veux nettoyer :`}
+          </p>
         </div>
       </div>
-    </div>
+
+      <div className="grouped-tray">
+        {categories.map((cat) => {
+          const copy = getCategoryCopy(cat);
+          const checked = selectedKinds.includes(cat.kind);
+          return (
+            <div key={cat.kind} className="trim-category-block">
+              <label className="trim-category-header">
+                <input type="checkbox" checked={checked} onChange={() => toggleKind(cat.kind)} />
+                <div className="trim-category-copy">
+                  <span className="trim-category-title">
+                    {copy.title} <span className="trim-category-count">({cat.fileCount})</span>
+                  </span>
+                  <span className="form-row-hint">{copy.hint}</span>
+                </div>
+              </label>
+
+              <div className={`trim-example-box ${checked ? "" : "is-dimmed"}`}>
+                <div className="trim-example-line">
+                  <span className="trim-example-label">{t.diffBeforeLabel}</span>
+                  <span className="diff-old">
+                    {renderHighlightedOriginal(cat.sample.originalFilename, cat.kind)}
+                  </span>
+                </div>
+                <div className="trim-example-line">
+                  <span className="trim-example-label">{t.diffAfterLabel}</span>
+                  <span className="diff-new">{cat.sample.cleanedFilename}</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="alert-buttons">
+        <button type="button" className="btn" onClick={onCancel}>
+          {t.cancelAction}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-default-action
+          disabled={selectedKinds.length === 0 || liveCount === 0}
+          onClick={() => onConfirm(selectedKinds)}
+        >
+          {t.trimSpacesConfirmButton} ({liveCount})
+        </button>
+      </div>
+    </Dialog>
   );
 }

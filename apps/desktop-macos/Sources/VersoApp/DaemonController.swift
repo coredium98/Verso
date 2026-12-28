@@ -101,8 +101,7 @@ final class DaemonController {
         panel.allowsMultipleSelection = true
         panel.prompt = language == "en" ? "Watch Folder" : "Surveiller"
 
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK else { return nil }
+        guard await panel.ask() else { return nil }
         return await addFolders(panel.urls, targetMode: targetMode)
     }
 
@@ -124,8 +123,7 @@ final class DaemonController {
         panel.directoryURL = folder.url
         panel.prompt = language == "en" ? "Grant Access" : "Autoriser l'accès"
 
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard await panel.ask(), let url = panel.url else { return }
         await folders.reopen(id, at: url)
         photoIndex.start()
     }
@@ -537,8 +535,7 @@ final class DaemonController {
             panel.nameFieldStringValue = "\(safeName.isEmpty ? "Album-Verso" : safeName).pdf"
             panel.canCreateDirectories = true
             panel.prompt = language == "en" ? "Export PDF" : "Exporter PDF"
-            NSApp.activate(ignoringOtherApps: true)
-            guard panel.runModal() == .OK, let picked = panel.url else {
+            guard await panel.ask(), let picked = panel.url else {
                 return SouvenirBookResultDTO(
                     outputPath: nil,
                     pageCount: 0,
@@ -569,8 +566,7 @@ final class DaemonController {
             panel.canCreateDirectories = true
             panel.allowsMultipleSelection = false
             panel.prompt = language == "en" ? "Export Inventory" : "Exporter l'inventaire"
-            NSApp.activate(ignoringOtherApps: true)
-            guard panel.runModal() == .OK, let picked = panel.url else {
+            guard await panel.ask(), let picked = panel.url else {
                 return ArchivalInventoryResultDTO(
                     csvPath: nil,
                     jsonPath: nil,
@@ -641,8 +637,7 @@ final class DaemonController {
             panel.message = language == "en"
                 ? "Choose a destination folder for exported share-ready photos (master originals stay untouched)."
                 : "Choisis le dossier où exporter les copies prêtes à partager (tes fichiers maîtres restent intacts)."
-            NSApp.activate(ignoringOtherApps: true)
-            guard panel.runModal() == .OK, let chosen = panel.url else {
+            guard await panel.ask(), let chosen = panel.url else {
                 return PhotoExportResultDTO(
                     exportedCount: 0,
                     failedCount: 0,

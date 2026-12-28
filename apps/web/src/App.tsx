@@ -8,6 +8,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { type FinderViewMode } from "./components/FinderViewSwitcher";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
+import { NumberExistingDialog } from "./components/NumberExistingDialog";
 import { RuleWorkbench, type WorkbenchTab } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
 import { SettingsModal, type AppearanceMode, type TextScaleMode } from "./components/SettingsModal";
@@ -1463,60 +1464,13 @@ export function App() {
       )}
 
       {pendingNumberExisting && (
-        <div
-          className="alert-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="number-existing-title"
-          onClick={() => setPendingNumberExisting(null)}
-        >
-          <div className="alert-dialog trim-dialog" onClick={(e) => e.stopPropagation()}>
-            <div className="series-dialog-header">
-              <div>
-                <h2 id="number-existing-title" className="alert-title">
-                  {pendingNumberExisting.fromAutoOffer
-                    ? t.numberExistingAutoTitle
-                    : t.numberExistingTitle}
-                </h2>
-                <p className="alert-body" style={{ marginTop: "3px" }}>
-                  {snapshot.uiLanguage === "en"
-                    ? `${pendingNumberExisting.preview.totalFiles} unnumbered file(s) across ${pendingNumberExisting.preview.affectedDirectories} folder(s). Already-numbered files stay untouched.`
-                    : `${pendingNumberExisting.preview.totalFiles} fichier(s) non numéroté(s) dans ${pendingNumberExisting.preview.affectedDirectories} dossier(s). Les fichiers déjà numérotés restent intacts.`}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-quiet"
-                onClick={() => setPendingNumberExisting(null)}
-              >
-                ✕
-              </button>
-            </div>
-            {pendingNumberExisting.preview.samples.length > 0 && (
-              <div className="diff-preview-list">
-                {pendingNumberExisting.preview.samples.slice(0, 5).map((sample) => (
-                  <div key={sample.originalFilename} className="diff-preview-row">
-                    <span className="diff-old">{sample.originalFilename}</span>
-                    <span className="diff-arrow">→</span>
-                    <span className="diff-new">{sample.newFilename}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="alert-buttons">
-              <button type="button" className="btn" onClick={() => setPendingNumberExisting(null)}>
-                {t.cancelAction}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handleConfirmNumberExisting()}
-              >
-                {t.numberExistingConfirmButton} ({pendingNumberExisting.preview.totalFiles})
-              </button>
-            </div>
-          </div>
-        </div>
+        <NumberExistingDialog
+          preview={pendingNumberExisting.preview}
+          fromAutoOffer={pendingNumberExisting.fromAutoOffer}
+          t={t}
+          onCancel={() => setPendingNumberExisting(null)}
+          onConfirm={() => void handleConfirmNumberExisting()}
+        />
       )}
 
       {organizingSeriesTarget &&

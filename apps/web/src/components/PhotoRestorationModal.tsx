@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
@@ -7,6 +6,7 @@ import type {
   PhotoRestorationPreviewDTO,
   SaveRestoredCopyResultDTO,
 } from "../types/domain";
+import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
 interface PhotoRestorationModalProps {
@@ -42,17 +42,6 @@ export function PhotoRestorationModal({
   const [preview, setPreview] = useState<PhotoRestorationPreviewDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,112 +85,98 @@ export function PhotoRestorationModal({
     }
   };
 
-  return createPortal(
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t.restoreModalTitle}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
-      }}
+  return (
+    <Dialog
+      title={t.restoreModalTitle}
+      className="modal-sheet restore-modal"
+      busy={saving}
+      onClose={onClose}
     >
-      <div className="modal-sheet restore-modal">
-        <div className="settings-modal-header">
-          <div className="settings-modal-title-row">
-            <SfIcon name="sparkles" size={18} />
-            <h2>{t.restoreModalTitle}</h2>
-          </div>
-          <button
-            type="button"
-            className="glass-icon-btn"
-            aria-label={t.closeAction}
-            disabled={saving}
-            onClick={onClose}
-          >
-            <SfIcon name="xmark" size={14} />
-          </button>
+      <div className="settings-modal-header">
+        <div className="settings-modal-title-row">
+          <SfIcon name="sparkles" size={18} />
+          <h2>{t.restoreModalTitle}</h2>
+        </div>
+      </div>
+
+      <div className="restore-modal-body">
+        <div className="restore-meta-row">
+          <span className="meta-muted">{t.restoreModalSubtitle}</span>
+          {preview && (
+            <span className="restore-cast-badge" data-testid="restore-cast-badge">
+              {formatCastLabel(preview.detectedCast, t)}
+            </span>
+          )}
         </div>
 
-        <div className="restore-modal-body">
-          <div className="restore-meta-row">
-            <span className="meta-muted">{t.restoreModalSubtitle}</span>
-            {preview && (
-              <span className="restore-cast-badge" data-testid="restore-cast-badge">
-                {formatCastLabel(preview.detectedCast, t)}
-              </span>
-            )}
-          </div>
-
-          <div className="restore-compare-stage">
-            {preview && preview.beforeDataUrl && preview.afterDataUrl ? (
-              <>
+        <div className="restore-compare-stage">
+          {preview && preview.beforeDataUrl && preview.afterDataUrl ? (
+            <>
+              <img
+                src={preview.afterDataUrl}
+                alt={t.restoreAfterLabel}
+                className="restore-compare-img"
+              />
+              <div
+                className="restore-compare-before-wrap"
+                style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+              >
                 <img
-                  src={preview.afterDataUrl}
-                  alt={t.restoreAfterLabel}
+                  src={preview.beforeDataUrl}
+                  alt={t.restoreBeforeLabel}
                   className="restore-compare-img"
                 />
-                <div
-                  className="restore-compare-before-wrap"
-                  style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
-                >
-                  <img
-                    src={preview.beforeDataUrl}
-                    alt={t.restoreBeforeLabel}
-                    className="restore-compare-img"
-                  />
-                </div>
-                <div className="restore-compare-divider" style={{ left: `${splitPct}%` }} />
-                <span className="restore-corner-pill is-left">{t.restoreBeforeLabel}</span>
-                <span className="restore-corner-pill is-right">{t.restoreAfterLabel}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={splitPct}
-                  aria-label="Before / After split"
-                  className="restore-split-range"
-                  onChange={(e) => setSplitPct(Number(e.target.value))}
-                />
-              </>
-            ) : (
-              <div className="studio-empty">{loading ? "…" : photo.filename}</div>
-            )}
-          </div>
-
-          <div className="restore-controls-row">
-            <label className="restore-strength-label">
-              <span>
-                {t.restoreStrengthLabel} ({Math.round(strength * 100)} %)
-              </span>
+              </div>
+              <div className="restore-compare-divider" style={{ left: `${splitPct}%` }} />
+              <span className="restore-corner-pill is-left">{t.restoreBeforeLabel}</span>
+              <span className="restore-corner-pill is-right">{t.restoreAfterLabel}</span>
               <input
                 type="range"
                 min={0}
                 max={100}
-                value={Math.round(strength * 100)}
-                data-testid="restore-strength-slider"
-                onChange={(e) => setStrength(Number(e.target.value) / 100)}
+                value={splitPct}
+                aria-label="Before / After split"
+                className="restore-split-range"
+                onChange={(e) => setSplitPct(Number(e.target.value))}
               />
-            </label>
-          </div>
+            </>
+          ) : (
+            <div className="studio-empty">{loading ? "…" : photo.filename}</div>
+          )}
         </div>
 
-        <div className="dialog-footer">
-          <button type="button" className="btn btn-secondary" disabled={saving} onClick={onClose}>
-            {t.cancelAction}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="restore-save-copy-btn"
-            disabled={saving || loading || !preview}
-            onClick={() => void handleSaveCopy()}
-          >
-            {saving ? t.restoreSavingLabel : t.restoreSaveCopyButton}
-          </button>
+        <div className="restore-controls-row">
+          <label className="restore-strength-label">
+            <span>
+              {t.restoreStrengthLabel} ({Math.round(strength * 100)} %)
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(strength * 100)}
+              data-testid="restore-strength-slider"
+              onChange={(e) => setStrength(Number(e.target.value) / 100)}
+            />
+          </label>
         </div>
       </div>
-    </div>,
-    document.body,
+
+      <div className="dialog-footer">
+        <button type="button" className="btn btn-secondary" disabled={saving} onClick={onClose}>
+          {t.cancelAction}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-default-action
+          data-testid="restore-save-copy-btn"
+          disabled={saving || loading || !preview}
+          onClick={() => void handleSaveCopy()}
+        >
+          {saving ? t.restoreSavingLabel : t.restoreSaveCopyButton}
+        </button>
+      </div>
+    </Dialog>
   );
 }

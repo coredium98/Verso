@@ -1201,20 +1201,42 @@ input[type="search"] {
   background-color: var(--color-hairline);
 }
 
-/* macOS Alert Sheet */
-.alert-backdrop {
+/* Dialogs. The Mac app shows them in a real sheet: see utils/nativeSheet.ts. */
+.dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
-  background-color: var(--color-bg-backdrop);
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 16px;
+  background-color: var(--color-bg-backdrop);
+}
+
+.alert-dialog:focus,
+.modal-sheet:focus {
+  outline: none;
+}
+
+:root[data-native-sheet] body {
+  width: max-content;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  background-color: var(--color-bg-tray);
+}
+
+:root[data-native-sheet] .alert-dialog,
+:root[data-native-sheet] .modal-sheet {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .alert-dialog {
   width: 340px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(var(--window-width) - 32px);
   padding: 18px 20px 16px;
   border-radius: var(--radius-dialog);
   background-color: var(--color-bg-tray);
@@ -1296,7 +1318,7 @@ input[type="search"] {
 .trim-dialog,
 .series-dialog {
   width: 500px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(var(--window-width) - 32px);
 }
 
 .series-dialog-header {
@@ -2258,20 +2280,6 @@ input[type="search"] {
   gap: 6px;
 }
 
-/* Shared Modal Backdrop & Sheet (macOS 27 Liquid Glass Dialogs) */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background-color: var(--color-bg-backdrop);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
 .modal-sheet {
   position: relative;
   background-color: var(--color-bg-tray);
@@ -2280,8 +2288,8 @@ input[type="search"] {
   box-shadow: var(--shadow-dialog);
   padding: 20px;
   color: var(--color-text-primary);
-  max-width: 94vw;
-  max-height: 90vh;
+  max-width: calc(var(--window-width) * 0.94);
+  max-height: calc(var(--window-height) * 0.9);
   overflow: hidden;
 }
 
@@ -2302,11 +2310,39 @@ input[type="search"] {
   border-top: 1px solid var(--color-hairline);
 }
 
+.export-dialog {
+  padding: 0;
+}
+
+.export-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(var(--window-height) * 0.7);
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.export-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Same as .modal-actions, in dialogs whose panel has no padding. */
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--color-hairline);
+}
+
 /* Face Tagging Modal (Apple Vision + manual circles + Apple Contacts) */
 .face-modal-sheet {
-  width: min(980px, 92vw);
+  width: min(980px, calc(var(--window-width) * 0.92));
   max-width: 980px;
-  max-height: 88vh;
+  max-height: calc(var(--window-height) * 0.88);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2349,7 +2385,7 @@ input[type="search"] {
   position: relative;
   display: inline-block;
   max-width: 100%;
-  max-height: 60vh;
+  max-height: calc(var(--window-height) * 0.6);
   user-select: none;
 }
 
@@ -2360,7 +2396,7 @@ input[type="search"] {
 .face-stage-img {
   display: block;
   max-width: 100%;
-  max-height: 60vh;
+  max-height: calc(var(--window-height) * 0.6);
   width: auto;
   height: auto;
   border-radius: 6px;
@@ -3303,8 +3339,8 @@ input[type="search"] {
 }
 
 .settings-modal {
-  width: min(540px, 92vw);
-  max-height: 85vh;
+  width: min(540px, calc(var(--window-width) * 0.92));
+  max-height: calc(var(--window-height) * 0.85);
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -4526,12 +4562,8 @@ input[type="search"] {
 }
 
 /* Create Apple Contact Modal & Inline Triggers (v1.10.0) */
-.create-contact-backdrop {
-  z-index: 1200;
-}
-
 .create-contact-sheet {
-  width: min(460px, 92vw);
+  width: min(460px, calc(var(--window-width) * 0.92));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -5000,8 +5032,8 @@ input[type="search"] {
 }
 
 .restore-modal {
-  width: min(760px, 94vw);
-  max-height: 90vh;
+  width: min(760px, calc(var(--window-width) * 0.94));
+  max-height: calc(var(--window-height) * 0.9);
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -5039,7 +5071,7 @@ input[type="search"] {
 .restore-compare-stage {
   position: relative;
   width: 100%;
-  height: min(440px, 52vh);
+  height: min(440px, calc(var(--window-height) * 0.52));
   border-radius: 12px;
   overflow: hidden;
   background: #0d0e11;
@@ -5376,7 +5408,7 @@ input[type="search"] {
 
 /* Apple Editorial PDF Book Dialog Theme & Layout Pickers */
 .export-book-dialog {
-  width: min(560px, 94vw);
+  width: min(560px, calc(var(--window-width) * 0.94));
 }
 
 .book-theme-grid,

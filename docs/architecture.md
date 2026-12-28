@@ -16,9 +16,10 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 
 4. **`VersoApp` (`apps/desktop-macos/Sources/VersoApp`)**
    Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
+   `WebSheets` shows the dialogs of the interface as real sheets of macOS: React opens a page with `window.open` (`apps/web/src/utils/nativeSheet.ts`) and draws the dialog in it. File choosers are sheets too.
 
 5. **`@verso/web` (`apps/web`)**
-   React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`apps/web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `apps/web/src/bridge/client.ts`.
+   React 19 + TypeScript workbench styled with named Safelight CSS custom properties (`apps/web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `apps/web/src/bridge/client.ts`. Only `nativeSheet.ts` looks for the `sheet` handler, which exists only in the Mac app. Every dialog uses `components/Dialog.tsx`.
 
 ## Watched folders
 
