@@ -13,6 +13,9 @@ public final class MetadataCache: @unchecked Sendable {
 
     private let lock = NSLock()
     private var entries: [String: Entry] = [:]
+    /// Order of use since launch. Entries that were not used yet are the first to go.
+    private var lastUse: [String: UInt64] = [:]
+    private var useCount: UInt64 = 0
     private let cacheFileURL: URL?
     private let persistQueue = DispatchQueue(label: "io.github.coredium98.Verso.metadata-cache", qos: .utility)
     private var pendingPersistWork: DispatchWorkItem?
@@ -51,6 +54,7 @@ public final class MetadataCache: @unchecked Sendable {
               hit.modifiedAtUnixMs == modifiedAtUnixMs else {
             return nil
         }
+        markUsedLocked(filePath)
         var copy = hit.summary
         copy.relativeFolder = relativeFolder
         return copy
@@ -60,12 +64,14 @@ public final class MetadataCache: @unchecked Sendable {
         guard summary.modifiedAtUnixMs > 0, summary.metadataLoaded else { return }
         lock.lock()
         if entries.count >= maxEntries && entries[summary.filePath] == nil {
-            // Simple bounded eviction: drop ~10% oldest/arbitrary entries when exceeding 25k files
-            let dropCount = max(1, maxEntries / 10)
-            for key in entries.keys.prefix(dropCount) {
+            // Drop the 10% used the longest ago.
+            let oldest = entries.keys.sorted { lastUse[$0, default: 0] < lastUse[$1, default: 0] }
+            for key in oldest.prefix(max(1, maxEntries / 10)) {
                 entries.removeValue(forKey: key)
+                lastUse.removeValue(forKey: key)
             }
         }
+        markUsedLocked(summary.filePath)
         var storedSummary = summary
         storedSummary.relativeFolder = ""
         entries[summary.filePath] = Entry(
@@ -75,6 +81,11 @@ public final class MetadataCache: @unchecked Sendable {
         )
         schedulePersistLocked()
         lock.unlock()
+    }
+
+    private func markUsedLocked(_ filePath: String) {
+        useCount += 1
+        lastUse[filePath] = useCount
     }
 
     public func invalidate(filePath: String) {

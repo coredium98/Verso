@@ -1,6 +1,7 @@
 //! C interface of the shared core, used by the Swift macOS host.
 //!
-//! Commands and results are JSON, so adding one never changes the interface itself.
+//! Commands and results are JSON, so adding one never changes the interface itself. Only large
+//! arrays of numbers have their own functions, because JSON would be slower than the work itself.
 
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -8,6 +9,8 @@ use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::slice;
+use verso_core::grouping::{cluster_faces, group_similar_hashes, FaceThresholds};
 use verso_core::metadata::MediaMetadataPatch;
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit, MetadataEngine};
 
@@ -169,6 +172,94 @@ pub unsafe extern "C" fn verso_core_destroy(core: *mut VersoCore) {
         // SAFETY: guaranteed by the caller.
         drop(unsafe { Box::from_raw(core) });
     }
+}
+
+/// Marks a photo that belongs to no group.
+const NO_GROUP: u32 = u32::MAX;
+
+/// Groups look-alike photos. Writes the group of each photo in `groups`, and the distance between
+/// the two closest photos of that group in `distances`. Returns `false` when nothing was written.
+///
+/// # Safety
+/// `hashes`, `groups` and `distances` must each hold `count` values.
+#[no_mangle]
+pub unsafe extern "C" fn verso_group_similar_hashes(
+    hashes: *const u64,
+    count: usize,
+    max_distance: u32,
+    groups: *mut u32,
+    distances: *mut u32,
+) -> bool {
+    if count == 0 || hashes.is_null() || groups.is_null() || distances.is_null() {
+        return false;
+    }
+    // SAFETY: guaranteed by the caller.
+    let hashes = unsafe { slice::from_raw_parts(hashes, count) };
+    let Ok(found) = catch_unwind(|| group_similar_hashes(hashes, max_distance)) else {
+        return false;
+    };
+    // SAFETY: guaranteed by the caller.
+    let (groups, distances) = unsafe {
+        (
+            slice::from_raw_parts_mut(groups, count),
+            slice::from_raw_parts_mut(distances, count),
+        )
+    };
+    groups.fill(NO_GROUP);
+    distances.fill(0);
+    for (group, id) in found.iter().zip(0..) {
+        for &member in &group.members {
+            groups[member] = id;
+            distances[member] = group.min_distance;
+        }
+    }
+    true
+}
+
+/// Groups the faces that look like the same person. Writes the group of each face in `groups`.
+/// Returns `false` when nothing was written.
+///
+/// # Safety
+/// `embeddings` must hold `count * dimension` values. `photos` and `groups` must hold `count`.
+#[no_mangle]
+pub unsafe extern "C" fn verso_cluster_faces(
+    embeddings: *const f32,
+    dimension: usize,
+    photos: *const u32,
+    count: usize,
+    minimum_average: f32,
+    minimum_similarity: f32,
+    groups: *mut u32,
+) -> bool {
+    let Some(length) = count.checked_mul(dimension) else {
+        return false;
+    };
+    if length == 0 || embeddings.is_null() || photos.is_null() || groups.is_null() {
+        return false;
+    }
+    // SAFETY: guaranteed by the caller.
+    let (embeddings, photos) = unsafe {
+        (
+            slice::from_raw_parts(embeddings, length),
+            slice::from_raw_parts(photos, count),
+        )
+    };
+    let faces: Vec<&[f32]> = embeddings.chunks_exact(dimension).collect();
+    let thresholds = FaceThresholds {
+        average: minimum_average,
+        minimum: minimum_similarity,
+    };
+    let Ok(found) = catch_unwind(|| cluster_faces(&faces, photos, thresholds)) else {
+        return false;
+    };
+    // SAFETY: guaranteed by the caller.
+    let groups = unsafe { slice::from_raw_parts_mut(groups, count) };
+    for (members, id) in found.iter().zip(0..) {
+        for &member in members {
+            groups[member] = id;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

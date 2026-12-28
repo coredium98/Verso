@@ -123,6 +123,25 @@ public enum FileSystemRenamer {
         ".git", "node_modules", ".build", "DerivedData", ".swiftpm", "__pycache__", ".venv"
     ]
 
+    private static let childFolders = DirectoryCache<Bool, [String]>()
+
+    private static func listChildFolders(of directory: URL) -> [String] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+        let entries = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles]
+        )
+        return (entries ?? [])
+            .filter { url in
+                guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
+                return values.isDirectory == true && values.isSymbolicLink != true && values.isPackage != true
+                    && !ignoredSubfolderNames.contains(url.lastPathComponent)
+            }
+            .map(\.lastPathComponent)
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     /// Discovers relative subfolder paths inside `rootPath`, skipping VCS/build directories and capping at `maxCount`.
     public static func discoverSubfolders(
         in rootPath: String,
@@ -155,34 +174,16 @@ public enum FileSystemRenamer {
                 .map { $0 }
         }
 
-        guard let enumerator = FileManager.default.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else {
-            return []
-        }
-
+        // Only folders that changed since the last call are listed again, so a large library costs one
+        // check per folder instead of one per photo.
         var relativePaths: [String] = []
-        for case let url as URL in enumerator {
-            if ignoredSubfolderNames.contains(url.lastPathComponent) {
-                enumerator.skipDescendants()
-                continue
-            }
-            let vals = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if vals?.isSymbolicLink == true {
-                enumerator.skipDescendants()
-                continue
-            }
-            let standardized = url.standardizedFileURL
-            if vals?.isDirectory == true,
-               let rel = SequencePlanner.relativeSubpath(rootPath: rootURL.path, targetDirectoryPath: standardized.path),
-               !rel.isEmpty {
-                relativePaths.append(rel)
-                if relativePaths.count >= maxCount {
-                    break
-                }
-            }
+        var pending = [""]
+        while let parent = pending.popLast(), relativePaths.count < maxCount {
+            let parentURL = parent.isEmpty ? rootURL : rootURL.appendingPathComponent(parent, isDirectory: true)
+            let children = childFolders.value(for: parentURL.path, context: true) { listChildFolders(of: parentURL) }
+                .map { parent.isEmpty ? $0 : "\(parent)/\($0)" }
+            relativePaths += children.prefix(maxCount - relativePaths.count)
+            pending += children.reversed()
         }
 
         return relativePaths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }

@@ -4,8 +4,8 @@ import Foundation
 /// Lightweight macOS FSEvents wrapper watching multiple directory trees with zero idle CPU usage.
 public final class DirectoryTreeWatcher: @unchecked Sendable {
     private final class CallbackBox: Sendable {
-        let onEvents: @Sendable ([String]) -> Void
-        init(onEvents: @Sendable @escaping ([String]) -> Void) {
+        let onEvents: @Sendable ([(path: String, flags: FSEventStreamEventFlags)]) -> Void
+        init(onEvents: @Sendable @escaping ([(path: String, flags: FSEventStreamEventFlags)]) -> Void) {
             self.onEvents = onEvents
         }
     }
@@ -23,6 +23,25 @@ public final class DirectoryTreeWatcher: @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    static let lostEventsFlag = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
+
+    /// Tags, colors, permissions and similar changes never affect names or numbering.
+    static func concernsFolderContent(_ flags: FSEventStreamEventFlags) -> Bool {
+        let attributesOnly = FSEventStreamEventFlags(
+            kFSEventStreamEventFlagItemXattrMod
+                | kFSEventStreamEventFlagItemFinderInfoMod
+                | kFSEventStreamEventFlagItemChangeOwner
+                | kFSEventStreamEventFlagItemInodeMetaMod
+        )
+        let content = FSEventStreamEventFlags(
+            kFSEventStreamEventFlagItemCreated
+                | kFSEventStreamEventFlagItemRemoved
+                | kFSEventStreamEventFlagItemRenamed
+                | kFSEventStreamEventFlagItemModified
+        )
+        return flags & attributesOnly == 0 || flags & (content | lostEventsFlag) != 0
     }
 
     public func updateWatchedRoots(
@@ -47,12 +66,18 @@ public final class DirectoryTreeWatcher: @unchecked Sendable {
             return
         }
 
-        let box = CallbackBox { rawPaths in
+        let box = CallbackBox { events in
             var directories = Set<String>()
             var isDir: ObjCBool = false
 
-            for rawPath in rawPaths {
-                let standardized = URL(fileURLWithPath: rawPath).standardizedFileURL.path
+            for event in events where Self.concernsFolderContent(event.flags) {
+                let standardized = URL(fileURLWithPath: event.path).standardizedFileURL.path
+                if event.flags & Self.lostEventsFlag != 0 {
+                    // The system grouped or dropped events: anything below may have changed.
+                    for subfolder in FileSystemRenamer.discoverSubfolders(in: standardized, includeNested: true) {
+                        directories.insert("\(standardized)/\(subfolder)")
+                    }
+                }
                 if FileManager.default.fileExists(atPath: standardized, isDirectory: &isDir) {
                     if isDir.boolValue {
                         directories.insert(standardized)
@@ -89,12 +114,12 @@ public final class DirectoryTreeWatcher: @unchecked Sendable {
                 | kFSEventStreamCreateFlagNoDefer
         )
 
-        let callback: FSEventStreamCallback = { _, clientCallBackInfo, _, eventPathsPointer, _, _ in
+        let callback: FSEventStreamCallback = { _, clientCallBackInfo, count, eventPathsPointer, flags, _ in
             guard let clientCallBackInfo else { return }
             let box = Unmanaged<CallbackBox>.fromOpaque(clientCallBackInfo).takeUnretainedValue()
             let cfArray = Unmanaged<CFArray>.fromOpaque(eventPathsPointer).takeUnretainedValue()
             if let paths = cfArray as? [String], !paths.isEmpty {
-                box.onEvents(paths)
+                box.onEvents(Array(zip(paths, UnsafeBufferPointer(start: flags, count: count))))
             }
         }
 

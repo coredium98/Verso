@@ -582,14 +582,7 @@ export function predictDateForPhoto(
   // 2. Sibling on the exact same physical film roll with an already verified EXIF date
   const rollPrefix = extractRollPrefix(item.filename);
   if (rollPrefix) {
-    const sameFolder = item.relativeFolder ?? "";
-    const datedSibling = allFolderItems.find(
-      (other) =>
-        other.filePath !== item.filePath &&
-        (other.relativeFolder ?? "") === sameFolder &&
-        hasPhotoDate(other) &&
-        extractRollPrefix(other.filename)?.toLowerCase() === rollPrefix.toLowerCase(),
-    );
+    const datedSibling = datedPhotoByRoll(allFolderItems).get(rollKey(item, rollPrefix));
     if (datedSibling?.captureDateRaw) {
       const iso = extractIsoFromExif(datedSibling.captureDateRaw);
       const parsed = iso ? parseNaturalDate(iso, language) : null;
@@ -652,6 +645,28 @@ export function predictDateForPhoto(
   }
 
   return null;
+}
+
+function rollKey(item: MediaMetadataDTO, rollPrefix: string): string {
+  return `${item.relativeFolder ?? ""}::${rollPrefix.toLowerCase()}`;
+}
+
+const datedPhotosByList = new WeakMap<MediaMetadataDTO[], Map<string, MediaMetadataDTO>>();
+
+/** First dated photo of each film roll. Built once per list, since lists are never modified. */
+function datedPhotoByRoll(items: MediaMetadataDTO[]): Map<string, MediaMetadataDTO> {
+  let byRoll = datedPhotosByList.get(items);
+  if (!byRoll) {
+    byRoll = new Map();
+    for (const item of items) {
+      if (!hasPhotoDate(item)) continue;
+      const rollPrefix = extractRollPrefix(item.filename);
+      const key = rollPrefix && rollKey(item, rollPrefix);
+      if (key && !byRoll.has(key)) byRoll.set(key, item);
+    }
+    datedPhotosByList.set(items, byRoll);
+  }
+  return byRoll;
 }
 
 /**
