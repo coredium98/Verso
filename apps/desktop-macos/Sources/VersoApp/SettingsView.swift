@@ -171,6 +171,11 @@ private struct PermissionSettings: View {
 
     @ViewBuilder private func answer(for access: PrivacyAccess) -> some View {
         switch model.access[access] ?? .notAsked {
+        case .notAsked where model.waitingAccess.contains(access):
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(text.accessWaiting)
+            }
         case .notAsked:
             Button(text.allowAccess) { Task { await model.ask(for: access) } }
         case .allowed:

@@ -124,6 +124,7 @@ final class SettingsModel {
     private(set) var isWorking = false
     private(set) var exportedPhotoCount: Int?
     var access: [PrivacyAccess: PrivacyAccess.Status] = [:]
+    private(set) var waitingAccess: Set<PrivacyAccess> = []
     var problem: String?
 
     @ObservationIgnored private let daemon: DaemonController
@@ -155,8 +156,11 @@ final class SettingsModel {
         access = Dictionary(uniqueKeysWithValues: PrivacyAccess.allCases.map { ($0, $0.status) })
     }
 
-    func ask(for kind: PrivacyAccess) async {
-        await kind.ask()
+    /// macOS can take a while to show its question. Until the answer, another click does nothing.
+    func ask(for kind: PrivacyAccess, question: (PrivacyAccess) async -> Void = { await $0.ask() }) async {
+        guard waitingAccess.insert(kind).inserted else { return }
+        await question(kind)
+        waitingAccess.remove(kind)
         readAccess()
     }
 

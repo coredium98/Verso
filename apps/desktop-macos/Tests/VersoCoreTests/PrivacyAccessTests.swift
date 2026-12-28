@@ -17,6 +17,23 @@ struct PrivacyAccessTests {
         #expect(Set(all.compactMap(\.settingsPage)).count == all.count)
     }
 
+    @Test("Clicking again while macOS asks does not ask twice")
+    func asksOnce() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("VersoAccess-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let daemon = DaemonController(directory: folder)
+        defer { daemon.shutdown() }
+        let model = SettingsModel(daemon: daemon)
+        var count = 0
+        await model.ask(for: .photos) { access in
+            count += 1
+            #expect(model.waitingAccess == [.photos])
+            await model.ask(for: access) { _ in count += 1 }
+        }
+        #expect(count == 1)
+        #expect(model.waitingAccess.isEmpty)
+    }
+
     @Test("A refusal offers to open System Settings", arguments: PrivacyAccess.allCases)
     func offersSettings(access: PrivacyAccess) {
         let text = AppText(language: "en")
