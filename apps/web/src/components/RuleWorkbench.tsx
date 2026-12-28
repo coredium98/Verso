@@ -10,7 +10,12 @@ import type {
   WorkbenchTab,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
-import { hasNativeToolbar, joinDisplayPath, splitPathSegments } from "../utils/platform";
+import {
+  hasAppleServices,
+  hasNativeToolbar,
+  joinDisplayPath,
+  splitPathSegments,
+} from "../utils/platform";
 import { folderActions } from "../utils/windowState";
 import { type FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
@@ -374,9 +379,11 @@ export function RuleWorkbench({
             >
               {t.reauthorizeFolderAction}
             </button>
-            <button type="button" className="btn" onClick={onOpenPrivacySettings}>
-              {t.openPrivacySettingsAction}
-            </button>
+            {hasAppleServices() && (
+              <button type="button" className="btn" onClick={onOpenPrivacySettings}>
+                {t.openPrivacySettingsAction}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -157,6 +157,24 @@ impl MetadataEngine {
         journal.follow_renames(&renames);
     }
 
+    /// Gives a file the date of its photo, so that folders sorted by date follow the photos.
+    /// A photo without a complete date keeps the date of the file.
+    pub fn align_file_date(&self, path: &Path) -> Result<(), EditError> {
+        self.run_parallel(&[path], 1, |session, path| {
+            let mut args: Vec<String> =
+                ["-m", "-charset", "filename=utf8"].map(String::from).into();
+            let dates: &[&str] =
+                if cfg!(windows) { &["FileModifyDate", "FileCreateDate"] } else { &["FileModifyDate"] };
+            // The last tag that exists wins.
+            for source in ["IPTC:DateCreated", "XMP:DateCreated", "DateTimeOriginal"] {
+                args.extend(dates.iter().map(|date| format!("-{date}<{source}")));
+            }
+            args.push(path_argument(path)?);
+            session.execute(&args).map(drop)
+        })
+        .remove(0)
+    }
+
     /// Copies the metadata of `source` to an upright picture exported from it.
     pub fn copy_metadata(&self, source: &Path, exported: &Path) -> Result<(), EditError> {
         let job = (source, exported);

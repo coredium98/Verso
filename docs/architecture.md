@@ -18,7 +18,10 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
    Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. The toolbar, the sidebar and the menus are native: `WindowModel` holds what the interface publishes with `updateWindow`, and every choice goes back to the interface as a `NativeMenuAction`. The list of actions of a folder is written once, in `apps/web/src/utils/windowState.ts`, for both systems. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
    `WebSheets` shows the dialogs of the interface as real sheets of macOS: React opens a page with `window.open` (`apps/web/src/utils/nativeSheet.ts`) and draws the dialog in it. File choosers are sheets too.
 
-5. **`@verso/web` (`apps/web`)**
+5. **Windows host (`apps/desktop-tauri`)**
+   A Tauri 2 window around the same interface and core. `folder_watcher.rs` tells the core what changed in the watched folders, `thumbnail_protocol.rs` answers `verso://thumb` with a few threads that serve the latest request first, and `tray.rs` keeps Verso near the clock after its window is closed. HEIC, camera RAW and text recognition come from Windows itself, in `crates/verso-core/src/system_media.rs`. The words that change on Windows are in `apps/web/src/i18n/windows.ts`.
+
+6. **`@verso/web` (`apps/web`)**
    React 19 + TypeScript workbench styled with named CSS custom properties (`apps/web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `apps/web/src/bridge/client.ts`. Only `nativeSheet.ts` looks for the `sheet` handler, which exists only in the Mac app. Every dialog uses `components/Dialog.tsx`.
 
 ## Watched folders
@@ -40,3 +43,7 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - An analysis also belongs to one face model. When either changes, the photo is analyzed again.
 - Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
 - Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
+
+## Releases
+
+`auto-release.yml` publishes a release for each change of `main`, then calls `release.yml`, which builds the files of both systems and adds them together. To complete an older release or to try the build, start `release.yml` by hand, with or without a tag.

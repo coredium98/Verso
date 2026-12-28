@@ -235,7 +235,9 @@ export function MediaViewRenderer({
                     <span className="finder-list-filename" title={item.filename}>
                       {item.filename}
                     </span>
-                    {item.isCloudEvicted && <span className="cloud-pill-inline">iCloud</span>}
+                    {item.isCloudEvicted && (
+                      <span className="cloud-pill-inline">{t.cloudOnlyBadge}</span>
+                    )}
                     {badge && (
                       <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
                     )}
@@ -311,7 +313,7 @@ export function MediaViewRenderer({
                       </span>
                     </span>
                     {item.isCloudEvicted ? (
-                      <span className="cloud-pill-inline">iCloud</span>
+                      <span className="cloud-pill-inline">{t.cloudOnlyBadge}</span>
                     ) : (
                       badge && (
                         <span className={`finder-list-badge is-${badge.tone}`}>{badge.label}</span>
@@ -341,7 +343,9 @@ export function MediaViewRenderer({
                 <div className="finder-col-preview-meta">
                   <strong className="finder-col-preview-name">
                     {activeItem.filename}{" "}
-                    {activeItem.isCloudEvicted && <span className="cloud-pill-inline">iCloud</span>}
+                    {activeItem.isCloudEvicted && (
+                      <span className="cloud-pill-inline">{t.cloudOnlyBadge}</span>
+                    )}
                   </strong>
                   <span className="meta-muted">
                     {activeItem.pixelWidth && activeItem.pixelHeight
@@ -396,7 +400,9 @@ export function MediaViewRenderer({
           <div className="finder-gallery-caption">
             <div className="finder-gallery-caption-main">
               <strong>{activeItem.filename}</strong>
-              {activeItem.isCloudEvicted && <span className="cloud-pill-inline">iCloud</span>}
+              {activeItem.isCloudEvicted && (
+                <span className="cloud-pill-inline">{t.cloudOnlyBadge}</span>
+              )}
               <span className="meta-muted">
                 {formatExistingExifDate(activeItem.captureDateRaw, language) ?? t.studioNoDateBadge}
                 {formatPlaceShort(activeItem) ? ` · ${formatPlaceShort(activeItem)}` : ""}

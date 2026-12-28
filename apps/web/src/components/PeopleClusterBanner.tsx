@@ -20,7 +20,7 @@ import {
   type FaceTileDisplayGroup,
   type FaceTileSource,
 } from "../utils/faceClusterDisplay";
-import { detectDesktopPlatform } from "../utils/platform";
+import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
 import { SfIcon } from "./SfIcons";
@@ -295,7 +295,7 @@ export function PeopleClusterBanner({
   const [creatingContactOpen, setCreatingContactOpen] = useState(false);
   const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
   const [showDuplicateCopies, setShowDuplicateCopies] = useState(false);
-  const supportsAppleContacts = detectDesktopPlatform() !== "windows";
+  const supportsAppleContacts = hasAppleServices();
 
   const reqSeqRef = useRef(0);
   const lastScopeKeyRef = useRef<string>("");

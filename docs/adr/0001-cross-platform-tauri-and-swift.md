@@ -10,9 +10,9 @@ Verso started as a lightweight, native Swift 6 macOS application hosting a React
 
 ## Decision
 
-1. **Single Shared Frontend (`web/`)**: React 19 + TypeScript communicates exclusively through `web/src/bridge/client.ts`, which transparently dispatches to `window.webkit.messageHandlers.verso` (Swift macOS shell) or `window.__TAURI_INTERNALS__.invoke` (Tauri 2 Rust shell).
-2. **Native macOS Host (`macos/`)**: Remains intact for macOS-specific capabilities (Apple Vision face detection, Apple Contacts read-only autocomplete, Quick Look, native ImageIO lossless writes, FSEvents).
-3. **Cross-Platform Rust + Tauri 2 Host (`src-tauri/`)**: Implements the shared core engine (`verso_core`: filename parsing, sequence planning, whitespace/capitalization normalization, recursive media listing, ExifTool metadata writer, and `notify` filesystem watcher) targeting Windows 11 (`.msi`/`.exe`) and macOS (`.dmg`).
+1. **Single Shared Frontend (`apps/web/`)**: React 19 + TypeScript communicates exclusively through `apps/web/src/bridge/client.ts`, which transparently dispatches to `window.webkit.messageHandlers.verso` (Swift macOS shell) or `window.__TAURI_INTERNALS__.invoke` (Tauri 2 Rust shell).
+2. **Native macOS Host (`apps/desktop-macos/`)**: Remains intact for macOS-specific capabilities (Apple Vision face detection, Apple Contacts read-only autocomplete, Quick Look, native ImageIO lossless writes, FSEvents).
+3. **Cross-Platform Rust + Tauri 2 Host (`apps/desktop-tauri/`)**: Implements the shared core engine (`verso_core`: filename parsing, sequence planning, whitespace/capitalization normalization, recursive media listing, ExifTool metadata writer, and `notify` filesystem watcher) targeting Windows 11 (`.msi`/`.exe`) and macOS (`.dmg`).
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # Verso
 
-Verso `v1.10` is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
+Verso is a **100% local, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
 
 Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a virtualized visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, 100% offline biometric face clustering, verifiable scan OCR suggestions, natural-language visual search, on-device voice storytelling, and share-ready export.
 
@@ -63,6 +63,16 @@ Verso/
 └── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```
 
+## Download
+
+Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-macOS-arm64.dmg` for Macs with Apple silicon and `Verso-Windows-x64-setup.exe` (or `.msi`) for Windows, with their SHA-256 checksums. The files are not signed by Apple or Microsoft yet, so both systems show a warning the first time.
+
+## What Windows Does Differently
+
+- Verso stays near the clock when its window is closed, and can open with the session.
+- HEIC and camera RAW photos open with the formats installed in Windows, and printed dates are read by the text recognition of Windows.
+- Contacts, voice dictation and HEIC export need macOS: they are not offered.
+
 ## Quickstart
 
 ### Prerequisites
@@ -87,6 +97,7 @@ npm run dev            # Start Vite UI preview in browser
 make core              # Build the shared Rust core and fetch ExifTool (needed before swift build)
 make check             # Run hygiene, format, lint, typecheck, web, Rust, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app
+npx tauri build        # Build the Windows installers, on Windows, from apps/desktop-tauri
 make dmg               # Build a drag-and-drop macOS Verso-macOS-arm64.dmg + SHA-256 checksums
 make install           # Atomically build, bundle ANE model, and install /Applications/Verso.app
 ```

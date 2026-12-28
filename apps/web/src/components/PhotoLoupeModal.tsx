@@ -9,6 +9,7 @@ import {
   type PlaceSuggestion,
 } from "../utils/placeSearch";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { formatPrimaryShortcut } from "../utils/platform";
 import { SfIcon } from "./SfIcons";
 
 interface PhotoLoupeModalProps {
@@ -601,7 +602,7 @@ export function PhotoLoupeModal({
                   className="btn btn-primary studio-apply-pill-btn"
                   data-testid="loupe-apply-next-btn"
                   disabled={!canSave && activeIndex >= items.length - 1}
-                  title={`${t.studioApplyAndNextButton} (⌘↵)`}
+                  title={`${t.studioApplyAndNextButton} (${formatPrimaryShortcut("↵")})`}
                   onClick={() => void handleSaveInline(true)}
                 >
                   {t.studioApplyAndNextButton}

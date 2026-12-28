@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
-import type { MediaMetadataDTO } from "../types/domain";
+import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
 
 interface CachedScopeEntry {
   items: MediaMetadataDTO[];
@@ -13,22 +13,32 @@ const mediaScopeCache = new Map<string, CachedScopeEntry>();
 let mediaCacheVersion = 0;
 const invalidationListeners = new Set<(ruleID: string | null) => void>();
 const patchListeners = new Set<(updatedItems: MediaMetadataDTO[]) => void>();
-let lastSeenTopActivityID: string | null | undefined;
+let lastSeenFiles: string | undefined;
 let snapshotSubInitialized = false;
+
+/** Changes when Verso renamed files, or when files came or left on the disk. */
+function describeFiles(snapshot: AppSnapshot): string {
+  const folders = snapshot.rules.map((rule) => [
+    rule.id,
+    rule.rootInboxCount,
+    rule.directNextSequencePreview,
+    rule.discoveredSubfolders.map((folder) => [folder.relativePath, folder.mediaFileCount]),
+  ]);
+  return JSON.stringify([snapshot.recentActivity[0]?.id, folders]);
+}
 
 function ensureSnapshotInvalidationSubscription() {
   if (snapshotSubInitialized) return;
   snapshotSubInitialized = true;
-  versoBridge.subscribe((snap) => {
-    const topID = snap.recentActivity[0]?.id ?? null;
-    if (lastSeenTopActivityID !== undefined && topID !== lastSeenTopActivityID) {
-      // File rename / cleanup / undo occurred on disk: invalidate cached folder listings and notify mounted views
-      clearAllMediaScopeCaches();
-      for (const listener of invalidationListeners) {
-        listener(null);
-      }
+  versoBridge.subscribe((snapshot) => {
+    const files = describeFiles(snapshot);
+    // The first snapshot counts too: nothing says that the lists shown are as recent.
+    if (files === lastSeenFiles) return;
+    lastSeenFiles = files;
+    clearAllMediaScopeCaches();
+    for (const listener of invalidationListeners) {
+      listener(null);
     }
-    lastSeenTopActivityID = topID;
   });
 }
 

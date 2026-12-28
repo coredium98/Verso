@@ -29,6 +29,7 @@ export interface TranslationCatalog {
   toggleInspectorTooltip: string;
   moreActionsTooltip: string;
   quickLookAction: string;
+  cloudOnlyBadge: string;
   copyFilenameAction: string;
   sectionModeAndBatch: string;
   targetModeLabel: string;

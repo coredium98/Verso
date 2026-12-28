@@ -1,4 +1,6 @@
-use crate::metadata::file_stat_ms;
+use crate::metadata::{file_stat_ms, is_only_in_cloud};
+use crate::safe_file::temporary_sibling;
+use crate::system_media;
 use image::codecs::jpeg::JpegEncoder;
 use image::DynamicImage;
 use sha2::{Digest, Sha256};
@@ -6,14 +8,59 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
 
-const MAX_MEMORY_ENTRIES: usize = 600;
+const MEMORY_LIMIT: usize = 128 * 1024 * 1024;
+const DISK_LIMIT: u64 = 1_000_000_000;
 
-/// Persistent L1 (RAM) + L2 (SHA-256 disk JPEG) thumbnail generator for the Tauri 2 custom `verso://thumb` protocol.
+/// The size of the disk cache is checked again after this many new thumbnails.
+const NEW_FILES_BETWEEN_CHECKS: usize = 1_000;
+
+/// The latest thumbnails, up to a total size.
+#[derive(Default)]
+struct MemoryCache {
+    thumbnails: HashMap<String, (Vec<u8>, u64)>,
+    size: usize,
+    uses: u64,
+}
+
+impl MemoryCache {
+    fn get(&mut self, key: &str) -> Option<Vec<u8>> {
+        let (jpeg, last_use) = self.thumbnails.get_mut(key)?;
+        self.uses += 1;
+        *last_use = self.uses;
+        Some(jpeg.clone())
+    }
+
+    fn insert(&mut self, key: String, jpeg: Vec<u8>, limit: usize) {
+        self.uses += 1;
+        self.size += jpeg.len();
+        if let Some((replaced, _)) = self.thumbnails.insert(key, (jpeg, self.uses)) {
+            self.size -= replaced.len();
+        }
+        if self.size <= limit {
+            return;
+        }
+        let mut oldest: Vec<(u64, String)> =
+            self.thumbnails.iter().map(|(key, (_, last_use))| (*last_use, key.clone())).collect();
+        oldest.sort_unstable();
+        for (_, key) in oldest {
+            if self.size <= limit / 10 * 8 {
+                break;
+            }
+            self.size -= self.thumbnails.remove(&key).map_or(0, |(jpeg, _)| jpeg.len());
+        }
+    }
+}
+
+/// Makes thumbnails and keeps them in memory and on the disk. The Mac app has its own, made
+/// with the decoders of macOS.
 pub struct ThumbnailService {
     disk_dir: Option<PathBuf>,
-    memory_cache: Mutex<HashMap<String, Vec<u8>>>,
+    memory: Mutex<MemoryCache>,
+    new_files: AtomicUsize,
 }
 
 impl ThumbnailService {
@@ -23,7 +70,8 @@ impl ThumbnailService {
         }
         Self {
             disk_dir,
-            memory_cache: Mutex::new(HashMap::new()),
+            memory: Mutex::default(),
+            new_files: AtomicUsize::new(0),
         }
     }
 
@@ -87,40 +135,54 @@ impl ThumbnailService {
         };
         let key = Self::cache_key(raw_path, mtime, bucket, crop_param);
 
-        if let Ok(guard) = self.memory_cache.lock() {
-            if let Some(bytes) = guard.get(&key) {
-                return Some(bytes.clone());
-            }
+        if let Some(jpeg) = self.memory().get(&key) {
+            return Some(jpeg);
         }
-
-        let disk_file = self
-            .disk_dir
-            .as_ref()
-            .map(|dir| dir.join(format!("{}.jpg", key)));
-
-        if let Some(ref df) = disk_file {
-            if let Ok(bytes) = fs::read(df) {
-                if !bytes.is_empty() {
-                    self.store_memory(key, bytes.clone());
-                    return Some(bytes);
+        let file = self.disk_dir.as_ref().map(|folder| folder.join(format!("{key}.jpg")));
+        let kept = file.as_deref().and_then(|file| {
+            let jpeg = fs::read(file).ok().filter(|jpeg| !jpeg.is_empty())?;
+            keep_on_disk(file);
+            Some(jpeg)
+        });
+        let jpeg = match kept {
+            Some(jpeg) => jpeg,
+            // Opening a photo that is only in the cloud would download it.
+            None if is_only_in_cloud(path) => return None,
+            None => {
+                let jpeg = Self::decode_and_encode_jpeg(path, bucket, crop_param)?;
+                if let Some(file) = &file {
+                    self.save(file, &jpeg);
                 }
+                jpeg
             }
-        }
-
-        let jpeg = Self::decode_and_encode_jpeg(path, bucket, crop_param)?;
-        if let Some(ref df) = disk_file {
-            let _ = fs::write(df, &jpeg);
-        }
-        self.store_memory(key, jpeg.clone());
+        };
+        self.memory().insert(key, jpeg.clone(), MEMORY_LIMIT);
         Some(jpeg)
     }
 
-    fn store_memory(&self, key: String, bytes: Vec<u8>) {
-        if let Ok(mut guard) = self.memory_cache.lock() {
-            if guard.len() >= MAX_MEMORY_ENTRIES {
-                guard.clear();
-            }
-            guard.insert(key, bytes);
+    fn memory(&self) -> MutexGuard<'_, MemoryCache> {
+        self.memory.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Only avoids work next time: a full disk must not hide the photo.
+    fn save(&self, file: &Path, jpeg: &[u8]) {
+        // Another thread never reads half of a thumbnail.
+        let unfinished = temporary_sibling(file);
+        let saved = fs::write(&unfinished, jpeg).and_then(|()| fs::rename(&unfinished, file));
+        if saved.is_err() {
+            let _ = fs::remove_file(&unfinished);
+        }
+        if self.new_files.fetch_add(1, Ordering::Relaxed) % NEW_FILES_BETWEEN_CHECKS
+            == NEW_FILES_BETWEEN_CHECKS - 1
+        {
+            self.remove_oldest_from_disk();
+        }
+    }
+
+    /// Brings the disk cache back under its limit, without the thumbnails used the longest ago.
+    pub fn remove_oldest_from_disk(&self) {
+        if let Some(folder) = &self.disk_dir {
+            remove_oldest(folder, DISK_LIMIT);
         }
     }
 
@@ -199,9 +261,48 @@ impl ThumbnailService {
     }
 }
 
+/// The modification date of a cached file is the last time it was useful.
+fn keep_on_disk(file: &Path) {
+    const DAY: Duration = Duration::from_secs(86_400);
+    let used_at = fs::metadata(file).and_then(|metadata| metadata.modified());
+    if used_at.is_ok_and(|used_at| used_at.elapsed().is_ok_and(|age| age > DAY)) {
+        let opened = File::options().write(true).open(file);
+        let _ = opened.and_then(|file| file.set_modified(SystemTime::now()));
+    }
+}
+
+fn remove_oldest(folder: &Path, limit: u64) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let metadata = entry.metadata().ok().filter(fs::Metadata::is_file)?;
+            Some((metadata.modified().ok()?, metadata.len(), entry.path()))
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
+    if total <= limit {
+        return;
+    }
+    files.sort_unstable();
+    // Going lower than the limit avoids doing this again after every new thumbnail.
+    for (_, size, file) in files {
+        if total <= limit / 10 * 8 {
+            break;
+        }
+        if fs::remove_file(file).is_ok() {
+            total -= size;
+        }
+    }
+}
+
 /// Decodes a photo the way it should be seen, with its orientation applied.
 pub fn open_upright(path: &Path) -> Option<DynamicImage> {
-    let decoded = image::open(path).ok()?;
+    let Ok(decoded) = image::open(path) else {
+        return system_media::open_upright(path);
+    };
     let orientation = ThumbnailService::read_exif_orientation(path);
     Some(ThumbnailService::apply_orientation(decoded, orientation))
 }
@@ -240,5 +341,31 @@ mod tests {
         assert_eq!(cached_files, 2);
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn the_thumbnails_used_the_longest_ago_leave_first() {
+        let mut memory = MemoryCache::default();
+        for key in ["a", "b", "c"] {
+            memory.insert(key.into(), vec![0; 30], 100);
+        }
+        memory.get("a");
+        memory.insert("d".into(), vec![0; 30], 100);
+        assert!(memory.get("a").is_some() && memory.get("d").is_some());
+        assert!(memory.get("b").is_none() && memory.size <= 80);
+
+        let folder = temporary_sibling(&std::env::temp_dir().join("thumbnails"));
+        fs::create_dir_all(&folder).unwrap();
+        for (name, age) in [("old", 3), ("older", 4), ("recent", 0)] {
+            let file = File::create(folder.join(name)).unwrap();
+            file.set_len(40).unwrap();
+            let day = Duration::from_secs(86_400);
+            file.set_modified(SystemTime::now() - day * age).unwrap();
+        }
+        keep_on_disk(&folder.join("older"));
+        remove_oldest(&folder, 100);
+        assert!(!folder.join("old").exists());
+        assert!(folder.join("older").exists() && folder.join("recent").exists());
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

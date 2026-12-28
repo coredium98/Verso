@@ -23,7 +23,7 @@ import {
 } from "../utils/placeSearch";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
 import { parseSpokenPhotoStory } from "../utils/storyVoiceParser";
-import { detectDesktopPlatform } from "../utils/platform";
+import { formatPrimaryShortcut, hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { computeRollNeighborSuggestions } from "../utils/visualConcepts";
 import { CreateContactModal } from "./CreateContactModal";
@@ -167,7 +167,7 @@ export function VersoStudio({
   const [peopleDropdownOpen, setPeopleDropdownOpen] = useState(false);
   const [createContactInitialName, setCreateContactInitialName] = useState<string | null>(null);
   const [captionInput, setCaptionInput] = useState("");
-  const supportsAppleContacts = detectDesktopPlatform() !== "windows";
+  const supportsAppleContacts = hasAppleServices();
 
   const [applying, setApplying] = useState(false);
   const [lastStampedPreset, setLastStampedPreset] = useState<{
@@ -1132,7 +1132,7 @@ export function VersoStudio({
             decoding="async"
             className="studio-tile-thumb"
           />
-          {item.isCloudEvicted && <span className="studio-cloud-badge">iCloud</span>}
+          {item.isCloudEvicted && <span className="studio-cloud-badge">{t.cloudOnlyBadge}</span>}
           <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
             {isSelected ? "✓" : ""}
           </span>
@@ -1641,21 +1641,23 @@ export function VersoStudio({
                   </div>
                 )}
 
-                <div className="studio-voice-box">
-                  <button
-                    type="button"
-                    className={`studio-voice-btn ${isDictating ? "is-recording" : ""}`}
-                    onClick={() => void handleToggleVoiceDictation()}
-                  >
-                    <SfIcon name="mic" size={15} />
-                    <span>{isDictating ? t.voiceDictateStopButton : t.voiceDictateButton}</span>
-                  </button>
-                  {isDictating && (
-                    <span className="studio-voice-live">
-                      {liveTranscript || t.voiceDictateListeningHint}
-                    </span>
-                  )}
-                </div>
+                {hasAppleServices() && (
+                  <div className="studio-voice-box">
+                    <button
+                      type="button"
+                      className={`studio-voice-btn ${isDictating ? "is-recording" : ""}`}
+                      onClick={() => void handleToggleVoiceDictation()}
+                    >
+                      <SfIcon name="mic" size={15} />
+                      <span>{isDictating ? t.voiceDictateStopButton : t.voiceDictateButton}</span>
+                    </button>
+                    {isDictating && (
+                      <span className="studio-voice-live">
+                        {liveTranscript || t.voiceDictateListeningHint}
+                      </span>
+                    )}
+                  </div>
+                )}
               </>
             )}
 
@@ -2135,7 +2137,7 @@ export function VersoStudio({
                 className="btn btn-primary studio-apply-pill-btn"
                 data-testid="studio-apply-next-btn"
                 disabled={!canApply}
-                title={`${t.studioApplyAndNextButton} (⌘↵)`}
+                title={`${t.studioApplyAndNextButton} (${formatPrimaryShortcut("↵")})`}
                 onClick={() => void handleApplyBatch(true)}
               >
                 {t.studioApplyAndNextButton}

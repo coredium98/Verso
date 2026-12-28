@@ -108,7 +108,7 @@ impl RuleBook {
         self.read(|state| state.preferences.clone())
     }
 
-    fn host_state(&self) -> HostState {
+    pub fn host_state(&self) -> HostState {
         self.read(|state| HostState {
             is_globally_paused: state.is_globally_paused,
             launch_at_login_enabled: state.launch_at_login_enabled,

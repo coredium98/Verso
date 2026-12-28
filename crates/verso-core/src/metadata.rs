@@ -111,6 +111,23 @@ pub fn file_stat_ms(path: &Path) -> (u64, i64) {
     }
 }
 
+/// True for a file that OneDrive or a similar service would have to download first.
+#[cfg(windows)]
+pub fn is_only_in_cloud(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const OFFLINE: u32 = 0x1000;
+    const RECALL_ON_OPEN: u32 = 0x0004_0000;
+    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+    const MISSING_CONTENT: u32 = OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS;
+    fs::metadata(path).is_ok_and(|file| file.file_attributes() & MISSING_CONTENT != 0)
+}
+
+/// The Mac app finds the photos that are only in iCloud from Swift.
+#[cfg(not(windows))]
+pub fn is_only_in_cloud(_path: &Path) -> bool {
+    false
+}
+
 /// Phase-1 (<15 ms) stat-only media summary without opening or decoding the image container.
 pub fn fast_media_summary(path: &Path, relative_folder: String) -> Option<MediaMetadataDTO> {
     let filename = path.file_name()?.to_str()?.to_string();
@@ -142,7 +159,7 @@ pub fn fast_media_summary(path: &Path, relative_folder: String) -> Option<MediaM
         face_regions: Vec::new(),
         relative_folder,
         modified_at_unix_ms,
-        is_cloud_evicted: false,
+        is_cloud_evicted: is_only_in_cloud(path),
         metadata_loaded: false,
     })
 }

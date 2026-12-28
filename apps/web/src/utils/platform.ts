@@ -14,6 +14,11 @@ export function detectDesktopPlatform(userAgentOverride?: string): DesktopPlatfo
   return "linux";
 }
 
+/** Contacts, dictation, HEIC export and folder permissions come from macOS. */
+export function hasAppleServices(): boolean {
+  return detectDesktopPlatform() !== "windows";
+}
+
 /** The Mac app draws the toolbar and the sidebar itself, and its menus own the shortcuts with Command. */
 export function hasNativeToolbar(): boolean {
   return typeof window !== "undefined" && Boolean(window.webkit?.messageHandlers?.verso);

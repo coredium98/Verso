@@ -22,7 +22,7 @@ mod undo;
 mod tests;
 
 pub use arrivals::DiskChange;
-pub use host::LatestAction;
+pub use host::{HostState, LatestAction};
 pub use model::{AppState, Appearance, FolderRule, Preferences, RenameRecord, SubfolderOverride};
 pub use problem::Problem;
 pub use snapshot::AppSnapshot;

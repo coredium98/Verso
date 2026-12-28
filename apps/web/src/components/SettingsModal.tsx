@@ -248,20 +248,18 @@ export function SettingsModal({
               </div>
             </div>
 
-            {platform === "macos" && (
-              <div className="settings-row">
-                <span className="settings-row-label">{t.menuBarIconLabel}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showMenuBarExtra}
-                  className="mac-switch"
-                  onClick={() => onToggleShowMenuBarExtra(!showMenuBarExtra)}
-                >
-                  <span className="mac-switch-thumb" />
-                </button>
-              </div>
-            )}
+            <div className="settings-row">
+              <span className="settings-row-label">{t.menuBarIconLabel}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showMenuBarExtra}
+                className="mac-switch"
+                onClick={() => onToggleShowMenuBarExtra(!showMenuBarExtra)}
+              >
+                <span className="mac-switch-thumb" />
+              </button>
+            </div>
 
             <div className="settings-row">
               <span className="settings-row-label">{t.launchAtLoginLabel}</span>
