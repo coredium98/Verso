@@ -27,11 +27,33 @@ public final class WatchedFolders {
         public var name: String { url.lastPathComponent }
     }
 
+    public enum Appearance: String, Codable, Sendable {
+        /// Follows macOS.
+        case system
+        case light
+        case dark
+    }
+
+    public enum TextScale: String, Codable, Sendable {
+        case normal
+        case large
+    }
+
+    /// How the person likes the app to look and behave.
+    public struct Preferences: Decodable, Sendable {
+        public fileprivate(set) var appearance = Appearance.system
+        public fileprivate(set) var textScale = TextScale.normal
+        public fileprivate(set) var highContrast = false
+        public fileprivate(set) var checksForUpdates = true
+    }
+
     public struct State: Decodable, Sendable {
         public fileprivate(set) var isGloballyPaused = false
         public fileprivate(set) var launchAtLoginEnabled = false
         public fileprivate(set) var showMenuBarExtra = true
         public fileprivate(set) var uiLanguage = "fr"
+        public fileprivate(set) var preferences = Preferences()
+        public fileprivate(set) var masterFilesLocked = false
         public fileprivate(set) var hasRenames = false
         public fileprivate(set) var folders: [Folder] = []
     }
@@ -116,18 +138,11 @@ public final class WatchedFolders {
         }
     }
 
-    public func setLaunchAtLogin(_ enabled: Bool) async {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try await SMAppService.mainApp.unregister()
-            }
-        } catch {
-            let detail = state.uiLanguage == "en"
-                ? "Could not update Launch at Login: \(error.localizedDescription)"
-                : "Impossible de modifier le lancement au démarrage : \(error.localizedDescription)"
-            await send("reportProblem", ["detail": detail])
+    public func setLaunchAtLogin(_ enabled: Bool) async throws {
+        if enabled {
+            try SMAppService.mainApp.register()
+        } else {
+            try await SMAppService.mainApp.unregister()
         }
         await readLoginItem()
     }

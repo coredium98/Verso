@@ -1,0 +1,156 @@
+import Foundation
+
+/// The texts that macOS shows around the interface: menus, toolbar and sidebar.
+///
+/// Every text is written in both languages on the same line, so none can be missing. The texts of the
+/// interface itself are in `apps/web/src/i18n`.
+struct AppText: Equatable, Sendable {
+    let isEnglish: Bool
+
+    init(language: String) {
+        isEnglish = language == "en"
+    }
+
+    private func text(_ english: String, _ french: String) -> String {
+        isEnglish ? english : french
+    }
+
+    // Verso menu
+    var about: String { text("About Verso", "À propos de Verso") }
+    var settings: String { text("Settings…", "Réglages…") }
+    var checkForUpdates: String { text("Check for Updates…", "Rechercher les mises à jour…") }
+    var pauseWatching: String { text("Pause Watching", "Suspendre la surveillance") }
+    var resumeWatching: String { text("Resume Watching", "Reprendre la surveillance") }
+    var showInMenuBar: String { text("Show in Menu Bar", "Afficher dans la barre des menus") }
+    var services: String { text("Services", "Services") }
+    var hideApp: String { text("Hide Verso", "Masquer Verso") }
+    var hideOthers: String { text("Hide Others", "Masquer les autres") }
+    var showAll: String { text("Show All", "Tout afficher") }
+    var quit: String { text("Quit Verso", "Quitter Verso") }
+
+    // File menu
+    var file: String { text("File", "Fichier") }
+    var addFolder: String { text("Add Watched Folder…", "Ajouter un dossier surveillé…") }
+    var newSubfolder: String { text("New Subfolder…", "Nouveau sous-dossier…") }
+    var closeWindow: String { text("Close Window", "Fermer la fenêtre") }
+
+    // Edit menu
+    var edit: String { text("Edit", "Édition") }
+    var undo: String { text("Undo", "Annuler") }
+    var undoLastAction: String { text("Undo Last Action", "Annuler la dernière action") }
+    var redo: String { text("Redo", "Rétablir") }
+    var cut: String { text("Cut", "Couper") }
+    var copy: String { text("Copy", "Copier") }
+    var paste: String { text("Paste", "Coller") }
+    var selectAll: String { text("Select All", "Tout sélectionner") }
+    var find: String { text("Find…", "Rechercher…") }
+
+    // View menu
+    var view: String { text("View", "Présentation") }
+    var overview: String { text("Overview", "Aperçu") }
+    var photos: String { text("Photos", "Photos") }
+    var organization: String { text("Organization", "Organisation") }
+    var showSidebar: String { text("Show Sidebar", "Afficher la barre latérale") }
+    var hideSidebar: String { text("Hide Sidebar", "Masquer la barre latérale") }
+    var showInspector: String { text("Show Inspector", "Afficher l'inspecteur") }
+    var hideInspector: String { text("Hide Inspector", "Masquer l'inspecteur") }
+    var quickLook: String { text("Quick Look", "Coup d'œil") }
+    var customizeToolbar: String { text("Customize Toolbar…", "Personnaliser la barre d'outils…") }
+    var enterFullScreen: String { text("Enter Full Screen", "Activer le mode plein écran") }
+    var exitFullScreen: String { text("Exit Full Screen", "Quitter le mode plein écran") }
+
+    // Folder menu
+    var folder: String { text("Folder", "Dossier") }
+    var noFolder: String { text("No Folder Selected", "Aucun dossier sélectionné") }
+
+    // Window and Help menus
+    var window: String { text("Window", "Fenêtre") }
+    var minimize: String { text("Minimize", "Placer dans le Dock") }
+    var zoom: String { text("Zoom", "Réduire/agrandir") }
+    var bringAllToFront: String { text("Bring All to Front", "Tout ramener au premier plan") }
+    var help: String { text("Help", "Aide") }
+    var documentation: String { text("Verso Documentation", "Documentation de Verso") }
+
+    // Toolbar
+    var sections: String { text("View", "Présentation") }
+    var scan: String { text("Scan", "Analyser") }
+    var scanHint: String { text("Look for new photos in this folder", "Chercher les nouvelles photos de ce dossier") }
+    var folderActions: String { text("Actions", "Actions") }
+    var folderActionsHint: String { text("Actions for this folder", "Actions pour ce dossier") }
+    var inspector: String { text("Inspector", "Inspecteur") }
+
+    // Sidebar
+    var watchedFolders: String { text("Watched Folders", "Dossiers surveillés") }
+    var watching: String { text("Watching", "Surveillance active") }
+    var watchingPaused: String { text("Paused", "En pause") }
+    var analyzing: String { text("Analyzing photos", "Analyse des photos") }
+    var analysisPaused: String { text("Analysis paused", "Analyse en pause") }
+    var pauseAnalysis: String { text("Pause Analysis", "Suspendre l'analyse") }
+    var resumeAnalysis: String { text("Resume Analysis", "Reprendre l'analyse") }
+
+    // Settings
+    var general: String { text("General", "Général") }
+    var analysis: String { text("Photo Analysis", "Analyse des photos") }
+    var protection: String { text("Protection", "Protection") }
+    var updates: String { text("Updates", "Mises à jour") }
+    var settingFailed: String { text("Verso could not do this.", "Verso n'a pas pu le faire.") }
+    var appearance: String { text("Appearance", "Apparence") }
+    var appearanceSystem: String { text("System", "Système") }
+    var appearanceLight: String { text("Light", "Clair") }
+    var appearanceDark: String { text("Dark", "Sombre") }
+    var textSize: String { text("Text size", "Taille du texte") }
+    var textSizeNormal: String { text("Standard", "Standard") }
+    var textSizeLarge: String { text("Large", "Grande") }
+    var highContrast: String { text("High contrast", "Contraste élevé") }
+    var language: String { text("Language", "Langue") }
+    var launchAtLogin: String { text("Open at Login", "Ouvrir à l'ouverture de session") }
+    var analyzedPhotos: String { text("Analyzed photos", "Photos analysées") }
+    var foundFaces: String { text("Faces found", "Visages trouvés") }
+    var dismissedSuggestions: String { text("Dismissed suggestions", "Suggestions ignorées") }
+    var analysisSize: String { text("Space used", "Espace utilisé") }
+    var analysisNote: String {
+        text(
+            "Faces, text and scenes are recognized on this Mac. No photo is sent anywhere.",
+            "Les visages, le texte et les scènes sont reconnus sur ce Mac. Aucune photo n'est envoyée ailleurs."
+        )
+    }
+    var clearAnalysis: String { text("Start Over…", "Tout recommencer…") }
+    var clearAnalysisQuestion: String {
+        text("Analyze all photos again?", "Analyser de nouveau toutes les photos ?")
+    }
+    var clearAnalysisNote: String {
+        text(
+            "Verso forgets what it found and the suggestions you dismissed. Your photos do not change.",
+            "Verso oublie ce qu'il a trouvé et les suggestions ignorées. Vos photos ne changent pas."
+        )
+    }
+    var clearAnalysisConfirm: String { text("Start Over", "Tout recommencer") }
+    var protectOriginals: String { text("Protect original files", "Protéger les fichiers originaux") }
+    var protectOriginalsNote: String {
+        text(
+            "Verso cannot rename or change them. Exports, restored copies and albums still work.",
+            "Verso ne peut ni les renommer ni les modifier. Les exports, les copies restaurées et les albums restent possibles."
+        )
+    }
+    var inventory: String { text("Inventory of all photos", "Inventaire de toutes les photos") }
+    var inventoryNote: String {
+        text(
+            "Dates, places, people and stories, in a CSV file for Excel and a JSON file.",
+            "Dates, lieux, personnes et récits, dans un fichier CSV pour Excel et un fichier JSON."
+        )
+    }
+    var exportInventory: String { text("Export…", "Exporter…") }
+    func inventoryExported(_ count: Int) -> String {
+        text("Exported photos: \(count.formatted())", "Photos exportées : \(count.formatted())")
+    }
+    var version: String { text("Version", "Version") }
+    var checksForUpdates: String { text("Check for updates automatically", "Rechercher les mises à jour automatiquement") }
+    var checkNow: String { text("Check Now", "Rechercher maintenant") }
+
+    // Icon in the menu bar
+    var openWindow: String { text("Open Verso", "Ouvrir Verso") }
+    var statusPaused: String { text("Verso: Paused", "Verso : en pause") }
+    func statusWatching(_ count: Int) -> String {
+        text("Verso: Watching (\(count))", "Verso : surveillance active (\(count))")
+    }
+}

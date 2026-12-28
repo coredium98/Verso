@@ -1,6 +1,7 @@
 
 use verso_core::daemon::{MediaMetadataBatchEventDTO, VersoDaemon};
 use verso_core::photo_indexer::IndexingProgress;
+use verso_core::rules::Appearance;
 use verso_core::thumbnails::ThumbnailService;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -81,6 +82,18 @@ fn emit_ai_progress_to_webview(app: &AppHandle, event: &IndexingProgress) {
     }
 }
 
+/// Gives the title bar and the page the appearance that the person chose.
+fn show_appearance(app: &AppHandle, appearance: Appearance) {
+    let theme = match appearance {
+        Appearance::System => None,
+        Appearance::Light => Some(tauri::Theme::Light),
+        Appearance::Dark => Some(tauri::Theme::Dark),
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_theme(theme);
+    }
+}
+
 #[tauri::command]
 async fn verso_ipc(
     app: AppHandle,
@@ -90,28 +103,11 @@ async fn verso_ipc(
 ) -> Result<Value, String> {
     let payload_val = payload.unwrap_or_else(|| json!({}));
 
-    if command == "setWindowTitle" {
+    // Windows draws its own title bar: only the title of the interface is used.
+    if command == "updateWindow" {
         if let Some(title) = payload_val.get("title").and_then(|v| v.as_str()) {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title(title);
-            }
-        }
-        return Ok(json!({ "ok": true }));
-    }
-
-    if command == "beginWindowDrag" {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.start_dragging();
-        }
-        return Ok(json!({ "ok": true }));
-    }
-
-    if command == "zoomWindow" {
-        if let Some(window) = app.get_webview_window("main") {
-            if window.is_maximized().unwrap_or(false) {
-                let _ = window.unmaximize();
-            } else {
-                let _ = window.maximize();
             }
         }
         return Ok(json!({ "ok": true }));
@@ -124,7 +120,11 @@ async fn verso_ipc(
             emit_media_batch_to_webview(&app_handle, &batch_event);
         });
     tauri::async_runtime::spawn_blocking(move || {
-        daemon_arc.dispatch(&command, payload_val, callback)
+        let answer = daemon_arc.dispatch(&command, payload_val, callback);
+        if command == "setPreferences" {
+            show_appearance(&app, daemon_arc.appearance());
+        }
+        answer
     })
     .await
     .map_err(|e| format!("IPC worker join error: {}", e))?
@@ -150,6 +150,7 @@ pub fn run() {
                 emit_ai_progress_to_webview(&app_handle, &progress);
             }));
             daemon_for_setup.start_photo_indexing();
+            show_appearance(app.handle(), daemon_for_setup.appearance());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("verso", move |_ctx, request, responder| {

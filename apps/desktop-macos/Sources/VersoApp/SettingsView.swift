@@ -1,0 +1,173 @@
+import SwiftUI
+import VersoSystem
+
+/// One tab of the settings window.
+struct SettingsPaneView: View {
+    let pane: SettingsPane
+    @Bindable var model: SettingsModel
+    let checkForUpdates: () -> Void
+
+    private var text: AppText { model.text }
+
+    var body: some View {
+        Form {
+            switch pane {
+            case .general: GeneralSettings(model: model)
+            case .photos: AnalysisSettings(model: model)
+            case .protection: ProtectionSettings(model: model)
+            case .updates: updates
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .fixedSize(horizontal: false, vertical: true)
+        .alert(text.settingFailed, isPresented: hasProblem) {
+            Button("OK") {}
+        } message: {
+            Text(model.problem ?? "")
+        }
+    }
+
+    private var hasProblem: Binding<Bool> {
+        Binding { model.problem != nil } set: { if !$0 { model.problem = nil } }
+    }
+
+    @ViewBuilder private var updates: some View {
+        Section {
+            LabeledContent(text.version, value: appVersion)
+            Toggle(text.checksForUpdates, isOn: Binding {
+                model.state.preferences.checksForUpdates
+            } set: {
+                model.change("setPreferences", ["checksForUpdates": $0])
+            })
+        } footer: {
+            HStack {
+                Spacer()
+                Button(text.checkNow, action: checkForUpdates)
+            }
+        }
+    }
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+    }
+}
+
+private struct GeneralSettings: View {
+    let model: SettingsModel
+
+    private var text: AppText { model.text }
+    private var preferences: WatchedFolders.Preferences { model.state.preferences }
+
+    var body: some View {
+        Section {
+            Picker(text.appearance, selection: Binding {
+                preferences.appearance
+            } set: {
+                model.change("setPreferences", ["appearance": $0])
+            }) {
+                Text(text.appearanceSystem).tag(WatchedFolders.Appearance.system)
+                Text(text.appearanceLight).tag(WatchedFolders.Appearance.light)
+                Text(text.appearanceDark).tag(WatchedFolders.Appearance.dark)
+            }
+            Picker(text.textSize, selection: Binding {
+                preferences.textScale
+            } set: {
+                model.change("setPreferences", ["textScale": $0])
+            }) {
+                Text(text.textSizeNormal).tag(WatchedFolders.TextScale.normal)
+                Text(text.textSizeLarge).tag(WatchedFolders.TextScale.large)
+            }
+            Toggle(text.highContrast, isOn: Binding {
+                preferences.highContrast
+            } set: {
+                model.change("setPreferences", ["highContrast": $0])
+            })
+            Picker(text.language, selection: Binding {
+                model.state.uiLanguage
+            } set: {
+                model.change("setLanguage", ["language": $0])
+            }) {
+                Text("Français").tag("fr")
+                Text("English").tag("en")
+            }
+        }
+        Section {
+            Toggle(text.showInMenuBar, isOn: Binding {
+                model.state.showMenuBarExtra
+            } set: {
+                model.change("setShowMenuBarExtra", ["visible": $0])
+            })
+            Toggle(text.launchAtLogin, isOn: Binding {
+                model.state.launchAtLoginEnabled
+            } set: {
+                model.setLaunchAtLogin($0)
+            })
+        }
+    }
+}
+
+private struct AnalysisSettings: View {
+    let model: SettingsModel
+    @State private var isAsking = false
+
+    private var text: AppText { model.text }
+
+    var body: some View {
+        Section {
+            row(text.analyzedPhotos, model.statistics?.indexedPhotoCount.formatted())
+            row(text.foundFaces, model.statistics?.indexedFaceCount.formatted())
+            row(text.dismissedSuggestions, model.statistics?.dismissedSuggestionCount.formatted())
+            row(text.analysisSize, model.statistics?.databaseSizeBytes.formatted(.byteCount(style: .file)))
+        } footer: {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(text.analysisNote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button(text.clearAnalysis) { isAsking = true }.disabled(model.isWorking)
+                }
+            }
+        }
+        .confirmationDialog(text.clearAnalysisQuestion, isPresented: $isAsking) {
+            Button(text.clearAnalysisConfirm, role: .destructive) {
+                Task { await model.clearAnalysis() }
+            }
+        } message: {
+            Text(text.clearAnalysisNote)
+        }
+    }
+
+    private func row(_ title: String, _ value: String?) -> some View {
+        LabeledContent(title) { Text(value ?? "–").monospacedDigit() }
+    }
+}
+
+private struct ProtectionSettings: View {
+    let model: SettingsModel
+
+    private var text: AppText { model.text }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding {
+                model.state.masterFilesLocked
+            } set: {
+                model.change("setMasterFilesLocked", ["locked": $0])
+            }) {
+                Text(text.protectOriginals)
+                Text(text.protectOriginalsNote)
+            }
+        }
+        Section {
+            LabeledContent {
+                Button(text.exportInventory) { Task { await model.exportInventory() } }
+                    .disabled(model.isWorking)
+            } label: {
+                Text(text.inventory)
+                Text(model.exportedPhotoCount.map(text.inventoryExported) ?? text.inventoryNote)
+            }
+        }
+    }
+}

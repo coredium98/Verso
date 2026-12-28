@@ -14,10 +14,16 @@ export function detectDesktopPlatform(userAgentOverride?: string): DesktopPlatfo
   return "linux";
 }
 
+/** The Mac app draws the toolbar and the sidebar itself, and its menus own the shortcuts with Command. */
+export function hasNativeToolbar(): boolean {
+  return typeof window !== "undefined" && Boolean(window.webkit?.messageHandlers?.verso);
+}
+
 export function applyPlatformAttributes(): DesktopPlatform {
   const platform = detectDesktopPlatform();
   if (typeof document !== "undefined") {
     document.documentElement.dataset.platform = platform;
+    if (hasNativeToolbar()) document.documentElement.dataset.nativeToolbar = "true";
   }
   return platform;
 }

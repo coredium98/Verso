@@ -22,65 +22,65 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 
 Main commands. `shared/schema/commands.json` holds the complete list.
 
-| Command                    | Payload                                                                                               | Result                        |
-| -------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `getSnapshot`              | `{}`                                                                                                  | `AppSnapshot`                 |
-| `pickAndAddFolder`         | `{ targetMode?: "subfolders" \| "directFolder" }`                                                     | `AppSnapshot`                 |
-| `updateRule`               | `UpdateRulePayload`                                                                                   | `AppSnapshot`                 |
-| `removeRule`               | `{ ruleID: string }`                                                                                  | `AppSnapshot`                 |
-| `setSubfolderOverride`     | `SetSubfolderOverridePayload`                                                                         | `AppSnapshot`                 |
-| `removeSubfolderOverride`  | `{ ruleID: string, relativePath: string }`                                                            | `AppSnapshot`                 |
-| `scanRuleNow`              | `{ ruleID: string }`                                                                                  | `AppSnapshot`                 |
-| `setGlobalPause`           | `{ paused: boolean }`                                                                                 | `AppSnapshot`                 |
-| `setShowMenuBarExtra`      | `{ visible: boolean }`                                                                                | `AppSnapshot`                 |
-| `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                | `AppSnapshot`                 |
-| `setLanguage`              | `{ language: "fr" \| "en" }`                                                                          | `AppSnapshot`                 |
-| `setWindowTitle`           | `{ title: string }`                                                                                   | `{ ok: boolean }`             |
-| `beginWindowDrag`          | `{}`                                                                                                  | `{ ok: boolean }`             |
-| `zoomWindow`               | `{}`                                                                                                  | `{ ok: boolean }`             |
-| `inspectMedia`             | `{ filePath: string }`                                                                                | `MediaMetadataDTO \| null`    |
-| `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }` | `MediaMetadataDTO[]`          |
-| `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO, undoGroupID?: string }`                         | `ApplyMetadataBatchResultDTO` |
-| `undoMetadataBatch`        | `{}`                                                                                                  | `ApplyMetadataBatchResultDTO` |
-| `quickLookMedia`           | `{ filePath: string }`                                                                                | `{ ok: boolean }`             |
-| `revealInFinder`           | `{ path: string }`                                                                                    | `{ ok: boolean }`             |
-| `copyToClipboard`          | `{ text: string }`                                                                                    | `{ ok: boolean }`             |
-| `clearActivity`            | `{}`                                                                                                  | `AppSnapshot`                 |
-| `dismissError`             | `{}`                                                                                                  | `AppSnapshot`                 |
-| `reauthorizeFolder`        | `{ ruleID: string }`                                                                                  | `AppSnapshot`                 |
-| `openPrivacySettings`      | `{}`                                                                                                  | `{ ok: boolean }`             |
-| `previewWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`           | `WhitespaceCleanupPreviewDTO` |
-| `executeWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`           | `AppSnapshot`                 |
-| `previewSeriesAction`      | `SeriesActionPayload`                                                                                 | `SeriesActionPreviewDTO`      |
-| `executeSeriesAction`      | `SeriesActionPayload`                                                                                 | `AppSnapshot`                 |
-| `previewCapitalizeFolders` | `{ ruleID: string }`                                                                                  | `CapitalizationPreviewDTO`    |
-| `executeCapitalizeFolders` | `{ ruleID: string, syncFilenames: boolean }`                                                          | `AppSnapshot`                 |
-| `previewNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                          | `NumberExistingPreviewDTO`    |
-| `executeNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                          | `AppSnapshot`                 |
-| `previewRootInbox`         | `{ ruleID: string }`                                                                                  | `RootInboxPreviewDTO`         |
-| `createSubfolder`          | `{ ruleID: string, folderName: string }`                                                              | `AppSnapshot`                 |
-| `applyRootInboxRouting`    | `ApplyInboxRoutingPayload`                                                                            | `AppSnapshot`                 |
-| `addIgnoredRootPrefix`     | `{ ruleID: string, prefix: string }`                                                                  | `RootInboxPreviewDTO`         |
-| `removeIgnoredRootPrefix`  | `{ ruleID: string, prefix: string }`                                                                  | `RootInboxPreviewDTO`         |
-| `undoRename`               | `{ recordID?: string \| null }`                                                                       | `AppSnapshot`                 |
-| `undoLatestBatch`          | `{}`                                                                                                  | `AppSnapshot`                 |
-| `undoLatestAction`         | `{}`                                                                                                  | `UndoLatestActionResultDTO`   |
-| `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                           | `PlaceSuggestionDTO[]`        |
-| `detectFaces`              | `{ filePath: string }`                                                                                | `FaceRegionDTO[]`             |
-| `searchContacts`           | `{ query: string }`                                                                                   | `string[]`                    |
-| `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`         | `ApplyMetadataBatchResultDTO` |
+| Command                    | Payload                                                                                                  | Result                        |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `getSnapshot`              | `{}`                                                                                                     | `AppSnapshot`                 |
+| `pickAndAddFolder`         | `{ targetMode?: "subfolders" \| "directFolder" }`                                                        | `AppSnapshot`                 |
+| `updateRule`               | `UpdateRulePayload`                                                                                      | `AppSnapshot`                 |
+| `removeRule`               | `{ ruleID: string }`                                                                                     | `AppSnapshot`                 |
+| `setSubfolderOverride`     | `SetSubfolderOverridePayload`                                                                            | `AppSnapshot`                 |
+| `removeSubfolderOverride`  | `{ ruleID: string, relativePath: string }`                                                               | `AppSnapshot`                 |
+| `scanRuleNow`              | `{ ruleID: string }`                                                                                     | `AppSnapshot`                 |
+| `setGlobalPause`           | `{ paused: boolean }`                                                                                    | `AppSnapshot`                 |
+| `setShowMenuBarExtra`      | `{ visible: boolean }`                                                                                   | `AppSnapshot`                 |
+| `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                   | `AppSnapshot`                 |
+| `setLanguage`              | `{ language: "fr" \| "en" }`                                                                             | `AppSnapshot`                 |
+| `setPreferences`           | `Partial<PreferencesDTO>`: only what the person changed                                                  | `AppSnapshot`                 |
+| `updateWindow`             | `WindowStateDTO`: title, subtitle, tab, selection and folders. A field that is left out keeps its value. | `{ ok: boolean }`             |
+| `inspectMedia`             | `{ filePath: string }`                                                                                   | `MediaMetadataDTO \| null`    |
+| `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }`    | `MediaMetadataDTO[]`          |
+| `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO, undoGroupID?: string }`                            | `ApplyMetadataBatchResultDTO` |
+| `undoMetadataBatch`        | `{}`                                                                                                     | `ApplyMetadataBatchResultDTO` |
+| `quickLookMedia`           | `{ filePath: string }`                                                                                   | `{ ok: boolean }`             |
+| `revealInFinder`           | `{ path: string }`                                                                                       | `{ ok: boolean }`             |
+| `copyToClipboard`          | `{ text: string }`                                                                                       | `{ ok: boolean }`             |
+| `clearActivity`            | `{}`                                                                                                     | `AppSnapshot`                 |
+| `dismissError`             | `{}`                                                                                                     | `AppSnapshot`                 |
+| `reauthorizeFolder`        | `{ ruleID: string }`                                                                                     | `AppSnapshot`                 |
+| `openPrivacySettings`      | `{}`                                                                                                     | `{ ok: boolean }`             |
+| `previewWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`              | `WhitespaceCleanupPreviewDTO` |
+| `executeWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`              | `AppSnapshot`                 |
+| `previewSeriesAction`      | `SeriesActionPayload`                                                                                    | `SeriesActionPreviewDTO`      |
+| `executeSeriesAction`      | `SeriesActionPayload`                                                                                    | `AppSnapshot`                 |
+| `previewCapitalizeFolders` | `{ ruleID: string }`                                                                                     | `CapitalizationPreviewDTO`    |
+| `executeCapitalizeFolders` | `{ ruleID: string, syncFilenames: boolean }`                                                             | `AppSnapshot`                 |
+| `previewNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `NumberExistingPreviewDTO`    |
+| `executeNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `AppSnapshot`                 |
+| `previewRootInbox`         | `{ ruleID: string }`                                                                                     | `RootInboxPreviewDTO`         |
+| `createSubfolder`          | `{ ruleID: string, folderName: string }`                                                                 | `AppSnapshot`                 |
+| `applyRootInboxRouting`    | `ApplyInboxRoutingPayload`                                                                               | `AppSnapshot`                 |
+| `addIgnoredRootPrefix`     | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`         |
+| `removeIgnoredRootPrefix`  | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`         |
+| `undoRename`               | `{ recordID?: string \| null }`                                                                          | `AppSnapshot`                 |
+| `undoLatestBatch`          | `{}`                                                                                                     | `AppSnapshot`                 |
+| `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`   |
+| `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`        |
+| `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`             |
+| `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                    |
+| `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`            | `ApplyMetadataBatchResultDTO` |
 
-## Push events (6)
+## Push events (7)
 
-Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), triggers a menu shortcut, or detects drag-and-drop / window focus / fullscreen changes while the workbench window is open, it invokes:
+Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), triggers a menu shortcut, or detects drag-and-drop / window focus changes while the workbench window is open, it invokes:
 
 ```js
 window.__VERSO_PUSH_SNAPSHOT__(snapshot);
 window.__VERSO_PUSH_MEDIA_BATCH__(batchEvent);
 window.__VERSO_MENU_ACTION__(event);
 window.__VERSO_WINDOW_ACTIVE__(isActive);
-window.__VERSO_FULLSCREEN__(isFullscreen);
 window.__VERSO_DRAG_HOVER__(isHovering);
+window.__VERSO_AI_PROGRESS__(progress);
+window.__VERSO_VOICE_TRANSCRIPT__(transcript);
 ```
 
 When the workbench window is closed, push broadcasts short-circuit at zero cost.

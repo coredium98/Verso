@@ -17,7 +17,7 @@ use crate::metadata::{
 use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::thumbnails::open_upright;
 use crate::naming::RuleTargetMode;
-use crate::rules::{unique_id, AppSnapshot, LatestAction, RuleBook};
+use crate::rules::{unique_id, AppSnapshot, Appearance, LatestAction, RuleBook};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -90,6 +90,11 @@ impl VersoDaemon {
             photo_indexer: Arc::new(PhotoIndexer::new(Arc::clone(&library.index))),
             library,
         }
+    }
+
+    /// Light, dark, or like the system.
+    pub fn appearance(&self) -> Appearance {
+        self.rules.preferences().appearance
     }
 
     fn index(&self) -> &PhotoIndex {
@@ -284,7 +289,7 @@ impl VersoDaemon {
                 serde_json::to_value(self.rules.snapshot()).map_err(|e| e.to_string())
             }
 
-            "setWindowTitle" | "beginWindowDrag" | "zoomWindow" => Ok(json!({ "ok": true })),
+            "updateWindow" => Ok(json!({ "ok": true })),
 
             "inspectMedia" => {
                 let file_path = str_field("filePath");

@@ -54,40 +54,25 @@ final class MenuBarController: NSObject {
     }
 
     func buildStatusOrDockMenu(includeQuit: Bool) -> NSMenu {
-        let isEN = state.uiLanguage == "en"
+        let text = AppText(language: state.uiLanguage)
         let menu = NSMenu()
-
-        let statusTitle: String
-        if state.isGloballyPaused {
-            statusTitle = isEN ? "Verso: Paused" : "Verso : En pause"
-        } else {
-            let activeCount = state.folders.filter(\.isEnabled).count
-            statusTitle = isEN
-                ? "Verso: Watching (\(activeCount))"
-                : "Verso : FSEvents actif (\(activeCount))"
-        }
-
+        let statusTitle = state.isGloballyPaused
+            ? text.statusPaused
+            : text.statusWatching(state.folders.filter(\.isEnabled).count)
         let headerItem = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         headerItem.isEnabled = false
         menu.addItem(headerItem)
         menu.addItem(.separator())
 
-        let openTitle = isEN ? "Open Verso Window" : "Ouvrir la fenêtre Verso"
-        let openItem = NSMenuItem(title: openTitle, action: #selector(handleOpenWindow), keyEquivalent: "")
+        let openItem = NSMenuItem(title: text.openWindow, action: #selector(handleOpenWindow), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
 
-        let addTitle = isEN ? "Add Watched Folder…" : "Ajouter un dossier…"
-        let addItem = NSMenuItem(title: addTitle, action: #selector(handleAddFolder), keyEquivalent: "")
+        let addItem = NSMenuItem(title: text.addFolder, action: #selector(handleAddFolder), keyEquivalent: "")
         addItem.target = self
         menu.addItem(addItem)
 
-        let pauseTitle: String
-        if state.isGloballyPaused {
-            pauseTitle = isEN ? "Resume Watching" : "Reprendre la surveillance"
-        } else {
-            pauseTitle = isEN ? "Pause All Watching" : "Tout mettre en pause"
-        }
+        let pauseTitle = state.isGloballyPaused ? text.resumeWatching : text.pauseWatching
         let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(handleTogglePause), keyEquivalent: "")
         pauseItem.target = self
         menu.addItem(pauseItem)
@@ -112,8 +97,7 @@ final class MenuBarController: NSObject {
 
         if includeQuit {
             menu.addItem(.separator())
-            let quitTitle = isEN ? "Quit Verso" : "Quitter Verso"
-            let quitItem = NSMenuItem(title: quitTitle, action: #selector(handleQuit), keyEquivalent: "q")
+            let quitItem = NSMenuItem(title: text.quit, action: #selector(handleQuit), keyEquivalent: "q")
             quitItem.target = self
             menu.addItem(quitItem)
         }
@@ -126,11 +110,7 @@ final class MenuBarController: NSObject {
     }
 
     @objc private func handleAddFolder() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.daemon.pickAndAddFolder()
-            self.windowController.showWindow()
-        }
+        windowController.addFolder()
     }
 
     @objc private func handleTogglePause() {

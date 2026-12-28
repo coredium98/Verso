@@ -28,18 +28,6 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         let payloadDict = (body["payload"] as? [String: Any]) ?? [:]
 
-        // Synchronous @MainActor fast path for window drag/zoom gestures so AppKit receives the active mouseDown immediately.
-        if command == "beginWindowDrag" {
-            windowController?.beginWindowDrag()
-            replyHandler((try? encodeSuccess(["ok": true])) ?? "{\"ok\":true,\"data\":{\"ok\":true}}", nil)
-            return
-        }
-        if command == "zoomWindow" {
-            windowController?.zoomOrMinimizeWindowFromTitlebar()
-            replyHandler((try? encodeSuccess(["ok": true])) ?? "{\"ok\":true,\"data\":{\"ok\":true}}", nil)
-            return
-        }
-
         Task { @MainActor in
             do {
                 let jsonString = try await dispatch(command: command, payload: payloadDict)
@@ -66,7 +54,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "undoRename", "undoLatestBatch", "clearActivity",
-             "setGlobalPause", "setShowMenuBarExtra", "setLanguage":
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences":
             return encodeSuccess(try await folders.forwardChange(command, payload: json(payload)))
 
         // The answer only holds a part of what changed.
@@ -76,7 +64,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             return encodeSuccess(answer)
 
         case "setLaunchAtLogin":
-            await folders.setLaunchAtLogin((payload["enabled"] as? Bool) ?? false)
+            try await folders.setLaunchAtLogin((payload["enabled"] as? Bool) ?? false)
             return encodeSuccess(try await folders.snapshot())
 
         case "pickAndAddFolder":
@@ -143,17 +131,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             NSPasteboard.general.setString(text, forType: .string)
             return try encodeSuccess(["ok": true])
 
-        case "setWindowTitle":
-            let title = (payload["title"] as? String) ?? ""
-            windowController?.updateWindowTitle(title)
-            return try encodeSuccess(["ok": true])
-
-        case "beginWindowDrag":
-            windowController?.beginWindowDrag()
-            return try encodeSuccess(["ok": true])
-
-        case "zoomWindow":
-            windowController?.zoomOrMinimizeWindowFromTitlebar()
+        case "updateWindow":
+            windowController?.apply(try decodePayload(WindowUpdate.self, from: payload))
             return try encodeSuccess(["ok": true])
 
         case "searchPlaces":

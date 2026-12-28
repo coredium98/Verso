@@ -359,12 +359,24 @@ export interface MediaMetadataBatchEventDTO {
   isComplete: boolean;
 }
 
+export type AppearanceMode = "system" | "light" | "dark";
+export type TextScaleMode = "normal" | "large";
+
+/** How a person likes the app to look and behave. */
+export interface PreferencesDTO {
+  appearance: AppearanceMode;
+  textScale: TextScaleMode;
+  highContrast: boolean;
+  checksForUpdates: boolean;
+}
+
 export interface AppSnapshot {
   version: string;
   isGloballyPaused: boolean;
   launchAtLoginEnabled: boolean;
   showMenuBarExtra: boolean;
   uiLanguage: UILanguage;
+  preferences: PreferencesDTO;
   lastError?: string | null;
   rules: FolderRuleDTO[];
   recentActivity: RenameRecordDTO[];
@@ -478,19 +490,68 @@ export interface ApplyInboxRoutingPayload {
   decisions: InboxRoutingDecisionDTO[];
 }
 
-export interface NativeMenuActionEvent {
-  action:
-    | "toggleSidebar"
-    | "toggleInspector"
-    | "scanSelectedRule"
-    | "revealSelectedRule"
-    | "quickLookSelected"
-    | "selectRule"
-    | "focusSubfolderSearch"
-    | "newSubfolder"
-    | "undoLatestAction";
-  addedRuleID?: string | null;
+export type WorkbenchTab = "overview" | "studio" | "organize";
+
+export type FolderActionID =
+  | "scan"
+  | "trimSpaces"
+  | "capitalizeFolders"
+  | "numberExisting"
+  | "copyPath"
+  | "reveal"
+  | "togglePause"
+  | "remove";
+
+export interface FolderActionDTO {
+  id: FolderActionID;
+  title: string;
+  isDestructive?: boolean;
 }
+
+/** A row of the native sidebar of the Mac app. */
+export interface SidebarFolderDTO {
+  id: string;
+  ruleID: string;
+  /** `null` for a watched folder itself. */
+  relativePath: string | null;
+  name: string;
+  detail: string;
+  isPaused: boolean;
+  actions: FolderActionDTO[];
+  children: SidebarFolderDTO[];
+}
+
+/** What the window around the interface shows. A field that is left out keeps its value. */
+export interface WindowStateDTO {
+  title?: string;
+  subtitle?: string;
+  activeTab?: WorkbenchTab;
+  isInspectorVisible?: boolean;
+  isEditingText?: boolean;
+  /** Empty when no folder is watched. */
+  selectedFolderID?: string;
+  /** The last `request` of a `selectFolder` action that this selection answers. */
+  selectionRequest?: number;
+  folders?: SidebarFolderDTO[];
+}
+
+/** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
+export type NativeMenuActionEvent =
+  | { action: "toggleInspector" }
+  | { action: "quickLookSelected" }
+  | { action: "focusSubfolderSearch" }
+  | { action: "newSubfolder" }
+  | { action: "undoLatestAction" }
+  | { action: "checkForUpdates" }
+  | { action: "selectTab"; value: WorkbenchTab }
+  | { action: "folderAdded"; ruleID: string }
+  | { action: "folderAction"; ruleID: string; value: FolderActionID }
+  | {
+      action: "selectFolder";
+      ruleID: string;
+      relativePath?: string | null;
+      request: number;
+    };
 
 export interface MasterFilesLockStateDTO {
   masterFilesLocked: boolean;

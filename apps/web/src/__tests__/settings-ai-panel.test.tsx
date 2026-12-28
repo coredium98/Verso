@@ -52,15 +52,18 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
       <SettingsModal
         t={t}
         language="fr"
-        appearance="system"
-        autoCheckUpdates={true}
+        preferences={{
+          appearance: "system",
+          textScale: "normal",
+          highContrast: false,
+          checksForUpdates: true,
+        }}
         showMenuBarExtra={true}
         launchAtLogin={false}
         updateState={null}
         checkingUpdate={false}
         onChangeLanguage={() => {}}
-        onChangeAppearance={() => {}}
-        onToggleAutoCheckUpdates={() => {}}
+        onChangePreferences={() => {}}
         onToggleShowMenuBarExtra={() => {}}
         onToggleLaunchAtLogin={() => {}}
         onCheckUpdatesNow={() => {}}

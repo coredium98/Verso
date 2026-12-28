@@ -1,79 +1,30 @@
 import AppKit
-import Foundation
-import UniformTypeIdentifiers
-import VersoMetadata
+import SwiftUI
 import VersoSystem
 import WebKit
 
-/// Host view wrapping WKWebView to intercept native titlebar dragging (`TitlebarHostContainerView`) and Finder folder drag-and-drop cleanly across the window.
-@MainActor
-final class FolderDropContainerView: TitlebarHostContainerView {
-    var onDragHoverChanged: ((Bool) -> Void)?
-    var onFoldersDropped: (([URL]) -> Void)?
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        registerForDraggedTypes([.fileURL])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let dirs = Self.extractDirectories(from: sender.draggingPasteboard)
-        guard !dirs.isEmpty else { return [] }
-        onDragHoverChanged?(true)
-        return .copy
-    }
-
-    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-        onDragHoverChanged?(false)
-    }
-
-    override func draggingEnded(_ sender: any NSDraggingInfo) {
-        onDragHoverChanged?(false)
-    }
-
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        onDragHoverChanged?(false)
-        let dirs = Self.extractDirectories(from: sender.draggingPasteboard)
-        guard !dirs.isEmpty else { return false }
-        onFoldersDropped?(dirs)
-        return true
-    }
-
-    private static func extractDirectories(from pasteboard: NSPasteboard) -> [URL] {
-        guard let urls = pasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL] else {
-            return []
-        }
-
-        var isDir: ObjCBool = false
-        return urls.filter { url in
-            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
-        }
-    }
-}
-
-/// Hosts the React UI inside an on-demand WKWebView and tears down 100% of WebKit/GPU resources when closed.
+/// The window of Verso: a native toolbar and sidebar around the interface, which runs in a web view.
+///
+/// Closing the window frees the web view and its processes.
 @MainActor
 final class WebWindowController: NSObject, NSWindowDelegate {
     private static let frameAutosaveName = "VersoMainWindowFrame"
 
     private unowned let daemon: DaemonController
-    private var window: VersoWindow?
+    private(set) var model = WindowModel()
+    private(set) var window: NSWindow?
+    private var split: NSSplitViewController?
+    private lazy var toolbar = WindowToolbar(windowController: self)
     private(set) var webView: VersoWebView?
     private var bridgeRouter: BridgeRouter?
     private let sheets = WebSheets()
     private var observerToken: UUID?
+    private var stateToken: UUID?
+    private var lookTokens: [any NSObjectProtocol] = []
     private var mediaBatchToken: UUID?
     private var aiProgressToken: UUID?
     private var isFrontendReady = false
-    private var pendingMenuActions: [NativeMenuActionEventDTO] = []
+    private var pendingMenuActions: [NativeMenuAction] = []
 
     init(daemon: DaemonController) {
         self.daemon = daemon
@@ -86,14 +37,17 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     func showWindow() {
         NSApp.setActivationPolicy(.regular)
+        if window == nil { makeWindow() }
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
-        if let existing = window {
-            existing.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-
+    /// Creates the window and loads the interface, without showing it yet.
+    func makeWindow() {
         let contentController = WKUserContentController()
+        contentController.addUserScript(
+            WKUserScript(source: SystemLook.script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
         let router = BridgeRouter(daemon: daemon, windowController: self)
         contentController.addScriptMessageHandler(router, contentWorld: .page, name: "verso")
         self.bridgeRouter = router
@@ -108,52 +62,37 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             config.setURLSchemeHandler(VersoAssetSchemeHandler(rootDirectory: webRoot), forURLScheme: "verso")
         }
 
-        let initialRect = NSRect(x: 0, y: 0, width: 1160, height: 760)
-        let wv = VersoWebView(frame: initialRect, configuration: config)
-        wv.autoresizingMask = [.width, .height]
+        let wv = VersoWebView(frame: .zero, configuration: config)
         wv.setValue(false, forKey: "drawsBackground")
         wv.uiDelegate = sheets
-
-        let dropContainer = FolderDropContainerView(frame: initialRect)
-        dropContainer.autoresizingMask = [.width, .height]
-        dropContainer.addSubview(wv)
-
-        dropContainer.onDragHoverChanged = { [weak self] hovering in
-            self?.callBridgeBoolean(functionName: "__VERSO_DRAG_HOVER__", value: hovering)
+        wv.onFolderDragChange = { [weak self] isOver in
+            self?.callBridgeBoolean(functionName: "__VERSO_DRAG_HOVER__", value: isOver)
         }
-        dropContainer.onFoldersDropped = { [weak self] urls in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let addedID = await self.daemon.addFolders(urls) {
-                    self.sendMenuAction("selectRule", addedRuleID: addedID)
-                }
-            }
-        }
+        wv.onFoldersDropped = { [weak self] in self?.addFolders($0) }
 
-        let win = VersoWindow(
-            contentRect: initialRect,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        // Per Apple HIG Toolbars/Windows: title reflects active context while hiding duplicate native title text.
-        win.title = daemon.folders.state.folders.first?.name ?? ""
-        WindowSurfaceBehavior.configureManagedWindow(
-            win,
-            minSize: NSSize(width: 860, height: 580)
-        )
-        win.backgroundColor = NSColor(srgbRed: 0.051, green: 0.051, blue: 0.051, alpha: 1.0)
+        showState()
+        let split = makeSplitView(around: wv)
+        let win = NSWindow(contentViewController: split)
+        win.identifier = .main
+        win.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        win.toolbarStyle = .unified
+        win.toolbar = toolbar.make()
+        win.title = daemon.folders.state.folders.first?.name ?? "Verso"
+        win.collectionBehavior.insert(.fullScreenPrimary)
         win.isReleasedWhenClosed = false
-        win.contentView = dropContainer
+        win.minSize = NSSize(width: 860, height: 580)
+        win.setContentSize(NSSize(width: 1160, height: 760))
         win.delegate = self
-
-        let restoredFrame = win.setFrameUsingName(Self.frameAutosaveName)
-        if !restoredFrame {
+        if !win.setFrameUsingName(Self.frameAutosaveName) {
             win.center()
         }
         win.setFrameAutosaveName(Self.frameAutosaveName)
+        // Used until the person moves the divider: macOS then restores its position.
+        split.splitView.setPosition(240, ofDividerAt: 0)
+        split.splitView.autosaveName = "VersoMainSplit"
 
         self.webView = wv
+        self.split = split
         self.window = win
 
         if resolveWebRootDirectory() != nil, let appURL = URL(string: "verso://app/index.html") {
@@ -177,37 +116,120 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
         }
         aiProgressToken = daemon.photoIndex.addObserver { [weak self] progress in
+            self?.model.analysis = progress
             self?.callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: progress)
+        }
+        stateToken = daemon.addStateChangeObserver { [weak self] in self?.showState() }
+        lookTokens = SystemLook.observe { [weak self] in
+            self?.webView?.evaluateJavaScript(SystemLook.script)
         }
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] event in
             self?.callBridgeJSON(functionName: "__VERSO_VOICE_TRANSCRIPT__", payload: event)
         }
-
-        win.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
     }
 
-    func updateWindowTitle(_ title: String) {
-        window?.title = title
+    /// The sidebar, and the interface below the toolbar.
+    private func makeSplitView(around page: WKWebView) -> NSSplitViewController {
+        let actions = SidebarActions(
+            select: { [weak self] in self?.selectFolder($0) },
+            run: { [weak self] action, folder in
+                self?.send(NativeMenuAction(.folderAction, ruleID: folder.ruleID, value: action.id))
+            },
+            addFolder: { [weak self] in self?.addFolder() },
+            addFolders: { [weak self] in self?.addFolders($0) },
+            toggleWatching: { [weak self] in
+                Task { await self?.daemon.togglePause() }
+            },
+            toggleAnalysis: { [weak self] in
+                guard let index = self?.daemon.photoIndex else { return }
+                _ = index.setPaused(!index.progress.isPaused)
+            }
+        )
+        let sidebar = NSSplitViewItem(
+            sidebarWithViewController: NSHostingController(rootView: SidebarView(model: model, actions: actions))
+        )
+        sidebar.minimumThickness = 190
+        sidebar.maximumThickness = 360
+
+        let content = NSViewController()
+        content.view = NSView()
+        page.translatesAutoresizingMaskIntoConstraints = false
+        content.view.addSubview(page)
+        let area = content.view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: area.topAnchor),
+            page.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            page.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+        ])
+        let interface = NSSplitViewItem(viewController: content)
+        interface.minimumThickness = 560
+
+        let split = NSSplitViewController()
+        split.addSplitViewItem(sidebar)
+        split.addSplitViewItem(interface)
+        return split
     }
 
-    func beginWindowDrag() {
-        _ = window?.beginChromeDrag()
+    // MARK: - State
+
+    /// Shows what the interface published about itself.
+    func apply(_ update: WindowUpdate) {
+        model.apply(update)
+        window?.title = model.title.isEmpty ? "Verso" : model.title
+        window?.subtitle = model.subtitle
+        toolbar.update(window?.toolbar)
     }
 
-    func zoomOrMinimizeWindowFromTitlebar() {
-        guard let win = window else { return }
-        WindowSurfaceBehavior.performTitlebarDoubleClick(on: win)
+    /// Shows what the shared core and the photo analysis say.
+    private func showState() {
+        model.isWatchingPaused = daemon.folders.state.isGloballyPaused
+        model.analysis = daemon.photoIndex.progress
+        let text = AppText(language: daemon.language)
+        if model.text != text {
+            model.text = text
+            if window != nil { window?.toolbar = toolbar.make() }
+        }
+    }
+
+    var canUndo: Bool { daemon.hasUndoableActivity }
+    /// No sheet and no other window is in front of the interface.
+    var isFrontmost: Bool { window?.isKeyWindow == true }
+    var isFullScreen: Bool { window?.styleMask.contains(.fullScreen) == true }
+    var isSidebarVisible: Bool { split?.splitViewItems.first?.isCollapsed == false }
+
+    // MARK: - Actions
+
+    func toggleSidebar() { split?.toggleSidebar(nil) }
+    func toggleFullScreen() { window?.toggleFullScreen(nil) }
+
+    func addFolder() {
+        Task {
+            guard let id = await daemon.pickAndAddFolder() else { return }
+            showWindow()
+            send(NativeMenuAction(.folderAdded, ruleID: id))
+        }
+    }
+
+    private func addFolders(_ urls: [URL]) {
+        Task {
+            guard let id = await daemon.addFolders(urls) else { return }
+            send(NativeMenuAction(.folderAdded, ruleID: id))
+        }
+    }
+
+    private func selectFolder(_ id: String) {
+        guard let (folder, request) = model.choose(id) else { return }
+        send(NativeMenuAction(
+            .selectFolder,
+            ruleID: folder.ruleID,
+            relativePath: folder.relativePath,
+            request: request
+        ))
     }
 
     func markFrontendReady() {
         isFrontendReady = true
-        if let win = window {
-            callBridgeBoolean(
-                functionName: "__VERSO_FULLSCREEN__",
-                value: win.styleMask.contains(.fullScreen)
-            )
-        }
         callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: daemon.photoIndex.progress)
         guard !pendingMenuActions.isEmpty else { return }
         let queued = pendingMenuActions
@@ -217,8 +239,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func sendMenuAction(_ action: String, addedRuleID: String? = nil) {
-        let event = NativeMenuActionEventDTO(action: action, addedRuleID: addedRuleID)
+    /// Sends a choice to the interface, and opens the window when it is closed.
+    func send(_ event: NativeMenuAction) {
         if window == nil {
             pendingMenuActions.append(event)
             showWindow()
@@ -239,21 +261,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         callBridgeBoolean(functionName: "__VERSO_WINDOW_ACTIVE__", value: false)
     }
 
-    func windowDidEnterFullScreen(_ notification: Notification) {
-        callBridgeBoolean(functionName: "__VERSO_FULLSCREEN__", value: true)
-    }
-
-    func windowDidExitFullScreen(_ notification: Notification) {
-        callBridgeBoolean(functionName: "__VERSO_FULLSCREEN__", value: false)
-    }
-
     func windowWillClose(_ notification: Notification) {
         window?.saveFrame(usingName: Self.frameAutosaveName)
         tearDownWebView()
-        if daemon.folders.state.showMenuBarExtra {
-            // Return to menu-bar-only accessory mode so zero Dock/GPU surface stays allocated while idle.
-            NSApp.setActivationPolicy(.accessory)
-        }
+        daemon.hideFromDockWhenIdle()
     }
 
     private func tearDownWebView() {
@@ -276,6 +287,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             aiProgressToken = nil
         }
 
+        if let token = stateToken {
+            daemon.removeStateChangeObserver(token)
+            stateToken = nil
+        }
+        SystemLook.stopObserving(lookTokens)
+        lookTokens = []
+
         sheets.closeAll()
         if let wv = webView {
             wv.stopLoading()
@@ -287,10 +305,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             wv.loadHTMLString("", baseURL: nil)
         }
 
-        window?.contentView = nil
+        window?.toolbar = nil
+        window?.contentViewController = nil
+        split = nil
         webView = nil
         bridgeRouter = nil
         window = nil
+        model = WindowModel()
     }
 
     private func resolveWebRootDirectory() -> URL? {
@@ -308,7 +329,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         return nil
     }
 
-    private func dispatchMenuActionToWebView(_ event: NativeMenuActionEventDTO) {
+    private func dispatchMenuActionToWebView(_ event: NativeMenuAction) {
         callBridgeJSON(functionName: "__VERSO_MENU_ACTION__", payload: event)
     }
 

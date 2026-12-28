@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { SettingsModal, type TextScaleMode } from "../components/SettingsModal";
+import { SettingsModal } from "../components/SettingsModal";
 import { Sidebar } from "../components/Sidebar";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type { AppSnapshot, FolderRuleDTO, MediaMetadataDTO } from "../types/domain";
+import type { AppSnapshot, FolderRuleDTO, MediaMetadataDTO, PreferencesDTO } from "../types/domain";
 
 afterEach(() => {
   cleanup();
@@ -170,8 +170,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
 
   it("toggles Large Text + High Contrast in Settings and displays pausable AI progress in Sidebar", () => {
     const t = getCatalog("fr");
-    const scaleChanges: TextScaleMode[] = [];
-    const contrastChanges: boolean[] = [];
+    const changes: Partial<PreferencesDTO>[] = [];
     const pauseEvents: boolean[] = [];
 
     const snapshot: AppSnapshot = {
@@ -180,6 +179,12 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
       launchAtLoginEnabled: false,
       showMenuBarExtra: true,
       uiLanguage: "fr",
+      preferences: {
+        appearance: "system",
+        textScale: "normal",
+        highContrast: false,
+        checksForUpdates: true,
+      },
       rules: [],
       recentActivity: [],
     };
@@ -211,19 +216,18 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
         <SettingsModal
           t={t}
           language="fr"
-          appearance="system"
-          textScale="normal"
-          highContrast={false}
-          autoCheckUpdates={true}
+          preferences={{
+            appearance: "system",
+            textScale: "normal",
+            highContrast: false,
+            checksForUpdates: true,
+          }}
           showMenuBarExtra={true}
           launchAtLogin={false}
           updateState={null}
           checkingUpdate={false}
           onChangeLanguage={() => {}}
-          onChangeAppearance={() => {}}
-          onChangeTextScale={(next) => scaleChanges.push(next)}
-          onToggleHighContrast={(enabled) => contrastChanges.push(enabled)}
-          onToggleAutoCheckUpdates={() => {}}
+          onChangePreferences={(change) => changes.push(change)}
           onToggleShowMenuBarExtra={() => {}}
           onToggleLaunchAtLogin={() => {}}
           onCheckUpdatesNow={() => {}}
@@ -238,7 +242,6 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
 
     fireEvent.click(screen.getByTestId("text-scale-large"));
     fireEvent.click(screen.getByTestId("high-contrast-switch"));
-    expect(scaleChanges).toEqual(["large"]);
-    expect(contrastChanges).toEqual([true]);
+    expect(changes).toEqual([{ textScale: "large" }, { highContrast: true }]);
   });
 });

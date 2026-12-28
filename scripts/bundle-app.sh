@@ -28,6 +28,7 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}/web"
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 cp "${ROOT_DIR}/apps/desktop-macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+cp -R "${ROOT_DIR}/apps/desktop-macos/Resources/"*.lproj "${RESOURCES_DIR}/"
 cp -R "${ROOT_DIR}/apps/web/dist/"* "${RESOURCES_DIR}/web/"
 
 cp -R "${ROOT_DIR}/.cache/exiftool/macos" "${RESOURCES_DIR}/exiftool"

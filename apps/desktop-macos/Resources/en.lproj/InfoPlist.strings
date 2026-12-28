@@ -1,0 +1,3 @@
+"NSContactsUsageDescription" = "Verso can search and create contacts on your Mac when you name people in your photos.";
+"NSMicrophoneUsageDescription" = "Verso listens only while you dictate the story of a photo. The sound stays on your Mac.";
+"NSSpeechRecognitionUsageDescription" = "Verso turns what you dictate into text on your Mac, without sending the sound anywhere.";

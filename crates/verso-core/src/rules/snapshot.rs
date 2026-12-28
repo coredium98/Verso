@@ -1,7 +1,7 @@
 //! Everything the interface shows about the watched folders.
 
 use super::files::read_folder;
-use super::model::{FolderRule, RenameRecord, SubfolderOverride};
+use super::model::{FolderRule, Preferences, RenameRecord, SubfolderOverride};
 use super::{lock, RuleBook};
 use crate::naming::{
     natural_key, CounterScope, DetectedSeries, MediaFilterMode, RuleTargetMode,
@@ -74,6 +74,7 @@ pub struct AppSnapshot {
     pub launch_at_login_enabled: bool,
     pub show_menu_bar_extra: bool,
     pub ui_language: String,
+    pub preferences: Preferences,
     pub last_error: Option<String>,
     pub rules: Vec<FolderRuleSnapshot>,
     pub recent_activity: Vec<Activity>,
@@ -143,6 +144,7 @@ impl RuleBook {
                 launch_at_login_enabled: state.launch_at_login_enabled,
                 show_menu_bar_extra: state.show_menu_bar_extra,
                 ui_language: state.ui_language.clone(),
+                preferences: state.preferences.clone(),
                 last_error: shared.problem.as_ref().map(|p| p.message(&state.ui_language)),
                 rules: Vec::new(),
                 recent_activity: activity
