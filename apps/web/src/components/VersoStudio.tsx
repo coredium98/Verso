@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { draftPlaceLabel, usePhotoDraft } from "../hooks/usePhotoDraft";
@@ -42,6 +42,7 @@ import { SimilarScenesBanner } from "./studio/SimilarScenesBanner";
 import { StudioInspector } from "./studio/StudioInspector";
 import { StudioTile } from "./studio/StudioTile";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
+import { useScopedState } from "../hooks/useScopedState";
 
 const FILTERS = {
   all: () => true,
@@ -89,7 +90,6 @@ export function VersoStudio({
   const [filter, setFilter] = useState<StudioFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>([]);
-  const [searchScope, setSearchScope] = useState<SearchScope>("current");
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [isSplitting, setIsSplitting] = useState(false);
@@ -100,7 +100,7 @@ export function VersoStudio({
   const [loupe, setLoupe] = useState<{ paths: string[]; filePath: string } | null>(null);
 
   const scopeKey = `${rule.id}::${selectedSubfolderPath ?? ""}`;
-  useEffect(() => setSearchScope("current"), [scopeKey]);
+  const [searchScope, setSearchScope] = useScopedState<SearchScope>(scopeKey, "current");
   const subfolderPath = searchScope === "parent" ? null : selectedSubfolderPath;
 
   // Photos

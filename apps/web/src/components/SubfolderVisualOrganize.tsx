@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
@@ -13,6 +13,7 @@ import { buildThumbUrl } from "../utils/thumbUrl";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
+import { useScopedState } from "../hooks/useScopedState";
 
 interface SubfolderVisualOrganizeProps {
   rule: FolderRuleDTO;
@@ -65,11 +66,10 @@ export function SubfolderVisualOrganize({
   onError,
 }: SubfolderVisualOrganizeProps) {
   const { items, loading } = useFolderMedia(rule.id, subfolder.relativePath, onError);
-  const [prefixDraft, setPrefixDraft] = useState(subfolder.effectivePrefix);
-
-  useEffect(() => {
-    setPrefixDraft(subfolder.effectivePrefix);
-  }, [subfolder.relativePath, subfolder.effectivePrefix]);
+  const [prefixDraft, setPrefixDraft] = useScopedState(
+    `${subfolder.relativePath}::${subfolder.effectivePrefix}`,
+    subfolder.effectivePrefix,
+  );
 
   const activePrefixes = useMemo(() => {
     const set = new Set<string>([subfolder.effectivePrefix, ...(subfolder.knownPrefixes ?? [])]);

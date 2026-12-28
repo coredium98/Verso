@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useScanInsights } from "../hooks/useScanInsights";
@@ -17,6 +17,7 @@ import { SouvenirBookButton } from "./overview/SouvenirBookButton";
 import { StatCards } from "./overview/StatCards";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { VersoStudio } from "./VersoStudio";
+import { useScopedState } from "../hooks/useScopedState";
 
 const MAX_PLACES = 12;
 
@@ -50,9 +51,11 @@ export function FolderOverview({
   onStatusNotice,
   onError,
 }: FolderOverviewProps) {
-  const [slice, setSlice] = useState<FolderSlice | null>(null);
+  const [slice, setSlice] = useScopedState<FolderSlice | null>(
+    `${rule.id}::${selectedSubfolderPath ?? ""}`,
+    null,
+  );
   const [ownViewMode, setOwnViewMode] = useState<FinderViewMode>("icons");
-  useEffect(() => setSlice(null), [rule.id, selectedSubfolderPath]);
 
   const { items, loading, streamingMetadata, reload, applyUpdatedItemsInPlace } = useFolderMedia(
     rule.id,

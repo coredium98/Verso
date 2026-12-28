@@ -1,17 +1,14 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect } from "react";
+import { useLatest } from "./useLatest";
 
 /** Listens to the keyboard while the view is open. `onKeyDown` always sees the latest state. */
 export function useWindowKeyDown(onKeyDown: (event: KeyboardEvent) => void) {
-  const latest = useRef(onKeyDown);
-  // Before the screen shows the new state, so that a key never acts on the previous one.
-  useLayoutEffect(() => {
-    latest.current = onKeyDown;
-  });
+  const latestRef = useLatest(onKeyDown);
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => latest.current(event);
+    const listen = (event: KeyboardEvent) => latestRef.current(event);
     window.addEventListener("keydown", listen);
     return () => window.removeEventListener("keydown", listen);
-  }, []);
+  }, [latestRef]);
 }
 
 /** Typing in a field must not trigger the shortcuts of the view. */

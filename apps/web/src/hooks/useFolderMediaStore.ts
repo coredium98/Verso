@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
 import { errorMessage } from "../utils/errors";
+import { useLatest } from "./useLatest";
+import { useChange } from "./useScopedState";
 
 interface CachedScopeEntry {
   items: MediaMetadataDTO[];
@@ -98,6 +100,9 @@ export function publishUpdatedMediaItems(updatedItems: MediaMetadataDTO[]): void
   }
 }
 
+const isComplete = (items: MediaMetadataDTO[]) =>
+  items.every((item) => item.metadataLoaded !== false);
+
 export function useFolderMedia(
   ruleID: string,
   relativeSubfolderPath: string | null,
@@ -108,80 +113,74 @@ export function useFolderMedia(
   const scopeKey = makeScopeKey(ruleID, relativeSubfolderPath);
   const initialCached = mediaScopeCache.get(scopeKey);
 
-  const [renderedScopeKey, setRenderedScopeKey] = useState<string>(scopeKey);
   const [items, setItems] = useState<MediaMetadataDTO[]>(() => initialCached?.items ?? []);
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [streamingMetadata, setStreamingMetadata] = useState<boolean>(
     () => initialCached?.streaming ?? false,
   );
 
-  const activeScopeKeyRef = useRef<string>(scopeKey);
-  activeScopeKeyRef.current = scopeKey;
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  const activeScopeKeyRef = useLatest(scopeKey);
+  const onErrorRef = useLatest(onError);
   const requestSeqRef = useRef<number>(0);
 
-  // Synchronous render-phase adaptation: never show a previous subfolder's items for even 1 frame
-  if (renderedScopeKey !== scopeKey) {
+  useChange(scopeKey, () => {
     const cached = mediaScopeCache.get(scopeKey);
-    setRenderedScopeKey(scopeKey);
     setItems(cached?.items ?? []);
     setLoading(!cached);
     setStreamingMetadata(cached?.streaming ?? false);
-  }
+  });
+
+  const read = useCallback(() => {
+    const seq = ++requestSeqRef.current;
+    const cacheVersion = mediaCacheVersion;
+    const isLatest = () => seq === requestSeqRef.current && activeScopeKeyRef.current === scopeKey;
+    return versoBridge
+      .invoke("listFolderMedia", {
+        ruleID,
+        relativeSubfolderPath,
+        recursive: true,
+        fastOnly: true,
+      })
+      .then((fastList) => {
+        const streaming = !isComplete(fastList);
+        // An answer that started before the folder changed must not come back later.
+        if (cacheVersion === mediaCacheVersion) {
+          mediaScopeCache.set(scopeKey, { items: fastList, streaming });
+        }
+        if (!isLatest()) return;
+        setItems(fastList);
+        setStreamingMetadata(streaming);
+      })
+      .catch((err: unknown) => {
+        if (isLatest()) onErrorRef.current(errorMessage(err));
+      })
+      .finally(() => {
+        if (isLatest()) setLoading(false);
+      });
+  }, [activeScopeKeyRef, onErrorRef, relativeSubfolderPath, ruleID, scopeKey]);
 
   const reload = useCallback(
     async (forceRefresh = false) => {
-      const key = makeScopeKey(ruleID, relativeSubfolderPath);
-      const cached = mediaScopeCache.get(key);
+      const cached = mediaScopeCache.get(scopeKey);
       if (cached && !forceRefresh) {
         setItems(cached.items);
         setStreamingMetadata(cached.streaming);
         setLoading(false);
-        if (!cached.items.some((i) => i.metadataLoaded === false)) {
-          return;
-        }
+        if (isComplete(cached.items)) return;
       } else if (!cached) {
         setItems((prev) => (prev.length === 0 ? prev : []));
         setLoading(true);
       }
-
-      const seq = ++requestSeqRef.current;
-      const cacheVersion = mediaCacheVersion;
-      try {
-        const fastList = await versoBridge.invoke("listFolderMedia", {
-          ruleID,
-          relativeSubfolderPath,
-          recursive: true,
-          fastOnly: true,
-        });
-        const hasPendingStream = fastList.some((i) => i.metadataLoaded === false);
-        // An answer that started before the folder changed must not come back later.
-        if (cacheVersion === mediaCacheVersion) {
-          mediaScopeCache.set(key, { items: fastList, streaming: hasPendingStream });
-        }
-
-        if (seq !== requestSeqRef.current || activeScopeKeyRef.current !== key) {
-          return;
-        }
-        setItems(fastList);
-        setStreamingMetadata(hasPendingStream);
-      } catch (err: unknown) {
-        if (seq === requestSeqRef.current && activeScopeKeyRef.current === key) {
-          onErrorRef.current(errorMessage(err));
-        }
-      } finally {
-        if (seq === requestSeqRef.current && activeScopeKeyRef.current === key) {
-          setLoading(false);
-        }
-      }
+      await read();
     },
-    [ruleID, relativeSubfolderPath],
+    [read, scopeKey],
   );
 
+  // What the cache knows is already shown.
   useEffect(() => {
-    void reload(false);
-  }, [reload]);
+    const cached = mediaScopeCache.get(scopeKey);
+    if (!cached || !isComplete(cached.items)) void read();
+  }, [read, scopeKey]);
 
   useEffect(() => {
     const onInvalidate = (targetRuleID: string | null) => {

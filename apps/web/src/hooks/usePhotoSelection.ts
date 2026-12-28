@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { MediaMetadataDTO } from "../types/domain";
+import { useChange, useScopedState } from "./useScopedState";
 
 /** The chosen photos, with the clicks of the Finder and of Explorer. */
 export function usePhotoSelection(
@@ -8,37 +9,42 @@ export function usePhotoSelection(
   /** The selection starts empty in each folder. */
   scopeKey: string,
 ) {
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const [selectedPaths, setSelectedPaths] = useScopedState<Set<string>>(scopeKey, () => new Set());
   /** Where a range chosen with Shift begins. */
   const anchorRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setSelectedPaths(new Set());
     anchorRef.current = null;
   }, [scopeKey]);
 
   // Photos that left the folder leave the selection.
-  useEffect(() => {
+  useChange(items, () =>
     setSelectedPaths((current) => {
       if (current.size === 0) return current;
       const present = new Set(items.map((item) => item.filePath));
       const kept = Array.from(current).filter((path) => present.has(path));
       return kept.length === current.size ? current : new Set(kept);
-    });
-  }, [items]);
+    }),
+  );
 
-  const selectOnly = useCallback((filePath: string) => setSelectedPaths(new Set([filePath])), []);
+  const selectOnly = useCallback(
+    (filePath: string) => setSelectedPaths(new Set([filePath])),
+    [setSelectedPaths],
+  );
 
-  const setSelected = useCallback((paths: string[], isSelected: boolean) => {
-    setSelectedPaths((current) => {
-      const next = new Set(current);
-      for (const path of paths) {
-        if (isSelected) next.add(path);
-        else next.delete(path);
-      }
-      return next;
-    });
-  }, []);
+  const setSelected = useCallback(
+    (paths: string[], isSelected: boolean) => {
+      setSelectedPaths((current) => {
+        const next = new Set(current);
+        for (const path of paths) {
+          if (isSelected) next.add(path);
+          else next.delete(path);
+        }
+        return next;
+      });
+    },
+    [setSelectedPaths],
+  );
 
   const click = (index: number, filePath: string, event: React.MouseEvent) => {
     const anchor = anchorRef.current;

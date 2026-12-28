@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { versoBridge } from "../bridge/client";
+import { useScopedState } from "./useScopedState";
 
 interface ContactSearchOptions {
   minLength?: number;
@@ -12,13 +13,11 @@ export function useContactSearch(
   { minLength = 2, pauseMs = 180 }: ContactSearchOptions = {},
 ) {
   const query = text.trim();
-  const [contacts, setContacts] = useState<string[]>([]);
+  const isLongEnough = query.length >= minLength;
+  const [contacts, setContacts] = useScopedState<string[]>(isLongEnough, []);
 
   useEffect(() => {
-    if (query.length < minLength) {
-      setContacts([]);
-      return;
-    }
+    if (!isLongEnough) return;
     let isCurrent = true;
     const show = (names: string[]) => {
       if (isCurrent) setContacts(names);
@@ -33,13 +32,16 @@ export function useContactSearch(
       isCurrent = false;
       window.clearTimeout(timer);
     };
-  }, [minLength, pauseMs, query]);
+  }, [isLongEnough, pauseMs, query, setContacts]);
 
   /** Shows a contact that was just created. */
-  const addContact = useCallback((name: string) => {
-    const isSame = (contact: string) => contact.toLowerCase() === name.toLowerCase();
-    setContacts((current) => (current.some(isSame) ? current : [name, ...current]));
-  }, []);
+  const addContact = useCallback(
+    (name: string) => {
+      const isSame = (contact: string) => contact.toLowerCase() === name.toLowerCase();
+      setContacts((current) => (current.some(isSame) ? current : [name, ...current]));
+    },
+    [setContacts],
+  );
 
   return {
     contacts,

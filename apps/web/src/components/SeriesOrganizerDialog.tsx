@@ -1,6 +1,6 @@
 import { useAction } from "../hooks/useAction";
 import { DialogError } from "./DialogError";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n";
 import type {
@@ -8,9 +8,9 @@ import type {
   DiscoveredSubfolderDTO,
   FolderRuleDTO,
   SeriesActionPayload,
-  SeriesActionPreviewDTO,
 } from "../types/domain";
 import { Dialog } from "./Dialog";
+import { useSeriesPreview } from "../hooks/useSeriesPreview";
 
 interface SeriesOrganizerDialogProps {
   rule: FolderRuleDTO;
@@ -32,66 +32,25 @@ export function SeriesOrganizerDialog({
   const seriesList = subfolder.detectedSeries ?? [];
   const [renamingSeries, setRenamingSeries] = useState<DetectedSeriesDTO | null>(null);
   const [renameTarget, setRenameTarget] = useState("");
-  const [renamePreview, setRenamePreview] = useState<SeriesActionPreviewDTO | null>(null);
 
   const [combineTarget, setCombineTarget] = useState(
     seriesList[0]?.prefix || subfolder.effectivePrefix || subfolder.folderName,
   );
-  const [combinePreview, setCombinePreview] = useState<SeriesActionPreviewDTO | null>(null);
+
+  const isRenaming = renamingSeries !== null && renameTarget.trim() !== "";
+  const renamePreview = useSeriesPreview(rule.id, subfolder.relativePath, isRenaming, {
+    mode: "rename",
+    sourcePrefix: renamingSeries?.prefix,
+    sourceSeparator: renamingSeries?.separator,
+    targetPrefix: renameTarget.trim(),
+  });
+  const canCombine = seriesList.length >= 2 && combineTarget.trim() !== "";
+  const combinePreview = useSeriesPreview(rule.id, subfolder.relativePath, canCombine, {
+    mode: "combine",
+    targetPrefix: combineTarget.trim(),
+  });
   const { running, error, run } = useAction<"apply">();
   const busy = running !== null;
-
-  // Live preview when renaming a single series
-  useEffect(() => {
-    if (!renamingSeries || !renameTarget.trim()) {
-      setRenamePreview(null);
-      return;
-    }
-    let cancelled = false;
-    void versoBridge
-      .invoke("previewSeriesAction", {
-        ruleID: rule.id,
-        relativeSubfolderPath: subfolder.relativePath,
-        mode: "rename",
-        sourcePrefix: renamingSeries.prefix,
-        sourceSeparator: renamingSeries.separator,
-        targetPrefix: renameTarget.trim(),
-      })
-      .then((res) => {
-        if (!cancelled) setRenamePreview(res);
-      })
-      .catch(() => {
-        if (!cancelled) setRenamePreview(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [renamingSeries, renameTarget, rule.id, subfolder.relativePath]);
-
-  // Live preview when combining all series
-  useEffect(() => {
-    if (seriesList.length < 2 || !combineTarget.trim()) {
-      setCombinePreview(null);
-      return;
-    }
-    let cancelled = false;
-    void versoBridge
-      .invoke("previewSeriesAction", {
-        ruleID: rule.id,
-        relativeSubfolderPath: subfolder.relativePath,
-        mode: "combine",
-        targetPrefix: combineTarget.trim(),
-      })
-      .then((res) => {
-        if (!cancelled) setCombinePreview(res);
-      })
-      .catch(() => {
-        if (!cancelled) setCombinePreview(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [combineTarget, rule.id, seriesList.length, subfolder.relativePath]);
 
   const execute = (change: Omit<SeriesActionPayload, "ruleID" | "relativeSubfolderPath">) =>
     run("apply", async () => {

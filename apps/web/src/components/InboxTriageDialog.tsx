@@ -1,8 +1,9 @@
 import { fill } from "../i18n/fill";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import type { InboxRoutingDecisionDTO, RootInboxPreviewDTO } from "../types/domain";
 import { Dialog } from "./Dialog";
+import { useScopedState } from "../hooks/useScopedState";
 
 interface InboxTriageDialogProps {
   preview: RootInboxPreviewDTO;
@@ -20,6 +21,20 @@ interface GroupDraft {
   rememberRoute: boolean;
 }
 
+function firstDrafts(preview: RootInboxPreviewDTO): Record<string, GroupDraft> {
+  return Object.fromEntries(
+    preview.groups.map((group) => [
+      group.normalizedKeyword,
+      {
+        mode: group.suggestedExistingSubfolder ? "moveToExisting" : "createAndMove",
+        existingTarget: group.suggestedExistingSubfolder ?? preview.availableSubfolders[0] ?? "",
+        newFolderName: group.suggestedNewFolderName,
+        rememberRoute: true,
+      },
+    ]),
+  );
+}
+
 export function InboxTriageDialog({
   preview,
   t,
@@ -29,34 +44,8 @@ export function InboxTriageDialog({
   onConfirm,
 }: InboxTriageDialogProps) {
   const [customPrefixInput, setCustomPrefixInput] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, GroupDraft>>(() => {
-    const initial: Record<string, GroupDraft> = {};
-    for (const g of preview.groups) {
-      const hasMatch = Boolean(g.suggestedExistingSubfolder);
-      initial[g.normalizedKeyword] = {
-        mode: hasMatch ? "moveToExisting" : "createAndMove",
-        existingTarget: g.suggestedExistingSubfolder ?? preview.availableSubfolders[0] ?? "",
-        newFolderName: g.suggestedNewFolderName,
-        rememberRoute: true,
-      };
-    }
-    return initial;
-  });
-
-  // Re-initialize group suggestions whenever the user strips/removes a prefix and groups recompute.
-  useEffect(() => {
-    const next: Record<string, GroupDraft> = {};
-    for (const g of preview.groups) {
-      const hasMatch = Boolean(g.suggestedExistingSubfolder);
-      next[g.normalizedKeyword] = {
-        mode: hasMatch ? "moveToExisting" : "createAndMove",
-        existingTarget: g.suggestedExistingSubfolder ?? preview.availableSubfolders[0] ?? "",
-        newFolderName: g.suggestedNewFolderName,
-        rememberRoute: true,
-      };
-    }
-    setDrafts(next);
-  }, [preview.availableSubfolders, preview.groups]);
+  // The groups change when the person ignores a prefix: their choices then start again.
+  const [drafts, setDrafts] = useScopedState(preview.groups, () => firstDrafts(preview));
 
   const updateDraft = (key: string, patch: Partial<GroupDraft>) => {
     setDrafts((prev) => ({

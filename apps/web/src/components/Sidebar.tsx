@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import { buildSubfolderTree, type SubfolderTreeNode } from "../utils/folderTree";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
@@ -6,6 +6,7 @@ import { APP_VERSION } from "../utils/updateChecker";
 import { folderDetail } from "../utils/windowState";
 import { SfIcon } from "./SfIcons";
 import type { AIIndexProgressDTO, AppSnapshot, FolderRuleDTO } from "../types/domain";
+import { useChange } from "../hooks/useScopedState";
 
 interface SidebarProps {
   width: number;
@@ -49,6 +50,14 @@ function ChevronGlyph({ expanded }: { expanded: boolean }) {
   );
 }
 
+/** The folders to unfold so that this one is visible. */
+function keysAbove(ruleID: string | null, subfolderPath: string | null): string[] {
+  if (!ruleID) return [];
+  const parents = splitPathSegments(subfolderPath ?? "").slice(0, -1);
+  const paths = parents.map((_, index) => parents.slice(0, index + 1).join("/"));
+  return [`rule:${ruleID}`, ...paths.map((path) => `sub:${ruleID}:${path}`)];
+}
+
 export function Sidebar({
   width,
   snapshot,
@@ -65,29 +74,15 @@ export function Sidebar({
   onToggleGlobalPause,
   onOpenSettings,
 }: SidebarProps) {
-  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() =>
-    selectedRuleID ? new Set([`rule:${selectedRuleID}`]) : new Set(),
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
+    () => new Set(keysAbove(selectedRuleID, selectedSubfolderPath)),
   );
-
-  // Keep sidebar tree disclosure synchronized whenever selectedRuleID or selectedSubfolderPath changes
-  useEffect(() => {
-    if (!selectedRuleID) return;
-    setExpandedKeys((prev) => {
-      const needed: string[] = [`rule:${selectedRuleID}`];
-      if (selectedSubfolderPath) {
-        const parts = splitPathSegments(selectedSubfolderPath);
-        let acc = "";
-        for (let i = 0; i < parts.length - 1; i += 1) {
-          acc = acc ? `${acc}/${parts[i]}` : parts[i];
-          needed.push(`sub:${selectedRuleID}:${acc}`);
-        }
-      }
-      if (needed.every((k) => prev.has(k))) return prev;
-      const next = new Set(prev);
-      for (const k of needed) next.add(k);
-      return next;
-    });
-  }, [selectedRuleID, selectedSubfolderPath]);
+  // The folder that opens is always visible in the tree.
+  useChange(`${selectedRuleID ?? ""}::${selectedSubfolderPath ?? ""}`, () =>
+    setExpandedKeys(
+      (keys) => new Set([...keys, ...keysAbove(selectedRuleID, selectedSubfolderPath)]),
+    ),
+  );
 
   const toggleExpand = (key: string) => {
     setExpandedKeys((prev) => {

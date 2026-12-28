@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect } from "react";
 import { versoBridge } from "../bridge/client";
 import type { FolderActionID, WorkbenchTab } from "../types/domain";
 import { hasNativeToolbar } from "../utils/platform";
+import { useLatest } from "./useLatest";
 
 /** What the menus, the native sidebar and the keyboard can do. */
 export interface AppCommands {
@@ -53,11 +54,7 @@ function shortcut(event: KeyboardEvent, commands: AppCommands): (() => void) | u
 
 /** Listens to the menus and the sidebar of macOS, and to the keyboard. */
 export function useAppCommands(commands: AppCommands) {
-  const latestRef = useRef(commands);
-  // Before the screen shows the new state, so that a shortcut never acts on the previous one.
-  useLayoutEffect(() => {
-    latestRef.current = commands;
-  });
+  const latestRef = useLatest(commands);
 
   useEffect(() => {
     const stopMenu = versoBridge.onMenuAction((event) => {
@@ -96,5 +93,5 @@ export function useAppCommands(commands: AppCommands) {
       stopMenu();
       window.removeEventListener("keydown", handleKey);
     };
-  }, []);
+  }, [latestRef]);
 }

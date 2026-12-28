@@ -34,7 +34,9 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
   const [selectedFaceID, setSelectedFaceID] = useState<string | null>(
     () => (photo.faceRegions && photo.faceRegions[0]?.id) ?? null,
   );
-  const [detecting, setDetecting] = useState(false);
+  const hasSavedFaces = (photo.faceRegions ?? []).length > 0;
+  // A photo without faces is analyzed as soon as this opens.
+  const [detecting, setDetecting] = useState(!hasSavedFaces);
   const [addMode, setAddMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creatingContactOpen, setCreatingContactOpen] = useState(false);
@@ -51,10 +53,8 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
     [faces, selectedFaceID],
   );
 
-  const runVisionDetection = useCallback(async () => {
-    setDetecting(true);
-    try {
-      const detected = await versoBridge.invoke("detectFaces", { filePath: photo.filePath });
+  const findFaces = useCallback(() => {
+    const showFaces = (detected: FaceRegionDTO[]) =>
       setFaces((prev) => {
         if (prev.length === 0) {
           if (detected.length > 0) {
@@ -70,21 +70,25 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
         }
         return merged;
       });
-    } catch {
-      // Ignore detection errors cleanly; manual mode always remains available
-    } finally {
-      setDetecting(false);
-    }
+    void versoBridge
+      .invoke("detectFaces", { filePath: photo.filePath })
+      .then(showFaces)
+      // Without an answer, the person can still draw the faces.
+      .catch(() => {})
+      .finally(() => setDetecting(false));
   }, [photo.filePath]);
+
+  const runVisionDetection = () => {
+    setDetecting(true);
+    findFaces();
+  };
 
   // Auto-run Apple Vision once on open when photo has no saved face regions yet
   useEffect(() => {
     if (didAutoDetectRef.current) return;
     didAutoDetectRef.current = true;
-    if ((photo.faceRegions ?? []).length === 0) {
-      void runVisionDetection();
-    }
-  }, [photo.faceRegions, runVisionDetection]);
+    if (!hasSavedFaces) findFaces();
+  }, [findFaces, hasSavedFaces]);
 
   const activeName = selectedFace?.name ?? "";
   const trimmedActiveName = activeName.trim();
@@ -194,7 +198,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
             type="button"
             className="btn btn-secondary"
             disabled={detecting}
-            onClick={() => void runVisionDetection()}
+            onClick={runVisionDetection}
           >
             {detecting ? t.faceModalDetecting : t.faceModalDetectButton}
           </button>

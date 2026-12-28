@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { checkForVersoUpdate, type UpdateCheckResult } from "../utils/updateChecker";
+import { useChange } from "./useScopedState";
 
 /** Looks for a new version: when the app opens if the person wants it, and on request. */
 export function useUpdateCheck(checksAtLaunch: boolean) {
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
+  const [isChecking, setIsChecking] = useState(checksAtLaunch);
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
 
-  const check = useCallback(async () => {
-    setIsChecking(true);
+  const lookForUpdate = useCallback(async () => {
     try {
       const latest = await checkForVersoUpdate();
       setResult(latest);
@@ -19,9 +19,18 @@ export function useUpdateCheck(checksAtLaunch: boolean) {
     }
   }, []);
 
+  const check = () => {
+    setIsChecking(true);
+    return lookForUpdate();
+  };
+
+  // The settings arrive a little after the app opens.
+  useChange(checksAtLaunch, () => {
+    if (checksAtLaunch) setIsChecking(true);
+  });
   useEffect(() => {
-    if (checksAtLaunch) void check();
-  }, [check, checksAtLaunch]);
+    if (checksAtLaunch) void lookForUpdate();
+  }, [checksAtLaunch, lookForUpdate]);
 
   const isAvailable = result?.status === "update_available";
   return {

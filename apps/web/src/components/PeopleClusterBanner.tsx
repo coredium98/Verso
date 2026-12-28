@@ -1,5 +1,5 @@
 import { useAction } from "../hooks/useAction";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { usePeopleAnalysis, type FaceGroup, type ReviewFace } from "../hooks/usePeopleAnalysis";
 import { fill } from "../i18n/fill";
@@ -11,6 +11,7 @@ import { FaceGroupPill } from "./people/FaceGroupPill";
 import { FaceTileStrip } from "./people/FaceTileStrip";
 import { PersonNameField } from "./people/PersonNameField";
 import { SfIcon } from "./SfIcons";
+import { useScopedState } from "../hooks/useScopedState";
 
 interface PeopleClusterBannerProps {
   ruleID: string;
@@ -49,19 +50,19 @@ export function PeopleClusterBanner({
     streamingMetadata,
     onError,
   });
-  const [openGroupID, setOpenGroupID] = useState<string | null>(null);
+  const scope = `${ruleID}::${relativeSubfolderPath ?? ""}`;
+  const [openGroupID, setOpenGroupID] = useScopedState<string | null>(scope, null);
   const [checkedIDs, setCheckedIDs] = useState<Set<string>>(new Set());
-  const [newName, setNewName] = useState("");
-  const [showCopies, setShowCopies] = useState(false);
+  const [newName, setNewName] = useScopedState(scope, "");
+  const [showCopies, setShowCopies] = useScopedState(scope, false);
   const { running, run: runAction } = useAction(onError);
   const isBusy = running !== null;
 
-  const close = useCallback(() => {
+  const close = () => {
     setOpenGroupID(null);
     setNewName("");
     setShowCopies(false);
-  }, []);
-  useEffect(() => close(), [close, relativeSubfolderPath, ruleID]);
+  };
 
   const namedCount = groups.filter(({ personName }) => personName !== null).length;
   const openGroup = groups.find((group) => group.id === openGroupID) ?? null;
