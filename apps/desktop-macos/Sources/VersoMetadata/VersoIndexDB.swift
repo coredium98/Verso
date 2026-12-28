@@ -284,6 +284,23 @@ public final class VersoIndexDB: @unchecked Sendable {
     }
 
     /// Returns cached face embedding rows grouped by `filePath` for the requested paths.
+    /// Models used for the faces of every indexed photo, without loading the faces themselves.
+    public func faceModelsByPath() -> [String: Set<String>] {
+        lock.lock()
+        defer { lock.unlock() }
+        var statement: OpaquePointer?
+        let sql = "SELECT DISTINCT file_path, embedding_model FROM indexed_faces;"
+        guard let db, sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [:] }
+        defer { sqlite3_finalize(statement) }
+        var models: [String: Set<String>] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let path = sqlite3_column_text(statement, 0),
+                  let model = sqlite3_column_text(statement, 1) else { continue }
+            models[String(cString: path), default: []].insert(String(cString: model))
+        }
+        return models
+    }
+
     public func lookupFaces(forPaths paths: [String], expectedModel: String? = nil) -> [String: [IndexedFaceRow]] {
         guard !paths.isEmpty else { return [:] }
         lock.lock()

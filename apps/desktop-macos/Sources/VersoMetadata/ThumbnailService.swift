@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import Foundation
 import ImageIO
+import os
 import QuickLookThumbnailing
 import VersoCore
 
@@ -70,12 +71,47 @@ public final class ThumbnailService: @unchecked Sendable {
 
     private let diskCacheDirectory: URL?
     private let limiter = ThumbnailDecodeLimiter()
+    private let diskLimitBytes: Int
+    private let cleanupQueue = DispatchQueue(label: "io.github.coredium98.Verso.thumbnail-cleanup", qos: .background)
+    private let writtenBytes = OSAllocatedUnfairLock(initialState: 0)
 
-    public init(diskCacheDirectory: URL?) {
+    public init(diskCacheDirectory: URL?, diskLimitBytes: Int = 1_000_000_000) {
         self.diskCacheDirectory = diskCacheDirectory
+        self.diskLimitBytes = diskLimitBytes
         if let dir = diskCacheDirectory {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            cleanupQueue.asyncAfter(deadline: .now() + 30) { [weak self] in self?.removeOldestFromDisk() }
         }
+    }
+
+    /// Brings the disk cache back under its limit by removing the thumbnails used the longest ago.
+    func removeOldestFromDisk() {
+        guard let directory = diskCacheDirectory else { return }
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys)) else {
+            return
+        }
+        var thumbnails: [(url: URL, size: Int, lastUse: Date)] = []
+        for case let url as URL in files {
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            thumbnails.append((url, values.fileSize ?? 0, values.contentModificationDate ?? .distantPast))
+        }
+        var total = thumbnails.reduce(0) { $0 + $1.size }
+        guard total > diskLimitBytes else { return }
+        // Going lower than the limit avoids doing this again after every new thumbnail.
+        for thumbnail in thumbnails.sorted(by: { $0.lastUse < $1.lastUse }) where total > diskLimitBytes / 10 * 8 {
+            if (try? FileManager.default.removeItem(at: thumbnail.url)) != nil {
+                total -= thumbnail.size
+            }
+        }
+    }
+
+    /// The modification date of a cached file is the last time it was useful.
+    private func keepOnDisk(_ url: URL) {
+        let dayAgo = Date().addingTimeInterval(-86_400)
+        guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+              date < dayAgo else { return }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
     }
 
     public static func defaultDiskCacheDirectory() -> URL? {
@@ -135,6 +171,7 @@ public final class ThumbnailService: @unchecked Sendable {
         if let diskURL,
            let diskData = try? Data(contentsOf: diskURL),
            !diskData.isEmpty {
+            keepOnDisk(diskURL)
             memoryCache.setObject(diskData as NSData, forKey: key as NSString, cost: diskData.count)
             return diskData
         }
@@ -169,6 +206,15 @@ public final class ThumbnailService: @unchecked Sendable {
                 withIntermediateDirectories: true
             )
             try? generated.write(to: diskURL, options: .atomic)
+            let cleanupIsDue = writtenBytes.withLock { written in
+                written += generated.count
+                guard written > diskLimitBytes / 10 else { return false }
+                written = 0
+                return true
+            }
+            if cleanupIsDue {
+                cleanupQueue.async { [weak self] in self?.removeOldestFromDisk() }
+            }
         }
         return generated
     }

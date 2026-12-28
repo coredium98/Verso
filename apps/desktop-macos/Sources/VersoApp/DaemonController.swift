@@ -17,6 +17,8 @@ final class DaemonController {
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
     private var inFlightDirectories: Set<String> = []
     private var suppressedMetadataDirectories: [String: Date] = [:]
+    private var retrySchedule = RetrySchedule()
+    private nonisolated static let subfolderCache = DirectoryCache<FolderRule, DiscoveredSubfolderDTO>()
     private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
     private var mediaBatchObservers: [UUID: (MediaMetadataBatchEventDTO) -> Void] = [:]
     private var aiIndexProgressObservers: [UUID: (AIIndexProgressEventDTO) -> Void] = [:]
@@ -1461,8 +1463,12 @@ final class DaemonController {
             var doneRecords: [RenameRecord] = []
             var errMsg: String?
 
+            var filesByDirectory: [String: [String]] = [:]
+
             for record in targetRecords {
-                let existingFiles = FileSystemRenamer.listDirectRegularFilenames(in: record.directoryPath)
+                let existingFiles = filesByDirectory[record.directoryPath]
+                    ?? FileSystemRenamer.listDirectRegularFilenames(in: record.directoryPath)
+                filesByDirectory[record.directoryPath] = existingFiles
                 let validation = UndoPlanner.validate(
                     currentFilename: record.newFilename,
                     targetOriginalFilename: record.originalFilename,
@@ -1502,6 +1508,8 @@ final class DaemonController {
                         } else {
                             try fm.moveItem(at: srcURL, to: dstURL)
                         }
+                        filesByDirectory[record.directoryPath] = existingFiles
+                            .filter { $0 != record.newFilename } + [record.originalFilename]
                         doneIDs.insert(record.id)
                         doneRecords.append(record)
                     } catch {
@@ -2156,7 +2164,18 @@ final class DaemonController {
         }
     }
 
-    private func processChangedDirectories(_ directories: Set<String>, bypassGlobalPause: Bool) async {
+    private func processChangedDirectories(
+        _ directories: Set<String>,
+        bypassGlobalPause: Bool,
+        isRetry: Bool = false
+    ) async {
+        for directory in directories {
+            if isRetry {
+                retrySchedule.begin(directory)
+            } else {
+                retrySchedule.reset(directory)
+            }
+        }
         if state.masterFilesLocked {
             return
         }
@@ -2174,11 +2193,14 @@ final class DaemonController {
         for rawDirPath in directories.sorted() {
             var dirPath = rawDirPath
             if inFlightDirectories.contains(dirPath) {
+                retryDirectories.insert(dirPath)
                 continue
             }
             if !bypassGlobalPause,
                let suppressedUntil = suppressedMetadataDirectories[dirPath],
                suppressedUntil > now {
+                // A new file may have arrived together with Verso's own edits.
+                retryDirectories.insert(dirPath)
                 continue
             }
 
@@ -2191,14 +2213,16 @@ final class DaemonController {
             if matchingRule.targetMode == .subfolders,
                let rel = SequencePlanner.relativeSubpath(rootPath: matchingRule.folderPath, targetDirectoryPath: dirPath),
                rel.isEmpty {
-                let rootFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+                let rootFiles = await Self.listFiles(in: dirPath)
                 if rootFiles.contains(where: { MediaKind.temporaryExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }) {
                     retryDirectories.insert(dirPath)
                 }
-                let subfolders = FileSystemRenamer.discoverSubfolders(
-                    in: matchingRule.folderPath,
-                    includeNested: matchingRule.includeNestedSubfolders
-                )
+                let subfolders = await Task.detached(priority: .utility) {
+                    FileSystemRenamer.discoverSubfolders(
+                        in: matchingRule.folderPath,
+                        includeNested: matchingRule.includeNestedSubfolders
+                    )
+                }.value
                 let inboxPlan = InboxRouter.planRootInbox(
                     rootFilenames: rootFiles,
                     existingSubfolders: subfolders,
@@ -2301,7 +2325,7 @@ final class DaemonController {
             inFlightDirectories.insert(dirPath)
             defer { inFlightDirectories.remove(dirPath) }
 
-            let allFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            let allFiles = await Self.listFiles(in: dirPath)
             if allFiles.contains(where: { MediaKind.temporaryExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }) {
                 retryDirectories.insert(dirPath)
             }
@@ -2330,7 +2354,7 @@ final class DaemonController {
                 continue
             }
 
-            let latestFiles = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
+            let latestFiles = await Self.listFiles(in: dirPath)
             let filteredForPlanning = latestFiles.filter { !pendingSet.contains($0) }
             let finalPlan = SequencePlanner.planDirectory(
                 rule: matchingRule,
@@ -2343,7 +2367,9 @@ final class DaemonController {
                 continue
             }
 
-            let execResult = FileSystemRenamer.execute(readyRenames)
+            let execResult = await Task.detached(priority: .userInitiated) {
+                FileSystemRenamer.execute(readyRenames)
+            }.value
             if let firstFailure = execResult.failures.first {
                 lastError = state.uiLanguage == "en"
                     ? "Rename failed for \(firstFailure.planned.originalFilename): \(firstFailure.detail)"
@@ -2363,7 +2389,7 @@ final class DaemonController {
 
         if didMutate {
             persistAndBroadcast(refreshFSEvents: false)
-        } else {
+        } else if !isRetry {
             broadcastSnapshot()
         }
 
@@ -2371,13 +2397,23 @@ final class DaemonController {
             await processChangedDirectories(routedTargetDirectories, bypassGlobalPause: bypassGlobalPause)
         }
 
-        if !retryDirectories.isEmpty {
-            let dirsToRetry = retryDirectories
+        for directory in retryDirectories {
+            guard let delay = retrySchedule.nextDelay(for: directory) else { continue }
             Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 750_000_000)
-                await self?.processChangedDirectories(dirsToRetry, bypassGlobalPause: bypassGlobalPause)
+                try? await Task.sleep(for: .seconds(delay))
+                await self?.processChangedDirectories(
+                    [directory],
+                    bypassGlobalPause: bypassGlobalPause,
+                    isRetry: true
+                )
             }
         }
+    }
+
+    private nonisolated static func listFiles(in directory: String) async -> [String] {
+        await Task.detached(priority: .utility) {
+            FileSystemRenamer.listDirectRegularFilenames(in: directory)
+        }.value
     }
 
     private func bestMatchingRule(forDirectory dirPath: String) -> FolderRule? {
@@ -2505,73 +2541,16 @@ final class DaemonController {
                 let fullURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel)
                 guard FileManager.default.fileExists(atPath: fullURL.path) else { continue }
 
-                let subName = fullURL.lastPathComponent
-                let override = rule.subfolderOverrides[rel]
-                let files = FileSystemRenamer.listDirectRegularFilenames(in: fullURL.path)
-                let detected = PatternDetector.detect(
-                    filenames: files,
-                    folderName: subName,
-                    mediaFilter: rule.mediaFilter
-                )
-                let custom = FilenameSanitizer.sanitizePrefix(override?.customPrefix ?? "")
-                let isAuto = custom.isEmpty && detected != nil
-                let effectivePrefix = !custom.isEmpty
-                    ? custom
-                    : (detected?.prefix ?? subName)
-                let effectiveSeparator = detected?.separator ?? rule.separator
-                let effectiveZeroPad = max(rule.zeroPadDigits, detected?.zeroPadDigits ?? 1)
-                let effectiveScope = override?.counterScopeOverride ?? rule.counterScope
-                let mediaCount = files.filter {
-                    !MediaKind.isHiddenOrTemporary(filename: $0) && rule.mediaFilter.matches(MediaKind.classify(filename: $0))
-                }.count
-                var tracked = (override?.knownPrefixes ?? []).union([subName, effectivePrefix])
-                if let detected {
-                    tracked.formUnion(detected.allDetectedPrefixes)
-                }
-
-                let nextPreview = computeNextStampPreview(
-                    activePrefix: effectivePrefix,
-                    separator: effectiveSeparator,
-                    zeroPadDigits: effectiveZeroPad,
-                    counterScope: effectiveScope,
-                    knownPrefixes: tracked,
-                    existingFilenames: files
-                )
-
-                let detectedSeriesDTOs = (detected?.detectedSeries ?? []).map { s in
-                    DetectedSeriesDTO(
-                        prefix: s.prefix,
-                        separator: s.separator,
-                        zeroPadDigits: s.zeroPadDigits,
-                        fileCount: s.fileCount,
-                        minNumber: s.minNumber,
-                        maxNumber: s.maxNumber
-                    )
-                }
-
-                let unnumberedCount = SequencePlanner.planDirectory(
-                    rule: rule,
-                    directoryPath: fullURL.path,
-                    existingFilenames: files,
-                    includeBaseline: true
-                ).renames.count
-
+                // Only what this subfolder depends on, so changing another one keeps this value.
+                var context = rule
+                context.subfolderOverrides = rule.subfolderOverrides.filter { $0.key == rel }
+                context.bookmarkData = nil
+                context.savedInboxRoutes = [:]
+                context.ignoredRootPrefixes = []
                 subfolderDTOs.append(
-                    DiscoveredSubfolderDTO(
-                        relativePath: rel,
-                        folderName: subName,
-                        effectivePrefix: effectivePrefix,
-                        customPrefix: custom,
-                        detectedPrefix: detected?.prefix,
-                        isPatternAutoDetected: isAuto,
-                        isPaused: override?.isPaused ?? false,
-                        counterScopeOverride: override?.counterScopeOverride,
-                        knownPrefixes: tracked.sorted(),
-                        detectedSeries: detectedSeriesDTOs,
-                        mediaFileCount: mediaCount,
-                        unnumberedFileCount: unnumberedCount,
-                        nextSequencePreview: nextPreview
-                    )
+                    subfolderCache.value(for: fullURL.path, context: context) {
+                        buildSubfolderDTO(rule: rule, relativePath: rel, fullURL: fullURL)
+                    }
                 )
             }
         }
@@ -2614,6 +2593,79 @@ final class DaemonController {
             rootInboxCount: rootInboxCount,
             discoveredSubfolders: subfolderDTOs
         )
+    }
+
+    private nonisolated static func buildSubfolderDTO(
+        rule: FolderRule,
+        relativePath rel: String,
+        fullURL: URL
+    ) -> DiscoveredSubfolderDTO {
+        let subName = fullURL.lastPathComponent
+        let override = rule.subfolderOverrides[rel]
+        let files = FileSystemRenamer.listDirectRegularFilenames(in: fullURL.path)
+        let detected = PatternDetector.detect(
+            filenames: files,
+            folderName: subName,
+            mediaFilter: rule.mediaFilter
+        )
+        let custom = FilenameSanitizer.sanitizePrefix(override?.customPrefix ?? "")
+        let isAuto = custom.isEmpty && detected != nil
+        let effectivePrefix = !custom.isEmpty
+            ? custom
+            : (detected?.prefix ?? subName)
+        let effectiveSeparator = detected?.separator ?? rule.separator
+        let effectiveZeroPad = max(rule.zeroPadDigits, detected?.zeroPadDigits ?? 1)
+        let effectiveScope = override?.counterScopeOverride ?? rule.counterScope
+        let mediaCount = files.filter {
+            !MediaKind.isHiddenOrTemporary(filename: $0) && rule.mediaFilter.matches(MediaKind.classify(filename: $0))
+        }.count
+        var tracked = (override?.knownPrefixes ?? []).union([subName, effectivePrefix])
+        if let detected {
+            tracked.formUnion(detected.allDetectedPrefixes)
+        }
+
+        let nextPreview = computeNextStampPreview(
+            activePrefix: effectivePrefix,
+            separator: effectiveSeparator,
+            zeroPadDigits: effectiveZeroPad,
+            counterScope: effectiveScope,
+            knownPrefixes: tracked,
+            existingFilenames: files
+        )
+
+        let detectedSeriesDTOs = (detected?.detectedSeries ?? []).map { s in
+            DetectedSeriesDTO(
+                prefix: s.prefix,
+                separator: s.separator,
+                zeroPadDigits: s.zeroPadDigits,
+                fileCount: s.fileCount,
+                minNumber: s.minNumber,
+                maxNumber: s.maxNumber
+            )
+        }
+
+        let unnumberedCount = SequencePlanner.planDirectory(
+            rule: rule,
+            directoryPath: fullURL.path,
+            existingFilenames: files,
+            includeBaseline: true
+        ).renames.count
+
+        return DiscoveredSubfolderDTO(
+                relativePath: rel,
+                folderName: subName,
+                effectivePrefix: effectivePrefix,
+                customPrefix: custom,
+                detectedPrefix: detected?.prefix,
+                isPatternAutoDetected: isAuto,
+                isPaused: override?.isPaused ?? false,
+                counterScopeOverride: override?.counterScopeOverride,
+                knownPrefixes: tracked.sorted(),
+                detectedSeries: detectedSeriesDTOs,
+                mediaFileCount: mediaCount,
+                unnumberedFileCount: unnumberedCount,
+                nextSequencePreview: nextPreview
+            )
     }
 
     private nonisolated static func computeNextStampPreview(
@@ -2887,7 +2939,7 @@ final class DaemonController {
 
             let paths = allLocalPhotos.map(\.filePath)
             let existingMedia = indexDB.lookupMedia(forPaths: paths)
-            let existingFacesAllModels = indexDB.lookupFaces(forPaths: paths)
+            let faceModels = indexDB.faceModelsByPath()
 
             let pendingPhotos = allLocalPhotos.filter { photo in
                 guard let row = existingMedia[photo.filePath] else { return true }
@@ -2897,11 +2949,7 @@ final class DaemonController {
                 if row.dhash == nil || row.sharpnessScore == nil || row.featurePrint.isEmpty {
                     return true
                 }
-                let storedFaces = existingFacesAllModels[photo.filePath] ?? []
-                if !storedFaces.isEmpty && storedFaces.contains(where: { $0.embeddingModel != activeModel }) {
-                    return true
-                }
-                return false
+                return faceModels[photo.filePath, default: [activeModel]] != [activeModel]
             }
 
             let totalPhotos = allLocalPhotos.count
@@ -2942,7 +2990,7 @@ final class DaemonController {
             let indexOnePhoto: @Sendable (MediaMetadataSummary) -> (IndexedMediaRow, [IndexedFaceRow], String)? = { photo in
                 if Task.isCancelled { return nil }
                 let prevMedia = existingMedia[photo.filePath]
-                let prevFaces = existingFacesAllModels[photo.filePath] ?? []
+                let prevFaces = indexDB.lookupFaces(forPaths: [photo.filePath])[photo.filePath] ?? []
                 let sameFile = prevMedia?.fileSize == photo.fileSizeBytes && prevMedia?.mtimeMs == photo.modifiedAtUnixMs
                 let hasCurrentFaces = sameFile && prevMedia != nil && (prevFaces.isEmpty || prevFaces.allSatisfy { $0.embeddingModel == activeModel })
                 let hasCurrentScan = sameFile
