@@ -437,7 +437,6 @@ export function VersoStudio({
             items={folderItems}
             streamingMetadata={streamingMetadata}
             knownPeopleNames={knownPeople}
-            language={language}
             t={t}
             variant="compact"
             onQuickLook={onQuickLook}
@@ -531,7 +530,6 @@ export function VersoStudio({
         <FaceTagModal
           photo={faceTagPhoto}
           knownPeople={knownPeople}
-          language={language}
           t={t}
           onClose={() => setFaceTagPhoto(null)}
           onSave={(faces) => saveFaces(faceTagPhoto.filePath, faces)}

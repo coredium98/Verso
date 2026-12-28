@@ -1,3 +1,4 @@
+import { foldText } from "./text";
 import type { UILanguage } from "../types/domain";
 import { parseNaturalDate } from "./dateParser";
 import { searchLocalPlaces, type PlaceSuggestion } from "./placeSearch";
@@ -33,14 +34,6 @@ const SEASON_TO_MONTH: Array<{ pattern: RegExp; monthEn: string }> = [
 const MONTHS_REGEX_FRAGMENT =
   "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre|" +
   "january|february|march|april|may|june|july|august|september|october|november|december";
-
-function fold(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
 
 function cleanSentence(raw: string): string {
   const collapsed = raw.replace(/\s+/g, " ").trim();
@@ -125,11 +118,11 @@ export function parseSpokenPhotoStory(
   // 2. Extract People (known library people mentioned anywhere + capitalized names after "avec / with")
   const foundPeople: string[] = [];
   const seenPeople = new Set<string>();
-  const foldedStory = fold(storyText);
+  const foldedStory = foldText(storyText);
 
   for (const person of knownPeople) {
     const clean = person.trim();
-    const key = fold(clean);
+    const key = foldText(clean);
     if (!clean || key.length < 2) continue;
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(foldedStory)) {
@@ -160,7 +153,7 @@ export function parseSpokenPhotoStory(
     ]);
     for (const part of rawNames) {
       const clean = part.trim();
-      const key = fold(clean);
+      const key = foldText(clean);
       if (clean.length >= 2 && !stopWords.has(key) && !seenPeople.has(key)) {
         seenPeople.add(key);
         foundPeople.push(clean);
@@ -187,7 +180,7 @@ export function parseSpokenPhotoStory(
 
   for (const span of candidateSpans) {
     const hits = searchLocalPlaces(span);
-    const exact = hits.find((h) => fold(h.city) === fold(span));
+    const exact = hits.find((h) => foldText(h.city) === foldText(span));
     if (exact) {
       matchedCity = exact;
     } else if (
@@ -205,9 +198,9 @@ export function parseSpokenPhotoStory(
   if (!matchedCity) {
     const words = storyText.match(/[A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}/g) ?? [];
     for (const word of words) {
-      if (seenPeople.has(fold(word))) continue;
+      if (seenPeople.has(foldText(word))) continue;
       const hits = searchLocalPlaces(word);
-      const exact = hits.find((h) => fold(h.city) === fold(word));
+      const exact = hits.find((h) => foldText(h.city) === foldText(word));
       if (exact) {
         matchedCity = exact;
         break;

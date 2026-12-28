@@ -1,11 +1,11 @@
+import { fill } from "../i18n/fill";
 import { useEffect, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
-import type { InboxRoutingDecisionDTO, RootInboxPreviewDTO, UILanguage } from "../types/domain";
+import type { InboxRoutingDecisionDTO, RootInboxPreviewDTO } from "../types/domain";
 import { Dialog } from "./Dialog";
 
 interface InboxTriageDialogProps {
   preview: RootInboxPreviewDTO;
-  language: UILanguage;
   t: TranslationCatalog;
   onAddIgnoredPrefix: (prefix: string) => Promise<void>;
   onRemoveIgnoredPrefix: (prefix: string) => Promise<void>;
@@ -22,7 +22,6 @@ interface GroupDraft {
 
 export function InboxTriageDialog({
   preview,
-  language,
   t,
   onAddIgnoredPrefix,
   onRemoveIgnoredPrefix,
@@ -188,14 +187,10 @@ export function InboxTriageDialog({
                   <span className="series-item-name">
                     {g.displayKeyword}{" "}
                     <span className="trim-category-count">
-                      ({g.filenames.length}{" "}
-                      {language === "en"
-                        ? g.filenames.length > 1
-                          ? "files"
-                          : "file"
-                        : g.filenames.length > 1
-                          ? "fichiers"
-                          : "fichier"}
+                      (
+                      {fill(g.filenames.length > 1 ? t.fileCountManyLabel : t.fileCountOneLabel, {
+                        count: g.filenames.length,
+                      })}
                       )
                     </span>
                   </span>

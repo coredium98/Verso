@@ -1,8 +1,9 @@
+import { fill } from "../i18n/fill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { suggestNames, useContactSearch } from "../hooks/useContactSearch";
 import type { TranslationCatalog } from "../i18n/types";
-import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
 import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
@@ -13,7 +14,6 @@ const MAX_NAME_SUGGESTIONS = 7;
 interface FaceTagModalProps {
   photo: MediaMetadataDTO;
   knownPeople: string[];
-  language: UILanguage;
   t: TranslationCatalog;
   onClose: () => void;
   onSave: (faces: FaceRegionDTO[]) => Promise<void>;
@@ -29,14 +29,7 @@ function regionsOverlap(a: FaceRegionDTO, b: FaceRegionDTO): boolean {
   return dx < (a.width + b.width) * 0.35 && dy < (a.height + b.height) * 0.35;
 }
 
-export function FaceTagModal({
-  photo,
-  knownPeople,
-  language,
-  t,
-  onClose,
-  onSave,
-}: FaceTagModalProps) {
+export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTagModalProps) {
   const [faces, setFaces] = useState<FaceRegionDTO[]>(() => photo.faceRegions ?? []);
   const [selectedFaceID, setSelectedFaceID] = useState<string | null>(
     () => (photo.faceRegions && photo.faceRegions[0]?.id) ?? null,
@@ -283,9 +276,7 @@ export function FaceTagModal({
             <>
               {selectedFace && (
                 <div className="grouped-tray studio-card">
-                  <div className="studio-card-title">
-                    {language === "en" ? "Selected face" : "Visage sélectionné"}
-                  </div>
+                  <div className="studio-card-title">{t.selectedFaceHeading}</div>
                   <input
                     ref={nameInputRef}
                     type="text"
@@ -370,8 +361,7 @@ export function FaceTagModal({
                     }}
                   >
                     <span className="face-list-name">
-                      {face.name.trim() ||
-                        `${language === "en" ? "Person" : "Personne"} #${idx + 1}`}
+                      {face.name.trim() || fill(t.unnamedPersonLabel, { number: idx + 1 })}
                     </span>
                     <button
                       type="button"
@@ -393,7 +383,7 @@ export function FaceTagModal({
 
       <div className="modal-actions">
         <button type="button" className="btn btn-secondary" onClick={onClose}>
-          {language === "en" ? "Cancel" : "Annuler"}
+          {t.cancelAction}
         </button>
         <button
           type="button"
@@ -416,7 +406,6 @@ export function FaceTagModal({
             width: selectedFace.width,
             height: selectedFace.height,
           }}
-          language={language}
           t={t}
           onCreated={(res) => {
             setCreatingContactOpen(false);

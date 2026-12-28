@@ -1,3 +1,4 @@
+import { Segmented } from "./Segmented";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CounterScope,
@@ -452,32 +453,16 @@ export function SubfolderTable({
                   }
                 }}
               />
-              <div className="segmented" role="group" aria-label={t.subfoldersTitle}>
-                <button
-                  type="button"
-                  aria-pressed={filterMode === "all"}
-                  className={`segment-btn ${filterMode === "all" ? "is-active" : ""}`}
-                  onClick={() => setFilterMode("all")}
-                >
-                  {t.filterAll}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filterMode === "custom"}
-                  className={`segment-btn ${filterMode === "custom" ? "is-active" : ""}`}
-                  onClick={() => setFilterMode("custom")}
-                >
-                  {t.filterCustom}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filterMode === "paused"}
-                  className={`segment-btn ${filterMode === "paused" ? "is-active" : ""}`}
-                  onClick={() => setFilterMode("paused")}
-                >
-                  {t.filterPaused}
-                </button>
-              </div>
+              <Segmented
+                label={t.subfoldersTitle}
+                value={filterMode}
+                options={[
+                  { value: "all", label: t.filterAll },
+                  { value: "custom", label: t.filterCustom },
+                  { value: "paused", label: t.filterPaused },
+                ]}
+                onChange={setFilterMode}
+              />
             </>
           )}
         </div>

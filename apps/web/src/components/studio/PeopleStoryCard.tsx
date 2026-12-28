@@ -5,7 +5,7 @@ import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
+import type { MediaMetadataDTO } from "../../types/domain";
 import { hasAppleServices } from "../../utils/platform";
 import { CreateContactModal } from "../CreateContactModal";
 import { SfIcon } from "../SfIcons";
@@ -19,7 +19,6 @@ interface PeopleStoryCardProps {
   /** The photo, when only one is selected. */
   single: MediaMetadataDTO | null;
   knownPeople: string[];
-  language: UILanguage;
   t: TranslationCatalog;
   onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
@@ -33,7 +32,6 @@ export function PeopleStoryCard({
   isCaptionMissing,
   single,
   knownPeople,
-  language,
   t,
   onDismissScan,
   onDismiss,
@@ -150,7 +148,6 @@ export function PeopleStoryCard({
           photoFilePath={single?.filePath ?? null}
           photoMtimeMs={single?.modifiedAtUnixMs}
           faceCrop={single?.faceRegions?.[0] ?? null}
-          language={language}
           t={t}
           onCreated={({ displayName, alreadyExists }) => {
             setNewContactName(null);

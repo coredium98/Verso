@@ -1,3 +1,7 @@
+import { fill } from "../i18n/fill";
+import { getCatalog } from "../i18n";
+import { foldText, pad2 } from "./text";
+
 export type ParsedDatePrecision = "exact" | "monthYear" | "year" | "circa";
 
 export interface ParsedDateResult {
@@ -105,18 +109,8 @@ const SEASON_ALIASES: Record<string, { month: number; labelFr: string; labelEn: 
   fall: { month: 10, labelFr: "Automne", labelEn: "Fall" },
 };
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 function normalizeText(input: string): string {
-  return input
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[,]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return foldText(input).replace(/,/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function isValidYear(y: number): boolean {
@@ -133,6 +127,11 @@ function monthName(m: number, language: "fr" | "en"): string {
   return language === "en" ? MONTHS_EN[m - 1] : MONTHS_FR[m - 1];
 }
 
+function fullDateLabel(y: number, m: number, d: number, language: "fr" | "en"): string {
+  const month = monthName(m, language);
+  return language === "en" ? `${month} ${d}, ${y}` : `${d === 1 ? "1er" : d} ${month} ${y}`;
+}
+
 function makeExact(
   y: number,
   m: number,
@@ -140,10 +139,7 @@ function makeExact(
   language: "fr" | "en",
 ): ParsedDateResult | null {
   if (!isValidCalendarDate(y, m, d)) return null;
-  const displayLabel =
-    language === "en"
-      ? `${monthName(m, "en")} ${d}, ${y}`
-      : `${d === 1 ? "1er" : d} ${monthName(m, "fr")} ${y}`;
+  const displayLabel = fullDateLabel(y, m, d, language);
   return {
     precision: "exact",
     year: y,
@@ -152,7 +148,7 @@ function makeExact(
     exifDateString: `${y}:${pad2(m)}:${pad2(d)} 12:00:00`,
     iptcDateString: `${y}${pad2(m)}${pad2(d)}`,
     displayLabel,
-    precisionLabel: language === "en" ? "Exact date" : "Date exacte",
+    precisionLabel: getCatalog(language).datePrecisionExact,
   };
 }
 
@@ -167,21 +163,21 @@ function makeMonthYear(y: number, m: number, language: "fr" | "en"): ParsedDateR
     exifDateString: `${y}:${pad2(m)}:01 12:00:00`,
     iptcDateString: `${y}${pad2(m)}01`,
     displayLabel: `${capMonth} ${y}`,
-    precisionLabel: language === "en" ? "Month & year" : "Mois et année",
+    precisionLabel: getCatalog(language).datePrecisionMonth,
   };
 }
 
 function makeYear(y: number, circa: boolean, language: "fr" | "en"): ParsedDateResult | null {
   if (!isValidYear(y)) return null;
   if (circa) {
-    const label = language === "en" ? `Circa ${y}` : `Vers ${y}`;
+    const label = fill(getCatalog(language).dateCircaLabel, { year: y });
     return {
       precision: "circa",
       year: y,
       exifDateString: `${y}:01:01 12:00:00`,
       iptcDateString: `${y}0101`,
       displayLabel: label,
-      precisionLabel: language === "en" ? "Approximate" : "Approximatif",
+      precisionLabel: getCatalog(language).datePrecisionApproximate,
       circaCaption: label,
     };
   }
@@ -191,7 +187,7 @@ function makeYear(y: number, circa: boolean, language: "fr" | "en"): ParsedDateR
     exifDateString: `${y}:01:01 12:00:00`,
     iptcDateString: `${y}0101`,
     displayLabel: String(y),
-    precisionLabel: language === "en" ? "Year only" : "Année seulement",
+    precisionLabel: getCatalog(language).datePrecisionYear,
   };
 }
 
@@ -218,14 +214,14 @@ export function parseNaturalDate(raw: string, language: "fr" | "en"): ParsedDate
   if (decadeMatch && (norm.includes("annee") || norm.endsWith("s"))) {
     const base = Number(decadeMatch[1]);
     if (isValidYear(base) && base % 10 === 0) {
-      const label = language === "en" ? `${base}s` : `Années ${base}`;
+      const label = fill(getCatalog(language).dateDecadeLabel, { year: base });
       return {
         precision: "circa",
         year: base + 5,
         exifDateString: `${base + 5}:01:01 12:00:00`,
         iptcDateString: `${base + 5}0101`,
         displayLabel: label,
-        precisionLabel: language === "en" ? "Approximate" : "Approximatif",
+        precisionLabel: getCatalog(language).datePrecisionApproximate,
         circaCaption: label,
       };
     }
@@ -245,7 +241,7 @@ export function parseNaturalDate(raw: string, language: "fr" | "en"): ParsedDate
         exifDateString: `${y}:${pad2(season.month)}:01 12:00:00`,
         iptcDateString: `${y}${pad2(season.month)}01`,
         displayLabel: label,
-        precisionLabel: language === "en" ? "Approximate" : "Approximatif",
+        precisionLabel: getCatalog(language).datePrecisionApproximate,
         circaCaption: label,
       };
     }
@@ -331,8 +327,12 @@ export function formatExistingExifDate(
   const m = Number(match[2]);
   const d = Number(match[3]);
   if (!isValidCalendarDate(y, m, d)) return exifDate;
-  if (language === "en") {
-    return `${monthName(m, "en")} ${d}, ${y}`;
-  }
-  return `${d === 1 ? "1er" : d} ${monthName(m, "fr")} ${y}`;
+  return fullDateLabel(y, m, d, language);
+}
+
+/** The day of an EXIF date as "1978-07-12", or only its year when the rest is missing. */
+export function isoFromExifDate(raw: string | null | undefined): string | null {
+  const [, day, year] = raw?.trim().match(/^((\d{4})[:\-/]\d{2}[:\-/]\d{2})/) ?? [];
+  if (day && year) return day.replace(/[:/]/g, "-");
+  return raw?.trim().match(/^\d{4}/)?.[0] ?? null;
 }

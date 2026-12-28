@@ -159,7 +159,6 @@ describe("Subfolder navigation responsiveness & startup-only face indexing (zero
         items={sampleItems}
         streamingMetadata={false}
         knownPeopleNames={[]}
-        language="fr"
         t={t}
         variant="compact"
         onQuickLook={() => {}}
@@ -190,7 +189,6 @@ describe("Subfolder navigation responsiveness & startup-only face indexing (zero
         items={sampleItems}
         streamingMetadata={false}
         knownPeopleNames={[]}
-        language="fr"
         t={t}
         variant="section"
         onQuickLook={() => {}}

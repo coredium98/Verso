@@ -188,7 +188,6 @@ export function StudioInspector({
         isCaptionMissing={details.story.status === "missing"}
         single={single}
         knownPeople={knownPeople}
-        language={language}
         t={t}
         onDismissScan={onDismissScan}
         onDismiss={onDismiss}

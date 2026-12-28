@@ -3,7 +3,7 @@ import { versoBridge } from "../bridge/client";
 import { usePeopleAnalysis, type FaceGroup, type ReviewFace } from "../hooks/usePeopleAnalysis";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { ApplyMetadataBatchResultDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type { ApplyMetadataBatchResultDTO, MediaMetadataDTO } from "../types/domain";
 import { errorMessage } from "../utils/errors";
 import { countHiddenDuplicateCopies } from "../utils/faceClusterDisplay";
 import { DuplicateNotice } from "./people/DuplicateNotice";
@@ -18,7 +18,6 @@ interface PeopleClusterBannerProps {
   items: MediaMetadataDTO[];
   streamingMetadata: boolean;
   knownPeopleNames: string[];
-  language: UILanguage;
   t: TranslationCatalog;
   variant: "compact" | "section";
   onQuickLook: (filePath: string) => void;
@@ -37,7 +36,6 @@ export function PeopleClusterBanner({
   items,
   streamingMetadata,
   knownPeopleNames,
-  language,
   t,
   variant,
   onQuickLook,
@@ -215,7 +213,6 @@ export function PeopleClusterBanner({
                 name={newName}
                 knownPeople={knownPeopleNames}
                 face={openGroup.tiles[0].primary}
-                language={language}
                 t={t}
                 onChange={setNewName}
                 onSubmit={() => confirm(openGroup)}

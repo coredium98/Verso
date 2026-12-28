@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../types/domain";
 import { formatExistingExifDate } from "../utils/dateParser";
+import { photoPeople, shortPhotoPlace } from "../utils/photoFields";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { SfIcon } from "./SfIcons";
@@ -25,24 +26,6 @@ interface MediaViewRendererProps {
   /** The keyboard moved to another photo in the gallery. */
   onNavigate?: (filePath: string) => void;
   onQuickLook: (filePath: string) => void;
-}
-
-function formatPlaceShort(item: MediaMetadataDTO): string | null {
-  const parts = [item.sublocation, item.city, item.country].filter((v): v is string =>
-    Boolean(v && v.trim().length > 0),
-  );
-  return parts.length > 0 ? parts.join(", ") : null;
-}
-
-function formatPeopleShort(item: MediaMetadataDTO): string | null {
-  const names = new Set<string>();
-  for (const p of item.people ?? []) {
-    if (p.trim()) names.add(p.trim());
-  }
-  for (const f of item.faceRegions ?? []) {
-    if (f.name.trim()) names.add(f.name.trim());
-  }
-  return names.size > 0 ? Array.from(names).join(", ") : null;
 }
 
 function formatBytesCompact(bytes: number): string {
@@ -203,8 +186,8 @@ export function MediaViewRenderer({
                 ? selectedPaths.has(item.filePath)
                 : idx === activeIndex;
               const dateText = formatExistingExifDate(item.captureDateRaw, language);
-              const placeText = formatPlaceShort(item);
-              const peopleText = formatPeopleShort(item);
+              const placeText = shortPhotoPlace(item);
+              const peopleText = photoPeople(item).join(", ");
               const badge = getBadge ? getBadge(item) : null;
               const thumbUrl = buildThumbUrl(item.filePath, 40, { mtime: item.modifiedAtUnixMs });
 
@@ -253,7 +236,7 @@ export function MediaViewRenderer({
                   <span
                     className={`finder-list-cell col-optional-lg ${peopleText ? "" : "is-muted"}`}
                   >
-                    {peopleText ?? "-"}
+                    {peopleText || "-"}
                   </span>
                   <span className="finder-list-cell is-right is-muted">
                     {formatBytesCompact(item.fileSizeBytes)}
@@ -362,11 +345,11 @@ export function MediaViewRenderer({
                     </div>
                     <div>
                       <span className="meta-muted">{t.viewColPlace}: </span>
-                      <span>{formatPlaceShort(activeItem) ?? "-"}</span>
+                      <span>{shortPhotoPlace(activeItem) ?? "-"}</span>
                     </div>
                     <div>
                       <span className="meta-muted">{t.viewColPeople}: </span>
-                      <span>{formatPeopleShort(activeItem) ?? "-"}</span>
+                      <span>{photoPeople(activeItem).join(", ") || "-"}</span>
                     </div>
                   </div>
                 </div>
@@ -405,7 +388,7 @@ export function MediaViewRenderer({
               )}
               <span className="meta-muted">
                 {formatExistingExifDate(activeItem.captureDateRaw, language) ?? t.studioNoDateBadge}
-                {formatPlaceShort(activeItem) ? ` · ${formatPlaceShort(activeItem)}` : ""}
+                {shortPhotoPlace(activeItem) ? ` · ${shortPhotoPlace(activeItem)}` : ""}
               </span>
             </div>
             <span className="meta-muted">

@@ -206,7 +206,6 @@ export function FolderOverview({
         items={items}
         streamingMetadata={streamingMetadata}
         knownPeopleNames={knownPeople}
-        language={language}
         t={t}
         variant="section"
         onQuickLook={onQuickLook}

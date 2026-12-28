@@ -1,3 +1,4 @@
+import { foldText } from "./text";
 import { versoBridge } from "../bridge/client";
 
 export interface PlaceSuggestion {
@@ -171,24 +172,16 @@ const LOCAL_PLACES: LocalPlaceSeed[] = [
   { city: "Tokyo", state: "Tokyo", country: "Japan", lat: 35.6762, lon: 139.6503 },
 ];
 
-function normalizeQuery(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
 export function searchLocalPlaces(query: string, limit = 6): PlaceSuggestion[] {
-  const norm = normalizeQuery(query);
+  const norm = foldText(query);
   if (norm.length < 2) return [];
 
   const matches = LOCAL_PLACES.filter((p) => {
-    const hay = normalizeQuery(`${p.city} ${p.state} ${p.country}`);
+    const hay = foldText(`${p.city} ${p.state} ${p.country}`);
     return hay.includes(norm);
   }).sort((a, b) => {
-    const aStarts = normalizeQuery(a.city).startsWith(norm) ? 0 : 1;
-    const bStarts = normalizeQuery(b.city).startsWith(norm) ? 0 : 1;
+    const aStarts = foldText(a.city).startsWith(norm) ? 0 : 1;
+    const bStarts = foldText(b.city).startsWith(norm) ? 0 : 1;
     if (aStarts !== bStarts) return aStarts - bStarts;
     return a.city.localeCompare(b.city);
   });

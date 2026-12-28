@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
-import type { ContactFaceCropDTO, CreateContactResultDTO, UILanguage } from "../types/domain";
+import type { ContactFaceCropDTO, CreateContactResultDTO } from "../types/domain";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
@@ -12,7 +12,6 @@ export interface CreateContactModalProps {
   photoFilePath?: string | null;
   photoMtimeMs?: number;
   faceCrop?: ContactFaceCropDTO | null;
-  language: UILanguage;
   t: TranslationCatalog;
   onCreated: (result: CreateContactResultDTO) => void;
   onClose: () => void;
@@ -33,7 +32,6 @@ export function CreateContactModal({
   photoFilePath = null,
   photoMtimeMs,
   faceCrop = null,
-  language,
   t,
   onCreated,
   onClose,
@@ -77,12 +75,7 @@ export function CreateContactModal({
         faceCrop: usePhotoAvatar && faceCrop ? faceCrop : null,
       });
       if (!res.created && !res.alreadyExists) {
-        setErrorMsg(
-          res.error ??
-            (language === "en"
-              ? "Could not create Apple Contact."
-              : "Impossible de créer le contact Apple."),
-        );
+        setErrorMsg(res.error ?? t.createContactFailed);
         return;
       }
       onCreated(res);

@@ -1,12 +1,12 @@
+import { fill } from "../i18n/fill";
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
-import type { CapitalizationPreviewDTO, UILanguage } from "../types/domain";
+import type { CapitalizationPreviewDTO } from "../types/domain";
 import { Dialog } from "./Dialog";
 
 interface CapitalizeFoldersDialogProps {
   preview: CapitalizationPreviewDTO;
   fromAutoOffer?: boolean;
-  language: UILanguage;
   t: TranslationCatalog;
   onCancel: () => void;
   onConfirm: (syncFilenames: boolean) => void;
@@ -15,13 +15,21 @@ interface CapitalizeFoldersDialogProps {
 export function CapitalizeFoldersDialog({
   preview,
   fromAutoOffer,
-  language,
   t,
   onCancel,
   onConfirm,
 }: CapitalizeFoldersDialogProps) {
   const [syncFilenames, setSyncFilenames] = useState(true);
 
+  const { totalFolders: folders, totalFiles: files } = preview;
+  const summary = fill(
+    folders === 0
+      ? t.capitalizeFilesSummary
+      : files > 0
+        ? t.capitalizeFoldersAndFilesSummary
+        : t.capitalizeFoldersSummary,
+    { folders, files },
+  );
   const title = fromAutoOffer ? t.capitalizeFoldersAutoTitle : t.capitalizeFoldersTitle;
 
   return (
@@ -30,13 +38,7 @@ export function CapitalizeFoldersDialog({
         <div>
           <h2 className="alert-title">{title}</h2>
           <p className="alert-body" style={{ marginTop: "3px" }}>
-            {preview.totalFolders > 0
-              ? language === "en"
-                ? `${preview.totalFolders} subfolder(s) start with a lowercase letter${preview.totalFiles > 0 ? ` (${preview.totalFiles} matching file(s) inside)` : ""}.`
-                : `${preview.totalFolders} sous-dossier(s) commencent par une minuscule${preview.totalFiles > 0 ? ` (${preview.totalFiles} fichier(s) correspondant(s) à l'intérieur)` : ""}.`
-              : language === "en"
-                ? `${preview.totalFiles} file(s) use lowercase casing that does not match their capitalized folder name.`
-                : `${preview.totalFiles} fichier(s) commencent par une minuscule alors que leur dossier est déjà en majuscule.`}
+            {summary}
           </p>
         </div>
       </div>

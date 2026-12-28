@@ -472,12 +472,11 @@ export function App() {
         />
       )}
 
-      <FolderCleanupDialog cleanups={cleanups} language={snapshot.uiLanguage} t={t} />
+      <FolderCleanupDialog cleanups={cleanups} t={t} />
 
       {inbox.pending && (
         <InboxTriageDialog
           preview={inbox.pending.preview}
-          language={snapshot.uiLanguage}
           t={t}
           onAddIgnoredPrefix={inbox.addIgnoredPrefix}
           onRemoveIgnoredPrefix={inbox.removeIgnoredPrefix}

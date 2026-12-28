@@ -1,3 +1,5 @@
+import { photoPeople, photoPlaceParts } from "./photoFields";
+import { foldText } from "./text";
 import type { MediaMetadataDTO, PhotoScanInsightDTO, UILanguage } from "../types/domain";
 import { matchesVisualOrOcrInsight } from "./visualConcepts";
 
@@ -44,14 +46,6 @@ const MONTH_ALIASES: Array<{ month: number; fr: string; en: string; aliases: str
   { month: 12, fr: "Décembre", en: "December", aliases: ["decembre", "dec", "december"] },
 ];
 
-export function normalizeSearchText(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
 export function extractYearAndMonth(captureDateRaw: string | null | undefined): {
   year: string | null;
   month: number | null;
@@ -75,7 +69,7 @@ export function getMonthLabel(month: number, language: UILanguage): string {
 }
 
 export function resolveMonthNumber(term: string): number | null {
-  const norm = normalizeSearchText(term);
+  const norm = foldText(term);
   if (!norm) return null;
   for (const entry of MONTH_ALIASES) {
     if (
@@ -87,45 +81,17 @@ export function resolveMonthNumber(term: string): number | null {
   return null;
 }
 
-function getItemPeople(item: MediaMetadataDTO): string[] {
-  const names: string[] = [];
-  const seen = new Set<string>();
-  for (const p of item.people ?? []) {
-    const t = p.trim();
-    const key = normalizeSearchText(t);
-    if (t && !seen.has(key)) {
-      seen.add(key);
-      names.push(t);
-    }
-  }
-  for (const f of item.faceRegions ?? []) {
-    const t = f.name.trim();
-    const key = normalizeSearchText(t);
-    if (t && !seen.has(key)) {
-      seen.add(key);
-      names.push(t);
-    }
-  }
-  return names;
-}
-
-function getItemPlaceParts(item: MediaMetadataDTO): string[] {
-  return [item.sublocation, item.city, item.state, item.country].filter((v): v is string =>
-    Boolean(v && v.trim().length > 0),
-  );
-}
-
 function matchesToken(item: MediaMetadataDTO, token: SearchToken): boolean {
   const { year, month } = extractYearAndMonth(item.captureDateRaw);
-  const normVal = normalizeSearchText(token.value);
+  const normVal = foldText(token.value);
 
   switch (token.kind) {
     case "person": {
-      const people = getItemPeople(item);
-      return people.some((p) => normalizeSearchText(p).includes(normVal));
+      const people = photoPeople(item);
+      return people.some((p) => foldText(p).includes(normVal));
     }
     case "place": {
-      const placeJoined = normalizeSearchText(getItemPlaceParts(item).join(" "));
+      const placeJoined = foldText(photoPlaceParts(item).join(" "));
       return placeJoined.includes(normVal);
     }
     case "year":
@@ -142,7 +108,7 @@ function matchesFreeTerm(
   rawTerm: string,
   scanInsights?: Record<string, PhotoScanInsightDTO>,
 ): boolean {
-  const norm = normalizeSearchText(rawTerm);
+  const norm = foldText(rawTerm);
   if (!norm) return true;
 
   const { year, month } = extractYearAndMonth(item.captureDateRaw);
@@ -169,21 +135,21 @@ function matchesFreeTerm(
   }
 
   // People
-  const people = getItemPeople(item);
-  if (people.some((p) => normalizeSearchText(p).includes(norm))) {
+  const people = photoPeople(item);
+  if (people.some((p) => foldText(p).includes(norm))) {
     return true;
   }
 
   // Places
-  const places = getItemPlaceParts(item);
-  if (places.some((p) => normalizeSearchText(p).includes(norm))) {
+  const places = photoPlaceParts(item);
+  if (places.some((p) => foldText(p).includes(norm))) {
     return true;
   }
 
   // Filename, subfolder, caption
-  if (normalizeSearchText(item.filename).includes(norm)) return true;
-  if (item.relativeFolder && normalizeSearchText(item.relativeFolder).includes(norm)) return true;
-  if (item.caption && normalizeSearchText(item.caption).includes(norm)) return true;
+  if (foldText(item.filename).includes(norm)) return true;
+  if (item.relativeFolder && foldText(item.relativeFolder).includes(norm)) return true;
+  if (item.caption && foldText(item.caption).includes(norm)) return true;
 
   // On-device visual scene tags (1,303 concepts) + OCR text
   if (scanInsights && matchesVisualOrOcrInsight(scanInsights[item.filePath], norm)) {
@@ -225,10 +191,8 @@ export function buildSmartSuggestions(
   language: UILanguage,
   limit = 8,
 ): SearchSuggestion[] {
-  const normQuery = normalizeSearchText(query);
-  const existingKeys = new Set(
-    existingTokens.map((t) => `${t.kind}:${normalizeSearchText(t.value)}`),
-  );
+  const normQuery = foldText(query);
+  const existingKeys = new Set(existingTokens.map((t) => `${t.kind}:${foldText(t.value)}`));
 
   const peopleCounts = new Map<string, { label: string; count: number }>();
   const placeCounts = new Map<string, { label: string; count: number }>();
@@ -236,8 +200,8 @@ export function buildSmartSuggestions(
   const monthCounts = new Map<number, number>();
 
   for (const item of items) {
-    for (const person of getItemPeople(item)) {
-      const key = normalizeSearchText(person);
+    for (const person of photoPeople(item)) {
+      const key = foldText(person);
       const entry = peopleCounts.get(key);
       if (entry) {
         entry.count += 1;
@@ -248,7 +212,7 @@ export function buildSmartSuggestions(
 
     const placePrimary = item.sublocation?.trim() || item.city?.trim() || item.country?.trim();
     if (placePrimary) {
-      const key = normalizeSearchText(placePrimary);
+      const key = foldText(placePrimary);
       const entry = placeCounts.get(key);
       if (entry) {
         entry.count += 1;
@@ -311,7 +275,7 @@ export function buildSmartSuggestions(
     const entry = MONTH_ALIASES.find((m) => m.month === month);
     const matchesQuery =
       !normQuery ||
-      normalizeSearchText(label).includes(normQuery) ||
+      foldText(label).includes(normQuery) ||
       Boolean(entry?.aliases.some((a) => a.startsWith(normQuery)));
     if (matchesQuery) {
       candidates.push({
@@ -326,8 +290,8 @@ export function buildSmartSuggestions(
   candidates.sort((a, b) => {
     // Prefer prefix matches when a query is present, then highest photo count
     if (normQuery) {
-      const aStarts = normalizeSearchText(a.label).startsWith(normQuery) ? 1 : 0;
-      const bStarts = normalizeSearchText(b.label).startsWith(normQuery) ? 1 : 0;
+      const aStarts = foldText(a.label).startsWith(normQuery) ? 1 : 0;
+      const bStarts = foldText(b.label).startsWith(normQuery) ? 1 : 0;
       if (aStarts !== bStarts) return bStarts - aStarts;
     }
     return b.count - a.count || a.label.localeCompare(b.label);
