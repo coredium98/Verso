@@ -322,12 +322,33 @@ export interface MediaMetadataPatchDTO {
   faceRegions?: FaceRegionDTO[] | null;
 }
 
+export type PhotoEditErrorCode =
+  | "toolMissing"
+  | "toolFailed"
+  | "fileMissing"
+  | "fileLocked"
+  | "fileUnreadable"
+  | "changedElsewhere"
+  | "writeFailed"
+  | "verificationFailed"
+  | "rotationUnsupported"
+  | "invalidValue"
+  | "historyUnavailable";
+
 export interface ApplyMetadataBatchResultDTO {
   updatedCount: number;
   failedCount: number;
+  /** Technical detail. Prefer `firstErrorCode` for the text shown to the user. */
   firstError?: string | null;
+  firstErrorCode?: PhotoEditErrorCode | null;
   canUndoMetadata: boolean;
   updatedItems?: MediaMetadataDTO[];
+}
+
+export interface UndoLatestActionResultDTO {
+  kind: "none" | "rename" | "metadata";
+  snapshot?: AppSnapshot | null;
+  metadata?: ApplyMetadataBatchResultDTO | null;
 }
 
 export interface MediaMetadataBatchEventDTO {
@@ -464,7 +485,8 @@ export interface NativeMenuActionEvent {
     | "quickLookSelected"
     | "selectRule"
     | "focusSubfolderSearch"
-    | "newSubfolder";
+    | "newSubfolder"
+    | "undoLatestAction";
   addedRuleID?: string | null;
 }
 

@@ -1,0 +1,5 @@
+module CVersoCore {
+    header "verso_core.h"
+    link "verso_ffi"
+    export *
+}

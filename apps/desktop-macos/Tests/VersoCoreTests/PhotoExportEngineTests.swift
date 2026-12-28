@@ -57,7 +57,7 @@ struct PhotoExportEngineTests {
                 )
             ]
         )
-        try MediaMetadataWriter.apply(patch, toFilePath: masterTiff.path)
+        try writeMetadata(patch, to: masterTiff, core: makeSharedCore(in: masterTiff.deletingLastPathComponent()))
 
         // 3. Export lightweight JPEG (max 1000px) with filesystem date alignment enabled
         let res = PhotoExportEngine.exportBatch(

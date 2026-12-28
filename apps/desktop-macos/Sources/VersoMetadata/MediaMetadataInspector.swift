@@ -126,6 +126,8 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     public var caption: String?
     public var people: [String]?
     public var faceRegions: [FaceRegion]?
+    /// Faces to merge with the ones already stored in the photo.
+    public var addedFaceRegions: [FaceRegion]?
 
     public init(
         exifDateString: String? = nil,
@@ -137,7 +139,8 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         sublocation: String? = nil,
         caption: String? = nil,
         people: [String]? = nil,
-        faceRegions: [FaceRegion]? = nil
+        faceRegions: [FaceRegion]? = nil,
+        addedFaceRegions: [FaceRegion]? = nil
     ) {
         self.exifDateString = exifDateString
         self.iptcDateString = iptcDateString
@@ -149,6 +152,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         self.caption = caption
         self.people = people
         self.faceRegions = faceRegions
+        self.addedFaceRegions = addedFaceRegions
     }
 }
 
@@ -379,10 +383,12 @@ public enum MediaMetadataInspector {
                     caption = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "dc:description[1]" as CFString) as String?
                         ?? CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "dc:description" as CFString) as String?
                 }
-                if people.isEmpty,
-                   let tag = CGImageMetadataCopyTagWithPath(xmpMeta, nil, "dc:subject" as CFString),
-                   let rawVal = CGImageMetadataTagCopyValue(tag) as? [CGImageMetadataTag] {
-                    people = rawVal.compactMap { CGImageMetadataTagCopyValue($0) as? String }
+                // Keywords only stand for people in photos written before PersonInImage was used.
+                let named = Self.readTextList(from: xmpMeta, path: "Iptc4xmpExt:PersonInImage")
+                if !named.isEmpty {
+                    people = named
+                } else if people.isEmpty {
+                    people = Self.readTextList(from: xmpMeta, path: "dc:subject")
                 }
 
                 faceRegions = Self.readMWGFaceRegions(from: xmpMeta)
@@ -416,6 +422,14 @@ public enum MediaMetadataInspector {
         return summary
     }
 
+    private static func readTextList(from meta: CGImageMetadata, path: String) -> [String] {
+        guard let tag = CGImageMetadataCopyTagWithPath(meta, nil, path as CFString),
+              let values = CGImageMetadataTagCopyValue(tag) as? [CGImageMetadataTag] else {
+            return []
+        }
+        return values.compactMap { CGImageMetadataTagCopyValue($0) as? String }
+    }
+
     private static func readMWGFaceRegions(from meta: CGImageMetadata) -> [FaceRegion] {
         var regions: [FaceRegion] = []
         for idx in 0..<64 {
@@ -429,6 +443,10 @@ public enum MediaMetadataInspector {
                   let x = Double(xs), let y = Double(ys), let w = Double(ws), let h = Double(hs) else {
                 break
             }
+
+            // Regions can also describe pets, focus points or bar codes.
+            let type = CGImageMetadataCopyStringValueWithPath(meta, nil, "\(base).mwg-rs:Type" as CFString) as String?
+            guard type == nil || type == "Face" else { continue }
 
             let name = (CGImageMetadataCopyStringValueWithPath(meta, nil, "\(base).mwg-rs:Name" as CFString) as String?) ?? ""
             regions.append(FaceRegion(

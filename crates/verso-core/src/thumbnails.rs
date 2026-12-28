@@ -185,9 +185,7 @@ impl ThumbnailService {
         bucket: u32,
         crop_param: Option<&str>,
     ) -> Option<Vec<u8>> {
-        let orientation = Self::read_exif_orientation(path);
-        let decoded = image::open(path).ok()?;
-        let oriented = Self::apply_orientation(decoded, orientation);
+        let oriented = open_upright(path)?;
         let cropped = match crop_param {
             Some(c) if !c.is_empty() => Self::apply_normalized_crop(oriented, c),
             _ => oriented,
@@ -199,6 +197,13 @@ impl ThumbnailService {
         encoder.encode_image(&rgb).ok()?;
         Some(out)
     }
+}
+
+/// Decodes a photo the way it should be seen, with its orientation applied.
+pub fn open_upright(path: &Path) -> Option<DynamicImage> {
+    let decoded = image::open(path).ok()?;
+    let orientation = ThumbnailService::read_exif_orientation(path);
+    Some(ThumbnailService::apply_orientation(decoded, orientation))
 }
 
 #[cfg(test)]

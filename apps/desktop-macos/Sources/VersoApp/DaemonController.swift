@@ -10,6 +10,8 @@ import VersoSystem
 @MainActor
 final class DaemonController {
     private let store: RuleStore
+    /// Rust core shared with the Windows app. The only writer of photo metadata.
+    private let core: SharedCore
     private let watcher = DirectoryTreeWatcher(latencySeconds: 0.35)
     private var state: PersistedAppState
     private var activeSecurityScopedURLs: [UUID: URL] = [:]
@@ -30,12 +32,18 @@ final class DaemonController {
         totalCount: 0,
         currentFilename: nil
     )
-    private var lastMetadataUndoBatch: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
+    /// Last known answer of the core, so menus never wait for a running edit.
+    private var canUndoMetadata = false
     private var lastError: String?
 
     init(store: RuleStore = RuleStore()) {
         self.store = store
+        self.core = SharedCore(
+            undoDirectory: store.fileURL.deletingLastPathComponent()
+                .appendingPathComponent("metadata-undo", isDirectory: true)
+        )
         self.state = store.load()
+        self.canUndoMetadata = core.canUndoMetadata
         restoreSecurityScopedBookmarks()
         refreshWatchers()
         scheduleStartupAIIndexingPass()
@@ -65,7 +73,7 @@ final class DaemonController {
     var showMenuBarExtra: Bool { state.showMenuBarExtra }
     var uiLanguage: String { state.uiLanguage }
     var rules: [FolderRule] { state.rules }
-    var hasUndoableActivity: Bool { !state.recentActivity.isEmpty }
+    var hasUndoableActivity: Bool { !state.recentActivity.isEmpty || canUndoMetadata }
 
     @discardableResult
     func addObserver(_ handler: @escaping (AppSnapshotDTO) -> Void) -> UUID {
@@ -322,8 +330,11 @@ final class DaemonController {
     }
 
     func updateRule(_ payload: UpdateRulePayloadDTO) async -> AppSnapshotDTO {
-        guard let uuid = UUID(uuidString: payload.ruleID),
-              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+        // The folder is read first: the rules can change while this waits.
+        let currentFiles = payload.customPrefix == nil
+            ? []
+            : await directFilenames(ruleID: payload.ruleID, relativePath: "")
+        guard let idx = ruleIndex(payload.ruleID) else {
             return await buildSnapshot()
         }
 
@@ -343,10 +354,6 @@ final class DaemonController {
             rule.knownPrefixes.insert(previousEffectivePrefix)
             rule.knownPrefixes.insert(nextEffective)
             if previousEffectivePrefix.caseInsensitiveCompare(nextEffective) != .orderedSame {
-                let folderPath = rule.folderPath
-                let currentFiles = await Task.detached(priority: .userInitiated) {
-                    FileSystemRenamer.listDirectRegularFilenames(in: folderPath)
-                }.value
                 rule.baselineFilenames.formUnion(currentFiles)
             }
         }
@@ -387,15 +394,28 @@ final class DaemonController {
         return await persistAndReturnSnapshot(refreshFSEvents: true)
     }
 
+    private func ruleIndex(_ ruleID: String) -> Int? {
+        guard let uuid = UUID(uuidString: ruleID) else { return nil }
+        return state.rules.firstIndex { $0.id == uuid }
+    }
+
+    private func directFilenames(ruleID: String, relativePath: String) async -> [String] {
+        guard let idx = ruleIndex(ruleID) else { return [] }
+        let folder = URL(fileURLWithPath: state.rules[idx].folderPath).appendingPathComponent(relativePath).path
+        return await Task.detached(priority: .userInitiated) {
+            FileSystemRenamer.listDirectRegularFilenames(in: folder)
+        }.value
+    }
+
     func setSubfolderOverride(_ payload: SetSubfolderOverridePayloadDTO) async -> AppSnapshotDTO {
-        guard let uuid = UUID(uuidString: payload.ruleID),
-              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+        let currentFiles = await directFilenames(ruleID: payload.ruleID, relativePath: payload.relativePath)
+        guard let idx = ruleIndex(payload.ruleID) else {
             return await buildSnapshot()
         }
 
         var rule = state.rules[idx]
-        let subDirURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(payload.relativePath)
-        let folderName = subDirURL.lastPathComponent
+        let folderName = URL(fileURLWithPath: rule.folderPath)
+            .appendingPathComponent(payload.relativePath).lastPathComponent
 
         var existing = rule.subfolderOverrides[payload.relativePath] ?? SubfolderOverride(relativePath: payload.relativePath)
         let previousTrimmed = FilenameSanitizer.sanitizePrefix(existing.customPrefix)
@@ -412,10 +432,6 @@ final class DaemonController {
         existing.knownPrefixes.insert(nextEffective)
 
         if previousEffective.caseInsensitiveCompare(nextEffective) != .orderedSame {
-            let subPath = subDirURL.path
-            let currentFiles = await Task.detached(priority: .userInitiated) {
-                FileSystemRenamer.listDirectRegularFilenames(in: subPath)
-            }.value
             existing.baselineFilenames.formUnion(currentFiles)
         }
 
@@ -425,17 +441,13 @@ final class DaemonController {
     }
 
     func removeSubfolderOverride(ruleID: String, relativePath: String) async -> AppSnapshotDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
+        let currentFiles = await directFilenames(ruleID: ruleID, relativePath: relativePath)
+        guard let idx = ruleIndex(ruleID) else {
             return await buildSnapshot()
         }
 
         var rule = state.rules[idx]
         if let current = rule.subfolderOverrides[relativePath] {
-            let subPath = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(relativePath).path
-            let currentFiles = await Task.detached(priority: .userInitiated) {
-                FileSystemRenamer.listDirectRegularFilenames(in: subPath)
-            }.value
             var cleaned = current
             cleaned.customPrefix = ""
             cleaned.isPaused = false
@@ -645,10 +657,7 @@ final class DaemonController {
                 }
             }
             state.rules[currentIdx] = updatedRule
-            state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
-            if state.recentActivity.count > 200 {
-                state.recentActivity = Array(state.recentActivity.prefix(200))
-            }
+            recordRenames(completed)
             persistAndBroadcast(refreshFSEvents: false)
         } else {
             broadcastSnapshot()
@@ -711,7 +720,12 @@ final class DaemonController {
                     if caseOnly {
                         let tmpURL = dirURL.appendingPathComponent(".verso-series-\(UUID().uuidString)")
                         try fm.moveItem(at: srcURL, to: tmpURL)
-                        try fm.moveItem(at: tmpURL, to: dstURL)
+                        do {
+                            try fm.moveItem(at: tmpURL, to: dstURL)
+                        } catch {
+                            try? fm.moveItem(at: tmpURL, to: srcURL)
+                            throw error
+                        }
                     } else {
                         try fm.moveItem(at: srcURL, to: dstURL)
                     }
@@ -773,10 +787,7 @@ final class DaemonController {
             }
 
             state.rules[currentIdx] = updatedRule
-            state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
-            if state.recentActivity.count > 200 {
-                state.recentActivity = Array(state.recentActivity.prefix(200))
-            }
+            recordRenames(completed)
             persistAndBroadcast(refreshFSEvents: false)
         } else {
             broadcastSnapshot()
@@ -1045,12 +1056,19 @@ final class DaemonController {
             updatedRule.subfolderOverrides = migratedOverrides
             state.rules[currentIdx] = updatedRule
 
-            if !completedFiles.isEmpty {
-                state.recentActivity.insert(contentsOf: completedFiles.reversed(), at: 0)
-                if state.recentActivity.count > 200 {
-                    state.recentActivity = Array(state.recentActivity.prefix(200))
-                }
+            let rootURL = URL(fileURLWithPath: updatedRule.folderPath, isDirectory: true)
+            let folderMoves = renamedFolders.map { move in
+                SharedCore.Rename(
+                    from: rootURL.appendingPathComponent(move.oldRel).path,
+                    to: rootURL.appendingPathComponent(move.newRel).path
+                )
             }
+            followMovedFolders(folderMoves)
+            recordRenames(completedFiles.map { record in
+                var moved = record
+                moved.directoryPath = Self.path(record.directoryPath, after: folderMoves)
+                return moved
+            })
             persistAndBroadcast(refreshFSEvents: false)
         } else {
             broadcastSnapshot()
@@ -1199,11 +1217,11 @@ final class DaemonController {
         let ruleSnapshot = state.rules[ruleIdx]
         let isEN = state.uiLanguage == "en"
 
-        let (touchedDirs, learnedRoutes, firstError) = await Task.detached(priority: .userInitiated) {
-            () -> (Set<String>, [String: String], String?) in
+        let (moves, learnedRoutes, firstError) = await Task.detached(priority: .userInitiated) {
+            () -> ([SharedCore.Rename], [String: String], String?) in
             let fm = FileManager.default
             let rootURL = URL(fileURLWithPath: ruleSnapshot.folderPath, isDirectory: true).standardizedFileURL
-            var dirs: Set<String> = []
+            var moves: [SharedCore.Rename] = []
             var routes: [String: String] = [:]
             var errMsg: String?
 
@@ -1221,7 +1239,8 @@ final class DaemonController {
                     targetRel = cleanName
                 } else {
                     let cleanRel = decision.targetSubfolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-                    guard !cleanRel.isEmpty else { continue }
+                    // A destination can never leave the watched folder.
+                    guard !cleanRel.isEmpty, !cleanRel.split(separator: "/").contains("..") else { continue }
                     targetRel = cleanRel
                 }
 
@@ -1239,8 +1258,7 @@ final class DaemonController {
                     continue
                 }
 
-                var movedAny = false
-                for filename in decision.filenames {
+                for filename in decision.filenames where !filename.contains("/") {
                     let srcURL = rootURL.appendingPathComponent(filename)
                     guard fm.fileExists(atPath: srcURL.path) else { continue }
 
@@ -1257,7 +1275,7 @@ final class DaemonController {
 
                     do {
                         try fm.moveItem(at: srcURL, to: dstURL)
-                        movedAny = true
+                        moves.append(SharedCore.Rename(from: srcURL.path, to: dstURL.path))
                     } catch {
                         if errMsg == nil {
                             errMsg = isEN
@@ -1267,16 +1285,14 @@ final class DaemonController {
                     }
                 }
 
-                if movedAny {
-                    dirs.insert(targetDirURL.standardizedFileURL.path)
-                }
                 if decision.rememberRoute && !decision.normalizedKeyword.isEmpty {
                     routes[decision.normalizedKeyword] = targetRel
                 }
             }
 
-            return (dirs, routes, errMsg)
+            return (moves, routes, errMsg)
         }.value
+        core.followRenames(moves)
 
         if let firstError {
             lastError = firstError
@@ -1291,8 +1307,9 @@ final class DaemonController {
             persistAndBroadcast(refreshFSEvents: false)
         }
 
-        if !touchedDirs.isEmpty {
-            await processChangedDirectories(touchedDirs, bypassGlobalPause: true)
+        if !moves.isEmpty {
+            let folders = Self.parentDirectories(of: moves.map(\.to))
+            await processChangedDirectories(folders, bypassGlobalPause: true)
         } else {
             broadcastSnapshot()
         }
@@ -1370,10 +1387,7 @@ final class DaemonController {
                 }
             }
             state.rules[currentIdx] = updatedRule
-            state.recentActivity.insert(contentsOf: completed.reversed(), at: 0)
-            if state.recentActivity.count > 200 {
-                state.recentActivity = Array(state.recentActivity.prefix(200))
-            }
+            recordRenames(completed)
             persistAndBroadcast(refreshFSEvents: false)
         } else {
             broadcastSnapshot()
@@ -1420,6 +1434,10 @@ final class DaemonController {
 
     /// Reverts the entire most recent batch of renames (or the single latest rename if unbatched) in one atomic step.
     func undoLatestBatch() async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         guard let latest = state.recentActivity.first else {
             return await buildSnapshot()
         }
@@ -1522,6 +1540,7 @@ final class DaemonController {
                     state.rules[ruleIdx] = rule
                 }
             }
+            core.followRenames(revertedRecords.map(Self.reverseRename))
             state.recentActivity.removeAll { revertedIDs.contains($0.id) }
             persistAndBroadcast(refreshFSEvents: false)
         } else {
@@ -1533,6 +1552,10 @@ final class DaemonController {
 
     /// Reverts a recorded rename atomically and registers the restored filename in baseline protection so FSEvents does not re-stamp it.
     func undoRename(recordID: String?) async -> AppSnapshotDTO {
+        if state.masterFilesLocked {
+            lastError = masterLockErrorMessage()
+            return await buildAndBroadcastSnapshot()
+        }
         let targetIndex: Int?
         if let rawID = recordID, !rawID.isEmpty, let uuid = UUID(uuidString: rawID) {
             targetIndex = state.recentActivity.firstIndex(where: { $0.id == uuid })
@@ -1605,6 +1628,7 @@ final class DaemonController {
                 state.rules[ruleIdx] = rule
             }
 
+            core.followRenames([Self.reverseRename(record)])
             state.recentActivity.removeAll { $0.id == record.id }
             lastError = nil
             persistAndBroadcast(refreshFSEvents: false)
@@ -1628,6 +1652,46 @@ final class DaemonController {
         }
 
         return await buildSnapshot()
+    }
+
+    /// Adds finished renames to the history and tells the core where the photos went.
+    private func recordRenames(_ records: [RenameRecord]) {
+        guard !records.isEmpty else { return }
+        state.recentActivity.insert(contentsOf: records.reversed(), at: 0)
+        RenameHistory.trim(&state.recentActivity)
+        core.followRenames(records.map { record in
+            let folder = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
+            return SharedCore.Rename(
+                from: folder.appendingPathComponent(record.originalFilename).path,
+                to: record.destinationPath
+            )
+        })
+    }
+
+    private nonisolated static func reverseRename(_ record: RenameRecord) -> SharedCore.Rename {
+        let folder = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
+        return SharedCore.Rename(
+            from: record.destinationPath,
+            to: folder.appendingPathComponent(record.originalFilename).path
+        )
+    }
+
+    /// Keeps both undo histories valid after folders were renamed. Order matters: deepest first.
+    private func followMovedFolders(_ moves: [SharedCore.Rename]) {
+        guard !moves.isEmpty else { return }
+        for index in state.recentActivity.indices {
+            let path = state.recentActivity[index].directoryPath
+            state.recentActivity[index].directoryPath = Self.path(path, after: moves)
+        }
+        core.followRenames(moves)
+    }
+
+    private nonisolated static func path(_ path: String, after moves: [SharedCore.Rename]) -> String {
+        moves.reduce(path) { current, move in
+            if current == move.from { return move.to }
+            guard current.hasPrefix(move.from + "/") else { return current }
+            return move.to + current.dropFirst(move.from.count)
+        }
     }
 
     private enum UndoFailure: Error, Sendable {
@@ -1940,200 +2004,100 @@ final class DaemonController {
         return sortMediaSummaries(results)
     }
 
-    /// Applies a metadata patch (date, GPS, location, people, face regions, caption) across multiple selected photos with Undo capture.
+    /// Applies one metadata patch to every selected photo.
     func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
-        if state.masterFilesLocked {
-            let msg = masterLockErrorMessage()
-            lastError = msg
-            broadcastSnapshot()
-            return ApplyMetadataBatchResultDTO(
-                updatedCount: 0,
-                failedCount: payload.filePaths.count,
-                firstError: msg,
-                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
-            )
+        let edits = payload.filePaths.map { SharedCore.MetadataEdit(path: $0, patch: payload.patch) }
+        let group = payload.undoGroupID ?? UUID().uuidString
+        return await editPhotos(payload.filePaths) { core in
+            try core.applyMetadata(edits, undoGroup: group)
         }
-        let paths = payload.filePaths
-        let basePatch = payload.patch
-        let affectedDirs = Set(paths.map {
-            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
-        })
-        inFlightDirectories.formUnion(affectedDirs)
-        defer {
-            let suppressUntil = Date().addingTimeInterval(2.5)
-            for dir in affectedDirs {
-                inFlightDirectories.remove(dir)
-                suppressedMetadataDirectories[dir] = suppressUntil
-            }
-        }
-
-        let (updated, failed, firstErr, undoItems, refreshedItems) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)], [MediaMetadataSummary]) in
-            var okCount = 0
-            var failCount = 0
-            var errText: String?
-            var backups: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
-            var refreshed: [MediaMetadataSummary] = []
-
-            // Fast batch path when applying a uniform non-face metadata patch across multiple photos
-            if paths.count > 1 && basePatch.faceRegions == nil {
-                var prePatches: [(filePath: String, previousPatch: MediaMetadataPatch, relFolder: String)] = []
-                for path in paths {
-                    let before = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
-                    let prevPatch = MediaMetadataPatch(
-                        exifDateString: before?.captureDateRaw ?? "",
-                        iptcDateString: nil,
-                        gps: before?.gps,
-                        city: before?.city ?? "",
-                        state: before?.state ?? "",
-                        country: before?.country ?? "",
-                        sublocation: before?.sublocation ?? "",
-                        caption: before?.caption ?? "",
-                        people: before?.people ?? [],
-                        faceRegions: before?.faceRegions ?? []
-                    )
-                    prePatches.append((path, prevPatch, before?.relativeFolder ?? ""))
-                }
-                do {
-                    try MediaMetadataWriter.applyBatch(basePatch, toFilePaths: paths)
-                    okCount = paths.count
-                    backups = prePatches.map { ($0.filePath, $0.previousPatch) }
-                    for item in prePatches {
-                        if let after = MediaMetadataInspector.inspect(
-                            filePath: item.filePath,
-                            relativeFolder: item.relFolder,
-                            allowCloudDownload: true
-                        ) {
-                            refreshed.append(after)
-                        }
-                    }
-                    return (okCount, 0, nil, backups, refreshed)
-                } catch {
-                    // Fall through to per-file writes so partial progress and exact errors are captured
-                }
-            }
-
-            for path in paths {
-                let before = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
-                let prevPatch = MediaMetadataPatch(
-                    exifDateString: before?.captureDateRaw ?? "",
-                    iptcDateString: nil,
-                    gps: before?.gps,
-                    city: before?.city ?? "",
-                    state: before?.state ?? "",
-                    country: before?.country ?? "",
-                    sublocation: before?.sublocation ?? "",
-                    caption: before?.caption ?? "",
-                    people: before?.people ?? [],
-                    faceRegions: before?.faceRegions ?? []
-                )
-
-                // If faceRegions were updated without an explicit people list, merge named faces into keywords automatically.
-                var effectivePatch = basePatch
-                if let faces = basePatch.faceRegions, basePatch.people == nil {
-                    let faceNames = faces
-                        .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
-                    if !faceNames.isEmpty {
-                        var merged = before?.people ?? []
-                        for name in faceNames where !merged.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
-                            merged.append(name)
-                        }
-                        effectivePatch.people = merged
-                    }
-                }
-
-                do {
-                    try MediaMetadataWriter.apply(effectivePatch, toFilePath: path)
-                    okCount += 1
-                    backups.append((path, prevPatch))
-                    if let after = MediaMetadataInspector.inspect(
-                        filePath: path,
-                        relativeFolder: before?.relativeFolder ?? "",
-                        allowCloudDownload: true
-                    ) {
-                        refreshed.append(after)
-                    }
-                } catch {
-                    failCount += 1
-                    if errText == nil {
-                        errText = error.localizedDescription
-                    }
-                }
-            }
-            return (okCount, failCount, errText, backups, refreshed)
-        }.value
-
-        if !undoItems.isEmpty {
-            lastMetadataUndoBatch = undoItems
-        }
-        if let firstErr {
-            lastError = firstErr
-            broadcastSnapshot()
-        }
-
-        return ApplyMetadataBatchResultDTO(
-            updatedCount: updated,
-            failedCount: failed,
-            firstError: firstErr,
-            canUndoMetadata: !lastMetadataUndoBatch.isEmpty,
-            updatedItems: refreshedItems
-        )
     }
 
+    /// Reverts the latest metadata action, rotations and approved faces included.
     func undoMetadataBatch() async -> ApplyMetadataBatchResultDTO {
-        let items = lastMetadataUndoBatch
-        guard !items.isEmpty else {
+        await editPhotos(nil) { core in
+            try core.undoMetadata()
+        }
+    }
+
+    /// Reverts the most recent action, whether it renamed photos or changed their metadata.
+    func undoLatestAction() async -> UndoLatestActionResultDTO {
+        let core = self.core
+        let editedAt = await Task.detached { core.latestMetadataActionDate }.value
+        let renamedAt = state.recentActivity.first?.timestamp
+        if let editedAt, editedAt >= renamedAt ?? .distantPast {
+            return UndoLatestActionResultDTO(kind: "metadata", metadata: await undoMetadataBatch())
+        }
+        guard renamedAt != nil else {
+            return UndoLatestActionResultDTO(kind: "none")
+        }
+        return UndoLatestActionResultDTO(kind: "rename", snapshot: await undoLatestBatch())
+    }
+
+    /// Single path for every change made inside photos: it holds the master lock, keeps the folder
+    /// watcher quiet and reads the changed photos again. `paths` is `nil` when the core picks them.
+    private func editPhotos(
+        _ paths: [String]?,
+        operation: @escaping @Sendable (SharedCore) throws -> [SharedCore.FileOutcome]
+    ) async -> ApplyMetadataBatchResultDTO {
+        let core = self.core
+        if state.masterFilesLocked {
+            let message = masterLockErrorMessage()
+            lastError = message
+            broadcastSnapshot()
             return ApplyMetadataBatchResultDTO(
                 updatedCount: 0,
-                failedCount: 0,
-                firstError: nil,
-                canUndoMetadata: false
+                failedCount: paths?.count ?? 0,
+                firstError: message,
+                canUndoMetadata: await Task.detached { core.canUndoMetadata }.value
             )
         }
-        lastMetadataUndoBatch = []
-        let affectedDirs = Set(items.map {
-            URL(fileURLWithPath: $0.filePath).deletingLastPathComponent().standardizedFileURL.path
-        })
-        inFlightDirectories.formUnion(affectedDirs)
-        defer {
-            let suppressUntil = Date().addingTimeInterval(2.5)
-            for dir in affectedDirs {
-                inFlightDirectories.remove(dir)
-                suppressedMetadataDirectories[dir] = suppressUntil
-            }
-        }
 
-        let (updated, failed, firstErr, refreshedItems) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?, [MediaMetadataSummary]) in
-            var okCount = 0
-            var failCount = 0
-            var errText: String?
-            var refreshed: [MediaMetadataSummary] = []
-            for item in items {
-                do {
-                    try MediaMetadataWriter.apply(item.previousPatch, toFilePath: item.filePath)
-                    okCount += 1
-                    if let after = MediaMetadataInspector.inspect(filePath: item.filePath, allowCloudDownload: true) {
-                        refreshed.append(after)
-                    }
-                } catch {
-                    failCount += 1
-                    if errText == nil {
-                        errText = error.localizedDescription
-                    }
+        let directories = Self.parentDirectories(of: paths ?? [])
+        inFlightDirectories.formUnion(directories)
+        let (result, editedPaths) = await Task.detached(priority: .userInitiated) {
+            () -> (ApplyMetadataBatchResultDTO, [String]) in
+            do {
+                let outcomes = try operation(core)
+                let edited = outcomes.filter { $0.error == nil }.map(\.path)
+                let failure = outcomes.first { $0.error != nil }
+                let updatedItems = edited.compactMap { path -> MediaMetadataSummary? in
+                    MetadataCache.shared.invalidate(filePath: path)
+                    return MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
                 }
+                let result = ApplyMetadataBatchResultDTO(
+                    updatedCount: edited.count,
+                    failedCount: outcomes.count - edited.count,
+                    firstError: failure.map {
+                        "\(URL(fileURLWithPath: $0.path).lastPathComponent): \($0.error?.detail ?? "")"
+                    },
+                    firstErrorCode: failure?.error?.code,
+                    canUndoMetadata: core.canUndoMetadata,
+                    updatedItems: updatedItems
+                )
+                return (result, edited)
+            } catch {
+                let result = ApplyMetadataBatchResultDTO(
+                    updatedCount: 0,
+                    failedCount: paths?.count ?? 0,
+                    firstError: error.localizedDescription,
+                    canUndoMetadata: core.canUndoMetadata
+                )
+                return (result, [])
             }
-            return (okCount, failCount, errText, refreshed)
         }.value
 
-        return ApplyMetadataBatchResultDTO(
-            updatedCount: updated,
-            failedCount: failed,
-            firstError: firstErr,
-            canUndoMetadata: false,
-            updatedItems: refreshedItems
-        )
+        canUndoMetadata = result.canUndoMetadata
+        let quietUntil = Date().addingTimeInterval(2.5)
+        inFlightDirectories.subtract(directories)
+        for directory in directories.union(Self.parentDirectories(of: editedPaths)) {
+            suppressedMetadataDirectories[directory] = quietUntil
+        }
+        return result
+    }
+
+    private nonisolated static func parentDirectories(of paths: [String]) -> Set<String> {
+        Set(paths.map { URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path })
     }
 
     func revealInFinder(path: String) {
@@ -2255,9 +2219,9 @@ final class DaemonController {
                     let readyRoutes = inboxPlan.autoRoutes.filter { stableSet.contains($0.filename) }
                     if !readyRoutes.isEmpty {
                         let rootURL = URL(fileURLWithPath: dirPath, isDirectory: true)
-                        let movedDirs: Set<String> = await Task.detached(priority: .userInitiated) {
+                        let moves = await Task.detached(priority: .userInitiated) { () -> [SharedCore.Rename] in
                             let fm = FileManager.default
-                            var touched: Set<String> = []
+                            var moves: [SharedCore.Rename] = []
                             for route in readyRoutes {
                                 let srcURL = rootURL.appendingPathComponent(route.filename)
                                 let targetDirURL = rootURL.appendingPathComponent(route.targetRelativeSubfolder, isDirectory: true)
@@ -2274,13 +2238,14 @@ final class DaemonController {
                                     dstURL = targetDirURL.appendingPathComponent(unique)
                                 }
                                 if (try? fm.moveItem(at: srcURL, to: dstURL)) != nil {
-                                    touched.insert(targetDirURL.standardizedFileURL.path)
+                                    moves.append(SharedCore.Rename(from: srcURL.path, to: dstURL.path))
                                 }
                             }
-                            return touched
+                            return moves
                         }.value
-                        if !movedDirs.isEmpty {
-                            routedTargetDirectories.formUnion(movedDirs)
+                        if !moves.isEmpty {
+                            core.followRenames(moves)
+                            routedTargetDirectories.formUnion(Self.parentDirectories(of: moves.map(\.to)))
                             didMutate = true
                         }
                     }
@@ -2326,6 +2291,7 @@ final class DaemonController {
                     }.value
 
                     if let updatedPath = renamedPath {
+                        followMovedFolders([SharedCore.Rename(from: dirPath, to: updatedPath)])
                         dirPath = updatedPath
                         didMutate = true
                     }
@@ -2390,10 +2356,7 @@ final class DaemonController {
                     copy.batchID = batchID
                     return copy
                 }
-                state.recentActivity.insert(contentsOf: stampedRecords.reversed(), at: 0)
-                if state.recentActivity.count > 200 {
-                    state.recentActivity = Array(state.recentActivity.prefix(200))
-                }
+                recordRenames(stampedRecords)
                 didMutate = true
             }
         }
@@ -3245,77 +3208,20 @@ final class DaemonController {
         }.value
     }
 
-    func rotateMediaLossless(filePaths: [String], degreesClockwise: Int) async -> ApplyMetadataBatchResultDTO {
-        let cleanPaths = filePaths.filter { !$0.isEmpty }
-        if state.masterFilesLocked {
-            let msg = masterLockErrorMessage()
-            lastError = msg
-            broadcastSnapshot()
-            return ApplyMetadataBatchResultDTO(
-                updatedCount: 0,
-                failedCount: cleanPaths.count,
-                firstError: msg,
-                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+    func rotateMediaLossless(
+        filePaths: [String],
+        degreesClockwise: Int,
+        undoGroupID: String?
+    ) async -> ApplyMetadataBatchResultDTO {
+        let paths = filePaths.filter { !$0.isEmpty }
+        let group = undoGroupID ?? UUID().uuidString
+        return await editPhotos(paths) { core in
+            let outcomes = try core.rotatePhotos(paths, degreesClockwise: degreesClockwise, undoGroup: group)
+            VersoIndexDB.shared.clearSuggestedRotation(
+                forPaths: outcomes.filter { $0.error == nil }.map(\.path)
             )
+            return outcomes
         }
-        guard !cleanPaths.isEmpty else {
-            return ApplyMetadataBatchResultDTO(
-                updatedCount: 0,
-                failedCount: 0,
-                firstError: nil,
-                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
-            )
-        }
-
-        let affectedDirs = Set(cleanPaths.map {
-            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
-        })
-        inFlightDirectories.formUnion(affectedDirs)
-        defer {
-            let suppressUntil = Date().addingTimeInterval(2.5)
-            for dir in affectedDirs {
-                inFlightDirectories.remove(dir)
-                suppressedMetadataDirectories[dir] = suppressUntil
-            }
-        }
-
-        let (updated, failed, firstErr, refreshed) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?, [MediaMetadataSummary]) in
-            var ok = 0
-            var fail = 0
-            var errMsg: String?
-            var out: [MediaMetadataSummary] = []
-
-            for path in cleanPaths {
-                do {
-                    _ = try MediaMetadataWriter.rotateLossless(filePath: path, degreesClockwise: degreesClockwise)
-                    ok += 1
-                    VersoIndexDB.shared.clearSuggestedRotation(forPaths: [path])
-                    if let after = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true) {
-                        out.append(after)
-                    }
-                } catch {
-                    fail += 1
-                    if errMsg == nil {
-                        errMsg = error.localizedDescription
-                    }
-                }
-            }
-            return (ok, fail, errMsg, out)
-        }.value
-
-        if let firstErr {
-            lastError = firstErr
-            broadcastSnapshot()
-        }
-
-        return ApplyMetadataBatchResultDTO(
-            updatedCount: updated,
-            failedCount: failed,
-            firstError: firstErr,
-            canUndoMetadata: !lastMetadataUndoBatch.isEmpty,
-            updatedItems: refreshed
-        )
     }
 
     func splitFlatbedScan(filePath: String) async throws -> SplitFlatbedScanResultDTO {
@@ -3491,114 +3397,18 @@ final class DaemonController {
         }.value
     }
 
-    /// Merges approved face suggestions into each photo's existing XMP face regions and IPTC/XMP keywords with Undo capture.
+    /// Adds the approved faces to the ones already stored in each photo.
     func approveFaceSuggestions(_ payload: ApproveFaceSuggestionsPayloadDTO) async -> ApplyMetadataBatchResultDTO {
-        guard !payload.approvals.isEmpty else {
-            return ApplyMetadataBatchResultDTO(
-                updatedCount: 0,
-                failedCount: 0,
-                firstError: nil,
-                canUndoMetadata: !lastMetadataUndoBatch.isEmpty
+        let approvals = Dictionary(grouping: payload.approvals, by: \.filePath)
+        let edits = approvals.map { path, items in
+            SharedCore.MetadataEdit(
+                path: path,
+                patch: MediaMetadataPatch(addedFaceRegions: items.map(\.faceRegion))
             )
         }
-
-        // Group approvals by filePath so each photo is written atomically once.
-        var grouped: [String: [FaceRegion]] = [:]
-        for item in payload.approvals {
-            grouped[item.filePath, default: []].append(item.faceRegion)
+        let group = payload.undoGroupID ?? UUID().uuidString
+        return await editPhotos(edits.map(\.path)) { core in
+            try core.applyMetadata(edits, undoGroup: group)
         }
-
-        let affectedDirs = Set(grouped.keys.map {
-            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
-        })
-        inFlightDirectories.formUnion(affectedDirs)
-        defer {
-            let suppressUntil = Date().addingTimeInterval(2.5)
-            for dir in affectedDirs {
-                inFlightDirectories.remove(dir)
-                suppressedMetadataDirectories[dir] = suppressUntil
-            }
-        }
-
-        let groupedCopy = grouped
-        let (updated, failed, firstErr, undoItems, refreshedItems) = await Task.detached(priority: .userInitiated) {
-            () -> (Int, Int, String?, [(filePath: String, previousPatch: MediaMetadataPatch)], [MediaMetadataSummary]) in
-            var okCount = 0
-            var failCount = 0
-            var errText: String?
-            var backups: [(filePath: String, previousPatch: MediaMetadataPatch)] = []
-            var refreshed: [MediaMetadataSummary] = []
-
-            for (path, newFaces) in groupedCopy {
-                let before = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true)
-                let prevPatch = MediaMetadataPatch(
-                    exifDateString: before?.captureDateRaw ?? "",
-                    iptcDateString: nil,
-                    gps: before?.gps,
-                    city: before?.city ?? "",
-                    state: before?.state ?? "",
-                    country: before?.country ?? "",
-                    sublocation: before?.sublocation ?? "",
-                    caption: before?.caption ?? "",
-                    people: before?.people ?? [],
-                    faceRegions: before?.faceRegions ?? []
-                )
-
-                var mergedFaces = before?.faceRegions ?? []
-                for incoming in newFaces {
-                    if let existingIdx = mergedFaces.firstIndex(where: { existing in
-                        FaceDetector.regionsOverlap(existing, incoming)
-                    }) {
-                        mergedFaces[existingIdx].name = incoming.name
-                    } else {
-                        mergedFaces.append(incoming)
-                    }
-                }
-
-                var mergedPeople = before?.people ?? []
-                for face in mergedFaces {
-                    let clean = face.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !clean.isEmpty, !mergedPeople.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
-                        mergedPeople.append(clean)
-                    }
-                }
-
-                let patch = MediaMetadataPatch(
-                    people: mergedPeople,
-                    faceRegions: mergedFaces
-                )
-
-                do {
-                    try MediaMetadataWriter.apply(patch, toFilePath: path)
-                    okCount += 1
-                    backups.append((path, prevPatch))
-                    if let after = MediaMetadataInspector.inspect(filePath: path, allowCloudDownload: true) {
-                        refreshed.append(after)
-                    }
-                } catch {
-                    failCount += 1
-                    if errText == nil {
-                        errText = error.localizedDescription
-                    }
-                }
-            }
-            return (okCount, failCount, errText, backups, refreshed)
-        }.value
-
-        if !undoItems.isEmpty {
-            lastMetadataUndoBatch = undoItems
-        }
-        if let firstErr {
-            lastError = firstErr
-            broadcastSnapshot()
-        }
-
-        return ApplyMetadataBatchResultDTO(
-            updatedCount: updated,
-            failedCount: failed,
-            firstError: firstErr,
-            canUndoMetadata: !lastMetadataUndoBatch.isEmpty,
-            updatedItems: refreshedItems
-        )
     }
 }

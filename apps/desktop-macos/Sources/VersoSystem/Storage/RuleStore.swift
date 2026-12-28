@@ -56,13 +56,34 @@ public final class RuleStore: Sendable {
         }
     }
 
+    /// Loads the state. A file that cannot be read is set aside, never overwritten, and the copy
+    /// made at the last successful start is used instead.
     public func load() -> PersistedAppState {
-        guard FileManager.default.fileExists(atPath: fileURL.path),
-              let data = try? Data(contentsOf: fileURL) else {
-            let preferredLang = Locale.preferredLanguages.first?.lowercased().hasPrefix("fr") == true ? "fr" : "en"
-            return PersistedAppState(uiLanguage: preferredLang)
+        if let state = read(fileURL) {
+            let backup = sibling("backup")
+            if let data = try? Data(contentsOf: fileURL) {
+                try? data.write(to: backup, options: .atomic)
+            }
+            return state
         }
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            let seconds = Int(Date().timeIntervalSince1970)
+            try? FileManager.default.moveItem(at: fileURL, to: sibling("damaged-\(seconds)"))
+        }
+        if let state = read(sibling("backup")) {
+            return state
+        }
+        let prefersFrench = Locale.preferredLanguages.first?.lowercased().hasPrefix("fr") == true
+        return PersistedAppState(uiLanguage: prefersFrench ? "fr" : "en")
+    }
 
+    private func sibling(_ label: String) -> URL {
+        let stem = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent().appendingPathComponent("\(stem).\(label).json")
+    }
+
+    private func read(_ url: URL) -> PersistedAppState? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -73,11 +94,7 @@ public final class RuleStore: Sendable {
             }
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid ISO8601 date: \(text)")
         }
-        if let decoded = try? decoder.decode(PersistedAppState.self, from: data) {
-            return decoded
-        }
-
-        return PersistedAppState()
+        return try? decoder.decode(PersistedAppState.self, from: data)
     }
 
     public func save(_ state: PersistedAppState) throws {

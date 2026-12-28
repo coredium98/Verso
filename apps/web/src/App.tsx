@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { versoBridge } from "./bridge/client";
+import { versoBridge, type BridgeCommandMap, type SnapshotCommand } from "./bridge/client";
+import { clearMediaScopeCacheForRule, publishUpdatedMediaItems } from "./hooks/useFolderMediaStore";
+import { describeEditFailure } from "./utils/photoEdits";
 import { ActivityAndInspector } from "./components/ActivityAndInspector";
 import { CapitalizeFoldersDialog } from "./components/CapitalizeFoldersDialog";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -232,6 +234,8 @@ export function App() {
     };
   }, [applySnapshot]);
 
+  const inspectedActivityRef = useRef<string | null>(null);
+
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((prev) => {
       const next = !prev;
@@ -305,16 +309,33 @@ export function App() {
     void versoBridge.invoke("setWindowTitle", { title });
   }, [selectedRule]);
 
-  const handleCreateSubfolder = useCallback(
-    async (ruleID: string, folderName: string) => {
+  const reportError = useCallback((err: unknown) => {
+    setClientError(err instanceof Error ? err.message : String(err));
+  }, []);
+
+  /** Runs a command that answers with the new state. Shows the error and returns `null` when it fails. */
+  const runCommand = useCallback(
+    async <K extends SnapshotCommand>(
+      command: K,
+      payload?: BridgeCommandMap[K]["payload"],
+    ): Promise<AppSnapshot | null> => {
       try {
-        const next = await versoBridge.invoke("createSubfolder", { ruleID, folderName });
+        const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
         applySnapshot(next);
+        return next;
       } catch (err: unknown) {
         setClientError(err instanceof Error ? err.message : String(err));
+        return null;
       }
     },
     [applySnapshot],
+  );
+
+  const handleCreateSubfolder = useCallback(
+    async (ruleID: string, folderName: string) => {
+      await runCommand("createSubfolder", { ruleID, folderName });
+    },
+    [runCommand],
   );
 
   const handleOpenRootInbox = useCallback(async (ruleID: string) => {
@@ -332,18 +353,14 @@ export function App() {
     if (!pendingRootInbox) return;
     const { ruleID } = pendingRootInbox;
     setPendingRootInbox(null);
-    try {
-      const next = await versoBridge.invoke("applyRootInboxRouting", { ruleID, decisions });
-      applySnapshot(next);
-    } catch (err: unknown) {
-      setClientError(err instanceof Error ? err.message : String(err));
-    }
+    await runCommand("applyRootInboxRouting", { ruleID, decisions });
   };
 
   const handleScanNow = useCallback(
     async (ruleID: string) => {
-      const next = await versoBridge.invoke("scanRuleNow", { ruleID });
-      applySnapshot(next);
+      const next = await runCommand("scanRuleNow", { ruleID });
+      if (!next) return;
+      clearMediaScopeCacheForRule(ruleID);
       const scannedRule = next.rules.find((r) => r.id === ruleID);
       if (
         scannedRule &&
@@ -353,20 +370,19 @@ export function App() {
         await handleOpenRootInbox(ruleID);
       }
     },
-    [applySnapshot, handleOpenRootInbox],
+    [handleOpenRootInbox, runCommand],
   );
 
   const handleReauthorizeFolder = useCallback(
     async (ruleID: string) => {
-      const next = await versoBridge.invoke("reauthorizeFolder", { ruleID });
-      applySnapshot(next);
+      await runCommand("reauthorizeFolder", { ruleID });
     },
-    [applySnapshot],
+    [runCommand],
   );
 
   const handleOpenPrivacySettings = useCallback(async () => {
-    await versoBridge.invoke("openPrivacySettings");
-  }, []);
+    await versoBridge.invoke("openPrivacySettings").catch(reportError);
+  }, [reportError]);
 
   const handleRequestTrimSpaces = useCallback(
     async (ruleID: string, relativeSubfolderPath: string | null = null, silentIfEmpty = false) => {
@@ -593,9 +609,12 @@ export function App() {
     }
   };
 
-  const handleRevealPath = useCallback(async (path: string) => {
-    await versoBridge.invoke("revealInFinder", { path });
-  }, []);
+  const handleRevealPath = useCallback(
+    async (path: string) => {
+      await versoBridge.invoke("revealInFinder", { path }).catch(reportError);
+    },
+    [reportError],
+  );
 
   const handleCopyPath = useCallback(
     async (path: string) => {
@@ -610,9 +629,39 @@ export function App() {
     [snapshot?.uiLanguage],
   );
 
-  const handleQuickLook = useCallback(async (filePath: string) => {
-    await versoBridge.invoke("quickLookMedia", { filePath });
-  }, []);
+  const handleQuickLook = useCallback(
+    async (filePath: string) => {
+      await versoBridge.invoke("quickLookMedia", { filePath }).catch(reportError);
+    },
+    [reportError],
+  );
+
+  /** Command-Z: reverts the last action, whether it renamed photos or edited them. */
+  const handleUndoLatestAction = useCallback(async () => {
+    const t = getCatalog(snapshot?.uiLanguage ?? "fr");
+    try {
+      setStatusNotice(null);
+      const undone = await versoBridge.invoke("undoLatestAction");
+      if (undone.snapshot) {
+        applySnapshot(undone.snapshot);
+        setSelectedActivityID(null);
+        setInspectedMetadata(null);
+        if (!undone.snapshot.lastError) setStatusNotice({ message: t.undoRenameNotice });
+      } else if (undone.metadata) {
+        publishUpdatedMediaItems(undone.metadata.updatedItems ?? []);
+        const failure = describeEditFailure(undone.metadata, t);
+        if (failure) setClientError(failure);
+        else {
+          const count = String(undone.metadata.updatedCount);
+          setStatusNotice({ message: t.undoMetadataNotice.replace("{count}", count) });
+        }
+      } else {
+        setStatusNotice({ message: t.undoNothingNotice });
+      }
+    } catch (err: unknown) {
+      reportError(err);
+    }
+  }, [applySnapshot, reportError, snapshot?.uiLanguage]);
 
   const handleUndoLatestBatch = useCallback(async () => {
     try {
@@ -693,6 +742,9 @@ export function App() {
         case "newSubfolder":
           setNewFolderTrigger((n) => n + 1);
           break;
+        case "undoLatestAction":
+          void handleUndoLatestAction();
+          break;
       }
     });
 
@@ -752,15 +804,20 @@ export function App() {
       }
 
       if (!inEditable && mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
-        if (snapshot?.recentActivity.length) {
-          e.preventDefault();
-          void handleUndoLatestBatch();
-        }
+        e.preventDefault();
+        void handleUndoLatestAction();
         return;
       }
 
-      // Spacebar Quick Look preview when an activity item is selected outside text inputs.
-      if (!inEditable && e.code === "Space" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // Spacebar Quick Look for the selected activity item. In the studio, Space opens the photo.
+      if (
+        activeTab !== "studio" &&
+        !inEditable &&
+        e.code === "Space" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
         const activeRec = snapshot?.recentActivity.find((a) => a.id === selectedActivityID);
         if (activeRec) {
           e.preventDefault();
@@ -780,7 +837,7 @@ export function App() {
     handleQuickLook,
     handleRevealPath,
     handleScanNow,
-    handleUndoLatestBatch,
+    handleUndoLatestAction,
     selectRuleAndPersist,
     selectedActivityID,
     selectedRule,
@@ -835,9 +892,8 @@ export function App() {
 
   const handleAddFolder = async () => {
     const prevIDs = new Set(snapshot?.rules.map((r) => r.id) ?? []);
-    const next = await versoBridge.invoke("pickAndAddFolder", { targetMode: "subfolders" });
-    applySnapshot(next);
-    const created = next.rules.find((r) => !prevIDs.has(r.id));
+    const next = await runCommand("pickAndAddFolder", { targetMode: "subfolders" });
+    const created = next?.rules.find((r) => !prevIDs.has(r.id));
     if (created) {
       selectRuleAndPersist(created.id);
       void handleOfferPostAddCleanups(created.id);
@@ -845,60 +901,57 @@ export function App() {
   };
 
   const handleUpdateRule = async (payload: UpdateRulePayload) => {
-    const next = await versoBridge.invoke("updateRule", payload);
-    applySnapshot(next);
+    await runCommand("updateRule", payload);
   };
 
   const handleConfirmRemoveRule = async () => {
     if (!pendingRemoveRule) return;
     const idToRemove = pendingRemoveRule.id;
     setPendingRemoveRule(null);
-    const next = await versoBridge.invoke("removeRule", { ruleID: idToRemove });
-    applySnapshot(next);
+    await runCommand("removeRule", { ruleID: idToRemove });
   };
 
   const handleSaveSubfolderOverride = async (payload: SetSubfolderOverridePayload) => {
-    const next = await versoBridge.invoke("setSubfolderOverride", payload);
-    applySnapshot(next);
+    await runCommand("setSubfolderOverride", payload);
   };
 
   const handleResetSubfolderOverride = async (ruleID: string, relativePath: string) => {
-    const next = await versoBridge.invoke("removeSubfolderOverride", { ruleID, relativePath });
-    applySnapshot(next);
+    await runCommand("removeSubfolderOverride", { ruleID, relativePath });
   };
 
   const handleToggleGlobalPause = async () => {
     if (!snapshot) return;
-    const next = await versoBridge.invoke("setGlobalPause", {
+    await runCommand("setGlobalPause", {
       paused: !snapshot.isGloballyPaused,
     });
-    applySnapshot(next);
   };
 
   const handleToggleShowMenuBarExtra = async (visible: boolean) => {
-    const next = await versoBridge.invoke("setShowMenuBarExtra", { visible });
-    applySnapshot(next);
+    await runCommand("setShowMenuBarExtra", { visible });
   };
 
   const handleToggleLaunchAtLogin = async (enabled: boolean) => {
-    const next = await versoBridge.invoke("setLaunchAtLogin", { enabled });
-    applySnapshot(next);
+    await runCommand("setLaunchAtLogin", { enabled });
   };
 
   const handleChangeLanguage = async (language: UILanguage) => {
-    const next = await versoBridge.invoke("setLanguage", { language });
-    applySnapshot(next);
+    await runCommand("setLanguage", { language });
   };
 
   const handleSelectActivity = async (record: RenameRecordDTO) => {
     setSelectedActivityID(record.id);
-    const meta = await versoBridge.invoke("inspectMedia", { filePath: record.destinationPath });
-    setInspectedMetadata(meta);
+    inspectedActivityRef.current = record.id;
+    try {
+      const meta = await versoBridge.invoke("inspectMedia", { filePath: record.destinationPath });
+      // A slower answer for a row selected before must not replace this one.
+      if (inspectedActivityRef.current === record.id) setInspectedMetadata(meta);
+    } catch (err: unknown) {
+      reportError(err);
+    }
   };
 
   const handleClearActivity = async () => {
-    const next = await versoBridge.invoke("clearActivity");
-    applySnapshot(next);
+    await runCommand("clearActivity");
     setSelectedActivityID(null);
     setInspectedMetadata(null);
   };

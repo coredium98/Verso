@@ -66,3 +66,18 @@ public struct RenameRecord: Codable, Sendable, Equatable, Identifiable {
         URL(fileURLWithPath: directoryPath).appendingPathComponent(newFilename).path
     }
 }
+
+public enum RenameHistory {
+    public static let maxRecords = 10_000
+
+    /// Drops the oldest records. The latest action is always kept whole, so it can be undone.
+    public static func trim(_ records: inout [RenameRecord], limit: Int = maxRecords) {
+        guard records.count > limit else { return }
+        var kept = limit
+        if let latest = records.first?.batchID,
+           let end = records.lastIndex(where: { $0.batchID == latest }) {
+            kept = max(kept, end + 1)
+        }
+        records.removeSubrange(min(kept, records.count)...)
+    }
+}

@@ -1,0 +1,581 @@
+//! The only code that writes metadata into photos, on every platform.
+//!
+//! A write never touches the original file: ExifTool edits a copy, the copy is read back and
+//! compared with the request, and only then does it replace the original.
+
+mod error;
+mod journal;
+mod session;
+mod tags;
+
+pub use error::{EditError, ErrorCode};
+pub use session::ExifToolCommand;
+
+use crate::metadata::{MediaMetadataDTO, MediaMetadataPatch};
+use crate::safe_file::{self, TemporaryFile};
+use journal::{GroupWriter, JournalEntry, UndoJournal};
+use serde::Serialize;
+use serde_json::Value;
+use session::{ExifToolOutput, ExifToolSession};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use tags::{ContainerSupport, TagMap, TagValue};
+
+const MAX_PARALLEL_SESSIONS: usize = 4;
+const FILES_PER_SESSION: usize = 8;
+const FILES_PER_READ: usize = 50;
+
+/// One photo and the change it should receive.
+#[derive(Debug, Clone)]
+pub struct MetadataEdit {
+    pub path: PathBuf,
+    pub patch: MediaMetadataPatch,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileOutcome {
+    pub path: PathBuf,
+    pub error: Option<EditError>,
+}
+
+pub struct MetadataEngine {
+    command: Option<ExifToolCommand>,
+    journal: Mutex<UndoJournal>,
+    /// Renames reported while the history was busy. They are applied before its next use.
+    pending_renames: Mutex<Vec<(PathBuf, PathBuf)>>,
+    idle_sessions: Mutex<Vec<ExifToolSession>>,
+}
+
+impl MetadataEngine {
+    pub fn new(command: Option<ExifToolCommand>, undo_directory: PathBuf) -> Self {
+        Self {
+            command,
+            journal: Mutex::new(UndoJournal::new(undo_directory)),
+            pending_renames: Mutex::new(Vec::new()),
+            idle_sessions: Mutex::new(Vec::new()),
+        }
+    }
+
+    pub fn is_available(&self) -> bool {
+        self.command.is_some()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !lock(&self.journal).is_empty()
+    }
+
+    /// When the latest action that can be undone started, in Unix milliseconds.
+    pub fn latest_action_at(&self) -> Option<u64> {
+        lock(&self.journal).latest_started_at()
+    }
+
+    /// Applies every edit. Edits that share `group_id` with the latest action are undone with it.
+    pub fn apply(&self, edits: &[MetadataEdit], group_id: &str) -> Vec<FileOutcome> {
+        self.write_group(edits, group_id, |edit| {
+            (&edit.path, Change::Patch(&edit.patch))
+        })
+    }
+
+    /// Rotates photos through their orientation tag, without re-encoding them.
+    pub fn rotate(
+        &self,
+        paths: &[PathBuf],
+        degrees_clockwise: i64,
+        group_id: &str,
+    ) -> Vec<FileOutcome> {
+        self.write_group(paths, group_id, |path| {
+            (path, Change::Rotate(degrees_clockwise))
+        })
+    }
+
+    /// Reverts the latest action. Photos that cannot be restored stay in the history.
+    pub fn undo_latest(&self) -> Vec<FileOutcome> {
+        let journal = lock(&self.journal);
+        self.apply_pending_renames(&journal);
+        let Some(group) = journal.latest_group() else {
+            return Vec::new();
+        };
+        let entries = merge_entries(&group.entries);
+        let results = self.run_parallel(&entries, FILES_PER_SESSION, |session, entry| {
+            self.restore(session, entry)
+        });
+        let remaining: Vec<JournalEntry> = entries
+            .iter()
+            .zip(&results)
+            .filter(|(_, result)| result.is_err())
+            .map(|(entry, _)| entry.clone())
+            .collect();
+        let saved = journal.finish(&group, &remaining);
+        entries
+            .into_iter()
+            .zip(results)
+            .map(|(entry, result)| FileOutcome {
+                path: entry.path,
+                error: result.err().or_else(|| saved.clone().err()),
+            })
+            .collect()
+    }
+
+    /// Completes `items` with everything their files say: date, place, caption, people and faces.
+    /// Items whose file cannot be read are left as they are.
+    pub fn describe(&self, items: &mut [MediaMetadataDTO]) {
+        let chunks: Vec<Mutex<&mut [MediaMetadataDTO]>> =
+            items.chunks_mut(FILES_PER_READ).map(Mutex::new).collect();
+        self.run_parallel(&chunks, 1, |session, chunk| {
+            let mut chunk = lock(chunk);
+            let paths: Vec<PathBuf> = chunk.iter().map(|i| PathBuf::from(&i.file_path)).collect();
+            let found = read_many(session, &paths, tags::DETAIL_TAGS)?;
+            for (item, tags) in chunk.iter_mut().zip(found) {
+                if let Some(tags) = tags {
+                    tags::describe(&tags, item);
+                }
+            }
+            Ok(())
+        });
+    }
+
+    /// Keeps undo working after Verso renames or moves files. Never waits for a running batch.
+    pub fn follow_renames(&self, renames: &[(PathBuf, PathBuf)]) {
+        lock(&self.pending_renames).extend_from_slice(renames);
+        if let Ok(journal) = self.journal.try_lock() {
+            self.apply_pending_renames(&journal);
+        }
+    }
+
+    fn apply_pending_renames(&self, journal: &UndoJournal) {
+        let renames = std::mem::take(&mut *lock(&self.pending_renames));
+        journal.follow_renames(&renames);
+    }
+
+    /// Copies the metadata of `source` to an upright picture exported from it.
+    pub fn copy_metadata(&self, source: &Path, exported: &Path) -> Result<(), EditError> {
+        let job = (source, exported);
+        self.run_parallel(&[job], 1, |session, (source, exported)| {
+            let args = [
+                "-overwrite_original".into(),
+                "-m".into(),
+                "-n".into(),
+                "-charset".into(),
+                "filename=utf8".into(),
+                "-TagsFromFile".into(),
+                path_argument(source)?,
+                "-all:all".into(),
+                "-IFD0:Orientation=1".into(),
+                "-XMP-tiff:Orientation=".into(),
+                "-IFD1:all=".into(),
+                path_argument(exported)?,
+            ];
+            let output = session.execute(&args)?;
+            if output.stdout.contains("1 image files updated") {
+                Ok(())
+            } else {
+                Err(failure(
+                    ErrorCode::WriteFailed,
+                    "The metadata could not be copied",
+                    &output,
+                ))
+            }
+        })
+        .remove(0)
+    }
+
+    fn write_group<T: Sync>(
+        &self,
+        items: &[T],
+        group_id: &str,
+        describe: impl Fn(&T) -> (&PathBuf, Change<'_>) + Sync,
+    ) -> Vec<FileOutcome> {
+        if items.is_empty() {
+            return Vec::new();
+        }
+        let journal = lock(&self.journal);
+        self.apply_pending_renames(&journal);
+        let writer = match journal.open_group(group_id) {
+            Ok(writer) => Mutex::new(writer),
+            Err(error) => {
+                return items
+                    .iter()
+                    .map(|item| FileOutcome {
+                        path: describe(item).0.clone(),
+                        error: Some(error.clone()),
+                    })
+                    .collect()
+            }
+        };
+        // Two edits of the same photo must not race, so repeated paths run after the others.
+        let mut seen = HashSet::new();
+        let (first, repeated): (Vec<_>, Vec<_>) = items
+            .iter()
+            .map(&describe)
+            .partition(|(path, _)| seen.insert((*path).clone()));
+        let write = |session: &mut ExifToolSession, (path, change): &(&PathBuf, Change<'_>)| {
+            self.write(session, path, change, &writer)
+        };
+        let mut outcomes = Vec::with_capacity(items.len());
+        let first_results = self.run_parallel(&first, FILES_PER_SESSION, write);
+        let repeated_results: Vec<_> = repeated
+            .iter()
+            .flat_map(|item| self.run_parallel(std::slice::from_ref(item), 1, write))
+            .collect();
+        for ((path, _), result) in first
+            .into_iter()
+            .zip(first_results)
+            .chain(repeated.into_iter().zip(repeated_results))
+        {
+            outcomes.push(FileOutcome {
+                path: path.clone(),
+                error: result.err(),
+            });
+        }
+        if let Ok(writer) = writer.into_inner() {
+            writer.discard_if_empty();
+        }
+        outcomes
+    }
+
+    fn write(
+        &self,
+        session: &mut ExifToolSession,
+        path: &Path,
+        change: &Change<'_>,
+        writer: &Mutex<GroupWriter>,
+    ) -> Result<(), EditError> {
+        let support = support_for(path);
+        let touched = match change {
+            Change::Patch(patch) => tags::tags_for_patch(patch, support),
+            Change::Rotate(_) => tags::rotation_tags(support),
+        };
+        if touched.is_empty() {
+            return Ok(());
+        }
+        let before = read_tags(session, path, &touched)?;
+        let after = match change {
+            Change::Patch(patch) => tags::plan_patch(patch, &before, support)?,
+            Change::Rotate(degrees) => tags::plan_rotation(*degrees, &before, support)?,
+        };
+        let changed: TagMap = after
+            .into_iter()
+            .filter(|(tag, value)| {
+                let current = before.get(tag).unwrap_or(&TagValue::Absent);
+                current != value && !(is_blank(current) && is_blank(value))
+            })
+            .collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let entry = JournalEntry {
+            path: path.to_path_buf(),
+            before: changed
+                .keys()
+                .map(|tag| {
+                    let value = before.get(tag).cloned().unwrap_or(TagValue::Absent);
+                    (tag.clone(), value)
+                })
+                .collect(),
+            after: changed.clone(),
+        };
+        replace_verified(session, path, &changed, || lock(writer).record(&entry))
+    }
+
+    fn restore(
+        &self,
+        session: &mut ExifToolSession,
+        entry: &JournalEntry,
+    ) -> Result<(), EditError> {
+        let touched: Vec<&str> = entry.before.keys().map(String::as_str).collect();
+        let current = read_tags(session, &entry.path, &touched)?;
+        let holds = |state: &TagMap| {
+            state.iter().all(|(tag, value)| {
+                tags::values_match(tag, value, current.get(tag).unwrap_or(&TagValue::Absent))
+            })
+        };
+        // The entry is written before the photo, so an interrupted batch may not have changed it.
+        if holds(&entry.before) {
+            return Ok(());
+        }
+        if !holds(&entry.after) {
+            return Err(EditError::new(
+                ErrorCode::ChangedElsewhere,
+                "The photo was changed by another program since",
+            ));
+        }
+        replace_verified(session, &entry.path, &entry.before, || Ok(()))
+    }
+
+    /// Runs `work` on every item with a few ExifTool processes, keeping the input order.
+    fn run_parallel<T: Sync>(
+        &self,
+        items: &[T],
+        items_per_session: usize,
+        work: impl Fn(&mut ExifToolSession, &T) -> Result<(), EditError> + Sync,
+    ) -> Vec<Result<(), EditError>> {
+        let Some(command) = &self.command else {
+            return items
+                .iter()
+                .map(|_| {
+                    let detail = "ExifTool is missing from this installation";
+                    Err(EditError::new(ErrorCode::ToolMissing, detail))
+                })
+                .collect();
+        };
+        let workers = items
+            .len()
+            .div_ceil(items_per_session)
+            .clamp(1, MAX_PARALLEL_SESSIONS);
+        let next = AtomicUsize::new(0);
+        let results: Vec<Mutex<Result<(), EditError>>> =
+            items.iter().map(|_| Mutex::new(Ok(()))).collect();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    let mut session = lock(&self.idle_sessions).pop();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else { break };
+                        let result = match session.take() {
+                            Some(session) => Ok(session),
+                            None => ExifToolSession::start(command),
+                        }
+                        .and_then(|mut active| {
+                            let result = work(&mut active, item);
+                            // A failed request can leave the pipes out of step: start afresh.
+                            if result.is_ok() {
+                                session = Some(active);
+                            }
+                            result
+                        });
+                        *lock(&results[index]) = result;
+                    }
+                    // One warm process is enough for the next single edit.
+                    if let Some(session) = session {
+                        let mut idle = lock(&self.idle_sessions);
+                        if idle.is_empty() {
+                            idle.push(session);
+                        }
+                    }
+                });
+            }
+        });
+        results
+            .into_iter()
+            .map(|result| result.into_inner().unwrap_or_else(|e| e.into_inner()))
+            .collect()
+    }
+}
+
+enum Change<'a> {
+    Patch(&'a MediaMetadataPatch),
+    Rotate(i64),
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn is_blank(value: &TagValue) -> bool {
+    match value {
+        TagValue::Absent => true,
+        TagValue::Text(text) => text.trim().is_empty(),
+        TagValue::List(items) => items.is_empty(),
+        TagValue::Struct(_) => false,
+    }
+}
+
+fn support_for(path: &Path) -> ContainerSupport {
+    ContainerSupport::for_extension(path.extension().and_then(|e| e.to_str()).unwrap_or(""))
+}
+
+/// Joins several edits of one photo: the oldest value before, the newest value after.
+fn merge_entries(entries: &[JournalEntry]) -> Vec<JournalEntry> {
+    let mut merged: Vec<JournalEntry> = Vec::new();
+    for entry in entries {
+        match merged.iter_mut().find(|kept| kept.path == entry.path) {
+            Some(kept) => {
+                for (tag, value) in &entry.before {
+                    kept.before
+                        .entry(tag.clone())
+                        .or_insert_with(|| value.clone());
+                }
+                kept.after.extend(entry.after.clone());
+            }
+            None => merged.push(entry.clone()),
+        }
+    }
+    merged
+}
+
+fn path_argument(path: &Path) -> Result<String, EditError> {
+    if !path.is_absolute() {
+        return Err(EditError::new(
+            ErrorCode::InvalidValue,
+            "The path is not absolute",
+        ));
+    }
+    path.to_str()
+        .map(safe_file::without_verbatim_prefix)
+        .ok_or_else(|| EditError::new(ErrorCode::InvalidValue, "The path is not valid Unicode"))
+}
+
+fn read_tags(
+    session: &mut ExifToolSession,
+    path: &Path,
+    requested: &[&str],
+) -> Result<TagMap, EditError> {
+    if !path.is_file() {
+        return Err(EditError::new(ErrorCode::FileMissing, "File not found"));
+    }
+    read_many(session, &[path.to_path_buf()], requested)?
+        .remove(0)
+        .ok_or_else(|| EditError::new(ErrorCode::FileUnreadable, "ExifTool cannot read this file"))
+}
+
+/// Reads the same tags from several files, returning `None` for the files ExifTool rejects.
+fn read_many(
+    session: &mut ExifToolSession,
+    paths: &[PathBuf],
+    requested: &[&str],
+) -> Result<Vec<Option<TagMap>>, EditError> {
+    let mut args: Vec<String> = [
+        "-j",
+        "-a",
+        "-G1",
+        "-n",
+        "-struct",
+        "-api",
+        "StructFormat=JSONQ",
+        "-charset",
+        "filename=utf8",
+    ]
+    .map(String::from)
+    .to_vec();
+    args.extend(
+        requested
+            .iter()
+            .map(|tag| format!("-{}", tags::reading_name(tag))),
+    );
+    let names: Vec<Option<String>> = paths.iter().map(|path| path_argument(path).ok()).collect();
+    args.extend(names.iter().flatten().cloned());
+    let output = session.execute(&args)?;
+    let parsed: Vec<Value> = if output.stdout.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(output.stdout.trim()).map_err(|_| {
+            failure(
+                ErrorCode::FileUnreadable,
+                "ExifTool cannot read this file",
+                &output,
+            )
+        })?
+    };
+    // ExifTool always reports forward slashes, including on Windows.
+    let by_name: HashMap<String, &Value> = parsed
+        .iter()
+        .filter_map(|object| Some((object.get("SourceFile")?.as_str()?.to_string(), object)))
+        .collect();
+    Ok(names
+        .into_iter()
+        .map(|name| {
+            let name = name?;
+            let reported = if cfg!(windows) {
+                name.replace('\\', "/")
+            } else {
+                name
+            };
+            by_name
+                .get(&reported)
+                .map(|object| tags::parse_tags(object, requested))
+        })
+        .collect())
+}
+
+/// Edits a copy, checks it, records the undo entry, then replaces the original.
+fn replace_verified(
+    session: &mut ExifToolSession,
+    path: &Path,
+    values: &TagMap,
+    record_undo: impl FnOnce() -> Result<(), EditError>,
+) -> Result<(), EditError> {
+    // Replacing a link by a file would detach it from the photo it points to.
+    let resolved;
+    let path = if path.is_symlink() {
+        resolved = safe_file::canonical(path).map_err(missing)?;
+        &resolved
+    } else {
+        path
+    };
+    let original = fs::metadata(path).map_err(missing)?;
+    if safe_file::is_locked(&original) {
+        return Err(EditError::new(
+            ErrorCode::FileLocked,
+            "The file is locked or read-only",
+        ));
+    }
+    let copy = TemporaryFile::beside(path);
+    // `fs::copy` keeps permissions and, on macOS, extended attributes such as Finder tags.
+    fs::copy(path, copy.path()).map_err(write_failed)?;
+
+    let mut args: Vec<String> = [
+        "-n",
+        "-m",
+        "-struct",
+        "-overwrite_original_in_place",
+        "-charset",
+        "filename=utf8",
+    ]
+    .map(String::from)
+    .to_vec();
+    args.extend(tags::assignment_arguments(values));
+    args.push(path_argument(copy.path())?);
+    let output = session.execute(&args)?;
+
+    let touched: Vec<&str> = values.keys().map(String::as_str).collect();
+    let written = read_tags(session, copy.path(), &touched)?;
+    if let Some((tag, _)) = values.iter().find(|(tag, expected)| {
+        !tags::values_match(
+            tag,
+            expected,
+            written.get(*tag).unwrap_or(&TagValue::Absent),
+        )
+    }) {
+        let summary = format!("{tag} was not written correctly");
+        return Err(failure(ErrorCode::VerificationFailed, &summary, &output));
+    }
+
+    let current = fs::metadata(path).map_err(missing)?;
+    if current.len() != original.len() || current.modified().ok() != original.modified().ok() {
+        return Err(EditError::new(
+            ErrorCode::ChangedElsewhere,
+            "The file changed during the edit",
+        ));
+    }
+    safe_file::keep_creation_date(&original, copy.path());
+    record_undo()?;
+    copy.replace(path).map_err(write_failed)
+}
+
+fn missing(error: std::io::Error) -> EditError {
+    EditError::new(ErrorCode::FileMissing, error.to_string())
+}
+
+fn write_failed(error: std::io::Error) -> EditError {
+    EditError::new(ErrorCode::WriteFailed, error.to_string())
+}
+
+fn failure(code: ErrorCode, summary: &str, output: &ExifToolOutput) -> EditError {
+    let mut lines = output.stderr.lines().filter(|line| !line.trim().is_empty());
+    let first = lines.clone().next();
+    let detail = match lines.find(|line| line.starts_with("Error")).or(first) {
+        Some(cause) => format!("{summary} ({})", cause.trim()),
+        None => summary.to_string(),
+    };
+    EditError::new(code, detail)
+}
+
+#[cfg(test)]
+mod tests;

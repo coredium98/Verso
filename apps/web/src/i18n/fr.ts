@@ -477,4 +477,23 @@ export const frCatalog: TranslationCatalog = {
   createContactSavingLabel: "Création…",
   createContactCreatedNotice: "Contact Apple « {name} » créé.",
   createContactExistsNotice: "Le contact Apple « {name} » existe déjà et a été sélectionné.",
+  photoEditFailedNotice: "{count} photo(s) non modifiée(s). {reason}",
+  photoEditErrorToolMissing: "Le composant qui modifie les photos est absent. Réinstalle Verso.",
+  photoEditErrorToolFailed: "Le composant qui modifie les photos s'est arrêté. Réessaie.",
+  photoEditErrorFileMissing: "Le fichier n'est plus dans ce dossier.",
+  photoEditErrorFileLocked: "Le fichier est verrouillé ou en lecture seule.",
+  photoEditErrorFileUnreadable: "Le fichier est illisible. Il est peut-être endommagé.",
+  photoEditErrorChangedElsewhere: "Une autre app a modifié le fichier. Verso n'y a pas touché.",
+  photoEditErrorWriteFailed:
+    "Le disque a refusé la modification. Vérifie l'espace libre et les autorisations du dossier.",
+  photoEditErrorVerificationFailed:
+    "Les valeurs enregistrées ne correspondaient pas. L'original est resté intact.",
+  photoEditErrorRotationUnsupported: "Ce format ne peut pas être pivoté sans perte de qualité.",
+  photoEditErrorInvalidValue: "Une des valeurs n'est pas valide.",
+  photoEditErrorHistoryUnavailable:
+    "L'historique d'annulation n'a pas pu être enregistré. Rien n'a été modifié.",
+  undoMetadataNotice: "Modifications annulées sur {count} photo(s).",
+  undoRenameNotice: "Dernier renommage annulé.",
+  undoNothingNotice: "Rien à annuler.",
+  voiceDictateUnavailable: "La dictée vocale n'est pas disponible.",
 };

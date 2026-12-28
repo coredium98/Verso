@@ -437,4 +437,20 @@ export interface TranslationCatalog {
   createContactSavingLabel: string;
   createContactCreatedNotice: string;
   createContactExistsNotice: string;
+  photoEditFailedNotice: string;
+  photoEditErrorToolMissing: string;
+  photoEditErrorToolFailed: string;
+  photoEditErrorFileMissing: string;
+  photoEditErrorFileLocked: string;
+  photoEditErrorFileUnreadable: string;
+  photoEditErrorChangedElsewhere: string;
+  photoEditErrorWriteFailed: string;
+  photoEditErrorVerificationFailed: string;
+  photoEditErrorRotationUnsupported: string;
+  photoEditErrorInvalidValue: string;
+  photoEditErrorHistoryUnavailable: string;
+  undoMetadataNotice: string;
+  undoRenameNotice: string;
+  undoNothingNotice: string;
+  voiceDictateUnavailable: string;
 }

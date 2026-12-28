@@ -151,6 +151,9 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let recordID = payload["recordID"] as? String
             return try encodeSuccess(await daemon.undoRename(recordID: recordID))
 
+        case "undoLatestAction":
+            return try encodeSuccess(await daemon.undoLatestAction())
+
         case "undoLatestBatch":
             return try encodeSuccess(await daemon.undoLatestBatch())
 
@@ -383,7 +386,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let filePaths = (payload["filePaths"] as? [String]) ?? []
             let degrees = (payload["degreesClockwise"] as? Int) ?? 90
             return try encodeSuccess(
-                await daemon.rotateMediaLossless(filePaths: filePaths, degreesClockwise: degrees)
+                await daemon.rotateMediaLossless(
+                    filePaths: filePaths,
+                    degreesClockwise: degrees,
+                    undoGroupID: payload["undoGroupID"] as? String
+                )
             )
 
         case "startVoiceDictation":

@@ -82,7 +82,7 @@ struct MediaMetadataTests {
             ]
         )
 
-        try MediaMetadataWriter.apply(patch, toFilePath: fileURL.path)
+        try writeMetadata(patch, to: fileURL, core: makeSharedCore(in: tempDir))
 
         let inspected = MediaMetadataInspector.inspect(filePath: fileURL.path)
         #expect(inspected?.captureDateRaw == "1954:06:15 12:00:00")
@@ -98,7 +98,7 @@ struct MediaMetadataTests {
         #expect(abs((inspected?.gps?.latitude ?? 0) - 46.8139) < 0.001)
         #expect(abs((inspected?.gps?.longitude ?? 0) - (-71.2080)) < 0.001)
 
-        let thumb = MediaMetadataWriter.createThumbnailJPEG(forFilePath: fileURL.path, maxPixelSize: 64)
+        let thumb = ThumbnailEncoder.createThumbnailJPEG(forFilePath: fileURL.path, maxPixelSize: 64)
         #expect((thumb?.count ?? 0) > 100)
     }
 

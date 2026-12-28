@@ -2,6 +2,9 @@
 
 import PackageDescription
 
+// The shared Rust core is built by scripts/build-core.sh (`make core`) before the Swift targets.
+let rustLibraryDirectory = "\(Context.packageDirectory)/target/release"
+
 let package = Package(
     name: "Verso",
     platforms: [
@@ -18,10 +21,15 @@ let package = Package(
             name: "VersoCore",
             path: "apps/desktop-macos/Sources/VersoCore"
         ),
+        .systemLibrary(
+            name: "CVersoCore",
+            path: "crates/verso-ffi/include"
+        ),
         .target(
             name: "VersoMetadata",
-            dependencies: ["VersoCore"],
-            path: "apps/desktop-macos/Sources/VersoMetadata"
+            dependencies: ["VersoCore", "CVersoCore"],
+            path: "apps/desktop-macos/Sources/VersoMetadata",
+            linkerSettings: [.unsafeFlags(["-L\(rustLibraryDirectory)"])]
         ),
         .target(
             name: "VersoSystem",

@@ -190,14 +190,25 @@ struct ApplyInboxRoutingPayloadDTO: Codable, Sendable {
 struct ApplyMetadataBatchPayloadDTO: Codable, Sendable {
     let filePaths: [String]
     let patch: MediaMetadataPatch
+    /// Requests that share it are undone together.
+    let undoGroupID: String?
 }
 
 struct ApplyMetadataBatchResultDTO: Codable, Sendable {
     let updatedCount: Int
     let failedCount: Int
     let firstError: String?
+    /// Translated by the interface. `firstError` keeps the technical detail.
+    var firstErrorCode: String?
     let canUndoMetadata: Bool
     var updatedItems: [MediaMetadataSummary] = []
+}
+
+struct UndoLatestActionResultDTO: Encodable, Sendable {
+    /// `none`, `rename` or `metadata`.
+    let kind: String
+    var snapshot: AppSnapshotDTO?
+    var metadata: ApplyMetadataBatchResultDTO?
 }
 
 struct MediaMetadataBatchEventDTO: Codable, Sendable {
@@ -225,6 +236,7 @@ struct FaceApprovalItemDTO: Codable, Sendable {
 
 struct ApproveFaceSuggestionsPayloadDTO: Codable, Sendable {
     let approvals: [FaceApprovalItemDTO]
+    let undoGroupID: String?
 }
 
 struct AIIndexProgressEventDTO: Codable, Sendable, Equatable {

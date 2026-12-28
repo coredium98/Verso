@@ -11,12 +11,12 @@ Thank you for contributing to Verso. This repository is public and designed arou
    make check
    ```
 
-   This runs Prettier formatting checks, ESLint, TypeScript typechecking, Vitest unit tests, and Swift unit tests.
+   This runs Prettier formatting checks, ESLint, TypeScript typechecking, Vitest unit tests, Rust tests, and Swift unit tests. It first builds the shared Rust core, which the Swift app links.
 
-3. For changes to the shared Rust core (`crates/verso-core/`) or the Tauri host (`apps/desktop-tauri/`):
+3. After a change in the shared Rust core (`crates/`), rebuild it before running Swift commands directly:
 
    ```bash
-   cargo test --workspace --locked
+   make core
    ```
 
 4. Keep pull requests focused, small, and backed by unit tests for any core file-system, naming, date-parsing, or metadata logic.

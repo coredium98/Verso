@@ -14,6 +14,9 @@ cd "${ROOT_DIR}"
 echo "Building web UI..."
 npm run build
 
+echo "Building the shared Rust core..."
+"${ROOT_DIR}/scripts/build-core.sh"
+
 echo "Building ${APP_NAME} macOS daemon (release)..."
 swift build -c release
 
@@ -26,6 +29,8 @@ cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 cp "${ROOT_DIR}/apps/desktop-macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
 cp -R "${ROOT_DIR}/apps/web/dist/"* "${RESOURCES_DIR}/web/"
+
+cp -R "${ROOT_DIR}/.cache/exiftool/macos" "${RESOURCES_DIR}/exiftool"
 
 "${ROOT_DIR}/scripts/fetch-models.sh"
 if [[ -d "${ROOT_DIR}/.cache/models/FaceEmbedding.mlmodelc" ]]; then
