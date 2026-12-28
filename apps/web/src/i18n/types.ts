@@ -454,6 +454,17 @@ export interface TranslationCatalog {
   photoEditErrorRotationUnsupported: string;
   photoEditErrorInvalidValue: string;
   photoEditErrorHistoryUnavailable: string;
+  loadingLabel: string;
+  photosSelectedLabel: string;
+  folderSourceLabel: string;
+  savedMetadataNotice: string;
+  savedFacesNotice: string;
+  rotatedPhotosNotice: string;
+  exportedPhotosNotice: string;
+  exportChosenFolderLabel: string;
+  splitScanNotice: string;
+  splitScanNothingNotice: string;
+  restoredCopyNotice: string;
   undoMetadataNotice: string;
   undoRenameNotice: string;
   undoNothingNotice: string;

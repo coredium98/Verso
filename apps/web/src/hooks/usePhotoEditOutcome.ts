@@ -1,6 +1,9 @@
 import { useCallback, useState } from "react";
+import { versoBridge } from "../bridge/client";
+import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ApplyMetadataBatchResultDTO, MediaMetadataDTO } from "../types/domain";
+import { errorMessage } from "../utils/errors";
 import { describeEditFailure } from "../utils/photoEdits";
 
 interface PhotoEditOutcomeOptions {
@@ -20,6 +23,7 @@ export function usePhotoEditOutcome({
   onError,
 }: PhotoEditOutcomeOptions) {
   const [canUndoMetadata, setCanUndoMetadata] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   /** Returns `true` when every photo was saved. */
   const showEditOutcome = useCallback(
@@ -40,5 +44,35 @@ export function usePhotoEditOutcome({
     [applyUpdatedItemsInPlace, onError, onStatusNotice, reload, t],
   );
 
-  return { canUndoMetadata, showEditOutcome };
+  /** Runs an edit and shows its result. Gives the result, or `null` when the command failed. */
+  const runEdit = useCallback(
+    async (
+      edit: () => Promise<ApplyMetadataBatchResultDTO>,
+      describe: (updatedCount: number) => string,
+    ): Promise<{ result: ApplyMetadataBatchResultDTO; allSaved: boolean } | null> => {
+      setIsSaving(true);
+      try {
+        const result = await edit();
+        const allSaved = await showEditOutcome(result, describe(result.updatedCount));
+        return { result, allSaved };
+      } catch (error: unknown) {
+        onError(errorMessage(error));
+        return null;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [onError, showEditOutcome],
+  );
+
+  const undoMetadata = useCallback(
+    () =>
+      runEdit(
+        () => versoBridge.invoke("undoMetadataBatch"),
+        (count) => fill(t.undoMetadataNotice, { count }),
+      ),
+    [runEdit, t],
+  );
+
+  return { canUndoMetadata, isSaving, showEditOutcome, runEdit, undoMetadata };
 }
