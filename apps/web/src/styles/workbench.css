@@ -153,28 +153,6 @@
   color: var(--color-text-secondary);
 }
 
-.toolbar-menu-anchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.toolbar-popover-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 80;
-  min-width: 192px;
-  padding: 4px;
-  border-radius: 8px;
-  background-color: var(--color-bg-popover);
-  border: 1px solid var(--color-hairline-strong);
-  box-shadow: var(--shadow-popover);
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  user-select: none;
-}
-
 .pane-title-block {
   display: flex;
   flex-direction: column;
