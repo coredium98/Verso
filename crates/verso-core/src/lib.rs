@@ -13,4 +13,5 @@ pub mod safe_file;
 pub mod scan_restoration;
 pub mod souvenir_pdf;
 pub mod state_store;
+pub mod system_media;
 pub mod thumbnails;

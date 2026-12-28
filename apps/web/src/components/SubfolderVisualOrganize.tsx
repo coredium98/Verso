@@ -264,7 +264,9 @@ export function SubfolderVisualOrganize({
                     decoding="async"
                     className="studio-tile-thumb"
                   />
-                  {item.isCloudEvicted && <span className="studio-cloud-badge">iCloud</span>}
+                  {item.isCloudEvicted && (
+                    <span className="studio-cloud-badge">{t.cloudOnlyBadge}</span>
+                  )}
                   <span className={`org-tile-badge ${numbered ? "is-numbered" : "is-unnumbered"}`}>
                     {numbered
                       ? language === "en"

@@ -8,5 +8,5 @@
 - [ ] `npm run lint` and `npm run typecheck` pass with zero warnings
 - [ ] `npm test` (Vitest) passes
 - [ ] `swift test` passes
-- [ ] `cargo test --manifest-path src-tauri/Cargo.toml` passes (when touching `src-tauri/`)
+- [ ] `cargo test --workspace --locked` passes
 - [ ] No personal paths, credentials, or sample personal media included

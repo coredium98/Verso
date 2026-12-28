@@ -33,6 +33,7 @@ export const enCatalog: TranslationCatalog = {
   toggleInspectorTooltip: "Toggle Inspector (Opt+Cmd+I)",
   moreActionsTooltip: "More folder actions",
   quickLookAction: "Quick Look",
+  cloudOnlyBadge: "iCloud",
   copyFilenameAction: "Copy Stamped Filename",
   sectionModeAndBatch: "Naming Rule & Sequence",
   targetModeLabel: "Scope",

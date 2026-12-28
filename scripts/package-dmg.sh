@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT_DIR="${1:-${ROOT_DIR}/dist.noindex}"
+mkdir -p "${1:-${ROOT_DIR}/dist.noindex}"
+# Complete path: the script changes folder.
+OUT_DIR="$(cd "${1:-${ROOT_DIR}/dist.noindex}" && pwd)"
 SKIP_BUNDLE="${2:-}"
 
 APP_BUNDLE="${OUT_DIR}/Verso.app"

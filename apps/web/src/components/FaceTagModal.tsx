@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
-import { detectDesktopPlatform } from "../utils/platform";
+import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
 import { Dialog } from "./Dialog";
@@ -44,7 +44,7 @@ export function FaceTagModal({
   const [contactSuggestions, setContactSuggestions] = useState<string[]>([]);
   const [creatingContactOpen, setCreatingContactOpen] = useState(false);
   const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
-  const supportsAppleContacts = detectDesktopPlatform() !== "windows";
+  const supportsAppleContacts = hasAppleServices();
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);

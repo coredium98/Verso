@@ -1,5 +1,6 @@
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_library::PhotoLibrary;
+use crate::thumbnails::open_upright;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageFormat, RgbImage};
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,8 @@ fn base64_encode(input: &[u8]) -> String {
     }
     out
 }
+
+const UNREADABLE: &str = "This photo format cannot be read";
 
 fn unique_sibling_path(dir: &Path, base_name: &str, ext: &str) -> PathBuf {
     let mut candidate = dir.join(format!("{}.{}", base_name, ext));
@@ -196,7 +199,7 @@ pub fn preview_photo_restoration_rust(
     file_path: &str,
     strength: f64,
 ) -> Result<PhotoRestorationPreviewDTO, String> {
-    let img = image::open(Path::new(file_path)).map_err(|e| e.to_string())?;
+    let img = open_upright(Path::new(file_path)).ok_or(UNREADABLE)?;
     let (w, h) = img.dimensions();
     let preview = if w.max(h) > 1024 {
         img.resize(1024, 1024, FilterType::Triangle)
@@ -221,7 +224,7 @@ pub fn save_restored_photo_copy_rust(
     library: &PhotoLibrary,
 ) -> Result<SaveRestoredCopyResultDTO, String> {
     let src = Path::new(file_path);
-    let img = image::open(src).map_err(|e| e.to_string())?;
+    let img = open_upright(src).ok_or(UNREADABLE)?;
     let rgb = img.to_rgb8();
     let (restored_rgb, _) = restore_rgb_image(&rgb, strength);
 
@@ -231,9 +234,7 @@ pub fn save_restored_photo_copy_rust(
         .and_then(|s| s.to_str())
         .unwrap_or("photo");
     let out_path = unique_sibling_path(dir, &format!("{}_restored", stem), "jpg");
-    DynamicImage::ImageRgb8(restored_rgb)
-        .save_with_format(&out_path, ImageFormat::Jpeg)
-        .map_err(|e| e.to_string())?;
+    library.save_jpeg_copy(src, &DynamicImage::ImageRgb8(restored_rgb), &out_path)?;
 
     let updated = library.read(vec![(out_path.clone(), String::new())]).pop();
     Ok(SaveRestoredCopyResultDTO {
@@ -243,9 +244,12 @@ pub fn save_restored_photo_copy_rust(
     })
 }
 
-pub fn split_flatbed_scan_rust(file_path: &str) -> Result<SplitFlatbedScanResultDTO, String> {
+pub fn split_flatbed_scan_rust(
+    file_path: &str,
+    library: &PhotoLibrary,
+) -> Result<SplitFlatbedScanResultDTO, String> {
     let src = Path::new(file_path);
-    let img = image::open(src).map_err(|e| e.to_string())?;
+    let img = open_upright(src).ok_or(UNREADABLE)?;
     let (full_w, full_h) = img.dimensions();
     let small = img.resize(256, 256, FilterType::Triangle).to_rgb8();
     let (sw, sh) = small.dimensions();
@@ -374,9 +378,7 @@ pub fn split_flatbed_scan_rust(file_path: &str) -> Result<SplitFlatbedScanResult
     for (idx, (rx, ry, rw, rh)) in boxes.into_iter().enumerate() {
         let cropped = img.crop_imm(rx, ry, rw, rh);
         let out_path = unique_sibling_path(dir, &format!("{}_crop_{}", stem, idx + 1), "jpg");
-        cropped
-            .save_with_format(&out_path, ImageFormat::Jpeg)
-            .map_err(|e| e.to_string())?;
+        library.save_jpeg_copy(src, &cropped, &out_path)?;
         created.push(out_path.to_string_lossy().to_string());
     }
 
@@ -391,6 +393,7 @@ pub fn split_flatbed_scan_rust(file_path: &str) -> Result<SplitFlatbedScanResult
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metadata_engine::ExifToolCommand;
     use image::Rgb;
 
     #[test]
@@ -418,7 +421,9 @@ mod tests {
         sheet.save(&sheet_path).unwrap();
         let orig_bytes = std::fs::read(&sheet_path).unwrap();
 
-        let split = split_flatbed_scan_rust(sheet_path.to_str().unwrap()).unwrap();
+        let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
+        let library = PhotoLibrary::new(exiftool, tmp.join("undo"), tmp.join("index.sqlite"));
+        let split = split_flatbed_scan_rust(sheet_path.to_str().unwrap(), &library).unwrap();
         assert_eq!(split.detected_count, 2);
         assert!(split.master_preserved);
         assert_eq!(std::fs::read(&sheet_path).unwrap(), orig_bytes);
@@ -439,12 +444,34 @@ mod tests {
         assert_eq!(preview.detected_cast, "warm_yellow");
         assert!(preview.after_data_url.starts_with("data:image/jpeg;base64,"));
 
-        let library = PhotoLibrary::new(None, tmp.join("undo"), tmp.join("index.sqlite"));
         let saved =
             save_restored_photo_copy_rust(faded_path.to_str().unwrap(), 0.8, &library).unwrap();
         assert!(saved.master_preserved);
         assert!(Path::new(&saved.output_path).exists());
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_restored_copy_is_upright_and_keeps_the_details_of_the_photo() {
+        let tmp = crate::safe_file::temporary_sibling(&std::env::temp_dir().join("restored"));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let photo = tmp.join("a.jpg");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/camera.jpg");
+        std::fs::copy(fixture, &photo).unwrap();
+        let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
+        let library = PhotoLibrary::new(exiftool, tmp.join("undo"), tmp.join("index.sqlite"));
+        library.rotate(std::slice::from_ref(&photo), 90, "turned");
+
+        let saved = save_restored_photo_copy_rust(photo.to_str().unwrap(), 0.5, &library).unwrap();
+        assert_eq!(image::image_dimensions(&saved.output_path).unwrap(), (48, 64));
+        let original = library.read(vec![(photo, String::new())]).remove(0);
+        let copy = saved.updated_item.unwrap();
+        assert!(original.capture_date_raw.is_some() || original.gps.is_some(), "{original:?}");
+        assert_eq!(copy.capture_date_raw, original.capture_date_raw);
+        assert_eq!(copy.caption, original.caption);
+        // Windows keeps a folder while the index inside it is open.
+        drop(library);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -5,11 +5,16 @@
 
 use crate::metadata::{fast_media_summary, read_header, MediaMetadataDTO};
 use crate::metadata_engine::{
-    changed_paths, EditError, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
+    changed_paths, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
 };
 use crate::photo_index::PhotoIndex;
+use image::codecs::jpeg::JpegEncoder;
+use image::DynamicImage;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+const JPEG_QUALITY: u8 = 92;
 
 pub struct PhotoLibrary {
     pub index: Arc<PhotoIndex>,
@@ -37,6 +42,10 @@ impl PhotoLibrary {
             .filter_map(|(path, relative_folder)| fast_media_summary(&path, relative_folder))
             .collect();
         let _ = self.index.recall_metadata(&mut items);
+        // Opening a photo that is only in the cloud would download it.
+        for item in items.iter_mut().filter(|item| item.is_cloud_evicted) {
+            item.metadata_loaded = true;
+        }
         let (unread, mut fresh): (Vec<usize>, Vec<MediaMetadataDTO>) = items
             .iter()
             .enumerate()
@@ -88,9 +97,30 @@ impl PhotoLibrary {
         self.metadata.latest_action_at()
     }
 
-    /// Copies the metadata of `source` to an upright picture exported from it.
-    pub fn copy_metadata(&self, source: &Path, exported: &Path) -> Result<(), EditError> {
-        self.metadata.copy_metadata(source, exported)
+    /// Saves an upright picture made from `source` as a new JPEG file, with the metadata of
+    /// `source`. Leaves no file behind when something fails.
+    pub fn save_jpeg_copy(
+        &self,
+        source: &Path,
+        picture: &DynamicImage,
+        target: &Path,
+    ) -> Result<(), String> {
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY)
+            .encode_image(&picture.to_rgb8())
+            .map_err(|error| error.to_string())?;
+        let saved = fs::write(target, jpeg).map_err(|error| error.to_string());
+        let copied = saved.and_then(|()| {
+            self.metadata.copy_metadata(source, target).map_err(|error| error.detail)
+        });
+        copied.inspect_err(|_| {
+            let _ = fs::remove_file(target);
+        })
+    }
+
+    /// Gives a file the date of its photo.
+    pub fn align_file_date(&self, path: &Path) -> Result<(), String> {
+        self.metadata.align_file_date(path).map_err(|error| error.detail)
     }
 
     /// Follows files and folders that Verso renamed or moved, in order.
@@ -104,7 +134,7 @@ impl PhotoLibrary {
 mod tests {
     use super::*;
     use crate::metadata::MediaMetadataPatch;
-    use std::fs::{self, File};
+    use std::fs::File;
 
     struct Fixture {
         folder: PathBuf,

@@ -213,7 +213,7 @@ fn format_place(meta: Option<&MediaMetadataDTO>) -> Option<String> {
 }
 
 fn load_jpeg_for_pdf(path: &Path, max_side: u32) -> Option<(Vec<u8>, u32, u32)> {
-    let img = image::open(path).ok()?;
+    let img = crate::thumbnails::open_upright(path)?;
     let (w, h) = img.dimensions();
     let resized = if w.max(h) > max_side {
         img.resize(max_side, max_side, FilterType::Triangle)

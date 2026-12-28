@@ -97,6 +97,20 @@ impl VersoDaemon {
         self.rules.preferences().appearance
     }
 
+    /// The folders, their rules and the settings.
+    pub fn rules(&self) -> &RuleBook {
+        &self.rules
+    }
+
+    /// The folders whose new photos are sorted at once. None while everything is paused.
+    pub fn watched_folders(&self) -> Vec<PathBuf> {
+        if self.rules.read(|state| state.is_globally_paused) {
+            Vec::new()
+        } else {
+            self.folders_to_index()
+        }
+    }
+
     fn index(&self) -> &PhotoIndex {
         &self.library.index
     }
@@ -221,19 +235,7 @@ impl VersoDaemon {
                 picture = picture.resize(max, max, image::imageops::FilterType::Lanczos3);
             }
         }
-        let mut jpeg = Vec::new();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92)
-            .encode_image(&picture.to_rgb8())
-            .map_err(|e| e.to_string())?;
-        fs::write(target, jpeg)
-            .map_err(|e| e.to_string())
-            .and_then(|_| {
-                let copied = self.library.copy_metadata(source, target);
-                copied.map_err(|e| e.detail)
-            })
-            .inspect_err(|_| {
-                let _ = fs::remove_file(target);
-            })
+        self.library.save_jpeg_copy(source, &picture, target)
     }
 
     /// Every photo and video below `directory`, with its metadata.
@@ -571,7 +573,7 @@ impl VersoDaemon {
 
             "splitFlatbedScan" => {
                 let file_path = str_field("filePath");
-                let res = split_flatbed_scan_rust(&file_path)?;
+                let res = split_flatbed_scan_rust(&file_path, &self.library)?;
                 serde_json::to_value(res).map_err(|e| e.to_string())
             }
 
@@ -782,6 +784,7 @@ impl VersoDaemon {
                     .and_then(|v| v.as_u64())
                     .map(|v| v as u32);
 
+                let align_dates = bool_field("alignFilesystemDates");
                 let mut exported = 0usize;
                 let mut failed = 0usize;
                 let mut first_err: Option<String> = None;
@@ -804,15 +807,16 @@ impl VersoDaemon {
                         .and_then(|s| s.to_str())
                         .unwrap_or("jpg");
 
-                    let result = if format == "original" {
-                        let out_path = free_path(&dest_dir, stem, src_ext);
-                        fs::copy(src, &out_path)
-                            .map(|_| ())
-                            .map_err(|e| e.to_string())
+                    let extension = if format == "original" { src_ext } else { "jpg" };
+                    let out_path = free_path(&dest_dir, stem, extension);
+                    let mut result = if format == "original" {
+                        fs::copy(src, &out_path).map(drop).map_err(|e| e.to_string())
                     } else {
-                        let out_path = free_path(&dest_dir, stem, "jpg");
                         self.export_jpeg(src, &out_path, max_dim)
                     };
+                    if align_dates {
+                        result = result.and_then(|()| self.library.align_file_date(&out_path));
+                    }
                     match result {
                         Ok(()) => exported += 1,
                         Err(e) => {
@@ -1226,20 +1230,28 @@ mod tests {
         let photo = archive.photo("a.jpg");
         archive.call(
             "applyMetadataBatch",
-            json!({ "filePaths": [photo], "patch": { "city": "Québec" } }),
+            json!({ "filePaths": [photo],
+                    "patch": { "city": "Québec", "exifDateString": "1995:07:14 12:00:00" } }),
         );
         archive.call("rotateMediaLossless", json!({ "filePaths": [photo], "degreesClockwise": 90 }));
         let original = fs::read(&photo).unwrap();
         for format in ["original", "jpeg"] {
             let result = archive.call(
                 "exportPhotosNormalized",
-                json!({ "filePaths": [photo], "format": format,
+                json!({ "filePaths": [photo], "format": format, "alignFilesystemDates": true,
                         "destinationDirectory": archive.root.to_string_lossy() }),
             );
             assert_eq!(result["exportedCount"], 1, "{result}");
         }
         assert_eq!(fs::read(&photo).unwrap(), original);
         assert_eq!(fs::read(archive.root.join("a (2).jpg")).unwrap(), original);
+
+        // Both copies carry the date of the photo: a day of July 1995, in every time zone.
+        for name in ["a (2).jpg", "a (3).jpg"] {
+            let modified = fs::metadata(archive.root.join(name)).unwrap().modified().unwrap();
+            let day = modified.duration_since(UNIX_EPOCH).unwrap().as_secs() / 86_400;
+            assert!((9_324..=9_326).contains(&day), "{name}: {day}");
+        }
 
         // The converted copy is upright and keeps the metadata.
         let converted = archive.root.join("a (3).jpg");

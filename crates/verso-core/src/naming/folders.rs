@@ -32,12 +32,23 @@ pub fn normalize_folder_name(name: &str) -> String {
     capitalize_first_letter(&collapse_spaces(trimmed))
 }
 
+/// Names that Windows keeps for devices, even when an extension follows.
+fn is_reserved_on_windows(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let numbered = base.strip_prefix("COM").or_else(|| base.strip_prefix("LPT"));
+    let mut number = numbered.unwrap_or_default().chars();
+    matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!((number.next(), number.next()), (Some('1'..='9' | '¹' | '²' | '³'), None))
+}
+
 /// The name of a folder to create, from what a person typed. Empty when nothing usable is left.
 pub fn new_folder_name(typed: &str, normalize: bool) -> String {
     let clean = sanitize_prefix(typed);
     // Windows drops the dots at the end of a folder name.
     let clean = if cfg!(windows) { clean.trim_end_matches(['.', ' ']) } else { &clean };
-    if normalize {
+    if cfg!(windows) && is_reserved_on_windows(clean) {
+        String::new()
+    } else if normalize {
         normalize_folder_name(clean)
     } else {
         clean.to_string()
@@ -65,4 +76,20 @@ pub fn plan_matching_capitals(
             (!super::same_text(&updated, name)).then(|| (name.clone(), updated))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_of_windows_devices_are_recognized() {
+        for reserved in ["con", "NUL.photos", "com1", "LPT³", "aux "] {
+            assert!(is_reserved_on_windows(reserved), "{reserved}");
+        }
+        for allowed in ["Concert", "COM", "com10", "Aux chutes", "1964"] {
+            assert!(!is_reserved_on_windows(allowed), "{allowed}");
+        }
+        assert_eq!(new_folder_name("nul", false).is_empty(), cfg!(windows));
+    }
 }

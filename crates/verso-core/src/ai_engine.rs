@@ -2,6 +2,7 @@ use crate::grouping::l2_normalize;
 use crate::metadata::FaceRegion;
 use crate::photo_index::{DetectedFace, PhotoAnalysis, PhotoScan, PhotoStamp};
 use crate::scan_restoration::classify_color_cast_image;
+use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbImage};
@@ -348,75 +349,6 @@ pub fn extract_front_stem_from_verso_filename(
         }
     }
     None
-}
-
-// MARK: - Local Offline OCR (Windows Runtime `Windows.Media.Ocr` on Windows)
-
-#[cfg(target_os = "windows")]
-pub fn recognize_text_lines_local(path: &Path) -> Vec<String> {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const PS_SCRIPT: &str = r#"
-$ErrorActionPreference = 'Stop'
-$filePath = $env:VERSO_OCR_FILE
-if ([string]::IsNullOrWhiteSpace($filePath) -or -not (Test-Path -LiteralPath $filePath)) { exit 0 }
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-Function Await($WinRtTask, $ResultType) {
-    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-    $netTask = $asTask.Invoke($null, @($WinRtTask))
-    $netTask.Wait(-1) | Out-Null
-    $netTask.Result
-}
-[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
-[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime] | Out-Null
-[Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime] | Out-Null
-$storageFile = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($filePath)) ([Windows.Storage.StorageFile])
-$stream = Await ($storageFile.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-if ($null -ne $engine) {
-    $ocrResult = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-    foreach ($line in $ocrResult.Lines) {
-        if (-not [string]::IsNullOrWhiteSpace($line.Text)) {
-            [Console]::Out.WriteLine($line.Text.Trim())
-        }
-    }
-}
-"#;
-
-    let Ok(output) = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            PS_SCRIPT,
-        ])
-        .env("VERSO_OCR_FILE", path)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-    else {
-        return Vec::new();
-    };
-
-    if !output.status.success() {
-        return Vec::new();
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect()
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn recognize_text_lines_local(_path: &Path) -> Vec<String> {
-    Vec::new()
 }
 
 // MARK: - 100% Local Offline Scene Classification (Bilingual-Compatible Tags)
@@ -895,7 +827,7 @@ pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
         scene_tags.push("people".to_string());
     }
 
-    let ocr_lines = recognize_text_lines_local(path);
+    let ocr_lines = text_lines(path);
     let (ocr_date_iso, ocr_date_raw) = parse_film_date_stamp(&ocr_lines).unzip();
     let narrative_lines: Vec<String> = ocr_lines
         .into_iter()

@@ -20,3 +20,6 @@ sha2 = "0.10"
 unicode-normalization = "0.1"
 ureq = { version = "2", features = ["json"] }
 walkdir = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }

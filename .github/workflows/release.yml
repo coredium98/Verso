@@ -1,57 +1,73 @@
-name: Release (macOS & Windows)
+name: Installers (macOS & Windows)
 
+# Builds the files that people download, and adds them to a GitHub Release.
+# `auto-release.yml` calls it after each release, because a release made by a workflow does not
+# start other workflows. Started by hand without a tag, it only builds the files.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to complete, such as v1.12.1. Empty: only build the files."
+        type: string
+        required: false
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag }}
+
 jobs:
-  build-macos-native:
+  macos:
     runs-on: macos-15
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
 
       - name: Install web dependencies
         run: npm ci
 
-      - name: Setup Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: Build Verso.app, the disk image and the archive
+        run: ./scripts/package-dmg.sh dist.noindex
 
-      - name: Bundle native Swift macOS Verso.app & drag-and-drop DMG
-        run: |
-          ./scripts/package-dmg.sh dist.noindex
+      - name: Keep the files of this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            dist.noindex/Verso-macOS-arm64.dmg
+            dist.noindex/Verso-macOS-arm64.zip
+            dist.noindex/SHA256SUMS-macos.txt
+          if-no-files-found: error
 
-      - name: Upload macOS assets & SHA-256 checksums to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Verso ${TAG}" --generate-notes
-          fi
-          gh release upload "$TAG" \
-            dist.noindex/Verso-macOS-arm64.dmg \
-            dist.noindex/Verso-macOS-arm64.zip \
-            dist.noindex/SHA256SUMS-macos.txt \
-            --clobber
-
-  build-windows-tauri:
+  windows:
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -62,39 +78,53 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install frontend dependencies & build web bundle
-        run: |
-          npm ci
-          npm run build
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install web dependencies
+        run: npm ci
 
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs windows
 
-      - name: Build Tauri 2 Windows installer
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: apps/desktop-tauri
-          tagName: v__VERSION__
-          releaseName: "Verso v__VERSION__"
-          releaseBody: "Cross-platform macOS (native Swift DMG/ZIP) and Windows (Tauri 2 Rust MSI/NSIS) release of Verso."
-          releaseDraft: false
-          prerelease: false
+      - name: Build the Windows installers
+        run: npx tauri build
+        working-directory: apps/desktop-tauri
 
-      - name: Generate & upload Windows SHA-256 checksums
-        if: startsWith(github.ref, 'refs/tags/v')
+      # The same name for every version, so that a link to the latest installer never changes.
+      - name: Name the installers and compute their checksums
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = $env:GITHUB_REF -replace '^refs/tags/', ''
-          $bundles = Get-ChildItem -Path "target/release/bundle" -Recurse -Include *.msi,*.exe
-          if ($bundles.Count -gt 0) {
-            $lines = foreach ($f in $bundles) {
-              $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLowerInvariant()
-              "$h  $($f.Name)"
-            }
-            $lines | Out-File -Encoding ascii -FilePath "SHA256SUMS-windows.txt"
-            gh release upload $tag "SHA256SUMS-windows.txt" --clobber
-          }
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory installers | Out-Null
+          Copy-Item (Get-ChildItem target/release/bundle/nsis/*-setup.exe) installers/Verso-Windows-x64-setup.exe
+          Copy-Item (Get-ChildItem target/release/bundle/msi/*.msi) installers/Verso-Windows-x64.msi
+          Get-ChildItem installers | ForEach-Object {
+            "$((Get-FileHash -Algorithm SHA256 $_).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Out-File -Encoding ascii SHA256SUMS-windows.txt
+          Move-Item SHA256SUMS-windows.txt installers
+
+      - name: Keep the files of this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: installers
+          if-no-files-found: error
+
+  # Both systems together, or none: a release never offers half of its files.
+  publish:
+    if: inputs.tag != ''
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the files
+        uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Add the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" files/* --clobber

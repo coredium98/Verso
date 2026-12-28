@@ -1,6 +1,6 @@
 {
   "name": "verso-monorepo",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "workspaces": [
     "apps/web"
@@ -17,6 +17,7 @@
     "version:bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "prettier": "^3.4.2"
   }
 }

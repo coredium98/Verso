@@ -1,97 +1,131 @@
+//! The Windows app around the shared core: a window, folder watching and the icon near the clock.
 
-use verso_core::daemon::{MediaMetadataBatchEventDTO, VersoDaemon};
-use verso_core::photo_indexer::IndexingProgress;
-use verso_core::rules::Appearance;
-use verso_core::thumbnails::ThumbnailService;
+mod folder_watcher;
+mod thumbnail_protocol;
+mod tray;
+
+use folder_watcher::FolderWatcher;
+use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
-use std::sync::Arc;
-use tauri::{AppHandle, Manager, State};
+use std::env;
+use std::sync::{Arc, OnceLock};
+use std::thread;
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use thumbnail_protocol::ThumbnailProtocol;
+use tray::Tray;
+use verso_core::daemon::VersoDaemon;
+use verso_core::photo_index::PhotoIndex;
+use verso_core::rules::{Appearance, RuleBook};
+use verso_core::thumbnails::ThumbnailService;
 
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'+' {
-            out.push(b' ');
-            i += 1;
-        } else if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && bytes[i + 1].is_ascii_hexdigit()
-            && bytes[i + 2].is_ascii_hexdigit()
-        {
-            let hex = &input[i + 1..i + 3];
-            if let Ok(val) = u8::from_str_radix(hex, 16) {
-                out.push(val);
-                i += 3;
-                continue;
-            }
-            out.push(bytes[i]);
-            i += 1;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).to_string()
-}
+const WINDOW: &str = "main";
 
-fn parse_query_params(query: Option<&str>) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    let Some(q) = query else {
-        return map;
-    };
-    for pair in q.split('&') {
-        if pair.is_empty() {
-            continue;
-        }
-        let mut parts = pair.splitn(2, '=');
-        let key = percent_decode(parts.next().unwrap_or(""));
-        let val = percent_decode(parts.next().unwrap_or(""));
-        if !key.is_empty() {
-            map.insert(key, val);
-        }
-    }
-    map
-}
+/// Given by Windows when it opens Verso with the session: only the icon near the clock is shown.
+const IN_BACKGROUND: &str = "--background";
 
-fn emit_media_batch_to_webview(app: &AppHandle, event: &MediaMetadataBatchEventDTO) {
-    let Some(window) = app.get_webview_window("main") else {
+/// Absent when the system refuses to watch folders. Photos are then sorted on demand only.
+type SharedWatcher = OnceLock<FolderWatcher>;
+
+/// Calls a function that the interface offers to the app.
+fn push(app: &AppHandle, function: &str, value: &impl Serialize) {
+    let Some(window) = app.get_webview_window(WINDOW) else {
         return;
     };
-    if let Ok(serialized) = serde_json::to_string(event) {
-        let js = format!(
-            "if (window.__VERSO_PUSH_MEDIA_BATCH__) {{ window.__VERSO_PUSH_MEDIA_BATCH__({}); }}",
-            serialized
-        );
-        let _ = window.eval(&js);
+    if let Ok(value) = serde_json::to_string(value) {
+        let _ = window.eval(format!("window.{function}?.({value});"));
     }
 }
 
-fn emit_ai_progress_to_webview(app: &AppHandle, event: &IndexingProgress) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    if let Ok(serialized) = serde_json::to_string(event) {
-        let js = format!(
-            "if (window.__VERSO_AI_PROGRESS__) {{ window.__VERSO_AI_PROGRESS__({}); }}",
-            serialized
-        );
-        let _ = window.eval(&js);
-    }
-}
-
-/// Gives the title bar and the page the appearance that the person chose.
-fn show_appearance(app: &AppHandle, appearance: Appearance) {
-    let theme = match appearance {
+fn theme(appearance: Appearance) -> Option<tauri::Theme> {
+    match appearance {
         Appearance::System => None,
         Appearance::Light => Some(tauri::Theme::Light),
         Appearance::Dark => Some(tauri::Theme::Dark),
-    };
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_theme(theme);
     }
+}
+
+/// Brings the window to the front, or opens it again.
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let app = app.clone();
+    // Windows blocks forever when a window is made while it reports an event.
+    thread::spawn(move || {
+        let opened = WebviewWindowBuilder::from_config(&app, &app.config().app.windows[0])
+            .map(|window| window.theme(theme(app.state::<Arc<VersoDaemon>>().appearance())))
+            .and_then(WebviewWindowBuilder::build);
+        if let Err(error) = opened {
+            eprintln!("The window did not open: {error}");
+        }
+    });
+}
+
+/// Applies the settings that live outside the interface.
+fn follow_settings(app: &AppHandle, daemon: &VersoDaemon) {
+    let state = daemon.rules().host_state();
+    if let Err(error) = app.state::<Tray>().update(app, &state) {
+        eprintln!("The icon near the clock was not updated: {error}");
+    }
+    if let Some(watcher) = app.state::<SharedWatcher>().get() {
+        watcher.watch(daemon.watched_folders());
+    }
+}
+
+/// Registers Verso with Windows, or removes it. The setting goes back when Windows refuses.
+fn set_launch_at_login(app: &AppHandle, daemon: &VersoDaemon, is_enabled: bool) {
+    let login = app.autolaunch();
+    let changed = if is_enabled { login.enable() } else { login.disable() };
+    if let Err(error) = changed {
+        let rules = daemon.rules();
+        rules.call("setLaunchAtLogin", &json!({ "enabled": !is_enabled }));
+        rules.call_from_host("reportProblem", &json!({ "detail": error.to_string() }));
+    }
+}
+
+/// Runs a command of the interface, then what it changes in the app itself.
+fn dispatch(
+    app: &AppHandle,
+    daemon: &Arc<VersoDaemon>,
+    command: &str,
+    payload: Value,
+) -> Result<Value, String> {
+    let is_enabled = payload.get("enabled").and_then(Value::as_bool);
+    let batches = app.clone();
+    let answer = daemon.dispatch(
+        command,
+        payload,
+        Arc::new(move |batch| push(&batches, "__VERSO_PUSH_MEDIA_BATCH__", &batch)),
+    );
+    match (command, is_enabled) {
+        ("setLaunchAtLogin", Some(is_enabled)) if answer.is_ok() => {
+            set_launch_at_login(app, daemon, is_enabled);
+            return serde_json::to_value(daemon.rules().snapshot()).map_err(|e| e.to_string());
+        }
+        ("setPreferences", _) => {
+            if let Some(window) = app.get_webview_window(WINDOW) {
+                let _ = window.set_theme(theme(daemon.appearance()));
+            }
+        }
+        _ => {}
+    }
+    follow_settings(app, daemon);
+    answer
+}
+
+/// Runs a command chosen outside the interface, then shows its result there.
+fn run_command(app: &AppHandle, command: &'static str, payload: Value) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let daemon = Arc::clone(&app.state::<Arc<VersoDaemon>>());
+        match dispatch(&app, &daemon, command, payload) {
+            Ok(_) => push(&app, "__VERSO_PUSH_SNAPSHOT__", &daemon.rules().snapshot()),
+            Err(error) => eprintln!("{command}: {error}"),
+        }
+    });
 }
 
 #[tauri::command]
@@ -101,143 +135,77 @@ async fn verso_ipc(
     command: String,
     payload: Option<Value>,
 ) -> Result<Value, String> {
-    let payload_val = payload.unwrap_or_else(|| json!({}));
+    let payload = payload.unwrap_or_else(|| json!({}));
 
     // Windows draws its own title bar: only the title of the interface is used.
     if command == "updateWindow" {
-        if let Some(title) = payload_val.get("title").and_then(|v| v.as_str()) {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_title(title);
-            }
+        let title = payload.get("title").and_then(Value::as_str);
+        if let (Some(title), Some(window)) = (title, app.get_webview_window(WINDOW)) {
+            let _ = window.set_title(title);
         }
         return Ok(json!({ "ok": true }));
     }
 
-    let daemon_arc = Arc::clone(daemon.inner());
-    let app_handle = app.clone();
-    let callback: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> =
-        Arc::new(move |batch_event| {
-            emit_media_batch_to_webview(&app_handle, &batch_event);
-        });
-    tauri::async_runtime::spawn_blocking(move || {
-        let answer = daemon_arc.dispatch(&command, payload_val, callback);
-        if command == "setPreferences" {
-            show_appearance(&app, daemon_arc.appearance());
-        }
-        answer
-    })
-    .await
-    .map_err(|e| format!("IPC worker join error: {}", e))?
+    let daemon = Arc::clone(&daemon);
+    tauri::async_runtime::spawn_blocking(move || dispatch(&app, &daemon, &command, payload))
+        .await
+        .map_err(|error| format!("IPC worker join error: {error}"))?
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let daemon = Arc::new(VersoDaemon::new(
-        verso_core::rules::RuleBook::default_state_file(),
-        verso_core::photo_index::PhotoIndex::default_file(),
-    ));
-    let thumbs = Arc::new(ThumbnailService::new(ThumbnailService::default_disk_dir()));
-    let thumbs_for_protocol = Arc::clone(&thumbs);
+fn start(app: &AppHandle, daemon: &Arc<VersoDaemon>) {
+    let listener = app.clone();
+    daemon.photo_indexer.set_listener(Arc::new(move |progress| {
+        push(&listener, "__VERSO_AI_PROGRESS__", &progress);
+    }));
 
-    let daemon_for_setup = Arc::clone(&daemon);
+    let (sorted_app, sorted_daemon) = (app.clone(), Arc::clone(daemon));
+    let watcher = FolderWatcher::start(Arc::clone(daemon), move || {
+        push(&sorted_app, "__VERSO_PUSH_SNAPSHOT__", &sorted_daemon.rules().snapshot());
+        sorted_daemon.start_photo_indexing();
+    });
+    match watcher {
+        Ok(watcher) => drop(app.state::<SharedWatcher>().set(watcher)),
+        Err(error) => eprintln!("Folders cannot be watched: {error}"),
+    }
+
+    follow_settings(app, daemon);
+    daemon.start_photo_indexing();
+    let is_in_background = env::args().any(|argument| argument == IN_BACKGROUND);
+    if !is_in_background || !app.state::<Tray>().is_shown() {
+        show_window(app);
+    }
+}
+
+pub fn run() {
+    let daemon =
+        Arc::new(VersoDaemon::new(RuleBook::default_state_file(), PhotoIndex::default_file()));
+    let thumbnails =
+        ThumbnailProtocol::new(ThumbnailService::new(ThumbnailService::default_disk_dir()));
+    let started = Arc::clone(&daemon);
 
     tauri::Builder::default()
+        // First, so that a second Verso stops before it sorts the same folders.
+        .plugin(tauri_plugin_single_instance::init(|app, _arguments, _folder| show_window(app)))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![IN_BACKGROUND])))
         .manage(daemon)
-        .manage(thumbs)
+        .manage(Tray::default())
+        .manage(SharedWatcher::new())
         .setup(move |app| {
-            let app_handle = app.handle().clone();
-            daemon_for_setup.photo_indexer.set_listener(Arc::new(move |progress| {
-                emit_ai_progress_to_webview(&app_handle, &progress);
-            }));
-            daemon_for_setup.start_photo_indexing();
-            show_appearance(app.handle(), daemon_for_setup.appearance());
+            start(app.handle(), &started);
             Ok(())
         })
-        .register_asynchronous_uri_scheme_protocol("verso", move |_ctx, request, responder| {
-            let service = Arc::clone(&thumbs_for_protocol);
-            std::thread::spawn(move || {
-                let uri = request.uri();
-                let is_thumb = uri.host() == Some("thumb")
-                    || uri.path().trim_start_matches('/') == "thumb";
-
-                if !is_thumb {
-                    let resp = tauri::http::Response::builder()
-                        .status(404)
-                        .header("Access-Control-Allow-Origin", "*")
-                        .body(Vec::new())
-                        .unwrap();
-                    responder.respond(resp);
-                    return;
-                }
-
-                let params = parse_query_params(uri.query());
-                let Some(file_path) = params.get("path") else {
-                    let resp = tauri::http::Response::builder()
-                        .status(400)
-                        .header("Access-Control-Allow-Origin", "*")
-                        .body(Vec::new())
-                        .unwrap();
-                    responder.respond(resp);
-                    return;
-                };
-
-                let size = params
-                    .get("size")
-                    .and_then(|s| s.parse::<u32>().ok())
-                    .unwrap_or(320);
-                let mtime = params
-                    .get("mtime")
-                    .and_then(|s| s.parse::<i64>().ok())
-                    .unwrap_or(0);
-                let crop = params.get("crop").map(|s| s.as_str());
-
-                match service.thumbnail_jpeg(file_path, mtime, size, crop) {
-                    Some(jpeg_bytes) => {
-                        let cache_control = if mtime > 0 {
-                            "public, max-age=31536000, immutable"
-                        } else {
-                            "no-cache"
-                        };
-                        let resp = tauri::http::Response::builder()
-                            .status(200)
-                            .header("Content-Type", "image/jpeg")
-                            .header("Cache-Control", cache_control)
-                            .header("Access-Control-Allow-Origin", "*")
-                            .body(jpeg_bytes)
-                            .unwrap();
-                        responder.respond(resp);
-                    }
-                    None => {
-                        let resp = tauri::http::Response::builder()
-                            .status(404)
-                            .header("Access-Control-Allow-Origin", "*")
-                            .body(Vec::new())
-                            .unwrap();
-                        responder.respond(resp);
-                    }
-                }
-            });
+        .register_asynchronous_uri_scheme_protocol("verso", move |_context, request, responder| {
+            thumbnails.answer(request, move |response| responder.respond(response));
         })
         .invoke_handler(tauri::generate_handler![verso_ipc])
-        .run(tauri::generate_context!())
-        .expect("error while running Verso Tauri application");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn decodes_percent_encoded_thumb_query_parameters() {
-        let params = parse_query_params(Some(
-            "path=C%3A%5CUsers%5CJeanne%5CPhotos%201985%5CC%2B%2B%20Vacance%20001.tif&size=360&mtime=1700000000&crop=0.1%2C0.2%2C0.5%2C0.5",
-        ));
-        assert_eq!(
-            params.get("path").map(String::as_str),
-            Some(r"C:\Users\Jeanne\Photos 1985\C++ Vacance 001.tif")
-        );
-        assert_eq!(params.get("size").map(String::as_str), Some("360"));
-        assert_eq!(params.get("mtime").map(String::as_str), Some("1700000000"));
-        assert_eq!(params.get("crop").map(String::as_str), Some("0.1,0.2,0.5,0.5"));
-    }
+        .build(tauri::generate_context!())
+        .expect("error while building the Verso application")
+        .run(|app, event| {
+            // Closing the window keeps the icon near the clock. Quitting gives an exit code.
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                if app.state::<Tray>().is_shown() {
+                    api.prevent_exit();
+                }
+            }
+        });
 }
