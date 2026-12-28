@@ -115,7 +115,15 @@ describe("What the window around the interface shows", () => {
         onFolderAction={(action, target) => chosen.push(`${action} ${target.id}`)}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: frCatalog.moreActionsTooltip }));
+    const more = screen.getByRole("button", { name: frCatalog.moreActionsTooltip });
+    const press = () => {
+      fireEvent.mouseDown(more);
+      fireEvent.click(more);
+    };
+    press();
+    press();
+    expect(screen.queryByRole("menu")).toBeNull();
+    press();
     const items = screen.getAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual(
       folderActions(rule, frCatalog).map((a) => a.title),

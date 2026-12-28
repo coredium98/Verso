@@ -8,7 +8,6 @@ final class MenuBarController: NSObject {
     private unowned let windowController: WebWindowController
     private var statusItem: NSStatusItem?
     private var state: WatchedFolders.State { daemon.folders.state }
-    private var observerToken: UUID?
 
     init(daemon: DaemonController, windowController: WebWindowController) {
         self.daemon = daemon
@@ -17,7 +16,7 @@ final class MenuBarController: NSObject {
 
         syncStatusItemVisibility()
 
-        observerToken = daemon.addStateChangeObserver { [weak self] in
+        daemon.stateChanges.add { [weak self] in
             self?.syncStatusItemVisibility()
             self?.updateStatusAppearance()
             self?.rebuildMenu()

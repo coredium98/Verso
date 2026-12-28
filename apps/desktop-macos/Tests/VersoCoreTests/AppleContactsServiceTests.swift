@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
-import VersoMetadata
+@testable import VersoMetadata
 
 @Suite("AppleContactsService Local Builder & Face Avatar Crop Tests")
 struct AppleContactsServiceTests {
@@ -77,5 +77,20 @@ struct AppleContactsServiceTests {
         let decodedImg = try #require(CGImageSourceCreateImageAtIndex(decodedSrc, 0, nil))
         #expect(decodedImg.width == 400)
         #expect(decodedImg.height == 400)
+    }
+
+    @Test("Offers names found by name, nickname, relation or organization, once each")
+    func offersNamesOfMatchingContacts() {
+        let contacts: [AppleContactsService.ContactNames] = [
+            .init(given: "Élise ", family: "Côté", nickname: "Mamie"),
+            .init(given: "élise", family: "côté"),
+            .init(given: "Paul", family: "Roy", relations: ["épouse Élise Côté"]),
+            .init(organization: "Studio Elise"),
+            .init(given: "Marc", family: "Roy"),
+        ]
+        #expect(
+            AppleContactsService.names(of: contacts, matching: "elise")
+                == ["Élise Côté", "Mamie", "Paul Roy", "Studio Elise"]
+        )
     }
 }

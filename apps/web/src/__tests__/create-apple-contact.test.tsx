@@ -83,7 +83,6 @@ describe("Create Apple Contact directly from Verso (v1.10.0, zero mocks)", () =>
       <FaceTagModal
         photo={photo}
         knownPeople={[]}
-        language="fr"
         t={getCatalog("fr")}
         onClose={() => {}}
         onSave={async () => {}}
@@ -214,7 +213,6 @@ describe("Create Apple Contact directly from Verso (v1.10.0, zero mocks)", () =>
         items={[photo]}
         streamingMetadata={false}
         knownPeopleNames={[]}
-        language="fr"
         t={t}
         variant="section"
         onQuickLook={() => {}}

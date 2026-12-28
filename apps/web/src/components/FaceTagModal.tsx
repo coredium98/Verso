@@ -1,16 +1,19 @@
+import { fill } from "../i18n/fill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { suggestNames, useContactSearch } from "../hooks/useContactSearch";
 import type { TranslationCatalog } from "../i18n/types";
-import type { FaceRegionDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
 import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
 import { Dialog } from "./Dialog";
 
+const MAX_NAME_SUGGESTIONS = 7;
+
 interface FaceTagModalProps {
   photo: MediaMetadataDTO;
   knownPeople: string[];
-  language: UILanguage;
   t: TranslationCatalog;
   onClose: () => void;
   onSave: (faces: FaceRegionDTO[]) => Promise<void>;
@@ -26,14 +29,7 @@ function regionsOverlap(a: FaceRegionDTO, b: FaceRegionDTO): boolean {
   return dx < (a.width + b.width) * 0.35 && dy < (a.height + b.height) * 0.35;
 }
 
-export function FaceTagModal({
-  photo,
-  knownPeople,
-  language,
-  t,
-  onClose,
-  onSave,
-}: FaceTagModalProps) {
+export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTagModalProps) {
   const [faces, setFaces] = useState<FaceRegionDTO[]>(() => photo.faceRegions ?? []);
   const [selectedFaceID, setSelectedFaceID] = useState<string | null>(
     () => (photo.faceRegions && photo.faceRegions[0]?.id) ?? null,
@@ -41,7 +37,6 @@ export function FaceTagModal({
   const [detecting, setDetecting] = useState(false);
   const [addMode, setAddMode] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [contactSuggestions, setContactSuggestions] = useState<string[]>([]);
   const [creatingContactOpen, setCreatingContactOpen] = useState(false);
   const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
   const supportsAppleContacts = hasAppleServices();
@@ -91,61 +86,15 @@ export function FaceTagModal({
     }
   }, [photo.faceRegions, runVisionDetection]);
 
-  // Query Apple Contacts when typing a face name
   const activeName = selectedFace?.name ?? "";
-  useEffect(() => {
-    const q = activeName.trim();
-    if (q.length < 2) {
-      setContactSuggestions([]);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void versoBridge
-        .invoke("searchContacts", { query: q })
-        .then((res) => {
-          if (!cancelled) setContactSuggestions(res);
-        })
-        .catch(() => {
-          if (!cancelled) setContactSuggestions([]);
-        });
-    }, 180);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [activeName]);
-
-  const combinedSuggestions = useMemo(() => {
-    const q = activeName.trim().toLowerCase();
-    const seen = new Set<string>();
-    const out: Array<{ name: string; source: "contacts" | "folder" }> = [];
-
-    for (const c of contactSuggestions) {
-      const key = c.toLowerCase();
-      if (!seen.has(key) && key !== q) {
-        seen.add(key);
-        out.push({ name: c, source: "contacts" });
-      }
-    }
-    for (const p of knownPeople) {
-      const key = p.toLowerCase();
-      if (!seen.has(key) && key !== q && (q.length === 0 || key.includes(q))) {
-        seen.add(key);
-        out.push({ name: p, source: "folder" });
-      }
-    }
-    return out.slice(0, 7);
-  }, [activeName, contactSuggestions, knownPeople]);
-
   const trimmedActiveName = activeName.trim();
-  const hasExactAppleContact = useMemo(() => {
-    const target = trimmedActiveName.toLowerCase();
-    if (!target) return false;
-    return contactSuggestions.some((c) => c.trim().toLowerCase() === target);
-  }, [contactSuggestions, trimmedActiveName]);
+  const { contacts, addContact, hasExactContact } = useContactSearch(activeName);
+  const nameSuggestions = useMemo(
+    () => suggestNames(activeName, contacts, knownPeople, MAX_NAME_SUGGESTIONS),
+    [activeName, contacts, knownPeople],
+  );
   const showCreateContactOption =
-    supportsAppleContacts && trimmedActiveName.length >= 2 && !hasExactAppleContact;
+    supportsAppleContacts && trimmedActiveName.length >= 2 && !hasExactContact;
 
   const updateFace = (id: string, patch: Partial<FaceRegionDTO>) => {
     setFaces((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
@@ -327,9 +276,7 @@ export function FaceTagModal({
             <>
               {selectedFace && (
                 <div className="grouped-tray studio-card">
-                  <div className="studio-card-title">
-                    {language === "en" ? "Selected face" : "Visage sélectionné"}
-                  </div>
+                  <div className="studio-card-title">{t.selectedFaceHeading}</div>
                   <input
                     ref={nameInputRef}
                     type="text"
@@ -342,11 +289,11 @@ export function FaceTagModal({
                     }}
                   />
 
-                  {(combinedSuggestions.length > 0 || showCreateContactOption) && (
+                  {(nameSuggestions.length > 0 || showCreateContactOption) && (
                     <div className="studio-place-dropdown" style={{ marginTop: "2px" }}>
-                      {combinedSuggestions.map((s) => (
+                      {nameSuggestions.map((s) => (
                         <button
-                          key={`${s.source}:${s.name}`}
+                          key={s.name}
                           type="button"
                           className="studio-place-option"
                           onClick={() => {
@@ -356,11 +303,7 @@ export function FaceTagModal({
                         >
                           <span className="studio-place-option-label">{s.name}</span>
                           <span className="studio-place-source">
-                            {s.source === "contacts"
-                              ? t.faceModalContactsHint
-                              : language === "en"
-                                ? "Folder"
-                                : "Dossier"}
+                            {s.isContact ? t.faceModalContactsHint : t.folderSourceLabel}
                           </span>
                         </button>
                       ))}
@@ -418,8 +361,7 @@ export function FaceTagModal({
                     }}
                   >
                     <span className="face-list-name">
-                      {face.name.trim() ||
-                        `${language === "en" ? "Person" : "Personne"} #${idx + 1}`}
+                      {face.name.trim() || fill(t.unnamedPersonLabel, { number: idx + 1 })}
                     </span>
                     <button
                       type="button"
@@ -441,7 +383,7 @@ export function FaceTagModal({
 
       <div className="modal-actions">
         <button type="button" className="btn btn-secondary" onClick={onClose}>
-          {language === "en" ? "Cancel" : "Annuler"}
+          {t.cancelAction}
         </button>
         <button
           type="button"
@@ -464,16 +406,11 @@ export function FaceTagModal({
             width: selectedFace.width,
             height: selectedFace.height,
           }}
-          language={language}
           t={t}
           onCreated={(res) => {
             setCreatingContactOpen(false);
             updateFace(selectedFace.id, { name: res.displayName });
-            setContactSuggestions((prev) =>
-              prev.some((c) => c.toLowerCase() === res.displayName.toLowerCase())
-                ? prev
-                : [res.displayName, ...prev],
-            );
+            addContact(res.displayName);
             setContactCreatedNotice(
               (res.alreadyExists
                 ? t.createContactExistsNotice

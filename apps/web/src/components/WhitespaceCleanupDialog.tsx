@@ -1,8 +1,8 @@
+import { fill } from "../i18n/fill";
 import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n";
 import type {
-  UILanguage,
   WhitespaceCategorySummaryDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
@@ -14,7 +14,6 @@ interface WhitespaceCleanupDialogProps {
   relativeSubfolderPath?: string | null;
   initialPreview: WhitespaceCleanupPreviewDTO;
   fromAutoOffer?: boolean;
-  language: UILanguage;
   t: TranslationCatalog;
   onCancel: () => void;
   onConfirm: (selectedKinds: WhitespaceIssueKind[]) => void;
@@ -88,7 +87,6 @@ export function WhitespaceCleanupDialog({
   relativeSubfolderPath,
   initialPreview,
   fromAutoOffer,
-  language,
   t,
   onCancel,
   onConfirm,
@@ -151,9 +149,10 @@ export function WhitespaceCleanupDialog({
         <div>
           <h2 className="alert-title">{title}</h2>
           <p className="alert-body" style={{ marginTop: "3px" }}>
-            {language === "en"
-              ? `${initialPreview.totalFiles} file(s) across ${initialPreview.affectedDirectories} folder(s). Choose what to clean:`
-              : `${initialPreview.totalFiles} fichier(s) dans ${initialPreview.affectedDirectories} dossier(s). Choisis ce que tu veux nettoyer :`}
+            {fill(t.trimSpacesSummary, {
+              files: initialPreview.totalFiles,
+              folders: initialPreview.affectedDirectories,
+            })}
           </p>
         </div>
       </div>

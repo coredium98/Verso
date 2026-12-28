@@ -165,7 +165,6 @@ describe("PeopleClusterBanner real WebKit bridge integration (zero mocks)", () =
         items={items}
         streamingMetadata={false}
         knownPeopleNames={["Paul"]}
-        language="fr"
         t={t}
         variant="compact"
         onQuickLook={() => {}}
@@ -382,7 +381,6 @@ describe("PeopleClusterBanner real WebKit bridge integration (zero mocks)", () =
         items={items}
         streamingMetadata={false}
         knownPeopleNames={[]}
-        language="fr"
         t={t}
         variant="compact"
         onQuickLook={() => {}}

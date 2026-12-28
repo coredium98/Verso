@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { colorCastLabel } from "../utils/colorCast";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   MediaMetadataDTO,
@@ -8,6 +9,7 @@ import type {
 } from "../types/domain";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
+import { errorMessage } from "../utils/errors";
 
 interface PhotoRestorationModalProps {
   photo: MediaMetadataDTO;
@@ -15,19 +17,6 @@ interface PhotoRestorationModalProps {
   onClose: () => void;
   onSavedCopy: (result: SaveRestoredCopyResultDTO) => void;
   onError: (message: string) => void;
-}
-
-function formatCastLabel(cast: string, t: TranslationCatalog): string {
-  switch (cast) {
-    case "warm_yellow":
-      return t.restoreCastWarmYellow;
-    case "magenta":
-      return t.restoreCastMagenta;
-    case "faded":
-      return t.restoreCastFaded;
-    default:
-      return t.restoreCastNeutral;
-  }
 }
 
 export function PhotoRestorationModal({
@@ -56,7 +45,7 @@ export function PhotoRestorationModal({
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            onError(err instanceof Error ? err.message : String(err));
+            onError(errorMessage(err));
           }
         })
         .finally(() => {
@@ -79,7 +68,7 @@ export function PhotoRestorationModal({
       onSavedCopy(res);
       onClose();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -104,7 +93,7 @@ export function PhotoRestorationModal({
           <span className="meta-muted">{t.restoreModalSubtitle}</span>
           {preview && (
             <span className="restore-cast-badge" data-testid="restore-cast-badge">
-              {formatCastLabel(preview.detectedCast, t)}
+              {colorCastLabel(preview.detectedCast, t)}
             </span>
           )}
         </div>
@@ -135,7 +124,7 @@ export function PhotoRestorationModal({
                 min={0}
                 max={100}
                 value={splitPct}
-                aria-label="Before / After split"
+                aria-label={t.compareSplitLabel}
                 className="restore-split-range"
                 onChange={(e) => setSplitPct(Number(e.target.value))}
               />

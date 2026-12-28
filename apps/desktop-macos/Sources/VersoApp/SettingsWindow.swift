@@ -18,7 +18,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         self.windowController = windowController
         model = SettingsModel(daemon: daemon)
         super.init()
-        _ = daemon.addStateChangeObserver { [weak self] in self?.showState() }
+        daemon.stateChanges.add { [weak self] in self?.showState() }
     }
 
     func show() {
@@ -154,11 +154,7 @@ final class SettingsModel {
         isWorking = true
         defer { isWorking = false }
         do {
-            let result = try await daemon.exportArchivalInventory(
-                ruleID: nil,
-                relativeSubfolderPath: nil,
-                outputDirectory: nil
-            )
+            let result = try await daemon.exports.exportInventory()
             exportedPhotoCount = result.cancelled ? nil : result.photoCount
         } catch {
             problem = error.localizedDescription

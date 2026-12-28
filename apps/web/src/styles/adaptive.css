@@ -1,0 +1,186 @@
+/* ============================================================================
+ * Missing Semantic Utility Classes & Multi-Screen Adaptive Container Queries
+ * ============================================================================ */
+
+.btn-secondary {
+  background-color: var(--color-bg-control);
+  border: 1px solid var(--color-hairline-strong);
+  color: var(--color-text-primary);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-bg-control-hover);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--color-bg-control);
+  color: var(--color-text-primary);
+}
+
+.btn-destructive {
+  background-color: var(--color-accent-destructive);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-destructive:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.meta-muted {
+  color: var(--color-text-tertiary);
+  font-size: 0.75rem;
+}
+
+.inspector-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.studio-empty,
+.studio-editor-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 180px;
+  padding: 24px 16px;
+  border-radius: var(--radius-tray);
+  border: 1px dashed var(--color-hairline-strong);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  gap: 8px;
+}
+
+.empty-body {
+  margin: 0;
+  max-width: 24ch;
+  color: var(--color-text-tertiary);
+  line-height: 1.45;
+}
+
+.preview-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-tint);
+  color: var(--color-accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.studio-current-card {
+  background-color: var(--color-bg-elevated);
+}
+
+.diff-preview-list.is-dimmed {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+/* Container-adaptive Studio & Topbar layout (13" laptops, split-screen, 125%-150% Windows DPI) */
+@container mainpane (max-width: 820px) {
+  .studio-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 14px;
+  }
+
+  .studio-editor-pane {
+    padding-left: 0;
+    padding-top: 14px;
+    border-left: none;
+    border-top: 1px solid var(--color-hairline);
+    max-height: 45vh;
+  }
+
+  .virtual-grid-scroll {
+    min-height: 0;
+  }
+
+  .studio-editor-pane .studio-inspector-preview {
+    height: 130px;
+    aspect-ratio: auto;
+    flex-shrink: 0;
+  }
+
+  /* Without a selection, the photos keep the room. */
+  .studio-editor-empty {
+    min-height: 0;
+    padding: 10px 16px;
+  }
+
+  .studio-editor-empty .empty-body {
+    max-width: none;
+  }
+
+  /* Four cards: two rows of two rather than three and one. */
+  .overview-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container mainpane (max-width: 740px) {
+  .pane-topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .pane-toolbar-right {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+}
+
+@container mainpane (max-width: 560px) {
+  .glass-tab-btn {
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+}
+
+/* Container-adaptive List & Columns views inside Studio / Organization */
+@container studiogrid (max-width: 600px) {
+  .col-optional-lg {
+    display: none;
+  }
+
+  .finder-list-header,
+  .finder-list-row {
+    grid-template-columns: minmax(140px, 2fr) minmax(84px, 110px) minmax(88px, 125px) 60px;
+  }
+}
+
+@container studiogrid (max-width: 460px) {
+  .col-optional-md {
+    display: none;
+  }
+
+  .finder-list-header,
+  .finder-list-row {
+    grid-template-columns: minmax(130px, 2fr) minmax(82px, 108px) 58px;
+  }
+
+  .finder-columns-view.has-2-cols {
+    grid-template-columns: minmax(150px, 46%) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 820px) {
+  .face-modal-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+}

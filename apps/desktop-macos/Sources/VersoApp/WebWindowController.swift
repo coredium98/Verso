@@ -18,11 +18,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private(set) var webView: VersoWebView?
     private var bridgeRouter: BridgeRouter?
     private let sheets = WebSheets()
-    private var observerToken: UUID?
-    private var stateToken: UUID?
+    private var stopObserving: [@MainActor () -> Void] = []
     private var lookTokens: [any NSObjectProtocol] = []
-    private var mediaBatchToken: UUID?
-    private var aiProgressToken: UUID?
     private var isFrontendReady = false
     private var pendingMenuActions: [NativeMenuAction] = []
 
@@ -109,17 +106,18 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             )
         }
 
-        observerToken = daemon.addObserver { [weak self] snapshot in
+        let snapshots = daemon.snapshots.add { [weak self] snapshot in
             self?.callBridge(functionName: "__VERSO_PUSH_SNAPSHOT__", json: snapshot.text)
         }
-        mediaBatchToken = daemon.addMediaBatchObserver { [weak self] batch in
+        let batches = daemon.photos.batches.add { [weak self] batch in
             self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
         }
-        aiProgressToken = daemon.photoIndex.addObserver { [weak self] progress in
+        let progress = daemon.photoIndex.progressChanges.add { [weak self] progress in
             self?.model.analysis = progress
             self?.callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: progress)
         }
-        stateToken = daemon.addStateChangeObserver { [weak self] in self?.showState() }
+        let states = daemon.stateChanges.add { [weak self] in self?.showState() }
+        stopObserving = [snapshots.cancel, batches.cancel, progress.cancel, states.cancel]
         lookTokens = SystemLook.observe { [weak self] in
             self?.webView?.evaluateJavaScript(SystemLook.script)
         }
@@ -274,23 +272,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         _ = VoiceStoryController.shared.stopDictation()
         VoiceStoryController.shared.onTranscriptUpdate = nil
 
-        if let token = observerToken {
-            daemon.removeObserver(token)
-            observerToken = nil
-        }
-        if let mToken = mediaBatchToken {
-            daemon.removeMediaBatchObserver(mToken)
-            mediaBatchToken = nil
-        }
-        if let pToken = aiProgressToken {
-            daemon.photoIndex.removeObserver(pToken)
-            aiProgressToken = nil
-        }
-
-        if let token = stateToken {
-            daemon.removeStateChangeObserver(token)
-            stateToken = nil
-        }
+        stopObserving.forEach { $0() }
+        stopObserving = []
         SystemLook.stopObserving(lookTokens)
         lookTokens = []
 

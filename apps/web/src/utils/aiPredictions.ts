@@ -1,10 +1,14 @@
+import { getCatalog, type TranslationCatalog } from "../i18n";
+import { fill } from "../i18n/fill";
 import type {
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   PhotoScanInsightDTO,
   UILanguage,
 } from "../types/domain";
-import { formatExistingExifDate, parseNaturalDate } from "./dateParser";
+import { formatExistingExifDate, isoFromExifDate, parseNaturalDate } from "./dateParser";
+import { hasPhotoDate, photoPlace, uniqueNames } from "./photoFields";
+import { pad2, removeAccents, stripExtension } from "./text";
 
 export type DatePredictionSource = "ocr" | "rollSibling" | "filename" | "folder";
 
@@ -287,18 +291,6 @@ const SCENE_CAPTION_PHRASES: Array<{
   },
 ];
 
-function foldDiacritics(input: string): string {
-  return input.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-function stripExtension(filename: string): string {
-  return filename.replace(/\.[^.]+$/, "");
-}
-
 function isValidHistoricalYear(year: number): boolean {
   return Number.isInteger(year) && year >= 1880 && year <= 2029;
 }
@@ -402,7 +394,7 @@ export function extractDateHintFromText(
 ): ParsedTextDateHint | null {
   const text = rawText.trim();
   if (!text) return null;
-  const folded = foldDiacritics(text);
+  const folded = removeAccents(text);
 
   // 1. Explicit full ISO or DMY date inside text (e.g. "1985-07-14", "1996.04.23")
   const isoMatch = folded.match(
@@ -510,28 +502,6 @@ export function extractDateHintFromText(
   return null;
 }
 
-function hasPhotoDate(item: MediaMetadataDTO): boolean {
-  return Boolean(item.captureDateRaw && item.captureDateRaw.trim().length > 0);
-}
-
-function formatItemPlace(item: MediaMetadataDTO): string | null {
-  const parts = [item.sublocation, item.city, item.state, item.country].filter((v): v is string =>
-    Boolean(v && v.trim().length > 0),
-  );
-  if (parts.length > 0) return parts.join(", ");
-  if (item.gps) {
-    return `${item.gps.latitude.toFixed(4)}, ${item.gps.longitude.toFixed(4)}`;
-  }
-  return null;
-}
-
-function extractIsoFromExif(raw: string): string | null {
-  const m = raw.trim().match(/^(\d{4})[:\-/](\d{2})[:\-/](\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  const y = raw.trim().match(/^(\d{4})/);
-  return y ? y[1] : null;
-}
-
 /**
  * Predicts the strongest verifiable historical date for a single undated photo using:
  * 1) Printed film quartz OCR date (if present)
@@ -550,6 +520,7 @@ export function predictDateForPhoto(
     return null;
   }
 
+  const t = getCatalog(language);
   const eventTitle = extractCleanEventTitle(item.filename, item.relativeFolder);
   const dismissKey = `pred_date:${item.filePath}`;
 
@@ -565,10 +536,9 @@ export function predictDateForPhoto(
         displayLabel: parsed.displayLabel,
         confidence: 92,
         source: "ocr",
-        reason:
-          language === "en"
-            ? `Printed date stamp "${insight.suggestedDateRaw ?? insight.suggestedDateISO}"`
-            : `Date imprimée « ${insight.suggestedDateRaw ?? insight.suggestedDateISO} »`,
+        reason: fill(t.reasonPrintedDate, {
+          date: insight.suggestedDateRaw ?? insight.suggestedDateISO,
+        }),
         eventTitle,
         dismissKey: `ocr_date:${item.filePath}`,
       };
@@ -584,7 +554,7 @@ export function predictDateForPhoto(
   if (rollPrefix) {
     const datedSibling = datedPhotoByRoll(allFolderItems).get(rollKey(item, rollPrefix));
     if (datedSibling?.captureDateRaw) {
-      const iso = extractIsoFromExif(datedSibling.captureDateRaw);
+      const iso = isoFromExifDate(datedSibling.captureDateRaw);
       const parsed = iso ? parseNaturalDate(iso, language) : null;
       if (iso && parsed) {
         return {
@@ -595,10 +565,7 @@ export function predictDateForPhoto(
           displayLabel: parsed.displayLabel,
           confidence: 91,
           source: "rollSibling",
-          reason:
-            language === "en"
-              ? `Same roll (${rollPrefix}) as ${datedSibling.filename}`
-              : `Même rouleau (${rollPrefix}) que ${datedSibling.filename}`,
+          reason: fill(t.reasonSameRoll, { roll: rollPrefix, filename: datedSibling.filename }),
           eventTitle,
           dismissKey,
         };
@@ -613,10 +580,7 @@ export function predictDateForPhoto(
       filePath: item.filePath,
       ...fileHint,
       source: "filename",
-      reason:
-        language === "en"
-          ? `Inferred from filename "${item.filename}"`
-          : `Déduit du nom de fichier « ${item.filename} »`,
+      reason: fill(t.reasonFilename, { filename: item.filename }),
       eventTitle,
       dismissKey,
     };
@@ -636,8 +600,7 @@ export function predictDateForPhoto(
         filePath: item.filePath,
         ...folderHint,
         source: "folder",
-        reason:
-          language === "en" ? `Inferred from folder "${seg}"` : `Déduit du dossier « ${seg} »`,
+        reason: fill(t.reasonFolder, { folder: seg }),
         eventTitle,
         dismissKey,
       };
@@ -716,6 +679,7 @@ export function predictBatchEventGroups(
     }
   }
 
+  const t = getCatalog(language);
   const groups: BatchEventDateGroup[] = [];
   for (const [groupKey, entry] of byKey.entries()) {
     const titleParts: string[] = [];
@@ -727,9 +691,7 @@ export function predictBatchEventGroups(
       titleParts.push(entry.pred.displayLabel);
     }
     if (entry.rollPrefix && !titleParts[0].toLowerCase().includes(entry.rollPrefix.toLowerCase())) {
-      titleParts.push(
-        language === "en" ? `Roll ${entry.rollPrefix}` : `Rouleau ${entry.rollPrefix}`,
-      );
+      titleParts.push(fill(t.rollLabel, { roll: entry.rollPrefix }));
     }
 
     groups.push({
@@ -779,15 +741,16 @@ export function predictBatchRollPlaceGroups(
     }
   }
 
+  const t = getCatalog(language);
   const groups: BatchRollPlaceGroup[] = [];
   for (const [key, bucket] of byRoll.entries()) {
-    const located = bucket.items.find((i) => Boolean(formatItemPlace(i)));
+    const located = bucket.items.find((i) => Boolean(photoPlace(i)));
     if (!located) continue;
-    const placeLabel = formatItemPlace(located);
+    const placeLabel = photoPlace(located);
     if (!placeLabel) continue;
 
     const targets = bucket.items.filter(
-      (i) => !formatItemPlace(i) && !dismissedKeys.has(`pred_place:${i.filePath}`),
+      (i) => !photoPlace(i) && !dismissedKeys.has(`pred_place:${i.filePath}`),
     );
     if (targets.length === 0) continue;
 
@@ -800,17 +763,11 @@ export function predictBatchRollPlaceGroups(
 
     groups.push({
       groupID: `place:${key}`,
-      title:
-        language === "en"
-          ? `Roll ${bucket.rollPrefix} · ${placeLabel}`
-          : `Rouleau ${bucket.rollPrefix} · ${placeLabel}`,
+      title: `${fill(t.rollLabel, { roll: bucket.rollPrefix })} · ${placeLabel}`,
       placeLabel,
       patch,
       confidence: 89,
-      reason:
-        language === "en"
-          ? `Same roll (${bucket.rollPrefix}) as ${located.filename}`
-          : `Même rouleau (${bucket.rollPrefix}) que ${located.filename}`,
+      reason: fill(t.reasonSameRoll, { roll: bucket.rollPrefix, filename: located.filename }),
       filePaths: targets.map((i) => i.filePath),
       sampleItems: targets.slice(0, 4),
       dismissKeys: targets.map((i) => `pred_place:${i.filePath}`),
@@ -820,33 +777,13 @@ export function predictBatchRollPlaceGroups(
   return groups.sort((a, b) => b.filePaths.length - a.filePaths.length);
 }
 
-function formatPeopleClause(names: string[], language: UILanguage): string {
-  const unique: string[] = [];
-  const seen = new Set<string>();
-  for (const n of names) {
-    const clean = n.trim();
-    if (clean && !seen.has(clean.toLowerCase())) {
-      seen.add(clean.toLowerCase());
-      unique.push(clean);
-    }
-  }
-  if (unique.length === 0) return "";
-  if (unique.length === 1) {
-    return language === "en" ? `with ${unique[0]}` : `avec ${unique[0]}`;
-  }
-  if (unique.length === 2) {
-    return language === "en"
-      ? `with ${unique[0]} and ${unique[1]}`
-      : `avec ${unique[0]} et ${unique[1]}`;
-  }
-  if (unique.length === 3) {
-    return language === "en"
-      ? `with ${unique[0]}, ${unique[1]} and ${unique[2]}`
-      : `avec ${unique[0]}, ${unique[1]} et ${unique[2]}`;
-  }
-  return language === "en"
-    ? `with ${unique[0]}, ${unique[1]} and ${unique.length - 2} others`
-    : `avec ${unique[0]}, ${unique[1]} et ${unique.length - 2} autres`;
+function formatPeopleClause(names: string[], t: TranslationCatalog): string {
+  const [first, second, third] = names;
+  if (names.length === 0) return "";
+  if (names.length === 1) return fill(t.captionWithOne, { first });
+  if (names.length === 2) return fill(t.captionWithTwo, { first, second });
+  if (names.length === 3) return fill(t.captionWithThree, { first, second, third });
+  return fill(t.captionWithMany, { first, second, count: names.length - 2 });
 }
 
 function detectScenePhrase(sceneTags: string[], language: UILanguage): string | null {
@@ -879,11 +816,9 @@ export function composeLocalPhotoCaption(
 
   const scenePhrase = detectScenePhrase(insight?.sceneTags ?? [], language);
   const eventTitle = extractCleanEventTitle(item.filename, item.relativeFolder);
-  const peopleNames = [
-    ...(item.faceRegions ?? []).map((f) => f.name.trim()).filter(Boolean),
-    ...(item.people ?? []).map((p) => p.trim()).filter(Boolean),
-  ];
-  const peopleClause = formatPeopleClause(peopleNames, language);
+  const t = getCatalog(language);
+  const faceNames = (item.faceRegions ?? []).map((face) => face.name);
+  const peopleClause = formatPeopleClause(uniqueNames([...faceNames, ...(item.people ?? [])]), t);
   const placeShort = item.sublocation?.trim() || item.city?.trim() || null;
   const dateText =
     formatExistingExifDate(item.captureDateRaw, language) ??
@@ -906,8 +841,8 @@ export function composeLocalPhotoCaption(
 
   let lead = "";
   if (scenePhrase && eventTitle) {
-    const foldedScene = foldDiacritics(scenePhrase).toLowerCase();
-    const foldedEvent = foldDiacritics(eventTitle).toLowerCase();
+    const foldedScene = removeAccents(scenePhrase).toLowerCase();
+    const foldedEvent = removeAccents(eventTitle).toLowerCase();
     if (foldedEvent.includes(foldedScene) || foldedScene.includes(foldedEvent)) {
       lead = eventTitle;
     } else {
@@ -918,7 +853,7 @@ export function composeLocalPhotoCaption(
   } else if (eventTitle) {
     lead = eventTitle;
   } else if (peopleClause) {
-    lead = language === "en" ? `Family moment ${peopleClause}` : `Souvenir ${peopleClause}`;
+    lead = fill(t.captionFamilyMoment, { people: peopleClause });
   } else {
     return null;
   }
@@ -931,13 +866,13 @@ export function composeLocalPhotoCaption(
   const tailParts: string[] = [];
   if (
     placeShort &&
-    !foldDiacritics(head).toLowerCase().includes(foldDiacritics(placeShort).toLowerCase())
+    !removeAccents(head).toLowerCase().includes(removeAccents(placeShort).toLowerCase())
   ) {
     tailParts.push(placeShort);
   }
   if (
     dateText &&
-    !foldDiacritics(head).toLowerCase().includes(foldDiacritics(dateText).toLowerCase())
+    !removeAccents(head).toLowerCase().includes(removeAccents(dateText).toLowerCase())
   ) {
     tailParts.push(dateText);
   }

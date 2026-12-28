@@ -11,7 +11,7 @@ final class PhotoIndexController {
     private let core: SharedCore
     private let folders: () -> [WatchedFolders.Folder]
     private var task: Task<Void, Never>?
-    private var observers: [UUID: (AIIndexProgressEventDTO) -> Void] = [:]
+    let progressChanges = Observers<AIIndexProgressEventDTO>()
     private(set) var progress = AIIndexProgressEventDTO(
         isIndexing: false,
         isPaused: false,
@@ -63,21 +63,11 @@ final class PhotoIndexController {
             progress.isIndexing = false
             progress.currentFilename = nil
         }
-        notifyObservers()
+        progressChanges.send(progress)
         if !paused {
             start()
         }
         return progress
-    }
-
-    func addObserver(_ handler: @escaping (AIIndexProgressEventDTO) -> Void) -> UUID {
-        let token = UUID()
-        observers[token] = handler
-        return token
-    }
-
-    func removeObserver(_ token: UUID) {
-        observers.removeValue(forKey: token)
     }
 
     private func show(_ update: PhotoIndexer.Progress) {
@@ -86,20 +76,14 @@ final class PhotoIndexController {
         progress.processedCount = update.processedCount
         progress.totalCount = update.totalCount
         progress.currentFilename = progress.isIndexing ? update.filename : nil
-        notifyObservers()
+        progressChanges.send(progress)
     }
 
     private func finish() {
         guard progress.isIndexing else { return }
         progress.isIndexing = false
         progress.currentFilename = nil
-        notifyObservers()
-    }
-
-    private func notifyObservers() {
-        for observer in observers.values {
-            observer(progress)
-        }
+        progressChanges.send(progress)
     }
 
     /// Photos of every folder, once each. Also forgets those that are gone.

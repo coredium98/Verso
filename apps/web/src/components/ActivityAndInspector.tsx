@@ -1,4 +1,5 @@
-import type { MediaMetadataDTO, RenameRecordDTO } from "../types/domain";
+import { formatBytes } from "../utils/format";
+import type { MediaMetadataDTO, RenameRecordDTO, UILanguage } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 
 interface ActivityAndInspectorProps {
@@ -6,6 +7,7 @@ interface ActivityAndInspectorProps {
   activity: RenameRecordDTO[];
   selectedActivityID: string | null;
   inspectedMetadata: MediaMetadataDTO | null;
+  language: UILanguage;
   t: TranslationCatalog;
   onSelectActivity: (record: RenameRecordDTO) => void;
   onQuickLook: (filePath: string) => void;
@@ -15,18 +17,12 @@ interface ActivityAndInspectorProps {
   onRevealPath: (path: string) => void;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
 export function ActivityAndInspector({
   width,
   activity,
   selectedActivityID,
   inspectedMetadata,
+  language,
   t,
   onSelectActivity,
   onQuickLook,
@@ -136,7 +132,9 @@ export function ActivityAndInspector({
               </div>
               <div className="meta-row">
                 <span className="meta-key">{t.metaSize}</span>
-                <span className="meta-val">{formatBytes(inspectedMetadata.fileSizeBytes)}</span>
+                <span className="meta-val">
+                  {formatBytes(inspectedMetadata.fileSizeBytes, language)}
+                </span>
               </div>
               {inspectedMetadata.pixelWidth && inspectedMetadata.pixelHeight && (
                 <div className="meta-row">

@@ -1,0 +1,221 @@
+import { useMemo } from "react";
+import type { PhotoDraft } from "../../hooks/usePhotoDraft";
+import type { PhotoSelection } from "../../hooks/usePhotoSelection";
+import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
+import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
+import { fill } from "../../i18n/fill";
+import type { TranslationCatalog } from "../../i18n/types";
+import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
+import { formatPrimaryShortcut } from "../../utils/platform";
+import { parseSpokenPhotoStory } from "../../utils/storyVoiceParser";
+import { buildThumbUrl } from "../../utils/thumbUrl";
+import { SfIcon } from "../SfIcons";
+import { CurrentDetailsCard } from "./CurrentDetailsCard";
+import { describeSelection } from "./currentDetails";
+import { DateCard } from "./DateCard";
+import { PeopleStoryCard } from "./PeopleStoryCard";
+import { DictationButton, PhotoTools } from "./PhotoTools";
+import { PlaceCard } from "./PlaceCard";
+import { SuggestionRow } from "./SuggestionRow";
+
+interface StudioInspectorProps {
+  selection: PhotoSelection;
+  draft: PhotoDraft;
+  suggestions: PhotoSuggestions;
+  knownPeople: string[];
+  isSaving: boolean;
+  isSplitting: boolean;
+  language: UILanguage;
+  t: TranslationCatalog;
+  onOpen: (filePath: string) => void;
+  onTagFaces: (photo: MediaMetadataDTO) => void;
+  onRestore: (photo: MediaMetadataDTO) => void;
+  onSplit: (filePath: string) => void;
+  onRotate: (degreesClockwise: number) => void;
+  onApply: (thenNext: boolean) => void;
+  onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
+  onDismiss: (keys: string[]) => void;
+  onStatusNotice: (message: string) => void;
+  onError: (error: unknown) => void;
+}
+
+/** The details of the selected photos, and the form that changes them. */
+export function StudioInspector({
+  selection,
+  draft,
+  suggestions,
+  knownPeople,
+  isSaving,
+  isSplitting,
+  language,
+  t,
+  onOpen,
+  onTagFaces,
+  onRestore,
+  onSplit,
+  onRotate,
+  onApply,
+  onDismissScan,
+  onDismiss,
+  onStatusNotice,
+  onError,
+}: StudioInspectorProps) {
+  const { selectedItems, single } = selection;
+  const count = selectedItems.length;
+  const details = useMemo(
+    () => describeSelection(selectedItems, language, t),
+    [language, selectedItems, t],
+  );
+  const { rotation } = suggestions;
+
+  if (count === 0) {
+    return (
+      <div className="studio-editor-empty">
+        <p className="empty-body">{t.studioNoSelection}</p>
+      </div>
+    );
+  }
+
+  /** Fills the story, and the fields that are still empty. */
+  const fillFromSpeech = (transcript: string) => {
+    const story = parseSpokenPhotoStory(transcript, knownPeople, language);
+    if (!story.storyText) return;
+    draft.setCaption(story.storyText);
+    if (!draft.date.trim() && story.dateText) draft.setDate(story.dateText);
+    const query = story.place?.label ?? story.placeText;
+    if (!draft.place.chosen && !draft.place.query.trim() && query) {
+      draft.setPlace({ query, chosen: story.place });
+    }
+    if (!draft.people.trim() && story.people.length > 0) draft.setPeople(story.people.join(", "));
+    onStatusNotice(t.voiceDictateAppliedNotice);
+  };
+
+  const canApply = draft.patch !== null && !isSaving;
+  return (
+    <div className="studio-editor-form">
+      <div className="studio-selection-banner">
+        <strong className="studio-selection-title">
+          {single ? single.filename : fill(t.photosSelectedLabel, { count })}
+        </strong>
+        <button type="button" className="studio-deselect-btn" onClick={selection.clear}>
+          {t.studioDeselectAll}
+        </button>
+      </div>
+
+      {single && (
+        <button
+          type="button"
+          className="studio-inspector-preview"
+          data-testid="studio-inspector-preview-btn"
+          title={t.loupeOpenButton}
+          onClick={() => onOpen(single.filePath)}
+        >
+          <img
+            src={buildThumbUrl(single.filePath, 420, { mtime: single.modifiedAtUnixMs })}
+            alt={single.filename}
+            className="studio-inspector-preview-img"
+          />
+          <span className="studio-inspector-preview-pill">
+            <SfIcon name="magnifyingglass" size={12} />
+            <span>{t.loupeOpenButton}</span>
+          </span>
+        </button>
+      )}
+
+      <CurrentDetailsCard details={details} single={single} language={language} t={t} />
+
+      {selectedItems.some((item) => item.mediaKind === "photo") && (
+        <>
+          <PhotoTools
+            photo={single?.mediaKind === "photo" ? single : null}
+            isSaving={isSaving}
+            isSplitting={isSplitting}
+            t={t}
+            onTagFaces={onTagFaces}
+            onOpen={onOpen}
+            onRotate={onRotate}
+            onRestore={onRestore}
+            onSplit={onSplit}
+          />
+          <DictationButton language={language} t={t} onDone={fillFromSpeech} onError={onError} />
+        </>
+      )}
+
+      {rotation && (
+        <SuggestionRow
+          t={t}
+          label={t.suggestionRotationLabel}
+          acceptLabel={t.suggestionRotateAction}
+          isPrimary
+          disabled={isSaving}
+          onAccept={() => onRotate(rotation.degrees)}
+          onDismiss={() => onDismissScan(rotation.filePath, "rotation")}
+        >
+          <strong>{rotation.degrees}°</strong>
+        </SuggestionRow>
+      )}
+
+      {draft.reuseLastSaved && (
+        <button
+          type="button"
+          className="btn btn-secondary studio-reuse-prev-btn"
+          data-testid="studio-reuse-prev-btn"
+          onClick={draft.reuseLastSaved}
+        >
+          <SfIcon name="doc.on.doc" size={13} />
+          <span>{t.studioReusePrevDatePlaceButton}</span>
+        </button>
+      )}
+
+      <DateCard
+        draft={draft}
+        suggestions={suggestions}
+        isMissing={details.date.status === "missing"}
+        t={t}
+        onDismissScan={onDismissScan}
+        onDismiss={onDismiss}
+      />
+      <PlaceCard
+        draft={draft}
+        suggestions={suggestions}
+        isMissing={details.place.status === "missing"}
+        language={language}
+        t={t}
+      />
+      <PeopleStoryCard
+        draft={draft}
+        suggestions={suggestions}
+        isCaptionMissing={details.story.status === "missing"}
+        single={single}
+        knownPeople={knownPeople}
+        t={t}
+        onDismissScan={onDismissScan}
+        onDismiss={onDismiss}
+        onStatusNotice={onStatusNotice}
+      />
+
+      {count > 1 && <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>}
+
+      <div className="studio-apply-footer">
+        <button
+          type="button"
+          className="btn btn-secondary studio-apply-pill-btn"
+          disabled={!canApply}
+          onClick={() => onApply(false)}
+        >
+          {t.studioApplyButton} ({count})
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary studio-apply-pill-btn"
+          data-testid="studio-apply-next-btn"
+          disabled={!canApply}
+          title={`${t.studioApplyAndNextButton} (${formatPrimaryShortcut("↵")})`}
+          onClick={() => onApply(true)}
+        >
+          {t.studioApplyAndNextButton}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,3 +1,7 @@
+import { useAction } from "../hooks/useAction";
+import { fill } from "../i18n/fill";
+import { formatBytes } from "../utils/format";
+import { DialogError } from "./DialogError";
 import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
@@ -6,16 +10,6 @@ import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform"
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
-
-function formatIndexBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0 KB";
-  }
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function formatFaceModelName(activeFaceModel: string | undefined, t: TranslationCatalog): string {
   if (!activeFaceModel || activeFaceModel === "arcface-r100-ane") {
@@ -65,10 +59,8 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [aiStats, setAiStats] = useState<VersoIndexStatsDTO | null>(null);
-  const [resettingAI, setResettingAI] = useState(false);
+  const { running, error, run } = useAction<"resetIndex" | "lock" | "inventory">();
   const [masterFilesLocked, setMasterFilesLocked] = useState(false);
-  const [togglingLock, setTogglingLock] = useState(false);
-  const [exportingInventory, setExportingInventory] = useState(false);
   const [inventoryExportMessage, setInventoryExportMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,47 +82,25 @@ export function SettingsModal({
     };
   }, []);
 
-  const handleResetAIIndex = async () => {
-    setResettingAI(true);
-    try {
-      const cleared = await versoBridge.invoke("clearAIIndex");
-      setAiStats(cleared);
-    } catch {
-      // Non-fatal: retain last displayed stats if native reset fails
-    } finally {
-      setResettingAI(false);
-    }
-  };
+  const resetAIIndex = () =>
+    run("resetIndex", async () => setAiStats(await versoBridge.invoke("clearAIIndex")));
 
-  const handleToggleMasterLock = async () => {
-    const nextLocked = !masterFilesLocked;
-    setTogglingLock(true);
-    try {
-      const res = await versoBridge.invoke("setMasterFilesLocked", { locked: nextLocked });
-      setMasterFilesLocked(Boolean(res.masterFilesLocked));
-    } catch {
-      // Non-fatal: retain current lock state
-    } finally {
-      setTogglingLock(false);
-    }
-  };
+  const toggleMasterLock = () =>
+    run("lock", async () => {
+      const locked = !masterFilesLocked;
+      const result = await versoBridge.invoke("setMasterFilesLocked", { locked });
+      setMasterFilesLocked(result.masterFilesLocked);
+    });
 
-  const handleExportInventory = async () => {
-    setExportingInventory(true);
-    setInventoryExportMessage(null);
-    try {
-      const res = await versoBridge.invoke("exportArchivalInventory", {});
-      if (!res.cancelled) {
-        setInventoryExportMessage(
-          t.settingsInventoryExportSuccess.replace("{count}", String(res.photoCount)),
-        );
-      }
-    } catch {
-      // Non-fatal: native error banner surfaces any write error
-    } finally {
-      setExportingInventory(false);
-    }
-  };
+  const exportInventory = () =>
+    run("inventory", async () => {
+      setInventoryExportMessage(null);
+      const result = await versoBridge.invoke("exportArchivalInventory", {});
+      if (result.cancelled) return;
+      setInventoryExportMessage(
+        fill(t.settingsInventoryExportSuccess, { count: result.photoCount }),
+      );
+    });
 
   const platform = detectDesktopPlatform();
   const shortcuts = [
@@ -316,7 +286,7 @@ export function SettingsModal({
                 </div>
                 <div className="settings-ai-metric">
                   <span className="settings-ai-metric-value" data-testid="ai-db-size">
-                    {formatIndexBytes(aiStats?.databaseSizeBytes ?? 0)}
+                    {formatBytes(aiStats?.databaseSizeBytes ?? 0, language)}
                   </span>
                   <span className="settings-ai-metric-label">{t.settingsAIIndexSizeLabel}</span>
                 </div>
@@ -327,12 +297,14 @@ export function SettingsModal({
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={resettingAI}
-                onClick={() => void handleResetAIIndex()}
+                disabled={running === "resetIndex"}
+                onClick={() => void resetAIIndex()}
                 data-testid="ai-reset-index-btn"
               >
                 <SfIcon name="arrow.clockwise" size={13} />
-                <span>{resettingAI ? t.settingsAIResetting : t.settingsAIResetButton}</span>
+                <span>
+                  {running === "resetIndex" ? t.settingsAIResetting : t.settingsAIResetButton}
+                </span>
               </button>
             </div>
           </div>
@@ -351,10 +323,10 @@ export function SettingsModal({
                 type="button"
                 role="switch"
                 aria-checked={masterFilesLocked}
-                disabled={togglingLock}
+                disabled={running === "lock"}
                 data-testid="master-lock-switch"
                 className="mac-switch"
-                onClick={() => void handleToggleMasterLock()}
+                onClick={() => void toggleMasterLock()}
               >
                 <span className="mac-switch-thumb" />
               </button>
@@ -368,19 +340,20 @@ export function SettingsModal({
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={exportingInventory}
+                disabled={running === "inventory"}
                 data-testid="export-inventory-btn"
-                onClick={() => void handleExportInventory()}
+                onClick={() => void exportInventory()}
               >
                 <SfIcon name="square.and.arrow.up" size={14} />
                 <span>
-                  {exportingInventory
+                  {running === "inventory"
                     ? t.settingsInventoryExporting
                     : t.settingsInventoryExportButton}
                 </span>
               </button>
             </div>
 
+            <DialogError message={error} />
             {inventoryExportMessage && (
               <div className="settings-update-status" data-testid="export-inventory-status">
                 <span>{inventoryExportMessage}</span>

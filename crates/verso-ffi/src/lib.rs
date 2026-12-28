@@ -16,6 +16,7 @@ use verso_core::photo_index::{
     analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp,
 };
 use verso_core::photo_library::PhotoLibrary;
+use verso_core::places::search_places;
 use verso_core::rules::RuleBook;
 
 pub struct VersoCore {
@@ -88,6 +89,12 @@ struct SimilarPhotosRequest {
     photos: Vec<MediaMetadataDTO>,
     max_results: usize,
     min_similarity_pct: i32,
+}
+
+#[derive(Deserialize)]
+struct PlacesRequest {
+    query: String,
+    language: String,
 }
 
 impl VersoCore {
@@ -179,6 +186,10 @@ impl VersoCore {
             }
             "indexStats" => answer(index.stats(&parse::<String>(payload)?)?),
             "clearIndex" => answer(index.clear()?),
+            "searchPlaces" => {
+                let request: PlacesRequest = parse(payload)?;
+                answer(search_places(&request.query, &request.language))
+            }
             _ => self.call_rules(command, &parse(payload)?),
         }
     }

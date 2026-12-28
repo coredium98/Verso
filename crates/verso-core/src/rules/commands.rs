@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-pub(super) type Answer = Result<Value, String>;
+pub type Answer = Result<Value, String>;
 
 #[derive(Deserialize)]
 struct RuleRequest {
@@ -153,7 +153,7 @@ struct Language {
     language: String,
 }
 
-pub(super) fn answer(value: impl Serialize) -> Answer {
+pub(crate) fn answer(value: impl Serialize) -> Answer {
     serde_json::to_value(value).map_err(|e| e.to_string())
 }
 

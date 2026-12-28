@@ -1,3 +1,5 @@
+import { useAction } from "../hooks/useAction";
+import { DialogError } from "./DialogError";
 import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n";
@@ -5,6 +7,7 @@ import type {
   DetectedSeriesDTO,
   DiscoveredSubfolderDTO,
   FolderRuleDTO,
+  SeriesActionPayload,
   SeriesActionPreviewDTO,
 } from "../types/domain";
 import { Dialog } from "./Dialog";
@@ -35,7 +38,8 @@ export function SeriesOrganizerDialog({
     seriesList[0]?.prefix || subfolder.effectivePrefix || subfolder.folderName,
   );
   const [combinePreview, setCombinePreview] = useState<SeriesActionPreviewDTO | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { running, error, run } = useAction<"apply">();
+  const busy = running !== null;
 
   // Live preview when renaming a single series
   useEffect(() => {
@@ -89,39 +93,27 @@ export function SeriesOrganizerDialog({
     };
   }, [combineTarget, rule.id, seriesList.length, subfolder.relativePath]);
 
-  const handleApplyRename = async () => {
-    if (!renamingSeries || !renameTarget.trim()) return;
-    setBusy(true);
-    try {
+  const execute = (change: Omit<SeriesActionPayload, "ruleID" | "relativeSubfolderPath">) =>
+    run("apply", async () => {
       await versoBridge.invoke("executeSeriesAction", {
         ruleID: rule.id,
         relativeSubfolderPath: subfolder.relativePath,
-        mode: "rename",
-        sourcePrefix: renamingSeries.prefix,
-        sourceSeparator: renamingSeries.separator,
-        targetPrefix: renameTarget.trim(),
+        ...change,
       });
       setRenamingSeries(null);
       onExecuted();
-    } finally {
-      setBusy(false);
-    }
+    });
+
+  const applyRename = () => {
+    const targetPrefix = renameTarget.trim();
+    if (!renamingSeries || !targetPrefix) return;
+    const { prefix: sourcePrefix, separator: sourceSeparator } = renamingSeries;
+    void execute({ mode: "rename", sourcePrefix, sourceSeparator, targetPrefix });
   };
 
-  const handleApplyCombine = async () => {
-    if (!combineTarget.trim()) return;
-    setBusy(true);
-    try {
-      await versoBridge.invoke("executeSeriesAction", {
-        ruleID: rule.id,
-        relativeSubfolderPath: subfolder.relativePath,
-        mode: "combine",
-        targetPrefix: combineTarget.trim(),
-      });
-      onExecuted();
-    } finally {
-      setBusy(false);
-    }
+  const applyCombine = () => {
+    const targetPrefix = combineTarget.trim();
+    if (targetPrefix) void execute({ mode: "combine", targetPrefix });
   };
 
   return (
@@ -196,7 +188,7 @@ export function SeriesOrganizerDialog({
                       onChange={(e) => setRenameTarget(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && renamePreview && renamePreview.totalFiles > 0) {
-                          void handleApplyRename();
+                          applyRename();
                         }
                       }}
                     />
@@ -204,7 +196,7 @@ export function SeriesOrganizerDialog({
                       type="button"
                       className="btn btn-primary"
                       disabled={busy || !renamePreview || renamePreview.totalFiles === 0}
-                      onClick={() => void handleApplyRename()}
+                      onClick={() => applyRename()}
                     >
                       {t.seriesApplyRenameAction}
                       {renamePreview && renamePreview.totalFiles > 0
@@ -249,7 +241,7 @@ export function SeriesOrganizerDialog({
               type="button"
               className="btn btn-primary"
               disabled={busy || !combinePreview || combinePreview.totalFiles === 0}
-              onClick={() => void handleApplyCombine()}
+              onClick={() => applyCombine()}
             >
               {t.seriesCombineAction}
               {combinePreview && combinePreview.totalFiles > 0
@@ -270,6 +262,8 @@ export function SeriesOrganizerDialog({
           )}
         </div>
       )}
+
+      <DialogError message={error} />
 
       <div className="alert-buttons">
         <button type="button" className="btn" onClick={onClose}>

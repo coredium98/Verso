@@ -80,7 +80,7 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
     );
     expect(screen.getByTestId("ai-indexed-faces").textContent).toBe("912");
     expect(screen.getByTestId("ai-dismissed-count").textContent).toBe("14");
-    expect(screen.getByTestId("ai-db-size").textContent).toBe("3.5 MB");
+    expect(screen.getByTestId("ai-db-size").textContent).toBe("3,5 Mo");
     expect(screen.getByText(`Verso v${APP_VERSION}`)).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("ai-reset-index-btn"));
@@ -91,9 +91,49 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
 
     expect(screen.getByTestId("ai-indexed-faces").textContent).toBe("0");
     expect(screen.getByTestId("ai-dismissed-count").textContent).toBe("0");
-    expect(screen.getByTestId("ai-db-size").textContent).toBe("0 KB");
+    expect(screen.getByTestId("ai-db-size").textContent).toBe("0 Ko");
     expect(invokedCommands).toContain("getAIIndexStats");
     expect(invokedCommands).toContain("getMasterFilesLocked");
     expect(invokedCommands).toContain("clearAIIndex");
+  });
+
+  it("says why the original files could not be protected", async () => {
+    window.webkit = {
+      messageHandlers: {
+        verso: {
+          postMessage: async (raw: unknown) => {
+            const { command } = raw as { command: string };
+            return command === "setMasterFilesLocked"
+              ? { ok: false, error: "disk is read-only" }
+              : { ok: true, data: {} };
+          },
+        },
+      },
+    };
+    render(
+      <SettingsModal
+        t={getCatalog("en")}
+        language="en"
+        preferences={{
+          appearance: "system",
+          textScale: "normal",
+          highContrast: false,
+          checksForUpdates: true,
+        }}
+        showMenuBarExtra={true}
+        launchAtLogin={false}
+        updateState={null}
+        checkingUpdate={false}
+        onChangeLanguage={() => {}}
+        onChangePreferences={() => {}}
+        onToggleShowMenuBarExtra={() => {}}
+        onToggleLaunchAtLogin={() => {}}
+        onCheckUpdatesNow={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("master-lock-switch"));
+    expect((await screen.findByRole("alert")).textContent).toContain("disk is read-only");
   });
 });

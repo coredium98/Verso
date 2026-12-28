@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
+import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   DiscoveredSubfolderDTO,
@@ -98,11 +99,14 @@ export function SubfolderVisualOrganize({
       <div className="overview-drilldown-bar">
         <div className="org-subfolder-heading">
           <button type="button" className="btn btn-secondary" onClick={onBackToParent}>
-            {language === "en" ? "← All subfolders" : "← Tous les sous-dossiers"}
+            ← {t.studioAllFoldersOption}
           </button>
           <div>
             <strong className="org-subfolder-name">{subfolder.relativePath}</strong>
-            <span className="meta-muted"> · {items.length} photo(s)</span>
+            <span className="meta-muted">
+              {" "}
+              · {fill(t.photoCountLabel, { count: items.length })}
+            </span>
           </div>
         </div>
         <div className="pane-actions">
@@ -128,7 +132,7 @@ export function SubfolderVisualOrganize({
       <div className="grouped-tray org-naming-strip">
         <div className="org-naming-left">
           <label className="org-naming-field">
-            <span className="inspector-label">{language === "en" ? "Prefix" : "Préfixe"}</span>
+            <span className="inspector-label">{t.prefixLabel}</span>
             <input
               type="text"
               className="input-field is-mono"
@@ -146,9 +150,7 @@ export function SubfolderVisualOrganize({
             />
           </label>
           <div className="org-naming-preview">
-            <span className="inspector-label">
-              {language === "en" ? "Next file" : "Prochain fichier"}
-            </span>
+            <span className="inspector-label">{t.nextFileLabel}</span>
             <span className="preview-pill is-mono">{subfolder.nextSequencePreview}</span>
           </div>
         </div>
@@ -160,9 +162,7 @@ export function SubfolderVisualOrganize({
               className="btn btn-primary"
               onClick={() => onNumberExisting(rule.id, subfolder.relativePath)}
             >
-              {language === "en"
-                ? `Number ${unnumberedCount} photo(s)`
-                : `Numéroter ${unnumberedCount} photo(s)`}
+              {fill(t.numberPhotosAction, { count: unnumberedCount })}
             </button>
           )}
           {hasMultipleSeries && (
@@ -171,18 +171,12 @@ export function SubfolderVisualOrganize({
               className="btn btn-secondary"
               onClick={() => onOpenSeriesOrganizer(rule, subfolder)}
             >
-              {language === "en" ? "Organize series…" : "Organiser les séries…"}
+              {t.organizeSeriesAction}
             </button>
           )}
           <label className="toolbar-switch-group">
             <span className="toolbar-switch-label">
-              {subfolder.isPaused
-                ? language === "en"
-                  ? "Paused"
-                  : "En pause"
-                : language === "en"
-                  ? "Active"
-                  : "Actif"}
+              {subfolder.isPaused ? t.subfolderPausedLabel : t.subfolderActiveLabel}
             </span>
             <button
               type="button"
@@ -207,7 +201,7 @@ export function SubfolderVisualOrganize({
 
       {/* Individual visual photo contact sheet */}
       {loading && items.length === 0 ? (
-        <div className="studio-empty">{language === "en" ? "Loading…" : "Chargement…"}</div>
+        <div className="studio-empty">{t.loadingLabel}</div>
       ) : items.length === 0 ? (
         <div className="studio-empty">{t.studioEmptyFolder}</div>
       ) : viewMode !== "icons" ? (
@@ -221,13 +215,7 @@ export function SubfolderVisualOrganize({
           getBadge={(item) => {
             const numbered = isFilenameNumbered(item.filename, activePrefixes, rule.separator);
             return {
-              label: numbered
-                ? language === "en"
-                  ? "Numbered"
-                  : "Numérotée"
-                : language === "en"
-                  ? "Unnumbered"
-                  : "À numéroter",
+              label: numbered ? t.photoNumberedLabel : t.photoUnnumberedLabel,
               tone: numbered ? "numbered" : "unnumbered",
             };
           }}
@@ -268,13 +256,7 @@ export function SubfolderVisualOrganize({
                     <span className="studio-cloud-badge">{t.cloudOnlyBadge}</span>
                   )}
                   <span className={`org-tile-badge ${numbered ? "is-numbered" : "is-unnumbered"}`}>
-                    {numbered
-                      ? language === "en"
-                        ? "Numbered"
-                        : "Numérotée"
-                      : language === "en"
-                        ? "Unnumbered"
-                        : "À numéroter"}
+                    {numbered ? t.photoNumberedLabel : t.photoUnnumberedLabel}
                   </span>
                 </div>
                 <div className="studio-tile-meta">

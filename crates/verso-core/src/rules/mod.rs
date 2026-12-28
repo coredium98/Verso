@@ -22,6 +22,8 @@ mod undo;
 mod tests;
 
 pub use arrivals::DiskChange;
+pub(crate) use commands::answer;
+pub use commands::Answer;
 pub use host::{HostState, LatestAction};
 pub use model::{AppState, Appearance, FolderRule, Preferences, RenameRecord, SubfolderOverride};
 pub use problem::Problem;

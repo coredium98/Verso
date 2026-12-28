@@ -1,0 +1,130 @@
+/* Right Inspector Rail (Apple Finder / Photos Inspector style) */
+.right-rail {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background-color: var(--color-bg-sidebar);
+  padding: var(--pane-top-inset) 12px 12px;
+  gap: 16px;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+.activity-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  flex: 1;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: 7px 8px;
+  border: none;
+  border-bottom: 1px solid var(--color-hairline);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.activity-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.activity-undo-btn {
+  opacity: 0;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  transition: opacity 100ms ease;
+}
+
+.activity-row:hover .activity-undo-btn,
+.activity-row.is-selected .activity-undo-btn,
+.activity-undo-btn:focus-visible {
+  opacity: 1;
+}
+
+.activity-row:hover {
+  background-color: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+}
+
+.activity-row.is-selected {
+  background-color: var(--color-bg-selected);
+}
+
+.activity-new {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.activity-row.is-selected .activity-new {
+  color: var(--color-accent-text);
+}
+
+.activity-old {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inspector-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.meta-key {
+  color: var(--color-text-tertiary);
+}
+
+.meta-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--color-text-primary);
+  user-select: text;
+}
+
+.muted-note {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: 0;
+}

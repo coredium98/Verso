@@ -34,6 +34,19 @@ struct AppText: Equatable, Sendable {
     var newSubfolder: String { text("New Subfolder…", "Nouveau sous-dossier…") }
     var closeWindow: String { text("Close Window", "Fermer la fenêtre") }
 
+    // File choosers
+    var watchFolder: String { text("Watch Folder", "Surveiller") }
+    var grantAccess: String { text("Grant Access", "Autoriser l'accès") }
+    var exportPDF: String { text("Export PDF", "Exporter PDF") }
+    var exportInventoryHere: String { text("Export Inventory", "Exporter l'inventaire") }
+    var exportHere: String { text("Export Here", "Exporter ici") }
+    var exportPhotosMessage: String {
+        text(
+            "Choose a destination folder for exported share-ready photos (master originals stay untouched).",
+            "Choisis le dossier où exporter les copies prêtes à partager (tes fichiers maîtres restent intacts)."
+        )
+    }
+
     // Edit menu
     var edit: String { text("Edit", "Édition") }
     var undo: String { text("Undo", "Annuler") }

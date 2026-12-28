@@ -1,3 +1,5 @@
+import { isoFromExifDate } from "./dateParser";
+import { foldText } from "./text";
 import type { MediaMetadataDTO, PhotoScanInsightDTO } from "../types/domain";
 import type { PlaceSuggestion } from "./placeSearch";
 
@@ -207,35 +209,27 @@ const VISUAL_CONCEPT_ALIASES: Array<{ queryTerms: string[]; visionTags: string[]
   },
 ];
 
-function foldTerm(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
 export function matchesVisualOrOcrInsight(
   insight: PhotoScanInsightDTO | undefined,
   normalizedQueryTerm: string,
 ): boolean {
   if (!insight || !normalizedQueryTerm) return false;
-  const term = foldTerm(normalizedQueryTerm);
+  const term = foldText(normalizedQueryTerm);
   if (term.length < 2) return false;
 
   // 1. Direct match against OCR text or printed date stamp
-  if (insight.suggestedStoryText && foldTerm(insight.suggestedStoryText).includes(term)) {
+  if (insight.suggestedStoryText && foldText(insight.suggestedStoryText).includes(term)) {
     return true;
   }
   if (insight.suggestedDateISO && insight.suggestedDateISO.includes(term)) {
     return true;
   }
-  if (insight.suggestedDateRaw && foldTerm(insight.suggestedDateRaw).includes(term)) {
+  if (insight.suggestedDateRaw && foldText(insight.suggestedDateRaw).includes(term)) {
     return true;
   }
 
   if (insight.sceneTags.length === 0) return false;
-  const normalizedTags = insight.sceneTags.map((t) => foldTerm(t.replace(/_/g, " ")));
+  const normalizedTags = insight.sceneTags.map((t) => foldText(t.replace(/_/g, " ")));
   const rawTags = new Set(insight.sceneTags.map((t) => t.toLowerCase()));
 
   // 2. Direct substring match on Vision taxonomy identifier (e.g. "umbrella", "park", "outdoor")
@@ -269,16 +263,6 @@ export interface NeighborContextSuggestions {
   neighborSourceFilename: string | null;
   neighborPlace: PlaceSuggestion | null;
   neighborPlaceText: string | null;
-}
-
-function extractIsoFromExifDate(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const m = raw.trim().match(/^(\d{4})[:\-/](\d{2})[:\-/](\d{2})/);
-  if (m) {
-    return `${m[1]}-${m[2]}-${m[3]}`;
-  }
-  const yOnly = raw.trim().match(/^(\d{4})/);
-  return yOnly ? yOnly[1] : null;
 }
 
 /**
@@ -334,7 +318,7 @@ export function computeRollNeighborSuggestions(
       if (!cand || selectedSet.has(cand.filePath)) continue;
 
       if (!neighborDateISO) {
-        const iso = extractIsoFromExifDate(cand.captureDateRaw);
+        const iso = isoFromExifDate(cand.captureDateRaw);
         if (iso) {
           neighborDateISO = iso;
           neighborSourceFilename = cand.filename;
