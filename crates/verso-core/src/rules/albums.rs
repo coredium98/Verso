@@ -58,17 +58,18 @@ impl Album {
     }
 
     fn add(&mut self, paths: Vec<String>) {
-        let mut known: HashSet<String> = self.photos.iter().cloned().collect();
-        self.photos.extend(paths.into_iter().filter(|path| known.insert(path.clone())));
+        // Compared as paths: on Windows, the same one can be written with `/` or `\`.
+        let mut known: HashSet<PathBuf> = self.photos.iter().map(PathBuf::from).collect();
+        self.photos.extend(paths.into_iter().filter(|path| known.insert(PathBuf::from(path))));
     }
 }
 
 /// Changes the paths of photos that were renamed, or that are in a renamed folder, in the order of
 /// `moves`.
-fn follow<'a>(paths: impl Iterator<Item = &'a mut String>, moves: &[(PathBuf, PathBuf)]) {
-    let mut places: HashMap<PathBuf, Vec<&mut String>> = HashMap::new();
+fn follow(paths: &mut [PathBuf], moves: &[(PathBuf, PathBuf)]) {
+    let mut places: HashMap<PathBuf, Vec<&mut PathBuf>> = HashMap::new();
     for path in paths {
-        places.entry(PathBuf::from(&*path)).or_default().push(path);
+        places.entry(path.clone()).or_default().push(path);
     }
     for (from, to) in moves {
         let touched: Vec<PathBuf> = if to.is_dir() {
@@ -81,7 +82,7 @@ fn follow<'a>(paths: impl Iterator<Item = &'a mut String>, moves: &[(PathBuf, Pa
             let inside = path.strip_prefix(from).unwrap_or(Path::new(""));
             let new_path = if inside.as_os_str().is_empty() { to.clone() } else { to.join(inside) };
             for place in &mut found {
-                **place = new_path.to_string_lossy().to_string();
+                **place = new_path.clone();
             }
             places.entry(new_path).or_default().extend(found);
         }
@@ -167,8 +168,9 @@ impl RuleBook {
     }
 
     pub(super) fn remove_from_album(&self, id: &str, photos: &[String]) {
-        let removed: HashSet<&String> = photos.iter().collect();
-        self.update_album(id, |album| album.photos.retain(|path| !removed.contains(path)));
+        let removed: HashSet<&Path> = photos.iter().map(Path::new).collect();
+        let is_kept = |path: &String| !removed.contains(Path::new(path));
+        self.update_album(id, |album| album.photos.retain(is_kept));
     }
 
     fn update_album(&self, id: &str, change: impl FnOnce(&mut Album)) {
@@ -188,10 +190,19 @@ impl RuleBook {
         };
         if !moves.is_empty() && self.read(knows_paths) {
             self.update(|state| {
-                let mut sent: Vec<_> = std::mem::take(&mut state.apple_photos).into_iter().collect();
+                let in_albums = state.albums.iter().flat_map(|album| &album.photos);
+                let mut paths: Vec<PathBuf> = in_albums.map(PathBuf::from).collect();
+                let (sent, ids): (Vec<_>, Vec<_>) =
+                    std::mem::take(&mut state.apple_photos).into_iter().unzip();
+                paths.extend(sent);
+                follow(&mut paths, moves);
+
+                let mut paths = paths.into_iter();
                 let in_albums = state.albums.iter_mut().flat_map(|album| &mut album.photos);
-                follow(in_albums.chain(sent.iter_mut().map(|(path, _)| path)), moves);
-                state.apple_photos = sent.into_iter().collect();
+                for (photo, path) in in_albums.zip(&mut paths) {
+                    *photo = path.to_string_lossy().to_string();
+                }
+                state.apple_photos = paths.zip(ids).collect();
             });
         }
     }
@@ -199,12 +210,12 @@ impl RuleBook {
     /// The identifiers that Apple Photos gave to those of these photos that it received.
     pub(super) fn sent_to_apple_photos(&self, paths: &[String]) -> HashMap<String, String> {
         self.read(|state| {
-            let known = paths.iter().filter_map(|path| state.apple_photos.get_key_value(path));
-            known.map(|(path, id)| (path.clone(), id.clone())).collect()
+            let id = |path: &String| state.apple_photos.get(Path::new(path)).cloned();
+            paths.iter().filter_map(|path| Some((path.clone(), id(path)?))).collect()
         })
     }
 
-    pub(super) fn remember_apple_photo(&self, path: String, id: String) {
+    pub(super) fn remember_apple_photo(&self, path: PathBuf, id: String) {
         self.update(|state| {
             state.apple_photos.insert(path, id);
         });

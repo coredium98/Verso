@@ -469,7 +469,7 @@ pub struct AppState {
     pub albums: Vec<Album>,
     /// The identifier in Apple Photos of each photo that was sent there, by path.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub apple_photos: BTreeMap<String, String>,
+    pub apple_photos: BTreeMap<PathBuf, String>,
     /// The latest first.
     pub recent_activity: Vec<RenameRecord>,
 }

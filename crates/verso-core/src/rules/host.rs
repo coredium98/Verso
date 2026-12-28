@@ -64,7 +64,7 @@ struct FolderAccess {
 
 #[derive(Deserialize)]
 struct ApplePhoto {
-    path: String,
+    path: PathBuf,
     id: String,
 }
 

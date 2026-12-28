@@ -583,7 +583,11 @@ fn an_album_is_changed_and_removed_without_touching_the_photos() {
     let both = json!([path("Lac/a.jpg"), path("Lac/b.jpg")]);
     let added = archive.call("addPhotosToAlbum", json!({ "albumID": id, "filePaths": both }));
     assert_eq!(added["albums"][0]["photoCount"], 2);
-    let one = json!({ "albumID": id, "filePaths": [path("Lac/a.jpg")] });
+    // The same path can be written in two ways, as with `/` and `\` on Windows.
+    let again = json!({ "albumID": id, "filePaths": [path("Lac/./a.jpg")] });
+    let unchanged = archive.call("addPhotosToAlbum", again.clone());
+    assert_eq!(unchanged["albums"][0]["photoCount"], 2);
+    let one = again;
     let removed = archive.call("removePhotosFromAlbum", one);
     assert_eq!(removed["albums"][0]["photoCount"], 1);
     assert_ne!(added["albums"][0]["filesKey"], removed["albums"][0]["filesKey"]);
