@@ -29,16 +29,6 @@ public final class SharedCore: @unchecked Sendable {
         public let error: Failure?
     }
 
-    public struct Rename: Encodable, Sendable {
-        public let from: String
-        public let to: String
-
-        public init(from: String, to: String) {
-            self.from = from
-            self.to = to
-        }
-    }
-
     public struct CoreError: LocalizedError, Sendable {
         public let message: String
         public var errorDescription: String? { message }
@@ -47,6 +37,8 @@ public final class SharedCore: @unchecked Sendable {
     private struct Configuration: Encodable {
         let undoDirectory: String
         let indexFile: String
+        let stateFile: String
+        let language: String
         let exiftoolDirectories: [String]
     }
 
@@ -54,11 +46,14 @@ public final class SharedCore: @unchecked Sendable {
         let error: String
     }
 
-    /// `directory` keeps the metadata undo history and the photo index between two launches.
-    public init(directory: URL) {
+    /// `directory` keeps the settings, the undo history and the photo index between two launches.
+    /// `language` is used until the person chooses one.
+    public init(directory: URL, language: String) {
         let configuration = Configuration(
             undoDirectory: directory.appendingPathComponent("metadata-undo").path,
             indexFile: directory.appendingPathComponent("verso-index.sqlite").path,
+            stateFile: directory.appendingPathComponent("state.json").path,
+            language: language,
             exiftoolDirectories: Self.exiftoolDirectories
         )
         guard let json = try? Self.encode(configuration), let handle = verso_core_create(json) else {
@@ -96,27 +91,28 @@ public final class SharedCore: @unchecked Sendable {
         try call("undoMetadata", Optional<Int>.none)
     }
 
-    /// When the latest metadata action started. `nil` when there is nothing to undo.
-    public var latestMetadataActionDate: Date? {
-        let milliseconds: Double?? = try? call("latestMetadataActionAt", Optional<Int>.none)
-        return milliseconds.flatMap { $0 }.map { Date(timeIntervalSince1970: $0 / 1000) }
+    public var canUndoMetadata: Bool {
+        (try? call("canUndoMetadata", Optional<Int>.none)) ?? false
     }
 
-    public var canUndoMetadata: Bool { latestMetadataActionDate != nil }
-
-    /// Keeps the metadata undo history valid after files or folders were renamed or moved.
-    public func followRenames(_ renames: [Rename]) {
-        guard !renames.isEmpty else { return }
-        let _: Int?? = try? call("followRenames", renames)
+    /// Waits for the core without holding a thread that the rest of the app needs.
+    public func inBackground<Value: Sendable>(
+        _ work: @escaping @Sendable (SharedCore) throws -> Value
+    ) async throws -> Value {
+        try await BlockingWork.run { [self] () throws -> Value in try work(self) }
     }
 
-    func call<Result: Decodable>(_ command: String, _ payload: some Encodable) throws -> Result {
+    public func call<Result: Decodable>(_ command: String, _ payload: some Encodable) throws -> Result {
         try JSONDecoder().decode(Result.self, from: Data(callJSON(command, payload).text.utf8))
     }
 
+    public func callJSON(_ command: String, _ payload: some Encodable) throws -> CoreJSON {
+        try call(command, json: Self.encode(payload))
+    }
+
     /// The core answers `{"ok":result}` or `{"error":message}`. The result is not decoded.
-    func callJSON(_ command: String, _ payload: some Encodable) throws -> CoreJSON {
-        let pointer = try verso_core_call(handle, command, Self.encode(payload))
+    public func call(_ command: String, json payload: String) throws -> CoreJSON {
+        let pointer = verso_core_call(handle, command, payload)
         defer { verso_string_free(pointer) }
         let reply = String(cString: pointer)
         let success = "{\"ok\":"
@@ -151,4 +147,8 @@ public final class SharedCore: @unchecked Sendable {
 /// Result of the core that goes to the interface as it is. Its fields are described once, in Rust.
 public struct CoreJSON: Sendable, Equatable {
     public let text: String
+
+    public init(text: String) {
+        self.text = text
+    }
 }

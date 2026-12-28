@@ -119,8 +119,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         dropContainer.onFoldersDropped = { [weak self] urls in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if let addedID = await self.daemon.addFolderURLs(urls, defaultMode: .subfolders) {
-                    self.sendMenuAction("selectRule", addedRuleID: addedID.uuidString)
+                if let addedID = await self.daemon.addFolders(urls) {
+                    self.sendMenuAction("selectRule", addedRuleID: addedID)
                 }
             }
         }
@@ -132,7 +132,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             defer: false
         )
         // Per Apple HIG Toolbars/Windows: title reflects active context while hiding duplicate native title text.
-        win.title = daemon.rules.first?.folderName ?? ""
+        win.title = daemon.folders.state.folders.first?.name ?? ""
         WindowSurfaceBehavior.configureManagedWindow(
             win,
             minSize: NSSize(width: 860, height: 580)
@@ -166,7 +166,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
 
         observerToken = daemon.addObserver { [weak self] snapshot in
-            self?.pushSnapshotToWebView(snapshot)
+            self?.callBridge(functionName: "__VERSO_PUSH_SNAPSHOT__", json: snapshot.text)
         }
         mediaBatchToken = daemon.addMediaBatchObserver { [weak self] batch in
             self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
@@ -245,7 +245,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         window?.saveFrame(usingName: Self.frameAutosaveName)
         tearDownWebView()
-        if daemon.showMenuBarExtra {
+        if daemon.folders.state.showMenuBarExtra {
             // Return to menu-bar-only accessory mode so zero Dock/GPU surface stays allocated while idle.
             NSApp.setActivationPolicy(.accessory)
         }
@@ -298,24 +298,20 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         return nil
     }
 
-    private func pushSnapshotToWebView(_ snapshot: AppSnapshotDTO) {
-        callBridgeJSON(functionName: "__VERSO_PUSH_SNAPSHOT__", payload: snapshot)
-    }
-
     private func dispatchMenuActionToWebView(_ event: NativeMenuActionEventDTO) {
         callBridgeJSON(functionName: "__VERSO_MENU_ACTION__", payload: event)
     }
 
     /// Passes JSON payloads as structured WebKit arguments (zero script string interpolation, immune to U+2028/injection).
     private func callBridgeJSON<T: Encodable>(functionName: String, payload: T) {
-        guard let wv = webView,
-              let jsonData = try? JSONEncoder().encode(payload),
-              let jsonText = String(data: jsonData, encoding: .utf8) else {
-            return
-        }
-        wv.callAsyncJavaScript(
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        callBridge(functionName: functionName, json: String(decoding: data, as: UTF8.self))
+    }
+
+    private func callBridge(functionName: String, json: String) {
+        webView?.callAsyncJavaScript(
             "const fn = window[name]; if (typeof fn === 'function') { fn(JSON.parse(raw)); }",
-            arguments: ["name": functionName, "raw": jsonText],
+            arguments: ["name": functionName, "raw": json],
             in: nil,
             in: .page,
             completionHandler: nil

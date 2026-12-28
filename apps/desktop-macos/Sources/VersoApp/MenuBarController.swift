@@ -1,11 +1,13 @@
 import AppKit
 import Foundation
+import VersoSystem
 
 @MainActor
 final class MenuBarController: NSObject {
     private unowned let daemon: DaemonController
     private unowned let windowController: WebWindowController
     private var statusItem: NSStatusItem?
+    private var state: WatchedFolders.State { daemon.folders.state }
     private var observerToken: UUID?
 
     init(daemon: DaemonController, windowController: WebWindowController) {
@@ -23,7 +25,7 @@ final class MenuBarController: NSObject {
     }
 
     private func syncStatusItemVisibility() {
-        if daemon.showMenuBarExtra {
+        if state.showMenuBarExtra {
             if statusItem == nil {
                 statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
                 configureStatusButton()
@@ -37,13 +39,13 @@ final class MenuBarController: NSObject {
 
     private func configureStatusButton() {
         guard let button = statusItem?.button else { return }
-        button.image = makeMenuBarIcon(isPaused: daemon.isGloballyPaused)
+        button.image = makeMenuBarIcon(isPaused: state.isGloballyPaused)
         button.imagePosition = .imageLeading
         button.toolTip = "Verso"
     }
 
     private func updateStatusAppearance() {
-        statusItem?.button?.image = makeMenuBarIcon(isPaused: daemon.isGloballyPaused)
+        statusItem?.button?.image = makeMenuBarIcon(isPaused: state.isGloballyPaused)
     }
 
     private func rebuildMenu() {
@@ -52,14 +54,14 @@ final class MenuBarController: NSObject {
     }
 
     func buildStatusOrDockMenu(includeQuit: Bool) -> NSMenu {
-        let isEN = daemon.uiLanguage == "en"
+        let isEN = state.uiLanguage == "en"
         let menu = NSMenu()
 
         let statusTitle: String
-        if daemon.isGloballyPaused {
+        if state.isGloballyPaused {
             statusTitle = isEN ? "Verso: Paused" : "Verso : En pause"
         } else {
-            let activeCount = daemon.rules.filter(\.isEnabled).count
+            let activeCount = state.folders.filter(\.isEnabled).count
             statusTitle = isEN
                 ? "Verso: Watching (\(activeCount))"
                 : "Verso : FSEvents actif (\(activeCount))"
@@ -81,7 +83,7 @@ final class MenuBarController: NSObject {
         menu.addItem(addItem)
 
         let pauseTitle: String
-        if daemon.isGloballyPaused {
+        if state.isGloballyPaused {
             pauseTitle = isEN ? "Resume Watching" : "Reprendre la surveillance"
         } else {
             pauseTitle = isEN ? "Pause All Watching" : "Tout mettre en pause"
@@ -90,19 +92,19 @@ final class MenuBarController: NSObject {
         pauseItem.target = self
         menu.addItem(pauseItem)
 
-        if !daemon.rules.isEmpty {
+        if !state.folders.isEmpty {
             menu.addItem(.separator())
-            for rule in daemon.rules.prefix(8) {
+            for rule in state.folders.prefix(8) {
                 let prefixNote = rule.targetMode == .directFolder
-                    ? " [\(rule.effectiveDirectPrefix)]"
+                    ? " [\(rule.customPrefix.isEmpty ? rule.name : rule.customPrefix)]"
                     : ""
                 let stateDot = rule.isEnabled ? "● " : "❚❚ "
                 let item = NSMenuItem(
-                    title: "\(stateDot)\(rule.folderName)\(prefixNote)",
+                    title: "\(stateDot)\(rule.name)\(prefixNote)",
                     action: #selector(handleRevealRuleFolder(_:)),
                     keyEquivalent: ""
                 )
-                item.representedObject = rule.folderPath
+                item.representedObject = rule.path
                 item.target = self
                 menu.addItem(item)
             }
@@ -126,15 +128,14 @@ final class MenuBarController: NSObject {
     @objc private func handleAddFolder() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.daemon.pickAndAddFolder(defaultMode: .subfolders)
+            await self.daemon.pickAndAddFolder()
             self.windowController.showWindow()
         }
     }
 
     @objc private func handleTogglePause() {
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.daemon.setGlobalPause(!self.daemon.isGloballyPaused)
+            await self?.daemon.togglePause()
         }
     }
 

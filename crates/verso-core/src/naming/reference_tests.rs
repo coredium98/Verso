@@ -1,4 +1,4 @@
-//! Checks the answers recorded from the Mac app. See `NamingReferenceTests.swift`.
+//! Checks the answers recorded from the first macOS engine, which people already rely on.
 
 use super::*;
 use crate::rules::FolderRule;

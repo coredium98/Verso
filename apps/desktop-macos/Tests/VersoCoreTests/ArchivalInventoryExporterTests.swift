@@ -3,7 +3,6 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-import VersoCore
 import VersoMetadata
 
 @Suite("ArchivalInventoryExporter UTF-8 BOM CSV & Lossless JSON Tests")

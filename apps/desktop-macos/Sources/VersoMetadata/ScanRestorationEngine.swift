@@ -3,7 +3,6 @@ import CoreImage
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
-import VersoCore
 import Vision
 
 public struct SplitFlatbedScanResultDTO: Codable, Sendable, Equatable {

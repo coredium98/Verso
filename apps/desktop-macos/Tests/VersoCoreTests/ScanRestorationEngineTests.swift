@@ -3,7 +3,6 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-import VersoCore
 import VersoMetadata
 
 @Suite("ScanRestorationEngine Multi-Print Flatbed Splitting & Vintage Color Restoration Real Tests")
@@ -57,7 +56,7 @@ struct ScanRestorationEngineTests {
         }
 
         let originalBytes = try Data(contentsOf: sheetURL)
-        let res = try await PictureAnalysis.run {
+        let res = try await BlockingWork.run {
             try ScanRestorationEngine.splitFlatbedScan(filePath: sheetURL.path)
         }
 

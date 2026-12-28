@@ -17,7 +17,7 @@ use crate::metadata::{
 use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::thumbnails::open_upright;
 use crate::naming::RuleTargetMode;
-use crate::rules::{iso_timestamp, unique_id, AppSnapshot, RuleBook};
+use crate::rules::{unique_id, AppSnapshot, LatestAction, RuleBook};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -135,49 +135,44 @@ impl VersoDaemon {
         self.inspect_folder(root, &directory)
     }
 
-    /// The only entry point for metadata edits, so the master lock cannot be bypassed.
+    fn edit_photos(
+        &self,
+        file_count: usize,
+        edit: impl FnOnce(&PhotoLibrary) -> Vec<FileOutcome>,
+    ) -> ApplyMetadataBatchResultDTO {
+        match self.rules.edit_photos(edit) {
+            Ok(outcomes) => self.metadata_result(&outcomes),
+            Err(message) => {
+                let can_undo = self.library.can_undo();
+                ApplyMetadataBatchResultDTO::refused(file_count, message, can_undo)
+            }
+        }
+    }
+
     fn apply_metadata_edits(
         &self,
         edits: &[MetadataEdit],
         undo_group: Option<String>,
     ) -> ApplyMetadataBatchResultDTO {
-        if let Some(message) = self.rules.refuse_when_locked() {
-            let can_undo = self.library.can_undo();
-            return ApplyMetadataBatchResultDTO::refused(edits.len(), message, can_undo);
-        }
         let group = undo_group.unwrap_or_else(|| unique_id("edit"));
-        self.metadata_result(&self.library.apply(edits, &group))
+        self.edit_photos(edits.len(), |library| library.apply(edits, &group))
     }
 
     fn undo_metadata(&self) -> ApplyMetadataBatchResultDTO {
-        match self.rules.refuse_when_locked() {
-            Some(message) => ApplyMetadataBatchResultDTO::refused(0, message, true),
-            None => self.metadata_result(&self.library.undo_latest()),
-        }
+        self.edit_photos(0, PhotoLibrary::undo_latest)
     }
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
     fn undo_latest_action(&self) -> UndoLatestActionResultDTO {
-        let edited_at = self.library.latest_action_at();
-        let edited_at = edited_at.map(|millis| iso_timestamp(millis as i64));
-        let renamed_at = self.rules.latest_rename_at();
-        let mut result = UndoLatestActionResultDTO {
-            kind: "none",
-            snapshot: None,
-            metadata: None,
+        let (kind, snapshot, metadata) = match self.rules.latest_action_kind() {
+            None => ("none", None, None),
+            Some(LatestAction::Metadata) => ("metadata", None, Some(self.undo_metadata())),
+            Some(LatestAction::Rename) => {
+                self.rules.undo_latest_action();
+                ("rename", Some(self.rules.snapshot()), None)
+            }
         };
-        if edited_at.is_none() && renamed_at.is_none() {
-            return result;
-        }
-        if edited_at >= renamed_at {
-            result.kind = "metadata";
-            result.metadata = Some(self.undo_metadata());
-        } else {
-            result.kind = "rename";
-            self.rules.undo_latest_action();
-            result.snapshot = Some(self.rules.snapshot());
-        }
-        result
+        UndoLatestActionResultDTO { kind, snapshot, metadata }
     }
 
     /// Summarizes the outcomes and reads the changed photos again.
@@ -729,18 +724,10 @@ impl VersoDaemon {
                     .get("degreesClockwise")
                     .and_then(|v| v.as_i64())
                     .unwrap_or(90);
-                let result = match self.rules.refuse_when_locked() {
-                    Some(message) => ApplyMetadataBatchResultDTO::refused(
-                        file_paths.len(),
-                        message,
-                        self.library.can_undo(),
-                    ),
-                    None => {
-                        let group =
-                            opt_str_field("undoGroupID").unwrap_or_else(|| unique_id("rotate"));
-                        self.metadata_result(&self.library.rotate(&file_paths, degrees, &group))
-                    }
-                };
+                let group = opt_str_field("undoGroupID").unwrap_or_else(|| unique_id("rotate"));
+                let result = self.edit_photos(file_paths.len(), |library| {
+                    library.rotate(&file_paths, degrees, &group)
+                });
                 serde_json::to_value(result).map_err(|e| e.to_string())
             }
 

@@ -1,0 +1,65 @@
+{
+  "isGloballyPaused": true,
+  "masterFilesLocked": true,
+  "recentActivity": [
+    {
+      "appliedPrefix": "Chalet",
+      "batchID": "0E3C1B52-8E1D-4A57-9F0E-6C1D2B3A4F55",
+      "directoryPath": "\/archive\/Photos\/Été 1997",
+      "id": "6F1B7C1A-0C39-4F2A-8C52-3B0F6E7A1D22",
+      "newFilename": "Chalet_002.jpg",
+      "originalFilename": "scan 2.jpg",
+      "ruleID": "5B0C2F6E-7D7A-4F0B-9C35-0A3B5E1F2D44",
+      "sequenceNumber": 2,
+      "timestamp": "2025-12-17T19:33:20.250Z"
+    },
+    {
+      "appliedPrefix": "Chalet",
+      "batchID": "0E3C1B52-8E1D-4A57-9F0E-6C1D2B3A4F55",
+      "directoryPath": "\/archive\/Photos\/Été 1997",
+      "id": "9A2D4E8B-51F6-4B7C-A3E9-7D8C5B4A3F11",
+      "newFilename": "Chalet_001.jpg",
+      "originalFilename": "scan 1.jpg",
+      "ruleID": "5B0C2F6E-7D7A-4F0B-9C35-0A3B5E1F2D44",
+      "sequenceNumber": 1,
+      "timestamp": "2025-12-17T19:33:20.250Z"
+    }
+  ],
+  "rules": [
+    {
+      "autoNormalizeSubfolders": false,
+      "baselineFilenames": ["a.jpg"],
+      "bookmarkData": "AQL\/",
+      "counterScope": "perPrefix",
+      "createdAt": "2025-12-17T19:33:20.250Z",
+      "customPrefix": "",
+      "folderPath": "\/archive\/Photos",
+      "id": "5B0C2F6E-7D7A-4F0B-9C35-0A3B5E1F2D44",
+      "ignoredRootPrefixes": ["Download"],
+      "includeNestedSubfolders": false,
+      "isEnabled": true,
+      "knownPrefixes": ["Photos"],
+      "lowercaseExtension": true,
+      "mediaFilter": "photosOnly",
+      "savedInboxRoutes": {
+        "chalet": "Été 1997"
+      },
+      "separator": "_",
+      "subfolderOverrides": {
+        "Été 1997": {
+          "baselineFilenames": ["vieux.jpg", "Été 1.jpg"],
+          "counterScopeOverride": "perFolder",
+          "customPrefix": "Chalet",
+          "isPaused": true,
+          "knownPrefixes": ["Été 1997", "Chalet"],
+          "relativePath": "Été 1997"
+        }
+      },
+      "targetMode": "subfolders",
+      "zeroPadDigits": 3
+    }
+  ],
+  "schemaVersion": 1,
+  "showMenuBarExtra": false,
+  "uiLanguage": "en"
+}

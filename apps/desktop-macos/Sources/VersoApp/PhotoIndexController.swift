@@ -1,7 +1,7 @@
 import Foundation
 import os
-import VersoCore
 import VersoMetadata
+import VersoSystem
 
 /// Keeps the photo index up to date in the background and answers what it knows.
 @MainActor
@@ -9,7 +9,7 @@ final class PhotoIndexController {
     private nonisolated static let log = Logger(subsystem: "io.github.coredium98.Verso", category: "photo-index")
 
     private let core: SharedCore
-    private let rules: () -> [FolderRule]
+    private let folders: () -> [WatchedFolders.Folder]
     private var task: Task<Void, Never>?
     private var observers: [UUID: (AIIndexProgressEventDTO) -> Void] = [:]
     private(set) var progress = AIIndexProgressEventDTO(
@@ -20,16 +20,16 @@ final class PhotoIndexController {
         currentFilename: nil
     )
 
-    init(core: SharedCore, rules: @escaping () -> [FolderRule]) {
+    init(core: SharedCore, folders: @escaping () -> [WatchedFolders.Folder]) {
         self.core = core
-        self.rules = rules
+        self.folders = folders
     }
 
     // MARK: - Background analysis
 
     /// Analyzes new and changed photos, so that opening a folder never has to.
     func start() {
-        let folders = rules().filter(\.isEnabled)
+        let folders = self.folders().filter(\.isEnabled)
         guard !progress.isPaused, !folders.isEmpty else { return }
 
         let previous = task
@@ -104,17 +104,17 @@ final class PhotoIndexController {
 
     /// Photos of every folder, once each. Also forgets those that are gone.
     private nonisolated static func photos(
-        in folders: [FolderRule],
+        in folders: [WatchedFolders.Folder],
         core: SharedCore
     ) throws -> [MediaMetadataSummary] {
         var seen = Set<String>()
         var photos: [MediaMetadataSummary] = []
         for folder in folders {
-            let root = URL(fileURLWithPath: folder.folderPath, isDirectory: true).standardizedFileURL
+            let root = folder.url
             let isRecursive = folder.targetMode == .subfolders || folder.includeNestedSubfolders
             let files = isRecursive
-                ? DaemonController.collectMediaPathsRecursively(under: root, rootPath: root.path)
-                : DaemonController.collectDirectMediaPaths(in: root.path, relativeFolder: "")
+                ? MediaFiles.recursive(under: root, rootPath: root.path)
+                : MediaFiles.direct(in: root.path, relativeFolder: "")
             if isRecursive {
                 try core.forgetMissingPhotos(in: root.path, existing: files.map(\.path))
             }
@@ -134,10 +134,10 @@ final class PhotoIndexController {
     // MARK: - Answers
 
     func analyzePeople(ruleID: String, subfolder: String?, analyzeFirst: Bool) async throws -> CoreJSON {
-        let folder = Scope(ruleID: ruleID, subfolder: subfolder, rules: rules())
+        let folder = Scope(ruleID: ruleID, subfolder: subfolder, folders: folders())
         // People named anywhere in the watched folder are recognized in its subfolders.
         let wholeRule = subfolder?.isEmpty == false
-            ? Scope(ruleID: ruleID, subfolder: nil, rules: rules())
+            ? Scope(ruleID: ruleID, subfolder: nil, folders: folders())
             : nil
         return try await inBackground { core in
             let photos = folder?.photos() ?? []
@@ -153,7 +153,7 @@ final class PhotoIndexController {
     }
 
     func analyzeScans(ruleID: String, subfolder: String?, analyzeFirst: Bool) async throws -> CoreJSON {
-        let folder = Scope(ruleID: ruleID, subfolder: subfolder, rules: rules())
+        let folder = Scope(ruleID: ruleID, subfolder: subfolder, folders: folders())
         return try await inBackground { core in
             let photos = folder?.photos() ?? []
             if analyzeFirst {
@@ -170,7 +170,7 @@ final class PhotoIndexController {
         maxResults: Int,
         minSimilarityPct: Int
     ) async throws -> CoreJSON {
-        let folder = Scope(ruleID: ruleID, subfolder: subfolder, rules: rules())
+        let folder = Scope(ruleID: ruleID, subfolder: subfolder, folders: folders())
         return try await inBackground { core in
             let anchorPhoto = MediaMetadataInspector.fastSummary(
                 fileURL: URL(fileURLWithPath: anchor),
@@ -219,11 +219,11 @@ final class PhotoIndexController {
         let root: URL
         let directory: URL
 
-        init?(ruleID: String, subfolder: String?, rules: [FolderRule]) {
-            guard let rule = rules.first(where: { $0.id == UUID(uuidString: ruleID) }) else {
+        init?(ruleID: String, subfolder: String?, folders: [WatchedFolders.Folder]) {
+            guard let rule = folders.first(where: { $0.id == ruleID }) else {
                 return nil
             }
-            root = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+            root = rule.url
             if let subfolder, !subfolder.isEmpty {
                 directory = root.appendingPathComponent(subfolder, isDirectory: true).standardizedFileURL
             } else {
@@ -232,7 +232,7 @@ final class PhotoIndexController {
         }
 
         func photos() -> [MediaMetadataSummary] {
-            DaemonController.collectMediaPathsRecursively(under: directory, rootPath: root.path)
+            MediaFiles.recursive(under: directory, rootPath: root.path)
                 .compactMap { file in
                     MediaMetadataInspector.fastSummary(
                         fileURL: URL(fileURLWithPath: file.path),

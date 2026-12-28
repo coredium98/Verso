@@ -1,6 +1,6 @@
 //! Naming rules shared by both apps. Nothing here touches the disk.
 //!
-//! `shared/fixtures/naming-reference.json` holds the answers both apps must give.
+//! `shared/fixtures/naming-reference.json` holds answers that must never change.
 
 mod folders;
 mod inbox;

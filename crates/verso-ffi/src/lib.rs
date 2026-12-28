@@ -9,15 +9,18 @@ use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::Arc;
 use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::photo_index::{
     analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp,
 };
 use verso_core::photo_library::PhotoLibrary;
+use verso_core::rules::RuleBook;
 
 pub struct VersoCore {
-    library: PhotoLibrary,
+    library: Arc<PhotoLibrary>,
+    rules: RuleBook,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +28,9 @@ pub struct VersoCore {
 struct Config {
     undo_directory: PathBuf,
     index_file: PathBuf,
+    state_file: PathBuf,
+    /// Used until the person chooses one.
+    language: String,
     #[serde(default)]
     exiftool_directories: Vec<PathBuf>,
 }
@@ -48,12 +54,6 @@ struct RotateRequest {
     paths: Vec<PathBuf>,
     degrees_clockwise: i64,
     undo_group: String,
-}
-
-#[derive(Deserialize)]
-struct RenameRequest {
-    from: PathBuf,
-    to: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -95,8 +95,11 @@ impl VersoCore {
         let mut directories = config.exiftool_directories;
         directories.extend(ExifToolCommand::bundled_directories());
         let exiftool = ExifToolCommand::locate(&directories);
+        let library = PhotoLibrary::new(exiftool, config.undo_directory, config.index_file);
+        let library = Arc::new(library);
         Self {
-            library: PhotoLibrary::new(exiftool, config.undo_directory, config.index_file),
+            rules: RuleBook::new(Some(config.state_file), Arc::clone(&library), &config.language),
+            library,
         }
     }
 
@@ -119,21 +122,18 @@ impl VersoCore {
                         patch: edit.patch,
                     })
                     .collect();
-                answer(self.library.apply(&edits, &request.undo_group))
+                let group = &request.undo_group;
+                answer(self.rules.edit_photos(|library| library.apply(&edits, group))?)
             }
             "rotatePhotos" => {
                 let request: RotateRequest = parse(payload)?;
                 let RotateRequest { paths, degrees_clockwise, undo_group } = &request;
-                answer(self.library.rotate(paths, *degrees_clockwise, undo_group))
+                answer(self.rules.edit_photos(|library| {
+                    library.rotate(paths, *degrees_clockwise, undo_group)
+                })?)
             }
-            "undoMetadata" => answer(self.library.undo_latest()),
-            "latestMetadataActionAt" => answer(self.library.latest_action_at()),
-            "followRenames" => {
-                let renames: Vec<RenameRequest> = parse(payload)?;
-                let renames: Vec<_> = renames.into_iter().map(|r| (r.from, r.to)).collect();
-                self.library.follow_renames(&renames);
-                answer(())
-            }
+            "undoMetadata" => answer(self.rules.edit_photos(PhotoLibrary::undo_latest)?),
+            "canUndoMetadata" => answer(self.library.can_undo()),
             "recallMetadata" => answer(self.recall(parse(payload)?)?),
             "saveMetadata" => {
                 let items: Vec<MediaMetadataDTO> = parse(payload)?;
@@ -179,8 +179,15 @@ impl VersoCore {
             }
             "indexStats" => answer(index.stats(&parse::<String>(payload)?)?),
             "clearIndex" => answer(index.clear()?),
-            other => Err(format!("Unknown core command: {other}")),
+            _ => self.call_rules(command, &parse(payload)?),
         }
+    }
+
+    fn call_rules(&self, command: &str, payload: &Value) -> Result<Value, String> {
+        let answer = self.rules.call(command, payload);
+        answer
+            .or_else(|| self.rules.call_from_host(command, payload))
+            .unwrap_or_else(|| Err(format!("Unknown core command: {command}")))
     }
 }
 
@@ -275,6 +282,8 @@ mod tests {
         let config = CString::new(json!({
             "undoDirectory": directory,
             "indexFile": directory.join("index.sqlite"),
+            "stateFile": directory.join("state.json"),
+            "language": "en",
         }).to_string()).unwrap();
         let call = |core: *const VersoCore, command: &str, payload: &str| -> Value {
             let (command, payload) = (CString::new(command), CString::new(payload));
@@ -292,8 +301,8 @@ mod tests {
             assert!(verso_core_create(std::ptr::null()).is_null());
             let core = verso_core_create(config.as_ptr());
             assert_eq!(
-                call(core, "latestMetadataActionAt", "null"),
-                json!({ "ok": null })
+                call(core, "canUndoMetadata", "null"),
+                json!({ "ok": false })
             );
             assert_eq!(call(core, "undoMetadata", "null"), json!({ "ok": [] }));
             assert!(call(core, "applyMetadata", "{").get("error").is_some());

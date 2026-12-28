@@ -1,7 +1,6 @@
 import CoreServices
 import Foundation
 import Testing
-@testable import VersoCore
 @testable import VersoMetadata
 @testable import VersoSystem
 
@@ -17,64 +16,6 @@ struct EfficiencyTests {
     private func setAge(_ seconds: TimeInterval, of url: URL) throws {
         let date = Date().addingTimeInterval(-seconds)
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
-    }
-
-    @Test("A leftover unfinished file stops being checked, until the folder changes again")
-    func retriesEnd() {
-        var schedule = RetrySchedule()
-        var delays: [TimeInterval] = []
-        while let delay = schedule.nextDelay(for: "/scans") {
-            #expect(schedule.nextDelay(for: "/scans") == nil, "only one check can be planned at a time")
-            schedule.begin("/scans")
-            delays.append(delay)
-        }
-        #expect(delays.count == RetrySchedule.maximumAttempts)
-        #expect(delays.starts(with: [0.75, 1.5, 3]))
-
-        schedule.reset("/scans")
-        #expect(schedule.nextDelay(for: "/scans") == 0.75)
-    }
-
-    @Test("Computes a folder again only when its content or settings change")
-    func cachesFolders() throws {
-        let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let cache = DirectoryCache<String, Int>()
-        var computed = 0
-        func read(_ context: String) -> Int {
-            cache.value(for: folder.path, context: context) { computed += 1; return computed }
-        }
-
-        // A folder that just changed is never trusted.
-        #expect(read("a") == 1)
-        #expect(read("a") == 2)
-        try setAge(60, of: folder)
-        #expect(read("a") == 3)
-        #expect(read("a") == 3)
-        #expect(read("b") == 4)
-        try Data().write(to: folder.appendingPathComponent("new.jpg"))
-        try setAge(30, of: folder)
-        #expect(read("b") == 5)
-    }
-
-    @Test("Finds nested folders, and sees new ones after the first listing")
-    func discoversSubfolders() throws {
-        let root = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        for path in ["1990s/1997", "1990s/1998", "2000s", ".hidden/x", "node_modules/y", "Album.app/z"] {
-            try FileManager.default.createDirectory(
-                at: root.appendingPathComponent(path), withIntermediateDirectories: true
-            )
-        }
-        func found() -> [String] { FileSystemRenamer.discoverSubfolders(in: root.path, includeNested: true) }
-        #expect(found() == ["1990s", "1990s/1997", "1990s/1998", "2000s"])
-
-        try setAge(60, of: root.appendingPathComponent("1990s"))
-        _ = found()
-        try FileManager.default.createDirectory(
-            at: root.appendingPathComponent("1990s/1999"), withIntermediateDirectories: true
-        )
-        #expect(found().contains("1990s/1999"))
     }
 
     @Test("Ignores tags and permissions, never a file change or lost events")

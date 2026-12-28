@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-type Answer = Result<Value, String>;
+pub(super) type Answer = Result<Value, String>;
 
 #[derive(Deserialize)]
 struct RuleRequest {
@@ -143,8 +143,12 @@ struct Language {
     language: String,
 }
 
-fn answer(value: impl Serialize) -> Answer {
+pub(super) fn answer(value: impl Serialize) -> Answer {
     serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+pub(super) fn parse<T: DeserializeOwned>(command: &str, payload: &Value) -> Result<T, String> {
+    T::deserialize(payload).map_err(|error| format!("Invalid {command} request: {error}"))
 }
 
 impl RuleBook {
@@ -157,11 +161,8 @@ impl RuleBook {
             payload: &Value,
             action: impl FnOnce(T),
         ) -> Answer {
-            action(read(command, payload)?);
+            action(parse(command, payload)?);
             answer(book.snapshot())
-        }
-        fn read<T: DeserializeOwned>(command: &str, payload: &Value) -> Result<T, String> {
-            T::deserialize(payload).map_err(|error| format!("Invalid {command} request: {error}"))
         }
         macro_rules! run {
             ($action:expr) => {
@@ -170,7 +171,7 @@ impl RuleBook {
         }
         macro_rules! preview {
             ($preview:expr) => {
-                read(command, payload).and_then(|request| answer($preview(request)))
+                parse(command, payload).and_then(|request| answer($preview(request)))
             };
         }
 
@@ -198,7 +199,7 @@ impl RuleBook {
                 self.update(|state| state.ui_language = language.to_string());
             }),
             "getMasterFilesLocked" => self.master_lock(),
-            "setMasterFilesLocked" => read(command, payload).and_then(|r: Locked| {
+            "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {
                 self.update(|state| state.master_files_locked = r.locked);
                 self.master_lock()
             }),

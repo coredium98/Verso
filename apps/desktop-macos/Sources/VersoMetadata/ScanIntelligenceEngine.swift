@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import VersoCore
 import Vision
 
 /// Looks at one photo with Apple Vision, only on this Mac: what it shows, the text and the date

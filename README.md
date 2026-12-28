@@ -50,14 +50,13 @@ Verso/
 │   │   ├── src/styles/                # macOS 27 Liquid Glass & Windows 11 Fluent tokens
 │   │   └── src/utils/                 # Date parser, visual concepts, voice story parser, search
 │   ├── desktop-macos/                 # Native Swift 6 macOS app & tests
-│   │   ├── Sources/VersoCore/         # Deterministic sequence planner, cleaners & domain models
 │   │   ├── Sources/VersoMetadata/     # ImageIO EXIF/IPTC/XMP, Vision and ArcFace analysis, OCR, export
-│   │   ├── Sources/VersoSystem/       # FSEvents watcher, on-device Speech dictation & JSON store
+│   │   ├── Sources/VersoSystem/       # Watched folders (FSEvents, permissions), on-device Speech dictation
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
 │   └── desktop-tauri/                 # Rust + Tauri 2 host (Windows)
 ├── crates/
-│   ├── verso-core/                    # Shared Rust engine used by the hosts (see ADR 0003)
+│   ├── verso-core/                    # Shared Rust engine of both apps: names, history, metadata, index (see ADR 0003)
 │   └── verso-ffi/                     # C interface that links the engine into the Swift app
 ├── shared/schema/commands.json        # Shared 66-command / 8-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs

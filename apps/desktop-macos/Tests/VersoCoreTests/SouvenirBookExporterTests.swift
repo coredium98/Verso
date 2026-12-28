@@ -3,7 +3,6 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-import VersoCore
 import VersoMetadata
 
 @Suite("SouvenirBookExporter Apple-Editorial Print-Ready PDF Album Tests")

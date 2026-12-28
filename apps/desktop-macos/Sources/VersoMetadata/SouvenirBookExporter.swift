@@ -2,7 +2,6 @@ import CoreGraphics
 import CoreText
 import Foundation
 import ImageIO
-import VersoCore
 
 public struct SouvenirBookPayloadDTO: Codable, Sendable {
     public let filePaths: [String]

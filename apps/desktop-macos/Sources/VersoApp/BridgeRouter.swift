@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import VersoCore
 import VersoMetadata
 import VersoSystem
 import WebKit
@@ -8,6 +7,7 @@ import WebKit
 @MainActor
 final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
     private unowned let daemon: DaemonController
+    private var folders: WatchedFolders { daemon.folders }
     private weak var windowController: WebWindowController?
 
     init(daemon: DaemonController, windowController: WebWindowController) {
@@ -54,150 +54,53 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         switch command {
         case "getSnapshot":
             windowController?.markFrontendReady()
-            return try encodeSuccess(await daemon.buildSnapshot())
+            return encodeSuccess(try await folders.snapshot())
 
-        case "dismissError":
-            return try encodeSuccess(await daemon.dismissError())
+        // The core answers these without changing anything.
+        case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
+             "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked":
+            return encodeSuccess(try await folders.forward(command, payload: json(payload)))
+
+        // The answer is the new state of the app, which the interface then shows.
+        case "dismissError", "updateRule", "removeRule", "setSubfolderOverride", "removeSubfolderOverride",
+             "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
+             "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
+             "executeNumberExisting", "undoRename", "undoLatestBatch", "clearActivity",
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage":
+            return encodeSuccess(try await folders.forwardChange(command, payload: json(payload)))
+
+        // The answer only holds a part of what changed.
+        case "setMasterFilesLocked", "addIgnoredRootPrefix", "removeIgnoredRootPrefix":
+            let answer = try await folders.forwardChange(command, payload: json(payload))
+            folders.pushSnapshot()
+            return encodeSuccess(answer)
+
+        case "setLaunchAtLogin":
+            await folders.setLaunchAtLogin((payload["enabled"] as? Bool) ?? false)
+            return encodeSuccess(try await folders.snapshot())
+
+        case "pickAndAddFolder":
+            let mode = (payload["targetMode"] as? String).flatMap(WatchedFolders.TargetMode.init(rawValue:))
+            await daemon.pickAndAddFolder(targetMode: mode ?? .subfolders)
+            return encodeSuccess(try await folders.snapshot())
 
         case "reauthorizeFolder":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            return try encodeSuccess(await daemon.reauthorizeRuleFolder(ruleID: ruleID))
+            await daemon.reauthorizeFolder((payload["ruleID"] as? String) ?? "")
+            return encodeSuccess(try await folders.snapshot())
 
         case "openPrivacySettings":
             daemon.openFullDiskAccessSettings()
             return try encodeSuccess(["ok": true])
 
-        case "previewWhitespaceCleanup":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let rel = payload["relativeSubfolderPath"] as? String
-            let rawKinds = payload["kinds"] as? [String]
-            return try encodeSuccess(
-                await daemon.previewWhitespaceCleanup(
-                    ruleID: ruleID,
-                    relativeSubfolderPath: rel,
-                    allowedKindNames: rawKinds
-                )
-            )
-
-        case "executeWhitespaceCleanup":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let rel = payload["relativeSubfolderPath"] as? String
-            let rawKinds = payload["kinds"] as? [String]
-            return try encodeSuccess(
-                await daemon.executeWhitespaceCleanup(
-                    ruleID: ruleID,
-                    relativeSubfolderPath: rel,
-                    allowedKindNames: rawKinds
-                )
-            )
-
-        case "previewSeriesAction":
-            let dto = try decodePayload(SeriesActionPayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.previewSeriesAction(dto))
-
-        case "executeSeriesAction":
-            let dto = try decodePayload(SeriesActionPayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.executeSeriesAction(dto))
-
-        case "previewCapitalizeFolders":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            return try encodeSuccess(await daemon.previewCapitalizeFolders(ruleID: ruleID))
-
-        case "executeCapitalizeFolders":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let syncFilenames = (payload["syncFilenames"] as? Bool) ?? true
-            return try encodeSuccess(
-                await daemon.executeCapitalizeFolders(ruleID: ruleID, syncFilenames: syncFilenames)
-            )
-
-        case "previewNumberExisting":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(
-                await daemon.previewNumberExisting(ruleID: ruleID, relativeSubfolderPath: rel)
-            )
-
-        case "executeNumberExisting":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let rel = payload["relativeSubfolderPath"] as? String
-            return try encodeSuccess(
-                await daemon.executeNumberExisting(ruleID: ruleID, relativeSubfolderPath: rel)
-            )
-
-        case "previewRootInbox":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            return try encodeSuccess(await daemon.previewRootInbox(ruleID: ruleID))
-
-        case "createSubfolder":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let folderName = (payload["folderName"] as? String) ?? ""
-            return try encodeSuccess(await daemon.createSubfolder(ruleID: ruleID, folderName: folderName))
-
-        case "applyRootInboxRouting":
-            let dto = try decodePayload(ApplyInboxRoutingPayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.applyRootInboxRouting(dto))
-
-        case "addIgnoredRootPrefix":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let prefix = (payload["prefix"] as? String) ?? ""
-            return try encodeSuccess(await daemon.addIgnoredRootPrefix(ruleID: ruleID, prefix: prefix))
-
-        case "removeIgnoredRootPrefix":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let prefix = (payload["prefix"] as? String) ?? ""
-            return try encodeSuccess(await daemon.removeIgnoredRootPrefix(ruleID: ruleID, prefix: prefix))
-
-        case "undoRename":
-            let recordID = payload["recordID"] as? String
-            return try encodeSuccess(await daemon.undoRename(recordID: recordID))
-
         case "undoLatestAction":
-            return try encodeSuccess(await daemon.undoLatestAction())
-
-        case "undoLatestBatch":
-            return try encodeSuccess(await daemon.undoLatestBatch())
-
-        case "pickAndAddFolder":
-            let rawMode = (payload["targetMode"] as? String).flatMap(RuleTargetMode.init(rawValue:)) ?? .subfolders
-            return try encodeSuccess(await daemon.pickAndAddFolder(defaultMode: rawMode))
-
-        case "updateRule":
-            let dto = try decodePayload(UpdateRulePayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.updateRule(dto))
-
-        case "removeRule":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            return try encodeSuccess(await daemon.removeRule(ruleID: ruleID))
-
-        case "setSubfolderOverride":
-            let dto = try decodePayload(SetSubfolderOverridePayloadDTO.self, from: payload)
-            return try encodeSuccess(await daemon.setSubfolderOverride(dto))
-
-        case "removeSubfolderOverride":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let relativePath = (payload["relativePath"] as? String) ?? ""
-            return try encodeSuccess(await daemon.removeSubfolderOverride(ruleID: ruleID, relativePath: relativePath))
-
-        case "scanRuleNow":
-            let ruleID = (payload["ruleID"] as? String) ?? ""
-            let snap = await daemon.scanRuleNow(ruleID: ruleID)
-            return try encodeSuccess(snap)
-
-        case "setGlobalPause":
-            let paused = (payload["paused"] as? Bool) ?? false
-            return try encodeSuccess(await daemon.setGlobalPause(paused))
-
-        case "setShowMenuBarExtra":
-            let visible = (payload["visible"] as? Bool) ?? true
-            return try encodeSuccess(await daemon.setShowMenuBarExtra(visible))
-
-        case "setLaunchAtLogin":
-            let enabled = (payload["enabled"] as? Bool) ?? false
-            return try encodeSuccess(await daemon.setLaunchAtLogin(enabled))
-
-        case "setLanguage":
-            let language = (payload["language"] as? String) ?? "fr"
-            return try encodeSuccess(await daemon.setLanguage(language))
+            switch try await daemon.undoLatestAction() {
+            case .none:
+                return try encodeSuccess(["kind": "none"])
+            case let .rename(snapshot):
+                return encodeSuccess(CoreJSON(text: #"{"kind":"rename","snapshot":\#(snapshot.text)}"#))
+            case let .metadata(result):
+                return try encodeSuccess(UndoneMetadata(metadata: result))
+            }
 
         case "inspectMedia":
             let path = (payload["filePath"] as? String) ?? ""
@@ -252,9 +155,6 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "zoomWindow":
             windowController?.zoomOrMinimizeWindowFromTitlebar()
             return try encodeSuccess(["ok": true])
-
-        case "clearActivity":
-            return try encodeSuccess(await daemon.clearActivity())
 
         case "searchPlaces":
             let query = (payload["query"] as? String) ?? ""
@@ -323,13 +223,6 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "exportSouvenirBookPdf":
             let dto = try decodePayload(SouvenirBookPayloadDTO.self, from: payload)
             return try encodeSuccess(try await daemon.exportSouvenirBookPdf(dto))
-
-        case "getMasterFilesLocked":
-            return try encodeSuccess(daemon.getMasterFilesLocked())
-
-        case "setMasterFilesLocked":
-            let locked = (payload["locked"] as? Bool) ?? false
-            return try encodeSuccess(await daemon.setMasterFilesLocked(locked))
 
         case "exportArchivalInventory":
             let ruleID = payload["ruleID"] as? String
@@ -403,6 +296,15 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         default:
             return encodeError("Unknown command: \(command)")
         }
+    }
+
+    private struct UndoneMetadata: Encodable {
+        let kind = "metadata"
+        let metadata: ApplyMetadataBatchResultDTO
+    }
+
+    private func json(_ payload: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
     }
 
     private func decodePayload<T: Decodable>(_ type: T.Type, from dict: [String: Any]) throws -> T {

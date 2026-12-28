@@ -1,73 +1,62 @@
 import AppKit
 import Contacts
 import Foundation
-import ServiceManagement
 import UniformTypeIdentifiers
-import VersoCore
 import VersoMetadata
 import VersoSystem
 
+/// Connects the interface and the menus to the shared core and to the services of macOS.
 @MainActor
 final class DaemonController {
-    private let store: RuleStore
+    let folders: WatchedFolders
     /// Rust core shared with the Windows app. The only writer of photo metadata.
     private let core: SharedCore
     private(set) lazy var photoIndex = PhotoIndexController(core: core) { [weak self] in
-        self?.state.rules ?? []
+        self?.folders.state.folders ?? []
     }
-    private let watcher = DirectoryTreeWatcher(latencySeconds: 0.35)
-    private var state: PersistedAppState
-    private var activeSecurityScopedURLs: [UUID: URL] = [:]
-    private var inFlightDirectories: Set<String> = []
-    private var suppressedMetadataDirectories: [String: Date] = [:]
-    private var retrySchedule = RetrySchedule()
-    private nonisolated static let subfolderCache = DirectoryCache<FolderRule, DiscoveredSubfolderDTO>()
-    private var snapshotObservers: [UUID: (AppSnapshotDTO) -> Void] = [:]
+    private var snapshotObservers: [UUID: (CoreJSON) -> Void] = [:]
     private var mediaBatchObservers: [UUID: (MediaMetadataBatchEventDTO) -> Void] = [:]
     private var stateChangeObservers: [UUID: () -> Void] = [:]
-    private var snapshotBroadcastTask: Task<Void, Never>?
     private var mediaStreamTask: Task<Void, Never>?
     /// Last known answer of the core, so menus never wait for a running edit.
-    private var canUndoMetadata = false
-    private var lastError: String?
+    private var canUndoMetadata: Bool
 
-    init(store: RuleStore = RuleStore()) {
-        self.store = store
-        self.core = SharedCore(directory: store.fileURL.deletingLastPathComponent())
-        self.state = store.load()
-        self.canUndoMetadata = core.canUndoMetadata
-        restoreSecurityScopedBookmarks()
-        refreshWatchers()
+    init(directory: URL = DaemonController.supportDirectory) {
+        let prefersFrench = Locale.preferredLanguages.first?.lowercased().hasPrefix("fr") == true
+        core = SharedCore(directory: directory, language: prefersFrench ? "fr" : "en")
+        folders = WatchedFolders(core: core)
+        canUndoMetadata = core.canUndoMetadata
+        folders.onStateChange = { [weak self] state in
+            if !state.showMenuBarExtra {
+                // Without its menu bar icon, the app must stay reachable in the Dock.
+                NSApp.setActivationPolicy(.regular)
+            }
+            self?.stateChangeObservers.values.forEach { $0() }
+        }
+        folders.onSnapshot = { [weak self] snapshot in
+            self?.snapshotObservers.values.forEach { $0(snapshot) }
+        }
         photoIndex.start()
     }
 
+    private static var supportDirectory: URL {
+        let folders = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        let support = folders.first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return support.appendingPathComponent("Verso", isDirectory: true)
+    }
+
     func shutdown() {
-        snapshotBroadcastTask?.cancel()
-        snapshotBroadcastTask = nil
         mediaStreamTask?.cancel()
         mediaStreamTask = nil
         photoIndex.stop()
-        watcher.stop()
-        for url in activeSecurityScopedURLs.values {
-            url.stopAccessingSecurityScopedResource()
-        }
-        activeSecurityScopedURLs.removeAll()
+        folders.stop()
     }
 
-    func dismissError() async -> AppSnapshotDTO {
-        lastError = nil
-        return await buildAndBroadcastSnapshot()
-    }
+    var language: String { folders.state.uiLanguage }
+    var hasUndoableActivity: Bool { folders.state.hasRenames || canUndoMetadata }
 
-    var isGloballyPaused: Bool { state.isGloballyPaused }
-    var masterFilesLocked: Bool { state.masterFilesLocked }
-    var showMenuBarExtra: Bool { state.showMenuBarExtra }
-    var uiLanguage: String { state.uiLanguage }
-    var rules: [FolderRule] { state.rules }
-    var hasUndoableActivity: Bool { !state.recentActivity.isEmpty || canUndoMetadata }
-
-    @discardableResult
-    func addObserver(_ handler: @escaping (AppSnapshotDTO) -> Void) -> UUID {
+    func addObserver(_ handler: @escaping (CoreJSON) -> Void) -> UUID {
         let token = UUID()
         snapshotObservers[token] = handler
         return token
@@ -99,175 +88,54 @@ final class DaemonController {
         stateChangeObservers.removeValue(forKey: token)
     }
 
-    /// Builds a full UI snapshot asynchronously off the main actor so CloudStorage / large subfolder trees never stall UI responsiveness.
-    func buildSnapshot() async -> AppSnapshotDTO {
-        let rulesSnapshot = state.rules
-        let recentSnapshot = Array(state.recentActivity.prefix(120))
-        let paused = state.isGloballyPaused
-        let launchAtLogin = SMAppService.mainApp.status == .enabled
-        let showMenuBar = state.showMenuBarExtra
-        let language = state.uiLanguage == "en" ? "en" : "fr"
-        let errorText = lastError
-        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.0"
 
-        let ruleDTOs = await Task.detached(priority: .userInitiated) {
-            await Self.buildAllRuleDTOs(rulesSnapshot)
-        }.value
+    // MARK: - Folders
 
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-
-        let activityDTOs = recentSnapshot.map { rec in
-            RenameRecordDTO(
-                id: rec.id.uuidString,
-                ruleID: rec.ruleID.uuidString,
-                directoryPath: rec.directoryPath,
-                originalFilename: rec.originalFilename,
-                newFilename: rec.newFilename,
-                appliedPrefix: rec.appliedPrefix,
-                sequenceNumber: rec.sequenceNumber,
-                timestamp: iso.string(from: rec.timestamp),
-                destinationPath: rec.destinationPath,
-                batchID: rec.batchID?.uuidString
-            )
-        }
-
-        return AppSnapshotDTO(
-            version: version,
-            isGloballyPaused: paused,
-            launchAtLoginEnabled: launchAtLogin,
-            showMenuBarExtra: showMenuBar,
-            uiLanguage: language,
-            lastError: errorText,
-            rules: ruleDTOs,
-            recentActivity: activityDTOs
-        )
-    }
-
-    func pickAndAddFolder(defaultMode: RuleTargetMode = .subfolders) async -> AppSnapshotDTO {
+    /// Asks for folders to watch. Returns the last one.
+    @discardableResult
+    func pickAndAddFolder(targetMode: WatchedFolders.TargetMode = .subfolders) async -> String? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = state.uiLanguage == "en" ? "Watch Folder" : "Surveiller"
+        panel.prompt = language == "en" ? "Watch Folder" : "Surveiller"
 
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, !panel.urls.isEmpty else {
-            return await buildSnapshot()
-        }
-
-        _ = await addFolderURLs(panel.urls, defaultMode: defaultMode)
-        return await buildSnapshot()
+        guard panel.runModal() == .OK else { return nil }
+        return await addFolders(panel.urls, targetMode: targetMode)
     }
 
-    /// Registers one or multiple directories (via NSOpenPanel or Finder Drag-and-Drop). Returns the last added rule ID if any.
     @discardableResult
-    func addFolderURLs(_ urls: [URL], defaultMode: RuleTargetMode = .subfolders) async -> UUID? {
-        var lastAddedID: UUID?
-        var isDir: ObjCBool = false
-
-        for rawURL in urls {
-            let selectedURL = rawURL.standardizedFileURL
-            guard FileManager.default.fileExists(atPath: selectedURL.path, isDirectory: &isDir),
-                  isDir.boolValue else {
-                continue
-            }
-
-            let standardizedPath = selectedURL.path
-            if FilenameSanitizer.isRestrictedRootPath(standardizedPath) {
-                lastError = state.uiLanguage == "en"
-                    ? "System or home root folder cannot be watched directly: \(standardizedPath)"
-                    : "Ce dossier système ou racine ne peut pas être surveillé directement : \(standardizedPath)"
-                broadcastSnapshot()
-                continue
-            }
-            if let existing = state.rules.first(where: { $0.folderPath.caseInsensitiveCompare(standardizedPath) == .orderedSame }) {
-                lastAddedID = existing.id
-                continue
-            }
-
-            let bookmark = try? selectedURL.bookmarkData(
-                options: [.withSecurityScope],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-
-            let startedScope = selectedURL.startAccessingSecurityScopedResource()
-            let (rootBaseline, initialOverrides) = await Task.detached(priority: .userInitiated) {
-                let rootFiles = Set(FileSystemRenamer.listDirectRegularFilenames(in: standardizedPath))
-                var overrides: [String: SubfolderOverride] = [:]
-                for rel in FileSystemRenamer.discoverSubfolders(in: standardizedPath, includeNested: true) {
-                    let subPath = URL(fileURLWithPath: standardizedPath).appendingPathComponent(rel).path
-                    let files = Set(FileSystemRenamer.listDirectRegularFilenames(in: subPath))
-                    if !files.isEmpty {
-                        overrides[rel] = SubfolderOverride(
-                            relativePath: rel,
-                            baselineFilenames: files
-                        )
-                    }
-                }
-                return (rootFiles, overrides)
-            }.value
-
-            let hasNestedSubfolders = initialOverrides.keys.contains { $0.contains("/") }
-            let newRule = FolderRule(
-                folderPath: standardizedPath,
-                isEnabled: true,
-                targetMode: defaultMode,
-                includeNestedSubfolders: hasNestedSubfolders,
-                bookmarkData: bookmark,
-                knownPrefixes: [selectedURL.lastPathComponent],
-                baselineFilenames: rootBaseline,
-                subfolderOverrides: initialOverrides
-            )
-
-            if startedScope {
-                activeSecurityScopedURLs[newRule.id] = selectedURL
-            }
-
-            state.rules.append(newRule)
-            lastAddedID = newRule.id
-        }
-
-        if lastAddedID != nil {
-            persistAndBroadcast(refreshFSEvents: true)
+    func addFolders(_ urls: [URL], targetMode: WatchedFolders.TargetMode = .subfolders) async -> String? {
+        let added = await folders.add(urls, targetMode: targetMode)
+        if added != nil {
             photoIndex.start()
         }
-        return lastAddedID
+        return added
     }
 
-    func reauthorizeRuleFolder(ruleID: String) async -> AppSnapshotDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let ruleURL = URL(fileURLWithPath: state.rules[idx].folderPath, isDirectory: true)
+    func reauthorizeFolder(_ id: String) async {
+        guard let folder = folders.folder(id) else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.directoryURL = ruleURL
-        panel.prompt = state.uiLanguage == "en" ? "Grant Access" : "Autoriser l'accès"
+        panel.directoryURL = folder.url
+        panel.prompt = language == "en" ? "Grant Access" : "Autoriser l'accès"
 
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let grantedURL = panel.url else {
-            return await buildSnapshot()
-        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        await folders.reopen(id, at: url)
+        photoIndex.start()
+    }
 
-        if let bookmark = try? grantedURL.bookmarkData(
-            options: [.withSecurityScope],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        ) {
-            state.rules[idx].bookmarkData = bookmark
-        }
-        if grantedURL.startAccessingSecurityScopedResource() {
-            activeSecurityScopedURLs[uuid] = grantedURL
-        }
-        lastError = nil
-        return await persistAndReturnSnapshot(refreshFSEvents: true)
+    func togglePause() async {
+        await folders.change("setGlobalPause", ["paused": !folders.state.isGloballyPaused])
+    }
+
+    func toggleMenuBarExtra() async {
+        await folders.change("setShowMenuBarExtra", ["visible": !folders.state.showMenuBarExtra])
     }
 
     func openFullDiskAccessSettings() {
@@ -276,1528 +144,59 @@ final class DaemonController {
         }
     }
 
-    func updateRule(_ payload: UpdateRulePayloadDTO) async -> AppSnapshotDTO {
-        // The folder is read first: the rules can change while this waits.
-        let currentFiles = payload.customPrefix == nil
-            ? []
-            : await directFilenames(ruleID: payload.ruleID, relativePath: "")
-        guard let idx = ruleIndex(payload.ruleID) else {
-            return await buildSnapshot()
-        }
-
-        var rule = state.rules[idx]
-        let previousEffectivePrefix = rule.effectiveDirectPrefix
-        let wasEnabled = rule.isEnabled
-
-        if let isEnabled = payload.isEnabled {
-            rule.isEnabled = isEnabled
-        }
-        if let targetMode = payload.targetMode {
-            rule.targetMode = targetMode
-        }
-        if let customPrefix = payload.customPrefix {
-            rule.customPrefix = FilenameSanitizer.sanitizePrefix(customPrefix)
-            let nextEffective = rule.effectiveDirectPrefix
-            rule.knownPrefixes.insert(previousEffectivePrefix)
-            rule.knownPrefixes.insert(nextEffective)
-            if previousEffectivePrefix.caseInsensitiveCompare(nextEffective) != .orderedSame {
-                rule.baselineFilenames.formUnion(currentFiles)
-            }
-        }
-        if let separator = payload.separator, !separator.isEmpty {
-            rule.separator = FilenameSanitizer.sanitizeSeparator(separator)
-        }
-        if let zeroPadDigits = payload.zeroPadDigits {
-            rule.zeroPadDigits = max(1, min(6, zeroPadDigits))
-        }
-        if let counterScope = payload.counterScope {
-            rule.counterScope = counterScope
-        }
-        if let mediaFilter = payload.mediaFilter {
-            rule.mediaFilter = mediaFilter
-        }
-        if let lowercaseExtension = payload.lowercaseExtension {
-            rule.lowercaseExtension = lowercaseExtension
-        }
-        if let includeNestedSubfolders = payload.includeNestedSubfolders {
-            rule.includeNestedSubfolders = includeNestedSubfolders
-        }
-        if let autoNormalizeSubfolders = payload.autoNormalizeSubfolders {
-            rule.autoNormalizeSubfolders = autoNormalizeSubfolders
-        }
-
-        state.rules[idx] = rule
-        return await persistAndReturnSnapshot(refreshFSEvents: wasEnabled != rule.isEnabled)
-    }
-
-    func removeRule(ruleID: String) async -> AppSnapshotDTO {
-        guard let uuid = UUID(uuidString: ruleID) else {
-            return await buildSnapshot()
-        }
-        if let scopedURL = activeSecurityScopedURLs.removeValue(forKey: uuid) {
-            scopedURL.stopAccessingSecurityScopedResource()
-        }
-        state.rules.removeAll { $0.id == uuid }
-        return await persistAndReturnSnapshot(refreshFSEvents: true)
-    }
-
-    private func ruleIndex(_ ruleID: String) -> Int? {
-        guard let uuid = UUID(uuidString: ruleID) else { return nil }
-        return state.rules.firstIndex { $0.id == uuid }
-    }
-
-    private func directFilenames(ruleID: String, relativePath: String) async -> [String] {
-        guard let idx = ruleIndex(ruleID) else { return [] }
-        let folder = URL(fileURLWithPath: state.rules[idx].folderPath).appendingPathComponent(relativePath).path
-        return await Task.detached(priority: .userInitiated) {
-            FileSystemRenamer.listDirectRegularFilenames(in: folder)
-        }.value
-    }
-
-    func setSubfolderOverride(_ payload: SetSubfolderOverridePayloadDTO) async -> AppSnapshotDTO {
-        let currentFiles = await directFilenames(ruleID: payload.ruleID, relativePath: payload.relativePath)
-        guard let idx = ruleIndex(payload.ruleID) else {
-            return await buildSnapshot()
-        }
-
-        var rule = state.rules[idx]
-        let folderName = URL(fileURLWithPath: rule.folderPath)
-            .appendingPathComponent(payload.relativePath).lastPathComponent
-
-        var existing = rule.subfolderOverrides[payload.relativePath] ?? SubfolderOverride(relativePath: payload.relativePath)
-        let previousTrimmed = FilenameSanitizer.sanitizePrefix(existing.customPrefix)
-        let previousEffective = previousTrimmed.isEmpty ? folderName : previousTrimmed
-
-        let nextTrimmed = FilenameSanitizer.sanitizePrefix(payload.customPrefix)
-        let nextEffective = nextTrimmed.isEmpty ? folderName : nextTrimmed
-
-        existing.customPrefix = nextTrimmed
-        existing.isPaused = payload.isPaused
-        existing.counterScopeOverride = payload.counterScopeOverride
-        existing.knownPrefixes.insert(folderName)
-        existing.knownPrefixes.insert(previousEffective)
-        existing.knownPrefixes.insert(nextEffective)
-
-        if previousEffective.caseInsensitiveCompare(nextEffective) != .orderedSame {
-            existing.baselineFilenames.formUnion(currentFiles)
-        }
-
-        rule.subfolderOverrides[payload.relativePath] = existing
-        state.rules[idx] = rule
-        return await persistAndReturnSnapshot(refreshFSEvents: false)
-    }
-
-    func removeSubfolderOverride(ruleID: String, relativePath: String) async -> AppSnapshotDTO {
-        let currentFiles = await directFilenames(ruleID: ruleID, relativePath: relativePath)
-        guard let idx = ruleIndex(ruleID) else {
-            return await buildSnapshot()
-        }
-
-        var rule = state.rules[idx]
-        if let current = rule.subfolderOverrides[relativePath] {
-            var cleaned = current
-            cleaned.customPrefix = ""
-            cleaned.isPaused = false
-            cleaned.counterScopeOverride = nil
-            cleaned.baselineFilenames.formUnion(currentFiles)
-            rule.subfolderOverrides[relativePath] = cleaned
-        }
-        state.rules[idx] = rule
-        return await persistAndReturnSnapshot(refreshFSEvents: false)
-    }
-
-    private func masterLockErrorMessage() -> String {
-        state.uiLanguage == "en"
-            ? "Master files lock is enabled. Disable Read-Only Master Protection in Settings to modify original files."
-            : "Le verrouillage des fichiers maîtres est actif. Désactivez la protection lecture seule dans Réglages pour modifier les originaux."
-    }
-
-    func getMasterFilesLocked() -> [String: Bool] {
-        ["masterFilesLocked": state.masterFilesLocked]
-    }
-
-    func setMasterFilesLocked(_ locked: Bool) async -> [String: Bool] {
-        state.masterFilesLocked = locked
-        persistAndBroadcast(refreshFSEvents: false)
-        return ["masterFilesLocked": state.masterFilesLocked]
-    }
-
-    func scanRuleNow(ruleID: String) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let dirs = await Task.detached(priority: .userInitiated) { () -> Set<String> in
-            var result: Set<String> = []
-            switch rule.targetMode {
-            case .directFolder:
-                result.insert(rule.folderPath)
-            case .subfolders:
-                result.insert(rule.folderPath)
-                for rel in FileSystemRenamer.discoverSubfolders(in: rule.folderPath, includeNested: rule.includeNestedSubfolders) {
-                    let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
-                    result.insert(full)
-                }
-            }
-            return result
-        }.value
-
-        await processChangedDirectories(dirs, bypassGlobalPause: true)
-        return await buildSnapshot()
-    }
-
-    func previewWhitespaceCleanup(
-        ruleID: String,
-        relativeSubfolderPath: String?,
-        allowedKindNames: [String]? = nil
-    ) async -> WhitespaceCleanupPreviewDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return WhitespaceCleanupPreviewDTO(totalFiles: 0, affectedDirectories: 0, categories: [], samples: [])
-        }
-
-        let allowedKinds = Self.parseWhitespaceKinds(allowedKindNames)
-        let plans = await Task.detached(priority: .userInitiated) {
-            Self.collectWhitespaceCleanupPlans(
-                for: rule,
-                relativeSubfolderPath: relativeSubfolderPath,
-                allowedKinds: allowedKinds
-            )
-        }.value
-
-        let uniqueDirs = Set(plans.map(\.directoryPath))
-        let orderedKinds: [WhitespaceIssueKind] = [.leading, .trailing, .doubleSpaces]
-        var categories: [WhitespaceCategorySummaryDTO] = []
-
-        for kind in orderedKinds {
-            let matching = plans.filter { $0.kinds.contains(kind) }
-            guard !matching.isEmpty else { continue }
-            // Pick the clearest example for this category: prefer single-issue files, then shortest filename.
-            let best = matching.min { lhs, rhs in
-                let lhsPure = lhs.kinds.count == 1
-                let rhsPure = rhs.kinds.count == 1
-                if lhsPure != rhsPure {
-                    return lhsPure && !rhsPure
-                }
-                if lhs.originalFilename.count != rhs.originalFilename.count {
-                    return lhs.originalFilename.count < rhs.originalFilename.count
-                }
-                return lhs.originalFilename.localizedStandardCompare(rhs.originalFilename) == .orderedAscending
-            } ?? matching[0]
-
-            let singleKindClean = WhitespaceCleaner.analyze(best.originalFilename, allowedKinds: [kind]).cleanedFilename
-            categories.append(
-                WhitespaceCategorySummaryDTO(
-                    kind: kind.rawValue,
-                    fileCount: matching.count,
-                    sample: WhitespaceCleanupSampleDTO(
-                        originalFilename: best.originalFilename,
-                        cleanedFilename: singleKindClean
-                    )
-                )
-            )
-        }
-
-        let samples = plans.prefix(6).map {
-            WhitespaceCleanupSampleDTO(
-                originalFilename: $0.originalFilename,
-                cleanedFilename: $0.cleanedFilename
-            )
-        }
-        return WhitespaceCleanupPreviewDTO(
-            totalFiles: plans.count,
-            affectedDirectories: uniqueDirs.count,
-            categories: categories,
-            samples: Array(samples)
-        )
-    }
-
-    func executeWhitespaceCleanup(
-        ruleID: String,
-        relativeSubfolderPath: String?,
-        allowedKindNames: [String]? = nil
-    ) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let uuid = UUID(uuidString: ruleID),
-              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let ruleSnapshot = state.rules[ruleIdx]
-        let isEN = state.uiLanguage == "en"
-        let allowedKinds = Self.parseWhitespaceKinds(allowedKindNames)
-
-        let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
-            let plans = Self.collectWhitespaceCleanupPlans(
-                for: ruleSnapshot,
-                relativeSubfolderPath: relativeSubfolderPath,
-                allowedKinds: allowedKinds
-            )
-            guard !plans.isEmpty else { return ([], nil) }
-
-            let fm = FileManager.default
-            let now = Date()
-            let batchID = UUID()
-            var done: [RenameRecord] = []
-            var errMsg: String?
-
-            for item in plans {
-                let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
-                let srcURL = dirURL.appendingPathComponent(item.originalFilename)
-                let dstURL = dirURL.appendingPathComponent(item.cleanedFilename)
-
-                guard fm.fileExists(atPath: srcURL.path), !fm.fileExists(atPath: dstURL.path) else {
-                    continue
-                }
-
-                do {
-                    try fm.moveItem(at: srcURL, to: dstURL)
-                    done.append(
-                        RenameRecord(
-                            ruleID: ruleSnapshot.id,
-                            directoryPath: item.directoryPath,
-                            originalFilename: item.originalFilename,
-                            newFilename: item.cleanedFilename,
-                            appliedPrefix: "trim",
-                            sequenceNumber: 0,
-                            timestamp: now,
-                            batchID: batchID
-                        )
-                    )
-                } catch {
-                    if errMsg == nil {
-                        errMsg = isEN
-                            ? "Could not trim spaces for \(item.originalFilename): \(error.localizedDescription)"
-                            : "Impossible de nettoyer \(item.originalFilename) : \(error.localizedDescription)"
-                    }
-                }
-            }
-            return (done, errMsg)
-        }.value
-
-        if let firstError {
-            lastError = firstError
-        }
-
-        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !completed.isEmpty {
-            var updatedRule = state.rules[currentIdx]
-            for rec in completed {
-                if let rel = SequencePlanner.relativeSubpath(rootPath: updatedRule.folderPath, targetDirectoryPath: rec.directoryPath) {
-                    if rel.isEmpty {
-                        if updatedRule.baselineFilenames.remove(rec.originalFilename) != nil {
-                            updatedRule.baselineFilenames.insert(rec.newFilename)
-                        }
-                    } else if var override = updatedRule.subfolderOverrides[rel] {
-                        if override.baselineFilenames.remove(rec.originalFilename) != nil {
-                            override.baselineFilenames.insert(rec.newFilename)
-                        }
-                        updatedRule.subfolderOverrides[rel] = override
-                    }
-                }
-            }
-            state.rules[currentIdx] = updatedRule
-            recordRenames(completed)
-            persistAndBroadcast(refreshFSEvents: false)
-        } else {
-            broadcastSnapshot()
-        }
-        return await buildSnapshot()
-    }
-
-    func previewSeriesAction(_ payload: SeriesActionPayloadDTO) async -> SeriesActionPreviewDTO {
-        guard let uuid = UUID(uuidString: payload.ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return SeriesActionPreviewDTO(totalFiles: 0, samples: [])
-        }
-
-        let plans = await Task.detached(priority: .userInitiated) {
-            Self.planSeriesAction(rule: rule, payload: payload)
-        }.value
-
-        let samples = plans.prefix(6).map {
-            SeriesRenameSampleDTO(
-                originalFilename: $0.originalFilename,
-                newFilename: $0.newFilename
-            )
-        }
-        return SeriesActionPreviewDTO(totalFiles: plans.count, samples: Array(samples))
-    }
-
-    func executeSeriesAction(_ payload: SeriesActionPayloadDTO) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let uuid = UUID(uuidString: payload.ruleID),
-              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let ruleSnapshot = state.rules[ruleIdx]
-        let isEN = state.uiLanguage == "en"
-
-        let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
-            let plans = Self.planSeriesAction(rule: ruleSnapshot, payload: payload)
-            guard !plans.isEmpty else { return ([], nil) }
-
-            let fm = FileManager.default
-            let now = Date()
-            let batchID = UUID()
-            var done: [RenameRecord] = []
-            var errMsg: String?
-
-            for item in plans {
-                let dirURL = URL(fileURLWithPath: item.directoryPath, isDirectory: true)
-                let srcURL = dirURL.appendingPathComponent(item.originalFilename)
-                let dstURL = dirURL.appendingPathComponent(item.newFilename)
-
-                guard fm.fileExists(atPath: srcURL.path) else { continue }
-                let caseOnly = item.originalFilename.caseInsensitiveCompare(item.newFilename) == .orderedSame
-                if !caseOnly && fm.fileExists(atPath: dstURL.path) { continue }
-
-                do {
-                    if caseOnly {
-                        let tmpURL = dirURL.appendingPathComponent(".verso-series-\(UUID().uuidString)")
-                        try fm.moveItem(at: srcURL, to: tmpURL)
-                        do {
-                            try fm.moveItem(at: tmpURL, to: dstURL)
-                        } catch {
-                            try? fm.moveItem(at: tmpURL, to: srcURL)
-                            throw error
-                        }
-                    } else {
-                        try fm.moveItem(at: srcURL, to: dstURL)
-                    }
-                    done.append(
-                        RenameRecord(
-                            ruleID: ruleSnapshot.id,
-                            directoryPath: item.directoryPath,
-                            originalFilename: item.originalFilename,
-                            newFilename: item.newFilename,
-                            appliedPrefix: item.appliedPrefix,
-                            sequenceNumber: item.sequenceNumber,
-                            timestamp: now,
-                            batchID: batchID
-                        )
-                    )
-                } catch {
-                    if errMsg == nil {
-                        errMsg = isEN
-                            ? "Could not rename \(item.originalFilename): \(error.localizedDescription)"
-                            : "Impossible de renommer \(item.originalFilename) : \(error.localizedDescription)"
-                    }
-                }
-            }
-            return (done, errMsg)
-        }.value
-
-        if let firstError {
-            lastError = firstError
-        }
-
-        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !completed.isEmpty {
-            var updatedRule = state.rules[currentIdx]
-            let cleanTarget = FilenameSanitizer.sanitizePrefix(payload.targetPrefix)
-            let rel = payload.relativeSubfolderPath
-
-            if !rel.isEmpty {
-                let subName = URL(fileURLWithPath: updatedRule.folderPath).appendingPathComponent(rel).lastPathComponent
-                var override = updatedRule.subfolderOverrides[rel] ?? SubfolderOverride(relativePath: rel)
-                for rec in completed {
-                    if override.baselineFilenames.remove(rec.originalFilename) != nil {
-                        override.baselineFilenames.insert(rec.newFilename)
-                    }
-                }
-                if !cleanTarget.isEmpty {
-                    override.customPrefix = cleanTarget == subName ? "" : cleanTarget
-                    override.knownPrefixes.insert(cleanTarget)
-                }
-                updatedRule.subfolderOverrides[rel] = override
+    func revealInFinder(path: String) {
+        let url = URL(fileURLWithPath: path)
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) {
+            if isDir.boolValue {
+                NSWorkspace.shared.open(url)
             } else {
-                for rec in completed {
-                    if updatedRule.baselineFilenames.remove(rec.originalFilename) != nil {
-                        updatedRule.baselineFilenames.insert(rec.newFilename)
-                    }
-                }
-                if !cleanTarget.isEmpty {
-                    updatedRule.customPrefix = cleanTarget == updatedRule.folderName ? "" : cleanTarget
-                    updatedRule.knownPrefixes.insert(cleanTarget)
-                }
+                NSWorkspace.shared.activateFileViewerSelecting([url])
             }
-
-            state.rules[currentIdx] = updatedRule
-            recordRenames(completed)
-            persistAndBroadcast(refreshFSEvents: false)
-        } else {
-            broadcastSnapshot()
-        }
-
-        return await buildSnapshot()
-    }
-
-    private nonisolated static func planSeriesAction(
-        rule: FolderRule,
-        payload: SeriesActionPayloadDTO
-    ) -> [PlannedSeriesRename] {
-        let targetDirURL: URL
-        if payload.relativeSubfolderPath.isEmpty {
-            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
-        } else {
-            targetDirURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
-                .appendingPathComponent(payload.relativeSubfolderPath, isDirectory: true)
-        }
-        let dirPath = targetDirURL.standardizedFileURL.path
-        let folderName = targetDirURL.lastPathComponent
-        let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
-
-        switch payload.mode {
-        case "rename":
-            let sourcePrefix = payload.sourcePrefix ?? ""
-            let sourceSeparator = payload.sourceSeparator ?? rule.separator
-            return SeriesOrganizer.planRenameSeries(
-                directoryPath: dirPath,
-                filenames: files,
-                sourcePrefix: sourcePrefix,
-                sourceSeparator: sourceSeparator,
-                targetPrefix: payload.targetPrefix,
-                targetSeparator: rule.separator,
-                zeroPadDigits: rule.zeroPadDigits,
-                lowercaseExtension: rule.lowercaseExtension
-            )
-        case "combine":
-            return SeriesOrganizer.planCombineAllSeries(
-                directoryPath: dirPath,
-                filenames: files,
-                folderName: folderName,
-                mediaFilter: rule.mediaFilter,
-                targetPrefix: payload.targetPrefix,
-                targetSeparator: rule.separator,
-                zeroPadDigits: rule.zeroPadDigits,
-                lowercaseExtension: rule.lowercaseExtension
-            )
-        default:
-            return []
         }
     }
 
-    func previewCapitalizeFolders(ruleID: String) async -> CapitalizationPreviewDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return CapitalizationPreviewDTO(totalFolders: 0, totalFiles: 0, folderSamples: [], fileSamples: [])
-        }
 
-        return await Task.detached(priority: .userInitiated) {
-            let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
-            let discovered = FileSystemRenamer.discoverSubfolders(
-                in: rule.folderPath,
-                includeNested: rule.includeNestedSubfolders
-            )
-            let folderPlans = CapitalizationPlanner.planSubfolders(
-                rootPath: rule.folderPath,
-                relativeSubfolders: discovered
-            )
-            var allFilePlans: [PlannedFileCapitalization] = []
-            for rel in discovered {
-                let dirURL = rootURL.appendingPathComponent(rel, isDirectory: true)
-                let folderName = dirURL.lastPathComponent
-                let capitalizedName = CapitalizationPlanner.capitalizeFirstLetter(folderName)
-                let files = FileSystemRenamer.listDirectRegularFilenames(in: dirURL.path)
-                let matching = CapitalizationPlanner.planMatchingFiles(
-                    directoryPath: dirURL.path,
-                    relativeSubfolderPath: rel,
-                    folderName: folderName,
-                    capitalizedFolderName: capitalizedName,
-                    filenames: files
-                )
-                allFilePlans.append(contentsOf: matching)
-            }
-
-            let folderSamples = folderPlans.prefix(5).map {
-                CapitalizationSampleDTO(original: $0.originalFolderName, capitalized: $0.capitalizedFolderName)
-            }
-            let fileSamples = allFilePlans.prefix(5).map {
-                CapitalizationSampleDTO(original: $0.originalFilename, capitalized: $0.capitalizedFilename)
-            }
-            return CapitalizationPreviewDTO(
-                totalFolders: folderPlans.count,
-                totalFiles: allFilePlans.count,
-                folderSamples: Array(folderSamples),
-                fileSamples: Array(fileSamples)
-            )
-        }.value
-    }
-
-    func executeCapitalizeFolders(ruleID: String, syncFilenames: Bool) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let uuid = UUID(uuidString: ruleID),
-              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let ruleSnapshot = state.rules[ruleIdx]
-        let isEN = state.uiLanguage == "en"
-
-        let (renamedFolders, completedFiles, firstError) = await Task.detached(priority: .userInitiated) {
-            () -> ([(oldRel: String, newRel: String, oldName: String, newName: String)], [RenameRecord], String?) in
-            let fm = FileManager.default
-            let now = Date()
-            let batchID = UUID()
-            let rootURL = URL(fileURLWithPath: ruleSnapshot.folderPath, isDirectory: true).standardizedFileURL
-            let discovered = FileSystemRenamer.discoverSubfolders(
-                in: ruleSnapshot.folderPath,
-                includeNested: ruleSnapshot.includeNestedSubfolders
-            )
-            let folderPlans = CapitalizationPlanner.planSubfolders(
-                rootPath: ruleSnapshot.folderPath,
-                relativeSubfolders: discovered
-            )
-            let folderPlanByRel = Dictionary(uniqueKeysWithValues: folderPlans.map { ($0.relativePath, $0) })
-
-            var folderMoves: [(oldRel: String, newRel: String, oldName: String, newName: String)] = []
-            var fileRecords: [RenameRecord] = []
-            var errMsg: String?
-
-            // Process deepest subfolders first so parent renames never invalidate child paths.
-            let orderedSubfolders = discovered.sorted { lhs, rhs in
-                let lhsDepth = lhs.split(separator: "/").count
-                let rhsDepth = rhs.split(separator: "/").count
-                if lhsDepth != rhsDepth {
-                    return lhsDepth > rhsDepth
-                }
-                return lhs.localizedStandardCompare(rhs) == .orderedAscending
-            }
-
-            for rel in orderedSubfolders {
-                let oldDirURL = rootURL.appendingPathComponent(rel, isDirectory: true)
-                guard fm.fileExists(atPath: oldDirURL.path) else { continue }
-
-                let folderName = oldDirURL.lastPathComponent
-                let capitalizedName = CapitalizationPlanner.capitalizeFirstLetter(folderName)
-                let parentURL = oldDirURL.deletingLastPathComponent()
-                let newDirURL = parentURL.appendingPathComponent(capitalizedName, isDirectory: true)
-                let needsFolderRename = folderPlanByRel[rel] != nil
-
-                var pendingRecordsForDir: [RenameRecord] = []
-                if syncFilenames || !needsFolderRename {
-                    let files = FileSystemRenamer.listDirectRegularFilenames(in: oldDirURL.path)
-                    let filePlans = CapitalizationPlanner.planMatchingFiles(
-                        directoryPath: oldDirURL.path,
-                        relativeSubfolderPath: rel,
-                        folderName: folderName,
-                        capitalizedFolderName: capitalizedName,
-                        filenames: files
-                    )
-                    for item in filePlans {
-                        let srcURL = oldDirURL.appendingPathComponent(item.originalFilename)
-                        let dstURL = oldDirURL.appendingPathComponent(item.capitalizedFilename)
-                        guard fm.fileExists(atPath: srcURL.path) else { continue }
-                        do {
-                            let tmpURL = oldDirURL.appendingPathComponent(".verso-cap-\(UUID().uuidString)")
-                            try fm.moveItem(at: srcURL, to: tmpURL)
-                            do {
-                                try fm.moveItem(at: tmpURL, to: dstURL)
-                            } catch {
-                                try? fm.moveItem(at: tmpURL, to: srcURL)
-                                throw error
-                            }
-                            pendingRecordsForDir.append(
-                                RenameRecord(
-                                    ruleID: ruleSnapshot.id,
-                                    directoryPath: needsFolderRename ? newDirURL.path : oldDirURL.path,
-                                    originalFilename: item.originalFilename,
-                                    newFilename: item.capitalizedFilename,
-                                    appliedPrefix: capitalizedName,
-                                    sequenceNumber: 0,
-                                    timestamp: now,
-                                    batchID: batchID
-                                )
-                            )
-                        } catch {
-                            if errMsg == nil {
-                                errMsg = isEN
-                                    ? "Could not capitalize \(item.originalFilename): \(error.localizedDescription)"
-                                    : "Impossible de mettre en majuscule \(item.originalFilename) : \(error.localizedDescription)"
-                            }
-                        }
-                    }
-                }
-
-                if needsFolderRename {
-                    do {
-                        let tmpDirURL = parentURL.appendingPathComponent(".verso-capdir-\(UUID().uuidString)", isDirectory: true)
-                        try fm.moveItem(at: oldDirURL, to: tmpDirURL)
-                        do {
-                            try fm.moveItem(at: tmpDirURL, to: newDirURL)
-                        } catch {
-                            try? fm.moveItem(at: tmpDirURL, to: oldDirURL)
-                            throw error
-                        }
-
-                        let relComponents = rel.split(separator: "/").map(String.init)
-                        let newRel: String
-                        if relComponents.count <= 1 {
-                            newRel = capitalizedName
-                        } else {
-                            newRel = (relComponents.dropLast() + [capitalizedName]).joined(separator: "/")
-                        }
-                        folderMoves.append((rel, newRel, folderName, capitalizedName))
-                        fileRecords.append(contentsOf: pendingRecordsForDir)
-                    } catch {
-                        if errMsg == nil {
-                            errMsg = isEN
-                                ? "Could not capitalize folder \(folderName): \(error.localizedDescription)"
-                                : "Impossible de mettre en majuscule le dossier \(folderName) : \(error.localizedDescription)"
-                        }
-                    }
-                } else {
-                    fileRecords.append(contentsOf: pendingRecordsForDir)
-                }
-            }
-
-            return (folderMoves, fileRecords, errMsg)
-        }.value
-
-        if let firstError {
-            lastError = firstError
-        }
-
-        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), (!renamedFolders.isEmpty || !completedFiles.isEmpty) {
-            var updatedRule = state.rules[currentIdx]
-            var migratedOverrides: [String: SubfolderOverride] = [:]
-
-            for (key, var override) in updatedRule.subfolderOverrides {
-                let updatedKey = key
-                    .split(separator: "/")
-                    .map { CapitalizationPlanner.capitalizeFirstLetter(String($0)) }
-                    .joined(separator: "/")
-                override.relativePath = updatedKey
-
-                for move in renamedFolders {
-                    if override.customPrefix.caseInsensitiveCompare(move.oldName) == .orderedSame
-                        && !override.customPrefix.isEmpty {
-                        override.customPrefix = move.newName
-                    }
-                    if override.knownPrefixes.remove(move.oldName) != nil {
-                        override.knownPrefixes.insert(move.newName)
-                    }
-                }
-                for rec in completedFiles {
-                    if override.baselineFilenames.remove(rec.originalFilename) != nil {
-                        override.baselineFilenames.insert(rec.newFilename)
-                    }
-                }
-                migratedOverrides[updatedKey] = override
-            }
-
-            updatedRule.subfolderOverrides = migratedOverrides
-            state.rules[currentIdx] = updatedRule
-
-            let rootURL = URL(fileURLWithPath: updatedRule.folderPath, isDirectory: true)
-            let folderMoves = renamedFolders.map { move in
-                SharedCore.Rename(
-                    from: rootURL.appendingPathComponent(move.oldRel).path,
-                    to: rootURL.appendingPathComponent(move.newRel).path
-                )
-            }
-            followMovedFolders(folderMoves)
-            recordRenames(completedFiles.map { record in
-                var moved = record
-                moved.directoryPath = Self.path(record.directoryPath, after: folderMoves)
-                return moved
-            })
-            persistAndBroadcast(refreshFSEvents: false)
-        } else {
-            broadcastSnapshot()
-        }
-
-        return await buildSnapshot()
-    }
-
-    func createSubfolder(ruleID: String, folderName: String) async -> AppSnapshotDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let isEN = state.uiLanguage == "en"
-        let sanitized = FilenameSanitizer.sanitizePrefix(folderName)
-        let finalName = rule.autoNormalizeSubfolders
-            ? CapitalizationPlanner.normalizeFolderName(sanitized)
-            : sanitized
-
-        guard !finalName.isEmpty else {
-            return await buildSnapshot()
-        }
-
-        let errorMsg: String? = await Task.detached(priority: .userInitiated) {
-            let fm = FileManager.default
-            let targetURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true)
-                .appendingPathComponent(finalName, isDirectory: true)
-
-            if fm.fileExists(atPath: targetURL.path) {
-                return isEN
-                    ? "Folder \"\(finalName)\" already exists."
-                    : "Le dossier « \(finalName) » existe déjà."
-            }
-
-            do {
-                try fm.createDirectory(at: targetURL, withIntermediateDirectories: false)
-                return nil
-            } catch {
-                return isEN
-                    ? "Could not create folder \"\(finalName)\": \(error.localizedDescription)"
-                    : "Impossible de créer le dossier « \(finalName) » : \(error.localizedDescription)"
-            }
-        }.value
-
-        if let errorMsg {
-            lastError = errorMsg
-        } else {
-            lastError = nil
-        }
-        broadcastSnapshot()
-        return await buildSnapshot()
-    }
-
-    func previewRootInbox(ruleID: String) async -> RootInboxPreviewDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }),
-              rule.targetMode == .subfolders else {
-            return RootInboxPreviewDTO(
-                totalFiles: 0,
-                groups: [],
-                availableSubfolders: [],
-                suggestedNoisePrefix: nil,
-                ignoredRootPrefixes: []
-            )
-        }
-
-        return await Task.detached(priority: .userInitiated) {
-            let rootFiles = FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath)
-            let subfolders = FileSystemRenamer.discoverSubfolders(
-                in: rule.folderPath,
-                includeNested: rule.includeNestedSubfolders
-            )
-            let plan = InboxRouter.planRootInbox(
-                rootFilenames: rootFiles,
-                existingSubfolders: subfolders,
-                savedRoutes: rule.savedInboxRoutes,
-                customNoisePrefixes: rule.ignoredRootPrefixes,
-                mediaFilter: rule.mediaFilter
-            )
-            let suggested = InboxRouter.detectSuggestedNoisePrefix(
-                rootFilenames: rootFiles,
-                customNoisePrefixes: rule.ignoredRootPrefixes,
-                mediaFilter: rule.mediaFilter
-            )
-            let groups = plan.pendingGroups.map {
-                InboxGroupDTO(
-                    normalizedKeyword: $0.normalizedKeyword,
-                    displayKeyword: $0.displayKeyword,
-                    filenames: $0.filenames,
-                    suggestedExistingSubfolder: $0.suggestedExistingSubfolder,
-                    suggestedNewFolderName: $0.suggestedNewFolderName
-                )
-            }
-            let total = groups.reduce(0) { $0 + $1.filenames.count }
-            return RootInboxPreviewDTO(
-                totalFiles: total,
-                groups: groups,
-                availableSubfolders: subfolders,
-                suggestedNoisePrefix: suggested,
-                ignoredRootPrefixes: rule.ignoredRootPrefixes
-            )
-        }.value
-    }
-
-    func addIgnoredRootPrefix(ruleID: String, prefix: String) async -> RootInboxPreviewDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await previewRootInbox(ruleID: ruleID)
-        }
-        let clean = prefix.trimmingCharacters(in: .newlines)
-        if !clean.isEmpty {
-            let alreadyExists = state.rules[idx].ignoredRootPrefixes.contains {
-                $0.caseInsensitiveCompare(clean) == .orderedSame
-            }
-            if !alreadyExists {
-                state.rules[idx].ignoredRootPrefixes.append(clean)
-                persistAndBroadcast(refreshFSEvents: false)
-            }
-        }
-        return await previewRootInbox(ruleID: ruleID)
-    }
-
-    func removeIgnoredRootPrefix(ruleID: String, prefix: String) async -> RootInboxPreviewDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let idx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await previewRootInbox(ruleID: ruleID)
-        }
-        state.rules[idx].ignoredRootPrefixes.removeAll {
-            $0.caseInsensitiveCompare(prefix) == .orderedSame
-        }
-        persistAndBroadcast(refreshFSEvents: false)
-        return await previewRootInbox(ruleID: ruleID)
-    }
-
-    func applyRootInboxRouting(_ payload: ApplyInboxRoutingPayloadDTO) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let uuid = UUID(uuidString: payload.ruleID),
-              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let ruleSnapshot = state.rules[ruleIdx]
-        let isEN = state.uiLanguage == "en"
-
-        let (moves, learnedRoutes, firstError) = await Task.detached(priority: .userInitiated) {
-            () -> ([SharedCore.Rename], [String: String], String?) in
-            let fm = FileManager.default
-            let rootURL = URL(fileURLWithPath: ruleSnapshot.folderPath, isDirectory: true).standardizedFileURL
-            var moves: [SharedCore.Rename] = []
-            var routes: [String: String] = [:]
-            var errMsg: String?
-
-            for decision in payload.decisions {
-                guard decision.mode == "moveToExisting" || decision.mode == "createAndMove" else {
-                    continue
-                }
-
-                let targetRel: String
-                if decision.mode == "createAndMove" {
-                    let cleanName = FilenameSanitizer.sanitizePrefix(
-                        CapitalizationPlanner.normalizeFolderName(decision.targetSubfolder)
-                    )
-                    guard !cleanName.isEmpty else { continue }
-                    targetRel = cleanName
-                } else {
-                    let cleanRel = decision.targetSubfolder.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-                    // A destination can never leave the watched folder.
-                    guard !cleanRel.isEmpty, !cleanRel.split(separator: "/").contains("..") else { continue }
-                    targetRel = cleanRel
-                }
-
-                let targetDirURL = rootURL.appendingPathComponent(targetRel, isDirectory: true)
-                do {
-                    if !fm.fileExists(atPath: targetDirURL.path) {
-                        try fm.createDirectory(at: targetDirURL, withIntermediateDirectories: true)
-                    }
-                } catch {
-                    if errMsg == nil {
-                        errMsg = isEN
-                            ? "Could not create folder \(targetRel): \(error.localizedDescription)"
-                            : "Impossible de créer le dossier \(targetRel) : \(error.localizedDescription)"
-                    }
-                    continue
-                }
-
-                for filename in decision.filenames where !filename.contains("/") {
-                    let srcURL = rootURL.appendingPathComponent(filename)
-                    guard fm.fileExists(atPath: srcURL.path) else { continue }
-
-                    var dstURL = targetDirURL.appendingPathComponent(filename)
-                    if fm.fileExists(atPath: dstURL.path) {
-                        let ns = filename as NSString
-                        let ext = ns.pathExtension
-                        let stem = ext.isEmpty ? filename : ns.deletingPathExtension
-                        let unique = ext.isEmpty
-                            ? "\(stem)-\(UUID().uuidString.prefix(6))"
-                            : "\(stem)-\(UUID().uuidString.prefix(6)).\(ext)"
-                        dstURL = targetDirURL.appendingPathComponent(unique)
-                    }
-
-                    do {
-                        try fm.moveItem(at: srcURL, to: dstURL)
-                        moves.append(SharedCore.Rename(from: srcURL.path, to: dstURL.path))
-                    } catch {
-                        if errMsg == nil {
-                            errMsg = isEN
-                                ? "Could not move \(filename): \(error.localizedDescription)"
-                                : "Impossible de déplacer \(filename) : \(error.localizedDescription)"
-                        }
-                    }
-                }
-
-                if decision.rememberRoute && !decision.normalizedKeyword.isEmpty {
-                    routes[decision.normalizedKeyword] = targetRel
-                }
-            }
-
-            return (moves, routes, errMsg)
-        }.value
-        core.followRenames(moves)
-
-        if let firstError {
-            lastError = firstError
-        }
-
-        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !learnedRoutes.isEmpty {
-            var updatedRule = state.rules[currentIdx]
-            for (k, v) in learnedRoutes {
-                updatedRule.savedInboxRoutes[k] = v
-            }
-            state.rules[currentIdx] = updatedRule
-            persistAndBroadcast(refreshFSEvents: false)
-        }
-
-        if !moves.isEmpty {
-            let folders = Self.parentDirectories(of: moves.map(\.to))
-            await processChangedDirectories(folders, bypassGlobalPause: true)
-        } else {
-            broadcastSnapshot()
-        }
-
-        return await buildSnapshot()
-    }
-
-    func previewNumberExisting(ruleID: String, relativeSubfolderPath: String?) async -> NumberExistingPreviewDTO {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return NumberExistingPreviewDTO(totalFiles: 0, affectedDirectories: 0, samples: [])
-        }
-
-        let plans = await Task.detached(priority: .userInitiated) {
-            Self.collectNumberExistingPlans(for: rule, relativeSubfolderPath: relativeSubfolderPath)
-        }.value
-
-        let uniqueDirs = Set(plans.map(\.directoryPath))
-        let samples = plans.prefix(6).map {
-            SeriesRenameSampleDTO(originalFilename: $0.originalFilename, newFilename: $0.newFilename)
-        }
-        return NumberExistingPreviewDTO(
-            totalFiles: plans.count,
-            affectedDirectories: uniqueDirs.count,
-            samples: Array(samples)
-        )
-    }
-
-    func executeNumberExisting(ruleID: String, relativeSubfolderPath: String?) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let uuid = UUID(uuidString: ruleID),
-              let ruleIdx = state.rules.firstIndex(where: { $0.id == uuid }) else {
-            return await buildSnapshot()
-        }
-
-        let ruleSnapshot = state.rules[ruleIdx]
-        let isEN = state.uiLanguage == "en"
-
-        let (completed, firstError) = await Task.detached(priority: .userInitiated) { () -> ([RenameRecord], String?) in
-            let plans = Self.collectNumberExistingPlans(for: ruleSnapshot, relativeSubfolderPath: relativeSubfolderPath)
-            guard !plans.isEmpty else { return ([], nil) }
-
-            let batchID = UUID()
-            let execResult = FileSystemRenamer.execute(plans)
-            let stamped = execResult.completed.map { rec -> RenameRecord in
-                var copy = rec
-                copy.batchID = batchID
-                return copy
-            }
-            let errMsg = execResult.failures.first.map { failure in
-                isEN
-                    ? "Could not rename \(failure.planned.originalFilename): \(failure.detail)"
-                    : "Impossible de renommer \(failure.planned.originalFilename) : \(failure.detail)"
-            }
-            return (stamped, errMsg)
-        }.value
-
-        if let firstError {
-            lastError = firstError
-        }
-
-        if let currentIdx = state.rules.firstIndex(where: { $0.id == uuid }), !completed.isEmpty {
-            var updatedRule = state.rules[currentIdx]
-            for rec in completed {
-                if let rel = SequencePlanner.relativeSubpath(rootPath: updatedRule.folderPath, targetDirectoryPath: rec.directoryPath) {
-                    if rel.isEmpty {
-                        updatedRule.baselineFilenames.remove(rec.originalFilename)
-                    } else if var override = updatedRule.subfolderOverrides[rel] {
-                        override.baselineFilenames.remove(rec.originalFilename)
-                        updatedRule.subfolderOverrides[rel] = override
-                    }
-                }
-            }
-            state.rules[currentIdx] = updatedRule
-            recordRenames(completed)
-            persistAndBroadcast(refreshFSEvents: false)
-        } else {
-            broadcastSnapshot()
-        }
-
-        return await buildSnapshot()
-    }
-
-    private nonisolated static func collectNumberExistingPlans(
-        for rule: FolderRule,
-        relativeSubfolderPath: String?
-    ) -> [PlannedRename] {
-        var targetDirectories: [String] = []
-
-        if let rel = relativeSubfolderPath, !rel.isEmpty {
-            let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
-            targetDirectories.append(full)
-        } else if rule.targetMode == .directFolder {
-            targetDirectories.append(rule.folderPath)
-        } else {
-            let discovered = FileSystemRenamer.discoverSubfolders(
-                in: rule.folderPath,
-                includeNested: rule.includeNestedSubfolders
-            )
-            for rel in discovered {
-                let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
-                targetDirectories.append(full)
-            }
-        }
-
-        var allPlans: [PlannedRename] = []
-        for dirPath in targetDirectories {
-            let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
-            let plan = SequencePlanner.planDirectory(
-                rule: rule,
-                directoryPath: dirPath,
-                existingFilenames: files,
-                includeBaseline: true
-            )
-            allPlans.append(contentsOf: plan.renames)
-        }
-        return allPlans
-    }
-
-    /// Reverts the entire most recent batch of renames (or the single latest rename if unbatched) in one atomic step.
-    func undoLatestBatch() async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        guard let latest = state.recentActivity.first else {
-            return await buildSnapshot()
-        }
-
-        let targetRecords: [RenameRecord]
-        if let batchID = latest.batchID {
-            targetRecords = state.recentActivity.filter { $0.batchID == batchID }
-        } else {
-            targetRecords = [latest]
-        }
-
-        if targetRecords.count <= 1 {
-            return await undoRename(recordID: latest.id.uuidString)
-        }
-
-        let isEN = state.uiLanguage == "en"
-        let (revertedIDs, revertedRecords, firstError) = await Task.detached(priority: .userInitiated) {
-            () -> (Set<UUID>, [RenameRecord], String?) in
-            let fm = FileManager.default
-            var doneIDs = Set<UUID>()
-            var doneRecords: [RenameRecord] = []
-            var errMsg: String?
-
-            var filesByDirectory: [String: [String]] = [:]
-
-            for record in targetRecords {
-                let existingFiles = filesByDirectory[record.directoryPath]
-                    ?? FileSystemRenamer.listDirectRegularFilenames(in: record.directoryPath)
-                filesByDirectory[record.directoryPath] = existingFiles
-                let validation = UndoPlanner.validate(
-                    currentFilename: record.newFilename,
-                    targetOriginalFilename: record.originalFilename,
-                    existingFilenamesInDirectory: existingFiles
-                )
-
-                switch validation {
-                case .unchanged:
-                    doneIDs.insert(record.id)
-                    doneRecords.append(record)
-                case .sourceMissing:
-                    if errMsg == nil {
-                        errMsg = isEN
-                            ? "Could not undo \(record.newFilename): file no longer exists."
-                            : "Impossible d'annuler \(record.newFilename) : fichier introuvable."
-                    }
-                case .destinationConflict:
-                    if errMsg == nil {
-                        errMsg = isEN
-                            ? "Could not undo \(record.newFilename): \(record.originalFilename) already exists."
-                            : "Impossible d'annuler \(record.newFilename) : \(record.originalFilename) existe déjà."
-                    }
-                case .ready(let requiresTwoStepCaseRename):
-                    let dirURL = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
-                    let srcURL = dirURL.appendingPathComponent(record.newFilename)
-                    let dstURL = dirURL.appendingPathComponent(record.originalFilename)
-                    do {
-                        if requiresTwoStepCaseRename {
-                            let tmpURL = dirURL.appendingPathComponent(".verso-undo-\(UUID().uuidString)")
-                            try fm.moveItem(at: srcURL, to: tmpURL)
-                            do {
-                                try fm.moveItem(at: tmpURL, to: dstURL)
-                            } catch {
-                                try? fm.moveItem(at: tmpURL, to: srcURL)
-                                throw error
-                            }
-                        } else {
-                            try fm.moveItem(at: srcURL, to: dstURL)
-                        }
-                        filesByDirectory[record.directoryPath] = existingFiles
-                            .filter { $0 != record.newFilename } + [record.originalFilename]
-                        doneIDs.insert(record.id)
-                        doneRecords.append(record)
-                    } catch {
-                        if errMsg == nil {
-                            errMsg = isEN
-                                ? "Undo failed for \(record.newFilename): \(error.localizedDescription)"
-                                : "Échec de l'annulation pour \(record.newFilename) : \(error.localizedDescription)"
-                        }
-                    }
-                }
-            }
-            return (doneIDs, doneRecords, errMsg)
-        }.value
-
-        if let firstError {
-            lastError = firstError
-        } else {
-            lastError = nil
-        }
-
-        if !revertedRecords.isEmpty {
-            for record in revertedRecords {
-                if let ruleIdx = state.rules.firstIndex(where: { $0.id == record.ruleID }) ?? state.rules.firstIndex(where: {
-                    SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: record.directoryPath) != nil
-                }) {
-                    var rule = state.rules[ruleIdx]
-                    if let rel = SequencePlanner.relativeSubpath(rootPath: rule.folderPath, targetDirectoryPath: record.directoryPath) {
-                        if rel.isEmpty {
-                            rule.baselineFilenames.insert(record.originalFilename)
-                        } else {
-                            var override = rule.subfolderOverrides[rel] ?? SubfolderOverride(relativePath: rel)
-                            override.baselineFilenames.insert(record.originalFilename)
-                            rule.subfolderOverrides[rel] = override
-                        }
-                    }
-                    state.rules[ruleIdx] = rule
-                }
-            }
-            core.followRenames(revertedRecords.map(Self.reverseRename))
-            state.recentActivity.removeAll { revertedIDs.contains($0.id) }
-            persistAndBroadcast(refreshFSEvents: false)
-        } else {
-            broadcastSnapshot()
-        }
-
-        return await buildSnapshot()
-    }
-
-    /// Reverts a recorded rename atomically and registers the restored filename in baseline protection so FSEvents does not re-stamp it.
-    func undoRename(recordID: String?) async -> AppSnapshotDTO {
-        if state.masterFilesLocked {
-            lastError = masterLockErrorMessage()
-            return await buildAndBroadcastSnapshot()
-        }
-        let targetIndex: Int?
-        if let rawID = recordID, !rawID.isEmpty, let uuid = UUID(uuidString: rawID) {
-            targetIndex = state.recentActivity.firstIndex(where: { $0.id == uuid })
-        } else {
-            targetIndex = state.recentActivity.isEmpty ? nil : 0
-        }
-
-        guard let idx = targetIndex else {
-            return await buildSnapshot()
-        }
-
-        let record = state.recentActivity[idx]
-        let isEN = state.uiLanguage == "en"
-
-        let outcome: Result<Void, UndoFailure> = await Task.detached(priority: .userInitiated) {
-            let existingFiles = FileSystemRenamer.listDirectRegularFilenames(in: record.directoryPath)
-            let validation = UndoPlanner.validate(
-                currentFilename: record.newFilename,
-                targetOriginalFilename: record.originalFilename,
-                existingFilenamesInDirectory: existingFiles
-            )
-
-            switch validation {
-            case .unchanged:
-                return .success(())
-            case .sourceMissing:
-                return .failure(.sourceMissing)
-            case .destinationConflict:
-                return .failure(.destinationConflict)
-            case .ready(let requiresTwoStepCaseRename):
-                let fm = FileManager.default
-                let dirURL = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
-                let srcURL = dirURL.appendingPathComponent(record.newFilename)
-                let dstURL = dirURL.appendingPathComponent(record.originalFilename)
-                do {
-                    if requiresTwoStepCaseRename {
-                        let tmpURL = dirURL.appendingPathComponent(".verso-undo-\(UUID().uuidString)")
-                        try fm.moveItem(at: srcURL, to: tmpURL)
-                        do {
-                            try fm.moveItem(at: tmpURL, to: dstURL)
-                        } catch {
-                            try? fm.moveItem(at: tmpURL, to: srcURL)
-                            return .failure(.ioError(error.localizedDescription))
-                        }
-                    } else {
-                        try fm.moveItem(at: srcURL, to: dstURL)
-                    }
-                    return .success(())
-                } catch {
-                    return .failure(.ioError(error.localizedDescription))
-                }
-            }
-        }.value
-
-        switch outcome {
-        case .success:
-            if let ruleIdx = state.rules.firstIndex(where: { $0.id == record.ruleID }) ?? state.rules.firstIndex(where: {
-                SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: record.directoryPath) != nil
-            }) {
-                var rule = state.rules[ruleIdx]
-                if let rel = SequencePlanner.relativeSubpath(rootPath: rule.folderPath, targetDirectoryPath: record.directoryPath) {
-                    if rel.isEmpty {
-                        rule.baselineFilenames.insert(record.originalFilename)
-                    } else {
-                        var override = rule.subfolderOverrides[rel] ?? SubfolderOverride(relativePath: rel)
-                        override.baselineFilenames.insert(record.originalFilename)
-                        rule.subfolderOverrides[rel] = override
-                    }
-                }
-                state.rules[ruleIdx] = rule
-            }
-
-            core.followRenames([Self.reverseRename(record)])
-            state.recentActivity.removeAll { $0.id == record.id }
-            lastError = nil
-            persistAndBroadcast(refreshFSEvents: false)
-
-        case .failure(let reason):
-            switch reason {
-            case .sourceMissing:
-                lastError = isEN
-                    ? "Cannot undo: \(record.newFilename) no longer exists in that folder."
-                    : "Impossible d'annuler : \(record.newFilename) n'existe plus dans ce dossier."
-            case .destinationConflict:
-                lastError = isEN
-                    ? "Cannot undo: \(record.originalFilename) already exists in that folder."
-                    : "Impossible d'annuler : \(record.originalFilename) existe déjà dans ce dossier."
-            case .ioError(let detail):
-                lastError = isEN
-                    ? "Undo failed for \(record.newFilename): \(detail)"
-                    : "Échec de l'annulation pour \(record.newFilename) : \(detail)"
-            }
-            broadcastSnapshot()
-        }
-
-        return await buildSnapshot()
-    }
-
-    /// Adds finished renames to the history and tells the core where the photos went.
-    private func recordRenames(_ records: [RenameRecord]) {
-        guard !records.isEmpty else { return }
-        state.recentActivity.insert(contentsOf: records.reversed(), at: 0)
-        RenameHistory.trim(&state.recentActivity)
-        core.followRenames(records.map { record in
-            let folder = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
-            return SharedCore.Rename(
-                from: folder.appendingPathComponent(record.originalFilename).path,
-                to: record.destinationPath
-            )
-        })
-    }
-
-    private nonisolated static func reverseRename(_ record: RenameRecord) -> SharedCore.Rename {
-        let folder = URL(fileURLWithPath: record.directoryPath, isDirectory: true)
-        return SharedCore.Rename(
-            from: record.destinationPath,
-            to: folder.appendingPathComponent(record.originalFilename).path
-        )
-    }
-
-    /// Keeps both undo histories valid after folders were renamed. Order matters: deepest first.
-    private func followMovedFolders(_ moves: [SharedCore.Rename]) {
-        guard !moves.isEmpty else { return }
-        for index in state.recentActivity.indices {
-            let path = state.recentActivity[index].directoryPath
-            state.recentActivity[index].directoryPath = Self.path(path, after: moves)
-        }
-        core.followRenames(moves)
-    }
-
-    private nonisolated static func path(_ path: String, after moves: [SharedCore.Rename]) -> String {
-        moves.reduce(path) { current, move in
-            if current == move.from { return move.to }
-            guard current.hasPrefix(move.from + "/") else { return current }
-            return move.to + current.dropFirst(move.from.count)
-        }
-    }
-
-    private enum UndoFailure: Error, Sendable {
-        case sourceMissing
-        case destinationConflict
-        case ioError(String)
-    }
-
-    private nonisolated static func parseWhitespaceKinds(_ names: [String]?) -> Set<WhitespaceIssueKind> {
-        guard let names else {
-            return Set(WhitespaceIssueKind.allCases)
-        }
-        return Set(names.compactMap(WhitespaceIssueKind.init(rawValue:)))
-    }
-
-    private nonisolated static func collectWhitespaceCleanupPlans(
-        for rule: FolderRule,
-        relativeSubfolderPath: String?,
-        allowedKinds: Set<WhitespaceIssueKind> = Set(WhitespaceIssueKind.allCases)
-    ) -> [PlannedWhitespaceCleanup] {
-        var targetDirectories: [String] = []
-
-        if let rel = relativeSubfolderPath, !rel.isEmpty {
-            let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
-            targetDirectories.append(full)
-        } else {
-            targetDirectories.append(rule.folderPath)
-            let discovered = FileSystemRenamer.discoverSubfolders(
-                in: rule.folderPath,
-                includeNested: rule.includeNestedSubfolders
-            )
-            for rel in discovered {
-                let full = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel).standardizedFileURL.path
-                targetDirectories.append(full)
-            }
-        }
-
-        var allPlans: [PlannedWhitespaceCleanup] = []
-        for dirPath in targetDirectories {
-            let files = FileSystemRenamer.listDirectRegularFilenames(in: dirPath)
-            let dirPlans = WhitespaceCleaner.planDirectoryCleanup(
-                directoryPath: dirPath,
-                filenames: files,
-                allowedKinds: allowedKinds
-            )
-            allPlans.append(contentsOf: dirPlans)
-        }
-        return allPlans
-    }
-
-    func setGlobalPause(_ paused: Bool) async -> AppSnapshotDTO {
-        state.isGloballyPaused = paused
-        return await persistAndReturnSnapshot(refreshFSEvents: true)
-    }
-
-    func setShowMenuBarExtra(_ visible: Bool) async -> AppSnapshotDTO {
-        state.showMenuBarExtra = visible
-        if !visible {
-            // Ensure app remains accessible in the Dock whenever menu bar extra is hidden.
-            NSApp.setActivationPolicy(.regular)
-        }
-        return await persistAndReturnSnapshot(refreshFSEvents: false)
-    }
-
-    func setLanguage(_ language: String) async -> AppSnapshotDTO {
-        state.uiLanguage = language == "en" ? "en" : "fr"
-        return await persistAndReturnSnapshot(refreshFSEvents: false)
-    }
-
-    func setLaunchAtLogin(_ enabled: Bool) async -> AppSnapshotDTO {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try await SMAppService.mainApp.unregister()
-            }
-        } catch {
-            lastError = state.uiLanguage == "en"
-                ? "Could not update Launch at Login: \(error.localizedDescription)"
-                : "Impossible de modifier le lancement au démarrage : \(error.localizedDescription)"
-        }
-        broadcastSnapshot()
-        return await buildSnapshot()
-    }
-
-    func clearActivity() async -> AppSnapshotDTO {
-        state.recentActivity.removeAll()
-        return await persistAndReturnSnapshot(refreshFSEvents: false)
-    }
+    // MARK: - Photos
 
     func inspectMedia(filePath: String) async -> MediaMetadataSummary? {
-        let reader = MetadataReader(core: core)
-        return await Task.detached(priority: .userInitiated) {
-            await reader.read([(filePath, "")]).first
-        }.value
+        await MetadataReader(core: core).read([(filePath, "")]).first
     }
 
-    /// Lists all photos/videos in a watched folder or subfolder.
-    /// When `fastOnly` is true, returns Phase-1 entries + cached metadata in <15 ms (never downloading iCloud-evicted files)
-    /// and streams uncached local EXIF/XMP metadata in background batches over `__VERSO_PUSH_MEDIA_BATCH__`.
+    /// Lists the photos and videos of a watched folder or of one of its subfolders.
+    ///
+    /// With `fastOnly`, answers at once with what is already known, never downloads a photo from
+    /// iCloud, and sends the rest in batches.
     func listFolderMedia(
         ruleID: String,
         relativeSubfolderPath: String?,
         recursive: Bool = true,
         fastOnly: Bool = false
     ) async -> [MediaMetadataSummary] {
-        guard let uuid = UUID(uuidString: ruleID),
-              let rule = state.rules.first(where: { $0.id == uuid }) else {
-            return []
-        }
-
-        let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
-        let targetDirURL: URL
-        if let rel = relativeSubfolderPath, !rel.isEmpty {
-            targetDirURL = rootURL.appendingPathComponent(rel, isDirectory: true).standardizedFileURL
-        } else {
-            targetDirURL = rootURL
-        }
-        let dirPath = targetDirURL.path
-        let rootPath = rootURL.path
+        guard let root = folders.folder(ruleID)?.url else { return [] }
+        let subfolder = relativeSubfolderPath ?? ""
+        let directory = subfolder.isEmpty ? root : root.appendingPathComponent(subfolder, isDirectory: true)
         let reader = MetadataReader(core: core)
-
-        if fastOnly {
-            mediaStreamTask?.cancel()
-            let (fastItems, uncachedCandidates) = await Task.detached(priority: .userInitiated) {
-                () -> ([MediaMetadataSummary], [(path: String, relativeFolder: String)]) in
-                let candidates: [(path: String, relativeFolder: String)]
-                if recursive {
-                    candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootPath)
-                } else {
-                    candidates = Self.collectDirectMediaPaths(in: dirPath, relativeFolder: relativeSubfolderPath ?? "")
-                }
-
-                let items = reader.known(candidates)
-                let misses = items.filter { !$0.metadataLoaded }.map { ($0.filePath, $0.relativeFolder) }
-                return (Self.sortMediaSummaries(items), misses)
-            }.value
-
-            if !uncachedCandidates.isEmpty {
-                startBackgroundMetadataStream(ruleID: ruleID, candidates: uncachedCandidates)
-            }
-            return fastItems
+        let findFiles = { @Sendable in
+            recursive
+                ? MediaFiles.recursive(under: directory, rootPath: root.path)
+                : MediaFiles.direct(in: directory.path, relativeFolder: subfolder)
         }
 
-        return await Task.detached(priority: .userInitiated) {
-            let candidates: [(path: String, relativeFolder: String)]
-            if recursive {
-                candidates = Self.collectMediaPathsRecursively(under: targetDirURL, rootPath: rootPath)
-            } else {
-                candidates = Self.collectDirectMediaPaths(in: dirPath, relativeFolder: relativeSubfolderPath ?? "")
-            }
-            return Self.sortMediaSummaries(await reader.read(candidates))
+        guard fastOnly else {
+            return await Task.detached(priority: .userInitiated) {
+                MediaFiles.sorted(await reader.read(findFiles()))
+            }.value
+        }
+        mediaStreamTask?.cancel()
+        let items = await Task.detached(priority: .userInitiated) {
+            MediaFiles.sorted(reader.known(findFiles()))
         }.value
+        let unread = items.filter { !$0.metadataLoaded }.map { ($0.filePath, $0.relativeFolder) }
+        if !unread.isEmpty {
+            startBackgroundMetadataStream(ruleID: ruleID, candidates: unread)
+        }
+        return items
     }
 
     private func startBackgroundMetadataStream(
@@ -1816,7 +215,7 @@ final class DaemonController {
                 offset = end
 
                 let inspected = await Task.detached(priority: .utility) {
-                    Self.sortMediaSummaries(await reader.read(slice, maxConcurrency: 6))
+                    MediaFiles.sorted(await reader.read(slice, maxConcurrency: 6))
                 }.value
 
                 if Task.isCancelled { return }
@@ -1833,144 +232,46 @@ final class DaemonController {
         }
     }
 
-    nonisolated static func collectDirectMediaPaths(
-        in dirPath: String,
-        relativeFolder: String
-    ) -> [(path: String, relativeFolder: String)] {
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: dirPath) else {
-            return []
-        }
-        var results: [(path: String, relativeFolder: String)] = []
-        for rawName in entries {
-            let displayName = MediaMetadataInspector.extractICloudStubRealName(rawName) ?? rawName
-            if MediaKind.isHiddenOrTemporary(filename: displayName) { continue }
-            let kind = MediaKind.classify(filename: displayName)
-            if kind != .photo && kind != .video { continue }
-            let fullPath = URL(fileURLWithPath: dirPath, isDirectory: true)
-                .appendingPathComponent(rawName).standardizedFileURL.path
-            results.append((fullPath, relativeFolder))
-        }
-        return results
-    }
-
-    nonisolated static func collectMediaPathsRecursively(
-        under targetDirURL: URL,
-        rootPath: String
-    ) -> [(path: String, relativeFolder: String)] {
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(
-            at: targetDirURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-            options: [.skipsPackageDescendants]
-        ) else {
-            return []
-        }
-
-        var items: [(path: String, relativeFolder: String)] = []
-        for case let fileURL as URL in enumerator {
-            let rawName = fileURL.lastPathComponent
-            let stubRealName = MediaMetadataInspector.extractICloudStubRealName(rawName)
-
-            // Skip hidden directories & dot-files EXCEPT legacy `.filename.ext.icloud` placeholders
-            if rawName.hasPrefix(".") && stubRealName == nil {
-                if (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-                    enumerator.skipDescendants()
-                }
-                continue
-            }
-
-            guard let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey]),
-                  vals.isRegularFile == true else {
-                continue
-            }
-            let displayName = stubRealName ?? rawName
-            if MediaKind.isHiddenOrTemporary(filename: displayName) { continue }
-            let kind = MediaKind.classify(filename: displayName)
-            if kind != .photo && kind != .video { continue }
-
-            let standardized = fileURL.standardizedFileURL
-            let parentDir = standardized.deletingLastPathComponent().path
-            let relFolder: String
-            if parentDir == rootPath {
-                relFolder = ""
-            } else if parentDir.hasPrefix(rootPath + "/") {
-                relFolder = String(parentDir.dropFirst(rootPath.count + 1))
-            } else {
-                relFolder = ""
-            }
-            items.append((standardized.path, relFolder))
-        }
-        return items
-    }
-
-    private nonisolated static func sortMediaSummaries(_ list: [MediaMetadataSummary]) -> [MediaMetadataSummary] {
-        list.sorted { lhs, rhs in
-            if lhs.relativeFolder != rhs.relativeFolder {
-                return lhs.relativeFolder.localizedStandardCompare(rhs.relativeFolder) == .orderedAscending
-            }
-            return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
-        }
-    }
-
     /// Applies one metadata patch to every selected photo.
     func applyMetadataBatch(_ payload: ApplyMetadataBatchPayloadDTO) async -> ApplyMetadataBatchResultDTO {
         let edits = payload.filePaths.map { SharedCore.MetadataEdit(path: $0, patch: payload.patch) }
         let group = payload.undoGroupID ?? UUID().uuidString
-        return await editPhotos(payload.filePaths) { core in
+        return await editPhotos(count: edits.count) { core in
             try core.applyMetadata(edits, undoGroup: group)
         }
     }
 
     /// Reverts the latest metadata action, rotations and approved faces included.
     func undoMetadataBatch() async -> ApplyMetadataBatchResultDTO {
-        await editPhotos(nil) { core in
-            try core.undoMetadata()
-        }
+        await editPhotos(count: 0) { try $0.undoMetadata() }
     }
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    func undoLatestAction() async -> UndoLatestActionResultDTO {
-        let core = self.core
-        let editedAt = await Task.detached { core.latestMetadataActionDate }.value
-        let renamedAt = state.recentActivity.first?.timestamp
-        if let editedAt, editedAt >= renamedAt ?? .distantPast {
-            return UndoLatestActionResultDTO(kind: "metadata", metadata: await undoMetadataBatch())
+    func undoLatestAction() async throws -> UndoLatestActionResultDTO {
+        let kind: String? = try await core.inBackground { try $0.call("latestActionKind", Optional<Int>.none) }
+        switch kind {
+        case "rename":
+            return .rename(snapshot: try await folders.forwardChange("undoLatestBatch", payload: "{}"))
+        case "metadata":
+            return .metadata(await undoMetadataBatch())
+        default:
+            return .none
         }
-        guard renamedAt != nil else {
-            return UndoLatestActionResultDTO(kind: "none")
-        }
-        return UndoLatestActionResultDTO(kind: "rename", snapshot: await undoLatestBatch())
     }
 
-    /// Single path for every change made inside photos: it holds the master lock, keeps the folder
-    /// watcher quiet and reads the changed photos again. `paths` is `nil` when the core picks them.
+    /// Single path for every change made inside photos. The core refuses it when the person
+    /// protected the original files. The changed photos are then read again.
     private func editPhotos(
-        _ paths: [String]?,
+        count: Int,
         operation: @escaping @Sendable (SharedCore) throws -> [SharedCore.FileOutcome]
     ) async -> ApplyMetadataBatchResultDTO {
-        let core = self.core
-        if state.masterFilesLocked {
-            let message = masterLockErrorMessage()
-            lastError = message
-            broadcastSnapshot()
-            return ApplyMetadataBatchResultDTO(
-                updatedCount: 0,
-                failedCount: paths?.count ?? 0,
-                firstError: message,
-                canUndoMetadata: await Task.detached { core.canUndoMetadata }.value
-            )
-        }
-
-        let directories = Self.parentDirectories(of: paths ?? [])
-        inFlightDirectories.formUnion(directories)
-        let (result, editedPaths) = await Task.detached(priority: .userInitiated) {
-            () -> (ApplyMetadataBatchResultDTO, [String]) in
-            do {
+        let result: ApplyMetadataBatchResultDTO
+        do {
+            result = try await core.inBackground { core in
                 let outcomes = try operation(core)
                 let edited = outcomes.filter { $0.error == nil }.map(\.path)
                 let failure = outcomes.first { $0.error != nil }
-                let updatedItems = MetadataReader(core: core).readAgain(edited)
-                let result = ApplyMetadataBatchResultDTO(
+                return ApplyMetadataBatchResultDTO(
                     updatedCount: edited.count,
                     failedCount: outcomes.count - edited.count,
                     firstError: failure.map {
@@ -1978,616 +279,20 @@ final class DaemonController {
                     },
                     firstErrorCode: failure?.error?.code,
                     canUndoMetadata: core.canUndoMetadata,
-                    updatedItems: updatedItems
+                    updatedItems: MetadataReader(core: core).readAgain(edited)
                 )
-                return (result, edited)
-            } catch {
-                let result = ApplyMetadataBatchResultDTO(
-                    updatedCount: 0,
-                    failedCount: paths?.count ?? 0,
-                    firstError: error.localizedDescription,
-                    canUndoMetadata: core.canUndoMetadata
-                )
-                return (result, [])
             }
-        }.value
-
+        } catch {
+            result = ApplyMetadataBatchResultDTO(
+                updatedCount: 0,
+                failedCount: count,
+                firstError: error.localizedDescription,
+                canUndoMetadata: (try? await core.inBackground { $0.canUndoMetadata }) ?? false
+            )
+            folders.pushSnapshot()
+        }
         canUndoMetadata = result.canUndoMetadata
-        let quietUntil = Date().addingTimeInterval(2.5)
-        inFlightDirectories.subtract(directories)
-        for directory in directories.union(Self.parentDirectories(of: editedPaths)) {
-            suppressedMetadataDirectories[directory] = quietUntil
-        }
         return result
-    }
-
-    private nonisolated static func parentDirectories(of paths: [String]) -> Set<String> {
-        Set(paths.map { URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path })
-    }
-
-    func revealInFinder(path: String) {
-        let url = URL(fileURLWithPath: path)
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) {
-            if isDir.boolValue {
-                NSWorkspace.shared.open(url)
-            } else {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-        }
-    }
-
-    // MARK: - FSEvents coordination
-
-    private func restoreSecurityScopedBookmarks() {
-        for idx in state.rules.indices {
-            guard let data = state.rules[idx].bookmarkData else { continue }
-            var isStale = false
-            if let resolved = try? URL(
-                resolvingBookmarkData: data,
-                options: [.withSecurityScope],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            ) {
-                if resolved.startAccessingSecurityScopedResource() {
-                    activeSecurityScopedURLs[state.rules[idx].id] = resolved
-                }
-                if isStale,
-                   let refreshed = try? resolved.bookmarkData(
-                       options: [.withSecurityScope],
-                       includingResourceValuesForKeys: nil,
-                       relativeTo: nil
-                   ) {
-                    state.rules[idx].bookmarkData = refreshed
-                }
-            }
-        }
-    }
-
-    private func refreshWatchers() {
-        if state.isGloballyPaused {
-            watcher.stop()
-            return
-        }
-
-        let activeRoots = state.rules
-            .filter(\.isEnabled)
-            .map(\.folderPath)
-
-        watcher.updateWatchedRoots(activeRoots) { [weak self] changedDirectories in
-            Task { @MainActor [weak self] in
-                await self?.processChangedDirectories(changedDirectories, bypassGlobalPause: false)
-            }
-        }
-    }
-
-    private func processChangedDirectories(
-        _ directories: Set<String>,
-        bypassGlobalPause: Bool,
-        isRetry: Bool = false
-    ) async {
-        for directory in directories {
-            if isRetry {
-                retrySchedule.begin(directory)
-            } else {
-                retrySchedule.reset(directory)
-            }
-        }
-        if state.masterFilesLocked {
-            return
-        }
-        if state.isGloballyPaused && !bypassGlobalPause {
-            return
-        }
-
-        var didMutate = false
-        var retryDirectories = Set<String>()
-        var routedTargetDirectories = Set<String>()
-
-        let now = Date()
-        suppressedMetadataDirectories = suppressedMetadataDirectories.filter { $0.value > now }
-
-        for rawDirPath in directories.sorted() {
-            var dirPath = rawDirPath
-            if inFlightDirectories.contains(dirPath) {
-                retryDirectories.insert(dirPath)
-                continue
-            }
-            if !bypassGlobalPause,
-               let suppressedUntil = suppressedMetadataDirectories[dirPath],
-               suppressedUntil > now {
-                // A new file may have arrived together with Verso's own edits.
-                retryDirectories.insert(dirPath)
-                continue
-            }
-
-            guard let matchingRule = bestMatchingRule(forDirectory: dirPath),
-                  matchingRule.isEnabled else {
-                continue
-            }
-
-            // Auto-route files dropped directly in the parent root when a confirmed keyword route exists.
-            if matchingRule.targetMode == .subfolders,
-               let rel = SequencePlanner.relativeSubpath(rootPath: matchingRule.folderPath, targetDirectoryPath: dirPath),
-               rel.isEmpty {
-                let rootFiles = await Self.listFiles(in: dirPath)
-                if rootFiles.contains(where: { MediaKind.temporaryExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }) {
-                    retryDirectories.insert(dirPath)
-                }
-                let subfolders = await Task.detached(priority: .utility) {
-                    FileSystemRenamer.discoverSubfolders(
-                        in: matchingRule.folderPath,
-                        includeNested: matchingRule.includeNestedSubfolders
-                    )
-                }.value
-                let inboxPlan = InboxRouter.planRootInbox(
-                    rootFilenames: rootFiles,
-                    existingSubfolders: subfolders,
-                    savedRoutes: matchingRule.savedInboxRoutes,
-                    customNoisePrefixes: matchingRule.ignoredRootPrefixes,
-                    mediaFilter: matchingRule.mediaFilter
-                )
-                if !inboxPlan.autoRoutes.isEmpty {
-                    let candidates = inboxPlan.autoRoutes.map(\.filename)
-                    let (stableSet, pendingSet) = await FileWriteStabilizer.partitionStableFiles(
-                        directoryPath: dirPath,
-                        candidateFilenames: candidates,
-                        windowMilliseconds: 220
-                    )
-                    if !pendingSet.isEmpty {
-                        retryDirectories.insert(dirPath)
-                    }
-                    let readyRoutes = inboxPlan.autoRoutes.filter { stableSet.contains($0.filename) }
-                    if !readyRoutes.isEmpty {
-                        let rootURL = URL(fileURLWithPath: dirPath, isDirectory: true)
-                        let moves = await Task.detached(priority: .userInitiated) { () -> [SharedCore.Rename] in
-                            let fm = FileManager.default
-                            var moves: [SharedCore.Rename] = []
-                            for route in readyRoutes {
-                                let srcURL = rootURL.appendingPathComponent(route.filename)
-                                let targetDirURL = rootURL.appendingPathComponent(route.targetRelativeSubfolder, isDirectory: true)
-                                guard fm.fileExists(atPath: srcURL.path),
-                                      fm.fileExists(atPath: targetDirURL.path) else { continue }
-                                var dstURL = targetDirURL.appendingPathComponent(route.filename)
-                                if fm.fileExists(atPath: dstURL.path) {
-                                    let ns = route.filename as NSString
-                                    let ext = ns.pathExtension
-                                    let stem = ext.isEmpty ? route.filename : ns.deletingPathExtension
-                                    let unique = ext.isEmpty
-                                        ? "\(stem)-\(UUID().uuidString.prefix(6))"
-                                        : "\(stem)-\(UUID().uuidString.prefix(6)).\(ext)"
-                                    dstURL = targetDirURL.appendingPathComponent(unique)
-                                }
-                                if (try? fm.moveItem(at: srcURL, to: dstURL)) != nil {
-                                    moves.append(SharedCore.Rename(from: srcURL.path, to: dstURL.path))
-                                }
-                            }
-                            return moves
-                        }.value
-                        if !moves.isEmpty {
-                            core.followRenames(moves)
-                            routedTargetDirectories.formUnion(Self.parentDirectories(of: moves.map(\.to)))
-                            didMutate = true
-                        }
-                    }
-                }
-                continue
-            }
-
-            // Optionally auto-normalize newly added subfolder names (capitalize first letter + trim stray spaces).
-            if matchingRule.targetMode == .subfolders,
-               matchingRule.autoNormalizeSubfolders,
-               let rel = SequencePlanner.relativeSubpath(rootPath: matchingRule.folderPath, targetDirectoryPath: dirPath),
-               !rel.isEmpty {
-                let currentURL = URL(fileURLWithPath: dirPath, isDirectory: true).standardizedFileURL
-                let currentName = currentURL.lastPathComponent
-                let normalizedName = CapitalizationPlanner.normalizeFolderName(currentName)
-                if normalizedName != currentName {
-                    let parentURL = currentURL.deletingLastPathComponent()
-                    let targetURL = parentURL.appendingPathComponent(normalizedName, isDirectory: true)
-                    let renamedPath: String? = await Task.detached(priority: .userInitiated) {
-                        let fm = FileManager.default
-                        guard fm.fileExists(atPath: currentURL.path) else { return nil }
-                        let caseOnly = currentName.caseInsensitiveCompare(normalizedName) == .orderedSame
-                        if !caseOnly && fm.fileExists(atPath: targetURL.path) {
-                            return nil
-                        }
-                        do {
-                            if caseOnly {
-                                let tmpURL = parentURL.appendingPathComponent(".verso-autonorm-\(UUID().uuidString)", isDirectory: true)
-                                try fm.moveItem(at: currentURL, to: tmpURL)
-                                do {
-                                    try fm.moveItem(at: tmpURL, to: targetURL)
-                                } catch {
-                                    try? fm.moveItem(at: tmpURL, to: currentURL)
-                                    return nil
-                                }
-                            } else {
-                                try fm.moveItem(at: currentURL, to: targetURL)
-                            }
-                            return targetURL.path
-                        } catch {
-                            return nil
-                        }
-                    }.value
-
-                    if let updatedPath = renamedPath {
-                        followMovedFolders([SharedCore.Rename(from: dirPath, to: updatedPath)])
-                        dirPath = updatedPath
-                        didMutate = true
-                    }
-                }
-            }
-
-            inFlightDirectories.insert(dirPath)
-            defer { inFlightDirectories.remove(dirPath) }
-
-            let allFiles = await Self.listFiles(in: dirPath)
-            if allFiles.contains(where: { MediaKind.temporaryExtensions.contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }) {
-                retryDirectories.insert(dirPath)
-            }
-            let preliminaryPlan = SequencePlanner.planDirectory(
-                rule: matchingRule,
-                directoryPath: dirPath,
-                existingFilenames: allFiles
-            )
-
-            guard !preliminaryPlan.renames.isEmpty else {
-                continue
-            }
-
-            let candidateOriginalNames = preliminaryPlan.renames.map(\.originalFilename)
-            let (stableSet, pendingSet) = await FileWriteStabilizer.partitionStableFiles(
-                directoryPath: dirPath,
-                candidateFilenames: candidateOriginalNames,
-                windowMilliseconds: 220
-            )
-
-            if !pendingSet.isEmpty {
-                retryDirectories.insert(dirPath)
-            }
-
-            guard !stableSet.isEmpty else {
-                continue
-            }
-
-            let latestFiles = await Self.listFiles(in: dirPath)
-            let filteredForPlanning = latestFiles.filter { !pendingSet.contains($0) }
-            let finalPlan = SequencePlanner.planDirectory(
-                rule: matchingRule,
-                directoryPath: dirPath,
-                existingFilenames: filteredForPlanning
-            )
-            let readyRenames = finalPlan.renames.filter { stableSet.contains($0.originalFilename) }
-
-            guard !readyRenames.isEmpty else {
-                continue
-            }
-
-            let execResult = await Task.detached(priority: .userInitiated) {
-                FileSystemRenamer.execute(readyRenames)
-            }.value
-            if let firstFailure = execResult.failures.first {
-                lastError = state.uiLanguage == "en"
-                    ? "Rename failed for \(firstFailure.planned.originalFilename): \(firstFailure.detail)"
-                    : "Échec du renommage de \(firstFailure.planned.originalFilename) : \(firstFailure.detail)"
-            }
-            if !execResult.completed.isEmpty {
-                let batchID = execResult.completed.count > 1 ? UUID() : nil
-                let stampedRecords = execResult.completed.map { rec -> RenameRecord in
-                    var copy = rec
-                    copy.batchID = batchID
-                    return copy
-                }
-                recordRenames(stampedRecords)
-                didMutate = true
-            }
-        }
-
-        if didMutate {
-            persistAndBroadcast(refreshFSEvents: false)
-        } else if !isRetry {
-            broadcastSnapshot()
-        }
-
-        if !routedTargetDirectories.isEmpty {
-            await processChangedDirectories(routedTargetDirectories, bypassGlobalPause: bypassGlobalPause)
-        }
-
-        for directory in retryDirectories {
-            guard let delay = retrySchedule.nextDelay(for: directory) else { continue }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(delay))
-                await self?.processChangedDirectories(
-                    [directory],
-                    bypassGlobalPause: bypassGlobalPause,
-                    isRetry: true
-                )
-            }
-        }
-    }
-
-    private nonisolated static func listFiles(in directory: String) async -> [String] {
-        await Task.detached(priority: .utility) {
-            FileSystemRenamer.listDirectRegularFilenames(in: directory)
-        }.value
-    }
-
-    private func bestMatchingRule(forDirectory dirPath: String) -> FolderRule? {
-        state.rules
-            .filter { SequencePlanner.relativeSubpath(rootPath: $0.folderPath, targetDirectoryPath: dirPath) != nil }
-            .max { $0.folderPath.count < $1.folderPath.count }
-    }
-
-    private func persistAndReturnSnapshot(refreshFSEvents: Bool) async -> AppSnapshotDTO {
-        do {
-            try store.save(state)
-        } catch {
-            lastError = state.uiLanguage == "en"
-                ? "Failed to save Verso settings: \(error.localizedDescription)"
-                : "Impossible d'enregistrer les réglages Verso : \(error.localizedDescription)"
-        }
-        if refreshFSEvents {
-            refreshWatchers()
-        }
-        return await buildAndBroadcastSnapshot()
-    }
-
-    private func buildAndBroadcastSnapshot() async -> AppSnapshotDTO {
-        snapshotBroadcastTask?.cancel()
-        snapshotBroadcastTask = nil
-        for observer in stateChangeObservers.values {
-            observer()
-        }
-        let snap = await buildSnapshot()
-        for observer in snapshotObservers.values {
-            observer(snap)
-        }
-        return snap
-    }
-
-    private func persistAndBroadcast(refreshFSEvents: Bool) {
-        do {
-            try store.save(state)
-        } catch {
-            lastError = state.uiLanguage == "en"
-                ? "Failed to save Verso settings: \(error.localizedDescription)"
-                : "Impossible d'enregistrer les réglages Verso : \(error.localizedDescription)"
-        }
-        if refreshFSEvents {
-            refreshWatchers()
-        }
-        broadcastSnapshot()
-    }
-
-    private func broadcastSnapshot() {
-        for observer in stateChangeObservers.values {
-            observer()
-        }
-        guard !snapshotObservers.isEmpty else { return }
-        snapshotBroadcastTask?.cancel()
-        snapshotBroadcastTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let snap = await self.buildSnapshot()
-            guard !Task.isCancelled else { return }
-            for observer in self.snapshotObservers.values {
-                observer(snap)
-            }
-        }
-    }
-
-    private nonisolated static func buildAllRuleDTOs(_ rules: [FolderRule]) async -> [FolderRuleDTO] {
-        if rules.count <= 1 {
-            return rules.map { buildRuleDTO($0) }
-        }
-        return await withTaskGroup(of: (Int, FolderRuleDTO).self) { group in
-            for (index, rule) in rules.enumerated() {
-                group.addTask {
-                    (index, buildRuleDTO(rule))
-                }
-            }
-            var indexed: [(Int, FolderRuleDTO)] = []
-            indexed.reserveCapacity(rules.count)
-            for await pair in group {
-                indexed.append(pair)
-            }
-            return indexed.sorted { $0.0 < $1.0 }.map(\.1)
-        }
-    }
-
-    private nonisolated static func buildRuleDTO(_ rule: FolderRule) -> FolderRuleDTO {
-        let isReadable = FileSystemRenamer.isDirectoryReadable(rule.folderPath)
-        let directFiles = isReadable ? FileSystemRenamer.listDirectRegularFilenames(in: rule.folderPath) : []
-        let directDetected = PatternDetector.detect(
-            filenames: directFiles,
-            folderName: rule.folderName,
-            mediaFilter: rule.mediaFilter
-        )
-        let directExplicit = FilenameSanitizer.sanitizePrefix(rule.customPrefix)
-        let directAuto = directExplicit.isEmpty && directDetected != nil
-        let directEffectivePrefix = !directExplicit.isEmpty
-            ? directExplicit
-            : (directDetected?.prefix ?? rule.effectiveDirectPrefix)
-        let directSeparator = directDetected?.separator ?? rule.separator
-        let directZeroPad = max(rule.zeroPadDigits, directDetected?.zeroPadDigits ?? 1)
-        var directTracked = rule.knownPrefixes.union([rule.folderName, directEffectivePrefix])
-        if let detected = directDetected {
-            directTracked.formUnion(detected.allDetectedPrefixes)
-        }
-
-        let directPreview = computeNextStampPreview(
-            activePrefix: directEffectivePrefix,
-            separator: directSeparator,
-            zeroPadDigits: directZeroPad,
-            counterScope: rule.counterScope,
-            knownPrefixes: directTracked,
-            existingFilenames: directFiles
-        )
-
-        var subfolderDTOs: [DiscoveredSubfolderDTO] = []
-        if rule.targetMode == .subfolders {
-            let discovered = FileSystemRenamer.discoverSubfolders(
-                in: rule.folderPath,
-                includeNested: rule.includeNestedSubfolders
-            )
-            let allRelPaths = Array(Set(discovered).union(rule.subfolderOverrides.keys)).sorted {
-                $0.localizedStandardCompare($1) == .orderedAscending
-            }
-
-            for rel in allRelPaths {
-                let fullURL = URL(fileURLWithPath: rule.folderPath).appendingPathComponent(rel)
-                guard FileManager.default.fileExists(atPath: fullURL.path) else { continue }
-
-                // Only what this subfolder depends on, so changing another one keeps this value.
-                var context = rule
-                context.subfolderOverrides = rule.subfolderOverrides.filter { $0.key == rel }
-                context.bookmarkData = nil
-                context.savedInboxRoutes = [:]
-                context.ignoredRootPrefixes = []
-                subfolderDTOs.append(
-                    subfolderCache.value(for: fullURL.path, context: context) {
-                        buildSubfolderDTO(rule: rule, relativePath: rel, fullURL: fullURL)
-                    }
-                )
-            }
-        }
-
-        let rootInboxCount: Int
-        if rule.targetMode == .subfolders && isReadable {
-            let discoveredNames = subfolderDTOs.map(\.relativePath)
-            let inboxPlan = InboxRouter.planRootInbox(
-                rootFilenames: directFiles,
-                existingSubfolders: discoveredNames,
-                savedRoutes: rule.savedInboxRoutes,
-                customNoisePrefixes: rule.ignoredRootPrefixes,
-                mediaFilter: rule.mediaFilter
-            )
-            rootInboxCount = inboxPlan.pendingGroups.reduce(0) { $0 + $1.filenames.count }
-        } else {
-            rootInboxCount = 0
-        }
-
-        return FolderRuleDTO(
-            id: rule.id.uuidString,
-            folderPath: rule.folderPath,
-            folderName: rule.folderName,
-            isEnabled: rule.isEnabled,
-            needsPermission: !isReadable,
-            targetMode: rule.targetMode,
-            customPrefix: rule.customPrefix,
-            effectiveDirectPrefix: directEffectivePrefix,
-            directDetectedPrefix: directDetected?.prefix,
-            isDirectPatternAutoDetected: directAuto,
-            separator: rule.separator,
-            zeroPadDigits: rule.zeroPadDigits,
-            counterScope: rule.counterScope,
-            mediaFilter: rule.mediaFilter,
-            lowercaseExtension: rule.lowercaseExtension,
-            includeNestedSubfolders: rule.includeNestedSubfolders,
-            autoNormalizeSubfolders: rule.autoNormalizeSubfolders,
-            knownPrefixes: rule.knownPrefixes.sorted(),
-            directNextSequencePreview: directPreview,
-            rootInboxCount: rootInboxCount,
-            discoveredSubfolders: subfolderDTOs
-        )
-    }
-
-    private nonisolated static func buildSubfolderDTO(
-        rule: FolderRule,
-        relativePath rel: String,
-        fullURL: URL
-    ) -> DiscoveredSubfolderDTO {
-        let subName = fullURL.lastPathComponent
-        let override = rule.subfolderOverrides[rel]
-        let files = FileSystemRenamer.listDirectRegularFilenames(in: fullURL.path)
-        let detected = PatternDetector.detect(
-            filenames: files,
-            folderName: subName,
-            mediaFilter: rule.mediaFilter
-        )
-        let custom = FilenameSanitizer.sanitizePrefix(override?.customPrefix ?? "")
-        let isAuto = custom.isEmpty && detected != nil
-        let effectivePrefix = !custom.isEmpty
-            ? custom
-            : (detected?.prefix ?? subName)
-        let effectiveSeparator = detected?.separator ?? rule.separator
-        let effectiveZeroPad = max(rule.zeroPadDigits, detected?.zeroPadDigits ?? 1)
-        let effectiveScope = override?.counterScopeOverride ?? rule.counterScope
-        let mediaCount = files.filter {
-            !MediaKind.isHiddenOrTemporary(filename: $0) && rule.mediaFilter.matches(MediaKind.classify(filename: $0))
-        }.count
-        var tracked = (override?.knownPrefixes ?? []).union([subName, effectivePrefix])
-        if let detected {
-            tracked.formUnion(detected.allDetectedPrefixes)
-        }
-
-        let nextPreview = computeNextStampPreview(
-            activePrefix: effectivePrefix,
-            separator: effectiveSeparator,
-            zeroPadDigits: effectiveZeroPad,
-            counterScope: effectiveScope,
-            knownPrefixes: tracked,
-            existingFilenames: files
-        )
-
-        let detectedSeriesDTOs = (detected?.detectedSeries ?? []).map { s in
-            DetectedSeriesDTO(
-                prefix: s.prefix,
-                separator: s.separator,
-                zeroPadDigits: s.zeroPadDigits,
-                fileCount: s.fileCount,
-                minNumber: s.minNumber,
-                maxNumber: s.maxNumber
-            )
-        }
-
-        let unnumberedCount = SequencePlanner.planDirectory(
-            rule: rule,
-            directoryPath: fullURL.path,
-            existingFilenames: files,
-            includeBaseline: true
-        ).renames.count
-
-        return DiscoveredSubfolderDTO(
-                relativePath: rel,
-                folderName: subName,
-                effectivePrefix: effectivePrefix,
-                customPrefix: custom,
-                detectedPrefix: detected?.prefix,
-                isPatternAutoDetected: isAuto,
-                isPaused: override?.isPaused ?? false,
-                counterScopeOverride: override?.counterScopeOverride,
-                knownPrefixes: tracked.sorted(),
-                detectedSeries: detectedSeriesDTOs,
-                mediaFileCount: mediaCount,
-                unnumberedFileCount: unnumberedCount,
-                nextSequencePreview: nextPreview
-            )
-    }
-
-    private nonisolated static func computeNextStampPreview(
-        activePrefix: String,
-        separator: String,
-        zeroPadDigits: Int,
-        counterScope: CounterScope,
-        knownPrefixes: Set<String>,
-        existingFilenames: [String]
-    ) -> String {
-        var maxSeq = 0
-        for file in existingFilenames {
-            switch counterScope {
-            case .perPrefix:
-                if let parsed = FilenameParser.parse(filename: file, prefix: activePrefix, separator: separator) {
-                    maxSeq = max(maxSeq, parsed.sequenceNumber)
-                }
-            case .perFolder:
-                if let parsed = FilenameParser.parseMatchingAny(filename: file, prefixes: knownPrefixes, separator: separator) {
-                    maxSeq = max(maxSeq, parsed.sequenceNumber)
-                }
-            }
-        }
-        let nextFormatted = SequencePlanner.formatSequence(maxSeq + 1, zeroPadDigits: zeroPadDigits)
-        return "\(activePrefix)\(separator)\(nextFormatted)"
     }
 
     func searchPlaces(query: String, language: String) async -> [PlaceSuggestionDTO] {
@@ -2710,7 +415,7 @@ final class DaemonController {
     }
 
     func detectFaces(filePath: String) async -> [FaceRegion] {
-        await PictureAnalysis.run { FaceDetector.detectFaces(inFilePath: filePath) }
+        await BlockingWork.run { FaceDetector.detectFaces(inFilePath: filePath) }
     }
 
     func searchContacts(query: String) async -> [String] {
@@ -2786,7 +491,7 @@ final class DaemonController {
     }
 
     func createContact(_ payload: CreateContactPayloadDTO) async -> CreateContactResultDTO {
-        await AppleContactsService.createContact(payload, language: state.uiLanguage)
+        await AppleContactsService.createContact(payload, language: language)
     }
 
     func rotateMediaLossless(
@@ -2796,19 +501,13 @@ final class DaemonController {
     ) async -> ApplyMetadataBatchResultDTO {
         let paths = filePaths.filter { !$0.isEmpty }
         let group = undoGroupID ?? UUID().uuidString
-        return await editPhotos(paths) { core in
+        return await editPhotos(count: paths.count) { core in
             try core.rotatePhotos(paths, degreesClockwise: degreesClockwise, undoGroup: group)
         }
     }
 
     func splitFlatbedScan(filePath: String) async throws -> SplitFlatbedScanResultDTO {
-        let dir = URL(fileURLWithPath: filePath).deletingLastPathComponent().standardizedFileURL.path
-        inFlightDirectories.insert(dir)
-        defer {
-            inFlightDirectories.remove(dir)
-            suppressedMetadataDirectories[dir] = Date().addingTimeInterval(2.5)
-        }
-        return try await PictureAnalysis.run {
+        try await BlockingWork.run {
             try ScanRestorationEngine.splitFlatbedScan(filePath: filePath)
         }
     }
@@ -2820,12 +519,6 @@ final class DaemonController {
     }
 
     func saveRestoredPhotoCopy(filePath: String, strength: Double) async throws -> SaveRestoredCopyResultDTO {
-        let dir = URL(fileURLWithPath: filePath).deletingLastPathComponent().standardizedFileURL.path
-        inFlightDirectories.insert(dir)
-        defer {
-            inFlightDirectories.remove(dir)
-            suppressedMetadataDirectories[dir] = Date().addingTimeInterval(2.5)
-        }
         return try await Task.detached(priority: .userInitiated) {
             try ScanRestorationEngine.saveRestoredCopy(filePath: filePath, strength: strength)
         }.value
@@ -2843,7 +536,7 @@ final class DaemonController {
                 .replacingOccurrences(of: "/", with: "-")
             panel.nameFieldStringValue = "\(safeName.isEmpty ? "Album-Verso" : safeName).pdf"
             panel.canCreateDirectories = true
-            panel.prompt = state.uiLanguage == "en" ? "Export PDF" : "Exporter PDF"
+            panel.prompt = language == "en" ? "Export PDF" : "Exporter PDF"
             NSApp.activate(ignoringOtherApps: true)
             guard panel.runModal() == .OK, let picked = panel.url else {
                 return SouvenirBookResultDTO(
@@ -2875,7 +568,7 @@ final class DaemonController {
             panel.canChooseDirectories = true
             panel.canCreateDirectories = true
             panel.allowsMultipleSelection = false
-            panel.prompt = state.uiLanguage == "en" ? "Export Inventory" : "Exporter l'inventaire"
+            panel.prompt = language == "en" ? "Export Inventory" : "Exporter l'inventaire"
             NSApp.activate(ignoringOtherApps: true)
             guard panel.runModal() == .OK, let picked = panel.url else {
                 return ArchivalInventoryResultDTO(
@@ -2888,11 +581,11 @@ final class DaemonController {
             destDirURL = picked
         }
 
-        let targetRules: [FolderRule]
-        if let rid = ruleID, !rid.isEmpty, let uuid = UUID(uuidString: rid) {
-            targetRules = state.rules.filter { $0.id == uuid }
+        let targetRules: [WatchedFolders.Folder]
+        if ruleID?.isEmpty == false {
+            targetRules = folders.state.folders.filter { $0.id == ruleID }
         } else {
-            targetRules = state.rules
+            targetRules = folders.state.folders
         }
         let relClean = relativeSubfolderPath?.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         let reader = MetadataReader(core: core)
@@ -2902,14 +595,14 @@ final class DaemonController {
             var seen = Set<String>()
 
             for rule in targetRules {
-                let rootURL = URL(fileURLWithPath: rule.folderPath, isDirectory: true).standardizedFileURL
+                let rootURL = rule.url
                 let targetURL: URL
                 if let rel = relClean, !rel.isEmpty {
                     targetURL = rootURL.appendingPathComponent(rel, isDirectory: true)
                 } else {
                     targetURL = rootURL
                 }
-                let found = Self.collectMediaPathsRecursively(under: targetURL, rootPath: rootURL.path)
+                let found = MediaFiles.recursive(under: targetURL, rootPath: rootURL.path)
                 for item in found {
                     if seen.insert(item.path).inserted {
                         allCandidates.append(item)
@@ -2917,7 +610,7 @@ final class DaemonController {
                 }
             }
 
-            let items = Self.sortMediaSummaries(await reader.read(allCandidates, maxConcurrency: 6))
+            let items = MediaFiles.sorted(await reader.read(allCandidates, maxConcurrency: 6))
             return try ArchivalInventoryExporter.export(items: items, toDirectory: destDirURL)
         }.value
     }
@@ -2944,8 +637,8 @@ final class DaemonController {
             panel.canChooseDirectories = true
             panel.canCreateDirectories = true
             panel.allowsMultipleSelection = false
-            panel.prompt = state.uiLanguage == "en" ? "Export Here" : "Exporter ici"
-            panel.message = state.uiLanguage == "en"
+            panel.prompt = language == "en" ? "Export Here" : "Exporter ici"
+            panel.message = language == "en"
                 ? "Choose a destination folder for exported share-ready photos (master originals stay untouched)."
                 : "Choisis le dossier où exporter les copies prêtes à partager (tes fichiers maîtres restent intacts)."
             NSApp.activate(ignoringOtherApps: true)
@@ -2985,7 +678,7 @@ final class DaemonController {
             )
         }
         let group = payload.undoGroupID ?? UUID().uuidString
-        return await editPhotos(edits.map(\.path)) { core in
+        return await editPhotos(count: edits.count) { core in
             try core.applyMetadata(edits, undoGroup: group)
         }
     }

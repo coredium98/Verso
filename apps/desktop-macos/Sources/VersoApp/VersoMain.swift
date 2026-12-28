@@ -1,9 +1,11 @@
 import AppKit
 import Foundation
+import VersoSystem
 
 @MainActor
 final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var daemon: DaemonController!
+    private var state: WatchedFolders.State { daemon.folders.state }
     private var windowController: WebWindowController!
     private var menuBarController: MenuBarController!
     private var observerToken: UUID?
@@ -24,7 +26,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         let launchedSilently = CommandLine.arguments.contains("--background")
         if !launchedSilently {
             windowController.showWindow()
-        } else if daemon.showMenuBarExtra {
+        } else if state.showMenuBarExtra {
             NSApp.setActivationPolicy(.accessory)
         } else {
             windowController.showWindow()
@@ -65,7 +67,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
              #selector(handleMenuRevealActiveFolder),
              #selector(handleMenuFocusSearch),
              #selector(handleMenuNewSubfolder):
-            return !daemon.rules.isEmpty
+            return !state.folders.isEmpty
         case #selector(handleMenuUndoLatestAction):
             return daemon.hasUndoableActivity
         case #selector(handleMenuQuickLook):
@@ -78,7 +80,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     // MARK: - Apple HIG Standard Menu Bar (Verso, File, Edit, View, Window, Help)
 
     private func rebuildMainMenuBarIfNeeded() {
-        let current = (daemon.uiLanguage, daemon.isGloballyPaused, daemon.showMenuBarExtra)
+        let current = (state.uiLanguage, state.isGloballyPaused, state.showMenuBarExtra)
         if let previous = lastMenuSignature, previous == current {
             return
         }
@@ -87,7 +89,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     }
 
     private func rebuildMainMenuBar() {
-        let isEN = daemon.uiLanguage == "en"
+        let isEN = state.uiLanguage == "en"
         let mainMenu = NSMenu()
 
         // 1. App Menu ("Verso")
@@ -103,7 +105,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
         appMenu.addItem(aboutItem)
         appMenu.addItem(.separator())
 
-        let pauseTitle = daemon.isGloballyPaused
+        let pauseTitle = state.isGloballyPaused
             ? (isEN ? "Resume Watching" : "Reprendre la surveillance")
             : (isEN ? "Pause All Watching" : "Suspendre la surveillance")
         let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(handleMenuTogglePause), keyEquivalent: "P")
@@ -116,7 +118,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
             action: #selector(handleMenuToggleMenuBarExtra),
             keyEquivalent: ""
         )
-        menuExtraItem.state = daemon.showMenuBarExtra ? .on : .off
+        menuExtraItem.state = state.showMenuBarExtra ? .on : .off
         menuExtraItem.target = self
         appMenu.addItem(menuExtraItem)
 
@@ -326,26 +328,23 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
     @objc private func handleMenuAddFolder() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let prevIDs = Set(self.daemon.rules.map(\.id))
-            _ = await self.daemon.pickAndAddFolder(defaultMode: .subfolders)
+            let added = await self.daemon.pickAndAddFolder()
             self.windowController.showWindow()
-            if let created = self.daemon.rules.first(where: { !prevIDs.contains($0.id) }) {
-                self.windowController.sendMenuAction("selectRule", addedRuleID: created.id.uuidString)
+            if let added {
+                self.windowController.sendMenuAction("selectRule", addedRuleID: added)
             }
         }
     }
 
     @objc private func handleMenuTogglePause() {
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.daemon.setGlobalPause(!self.daemon.isGloballyPaused)
+            await self?.daemon.togglePause()
         }
     }
 
     @objc private func handleMenuToggleMenuBarExtra() {
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.daemon.setShowMenuBarExtra(!self.daemon.showMenuBarExtra)
+            await self?.daemon.toggleMenuBarExtra()
         }
     }
 
@@ -356,7 +355,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidat
                 // The workbench runs the undo, so its photos are updated too.
                 self.windowController.sendMenuAction("undoLatestAction")
             } else {
-                _ = await self.daemon.undoLatestAction()
+                _ = try? await self.daemon.undoLatestAction()
             }
         }
     }
