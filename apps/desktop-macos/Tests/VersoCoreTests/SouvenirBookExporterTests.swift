@@ -36,6 +36,7 @@ struct SouvenirBookExporterTests {
         #expect(SouvenirBookExporter.formatHumanDate("1985:07:01 12:00:00", isEnglish: false) == "1er juillet 1985")
         #expect(SouvenirBookExporter.formatHumanDate("1985:07:14 12:00:00", isEnglish: true) == "July 14, 1985")
         #expect(SouvenirBookExporter.formatHumanDate("1978", isEnglish: false) == "1978")
+        #expect(SouvenirBookExporter.formatHumanDate(":::::::", isEnglish: false) == nil)
     }
 
     @Test("Generates valid Apple-editorial multi-page PDFs across themes and layouts (onePerPage, twoPerPage, mosaicGrid)")
