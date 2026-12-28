@@ -177,7 +177,7 @@ private struct PermissionSettings: View {
                 Text(text.accessWaiting)
             }
         case .notAsked:
-            Button(text.allowAccess) { Task { await model.ask(for: access) } }
+            Button(text.requestAccess) { Task { await model.ask(for: access) } }
         case .allowed:
             Label {
                 Text(text.accessAllowed)

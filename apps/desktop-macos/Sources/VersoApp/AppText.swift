@@ -187,7 +187,8 @@ struct AppText: Equatable, Sendable {
     var accessAllowed: String { text("Allowed", "Autorisé") }
     var accessRefused: String { text("Not allowed", "Refusé") }
     var accessWaiting: String { text("Waiting for macOS…", "En attente de macOS…") }
-    var allowAccess: String { text("Allow…", "Autoriser…") }
+    /// Apple keeps the word "Allow" for the alert of macOS, which this button opens.
+    var requestAccess: String { text("Request Access…", "Demander l'accès…") }
     var openSystemSettings: String { text("Open System Settings", "Ouvrir Réglages Système") }
     var notNow: String { text("Not Now", "Plus tard") }
 
