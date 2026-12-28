@@ -3884,6 +3884,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4091,6 +4097,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4198,7 +4213,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "verso-core"
-version = "1.11.5"
+version = "1.11.6"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -4210,13 +4225,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "unicode-normalization",
  "ureq",
  "walkdir 3.1.1",
 ]
 
 [[package]]
 name = "verso-desktop"
-version = "1.11.5"
+version = "1.11.6"
 dependencies = [
  "serde_json",
  "tauri",
@@ -4226,7 +4242,7 @@ dependencies = [
 
 [[package]]
 name = "verso-ffi"
-version = "1.11.5"
+version = "1.11.6"
 dependencies = [
  "serde",
  "serde_json",

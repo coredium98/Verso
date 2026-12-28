@@ -1,0 +1,214 @@
+//! Watched folders: their settings, what was renamed, and every action on their names.
+//!
+//! Both apps keep the same state file and send the same commands here.
+
+mod actions;
+mod auto_rename;
+mod batch;
+mod commands;
+mod files;
+mod folder_cache;
+mod inbox;
+mod model;
+mod previews;
+mod problem;
+mod snapshot;
+mod timestamp;
+mod undo;
+
+#[cfg(test)]
+mod tests;
+
+pub use model::{AppState, FolderRule, RenameRecord, SubfolderOverride};
+pub use problem::Problem;
+pub use snapshot::AppSnapshot;
+pub use timestamp::{iso_timestamp, unique_id};
+
+use crate::naming::{same_name, RuleTargetMode};
+use crate::photo_library::PhotoLibrary;
+use crate::safe_file::{canonical, stays_inside};
+use crate::state_store::StateStore;
+use batch::RenameBatch;
+use folder_cache::FolderCache;
+use snapshot::{DiscoveredSubfolder, SubfolderContext};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// The rules of the watched folders and the history of what they renamed.
+pub struct RuleBook {
+    store: Option<StateStore>,
+    library: Arc<PhotoLibrary>,
+    /// Held for the whole length of an action, so two of them never rename the same files.
+    actions: Mutex<()>,
+    /// Held only to read or change the state, never while reading or renaming files.
+    shared: Mutex<Shared>,
+    subfolders: FolderCache<(), Vec<String>>,
+    previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
+}
+
+struct Shared {
+    state: AppState,
+    problem: Option<Problem>,
+}
+
+/// A mutex stays usable after a panic elsewhere: the state is only replaced by complete values.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl RuleBook {
+    pub fn new(state_file: Option<PathBuf>, library: Arc<PhotoLibrary>, language: &str) -> Self {
+        let store = state_file.map(StateStore::new);
+        let loaded: Option<AppState> = store.as_ref().and_then(StateStore::load);
+        let mut state = loaded.unwrap_or_else(|| AppState::new(language));
+        state.upgrade();
+        Self {
+            store,
+            library,
+            actions: Mutex::new(()),
+            shared: Mutex::new(Shared { state, problem: None }),
+            subfolders: FolderCache::default(),
+            previews: FolderCache::default(),
+        }
+    }
+
+    pub fn default_state_file() -> Option<PathBuf> {
+        let folder = dirs::config_dir()?.join("io.github.coredium98.Verso");
+        Some(folder.join("state-v1.json"))
+    }
+
+    pub fn read<T>(&self, read: impl FnOnce(&AppState) -> T) -> T {
+        read(&lock(&self.shared).state)
+    }
+
+    pub fn rule(&self, id: &str) -> Option<FolderRule> {
+        self.read(|state| state.rules.iter().find(|rule| rule.id == id).cloned())
+    }
+
+    /// Changes the state and saves it.
+    fn update<T>(&self, change: impl FnOnce(&mut AppState) -> T) -> T {
+        let mut shared = lock(&self.shared);
+        let result = change(&mut shared.state);
+        if let Some(Err(detail)) = self.store.as_ref().map(|store| store.save(&shared.state)) {
+            shared.problem = Some(Problem::NotSaved { detail });
+        }
+        result
+    }
+
+    fn update_rule(&self, id: &str, change: impl FnOnce(&mut FolderRule)) {
+        self.update(|state| {
+            if let Some(rule) = state.rules.iter_mut().find(|rule| rule.id == id) {
+                change(rule);
+            }
+        });
+    }
+
+    /// Says what went wrong in the last action, or clears the message after one that went well.
+    pub fn report(&self, problem: Option<Problem>) {
+        lock(&self.shared).problem = problem;
+    }
+
+    fn report_any(&self, problem: Option<Problem>) {
+        if problem.is_some() {
+            self.report(problem);
+        }
+    }
+
+    /// The reason, when the person protected the original files.
+    pub fn refuse_when_locked(&self) -> Option<String> {
+        let mut shared = lock(&self.shared);
+        shared.state.master_files_locked.then(|| {
+            shared.problem = Some(Problem::MasterFilesLocked);
+            Problem::MasterFilesLocked.message(&shared.state.ui_language)
+        })
+    }
+
+    /// Starts watching a folder. The files it already holds are protected from numbering.
+    /// Returns the id of its rule.
+    pub fn add_folder(&self, folder: &Path, target_mode: RuleTargetMode) -> Option<String> {
+        let folder = canonical(folder).ok().filter(|path| path.is_dir())?;
+        let path = folder.to_string_lossy().to_string();
+        if files::is_restricted_folder(&folder) {
+            self.report(Some(Problem::RestrictedFolder { path }));
+            return None;
+        }
+        let known = |state: &AppState| {
+            let rule = state.rules.iter().find(|rule| same_name(&rule.folder_path, &path));
+            rule.map(|rule| rule.id.clone())
+        };
+        if let Some(id) = self.read(known) {
+            return Some(id);
+        }
+        let mut rule = FolderRule::new(path.clone(), target_mode);
+        rule.baseline_filenames = files::read_folder(&folder).unwrap_or_default().into_iter().collect();
+        for relative in self.subfolders_of(&folder, true) {
+            let names = files::read_folder(&folder.join(&relative)).unwrap_or_default();
+            rule.include_nested_subfolders |= relative.contains('/');
+            if !names.is_empty() {
+                rule.override_mut(&relative).baseline_filenames = names.into_iter().collect();
+            }
+        }
+        let id = rule.id.clone();
+        self.update(|state| {
+            if let Some(existing) = known(state) {
+                return Some(existing);
+            }
+            state.rules.push(rule);
+            Some(id)
+        })
+    }
+
+    /// Follows a watched folder that the person moved or renamed.
+    pub fn relocate_folder(&self, id: &str, folder: &Path) {
+        let _action = lock(&self.actions);
+        let (Some(rule), Ok(folder)) = (self.rule(id), canonical(folder)) else {
+            return;
+        };
+        let path = folder.to_string_lossy().to_string();
+        if files::is_restricted_folder(&folder) {
+            self.report(Some(Problem::RestrictedFolder { path }));
+            return;
+        }
+        self.follow_moved_folders(&[(rule.root().to_path_buf(), folder)]);
+        self.update_rule(id, |rule| rule.folder_path = path);
+    }
+
+    /// Saves one action: what `change` updates, and the renames in the history.
+    fn commit(&self, batch: RenameBatch, change: impl FnOnce(&mut AppState, &[RenameRecord])) {
+        self.report_any(batch.problem);
+        let records = batch.records;
+        if records.is_empty() {
+            return;
+        }
+        let moves: Vec<_> = records.iter().map(|r| (r.original_path(), r.current_path())).collect();
+        self.library.follow_renames(&moves);
+        self.update(|state| {
+            change(state, &records);
+            state.remember(records);
+        });
+    }
+
+    /// Moves everything Verso knows about renamed folders to their new paths.
+    fn follow_moved_folders(&self, moves: &[(PathBuf, PathBuf)]) {
+        if moves.is_empty() {
+            return;
+        }
+        self.library.follow_renames(moves);
+        self.update(|state| state.follow_moved_folders(moves));
+    }
+
+    /// Subfolders of a watched folder, as paths with `/`, in the order of the Finder.
+    fn subfolders_of(&self, root: &Path, include_nested: bool) -> Vec<String> {
+        files::subfolders(root, include_nested, &self.subfolders)
+    }
+
+    /// The folders an action works on: one subfolder, or all of them.
+    fn folders_of(&self, rule: &FolderRule, only: Option<&str>) -> Vec<String> {
+        match only.filter(|relative| !relative.is_empty()) {
+            Some(relative) if stays_inside(relative) => vec![relative.to_string()],
+            Some(_) => Vec::new(),
+            None if rule.target_mode == RuleTargetMode::DirectFolder => vec![String::new()],
+            None => self.subfolders_of(rule.root(), rule.include_nested_subfolders),
+        }
+    }
+}

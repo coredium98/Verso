@@ -1,0 +1,360 @@
+//! Commands of the interface about watched folders, the same in both apps.
+
+use super::actions::SeriesRequest;
+use super::inbox::InboxDecision;
+use super::model::FolderRule;
+use super::RuleBook;
+use crate::naming::{
+    same_name, sanitize_prefix, sanitize_separator, CounterScope, MediaFilterMode, RuleTargetMode,
+    SpaceIssue, SpaceIssues,
+};
+use crate::safe_file::stays_inside;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+type Answer = Result<Value, String>;
+
+#[derive(Deserialize)]
+struct RuleRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateRule {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    is_enabled: Option<bool>,
+    target_mode: Option<RuleTargetMode>,
+    custom_prefix: Option<String>,
+    separator: Option<String>,
+    zero_pad_digits: Option<usize>,
+    counter_scope: Option<CounterScope>,
+    media_filter: Option<MediaFilterMode>,
+    lowercase_extension: Option<bool>,
+    include_nested_subfolders: Option<bool>,
+    auto_normalize_subfolders: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubfolderSettings {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    relative_path: String,
+    custom_prefix: String,
+    is_paused: bool,
+    counter_scope_override: Option<CounterScope>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubfolderRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    relative_path: String,
+}
+
+/// One subfolder, or all of them.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScopeRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    relative_subfolder_path: Option<String>,
+    kinds: Option<SpaceIssues>,
+}
+
+impl ScopeRequest {
+    fn only(&self) -> Option<&str> {
+        self.relative_subfolder_path.as_deref()
+    }
+
+    fn issues(&self) -> SpaceIssues {
+        self.kinds.clone().unwrap_or_else(|| SpaceIssue::ALL.into())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CapitalRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    #[serde(default = "yes")]
+    sync_filenames: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderNameRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    folder_name: String,
+}
+
+#[derive(Deserialize)]
+struct PrefixRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    prefix: String,
+}
+
+#[derive(Deserialize)]
+struct InboxRequest {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    decisions: Vec<InboxDecision>,
+}
+
+#[derive(Deserialize)]
+struct UndoRequest {
+    #[serde(rename = "recordID")]
+    record_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Paused {
+    paused: bool,
+}
+
+#[derive(Deserialize)]
+struct Visible {
+    visible: bool,
+}
+
+#[derive(Deserialize)]
+struct Enabled {
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct Locked {
+    locked: bool,
+}
+
+#[derive(Deserialize)]
+struct Language {
+    language: String,
+}
+
+fn answer(value: impl Serialize) -> Answer {
+    serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+impl RuleBook {
+    /// Answers a command about watched folders. `None` when the command is about something else.
+    pub fn call(&self, command: &str, payload: &Value) -> Option<Answer> {
+        /// Reads the request, runs the action, then answers with the new state of the app.
+        fn run<T: DeserializeOwned>(
+            book: &RuleBook,
+            command: &str,
+            payload: &Value,
+            action: impl FnOnce(T),
+        ) -> Answer {
+            action(read(command, payload)?);
+            answer(book.snapshot())
+        }
+        fn read<T: DeserializeOwned>(command: &str, payload: &Value) -> Result<T, String> {
+            T::deserialize(payload).map_err(|error| format!("Invalid {command} request: {error}"))
+        }
+        macro_rules! run {
+            ($action:expr) => {
+                run(self, command, payload, $action)
+            };
+        }
+        macro_rules! preview {
+            ($preview:expr) => {
+                read(command, payload).and_then(|request| answer($preview(request)))
+            };
+        }
+
+        Some(match command {
+            "getSnapshot" => answer(self.snapshot()),
+            "updateRule" => run!(|r: UpdateRule| self.change_rule(r)),
+            "removeRule" => run!(|r: RuleRequest| {
+                self.update(|state| state.rules.retain(|rule| rule.id != r.rule_id));
+            }),
+            "setSubfolderOverride" => run!(|r: SubfolderSettings| self.change_subfolder(r)),
+            "removeSubfolderOverride" => run!(|r: SubfolderRequest| self.reset_subfolder(&r)),
+            "scanRuleNow" => run!(|r: RuleRequest| self.scan_rule(&r.rule_id)),
+
+            "setGlobalPause" => run!(|r: Paused| {
+                self.update(|state| state.is_globally_paused = r.paused);
+            }),
+            "setShowMenuBarExtra" => run!(|r: Visible| {
+                self.update(|state| state.show_menu_bar_extra = r.visible);
+            }),
+            "setLaunchAtLogin" => run!(|r: Enabled| {
+                self.update(|state| state.launch_at_login_enabled = r.enabled);
+            }),
+            "setLanguage" => run!(|r: Language| {
+                let language = if r.language == "en" { "en" } else { "fr" };
+                self.update(|state| state.ui_language = language.to_string());
+            }),
+            "getMasterFilesLocked" => self.master_lock(),
+            "setMasterFilesLocked" => read(command, payload).and_then(|r: Locked| {
+                self.update(|state| state.master_files_locked = r.locked);
+                self.master_lock()
+            }),
+            "dismissError" => {
+                self.report(None);
+                answer(self.snapshot())
+            }
+            "clearActivity" => {
+                self.update(|state| state.recent_activity.clear());
+                answer(self.snapshot())
+            }
+
+            "previewWhitespaceCleanup" => preview!(|r: ScopeRequest| {
+                self.preview_spaces(&r.rule_id, r.only(), &r.issues())
+            }),
+            "executeWhitespaceCleanup" => run!(|r: ScopeRequest| {
+                self.clean_spaces(&r.rule_id, r.only(), &r.issues());
+            }),
+            "previewSeriesAction" => preview!(|r: SeriesRequest| self.preview_series(&r)),
+            "executeSeriesAction" => run!(|r: SeriesRequest| self.change_series(&r)),
+            "previewCapitalizeFolders" => preview!(|r: RuleRequest| self.preview_capitals(&r.rule_id)),
+            "executeCapitalizeFolders" => run!(|r: CapitalRequest| {
+                self.capitalize_folders(&r.rule_id, r.sync_filenames);
+            }),
+            "previewNumberExisting" => preview!(|r: ScopeRequest| {
+                self.preview_numbers(&r.rule_id, r.only())
+            }),
+            "executeNumberExisting" => run!(|r: ScopeRequest| {
+                self.number_existing(&r.rule_id, r.only());
+            }),
+
+            "createSubfolder" => run!(|r: FolderNameRequest| {
+                self.create_subfolder(&r.rule_id, &r.folder_name);
+            }),
+            "previewRootInbox" => preview!(|r: RuleRequest| self.inbox_preview(&r.rule_id)),
+            "applyRootInboxRouting" => run!(|r: InboxRequest| {
+                self.sort_inbox(&r.rule_id, &r.decisions);
+            }),
+            "addIgnoredRootPrefix" => preview!(|r: PrefixRequest| {
+                self.ignore_prefix(&r.rule_id, &r.prefix);
+                self.inbox_preview(&r.rule_id)
+            }),
+            "removeIgnoredRootPrefix" => preview!(|r: PrefixRequest| {
+                self.stop_ignoring_prefix(&r.rule_id, &r.prefix);
+                self.inbox_preview(&r.rule_id)
+            }),
+
+            "undoRename" => run!(|r: UndoRequest| {
+                self.undo_rename(r.record_id.as_deref().filter(|id| !id.is_empty()));
+            }),
+            "undoLatestBatch" => {
+                self.undo_latest_action();
+                answer(self.snapshot())
+            }
+            _ => return None,
+        })
+    }
+
+    fn master_lock(&self) -> Answer {
+        Ok(json!({ "masterFilesLocked": self.read(|state| state.master_files_locked) }))
+    }
+
+    fn current_files(&self, rule_id: &str, relative: &str) -> Vec<String> {
+        let folder = self.rule(rule_id).map(|rule| rule.folder(relative));
+        folder.and_then(|folder| super::files::read_folder(&folder).ok()).unwrap_or_default()
+    }
+
+    fn change_rule(&self, request: UpdateRule) {
+        // Read before the state is locked: a slow disk must not block the rest.
+        let files = match request.custom_prefix {
+            Some(_) => self.current_files(&request.rule_id, ""),
+            None => Vec::new(),
+        };
+        self.update_rule(&request.rule_id, |rule| {
+            fn set<T>(field: &mut T, value: Option<T>) {
+                if let Some(value) = value {
+                    *field = value;
+                }
+            }
+            if let Some(prefix) = request.custom_prefix {
+                rule.change_prefix("", &prefix, files);
+            }
+            let separator = request.separator.filter(|separator| !separator.is_empty());
+            set(&mut rule.is_enabled, request.is_enabled);
+            set(&mut rule.target_mode, request.target_mode);
+            set(&mut rule.separator, separator.map(|separator| sanitize_separator(&separator)));
+            set(&mut rule.zero_pad_digits, request.zero_pad_digits.map(|digits| digits.clamp(1, 6)));
+            set(&mut rule.counter_scope, request.counter_scope);
+            set(&mut rule.media_filter, request.media_filter);
+            set(&mut rule.lowercase_extension, request.lowercase_extension);
+            set(&mut rule.include_nested_subfolders, request.include_nested_subfolders);
+            set(&mut rule.auto_normalize_subfolders, request.auto_normalize_subfolders);
+        });
+    }
+
+    fn change_subfolder(&self, request: SubfolderSettings) {
+        let relative = request.relative_path.as_str();
+        if !stays_inside(relative) {
+            return;
+        }
+        let files = self.current_files(&request.rule_id, relative);
+        self.update_rule(&request.rule_id, |rule| {
+            rule.change_prefix(relative, &request.custom_prefix, files);
+            let settings = rule.override_mut(relative);
+            settings.is_paused = request.is_paused;
+            settings.counter_scope_override = request.counter_scope_override;
+        });
+    }
+
+    /// Goes back to the settings of the watched folder. Files already there keep their names.
+    fn reset_subfolder(&self, request: &SubfolderRequest) {
+        let relative = request.relative_path.as_str();
+        let files = self.current_files(&request.rule_id, relative);
+        self.update_rule(&request.rule_id, |rule| {
+            if rule.override_for(relative).is_none() {
+                return;
+            }
+            rule.protect(relative, files);
+            let settings = rule.override_mut(relative);
+            settings.custom_prefix.clear();
+            settings.is_paused = false;
+            settings.counter_scope_override = None;
+        });
+    }
+}
+
+impl FolderRule {
+    /// Chooses a prefix, or the name of the folder when it is empty. Files that have the previous
+    /// prefix keep their names.
+    fn change_prefix(&mut self, relative: &str, prefix: &str, files: Vec<String>) {
+        let folder = self.folder(relative);
+        let folder_name = folder.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let effective = |chosen: &str| {
+            let chosen = sanitize_prefix(chosen);
+            if chosen.is_empty() { folder_name.clone() } else { chosen }
+        };
+        let current = if relative.is_empty() {
+            self.custom_prefix.clone()
+        } else {
+            self.override_mut(relative).custom_prefix.clone()
+        };
+        let (previous, next) = (effective(&current), effective(prefix));
+        if !same_name(&previous, &next) {
+            self.protect(relative, files);
+        }
+        let (custom_prefix, known_prefixes) = self.prefixes_mut(relative);
+        *custom_prefix = sanitize_prefix(prefix);
+        known_prefixes.extend([folder_name, previous, next]);
+    }
+
+    /// Uses the prefix given to a series, for the next photos.
+    pub fn use_prefix(&mut self, relative: &str, prefix: &str) {
+        let folder = self.folder(relative);
+        let is_folder_name = folder.file_name().is_some_and(|name| name.to_string_lossy() == prefix);
+        let (custom_prefix, known_prefixes) = self.prefixes_mut(relative);
+        *custom_prefix = if is_folder_name { String::new() } else { prefix.to_string() };
+        known_prefixes.insert(prefix.to_string());
+    }
+}
