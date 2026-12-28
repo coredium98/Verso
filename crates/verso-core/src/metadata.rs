@@ -1,4 +1,4 @@
-use crate::core::naming::{classify_media, is_hidden_or_temp, MediaKind};
+use crate::naming::{classify_media, is_hidden_or_temp, MediaKind};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};

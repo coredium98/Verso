@@ -1,4 +1,4 @@
-use crate::core::metadata::file_stat_ms;
+use crate::metadata::file_stat_ms;
 use image::codecs::jpeg::JpegEncoder;
 use image::DynamicImage;
 use sha2::{Digest, Sha256};

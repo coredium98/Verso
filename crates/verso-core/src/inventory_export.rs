@@ -1,5 +1,5 @@
-use crate::core::metadata::MediaMetadataDTO;
-use crate::core::naming::MediaKind;
+use crate::metadata::MediaMetadataDTO;
+use crate::naming::MediaKind;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -147,7 +147,7 @@ pub fn export_archival_inventory_rust(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::metadata::{FaceRegion, GPSCoordinate};
+    use crate::metadata::{FaceRegion, GPSCoordinate};
 
     #[test]
     fn exports_excel_utf8_bom_csv_and_lossless_json_backup() {

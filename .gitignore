@@ -11,5 +11,6 @@ apps/web/dist/
 *.tsbuildinfo
 *.xcodeproj
 *.xcworkspace
-apps/desktop-tauri/target/
+/target/
 .cache/
+apps/desktop-tauri/gen/

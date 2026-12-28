@@ -1,4 +1,4 @@
-use crate::core::metadata::{inspect_media_file, MediaMetadataDTO, MetadataCache};
+use crate::metadata::{inspect_media_file, MediaMetadataDTO, MetadataCache};
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageFormat};
 use serde::{Deserialize, Serialize};

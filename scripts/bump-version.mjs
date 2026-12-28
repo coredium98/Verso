@@ -2,7 +2,7 @@
 /**
  * Enterprise Semantic Versioning (SemVer 2.0.0) helper for Verso.
  * Synchronizes version across package.json, apps/web/package.json,
- * apps/desktop-tauri/tauri.conf.json, apps/desktop-tauri/Cargo.toml,
+ * apps/desktop-tauri/tauri.conf.json, the workspace Cargo.toml and Cargo.lock,
  * and apps/desktop-macos/Resources/Info.plist.
  *
  * Usage:
@@ -77,11 +77,17 @@ const tauriConf = readJson("apps/desktop-tauri/tauri.conf.json");
 tauriConf.version = nextVersion;
 writeJson("apps/desktop-tauri/tauri.conf.json", tauriConf);
 
-// 4. apps/desktop-tauri/Cargo.toml
-const cargoPath = path.join(ROOT, "apps/desktop-tauri/Cargo.toml");
+// 4. Workspace Cargo.toml (inherited by every crate) and its lockfile entries
+const cargoPath = path.join(ROOT, "Cargo.toml");
 const cargoRaw = fs.readFileSync(cargoPath, "utf8");
 const cargoNext = cargoRaw.replace(/^version\s*=\s*"[^"]+"/m, `version = "${nextVersion}"`);
 fs.writeFileSync(cargoPath, cargoNext, "utf8");
+
+const lockPath = path.join(ROOT, "Cargo.lock");
+const lockNext = fs
+  .readFileSync(lockPath, "utf8")
+  .replace(/(name = "verso-[a-z]+"\nversion = ")[^"]+(")/g, `$1${nextVersion}$2`);
+fs.writeFileSync(lockPath, lockNext, "utf8");
 
 // 5. apps/desktop-macos/Resources/Info.plist
 const plistPath = path.join(ROOT, "apps/desktop-macos/Resources/Info.plist");

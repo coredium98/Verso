@@ -83,7 +83,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = $env:GITHUB_REF -replace '^refs/tags/', ''
-          $bundles = Get-ChildItem -Path "apps/desktop-tauri/target/release/bundle" -Recurse -Include *.msi,*.exe
+          $bundles = Get-ChildItem -Path "target/release/bundle" -Recurse -Include *.msi,*.exe
           if ($bundles.Count -gt 0) {
             $lines = foreach ($f in $bundles) {
               $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLowerInvariant()

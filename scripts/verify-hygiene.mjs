@@ -80,7 +80,7 @@ for (const file of allFiles) {
   });
 }
 
-// Verify SemVer lockstep across package.json, apps/web/package.json, tauri.conf.json, Cargo.toml, Info.plist
+// Verify SemVer lockstep across package.json, apps/web/package.json, tauri.conf.json, workspace Cargo.toml, Info.plist
 const rootVersion = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
 const webVersion = JSON.parse(
   fs.readFileSync(path.join(ROOT, "apps/web/package.json"), "utf8"),
@@ -88,7 +88,7 @@ const webVersion = JSON.parse(
 const tauriVersion = JSON.parse(
   fs.readFileSync(path.join(ROOT, "apps/desktop-tauri/tauri.conf.json"), "utf8"),
 ).version;
-const cargoRaw = fs.readFileSync(path.join(ROOT, "apps/desktop-tauri/Cargo.toml"), "utf8");
+const cargoRaw = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
 const cargoVersion = /^version\s*=\s*"([^"]+)"/m.exec(cargoRaw)?.[1] ?? "";
 const plistRaw = fs.readFileSync(
   path.join(ROOT, "apps/desktop-macos/Resources/Info.plist"),
@@ -100,7 +100,7 @@ const plistVersion =
 for (const [label, ver] of [
   ["apps/web/package.json", webVersion],
   ["apps/desktop-tauri/tauri.conf.json", tauriVersion],
-  ["apps/desktop-tauri/Cargo.toml", cargoVersion],
+  ["Cargo.toml", cargoVersion],
   ["apps/desktop-macos/Resources/Info.plist", plistVersion],
 ]) {
   if (ver !== rootVersion) {

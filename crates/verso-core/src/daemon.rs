@@ -1,24 +1,24 @@
-use crate::core::ai_engine::{
+use crate::ai_engine::{
     detect_faces_in_file_rust, index_single_photo_rust, LOCAL_AI_MODEL_ID,
 };
-use crate::core::index_db::{
+use crate::index_db::{
     analyze_folder_scans_rust, cluster_indexed_faces_with_gallery,
     cluster_indexed_faces_with_gallery_and_dhashes, find_visually_similar_photos_rust,
     VersoIndexDB,
 };
-use crate::core::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
-use crate::core::scan_restoration::{
+use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
+use crate::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
 };
-use crate::core::souvenir_pdf::{
+use crate::souvenir_pdf::{
     export_souvenir_book_pdf_rust, SouvenirBookPayloadDTO, SouvenirBookResultDTO,
 };
-use crate::core::metadata::{
+use crate::metadata::{
     apply_metadata_with_exiftool, collect_folder_media_paths, fast_media_summary,
     inspect_media_file, locate_exiftool, merge_patch_into_dto, search_places_nominatim,
     FaceRegion, MediaMetadataDTO, MediaMetadataPatch, MetadataCache,
 };
-use crate::core::naming::{
+use crate::naming::{
     capitalize_first_letter, classify_media, detect_folder_pattern, detect_suggested_noise_prefix,
     extract_display_keyword, format_sequence, is_hidden_or_temp, match_existing_subfolder,
     normalize_folder_name, normalize_for_matching, parse_sequence_number, plan_combine_all_series,
@@ -311,7 +311,7 @@ impl VersoDaemon {
                     continue;
                 }
                 if let Some(dto) = inspect_media_file(&fp, rf, Some(metadata_cache)) {
-                    if dto.media_kind == crate::core::naming::MediaKind::Photo
+                    if dto.media_kind == crate::naming::MediaKind::Photo
                         && !dto.is_cloud_evicted
                     {
                         all_local.push(dto);
@@ -560,7 +560,7 @@ impl VersoDaemon {
         let mut unnumbered = 0usize;
 
         for name in filenames {
-            if classify_media(name) == crate::core::naming::MediaKind::Other {
+            if classify_media(name) == crate::naming::MediaKind::Other {
                 continue;
             }
             let mut matched_any = false;

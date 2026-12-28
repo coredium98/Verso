@@ -62,11 +62,11 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop-tauri
+          workspaces: .
 
       - name: Prepare frontend dist placeholder for Tauri context
         shell: bash
         run: mkdir -p apps/web/dist
 
       - name: Test Rust cross-platform core
-        run: cargo test --manifest-path apps/desktop-tauri/Cargo.toml
+        run: cargo test --workspace --locked

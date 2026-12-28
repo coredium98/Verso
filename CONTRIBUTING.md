@@ -13,10 +13,10 @@ Thank you for contributing to Verso. This repository is public and designed arou
 
    This runs Prettier formatting checks, ESLint, TypeScript typechecking, Vitest unit tests, and Swift unit tests.
 
-3. For Rust / Tauri cross-platform changes (`apps/desktop-tauri/`):
+3. For changes to the shared Rust core (`crates/verso-core/`) or the Tauri host (`apps/desktop-tauri/`):
 
    ```bash
-   cargo test --manifest-path apps/desktop-tauri/Cargo.toml
+   cargo test --workspace --locked
    ```
 
 4. Keep pull requests focused, small, and backed by unit tests for any core file-system, naming, date-parsing, or metadata logic.
@@ -31,7 +31,7 @@ Verso follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** driven automatically
 | `feat:`                                  | **MINOR** | `1.1.0` -> `1.2.0` | New backward-compatible features (e.g., new view mode, new search filter) |
 | `feat!:`, `fix!:`, or `BREAKING CHANGE:` | **MAJOR** | `1.2.0` -> `2.0.0` | Breaking architectural, file-format, or workflow changes                  |
 
-- Before opening a feature/fix PR, synchronize all monorepo manifests (`package.json`, `apps/web/package.json`, `apps/desktop-tauri/tauri.conf.json`, `apps/desktop-tauri/Cargo.toml`, and `apps/desktop-macos/Resources/Info.plist`) with:
+- Before opening a feature/fix PR, synchronize all monorepo manifests (`package.json`, `apps/web/package.json`, `apps/desktop-tauri/tauri.conf.json`, the workspace `Cargo.toml`, and `apps/desktop-macos/Resources/Info.plist`) with:
 
   ```bash
   npm run version:bump -- minor   # or patch / major / auto

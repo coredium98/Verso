@@ -1,5 +1,5 @@
-use crate::core::metadata::{FaceRegion, MediaMetadataDTO};
-use crate::core::naming::MediaKind;
+use crate::metadata::{FaceRegion, MediaMetadataDTO};
+use crate::naming::MediaKind;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -743,7 +743,7 @@ impl VersoIndexDB {
 
 pub fn compute_dhash64_file(path: &std::path::Path) -> Option<u64> {
     let img = image::open(path).ok()?;
-    Some(crate::core::ai_engine::compute_dhash64_image(&img))
+    Some(crate::ai_engine::compute_dhash64_image(&img))
 }
 
 pub fn analyze_folder_scans_rust(
@@ -775,7 +775,7 @@ pub fn analyze_folder_scans_rust(
                     && !r.feature_print.is_empty()
             });
             if !up_to_date {
-                if let Some((row, faces)) = crate::core::ai_engine::index_single_photo_rust(photo) {
+                if let Some((row, faces)) = crate::ai_engine::index_single_photo_rust(photo) {
                     index_db.upsert_photo_full(&row, &faces);
                     media_rows.insert(photo.file_path.clone(), row);
                 }
@@ -788,7 +788,7 @@ pub fn analyze_folder_scans_rust(
     // Map companion `_verso` / `_back` / `_dos` OCR texts to their front photo stem
     let mut verso_text_by_front: HashMap<String, String> = HashMap::new();
     for photo in &local_photos {
-        if let Some(front_stem) = crate::core::ai_engine::extract_front_stem_from_verso_filename(
+        if let Some(front_stem) = crate::ai_engine::extract_front_stem_from_verso_filename(
             &photo.filename,
             &photo.relative_folder,
         ) {
@@ -819,7 +819,7 @@ pub fn analyze_folder_scans_rust(
         let rot_dismissed = dismissed.contains(&format!("rotation:{}", photo.file_path));
         let cast_dismissed = dismissed.contains(&format!("color_cast:{}", photo.file_path));
 
-        let stem_key = crate::core::ai_engine::canonical_photo_stem_key(
+        let stem_key = crate::ai_engine::canonical_photo_stem_key(
             &photo.filename,
             &photo.relative_folder,
         );
@@ -1028,7 +1028,7 @@ pub fn find_visually_similar_photos_rust(
         .unwrap_or_default();
     if anchor_fp.is_empty() {
         if let Ok(img) = image::open(std::path::Path::new(anchor_file_path)) {
-            anchor_fp = crate::core::ai_engine::extract_scene_feature_print(&img);
+            anchor_fp = crate::ai_engine::extract_scene_feature_print(&img);
         }
     }
     if anchor_fp.is_empty() {
