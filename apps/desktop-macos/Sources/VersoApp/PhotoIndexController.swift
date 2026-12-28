@@ -96,9 +96,7 @@ final class PhotoIndexController {
         for folder in folders {
             let root = folder.url
             let isRecursive = folder.targetMode == .subfolders || folder.includeNestedSubfolders
-            let files = isRecursive
-                ? MediaFiles.recursive(under: root, rootPath: root.path)
-                : MediaFiles.direct(in: root.path, relativeFolder: "")
+            let files = try core.listMedia(root: root, folder: root, recursive: isRecursive)
             if isRecursive {
                 try core.forgetMissingPhotos(in: root.path, existing: files.map(\.path))
             }
@@ -124,13 +122,13 @@ final class PhotoIndexController {
             ? Scope(ruleID: ruleID, subfolder: nil, folders: folders())
             : nil
         return try await inBackground { core in
-            let photos = folder?.photos() ?? []
+            let photos = try folder?.photos(core) ?? []
             if analyzeFirst {
                 try await PhotoIndexer(core: core).run(photos)
             }
             return try core.analyzePeople(
                 in: photos,
-                gallery: wholeRule?.photos() ?? [],
+                gallery: wholeRule?.photos(core) ?? [],
                 model: PhotoIndexer.model
             )
         }
@@ -139,7 +137,7 @@ final class PhotoIndexController {
     func analyzeScans(ruleID: String, subfolder: String?, analyzeFirst: Bool) async throws -> CoreJSON {
         let folder = Scope(ruleID: ruleID, subfolder: subfolder, folders: folders())
         return try await inBackground { core in
-            let photos = folder?.photos() ?? []
+            let photos = try folder?.photos(core) ?? []
             if analyzeFirst {
                 try await PhotoIndexer(core: core).run(photos)
             }
@@ -163,7 +161,7 @@ final class PhotoIndexController {
             try await PhotoIndexer(core: core).run(anchorPhoto.map { [$0] } ?? [])
             return try core.findSimilarPhotos(
                 to: anchor,
-                in: folder?.photos() ?? [],
+                in: folder?.photos(core) ?? [],
                 maxResults: maxResults,
                 minSimilarityPct: minSimilarityPct
             )
@@ -209,14 +207,14 @@ final class PhotoIndexController {
             }
             root = rule.url
             if let subfolder, !subfolder.isEmpty {
-                directory = root.appendingPathComponent(subfolder, isDirectory: true).standardizedFileURL
+                directory = root.appendingPathComponent(subfolder, isDirectory: true)
             } else {
                 directory = root
             }
         }
 
-        func photos() -> [MediaMetadataSummary] {
-            MediaFiles.recursive(under: directory, rootPath: root.path)
+        func photos(_ core: SharedCore) throws -> [MediaMetadataSummary] {
+            try core.listMedia(root: root, folder: directory, recursive: true)
                 .compactMap { file in
                     MediaMetadataInspector.fastSummary(
                         fileURL: URL(fileURLWithPath: file.path),

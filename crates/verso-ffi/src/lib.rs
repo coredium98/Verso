@@ -10,8 +10,9 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::Arc;
-use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
+use verso_core::metadata::{list_media, MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
+use verso_core::naming::{classify_media, MediaKind};
 use verso_core::photo_index::{
     analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp,
 };
@@ -89,6 +90,20 @@ struct SimilarPhotosRequest {
     photos: Vec<MediaMetadataDTO>,
     max_results: usize,
     min_similarity_pct: i32,
+}
+
+#[derive(Deserialize)]
+struct MediaRequest {
+    root: PathBuf,
+    folder: PathBuf,
+    recursive: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MediaFile {
+    path: PathBuf,
+    relative_folder: String,
 }
 
 #[derive(Deserialize)]
@@ -186,6 +201,13 @@ impl VersoCore {
             }
             "indexStats" => answer(index.stats(&parse::<String>(payload)?)?),
             "clearIndex" => answer(index.clear()?),
+            "listMedia" => {
+                let request: MediaRequest = parse(payload)?;
+                let files = list_media(&request.root, &request.folder, request.recursive);
+                let files = files.into_iter();
+                answer(files.map(|(path, relative_folder)| MediaFile { path, relative_folder })
+                    .collect::<Vec<_>>())
+            }
             "searchPlaces" => {
                 let request: PlacesRequest = parse(payload)?;
                 answer(search_places(&request.query, &request.language))
@@ -263,6 +285,20 @@ pub unsafe extern "C" fn verso_core_call(
         .into_raw()
 }
 
+/// 1 for a photo, 2 for a video and 0 for anything else.
+///
+/// # Safety
+/// `filename` must be NULL or a valid, NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn verso_media_kind(filename: *const c_char) -> i32 {
+    // SAFETY: guaranteed by the caller.
+    match unsafe { borrow_text(filename) }.map(classify_media) {
+        Ok(MediaKind::Photo) => 1,
+        Ok(MediaKind::Video) => 2,
+        Ok(MediaKind::Other) | Err(_) => 0,
+    }
+}
+
 /// # Safety
 /// `text` must be NULL or a string returned by `verso_core_call` that was not released yet.
 #[no_mangle]
@@ -317,6 +353,11 @@ mod tests {
             );
             assert_eq!(call(core, "undoMetadata", "null"), json!({ "ok": [] }));
             assert!(call(core, "applyMetadata", "{").get("error").is_some());
+            let missing = json!({ "root": directory, "folder": directory.join("missing"), "recursive": true });
+            assert_eq!(call(core, "listMedia", &missing.to_string()), json!({ "ok": [] }));
+            let kinds = ["a.HEIC", "a.mov", "a.txt"].map(|name| CString::new(name).unwrap());
+            assert_eq!(kinds.map(|name| verso_media_kind(name.as_ptr())), [1, 2, 0]);
+            assert_eq!(verso_media_kind(std::ptr::null()), 0);
             assert!(call(core, "unknown", "null").get("error").is_some());
             assert!(call(std::ptr::null(), "undoMetadata", "null")
                 .get("error")

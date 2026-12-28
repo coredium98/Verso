@@ -1,7 +1,7 @@
 //! Background analysis of the photos of every watched folder, one at a time.
 
 use crate::ai_engine::{analyze_photo, LOCAL_AI_MODEL_ID};
-use crate::metadata::{collect_folder_media_paths, fast_media_summary, MediaMetadataDTO};
+use crate::metadata::{list_media, fast_media_summary, MediaMetadataDTO};
 use crate::naming::MediaKind;
 use crate::photo_index::{PhotoIndex, PhotoStamp};
 use serde::Serialize;
@@ -115,7 +115,7 @@ impl PhotoIndexer {
         let mut seen = HashSet::new();
         let mut photos: Vec<MediaMetadataDTO> = Vec::new();
         for folder in folders.iter().filter(|folder| folder.is_dir()) {
-            let items: Vec<MediaMetadataDTO> = collect_folder_media_paths(folder, folder, true)
+            let items: Vec<MediaMetadataDTO> = list_media(folder, folder, true)
                 .into_iter()
                 .filter_map(|(path, relative_folder)| fast_media_summary(&path, relative_folder))
                 .collect();

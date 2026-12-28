@@ -3,7 +3,7 @@
 use super::folder_cache::FolderCache;
 use crate::naming::{sort_naturally, split_extension};
 use std::collections::HashSet;
-use std::fs::{self, DirEntry, File};
+use std::fs::{self, File, Metadata};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{env, io, thread};
@@ -30,25 +30,30 @@ pub fn read_folder(folder: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-fn is_hidden(entry: &DirEntry, name: &str) -> bool {
+/// Folders that Verso never opens: hidden ones, those of tools, and the libraries of other programs.
+pub fn is_skipped_folder(name: &str, metadata: Option<Metadata>) -> bool {
     #[cfg(target_os = "macos")]
-    let has_hidden_flag = {
+    let has_hidden_flag = metadata.is_some_and(|metadata| {
         use std::os::macos::fs::MetadataExt;
         const UF_HIDDEN: u32 = 0x8000;
-        entry.metadata().is_ok_and(|metadata| metadata.st_flags() & UF_HIDDEN != 0)
-    };
+        metadata.st_flags() & UF_HIDDEN != 0
+    });
     #[cfg(windows)]
-    let has_hidden_flag = {
+    let has_hidden_flag = metadata.is_some_and(|metadata| {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-        entry.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0)
-    };
+        metadata.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
+    });
     #[cfg(not(any(target_os = "macos", windows)))]
     let has_hidden_flag = {
-        let _ = entry;
+        let _ = metadata;
         false
     };
-    name.starts_with('.') || has_hidden_flag
+    let extension = split_extension(name).1.to_ascii_lowercase();
+    name.starts_with('.')
+        || has_hidden_flag
+        || TOOL_FOLDERS.contains(&name)
+        || LIBRARY_EXTENSIONS.contains(&extension.as_str())
 }
 
 fn child_folders(folder: &Path) -> Vec<String> {
@@ -59,11 +64,7 @@ fn child_folders(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = folders
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            let extension = split_extension(&name).1.to_ascii_lowercase();
-            let is_skipped = TOOL_FOLDERS.contains(&name.as_str())
-                || LIBRARY_EXTENSIONS.contains(&extension.as_str())
-                || is_hidden(&entry, &name);
-            (!is_skipped).then_some(name)
+            (!is_skipped_folder(&name, entry.metadata().ok())).then_some(name)
         })
         .collect();
     sort_naturally(&mut names);

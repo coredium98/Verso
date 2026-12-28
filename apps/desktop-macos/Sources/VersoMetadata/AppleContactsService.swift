@@ -67,6 +67,12 @@ public struct CreateContactResultDTO: Codable, Sendable, Equatable {
     }
 }
 
+public enum CreateContactFailure: Error {
+    case nameMissing
+    case notAllowed
+    case notSaved(String)
+}
+
 /// 100% local Apple Contacts writer using native Contacts.framework (`CNMutableContact` + `CNSaveRequest`).
 /// Never touches `CNMutableContact.note` (which requires a restricted App Store entitlement).
 public enum AppleContactsService {
@@ -203,48 +209,16 @@ public enum AppleContactsService {
 
     /// Creates a new Apple Contact in the user's default Contacts container (iCloud or On My Mac),
     /// returning an existing match cleanly if a contact with the same full name already exists.
-    public static func createContact(
-        _ payload: CreateContactPayloadDTO,
-        language: String = "fr"
-    ) async -> CreateContactResultDTO {
-        let isEN = language == "en"
+    public static func createContact(_ payload: CreateContactPayloadDTO) async throws -> CreateContactResultDTO {
         let displayName = buildDisplayName(
             givenName: payload.givenName,
             familyName: payload.familyName,
             nickname: payload.nickname
         )
-        guard !displayName.isEmpty else {
-            return CreateContactResultDTO(
-                created: false,
-                alreadyExists: false,
-                displayName: "",
-                error: isEN ? "Please enter at least a first name." : "Saisis au moins un prénom."
-            )
-        }
+        guard !displayName.isEmpty else { throw CreateContactFailure.nameMissing }
+        guard await hasAccess() else { throw CreateContactFailure.notAllowed }
 
-        let wasAsked = CNContactStore.authorizationStatus(for: .contacts) != .notDetermined
-        guard await hasAccess() else {
-            if !wasAsked {
-                return CreateContactResultDTO(
-                    created: false,
-                    alreadyExists: false,
-                    displayName: displayName,
-                    error: isEN
-                        ? "Apple Contacts permission was denied. Enable Verso in System Settings > Privacy & Security > Contacts."
-                        : "Accès à Contacts Apple refusé. Active Verso dans Réglages Système > Confidentialité et sécurité > Contacts."
-                )
-            }
-            return CreateContactResultDTO(
-                created: false,
-                alreadyExists: false,
-                displayName: displayName,
-                error: isEN
-                    ? "Apple Contacts permission is required. Enable Verso in System Settings > Privacy & Security > Contacts."
-                    : "L'autorisation Contacts Apple est requise. Active Verso dans Réglages Système > Confidentialité et sécurité > Contacts."
-            )
-        }
-
-        return await Task.detached(priority: .userInitiated) { () -> CreateContactResultDTO in
+        return try await Task.detached(priority: .userInitiated) { () -> CreateContactResultDTO in
             let localStore = CNContactStore()
             let targetKey = normalizedComparisonKey(displayName)
 
@@ -289,23 +263,15 @@ public enum AppleContactsService {
 
             do {
                 try localStore.execute(saveRequest)
-                return CreateContactResultDTO(
-                    created: true,
-                    alreadyExists: false,
-                    displayName: displayName,
-                    contactIdentifier: mutableContact.identifier,
-                    error: nil
-                )
             } catch {
-                return CreateContactResultDTO(
-                    created: false,
-                    alreadyExists: false,
-                    displayName: displayName,
-                    error: isEN
-                        ? "Could not create Apple Contact: \(error.localizedDescription)"
-                        : "Impossible de créer le contact Apple : \(error.localizedDescription)"
-                )
+                throw CreateContactFailure.notSaved(error.localizedDescription)
             }
+            return CreateContactResultDTO(
+                created: true,
+                alreadyExists: false,
+                displayName: displayName,
+                contactIdentifier: mutableContact.identifier
+            )
         }.value
     }
 }

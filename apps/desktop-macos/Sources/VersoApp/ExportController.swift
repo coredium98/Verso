@@ -53,20 +53,18 @@ final class ExportController {
         let subfolder = subfolder?.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) ?? ""
         let reader = MetadataReader(core: core)
 
-        return try await Task.detached(priority: .userInitiated) {
+        return try await Task.detached(priority: .userInitiated) { [core] in
             // A watched folder can be inside another one.
             var seen = Set<String>()
-            let files = roots
+            let files = try roots
                 .flatMap { root in
-                    MediaFiles.recursive(
-                        under: subfolder.isEmpty
-                            ? root
-                            : root.appendingPathComponent(subfolder, isDirectory: true),
-                        rootPath: root.path
-                    )
+                    let folder = subfolder.isEmpty
+                        ? root
+                        : root.appendingPathComponent(subfolder, isDirectory: true)
+                    return try core.listMedia(root: root, folder: folder, recursive: true)
                 }
                 .filter { seen.insert($0.path).inserted }
-            let items = MediaFiles.sorted(await reader.read(files, maxConcurrency: 6))
+            let items = await reader.read(files, maxConcurrency: 6)
             return try ArchivalInventoryExporter.export(items: items, toDirectory: destination)
         }.value
     }

@@ -3,7 +3,7 @@
 use super::request::Request;
 use super::{MediaBatchListener, MediaMetadataBatchEventDTO, VersoDaemon};
 use crate::metadata::{
-    collect_folder_media_paths, fast_media_summary, FaceRegion, MediaMetadataDTO,
+    list_media, fast_media_summary, FaceRegion, MediaMetadataDTO,
     MediaMetadataPatch,
 };
 use crate::metadata_engine::MetadataEdit;
@@ -73,7 +73,7 @@ impl VersoDaemon {
             return Ok(json!([]));
         }
 
-        let files = collect_folder_media_paths(root, &folder, recursive);
+        let files = list_media(root, &folder, recursive);
         if !request.flag("fastOnly") {
             return answer(self.library.read(files));
         }

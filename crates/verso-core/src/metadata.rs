@@ -1,10 +1,11 @@
-use crate::naming::{classify_media, is_hidden_or_temp, MediaKind};
+use crate::naming::{classify_media, is_hidden_or_temp, natural_key, MediaKind};
+use crate::rules::is_skipped_folder;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use walkdir::WalkDir;
+use walkdir::{DirEntry, WalkDir};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,16 +26,6 @@ pub struct FaceRegion {
     pub width: f64,
     pub height: f64,
     pub source: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MediaItemSummary {
-    pub file_path: String,
-    pub filename: String,
-    pub media_kind: MediaKind,
-    pub file_size_bytes: u64,
-    pub relative_folder: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -238,97 +229,36 @@ pub fn read_header(dto: &mut MediaMetadataDTO) {
     dto.metadata_loaded = true;
 }
 
-/// Recursively lists all supported photo and video files under `root`, tagging each with its relative subfolder path.
-pub fn list_media_recursive(root: &Path) -> Vec<MediaItemSummary> {
-    let mut items = Vec::new();
-    for entry in WalkDir::new(root)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            e.depth() == 0
-                || e.file_name()
-                    .to_str()
-                    .map(|n| !n.starts_with('.'))
-                    .unwrap_or(false)
-        })
-        .flatten()
-    {
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let filename = match entry.file_name().to_str() {
-            Some(name) if !is_hidden_or_temp(name) => name.to_string(),
-            _ => continue,
-        };
-        let kind = classify_media(&filename);
-        if kind == MediaKind::Other {
-            continue;
-        }
-        let file_size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
-        let rel_folder = entry
-            .path()
-            .parent()
-            .and_then(|p| p.strip_prefix(root).ok())
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default();
-
-        items.push(MediaItemSummary {
-            file_path: entry.path().to_string_lossy().to_string(),
-            filename,
-            media_kind: kind,
-            file_size_bytes,
-            relative_folder: rel_folder,
-        });
-    }
-
-    items.sort_by(|a, b| {
-        a.relative_folder
-            .cmp(&b.relative_folder)
-            .then_with(|| a.filename.cmp(&b.filename))
-    });
-    items
+/// The name of a photo that iCloud keeps under `.name.jpg.icloud` until it is downloaded.
+fn name_in_cloud(filename: &str) -> Option<&str> {
+    filename.strip_prefix('.')?.strip_suffix(".icloud").filter(|name| !name.is_empty())
 }
 
-/// Lists media files either directly in `target_dir` or recursively below it, preserving `relative_folder` relative to `rule_root`.
-pub fn collect_folder_media_paths(
-    rule_root: &Path,
-    target_dir: &Path,
-    recursive: bool,
-) -> Vec<(PathBuf, String)> {
+/// The photos and videos of `folder`, sorted like Finder and Explorer do. Each one comes with its
+/// folder, relative to `root`.
+pub fn list_media(root: &Path, folder: &Path, recursive: bool) -> Vec<(PathBuf, String)> {
     let max_depth = if recursive { usize::MAX } else { 1 };
-    let mut results = Vec::new();
-    for entry in WalkDir::new(target_dir)
-        .max_depth(max_depth)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            e.depth() == 0
-                || e.file_name()
-                    .to_str()
-                    .map(|n| !n.starts_with('.'))
-                    .unwrap_or(false)
-        })
-        .flatten()
-    {
-        if !entry.file_type().is_file() {
-            continue;
-        }
+    let is_visited = |entry: &DirEntry| {
+        let is_folder = entry.depth() > 0 && entry.file_type().is_dir();
+        !is_folder || !is_skipped_folder(&entry.file_name().to_string_lossy(), fs::symlink_metadata(entry.path()).ok())
+    };
+    let entries = WalkDir::new(folder).max_depth(max_depth).into_iter().filter_entry(is_visited);
+    let mut found = Vec::new();
+    for entry in entries.flatten().filter(|entry| entry.file_type().is_file()) {
         let Some(name) = entry.file_name().to_str() else {
             continue;
         };
+        let name = name_in_cloud(name).unwrap_or(name);
         if is_hidden_or_temp(name) || classify_media(name) == MediaKind::Other {
             continue;
         }
-        let rel_folder = entry
-            .path()
-            .parent()
-            .and_then(|p| p.strip_prefix(rule_root).ok())
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default();
-        results.push((entry.path().to_path_buf(), rel_folder));
+        let parent = entry.path().parent().and_then(|parent| parent.strip_prefix(root).ok());
+        let relative = parent.map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+        let order = (natural_key(&relative), natural_key(name));
+        found.push((order, entry.path().to_path_buf(), relative));
     }
-    results.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
-    results
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.into_iter().map(|(_, path, relative)| (path, relative)).collect()
 }
 
 #[cfg(test)]
@@ -348,10 +278,8 @@ mod tests {
         img.save(&real_png).unwrap();
         fs::write(nested.join(".DS_Store"), b"ignored").unwrap();
 
-        let items = list_media_recursive(&tmp);
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].filename, "scan-1.png");
-        assert_eq!(items[0].relative_folder, "1970-1980/Box 1");
+        let items = list_media(&tmp, &tmp, true);
+        assert_eq!(items, [(real_png.clone(), "1970-1980/Box 1".to_string())]);
 
         let fast = fast_media_summary(&real_png, "1970-1980/Box 1".to_string()).unwrap();
         assert!(!fast.metadata_loaded);
@@ -364,5 +292,34 @@ mod tests {
         assert_eq!(full.pixel_height, Some(48));
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn lists_photos_in_the_order_of_the_finder_and_leaves_libraries_alone() {
+        let root = crate::safe_file::temporary_sibling(&std::env::temp_dir().join("list-media"));
+        let files = [
+            "scan-10.jpg", "scan-2.jpg", "notes.txt", "copy.jpg.part", ".hidden.jpg",
+            ".cloud.heic.icloud", "Box 10/a.jpg", "Box 2/b.mov", "Photos.photoslibrary/c.jpg",
+            ".trash/d.jpg",
+        ];
+        for file in files {
+            let file = root.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "photo").unwrap();
+        }
+        let names = |folder: &Path, recursive: bool| -> Vec<String> {
+            let found = list_media(&root, folder, recursive).into_iter();
+            found
+                .map(|(path, folder)| {
+                    format!("{folder}/{}", path.file_name().unwrap().to_string_lossy())
+                })
+                .collect()
+        };
+        let direct = ["/.cloud.heic.icloud", "/scan-2.jpg", "/scan-10.jpg"];
+        assert_eq!(names(&root, false), direct);
+        assert_eq!(names(&root, true), [&direct[..], &["Box 2/b.mov", "Box 10/a.jpg"]].concat());
+        assert_eq!(names(&root.join("Box 2"), false), ["Box 2/b.mov"]);
+        assert!(names(&root.join("missing"), true).is_empty());
+        fs::remove_dir_all(&root).unwrap();
     }
 }

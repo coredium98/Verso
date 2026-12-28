@@ -283,7 +283,7 @@ export const frCatalog: TranslationCatalog = {
   menuBarIconLabel: "Icône dans la barre des menus",
   launchAtLoginLabel: "Lancer à l'ouverture de session",
   settingsUpdatesSection: "Version et mises à jour",
-  settingsLocalPrivacyNote: "100 % local, aucune télémétrie",
+  settingsLocalPrivacyNote: "Tes photos restent sur cet ordinateur, aucune télémétrie",
   settingsCheckUpdatesButton: "Vérifier les mises à jour",
   settingsCheckingUpdates: "Vérification…",
   settingsUpToDateLabel: "Verso est à jour.",

@@ -23,9 +23,8 @@ let snapshotSubInitialized = false;
 function describeFiles(snapshot: AppSnapshot): string {
   const folders = snapshot.rules.map((rule) => [
     rule.id,
-    rule.rootInboxCount,
-    rule.directNextSequencePreview,
-    rule.discoveredSubfolders.map((folder) => [folder.relativePath, folder.mediaFileCount]),
+    rule.filesKey,
+    rule.discoveredSubfolders.map((folder) => [folder.relativePath, folder.filesKey]),
   ]);
   return JSON.stringify([snapshot.recentActivity[0]?.id, folders]);
 }

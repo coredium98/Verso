@@ -8,6 +8,7 @@ use crate::naming::{
 };
 use serde::Serialize;
 use std::collections::BTreeSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::thread;
 
@@ -30,6 +31,8 @@ pub struct DiscoveredSubfolder {
     pub media_file_count: usize,
     pub unnumbered_file_count: usize,
     pub next_sequence_preview: String,
+    /// See `files_key`.
+    pub files_key: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,6 +58,8 @@ pub struct FolderRuleSnapshot {
     pub known_prefixes: BTreeSet<String>,
     pub direct_next_sequence_preview: String,
     pub root_inbox_count: usize,
+    /// See `files_key`, for the files directly inside.
+    pub files_key: String,
     pub discovered_subfolders: Vec<DiscoveredSubfolder>,
 }
 
@@ -105,6 +110,16 @@ impl SubfolderContext {
     }
 }
 
+/// Changes when a photo comes, leaves or gets another name, so the interface lists the folder again.
+/// It only has a meaning until the app closes.
+fn files_key(rule: &FolderRule, names: &[String]) -> String {
+    let mut hasher = DefaultHasher::new();
+    for name in names.iter().filter(|name| rule.media_filter.accepts(name)) {
+        name.hash(&mut hasher);
+    }
+    format!("{:x}", hasher.finish())
+}
+
 fn describe_subfolder(rule: &FolderRule, relative: &str, folder: &Path) -> DiscoveredSubfolder {
     let names = read_folder(folder).unwrap_or_default();
     let settings = rule.override_for(relative);
@@ -127,6 +142,7 @@ fn describe_subfolder(rule: &FolderRule, relative: &str, folder: &Path) -> Disco
             0
         },
         next_sequence_preview: numbering.next_name(&names),
+        files_key: files_key(rule, &names),
         relative_path: relative.to_string(),
         detected_series: found.series,
     }
@@ -186,6 +202,7 @@ impl RuleBook {
             },
             folder_name: rule.folder_name(),
             needs_permission,
+            files_key: files_key(&rule, &names),
             effective_direct_prefix: root.numbering.prefix.clone(),
             direct_detected_prefix: root.series.first().map(|series| series.prefix.clone()),
             is_direct_pattern_auto_detected: root.is_detected,
