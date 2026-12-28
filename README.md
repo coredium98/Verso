@@ -55,7 +55,8 @@ Verso/
 │   │   ├── Sources/VersoSystem/       # FSEvents watcher, on-device Speech dictation & JSON store
 │   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
-│   └── desktop-tauri/                 # Cross-platform Rust + Tauri 2 backend (Windows & macOS)
+│   └── desktop-tauri/                 # Rust + Tauri 2 host (Windows)
+├── crates/verso-core/                 # Shared Rust engine used by the hosts (see ADR 0003)
 ├── shared/schema/commands.json        # Shared 65-command / 8-event IPC contract
 ├── docs/                              # Architecture, IPC protocol & ADRs
 └── scripts/                           # fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs

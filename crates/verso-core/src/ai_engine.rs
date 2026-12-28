@@ -1,6 +1,6 @@
-use crate::core::index_db::{l2_normalize, IndexedFaceRow, IndexedMediaRow};
-use crate::core::metadata::{FaceRegion, MediaMetadataDTO};
-use crate::core::scan_restoration::classify_color_cast_image;
+use crate::index_db::{l2_normalize, IndexedFaceRow, IndexedMediaRow};
+use crate::metadata::{FaceRegion, MediaMetadataDTO};
+use crate::scan_restoration::classify_color_cast_image;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbImage};
 use std::collections::VecDeque;
@@ -949,8 +949,8 @@ pub fn index_single_photo_rust(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::index_db::{cluster_indexed_faces, cosine_similarity, VersoIndexDB};
-    use crate::core::naming::MediaKind;
+    use crate::index_db::{cluster_indexed_faces, cosine_similarity, VersoIndexDB};
+    use crate::naming::MediaKind;
     use image::Rgb;
     use std::collections::HashSet;
 

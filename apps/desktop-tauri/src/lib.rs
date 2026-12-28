@@ -1,7 +1,6 @@
-pub mod core;
 
-use crate::core::daemon::{AIIndexProgressDTO, MediaMetadataBatchEventDTO, VersoDaemon};
-use crate::core::thumbnails::ThumbnailService;
+use verso_core::daemon::{AIIndexProgressDTO, MediaMetadataBatchEventDTO, VersoDaemon};
+use verso_core::thumbnails::ThumbnailService;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -134,7 +133,7 @@ async fn verso_ipc(
 pub fn run() {
     let daemon = Arc::new(VersoDaemon::new(
         VersoDaemon::default_state_path(),
-        crate::core::metadata::MetadataCache::default_cache_path(),
+        verso_core::metadata::MetadataCache::default_cache_path(),
     ));
     let thumbs = Arc::new(ThumbnailService::new(ThumbnailService::default_disk_dir()));
     let thumbs_for_protocol = Arc::clone(&thumbs);

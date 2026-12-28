@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import schema from "../../../../shared/schema/commands.json";
 import swiftSource from "../../../desktop-macos/Sources/VersoApp/BridgeRouter.swift?raw";
-import rustDaemonSource from "../../../desktop-tauri/src/core/daemon.rs?raw";
+import rustDaemonSource from "../../../../crates/verso-core/src/daemon.rs?raw";
 import rustLibSource from "../../../desktop-tauri/src/lib.rs?raw";
 import tsSource from "../bridge/client.ts?raw";
 
