@@ -64,13 +64,17 @@ struct ScanIntelligenceTests {
     }
 
     @Test("Measures sharpness, yellowed colors and look-alike pictures")
-    func describesPictures() {
+    func describesPictures() async {
         let grid = TestPicture.grid(cell: 16)
         let yellowed = TestPicture.plain(red: 0.88, green: 0.78, blue: 0.42)
 
-        let sharp = ScanIntelligenceEngine.scan(grid, faceRotationDeg: 0)
-        let copy = ScanIntelligenceEngine.scan(TestPicture.resized(grid, to: 160), faceRotationDeg: 0)
-        let blurry = ScanIntelligenceEngine.scan(yellowed, faceRotationDeg: 90)
+        let (sharp, copy, blurry) = await PictureAnalysis.run {
+            (
+                ScanIntelligenceEngine.scan(grid, faceRotationDeg: 0),
+                ScanIntelligenceEngine.scan(TestPicture.resized(grid, to: 160), faceRotationDeg: 0),
+                ScanIntelligenceEngine.scan(yellowed, faceRotationDeg: 90)
+            )
+        }
 
         #expect(sharp.sharpness > 75)
         #expect(blurry.sharpness < 5)

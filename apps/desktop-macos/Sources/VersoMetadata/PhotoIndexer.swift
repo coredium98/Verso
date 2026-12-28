@@ -44,7 +44,10 @@ public struct PhotoIndexer: Sendable {
             var batch: [PhotoAnalysis] = []
             func analyzeNext() {
                 guard !Task.isCancelled, let photo = remaining.next() else { return }
-                group.addTask { (photo.filename, Task.isCancelled ? nil : Self.analyze(photo)) }
+                group.addTask {
+                    guard !Task.isCancelled else { return (photo.filename, nil) }
+                    return (photo.filename, await PictureAnalysis.run { Self.analyze(photo) })
+                }
             }
 
             for _ in 0..<Self.concurrentPhotos {
