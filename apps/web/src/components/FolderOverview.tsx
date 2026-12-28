@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { useAIIndexRevision } from "../hooks/useAIIndexRevision";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
+import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   DuplicateScanGroupDTO,
@@ -106,7 +108,14 @@ export function FolderOverview({
   const [drilldown, setDrilldown] = useState<DrilldownFilter | null>(null);
   const [localViewMode, setLocalViewMode] = useState<FinderViewMode>("icons");
   const [approving, setApproving] = useState(false);
-  const [canUndoMetadata, setCanUndoMetadata] = useState(false);
+  const { canUndoMetadata, showEditOutcome } = usePhotoEditOutcome({
+    t,
+    applyUpdatedItemsInPlace,
+    reload,
+    onStatusNotice,
+    onError,
+  });
+  const aiIndexRevision = useAIIndexRevision();
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
@@ -142,7 +151,7 @@ export function FolderOverview({
     return () => {
       cancelled = true;
     };
-  }, [items, rule.id, selectedSubfolderPath, streamingMetadata]);
+  }, [aiIndexRevision, items, rule.id, selectedSubfolderPath, streamingMetadata]);
 
   // Compute dynamic stats adapted to the active parent or subfolder scope
   const stats = useMemo(() => {
@@ -329,19 +338,7 @@ export function FolderOverview({
     setApproving(true);
     try {
       const res = await versoBridge.invoke("undoMetadataBatch");
-      setCanUndoMetadata(res.canUndoMetadata);
-      if (res.updatedCount > 0) {
-        onStatusNotice(
-          language === "en"
-            ? `Reverted face approvals on ${res.updatedCount} photo(s).`
-            : `Approbations annulées sur ${res.updatedCount} photo(s).`,
-        );
-      }
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
+      await showEditOutcome(res, t.undoMetadataNotice.replace("{count}", String(res.updatedCount)));
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -523,15 +520,7 @@ export function FolderOverview({
         language={language}
         t={t}
         onQuickLook={onQuickLook}
-        onBatchApplied={(res, msg) => {
-          if (res.canUndoMetadata) setCanUndoMetadata(true);
-          onStatusNotice(msg);
-          if (res.updatedItems && res.updatedItems.length > 0) {
-            applyUpdatedItemsInPlace(res.updatedItems);
-          } else {
-            void reload(true);
-          }
-        }}
+        onBatchApplied={(res, msg) => void showEditOutcome(res, msg)}
         onReloadNeeded={() => reload(true)}
         onInsightsMutated={(updater) => setScanInsights(updater)}
         onError={onError}
@@ -588,15 +577,7 @@ export function FolderOverview({
         t={t}
         variant="section"
         onQuickLook={onQuickLook}
-        onBatchApplied={(res, msg) => {
-          setCanUndoMetadata(res.canUndoMetadata);
-          onStatusNotice(msg);
-          if (res.updatedItems && res.updatedItems.length > 0) {
-            applyUpdatedItemsInPlace(res.updatedItems);
-          } else {
-            void reload(true);
-          }
-        }}
+        onBatchApplied={(res, msg) => void showEditOutcome(res, msg)}
         onError={onError}
       />
 

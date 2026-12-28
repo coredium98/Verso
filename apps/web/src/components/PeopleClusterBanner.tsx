@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { useAIIndexRevision } from "../hooks/useAIIndexRevision";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   ApplyMetadataBatchResultDTO,
@@ -298,6 +299,8 @@ export function PeopleClusterBanner({
 
   const reqSeqRef = useRef(0);
   const lastScopeKeyRef = useRef<string>("");
+  const analyzedScopeRef = useRef<string>("");
+  const aiIndexRevision = useAIIndexRevision();
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -346,11 +349,21 @@ export function PeopleClusterBanner({
 
   // Read already-indexed startup embeddings from local SQLite (forceIndex: false -> 0 ms Vision/CoreML during navigation)
   useEffect(() => {
-    if (!hasLocalPhotos || streamingMetadata || analysis !== null || analyzing) {
+    const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}::${aiIndexRevision}`;
+    // One automatic attempt per folder: a failure must not start again in a loop.
+    if (!hasLocalPhotos || streamingMetadata || analyzedScopeRef.current === scopeKey) {
       return;
     }
+    analyzedScopeRef.current = scopeKey;
     void runAnalysis(false);
-  }, [analysis, analyzing, hasLocalPhotos, runAnalysis, streamingMetadata]);
+  }, [
+    aiIndexRevision,
+    hasLocalPhotos,
+    relativeSubfolderPath,
+    ruleID,
+    runAnalysis,
+    streamingMetadata,
+  ]);
 
   // Apple Contacts + existing folder people autocomplete when typing a cluster name
   useEffect(() => {

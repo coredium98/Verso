@@ -5,6 +5,7 @@ import type {
   ApplyMetadataBatchResultDTO,
   FaceSuggestionDTO,
   MediaMetadataDTO,
+  MediaMetadataPatchDTO,
   PhotoScanInsightDTO,
   UILanguage,
 } from "../types/domain";
@@ -16,6 +17,7 @@ import {
   type BatchRollPlaceGroup,
   type LocalCaptionSuggestion,
 } from "../utils/aiPredictions";
+import { mergeEditResults } from "../utils/photoEdits";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { SfIcon } from "./SfIcons";
 
@@ -254,10 +256,6 @@ export function AIReviewQueue({
           iptcDateString: group.iptcDateString,
         },
       });
-      if (res.firstError && res.updatedCount === 0) {
-        onError(res.firstError);
-        return;
-      }
       onBatchApplied(
         res,
         language === "en"
@@ -278,10 +276,6 @@ export function AIReviewQueue({
         filePaths: group.filePaths,
         patch: group.patch,
       });
-      if (res.firstError && res.updatedCount === 0) {
-        onError(res.firstError);
-        return;
-      }
       onBatchApplied(
         res,
         language === "en"
@@ -299,39 +293,23 @@ export function AIReviewQueue({
     if (entries.length === 0) return;
     setBusyAction("captions");
     try {
-      let updatedCount = 0;
-      let failedCount = 0;
-      let canUndoMetadata = false;
-      const allUpdated: MediaMetadataDTO[] = [];
-      let firstError: string | null | undefined = null;
-
+      const undoGroupID = crypto.randomUUID();
+      const results: ApplyMetadataBatchResultDTO[] = [];
       for (const entry of entries) {
-        const res = await versoBridge.invoke("applyMetadataBatch", {
-          filePaths: [entry.filePath],
-          patch: { caption: entry.caption },
-        });
-        updatedCount += res.updatedCount;
-        failedCount += res.failedCount;
-        canUndoMetadata = canUndoMetadata || res.canUndoMetadata;
-        if (res.updatedItems) allUpdated.push(...res.updatedItems);
-        if (!firstError && res.firstError) firstError = res.firstError;
+        results.push(
+          await versoBridge.invoke("applyMetadataBatch", {
+            filePaths: [entry.filePath],
+            patch: { caption: entry.caption },
+            undoGroupID,
+          }),
+        );
       }
-
-      if (updatedCount === 0 && firstError) {
-        onError(firstError);
-        return;
-      }
+      const merged = mergeEditResults(results);
       onBatchApplied(
-        {
-          updatedCount,
-          failedCount,
-          firstError,
-          canUndoMetadata,
-          updatedItems: allUpdated,
-        },
+        merged,
         language === "en"
-          ? `Saved captions on ${updatedCount} photo(s).`
-          : `Légendes enregistrées sur ${updatedCount} photo(s).`,
+          ? `Saved captions on ${merged.updatedCount} photo(s).`
+          : `Légendes enregistrées sur ${merged.updatedCount} photo(s).`,
       );
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
@@ -348,13 +326,9 @@ export function AIReviewQueue({
         filePaths: paths,
         degreesClockwise: group.degrees,
       });
-      if (res.firstError && res.updatedCount === 0) {
-        onError(res.firstError);
-        return;
-      }
       onInsightsMutated((prev) => {
         const next = { ...prev };
-        for (const p of paths) {
+        for (const { filePath: p } of res.updatedItems ?? []) {
           if (next[p]) {
             next[p] = { ...next[p], suggestedRotationDeg: 0 };
           }
@@ -416,75 +390,44 @@ export function AIReviewQueue({
     if (safeTotalCount === 0) return;
     setBusyAction("safeAll");
     try {
-      let totalUpdated = 0;
-      let canUndo = false;
-      const allUpdatedItems: MediaMetadataDTO[] = [];
-      let firstError: string | null | undefined = null;
+      // One click is one action: a single undo reverts all of it.
+      const undoGroupID = crypto.randomUUID();
+      const results: ApplyMetadataBatchResultDTO[] = [];
+      const apply = async (filePaths: string[], patch: MediaMetadataPatchDTO) => {
+        results.push(
+          await versoBridge.invoke("applyMetadataBatch", { filePaths, patch, undoGroupID }),
+        );
+      };
 
       if (highConfFaces.length > 0) {
-        const faceRes = await versoBridge.invoke("approveFaceSuggestions", {
-          approvals: highConfFaces.map((s) => ({
-            filePath: s.filePath,
-            faceRegion: { ...s.faceRegion, name: s.suggestedName },
-          })),
-        });
-        totalUpdated += faceRes.updatedCount;
-        canUndo = canUndo || faceRes.canUndoMetadata;
-        if (faceRes.updatedItems) allUpdatedItems.push(...faceRes.updatedItems);
-        if (!firstError && faceRes.firstError) firstError = faceRes.firstError;
+        results.push(
+          await versoBridge.invoke("approveFaceSuggestions", {
+            approvals: highConfFaces.map((s) => ({
+              filePath: s.filePath,
+              faceRegion: { ...s.faceRegion, name: s.suggestedName },
+            })),
+            undoGroupID,
+          }),
+        );
         setHighConfFaces([]);
       }
-
       for (const group of safeEventGroups) {
-        const dateRes = await versoBridge.invoke("applyMetadataBatch", {
-          filePaths: group.filePaths,
-          patch: {
-            exifDateString: group.exifDateString,
-            iptcDateString: group.iptcDateString,
-          },
+        await apply(group.filePaths, {
+          exifDateString: group.exifDateString,
+          iptcDateString: group.iptcDateString,
         });
-        totalUpdated += dateRes.updatedCount;
-        canUndo = canUndo || dateRes.canUndoMetadata;
-        if (dateRes.updatedItems) allUpdatedItems.push(...dateRes.updatedItems);
-        if (!firstError && dateRes.firstError) firstError = dateRes.firstError;
       }
-
       for (const group of safePlaceGroups) {
-        const placeRes = await versoBridge.invoke("applyMetadataBatch", {
-          filePaths: group.filePaths,
-          patch: group.patch,
-        });
-        totalUpdated += placeRes.updatedCount;
-        canUndo = canUndo || placeRes.canUndoMetadata;
-        if (placeRes.updatedItems) allUpdatedItems.push(...placeRes.updatedItems);
-        if (!firstError && placeRes.firstError) firstError = placeRes.firstError;
+        await apply(group.filePaths, group.patch);
       }
-
       for (const cap of safeVersoCaptions) {
-        const capRes = await versoBridge.invoke("applyMetadataBatch", {
-          filePaths: [cap.filePath],
-          patch: { caption: cap.caption },
-        });
-        totalUpdated += capRes.updatedCount;
-        canUndo = canUndo || capRes.canUndoMetadata;
-        if (capRes.updatedItems) allUpdatedItems.push(...capRes.updatedItems);
-        if (!firstError && capRes.firstError) firstError = capRes.firstError;
+        await apply([cap.filePath], { caption: cap.caption });
       }
 
-      if (totalUpdated === 0 && firstError) {
-        onError(firstError);
-        return;
-      }
-
+      const merged = mergeEditResults(results);
       onBatchApplied(
-        {
-          updatedCount: totalUpdated,
-          failedCount: 0,
-          firstError,
-          canUndoMetadata: canUndo,
-          updatedItems: allUpdatedItems,
-        },
-        t.aiQueueSafeAppliedNotice.replace("{count}", String(totalUpdated)),
+        merged,
+        t.aiQueueSafeAppliedNotice.replace("{count}", String(merged.updatedCount)),
       );
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));

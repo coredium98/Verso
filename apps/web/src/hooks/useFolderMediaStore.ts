@@ -9,6 +9,8 @@ interface CachedScopeEntry {
 
 /** Module-level shared store so switching between Overview, Photos Studio, and Organization tabs is 0 ms. */
 const mediaScopeCache = new Map<string, CachedScopeEntry>();
+/** Grows each time cached folders are dropped. */
+let mediaCacheVersion = 0;
 const invalidationListeners = new Set<(ruleID: string | null) => void>();
 const patchListeners = new Set<(updatedItems: MediaMetadataDTO[]) => void>();
 let lastSeenTopActivityID: string | null | undefined;
@@ -21,7 +23,7 @@ function ensureSnapshotInvalidationSubscription() {
     const topID = snap.recentActivity[0]?.id ?? null;
     if (lastSeenTopActivityID !== undefined && topID !== lastSeenTopActivityID) {
       // File rename / cleanup / undo occurred on disk: invalidate cached folder listings and notify mounted views
-      mediaScopeCache.clear();
+      clearAllMediaScopeCaches();
       for (const listener of invalidationListeners) {
         listener(null);
       }
@@ -35,6 +37,7 @@ function makeScopeKey(ruleID: string, subfolderPath: string | null): string {
 }
 
 export function clearMediaScopeCacheForRule(ruleID: string): void {
+  mediaCacheVersion += 1;
   const prefix = `${ruleID}::`;
   for (const key of Array.from(mediaScopeCache.keys())) {
     if (key.startsWith(prefix)) {
@@ -47,6 +50,7 @@ export function clearMediaScopeCacheForRule(ruleID: string): void {
 }
 
 export function clearAllMediaScopeCaches(): void {
+  mediaCacheVersion += 1;
   mediaScopeCache.clear();
 }
 
@@ -72,6 +76,14 @@ export function patchCachedMediaItems(updatedItems: MediaMetadataDTO[]): void {
         streaming: entry.streaming && stillPending,
       });
     }
+  }
+}
+
+/** Shows edited photos in every mounted view, without reading the folder again. */
+export function publishUpdatedMediaItems(updatedItems: MediaMetadataDTO[]): void {
+  patchCachedMediaItems(updatedItems);
+  for (const listener of patchListeners) {
+    listener(updatedItems);
   }
 }
 
@@ -124,6 +136,7 @@ export function useFolderMedia(
       }
 
       const seq = ++requestSeqRef.current;
+      const cacheVersion = mediaCacheVersion;
       try {
         const fastList = await versoBridge.invoke("listFolderMedia", {
           ruleID,
@@ -132,7 +145,10 @@ export function useFolderMedia(
           fastOnly: true,
         });
         const hasPendingStream = fastList.some((i) => i.metadataLoaded === false);
-        mediaScopeCache.set(key, { items: fastList, streaming: hasPendingStream });
+        // An answer that started before the folder changed must not come back later.
+        if (cacheVersion === mediaCacheVersion) {
+          mediaScopeCache.set(key, { items: fastList, streaming: hasPendingStream });
+        }
 
         if (seq !== requestSeqRef.current || activeScopeKeyRef.current !== key) {
           return;
@@ -237,19 +253,11 @@ export function useFolderMedia(
     };
   }, []);
 
-  const applyUpdatedItemsInPlace = useCallback((updatedItems: MediaMetadataDTO[]) => {
-    if (!updatedItems || updatedItems.length === 0) return;
-    patchCachedMediaItems(updatedItems);
-    for (const listener of patchListeners) {
-      listener(updatedItems);
-    }
-  }, []);
-
   return {
     items,
     loading,
     streamingMetadata,
     reload,
-    applyUpdatedItemsInPlace,
+    applyUpdatedItemsInPlace: publishUpdatedMediaItems,
   };
 }

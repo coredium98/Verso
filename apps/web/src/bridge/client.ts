@@ -31,6 +31,7 @@ import type {
   SouvenirBookResultDTO,
   SplitFlatbedScanResultDTO,
   UILanguage,
+  UndoLatestActionResultDTO,
   UpdateRulePayload,
   VersoIndexStatsDTO,
   VoiceDictationStartResultDTO,
@@ -72,7 +73,7 @@ export type BridgeCommandMap = {
     result: MediaMetadataDTO[];
   };
   applyMetadataBatch: {
-    payload: { filePaths: string[]; patch: MediaMetadataPatchDTO };
+    payload: { filePaths: string[]; patch: MediaMetadataPatchDTO; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
   };
   undoMetadataBatch: {
@@ -154,6 +155,10 @@ export type BridgeCommandMap = {
     payload?: Record<string, never>;
     result: AppSnapshot;
   };
+  undoLatestAction: {
+    payload?: Record<string, never>;
+    result: UndoLatestActionResultDTO;
+  };
   searchPlaces: {
     payload: { query: string; language: "fr" | "en" };
     result: Array<{
@@ -185,7 +190,10 @@ export type BridgeCommandMap = {
     result: FaceSuggestionDTO[];
   };
   approveFaceSuggestions: {
-    payload: { approvals: Array<{ filePath: string; faceRegion: FaceRegionDTO }> };
+    payload: {
+      approvals: Array<{ filePath: string; faceRegion: FaceRegionDTO }>;
+      undoGroupID?: string;
+    };
     result: ApplyMetadataBatchResultDTO;
   };
   analyzeFolderPeople: {
@@ -219,7 +227,7 @@ export type BridgeCommandMap = {
     result: SimilarPhotosResultDTO;
   };
   rotateMediaLossless: {
-    payload: { filePaths: string[]; degreesClockwise: number };
+    payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
   };
   startVoiceDictation: {
@@ -273,6 +281,11 @@ export type BridgeCommandMap = {
 };
 
 export type BridgeCommandName = keyof BridgeCommandMap;
+
+/** Commands that answer with the whole application state. */
+export type SnapshotCommand = {
+  [K in BridgeCommandName]: BridgeCommandMap[K]["result"] extends AppSnapshot ? K : never;
+}[BridgeCommandName];
 
 interface WebKitMessageHandler {
   postMessage(message: unknown): Promise<unknown>;
@@ -470,6 +483,13 @@ class NativeOrPreviewTransport implements BridgeTransport {
           recentActivity: this.previewState.recentActivity.filter((r) => r.id !== targetID),
         };
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
+      }
+      case "undoLatestAction": {
+        const hasRename = this.previewState.recentActivity.length > 0;
+        return {
+          kind: hasRename ? "rename" : "none",
+          snapshot: hasRename ? this.handlePreviewCommand("undoLatestBatch") : null,
+        } as BridgeCommandMap[K]["result"];
       }
       case "undoLatestBatch": {
         const first = this.previewState.recentActivity[0];

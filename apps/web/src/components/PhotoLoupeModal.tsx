@@ -20,9 +20,31 @@ interface PhotoLoupeModalProps {
   onChangeIndex: (nextIndex: number) => void;
   onRotatePhoto: (filePath: string, degreesClockwise: number) => void;
   onOpenFaceTagModal: (photo: MediaMetadataDTO) => void;
-  onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<void>;
+  /** Resolves to `true` once the photo is saved. */
+  onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<boolean>;
   onNativeQuickLook: (filePath: string) => void;
   onClose: () => void;
+}
+
+interface StoredFields {
+  date: string;
+  place: string;
+  people: string;
+  caption: string;
+}
+
+/** What the file already says, written the way the form shows it. */
+function storedFields(photo: MediaMetadataDTO | null, language: UILanguage): StoredFields {
+  if (!photo) return { date: "", place: "", people: "", caption: "" };
+  const names = [...(photo.people ?? []), ...(photo.faceRegions ?? []).map((f) => f.name.trim())];
+  return {
+    date: formatExistingExifDate(photo.captureDateRaw, language) ?? "",
+    place: [photo.sublocation, photo.city, photo.state, photo.country]
+      .filter((part) => part?.trim())
+      .join(", "),
+    people: Array.from(new Set(names.filter(Boolean))).join(", "),
+    caption: photo.caption ?? "",
+  };
 }
 
 export function PhotoLoupeModal({
@@ -59,30 +81,33 @@ export function PhotoLoupeModal({
   const photo = items[activeIndex] ?? null;
   const parsedDate = useMemo(() => parseNaturalDate(dateInput, language), [dateInput, language]);
 
-  // Reset zoom and sync form inputs whenever navigating to another photo
+  const stored = useMemo(() => storedFields(photo, language), [photo, language]);
+  const syncedRef = useRef<{ filePath: string | null } & StoredFields>({
+    filePath: null,
+    ...stored,
+  });
+
+  // Fill the form for each photo. When the same photo is read again, only the fields that were
+  // not touched follow the new values.
   useEffect(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    if (!photo) return;
-    setDateInput(formatExistingExifDate(photo.captureDateRaw, language) ?? "");
-    const existingPlace = [photo.sublocation, photo.city, photo.state, photo.country]
-      .filter((v): v is string => Boolean(v && v.trim()))
-      .join(", ");
-    setPlaceQuery(existingPlace);
-    setSelectedPlace(null);
-    setLocalResults([]);
-    setOsmResults([]);
-    const uniquePeople = Array.from(
-      new Set(
-        [
-          ...(photo.people ?? []),
-          ...(photo.faceRegions ?? []).map((f) => f.name.trim()).filter(Boolean),
-        ].filter(Boolean),
-      ),
-    );
-    setPeopleInput(uniquePeople.join(", "));
-    setCaptionInput(photo.caption ?? "");
-  }, [activeIndex, language, photo]);
+    const synced = syncedRef.current;
+    const filePath = photo?.filePath ?? null;
+    const samePhoto = synced.filePath === filePath;
+    const follow = (field: keyof StoredFields) => (current: string) =>
+      samePhoto && current !== synced[field] ? current : stored[field];
+    setDateInput(follow("date"));
+    setPlaceQuery(follow("place"));
+    setPeopleInput(follow("people"));
+    setCaptionInput(follow("caption"));
+    if (!samePhoto) {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setSelectedPlace(null);
+      setLocalResults([]);
+      setOsmResults([]);
+    }
+    syncedRef.current = { filePath, ...stored };
+  }, [photo?.filePath, stored]);
 
   // Hybrid offline + OpenStreetMap place suggestions inside Loupe side panel
   useEffect(() => {
@@ -92,12 +117,7 @@ export function PhotoLoupeModal({
       setOsmResults([]);
       return;
     }
-    const existingPlace = photo
-      ? [photo.sublocation, photo.city, photo.state, photo.country]
-          .filter((v): v is string => Boolean(v && v.trim()))
-          .join(", ")
-      : "";
-    if (trimmed === existingPlace) {
+    if (trimmed === stored.place) {
       setLocalResults([]);
       setOsmResults([]);
       return;
@@ -121,23 +141,19 @@ export function PhotoLoupeModal({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [inspectorOpen, language, photo, placeQuery, selectedPlace]);
+  }, [inspectorOpen, language, placeQuery, selectedPlace, stored.place]);
 
   const buildLoupePatch = (): MediaMetadataPatchDTO | null => {
     if (!photo) return null;
     const patch: MediaMetadataPatchDTO = {};
     let hasChanges = false;
 
-    const currentDateFormatted = formatExistingExifDate(photo.captureDateRaw, language) ?? "";
-    if (dateInput.trim() !== currentDateFormatted && parsedDate) {
+    if (dateInput.trim() !== stored.date && parsedDate) {
       patch.exifDateString = parsedDate.exifDateString;
       patch.iptcDateString = parsedDate.iptcDateString;
       hasChanges = true;
     }
 
-    const existingPlace = [photo.sublocation, photo.city, photo.state, photo.country]
-      .filter((v): v is string => Boolean(v && v.trim()))
-      .join(", ");
     const cleanPlace = placeQuery.trim();
     if (selectedPlace) {
       patch.gps = { latitude: selectedPlace.latitude, longitude: selectedPlace.longitude };
@@ -146,30 +162,21 @@ export function PhotoLoupeModal({
       if (selectedPlace.country) patch.country = selectedPlace.country;
       if (selectedPlace.sublocation) patch.sublocation = selectedPlace.sublocation;
       hasChanges = true;
-    } else if (cleanPlace.length > 0 && cleanPlace !== existingPlace) {
+    } else if (cleanPlace.length > 0 && cleanPlace !== stored.place) {
       patch.sublocation = cleanPlace;
       hasChanges = true;
     }
 
-    const existingPeople = Array.from(
-      new Set(
-        [
-          ...(photo.people ?? []),
-          ...(photo.faceRegions ?? []).map((f) => f.name.trim()).filter(Boolean),
-        ].filter(Boolean),
-      ),
-    ).join(", ");
     const cleanPeople = peopleInput
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (cleanPeople.join(", ") !== existingPeople && cleanPeople.length > 0) {
+    if (cleanPeople.join(", ") !== stored.people && cleanPeople.length > 0) {
       patch.people = cleanPeople;
       hasChanges = true;
     }
 
-    const existingCaption = photo.caption ?? "";
-    if (captionInput.trim() !== existingCaption.trim()) {
+    if (captionInput.trim() !== stored.caption.trim()) {
       patch.caption = captionInput.trim();
       hasChanges = true;
     }
@@ -188,8 +195,8 @@ export function PhotoLoupeModal({
     }
     setSaving(true);
     try {
-      await onApplyMetadata(photo.filePath, patch);
-      if (advanceNext && activeIndex < items.length - 1) {
+      const saved = await onApplyMetadata(photo.filePath, patch);
+      if (saved && advanceNext && activeIndex < items.length - 1) {
         onChangeIndex(activeIndex + 1);
       }
     } finally {

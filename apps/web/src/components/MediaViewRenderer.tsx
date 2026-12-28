@@ -22,6 +22,8 @@ interface MediaViewRendererProps {
   t: TranslationCatalog;
   getBadge?: (item: MediaMetadataDTO) => MediaBadgeInfo | null;
   onItemClick?: (index: number, filePath: string, event: React.MouseEvent) => void;
+  /** The keyboard moved to another photo in the gallery. */
+  onNavigate?: (filePath: string) => void;
   onQuickLook: (filePath: string) => void;
 }
 
@@ -83,6 +85,7 @@ export function MediaViewRenderer({
   t,
   getBadge,
   onItemClick,
+  onNavigate,
   onQuickLook,
 }: MediaViewRendererProps) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -115,20 +118,24 @@ export function MediaViewRenderer({
 
   useEffect(() => {
     if (viewMode !== "gallery" || items.length <= 1) return;
+    const goTo = (index: number) => {
+      setActiveIndex(index);
+      onNavigate?.(items[index].filePath);
+    };
     const handleKeys = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
-        setActiveIndex((prev) => Math.min(items.length - 1, prev + 1));
+        goTo(Math.min(items.length - 1, activeIndex + 1));
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
-        setActiveIndex((prev) => Math.max(0, prev - 1));
+        goTo(Math.max(0, activeIndex - 1));
       }
     };
     window.addEventListener("keydown", handleKeys);
     return () => window.removeEventListener("keydown", handleKeys);
-  }, [viewMode, items.length]);
+  }, [activeIndex, items, onNavigate, viewMode]);
 
   const listVirtualizer = useVirtualizer({
     count: viewMode === "list" ? items.length : 0,

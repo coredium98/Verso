@@ -43,6 +43,7 @@
     "removeIgnoredRootPrefix",
     "undoRename",
     "undoLatestBatch",
+    "undoLatestAction",
     "searchPlaces",
     "detectFaces",
     "searchContacts",

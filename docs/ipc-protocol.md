@@ -38,7 +38,7 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 | `zoomWindow`               | `{}`                                                                                                  | `{ ok: boolean }`             |
 | `inspectMedia`             | `{ filePath: string }`                                                                                | `MediaMetadataDTO \| null`    |
 | `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }` | `MediaMetadataDTO[]`          |
-| `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO }`                                               | `ApplyMetadataBatchResultDTO` |
+| `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO, undoGroupID?: string }`                         | `ApplyMetadataBatchResultDTO` |
 | `undoMetadataBatch`        | `{}`                                                                                                  | `ApplyMetadataBatchResultDTO` |
 | `quickLookMedia`           | `{ filePath: string }`                                                                                | `{ ok: boolean }`             |
 | `revealInFinder`           | `{ path: string }`                                                                                    | `{ ok: boolean }`             |
@@ -62,11 +62,12 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 | `removeIgnoredRootPrefix`  | `{ ruleID: string, prefix: string }`                                                                  | `RootInboxPreviewDTO`         |
 | `undoRename`               | `{ recordID?: string \| null }`                                                                       | `AppSnapshot`                 |
 | `undoLatestBatch`          | `{}`                                                                                                  | `AppSnapshot`                 |
+| `undoLatestAction`         | `{}`                                                                                                  | `UndoLatestActionResultDTO`   |
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                           | `PlaceSuggestionDTO[]`        |
 | `detectFaces`              | `{ filePath: string }`                                                                                | `FaceRegionDTO[]`             |
 | `searchContacts`           | `{ query: string }`                                                                                   | `string[]`                    |
 | `suggestFaces`             | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                          | `FaceSuggestionDTO[]`         |
-| `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }> }`                               | `ApplyMetadataBatchResultDTO` |
+| `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`         | `ApplyMetadataBatchResultDTO` |
 
 ## Push events (6)
 

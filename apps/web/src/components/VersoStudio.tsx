@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { useAIIndexRevision } from "../hooks/useAIIndexRevision";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
+import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   FaceRegionDTO,
@@ -168,7 +170,6 @@ export function VersoStudio({
   const supportsAppleContacts = detectDesktopPlatform() !== "windows";
 
   const [applying, setApplying] = useState(false);
-  const [canUndoMetadata, setCanUndoMetadata] = useState(false);
   const [lastStampedPreset, setLastStampedPreset] = useState<{
     dateInput: string;
     placeQuery: string;
@@ -176,6 +177,8 @@ export function VersoStudio({
   } | null>(null);
   const [scanInsights, setScanInsights] = useState<Record<string, PhotoScanInsightDTO>>({});
   const scanReqSeqRef = useRef(0);
+  const scannedScopeRef = useRef("");
+  const aiIndexRevision = useAIIndexRevision();
   const [dismissedPredictionKeys, setDismissedPredictionKeys] = useState<Set<string>>(new Set());
   const [similarPrompt, setSimilarPrompt] = useState<{
     matches: SimilarPhotoMatchDTO[];
@@ -185,7 +188,9 @@ export function VersoStudio({
   const [propagatingSimilar, setPropagatingSimilar] = useState(false);
 
   // Loupe lightbox, Color Restoration, Export dialog, and 100% On-Device Voice Storyteller state
-  const [loupeIndex, setLoupeIndex] = useState<number | null>(null);
+  // The loupe keeps the list it was opened with: saving a date under the "No date" filter
+  // must not move the other photos.
+  const [loupe, setLoupe] = useState<{ paths: string[]; filePath: string } | null>(null);
   const [restoreModalPhoto, setRestoreModalPhoto] = useState<MediaMetadataDTO | null>(null);
   const [splittingScan, setSplittingScan] = useState(false);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
@@ -210,6 +215,13 @@ export function VersoStudio({
     effectiveSubfolderPath,
     onError,
   );
+  const { canUndoMetadata, showEditOutcome } = usePhotoEditOutcome({
+    t,
+    applyUpdatedItemsInPlace,
+    reload,
+    onStatusNotice,
+    onError,
+  });
 
   // Prune stale selections if folder contents changed
   useEffect(() => {
@@ -477,6 +489,17 @@ export function VersoStudio({
     };
   }, [selectedItems, language, t]);
 
+  const openLoupe = useCallback(
+    (filePath: string) => setLoupe({ paths: visibleItems.map((i) => i.filePath), filePath }),
+    [visibleItems],
+  );
+  const loupeItems = useMemo(() => {
+    if (!loupe) return [];
+    const byPath = new Map(folderScopedItems.map((item) => [item.filePath, item]));
+    return loupe.paths.flatMap((path) => byPath.get(path) ?? []);
+  }, [folderScopedItems, loupe]);
+  const loupeIndex = loupe ? loupeItems.findIndex((i) => i.filePath === loupe.filePath) : -1;
+
   const handleTileClick = (index: number, filePath: string, event: React.MouseEvent) => {
     if (event.shiftKey && lastClickedIndexRef.current !== null) {
       const start = Math.min(lastClickedIndexRef.current, index);
@@ -573,7 +596,6 @@ export function VersoStudio({
         filePaths: Array.from(selectedPaths),
         patch,
       });
-      setCanUndoMetadata(res.canUndoMetadata);
       if (snapshotDate || snapshotPlaceQuery || snapshotSelectedPlace) {
         setLastStampedPreset({
           dateInput: snapshotDate,
@@ -581,18 +603,12 @@ export function VersoStudio({
           selectedPlace: snapshotSelectedPlace,
         });
       }
-      if (res.updatedCount > 0) {
-        onStatusNotice(
-          language === "en"
-            ? `Saved metadata to ${res.updatedCount} photo(s).`
-            : `Métadonnées enregistrées sur ${res.updatedCount} photo(s).`,
-        );
-      }
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
+      const allSaved = await showEditOutcome(
+        res,
+        language === "en"
+          ? `Saved metadata to ${res.updatedCount} photo(s).`
+          : `Métadonnées enregistrées sur ${res.updatedCount} photo(s).`,
+      );
 
       // Query cached local scene feature prints to offer 1-click propagation to visually similar same-scene photos
       const hasDatePatch = Boolean(patch.exifDateString);
@@ -648,7 +664,7 @@ export function VersoStudio({
           .catch(() => {});
       }
 
-      if (advanceToNext && visibleItems.length > 1) {
+      if (advanceToNext && allSaved && visibleItems.length > 1) {
         let lastIdx = -1;
         visibleItems.forEach((item, idx) => {
           if (stampedSet.has(item.filePath)) lastIdx = idx;
@@ -686,18 +702,13 @@ export function VersoStudio({
         filePaths: [photoPath],
         patch: { faceRegions: faces },
       });
-      setCanUndoMetadata(res.canUndoMetadata);
       const namedCount = faces.filter((f) => f.name.trim().length > 0).length;
-      onStatusNotice(
+      await showEditOutcome(
+        res,
         language === "en"
           ? `Saved ${faces.length} face(s) (${namedCount} named).`
           : `${faces.length} visage(s) enregistré(s) (${namedCount} nommé(s)).`,
       );
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -709,19 +720,7 @@ export function VersoStudio({
     setApplying(true);
     try {
       const res = await versoBridge.invoke("undoMetadataBatch");
-      setCanUndoMetadata(res.canUndoMetadata);
-      if (res.updatedCount > 0) {
-        onStatusNotice(
-          language === "en"
-            ? `Reverted metadata on ${res.updatedCount} photo(s).`
-            : `Métadonnées annulées sur ${res.updatedCount} photo(s).`,
-        );
-      }
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
+      await showEditOutcome(res, t.undoMetadataNotice.replace("{count}", String(res.updatedCount)));
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -739,9 +738,12 @@ export function VersoStudio({
     const hasLocalPhotos = folderScopedItems.some(
       (i) => i.mediaKind === "photo" && !i.isCloudEvicted,
     );
-    if (!hasLocalPhotos || streamingMetadata || Object.keys(scanInsights).length > 0) {
+    const scopeKey = `${rule.id}::${effectiveSubfolderPath ?? ""}::${aiIndexRevision}`;
+    // One read per folder: an empty answer is an answer, not a reason to ask again.
+    if (!hasLocalPhotos || streamingMetadata || scannedScopeRef.current === scopeKey) {
       return;
     }
+    scannedScopeRef.current = scopeKey;
     const seq = ++scanReqSeqRef.current;
     void versoBridge
       .invoke("analyzeFolderScans", {
@@ -755,7 +757,7 @@ export function VersoStudio({
         }
       })
       .catch(() => {});
-  }, [effectiveSubfolderPath, folderScopedItems, rule.id, scanInsights, streamingMetadata]);
+  }, [aiIndexRevision, effectiveSubfolderPath, folderScopedItems, rule.id, streamingMetadata]);
 
   // Verifiable side-panel suggestions strictly for missing metadata fields (never auto-written)
   const pendingPrintedDateSuggestion = useMemo(() => {
@@ -849,16 +851,11 @@ export function VersoStudio({
         filePaths: targets,
         patch: similarPrompt.patch,
       });
-      setCanUndoMetadata(res.canUndoMetadata);
-      if (res.updatedCount > 0) {
-        onStatusNotice(t.similarSceneAppliedNotice.replace("{count}", String(res.updatedCount)));
-      }
       setSimilarPrompt(null);
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
+      await showEditOutcome(
+        res,
+        t.similarSceneAppliedNotice.replace("{count}", String(res.updatedCount)),
+      );
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -885,6 +882,18 @@ export function VersoStudio({
     });
     await versoBridge.invoke("dismissAISuggestions", { keys: [dismissKey], kind }).catch(() => {});
   };
+
+  // Leaving the view must also release the microphone.
+  const isDictatingRef = useRef(false);
+  isDictatingRef.current = isDictating;
+  useEffect(
+    () => () => {
+      if (isDictatingRef.current) {
+        void versoBridge.invoke("stopVoiceDictation").catch(() => {});
+      }
+    },
+    [],
+  );
 
   // Subscribe to live partial transcripts from native on-device speech engine
   useEffect(() => {
@@ -938,7 +947,7 @@ export function VersoStudio({
     try {
       const startRes = await versoBridge.invoke("startVoiceDictation", { language });
       if (!startRes.started) {
-        onError(startRes.error ?? "Voice dictation unavailable");
+        onError(startRes.error ?? t.voiceDictateUnavailable);
         return;
       }
       setIsDictating(true);
@@ -1013,8 +1022,13 @@ export function VersoStudio({
     }
   };
 
-  const handleRotateSelected = async (degreesClockwise: number) => {
-    const targets = selectedItems.filter((i) => i.mediaKind === "photo").map((i) => i.filePath);
+  const handleRotateSelected = (degreesClockwise: number) =>
+    rotatePhotos(
+      selectedItems.filter((i) => i.mediaKind === "photo").map((i) => i.filePath),
+      degreesClockwise,
+    );
+
+  const rotatePhotos = async (targets: string[], degreesClockwise: number) => {
     if (targets.length === 0) return;
     setApplying(true);
     try {
@@ -1022,24 +1036,19 @@ export function VersoStudio({
         filePaths: targets,
         degreesClockwise,
       });
-      if (res.updatedCount > 0) {
-        onStatusNotice(
-          language === "en"
-            ? `Rotated ${res.updatedCount} photo(s) losslessly.`
-            : `${res.updatedCount} photo(s) pivotée(s) sans perte.`,
-        );
-      }
-      for (const fp of targets) {
-        setScanInsights((prev) => {
-          const ex = prev[fp];
-          return ex ? { ...prev, [fp]: { ...ex, suggestedRotationDeg: 0 } } : prev;
-        });
-      }
-      if (res.updatedItems && res.updatedItems.length > 0) {
-        applyUpdatedItemsInPlace(res.updatedItems);
-      } else {
-        await reload(true);
-      }
+      setScanInsights((prev) => {
+        const next = { ...prev };
+        for (const { filePath } of res.updatedItems ?? []) {
+          if (next[filePath]) next[filePath] = { ...next[filePath], suggestedRotationDeg: 0 };
+        }
+        return next;
+      });
+      await showEditOutcome(
+        res,
+        language === "en"
+          ? `Rotated ${res.updatedCount} photo(s) losslessly.`
+          : `${res.updatedCount} photo(s) pivotée(s) sans perte.`,
+      );
     } catch (err: unknown) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1047,10 +1056,21 @@ export function VersoStudio({
     }
   };
 
+  const applyShortcutRef = useRef<(() => void) | null>(null);
+
   // Standard Apple photo-grid keyboard shortcuts (Cmd/Ctrl+A, Space Quick Look, Escape)
   useEffect(() => {
     const handleStudioKeys = (event: KeyboardEvent) => {
-      if (faceModalPhoto || loupeIndex !== null || exportDialogOpen) return;
+      if (faceModalPhoto || loupe || exportDialogOpen) return;
+      // Works from every field of the inspector, the caption included.
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        if (applyShortcutRef.current) {
+          event.preventDefault();
+          applyShortcutRef.current();
+        }
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
       const inEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
@@ -1068,7 +1088,7 @@ export function VersoStudio({
         const firstSelectedIdx = visibleItems.findIndex((i) => selectedPaths.has(i.filePath));
         if (firstSelectedIdx !== -1) {
           event.preventDefault();
-          setLoupeIndex(firstSelectedIdx);
+          openLoupe(visibleItems[firstSelectedIdx].filePath);
         }
         return;
       }
@@ -1081,8 +1101,9 @@ export function VersoStudio({
 
     window.addEventListener("keydown", handleStudioKeys);
     return () => window.removeEventListener("keydown", handleStudioKeys);
-  }, [exportDialogOpen, faceModalPhoto, loupeIndex, selectedPaths, visibleItems]);
+  }, [exportDialogOpen, faceModalPhoto, loupe, openLoupe, selectedPaths, visibleItems]);
   const canApply = selectedCount > 0 && buildPatch() !== null && !applying;
+  applyShortcutRef.current = canApply ? () => void handleApplyBatch(true) : null;
 
   const renderTile = (item: MediaMetadataDTO, flatIndex: number) => {
     const isSelected = selectedPaths.has(item.filePath);
@@ -1098,7 +1119,7 @@ export function VersoStudio({
         type="button"
         className={`studio-tile ${isSelected ? "is-selected" : ""}`}
         onClick={(e) => handleTileClick(flatIndex, item.filePath, e)}
-        onDoubleClick={() => setLoupeIndex(flatIndex)}
+        onDoubleClick={() => openLoupe(item.filePath)}
       >
         <div className="studio-tile-thumb-wrap">
           <img
@@ -1362,15 +1383,7 @@ export function VersoStudio({
             t={t}
             variant="compact"
             onQuickLook={onQuickLook}
-            onBatchApplied={(res, msg) => {
-              setCanUndoMetadata(res.canUndoMetadata);
-              onStatusNotice(msg);
-              if (res.updatedItems && res.updatedItems.length > 0) {
-                applyUpdatedItemsInPlace(res.updatedItems);
-              } else {
-                void reload(true);
-              }
-            }}
+            onBatchApplied={(res, msg) => void showEditOutcome(res, msg)}
             onError={onError}
           />
         )}
@@ -1403,9 +1416,10 @@ export function VersoStudio({
             onItemClick={handleTileClick}
             onQuickLook={(fp) => {
               const idx = visibleItems.findIndex((i) => i.filePath === fp);
-              if (idx !== -1) setLoupeIndex(idx);
+              if (idx !== -1) openLoupe(fp);
               else onQuickLook(fp);
             }}
+            onNavigate={(fp) => setSelectedPaths(new Set([fp]))}
           />
         ) : (
           <VirtualizedPhotoGrid
@@ -1490,8 +1504,7 @@ export function VersoStudio({
                 data-testid="studio-inspector-preview-btn"
                 title={t.loupeOpenButton}
                 onClick={() => {
-                  const idx = visibleItems.findIndex((i) => i.filePath === singleSelected.filePath);
-                  if (idx !== -1) setLoupeIndex(idx);
+                  openLoupe(singleSelected.filePath);
                 }}
               >
                 <img
@@ -1577,10 +1590,7 @@ export function VersoStudio({
                         type="button"
                         className="btn btn-secondary studio-compact-btn"
                         onClick={() => {
-                          const idx = visibleItems.findIndex(
-                            (i) => i.filePath === singleSelected.filePath,
-                          );
-                          if (idx !== -1) setLoupeIndex(idx);
+                          openLoupe(singleSelected.filePath);
                         }}
                       >
                         {t.loupeOpenButton}
@@ -2116,15 +2126,7 @@ export function VersoStudio({
               <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>
             )}
 
-            <div
-              className="studio-apply-footer"
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canApply) {
-                  e.preventDefault();
-                  void handleApplyBatch(true);
-                }
-              }}
-            >
+            <div className="studio-apply-footer">
               <button
                 type="button"
                 className="btn btn-secondary studio-apply-pill-btn"
@@ -2159,23 +2161,22 @@ export function VersoStudio({
         />
       )}
 
-      {loupeIndex !== null && (
+      {loupe && loupeIndex !== -1 && (
         <PhotoLoupeModal
-          items={visibleItems}
+          items={loupeItems}
           activeIndex={loupeIndex}
           language={language}
           t={t}
           defaultInspectorOpen={true}
           onChangeIndex={(nextIdx) => {
-            setLoupeIndex(nextIdx);
-            const nextItem = visibleItems[nextIdx];
+            const nextItem = loupeItems[nextIdx];
             if (nextItem) {
+              setLoupe({ ...loupe, filePath: nextItem.filePath });
               setSelectedPaths(new Set([nextItem.filePath]));
             }
           }}
           onRotatePhoto={(fp, deg) => {
-            setSelectedPaths(new Set([fp]));
-            void handleRotateSelected(deg);
+            void rotatePhotos([fp], deg);
           }}
           onOpenFaceTagModal={(photo) => setFaceModalPhoto(photo)}
           onApplyMetadata={async (filePath, patch) => {
@@ -2183,26 +2184,15 @@ export function VersoStudio({
               filePaths: [filePath],
               patch,
             });
-            setCanUndoMetadata(res.canUndoMetadata);
-            if (res.firstError && res.updatedCount === 0) {
-              onError(res.firstError);
-              return;
-            }
-            if (res.updatedCount > 0) {
-              onStatusNotice(
-                language === "en"
-                  ? `Updated metadata on ${res.updatedCount} photo(s).`
-                  : `Métadonnées mises à jour sur ${res.updatedCount} photo(s).`,
-              );
-              if (res.updatedItems && res.updatedItems.length > 0) {
-                applyUpdatedItemsInPlace(res.updatedItems);
-              } else {
-                await reload(true);
-              }
-            }
+            return showEditOutcome(
+              res,
+              language === "en"
+                ? `Updated metadata on ${res.updatedCount} photo(s).`
+                : `Métadonnées mises à jour sur ${res.updatedCount} photo(s).`,
+            );
           }}
           onNativeQuickLook={onQuickLook}
-          onClose={() => setLoupeIndex(null)}
+          onClose={() => setLoupe(null)}
         />
       )}
 
