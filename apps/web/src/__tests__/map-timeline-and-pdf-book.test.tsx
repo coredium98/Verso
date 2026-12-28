@@ -142,6 +142,7 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
     render(
       <FolderOverview
         rule={rule}
+        albums={[]}
         selectedSubfolderPath={null}
         viewMode="gallery"
         language="fr"

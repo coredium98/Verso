@@ -33,7 +33,7 @@ final class PhotoController {
         await MetadataReader(core: core).read([(path, "")]).first
     }
 
-    /// Lists the photos and videos of a watched folder or of one of its subfolders.
+    /// Lists the photos and videos of an album, of a watched folder or of one of its subfolders.
     ///
     /// With `fastOnly`, answers at once with what is already known, never downloads a photo from
     /// iCloud, and sends the rest in batches.
@@ -43,12 +43,9 @@ final class PhotoController {
         recursive: Bool,
         fastOnly: Bool
     ) async -> [MediaMetadataSummary] {
-        guard let root = folders.folder(ruleID)?.url else { return [] }
-        let subfolder = subfolder ?? ""
-        let directory = subfolder.isEmpty ? root : root.appendingPathComponent(subfolder, isDirectory: true)
         let reader = MetadataReader(core: core)
         let findFiles = { @Sendable [core] in
-            (try? core.listMedia(root: root, folder: directory, recursive: recursive)) ?? []
+            (try? core.listMedia(ruleID: ruleID, subfolder: subfolder, recursive: recursive)) ?? []
         }
 
         guard fastOnly else {

@@ -5,7 +5,7 @@ import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type { AlbumDTO, FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { computeFolderStats, isInSlice, sliceTitle, type FolderSlice } from "../utils/folderStats";
 import { AIReviewQueue } from "./AIReviewQueue";
 import type { FinderViewMode } from "./FinderViewSwitcher";
@@ -24,6 +24,7 @@ const MAX_PLACES = 12;
 
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
+  albums: AlbumDTO[];
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath?: (path: string | null) => void;
   viewMode?: FinderViewMode;
@@ -41,6 +42,7 @@ interface FolderOverviewProps {
 /** What a folder holds: who, when, where, and what is still missing. */
 export function FolderOverview({
   rule,
+  albums,
   selectedSubfolderPath,
   onSelectSubfolderPath = () => {},
   viewMode,
@@ -133,6 +135,7 @@ export function FolderOverview({
         <div className="overview-drilldown-workspace" data-testid="overview-drilldown-studio">
           <VersoStudio
             rule={rule}
+            albums={albums}
             selectedSubfolderPath={selectedSubfolderPath}
             onSelectSubfolderPath={onSelectSubfolderPath}
             viewMode={viewMode ?? ownViewMode}

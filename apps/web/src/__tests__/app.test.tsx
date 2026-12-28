@@ -175,6 +175,37 @@ describe("the whole interface", () => {
     expect(window.localStorage.getItem("verso.inspectorWidth")).toBe("300");
   });
 
+  it("opens, renames and removes an album from the sidebar", async () => {
+    const album = { id: "album-1", name: "Mamie", photoCount: 2, search: null, filesKey: "1" };
+    await openApp({
+      getSnapshot: () => ({ ...initial, albums: [album] }),
+      renameAlbum: () => ({ ...initial, albums: [{ ...album, name: "Rose" }] }),
+      removeAlbum: () => initial,
+    });
+    fireEvent.click(await screen.findByRole("option", { name: /Mamie/ }));
+    await screen.findByRole("heading", { name: "Mamie" });
+    await waitFor(() =>
+      expect(sent("listFolderMedia").at(-1)).toMatchObject({ ruleID: "album-1" }),
+    );
+
+    fireEvent.contextMenu(screen.getByRole("option", { name: /Mamie/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: t.albumRenameAction }));
+    fireEvent.change(await screen.findByRole("textbox", { name: t.albumNameLabel }), {
+      target: { value: "Rose" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
+    await screen.findByRole("heading", { name: "Rose" });
+    expect(sent("renameAlbum")).toEqual([{ albumID: "album-1", name: "Rose" }]);
+
+    fireEvent.contextMenu(screen.getByRole("option", { name: /Rose/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: t.albumRemoveAction }));
+    expect(sent("removeAlbum")).toEqual([]);
+    fireEvent.click(await screen.findByRole("button", { name: t.albumRemoveConfirm }));
+    // The folder that was open before comes back.
+    await screen.findByRole("heading", { name: initial.rules[0].folderName });
+    expect(sent("removeAlbum")).toEqual([{ albumID: "album-1" }]);
+  });
+
   it("offers the actions of a folder, a subfolder and a renamed photo with a right click", async () => {
     await openApp({ undoRename: () => ({ ...initial, recentActivity: [] }) });
     const rows = screen.getAllByText("Collections");

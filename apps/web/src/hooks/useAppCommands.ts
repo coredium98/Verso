@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { versoBridge } from "../bridge/client";
-import type { FolderActionID, WorkbenchTab } from "../types/domain";
+import type { AlbumActionID, FolderActionID, WorkbenchTab } from "../types/domain";
 import { hasNativeToolbar } from "../utils/platform";
 import { useLatest } from "./useLatest";
 
@@ -9,7 +9,7 @@ export interface AppCommands {
   selectTab: (tab: WorkbenchTab) => void;
   selectFolder: (ruleID: string, relativePath: string | null, request: number) => void;
   folderAdded: (ruleID: string) => void;
-  runFolderAction: (action: FolderActionID, ruleID: string) => void;
+  runFolderAction: (action: FolderActionID | AlbumActionID, ruleID: string) => void;
   search: () => void;
   newSubfolder: () => void;
   toggleInspector: () => void;

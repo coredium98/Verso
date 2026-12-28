@@ -1,5 +1,6 @@
 //! Everything the interface shows about the watched folders.
 
+use super::albums::AlbumSnapshot;
 use super::files::read_folder;
 use super::model::{FolderRule, Preferences, RenameRecord, SubfolderOverride};
 use super::{lock, RuleBook};
@@ -83,6 +84,7 @@ pub struct AppSnapshot {
     pub preferences: Preferences,
     pub last_error: Option<String>,
     pub rules: Vec<FolderRuleSnapshot>,
+    pub albums: Vec<AlbumSnapshot>,
     pub recent_activity: Vec<Activity>,
 }
 
@@ -164,6 +166,7 @@ impl RuleBook {
                 preferences: state.preferences.clone(),
                 last_error: shared.problem.as_ref().map(|p| p.message(&state.ui_language)),
                 rules: Vec::new(),
+                albums: state.albums.iter().map(|album| album.describe(&state.rules)).collect(),
                 recent_activity: activity
                     .map(|record| Activity {
                         destination_path: record.current_path().to_string_lossy().to_string(),

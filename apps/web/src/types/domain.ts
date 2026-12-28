@@ -1,3 +1,5 @@
+import type { SearchToken } from "../utils/mediaSearch";
+
 export type MediaKind = "photo" | "video" | "other";
 export type RuleTargetMode = "subfolders" | "directFolder";
 export type CounterScope = "perPrefix" | "perFolder";
@@ -426,6 +428,39 @@ export interface PreferencesDTO {
   checksForUpdates: boolean;
 }
 
+export type PhotoFilterID = "all" | "missingDate" | "missingPlace" | "incomplete" | "favorites";
+
+/** What a smart album looks for, in every watched folder. */
+export interface AlbumSearchDTO {
+  text: string;
+  tokens: SearchToken[];
+  filter: PhotoFilterID;
+}
+
+export interface AlbumDTO {
+  id: string;
+  name: string;
+  /** `null` for a smart album, whose photos are only known once it is open. */
+  photoCount: number | null;
+  search: AlbumSearchDTO | null;
+  /** Changes with the photos of the album. */
+  filesKey: string;
+}
+
+export interface ApplePhotosResultDTO {
+  addedCount: number;
+  /** Photos that were already sent before. */
+  updatedCount: number;
+  failedCount: number;
+  firstError?: string | null;
+}
+
+/** Where the photos on the screen come from: a watched folder or an album. */
+export type PhotoSourceDTO = Pick<
+  FolderRuleDTO,
+  "id" | "folderName" | "targetMode" | "discoveredSubfolders"
+>;
+
 export interface AppSnapshot {
   version: string;
   isGloballyPaused: boolean;
@@ -435,6 +470,7 @@ export interface AppSnapshot {
   preferences: PreferencesDTO;
   lastError?: string | null;
   rules: FolderRuleDTO[];
+  albums: AlbumDTO[];
   recentActivity: RenameRecordDTO[];
 }
 
@@ -564,7 +600,15 @@ export interface FolderActionDTO {
   isDestructive?: boolean;
 }
 
-/** A row of the native sidebar of the Mac app. */
+export type AlbumActionID = "renameAlbum" | "removeAlbum";
+
+export interface AlbumActionDTO {
+  id: AlbumActionID;
+  title: string;
+  isDestructive?: boolean;
+}
+
+/** A row of the native sidebar of the Mac app: a folder or an album. */
 export interface SidebarFolderDTO {
   id: string;
   ruleID: string;
@@ -573,7 +617,9 @@ export interface SidebarFolderDTO {
   name: string;
   detail: string;
   isPaused: boolean;
-  actions: FolderActionDTO[];
+  /** For an album that looks for its photos itself. */
+  isSmart?: boolean;
+  actions: Array<FolderActionDTO | AlbumActionDTO>;
   children: SidebarFolderDTO[];
 }
 
@@ -591,11 +637,13 @@ export interface WindowStateDTO {
   /** The last `request` of a `selectFolder` action that this selection answers. */
   selectionRequest?: number;
   folders?: SidebarFolderDTO[];
+  albums?: SidebarFolderDTO[];
 }
 
 export type PhotoActionID =
   | "open"
   | "openWith"
+  | "addToAlbum"
   | "toggleFavorite"
   | "rename"
   | "move"
@@ -614,7 +662,7 @@ export type NativeMenuActionEvent =
   | { action: "checkForUpdates" }
   | { action: "selectTab"; value: WorkbenchTab }
   | { action: "folderAdded"; ruleID: string }
-  | { action: "folderAction"; ruleID: string; value: FolderActionID }
+  | { action: "folderAction"; ruleID: string; value: FolderActionID | AlbumActionID }
   | {
       action: "selectFolder";
       ruleID: string;

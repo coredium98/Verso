@@ -234,6 +234,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
     render(
       <FolderOverview
         rule={rule}
+        albums={[]}
         selectedSubfolderPath={null}
         language="fr"
         t={getCatalog("fr")}

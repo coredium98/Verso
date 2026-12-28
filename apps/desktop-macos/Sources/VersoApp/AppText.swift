@@ -78,6 +78,7 @@ struct AppText: Equatable, Sendable {
     var photo: String { text("Photo", "Photo") }
     var openPhoto: String { text("Open Large", "Ouvrir en grand") }
     var openPhotosWith: String { text("Open With…", "Ouvrir avec…") }
+    var addPhotosToAlbum: String { text("Add to Album…", "Ajouter à un album…") }
     var openWithChosenApp: String { text("Open", "Ouvrir") }
     var toggleFavorite: String { text("Favorite", "Favori") }
     var renamePhoto: String { text("Rename…", "Renommer…") }
@@ -108,6 +109,7 @@ struct AppText: Equatable, Sendable {
 
     // Sidebar
     var watchedFolders: String { text("Watched Folders", "Dossiers surveillés") }
+    var albums: String { text("Albums", "Albums") }
     var watching: String { text("Watching", "Surveillance active") }
     var watchingPaused: String { text("Paused", "En pause") }
     var analyzing: String { text("Analyzing photos", "Analyse des photos") }
@@ -174,6 +176,54 @@ struct AppText: Equatable, Sendable {
     var checksForUpdates: String { text("Check for updates automatically", "Rechercher les mises à jour automatiquement") }
     var checkNow: String { text("Check Now", "Rechercher maintenant") }
 
+    // Access to the Mac
+    var permissions: String { text("Permissions", "Autorisations") }
+    var permissionsNote: String {
+        text(
+            "macOS asks for permission the first time Verso needs it. Every choice can be changed later in System Settings.",
+            "macOS demande la permission la première fois que Verso en a besoin. Chaque choix peut être changé plus tard dans Réglages Système."
+        )
+    }
+    var accessAllowed: String { text("Allowed", "Autorisé") }
+    var accessRefused: String { text("Not allowed", "Refusé") }
+    var accessWaiting: String { text("Waiting for macOS…", "En attente de macOS…") }
+    /// Apple keeps the word "Allow" for the alert of macOS, which this button opens.
+    var requestAccess: String { text("Request Access…", "Demander l'accès…") }
+    var openSystemSettings: String { text("Open System Settings", "Ouvrir Réglages Système") }
+    var notNow: String { text("Not Now", "Plus tard") }
+
+    func accessName(_ access: PrivacyAccess) -> String {
+        switch access {
+        case .photos: text("Photos", "Photos")
+        case .contacts: text("Contacts", "Contacts")
+        case .microphone: text("Microphone", "Micro")
+        case .speech: text("Speech Recognition", "Reconnaissance vocale")
+        }
+    }
+
+    func accessPurpose(_ access: PrivacyAccess) -> String {
+        switch access {
+        case .photos: text("To send photos to Apple Photos.", "Pour envoyer des photos vers Apple Photos.")
+        case .contacts: text("To name people from the contacts.", "Pour nommer les personnes à partir des contacts.")
+        case .microphone: text("To dictate the story of a photo.", "Pour dicter l'histoire d'une photo.")
+        case .speech: text("To turn dictation into text, on this Mac.", "Pour transformer la dictée en texte, sur ce Mac.")
+        }
+    }
+
+    func accessMissing(_ access: PrivacyAccess) -> String {
+        switch access {
+        case .photos: text("Verso does not have access to Photos.", "Verso n'a pas accès à Photos.")
+        case .contacts: text("Verso does not have access to Contacts.", "Verso n'a pas accès à Contacts.")
+        case .microphone: text("Verso does not have access to the microphone.", "Verso n'a pas accès au micro.")
+        case .speech:
+            text("Verso does not have access to speech recognition.", "Verso n'a pas accès à la reconnaissance vocale.")
+        }
+    }
+
+    var accessAdvice: String {
+        text("Turn on Verso in System Settings, then try again.", "Active Verso dans Réglages Système, puis réessaie.")
+    }
+
     // Icon in the menu bar
     var openWindow: String { text("Open Verso", "Ouvrir Verso") }
     var statusPaused: String { text("Verso: Paused", "Verso : en pause") }
@@ -184,24 +234,16 @@ struct AppText: Equatable, Sendable {
     // Problems
     func message(for error: any Error) -> String {
         switch error {
+        case let refusal as PrivacyRefusal: accessMissing(refusal.access)
         case let failure as VoiceDictationFailure: message(for: failure)
         case let failure as CreateContactFailure: message(for: failure)
+        case let failure as ApplePhotosFailure: message(for: failure)
         default: error.localizedDescription
         }
     }
 
     private func message(for failure: VoiceDictationFailure) -> String {
         switch failure {
-        case .speechNotAllowed:
-            text(
-                "Speech recognition permission was not granted in System Settings > Privacy & Security.",
-                "L'autorisation de reconnaissance vocale n'est pas activée dans Réglages Système > Confidentialité et sécurité."
-            )
-        case .microphoneNotAllowed:
-            text(
-                "Microphone access was not granted in System Settings > Privacy & Security.",
-                "L'accès au microphone n'est pas autorisé dans Réglages Système > Confidentialité et sécurité."
-            )
         case .recognizerUnavailable:
             text(
                 "Local speech recognizer is currently unavailable on this Mac.",
@@ -217,15 +259,17 @@ struct AppText: Equatable, Sendable {
         }
     }
 
+    private func message(for failure: ApplePhotosFailure) -> String {
+        switch failure {
+        case .notSaved:
+            text("Apple Photos did not keep the photo.", "Apple Photos n'a pas gardé la photo.")
+        }
+    }
+
     private func message(for failure: CreateContactFailure) -> String {
         switch failure {
         case .nameMissing:
             text("Please enter at least a first name.", "Saisis au moins un prénom.")
-        case .notAllowed:
-            text(
-                "Apple Contacts permission is required. Enable Verso in System Settings > Privacy & Security > Contacts.",
-                "L'autorisation Contacts Apple est requise. Active Verso dans Réglages Système > Confidentialité et sécurité > Contacts."
-            )
         case let .notSaved(detail):
             text("Could not create Apple Contact: \(detail)", "Impossible de créer le contact Apple : \(detail)")
         }

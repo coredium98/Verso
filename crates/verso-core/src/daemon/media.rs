@@ -3,13 +3,12 @@
 use super::request::Request;
 use super::{MediaBatchListener, MediaMetadataBatchEventDTO, VersoDaemon};
 use crate::metadata::{
-    list_media, fast_media_summary, FaceRegion, MediaMetadataDTO,
+    fast_media_summary, FaceRegion, MediaMetadataDTO,
     MediaMetadataPatch,
 };
 use crate::metadata_engine::MetadataEdit;
 use crate::rules::{answer, unique_id, Answer};
 use serde::Deserialize;
-use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -64,16 +63,7 @@ impl VersoDaemon {
         let rule_id = request.text("ruleID");
         let subfolder = request.optional_text("relativeSubfolderPath");
         let recursive = request.optional_flag("recursive").unwrap_or(subfolder.is_none());
-        let Some(rule) = self.rules.rule(&rule_id) else {
-            return Ok(json!([]));
-        };
-        let root = rule.root();
-        let folder = subfolder.map_or_else(|| root.to_path_buf(), |subfolder| root.join(subfolder));
-        if !folder.is_dir() {
-            return Ok(json!([]));
-        }
-
-        let files = list_media(root, &folder, recursive);
+        let files = self.rules.list_media(&rule_id, subfolder.as_deref(), recursive);
         if !request.flag("fastOnly") {
             return answer(self.library.read(files));
         }

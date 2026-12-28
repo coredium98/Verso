@@ -1,14 +1,19 @@
 import type { ContextMenuEntry } from "../components/ContextMenu";
 import type { TranslationCatalog } from "../i18n";
-import type { DiscoveredSubfolderDTO, FolderActionID, FolderRuleDTO } from "../types/domain";
+import type {
+  AlbumActionID,
+  DiscoveredSubfolderDTO,
+  FolderActionID,
+  FolderRuleDTO,
+} from "../types/domain";
+import { albumActions } from "./albums";
 import { folderActions } from "./windowState";
 
-export function folderMenu(
-  rule: FolderRuleDTO,
-  t: TranslationCatalog,
-  run: (action: FolderActionID) => void,
+function actionMenu<ID extends string>(
+  actions: Array<{ id: ID; title: string; isDestructive?: boolean }>,
+  run: (action: ID) => void,
 ): ContextMenuEntry[] {
-  return folderActions(rule, t).flatMap((action): ContextMenuEntry[] => {
+  return actions.flatMap((action): ContextMenuEntry[] => {
     const entry = {
       id: action.id,
       label: action.title,
@@ -17,6 +22,21 @@ export function folderMenu(
     };
     return action.isDestructive ? [{ id: "separator", separator: true }, entry] : [entry];
   });
+}
+
+export function folderMenu(
+  rule: FolderRuleDTO,
+  t: TranslationCatalog,
+  run: (action: FolderActionID) => void,
+): ContextMenuEntry[] {
+  return actionMenu(folderActions(rule, t), run);
+}
+
+export function albumMenu(
+  t: TranslationCatalog,
+  run: (action: AlbumActionID) => void,
+): ContextMenuEntry[] {
+  return actionMenu(albumActions(t), run);
 }
 
 interface SubfolderMenuActions {
@@ -67,6 +87,11 @@ interface PhotoMenuActions {
   quickLook: () => void;
   reveal: () => void;
   openWith: () => void;
+  addToAlbum: () => void;
+  /** Absent on Windows. */
+  sendToApplePhotos?: () => void;
+  /** Absent outside an album. */
+  removeFromAlbum?: () => void;
   /** Absent without a photo that can have stars. */
   favorite?: { isOn: boolean; toggle: () => void };
   rename: () => void;
@@ -99,6 +124,15 @@ export function photoMenu(
     const { isOn, toggle } = actions.favorite;
     const label = isOn ? t.removeFavoriteAction : t.addFavoriteAction;
     entries.push({ id: "favorite", label, onSelect: toggle });
+  }
+  entries.push({ id: "addToAlbum", label: t.albumAddAction, onSelect: actions.addToAlbum });
+  if (actions.sendToApplePhotos) {
+    const onSelect = actions.sendToApplePhotos;
+    entries.push({ id: "sendToApplePhotos", label: t.applePhotosAction, onSelect });
+  }
+  if (actions.removeFromAlbum) {
+    const onSelect = actions.removeFromAlbum;
+    entries.push({ id: "removeFromAlbum", label: t.albumRemovePhotosAction, onSelect });
   }
   if (count === 1) {
     entries.push({ id: "rename", label: t.renamePhotoAction, onSelect: actions.rename });

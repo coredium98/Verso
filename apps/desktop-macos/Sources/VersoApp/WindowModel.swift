@@ -1,14 +1,14 @@
 import Foundation
 import Observation
 
-/// Something a person can do with a watched folder. The interface decides the list and runs it.
+/// Something a person can do with a watched folder or an album. The interface decides the list and runs it.
 struct FolderAction: Decodable, Equatable, Identifiable {
     let id: String
     let title: String
     let isDestructive: Bool?
 }
 
-/// A row of the sidebar.
+/// A row of the sidebar: a folder or an album.
 struct SidebarFolder: Decodable, Equatable, Identifiable {
     let id: String
     let ruleID: String
@@ -17,6 +17,8 @@ struct SidebarFolder: Decodable, Equatable, Identifiable {
     let name: String
     let detail: String
     let isPaused: Bool
+    /// For an album that looks for its photos itself.
+    let isSmart: Bool?
     let actions: [FolderAction]
     let children: [SidebarFolder]
 }
@@ -31,6 +33,7 @@ enum WindowTab: String, CaseIterable, Decodable {
 enum PhotoAction: String, CaseIterable {
     case open
     case openWith
+    case addToAlbum
     case toggleFavorite
     case rename
     case move
@@ -50,6 +53,7 @@ struct WindowUpdate: Decodable {
     var selectedFolderID: String?
     var selectionRequest: Int?
     var folders: [SidebarFolder]?
+    var albums: [SidebarFolder]?
 }
 
 /// The state of the window. The interface owns it: the toolbar, the sidebar and the menus only show it
@@ -64,6 +68,7 @@ final class WindowModel {
     private(set) var isEditingText = false
     private(set) var selectedPhotoCount = 0
     private(set) var folders: [SidebarFolder] = []
+    private(set) var albums: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
     var expandedFolderIDs: Set<String> = []
 
@@ -81,6 +86,13 @@ final class WindowModel {
         return folders.first { $0.id == selectedFolderID || selectedFolderID.hasPrefix($0.id + "/") }
     }
 
+    private var selectedAlbum: SidebarFolder? {
+        albums.first { $0.id == selectedFolderID }
+    }
+
+    /// What the actions of the toolbar and of the menu bar apply to.
+    var openItem: SidebarFolder? { selectedAlbum ?? selectedRule }
+
     func apply(_ update: WindowUpdate) {
         if let title = update.title { self.title = title }
         if let subtitle = update.subtitle { self.subtitle = subtitle }
@@ -89,6 +101,7 @@ final class WindowModel {
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
         if let count = update.selectedPhotoCount { selectedPhotoCount = count }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
+        if let albums = update.albums, albums != self.albums { self.albums = albums }
         // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.
         if let id = update.selectedFolderID, (update.selectionRequest ?? 0) >= lastRequest {
             select(id.isEmpty ? nil : id)
@@ -104,7 +117,7 @@ final class WindowModel {
 
     /// Shows a choice of the person right away. Returns what the interface must open.
     func choose(_ id: String) -> (folder: SidebarFolder, request: Int)? {
-        guard id != selectedFolderID, let folder = Self.find(id, in: folders) else { return nil }
+        guard id != selectedFolderID, let folder = Self.find(id, in: folders + albums) else { return nil }
         lastRequest += 1
         select(id)
         revealSelection()

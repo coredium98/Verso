@@ -10,7 +10,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::Arc;
-use verso_core::metadata::{list_media, MediaMetadataDTO, MediaMetadataPatch};
+use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::naming::{classify_media, MediaKind};
 use verso_core::photo_index::{
@@ -93,9 +93,12 @@ struct SimilarPhotosRequest {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MediaRequest {
-    root: PathBuf,
-    folder: PathBuf,
+    /// An album or a watched folder.
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    relative_subfolder_path: Option<String>,
     recursive: bool,
 }
 
@@ -212,7 +215,8 @@ impl VersoCore {
             "clearIndex" => answer(index.clear()?),
             "listMedia" => {
                 let request: MediaRequest = parse(payload)?;
-                let files = list_media(&request.root, &request.folder, request.recursive);
+                let subfolder = request.relative_subfolder_path.as_deref();
+                let files = self.rules.list_media(&request.rule_id, subfolder, request.recursive);
                 let files = files.into_iter();
                 answer(files.map(|(path, relative_folder)| MediaFile { path, relative_folder })
                     .collect::<Vec<_>>())
@@ -362,7 +366,7 @@ mod tests {
             );
             assert_eq!(call(core, "undoMetadata", "null"), json!({ "ok": [] }));
             assert!(call(core, "applyMetadata", "{").get("error").is_some());
-            let missing = json!({ "root": directory, "folder": directory.join("missing"), "recursive": true });
+            let missing = json!({ "ruleID": "missing", "recursive": true });
             assert_eq!(call(core, "listMedia", &missing.to_string()), json!({ "ok": [] }));
             let kinds = ["a.HEIC", "a.mov", "a.txt"].map(|name| CString::new(name).unwrap());
             assert_eq!(kinds.map(|name| verso_media_kind(name.as_ptr())), [1, 2, 0]);

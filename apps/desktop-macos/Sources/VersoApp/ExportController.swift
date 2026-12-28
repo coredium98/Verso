@@ -49,20 +49,15 @@ final class ExportController {
             return ArchivalInventoryResultDTO(csvPath: nil, jsonPath: nil, photoCount: 0, cancelled: true)
         }
         let isEverything = ruleID?.isEmpty != false
-        let roots = folders.state.folders.filter { isEverything || $0.id == ruleID }.map(\.url)
-        let subfolder = subfolder?.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) ?? ""
+        let ruleIDs = folders.state.folders.map(\.id).filter { isEverything || $0 == ruleID }
+        let subfolder = subfolder?.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         let reader = MetadataReader(core: core)
 
         return try await Task.detached(priority: .userInitiated) { [core] in
             // A watched folder can be inside another one.
             var seen = Set<String>()
-            let files = try roots
-                .flatMap { root in
-                    let folder = subfolder.isEmpty
-                        ? root
-                        : root.appendingPathComponent(subfolder, isDirectory: true)
-                    return try core.listMedia(root: root, folder: folder, recursive: true)
-                }
+            let files = try ruleIDs
+                .flatMap { try core.listMedia(ruleID: $0, subfolder: subfolder) }
                 .filter { seen.insert($0.path).inserted }
             let items = await reader.read(files, maxConcurrency: 6)
             return try ArchivalInventoryExporter.export(items: items, toDirectory: destination)

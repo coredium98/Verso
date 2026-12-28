@@ -5,6 +5,7 @@ use crate::naming::{
     detect_series, name_key, same_name, same_text, sanitize_prefix, CounterScope, DetectedSeries,
     MediaFilterMode, Numbering, RuleTargetMode,
 };
+use super::albums::Album;
 use crate::photo_index::BirthYears;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -464,6 +465,11 @@ pub struct AppState {
     /// Birth years given by the person, by lowercase name. They help to date photos.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub birth_years: BirthYears,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub albums: Vec<Album>,
+    /// The identifier in Apple Photos of each photo that was sent there, by path.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub apple_photos: BTreeMap<PathBuf, String>,
     /// The latest first.
     pub recent_activity: Vec<RenameRecord>,
 }
@@ -486,6 +492,8 @@ impl AppState {
             preferences: Preferences::default(),
             rules: Vec::new(),
             birth_years: BirthYears::new(),
+            albums: Vec::new(),
+            apple_photos: BTreeMap::new(),
             recent_activity: Vec::new(),
         }
     }

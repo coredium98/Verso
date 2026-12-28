@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.17.0] - 2026-12-28
+
+### Added
+
+- Albums group photos from any watched folder. The files do not move, and an album follows its photos when Verso renames, moves or restores them.
+- A search can be saved as a smart album, which shows the matching photos of every watched folder.
+- "Send to Apple Photos…" on the Mac adds a copy of the chosen photos with their date, place and favorite, in an album if wanted. From macOS 27, the caption, the stars and the names of the people, as keywords, are sent too. A photo that was already sent is updated instead of added twice.
+- The settings of the Mac app have a "Permissions" page: it shows whether Verso can use Photos, Contacts, the microphone and speech recognition, and lets the person request each one.
+- When macOS refuses one of them, an alert on the Mac says which one is missing and opens the right page of System Settings.
+
+### Fixed
+
+- The chosen photos stay chosen when files arrive or change in the folder. The list no longer disappears for a moment.
+
 ## [1.16.0] - 2026-12-28
 
 ### Added

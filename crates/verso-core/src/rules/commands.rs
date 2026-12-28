@@ -124,6 +124,37 @@ struct BirthYear {
     year: Option<i32>,
 }
 
+/// The photos of an album, or what a smart album looks for.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewAlbum {
+    name: String,
+    #[serde(default)]
+    file_paths: Vec<String>,
+    search: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct AlbumRequest {
+    #[serde(rename = "albumID")]
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct AlbumName {
+    #[serde(rename = "albumID")]
+    id: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct AlbumPhotos {
+    #[serde(rename = "albumID")]
+    id: String,
+    #[serde(rename = "filePaths")]
+    photos: Vec<String>,
+}
+
 #[derive(Deserialize)]
 struct PrefixRequest {
     #[serde(rename = "ruleID")]
@@ -260,6 +291,11 @@ impl RuleBook {
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
             "setBirthYear" => run!(|r: BirthYear| self.set_birth_year(&r.name, r.year)),
+            "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
+            "renameAlbum" => run!(|r: AlbumName| self.rename_album(&r.id, &r.name)),
+            "removeAlbum" => run!(|r: AlbumRequest| self.remove_album(&r.id)),
+            "addPhotosToAlbum" => run!(|r: AlbumPhotos| self.add_to_album(&r.id, r.photos)),
+            "removePhotosFromAlbum" => run!(|r: AlbumPhotos| self.remove_from_album(&r.id, &r.photos)),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {
                 self.update(|state| state.master_files_locked = r.locked);

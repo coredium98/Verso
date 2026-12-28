@@ -5,7 +5,8 @@ import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { APP_VERSION } from "../utils/updateChecker";
 import { folderDetail } from "../utils/windowState";
 import { SfIcon } from "./SfIcons";
-import type { AIIndexProgressDTO, AppSnapshot, FolderRuleDTO } from "../types/domain";
+import { SidebarAlbums } from "./SidebarAlbums";
+import type { AIIndexProgressDTO, AlbumDTO, AppSnapshot, FolderRuleDTO } from "../types/domain";
 import { useChange } from "../hooks/useScopedState";
 
 interface SidebarProps {
@@ -18,6 +19,9 @@ interface SidebarProps {
   aiProgress?: AIIndexProgressDTO | null;
   onToggleAIIndexPaused?: (paused: boolean) => void;
   onSelectRule: (id: string) => void;
+  selectedAlbumID: string | null;
+  onSelectAlbum: (albumID: string) => void;
+  onAlbumContextMenu: (event: React.MouseEvent, album: AlbumDTO) => void;
   onSelectSubfolder: (ruleID: string, relativePath: string | null) => void;
   onRuleContextMenu: (event: React.MouseEvent, rule: FolderRuleDTO) => void;
   onAddFolder: () => void;
@@ -68,6 +72,9 @@ export function Sidebar({
   aiProgress,
   onToggleAIIndexPaused,
   onSelectRule,
+  selectedAlbumID,
+  onSelectAlbum,
+  onAlbumContextMenu,
   onSelectSubfolder,
   onRuleContextMenu,
   onAddFolder,
@@ -256,6 +263,14 @@ export function Sidebar({
           })}
         </div>
       </div>
+
+      <SidebarAlbums
+        albums={snapshot.albums}
+        selectedAlbumID={selectedAlbumID}
+        t={t}
+        onSelect={onSelectAlbum}
+        onContextMenu={onAlbumContextMenu}
+      />
 
       <div className="sidebar-footer">
         {aiProgress &&

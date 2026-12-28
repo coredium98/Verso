@@ -1,7 +1,7 @@
 import type { BridgeCommandMap, SnapshotCommand } from "../bridge/client";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { AppSnapshot, FolderRuleDTO, RenameRecordDTO } from "../types/domain";
+import type { AppSnapshot, PhotoSourceDTO, RenameRecordDTO } from "../types/domain";
 
 /** Runs a command and shows its new state. Gives `null` when it failed. */
 export type RunCommand = <K extends SnapshotCommand>(
@@ -10,7 +10,7 @@ export type RunCommand = <K extends SnapshotCommand>(
 ) => Promise<AppSnapshot | null>;
 
 interface PhotoFilesOptions {
-  rule: FolderRuleDTO;
+  rule: PhotoSourceDTO;
   t: TranslationCatalog;
   runCommand: RunCommand;
   onStatusNotice: (message: string, canUndo?: boolean) => void;

@@ -130,6 +130,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
     render(
       <VersoStudio
         rule={rule}
+        albums={[]}
         selectedSubfolderPath="1978"
         onSelectSubfolderPath={() => {}}
         viewMode="gallery"
@@ -191,6 +192,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
         checksForUpdates: true,
       },
       rules: [],
+      albums: [],
       recentActivity: [],
     };
 
@@ -201,6 +203,9 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
           snapshot={snapshot}
           t={t}
           selectedRuleID={null}
+          selectedAlbumID={null}
+          onSelectAlbum={() => {}}
+          onAlbumContextMenu={() => {}}
           selectedSubfolderPath={null}
           hasUpdateAvailable={false}
           aiProgress={{

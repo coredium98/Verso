@@ -10,6 +10,7 @@ final class DaemonController {
     let photos: PhotoController
     let photoIndex: PhotoIndexController
     let exports: ExportController
+    let applePhotos: ApplePhotosController
 
     let snapshots = Observers<CoreJSON>()
     let stateChanges = Observers<Void>()
@@ -26,6 +27,7 @@ final class DaemonController {
         photos = PhotoController(core: core, folders: folders)
         photoIndex = PhotoIndexController(core: core) { folders.state.folders }
         exports = ExportController(core: core, folders: folders)
+        applePhotos = ApplePhotosController(core: core)
 
         folders.onStateChange = { [stateChanges] state in
             if !state.showMenuBarExtra {

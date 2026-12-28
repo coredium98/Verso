@@ -1,4 +1,5 @@
 import SwiftUI
+import VersoMetadata
 import VersoSystem
 
 /// One tab of the settings window.
@@ -14,6 +15,7 @@ struct SettingsPaneView: View {
             switch pane {
             case .general: GeneralSettings(model: model)
             case .photos: AnalysisSettings(model: model)
+            case .permissions: PermissionSettings(model: model)
             case .protection: ProtectionSettings(model: model)
             case .updates: updates
             }
@@ -141,6 +143,53 @@ private struct AnalysisSettings: View {
 
     private func row(_ title: String, _ value: String?) -> some View {
         LabeledContent(title) { Text(value ?? "–").monospacedDigit() }
+    }
+}
+
+private struct PermissionSettings: View {
+    let model: SettingsModel
+
+    private var text: AppText { model.text }
+
+    var body: some View {
+        Section {
+            ForEach(PrivacyAccess.allCases, id: \.self) { access in
+                LabeledContent {
+                    answer(for: access)
+                } label: {
+                    Text(text.accessName(access))
+                    Text(text.accessPurpose(access))
+                }
+            }
+        } footer: {
+            Text(text.permissionsNote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private func answer(for access: PrivacyAccess) -> some View {
+        switch model.access[access] ?? .notAsked {
+        case .notAsked where model.waitingAccess.contains(access):
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(text.accessWaiting)
+            }
+        case .notAsked:
+            Button(text.requestAccess) { Task { await model.ask(for: access) } }
+        case .allowed:
+            Label {
+                Text(text.accessAllowed)
+            } icon: {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+        case .refused:
+            HStack {
+                Text(text.accessRefused)
+                Button(text.openSystemSettings) { PrivacyAlert.openSettings(for: access) }
+            }
+        }
     }
 }
 
