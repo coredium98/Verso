@@ -95,17 +95,14 @@ export function WhitespaceCleanupDialog({
   const [selectedKinds, setSelectedKinds] = useState<WhitespaceIssueKind[]>(() =>
     categories.length > 0 ? categories.map((c) => c.kind) : ["leading", "trailing", "doubleSpaces"],
   );
-  const [liveCount, setLiveCount] = useState(initialPreview.totalFiles);
+  const [partialCount, setPartialCount] = useState(initialPreview.totalFiles);
+  const isEverything = selectedKinds.length === categories.length;
+  const isPartial = selectedKinds.length > 0 && !isEverything;
+  const wholeCount = isEverything && selectedKinds.length > 0 ? initialPreview.totalFiles : 0;
+  const liveCount = isPartial ? partialCount : wholeCount;
 
   useEffect(() => {
-    if (selectedKinds.length === 0) {
-      setLiveCount(0);
-      return;
-    }
-    if (selectedKinds.length === categories.length) {
-      setLiveCount(initialPreview.totalFiles);
-      return;
-    }
+    if (!isPartial) return;
     let cancelled = false;
     void versoBridge
       .invoke("previewWhitespaceCleanup", {
@@ -114,7 +111,7 @@ export function WhitespaceCleanupDialog({
         kinds: selectedKinds,
       })
       .then((res) => {
-        if (!cancelled) setLiveCount(res.totalFiles);
+        if (!cancelled) setPartialCount(res.totalFiles);
       })
       .catch(() => {
         // Keep previous count if preview refresh fails
@@ -122,7 +119,7 @@ export function WhitespaceCleanupDialog({
     return () => {
       cancelled = true;
     };
-  }, [categories.length, initialPreview.totalFiles, relativeSubfolderPath, ruleID, selectedKinds]);
+  }, [isPartial, relativeSubfolderPath, ruleID, selectedKinds]);
 
   const toggleKind = (kind: WhitespaceIssueKind) => {
     setSelectedKinds((prev) =>

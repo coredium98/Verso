@@ -13,6 +13,7 @@ import {
 } from "../utils/aiPredictions";
 import { hasPhotoCaption, isLocalPhoto } from "../utils/photoFields";
 import type { ScanInsights } from "./useScanInsights";
+import { useChange } from "./useScopedState";
 
 /** From this confidence, a suggestion can be accepted with all the others in one click. */
 const SAFE_CONFIDENCE = 88;
@@ -117,8 +118,10 @@ function useSafeFaces({
   "ruleID" | "relativeSubfolderPath" | "items" | "streamingMetadata"
 >) {
   const [faces, setFaces] = useState<FaceSuggestionDTO[]>([]);
+  const clearFaces = useCallback(() => setFaces([]), []);
+  useChange(items, clearFaces);
+  useChange(`${ruleID}::${relativeSubfolderPath ?? ""}::${streamingMetadata}`, clearFaces);
   useEffect(() => {
-    setFaces([]);
     if (streamingMetadata || !items.some(isLocalPhoto)) return;
     let isCurrent = true;
     void versoBridge
@@ -131,7 +134,7 @@ function useSafeFaces({
       isCurrent = false;
     };
   }, [items, relativeSubfolderPath, ruleID, streamingMetadata]);
-  return { faces, clearFaces: useCallback(() => setFaces([]), []) };
+  return { faces, clearFaces };
 }
 
 /** Everything the app found in a folder and that waits for the person. */

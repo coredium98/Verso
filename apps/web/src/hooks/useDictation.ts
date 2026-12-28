@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { UILanguage } from "../types/domain";
+import { useLatest } from "./useLatest";
 
 interface DictationOptions {
   language: UILanguage;
@@ -17,13 +18,12 @@ export function useDictation({ language, unavailableMessage, onDone, onError }: 
   useEffect(() => versoBridge.onVoiceTranscript((event) => setTranscript(event.transcript)), []);
 
   // Leaving the view must also release the microphone.
-  const isListeningRef = useRef(false);
-  isListeningRef.current = isListening;
+  const isListeningRef = useLatest(isListening);
   useEffect(
     () => () => {
       if (isListeningRef.current) void versoBridge.invoke("stopVoiceDictation").catch(() => {});
     },
-    [],
+    [isListeningRef],
   );
 
   const start = async () => {

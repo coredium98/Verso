@@ -3,6 +3,7 @@ import { versoBridge } from "../bridge/client";
 import type { DuplicateScanGroupDTO, MediaMetadataDTO, PhotoScanInsightDTO } from "../types/domain";
 import { isLocalPhoto } from "../utils/photoFields";
 import { useAIIndexRevision } from "./useAIIndexRevision";
+import { useScopedState } from "./useScopedState";
 
 export type ScanInsights = Record<string, PhotoScanInsightDTO>;
 export type ScanSuggestionKind = "ocr_date" | "ocr_story" | "rotation";
@@ -32,17 +33,18 @@ export function useScanInsights({
   streamingMetadata,
 }: ScanInsightsOptions) {
   const revision = useAIIndexRevision();
-  const [insights, setInsights] = useState<ScanInsights>({});
-  const [duplicateGroups, setDuplicateGroups] = useState<DuplicateScanGroupDTO[]>([]);
+  const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}`;
+  const [insights, setInsights] = useScopedState<ScanInsights>(scopeKey, {});
+  const [duplicateGroups, setDuplicateGroups] = useScopedState<DuplicateScanGroupDTO[]>(
+    scopeKey,
+    [],
+  );
   const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(new Set());
 
   /** The folder and the pass that were read last. */
   const readRef = useRef("");
-  const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}`;
   useEffect(() => {
     readRef.current = "";
-    setInsights({});
-    setDuplicateGroups([]);
   }, [scopeKey]);
 
   const isReady = useMemo(
@@ -64,7 +66,16 @@ export function useScanInsights({
         setDismissedKeys((known) => new Set([...known, ...found.dismissedKeys]));
       })
       .catch(() => {});
-  }, [isReady, items.length, relativeSubfolderPath, revision, ruleID, scopeKey]);
+  }, [
+    isReady,
+    items.length,
+    relativeSubfolderPath,
+    revision,
+    ruleID,
+    scopeKey,
+    setDuplicateGroups,
+    setInsights,
+  ]);
 
   /** Hides suggestions, also the next time the app opens. */
   const dismiss = useCallback((keys: string[]) => {
@@ -80,19 +91,22 @@ export function useScanInsights({
       });
       dismiss([`${kind}:${filePath}`]);
     },
-    [dismiss],
+    [dismiss, setInsights],
   );
 
   /** These photos were turned: they need no rotation any more. */
-  const forgetRotations = useCallback((rotated: MediaMetadataDTO[]) => {
-    setInsights((current) => {
-      const next = { ...current };
-      for (const { filePath } of rotated) {
-        if (next[filePath]) next[filePath] = { ...next[filePath], suggestedRotationDeg: 0 };
-      }
-      return next;
-    });
-  }, []);
+  const forgetRotations = useCallback(
+    (rotated: MediaMetadataDTO[]) => {
+      setInsights((current) => {
+        const next = { ...current };
+        for (const { filePath } of rotated) {
+          if (next[filePath]) next[filePath] = { ...next[filePath], suggestedRotationDeg: 0 };
+        }
+        return next;
+      });
+    },
+    [setInsights],
+  );
 
   return {
     insights,

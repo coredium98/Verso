@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { versoBridge } from "../bridge/client";
 import type { MediaMetadataPatchDTO, SimilarPhotoMatchDTO } from "../types/domain";
+import { useScopedState } from "./useScopedState";
 
 export interface SimilarScenes {
   matches: SimilarPhotoMatchDTO[];
@@ -11,9 +12,10 @@ export interface SimilarScenes {
 
 /** After a save: photos of the same scene that miss the same date or place. */
 export function useSimilarScenes(ruleID: string, relativeSubfolderPath: string | null) {
-  const [scenes, setScenes] = useState<SimilarScenes | null>(null);
-
-  useEffect(() => setScenes(null), [relativeSubfolderPath, ruleID]);
+  const [scenes, setScenes] = useScopedState<SimilarScenes | null>(
+    `${ruleID}::${relativeSubfolderPath ?? ""}`,
+    null,
+  );
 
   const lookFor = useCallback(
     async (savedPaths: Set<string>, saved: MediaMetadataPatchDTO, label: string) => {
@@ -48,7 +50,7 @@ export function useSimilarScenes(ruleID: string, relativeSubfolderPath: string |
         // The save itself worked: without an answer there is nothing more to offer.
       }
     },
-    [relativeSubfolderPath, ruleID],
+    [relativeSubfolderPath, ruleID, setScenes],
   );
 
   return { scenes, lookFor, dismiss: () => setScenes(null) };

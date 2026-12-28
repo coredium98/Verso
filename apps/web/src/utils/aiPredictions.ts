@@ -839,7 +839,7 @@ export function composeLocalPhotoCaption(
     return null;
   }
 
-  let lead = "";
+  let lead: string;
   if (scenePhrase && eventTitle) {
     const foldedScene = removeAccents(scenePhrase).toLowerCase();
     const foldedEvent = removeAccents(eventTitle).toLowerCase();

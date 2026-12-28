@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { useScopedState } from "../../hooks/useScopedState";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderRuleDTO } from "../../types/domain";
 
@@ -11,9 +12,8 @@ interface DirectPrefixFieldProps {
 /** The start of the file names. The change is saved when the field loses the focus. */
 export function DirectPrefixField({ rule, t, onChange }: DirectPrefixFieldProps) {
   const current = rule.effectiveDirectPrefix;
-  const [draft, setDraft] = useState(current);
+  const [draft, setDraft] = useScopedState(`${rule.id}::${current}`, current);
   const isCancelledRef = useRef(false);
-  useEffect(() => setDraft(current), [current, rule.id]);
 
   const commit = () => {
     if (isCancelledRef.current) {

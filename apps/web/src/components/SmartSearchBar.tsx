@@ -9,6 +9,7 @@ import {
 } from "../utils/mediaSearch";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { SfIcon, type SfIconName } from "./SfIcons";
+import { useScopedState } from "../hooks/useScopedState";
 
 export type SearchScope = "current" | "parent";
 
@@ -69,7 +70,7 @@ export function SmartSearchBar({
   onScopeChange,
 }: SmartSearchBarProps) {
   const [focused, setFocused] = useState(false);
-  const [highlightIdx, setHighlightIdx] = useState(0);
+  const [highlightIdx, setHighlightIdx] = useScopedState(`${tokens.length}::${query}`, 0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const activeInputRef = inputRef ?? localInputRef;
@@ -78,10 +79,6 @@ export function SmartSearchBar({
     () => buildSmartSuggestions(items, query, tokens, language, 8),
     [items, query, tokens, language],
   );
-
-  useEffect(() => {
-    setHighlightIdx(0);
-  }, [query, tokens.length]);
 
   useEffect(() => {
     if (!focused) return;

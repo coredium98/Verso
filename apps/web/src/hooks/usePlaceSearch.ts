@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type { UILanguage } from "../types/domain";
 import {
   searchLocalPlaces,
   searchOpenStreetMapPlaces,
   type PlaceSuggestion,
 } from "../utils/placeSearch";
+import { useScopedState } from "./useScopedState";
 
 const PAUSE_BEFORE_ONLINE_SEARCH_MS = 350;
 
@@ -26,17 +27,13 @@ export function usePlaceSearch({ query, language, localLimit = 5, limit = 8 }: P
     () => (text.length < 2 ? [] : searchLocalPlaces(text, localLimit)),
     [localLimit, text],
   );
-  const [online, setOnline] = useState<PlaceSuggestion[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const isLongEnough = text.length >= 3;
+  const [online, setOnline] = useScopedState<PlaceSuggestion[]>(isLongEnough, []);
+  const [isAnswered, setIsAnswered] = useScopedState(`${language}::${text}`, false);
 
   useEffect(() => {
-    if (text.length < 3) {
-      setOnline([]);
-      setIsSearching(false);
-      return;
-    }
+    if (!isLongEnough) return;
     const search = new AbortController();
-    setIsSearching(true);
     const timer = window.setTimeout(() => {
       void searchOpenStreetMapPlaces(text, language, search.signal)
         .then((places) => {
@@ -45,14 +42,14 @@ export function usePlaceSearch({ query, language, localLimit = 5, limit = 8 }: P
         // Without a connection, the places of the app remain.
         .catch(() => {})
         .finally(() => {
-          if (!search.signal.aborted) setIsSearching(false);
+          if (!search.signal.aborted) setIsAnswered(true);
         });
     }, PAUSE_BEFORE_ONLINE_SEARCH_MS);
     return () => {
       window.clearTimeout(timer);
       search.abort();
     };
-  }, [language, text]);
+  }, [isLongEnough, language, setIsAnswered, setOnline, text]);
 
   const suggestions = useMemo(() => {
     const localCities = new Set(local.map(cityKey));
@@ -61,5 +58,5 @@ export function usePlaceSearch({ query, language, localLimit = 5, limit = 8 }: P
     return [...local, ...others].slice(0, limit);
   }, [limit, local, online]);
 
-  return { suggestions, isSearching };
+  return { suggestions, isSearching: isLongEnough && !isAnswered };
 }

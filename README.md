@@ -77,8 +77,8 @@ Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-m
 
 ### Prerequisites
 
-- **macOS**: macOS 14+ with Swift 6 (`Xcode` or Command Line Tools), a stable Rust toolchain, and Node.js 20+
-- **Windows (Tauri)**: Rust toolchain + WebView2 + Node.js 20+
+- **macOS**: macOS 14+ with Swift 6 (`Xcode` or Command Line Tools), a stable Rust toolchain, and Node.js 22.22.2+
+- **Windows (Tauri)**: Rust toolchain + WebView2 + Node.js 22.22.2+
 
 ### Build and Install `Verso.app` (macOS)
 

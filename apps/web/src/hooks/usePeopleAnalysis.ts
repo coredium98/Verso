@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { versoBridge } from "../bridge/client";
 import type { FaceRegionDTO, MediaMetadataDTO, PeopleAnalysisDTO } from "../types/domain";
 import { errorMessage } from "../utils/errors";
@@ -9,6 +9,8 @@ import {
 } from "../utils/faceClusterDisplay";
 import { isLocalPhoto } from "../utils/photoFields";
 import { useAIIndexRevision } from "./useAIIndexRevision";
+import { useLatest } from "./useLatest";
+import { useScopedState } from "./useScopedState";
 
 export interface ReviewFace extends FaceTileSource {
   modifiedAtUnixMs?: number;
@@ -67,21 +69,17 @@ export function usePeopleAnalysis({
   onError,
 }: PeopleAnalysisOptions) {
   const revision = useAIIndexRevision();
-  const [analysis, setAnalysis] = useState<PeopleAnalysisDTO | null>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}`;
+  const [analysis, setAnalysis] = useScopedState<PeopleAnalysisDTO | null>(scopeKey, null);
+  const [isAnalyzing, setIsAnalyzing] = useScopedState(scopeKey, false);
   /** Only the latest request may answer. */
   const requestRef = useRef(0);
   const readRef = useRef("");
-  const onErrorRef = useRef(onError);
-  useEffect(() => {
-    onErrorRef.current = onError;
-  });
+  const onErrorRef = useLatest(onError);
 
-  const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}`;
   useEffect(() => {
     requestRef.current += 1;
     readRef.current = "";
-    setAnalysis(null);
   }, [scopeKey]);
 
   const analyze = useCallback(
@@ -102,7 +100,7 @@ export function usePeopleAnalysis({
         if (isLatest()) setIsAnalyzing(false);
       }
     },
-    [relativeSubfolderPath, ruleID],
+    [onErrorRef, relativeSubfolderPath, ruleID, setAnalysis, setIsAnalyzing],
   );
 
   const hasLocalPhotos = useMemo(() => items.some(isLocalPhoto), [items]);

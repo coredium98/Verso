@@ -8,6 +8,7 @@ import type {
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 import { joinDisplayPath } from "../utils/platform";
+import { useChange, useScopedState } from "../hooks/useScopedState";
 
 type SubfolderFilterMode = "all" | "custom" | "paused";
 
@@ -64,12 +65,8 @@ function SubfolderRow({
   onSubfolderContextMenu,
 }: SubfolderRowProps) {
   // Pre-fill with the active/detected prefix so non-technical users can directly edit a single letter (e.g. 'e' -> 'd').
-  const [draftPrefix, setDraftPrefix] = useState(sub.effectivePrefix);
+  const [draftPrefix, setDraftPrefix] = useScopedState(sub.effectivePrefix, sub.effectivePrefix);
   const cancelledRef = useRef(false);
-
-  useEffect(() => {
-    setDraftPrefix(sub.effectivePrefix);
-  }, [sub.effectivePrefix]);
 
   const commitPrefix = () => {
     if (cancelledRef.current) {
@@ -329,22 +326,23 @@ export function SubfolderTable({
 }: SubfolderTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<SubfolderFilterMode>("all");
-  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
+  const isAskingForFolder = (newFolderTrigger ?? 0) > 0;
+  const [isCreatingFolder, setIsCreatingFolder] = useState(isAskingForFolder);
   const [newFolderName, setNewFolderName] = useState("");
   const newFolderInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
+  useChange(rule.id, () => {
     setSearchQuery("");
     setFilterMode("all");
     setIsCreatingFolder(false);
     setNewFolderName("");
-  }, [rule.id]);
+  });
+  useChange(newFolderTrigger, () => {
+    if (isAskingForFolder) setIsCreatingFolder(true);
+  });
 
   useEffect(() => {
-    if (newFolderTrigger && newFolderTrigger > 0) {
-      setIsCreatingFolder(true);
-      setTimeout(() => newFolderInputRef.current?.focus(), 0);
-    }
+    if (newFolderTrigger) setTimeout(() => newFolderInputRef.current?.focus(), 0);
   }, [newFolderTrigger]);
 
   const submitNewFolder = () => {

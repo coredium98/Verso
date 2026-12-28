@@ -10,6 +10,7 @@ import type {
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 import { errorMessage } from "../utils/errors";
+import { useScopedState } from "../hooks/useScopedState";
 
 interface PhotoRestorationModalProps {
   photo: MediaMetadataDTO;
@@ -29,12 +30,12 @@ export function PhotoRestorationModal({
   const [strength, setStrength] = useState(0.75);
   const [splitPct, setSplitPct] = useState(50);
   const [preview, setPreview] = useState<PhotoRestorationPreviewDTO | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isReady, setIsReady] = useScopedState(`${photo.filePath}::${strength}`, false);
+  const loading = !isReady;
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     const timer = window.setTimeout(() => {
       void versoBridge
         .invoke("previewPhotoRestoration", { filePath: photo.filePath, strength })
@@ -49,14 +50,14 @@ export function PhotoRestorationModal({
           }
         })
         .finally(() => {
-          if (!cancelled) setLoading(false);
+          if (!cancelled) setIsReady(true);
         });
     }, 120);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [photo.filePath, strength, onError]);
+  }, [photo.filePath, strength, onError, setIsReady]);
 
   const handleSaveCopy = async () => {
     setSaving(true);
