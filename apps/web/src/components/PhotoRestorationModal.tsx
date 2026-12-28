@@ -8,6 +8,7 @@ import type {
 } from "../types/domain";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
+import { errorMessage } from "../utils/errors";
 
 interface PhotoRestorationModalProps {
   photo: MediaMetadataDTO;
@@ -56,7 +57,7 @@ export function PhotoRestorationModal({
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            onError(err instanceof Error ? err.message : String(err));
+            onError(errorMessage(err));
           }
         })
         .finally(() => {
@@ -79,7 +80,7 @@ export function PhotoRestorationModal({
       onSavedCopy(res);
       onClose();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setSaving(false);
     }

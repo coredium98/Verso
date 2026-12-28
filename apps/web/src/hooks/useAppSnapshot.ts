@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useState } from "react";
+import { versoBridge, type BridgeCommandMap, type SnapshotCommand } from "../bridge/client";
+import type { AppSnapshot } from "../types/domain";
+import { errorMessage } from "../utils/errors";
+import { readLayout, saveLayout } from "../utils/layoutStorage";
+import { forgetOldPreferences, readOldPreferences } from "../utils/preferences";
+
+export interface StatusNotice {
+  message: string;
+  canUndo?: boolean;
+}
+
+/** The state of the app, the open folder, and the messages about what just happened. */
+export function useAppSnapshot() {
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [selectedRuleID, setSelectedRuleID] = useState(() => readLayout("selectedRuleID"));
+  const [selectedSubfolderPath, setSelectedSubfolderPath] = useState<string | null>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<StatusNotice | null>(null);
+
+  const selectRule = useCallback((id: string | null) => {
+    setSelectedRuleID(id);
+    setSelectedSubfolderPath(null);
+    saveLayout("selectedRuleID", id);
+  }, []);
+
+  const applySnapshot = useCallback((next: AppSnapshot) => {
+    setSnapshot(next);
+    setSelectedRuleID((current) => {
+      if (current && next.rules.some((rule) => rule.id === current)) return current;
+      const first = next.rules[0]?.id ?? null;
+      saveLayout("selectedRuleID", first);
+      return first;
+    });
+  }, []);
+
+  const reportError = useCallback((error: unknown) => setClientError(errorMessage(error)), []);
+
+  useEffect(() => {
+    const load = async () => {
+      const current = await versoBridge.invoke("getSnapshot");
+      const old = readOldPreferences();
+      applySnapshot(old ? await versoBridge.invoke("setPreferences", old) : current);
+      forgetOldPreferences();
+    };
+    void load().catch(reportError);
+    return versoBridge.subscribe(applySnapshot);
+  }, [applySnapshot, reportError]);
+
+  /** Runs a command that answers with the new state. Shows the error and returns `null` when it fails. */
+  const runCommand = useCallback(
+    async <K extends SnapshotCommand>(
+      command: K,
+      payload?: BridgeCommandMap[K]["payload"],
+    ): Promise<AppSnapshot | null> => {
+      try {
+        const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
+        applySnapshot(next);
+        return next;
+      } catch (error: unknown) {
+        reportError(error);
+        return null;
+      }
+    },
+    [applySnapshot, reportError],
+  );
+
+  const dismissError = async () => {
+    setClientError(null);
+    if (snapshot?.lastError) await runCommand("dismissError");
+  };
+
+  return {
+    snapshot,
+    applySnapshot,
+    runCommand,
+    selectedRule:
+      snapshot?.rules.find((r) => r.id === selectedRuleID) ?? snapshot?.rules[0] ?? null,
+    selectRule,
+    selectedSubfolderPath,
+    setSelectedSubfolderPath,
+    error: clientError ?? snapshot?.lastError ?? null,
+    reportError,
+    dismissError,
+    notice,
+    setNotice,
+  };
+}

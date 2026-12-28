@@ -37,6 +37,7 @@ import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
+import { errorMessage } from "../utils/errors";
 
 type StudioFilter = "all" | "missingDate" | "missingPlace" | "incomplete";
 
@@ -689,7 +690,7 @@ export function VersoStudio({
         }
       }
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setApplying(false);
     }
@@ -710,7 +711,7 @@ export function VersoStudio({
           : `${faces.length} visage(s) enregistré(s) (${namedCount} nommé(s)).`,
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setApplying(false);
     }
@@ -722,7 +723,7 @@ export function VersoStudio({
       const res = await versoBridge.invoke("undoMetadataBatch");
       await showEditOutcome(res, t.undoMetadataNotice.replace("{count}", String(res.updatedCount)));
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setApplying(false);
     }
@@ -858,7 +859,7 @@ export function VersoStudio({
         t.similarSceneAppliedNotice.replace("{count}", String(res.updatedCount)),
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setPropagatingSimilar(false);
     }
@@ -939,7 +940,7 @@ export function VersoStudio({
           applyVoiceStoryFields(finalText);
         }
       } catch (err: unknown) {
-        onError(err instanceof Error ? err.message : String(err));
+        onError(errorMessage(err));
       }
       return;
     }
@@ -953,7 +954,7 @@ export function VersoStudio({
       }
       setIsDictating(true);
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     }
   };
 
@@ -991,7 +992,7 @@ export function VersoStudio({
         onError(res.firstError);
       }
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setExportingPhotos(false);
     }
@@ -1017,7 +1018,7 @@ export function VersoStudio({
         );
       }
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setSplittingScan(false);
     }
@@ -1051,7 +1052,7 @@ export function VersoStudio({
           : `${res.updatedCount} photo(s) pivotée(s) sans perte.`,
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setApplying(false);
     }

@@ -24,6 +24,7 @@ import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
 import { SfIcon } from "./SfIcons";
+import { errorMessage } from "../utils/errors";
 
 interface FaceTileEntry extends FaceTileSource {
   modifiedAtUnixMs?: number;
@@ -323,7 +324,7 @@ export function PeopleClusterBanner({
         setAnalysis(res);
       } catch (err: unknown) {
         if (seq !== reqSeqRef.current) return;
-        onErrorRef.current(err instanceof Error ? err.message : String(err));
+        onErrorRef.current(errorMessage(err));
       } finally {
         if (seq === reqSeqRef.current) {
           setAnalyzing(false);
@@ -550,7 +551,7 @@ export function PeopleClusterBanner({
       );
       await runAnalysis();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -570,7 +571,7 @@ export function PeopleClusterBanner({
       setSelectedGroup(null);
       await runAnalysis();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -602,7 +603,7 @@ export function PeopleClusterBanner({
       );
       await runAnalysis();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -622,7 +623,7 @@ export function PeopleClusterBanner({
       setSelectedGroup(null);
       await runAnalysis();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusy(false);
     }

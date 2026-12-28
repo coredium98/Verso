@@ -21,6 +21,7 @@ import { OfflineGeoMap } from "./OfflineGeoMap";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { SfIcon } from "./SfIcons";
 import { VersoStudio } from "./VersoStudio";
+import { errorMessage } from "../utils/errors";
 
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
@@ -330,7 +331,7 @@ export function FolderOverview({
         );
       }
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setExportingBook(false);
     }
@@ -342,7 +343,7 @@ export function FolderOverview({
       const res = await versoBridge.invoke("undoMetadataBatch");
       await showEditOutcome(res, t.undoMetadataNotice.replace("{count}", String(res.updatedCount)));
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setApproving(false);
     }

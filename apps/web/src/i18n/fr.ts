@@ -97,6 +97,7 @@ export const frCatalog: TranslationCatalog = {
   trimSpacesConfirmButton: "Nettoyer les noms",
   trimSpacesNoneFound: "Aucun espace superflu détecté dans cette arborescence.",
   trimSpacesAutoOfferTitle: "Des espaces superflus ont été détectés dans ce dossier",
+  trimSpacesDoneNotice: "{count} nom(s) de fichier nettoyé(s).",
   capitalizeFoldersAction: "Majuscule aux dossiers",
   capitalizeFoldersTitle: "Uniformiser la majuscule des sous-dossiers ?",
   capitalizeFoldersAutoTitle: "Certains sous-dossiers commencent par une minuscule",
@@ -107,6 +108,7 @@ export const frCatalog: TranslationCatalog = {
   capitalizeFoldersConfirmButton: "Uniformiser",
   capitalizeFoldersSectionLabel: "Dossiers",
   capitalizeFilesSectionLabel: "Fichiers synchronisés",
+  capitalizeFoldersDoneNotice: "Dossiers uniformisés et {count} fichier(s) synchronisé(s).",
   numberExistingAction: "Numéroter les fichiers existants",
   numberExistingTitle: "Numéroter les fichiers existants ?",
   numberExistingSummary:
@@ -114,6 +116,7 @@ export const frCatalog: TranslationCatalog = {
   numberExistingAutoTitle: "Des fichiers existants ne sont pas encore numérotés",
   numberExistingConfirmButton: "Numéroter",
   numberExistingNoneFound: "Tous les fichiers médias sont déjà numérotés.",
+  numberExistingDoneNotice: "{count} fichier(s) existant(s) numéroté(s).",
   unnumberedBadgeSuffix: "à numéroter",
   inboxBannerAction: "Trier…",
   inboxDialogTitle: "Trier les fichiers déposés à la racine",

@@ -20,6 +20,7 @@ import {
 import { mergeEditResults } from "../utils/photoEdits";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { SfIcon } from "./SfIcons";
+import { errorMessage } from "../utils/errors";
 
 const SAFE_CONFIDENCE_THRESHOLD = 88;
 
@@ -266,7 +267,7 @@ export function AIReviewQueue({
           : `Date « ${group.displayLabel} » appliquée sur ${res.updatedCount} photo(s).`,
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusyAction(null);
     }
@@ -286,7 +287,7 @@ export function AIReviewQueue({
           : `Lieu « ${group.placeLabel} » appliqué sur ${res.updatedCount} photo(s).`,
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusyAction(null);
     }
@@ -315,7 +316,7 @@ export function AIReviewQueue({
           : `Légendes enregistrées sur ${merged.updatedCount} photo(s).`,
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusyAction(null);
     }
@@ -345,7 +346,7 @@ export function AIReviewQueue({
           : `${res.updatedCount} photo(s) pivotée(s) sans perte (${group.degrees}°).`,
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusyAction(null);
     }
@@ -382,7 +383,7 @@ export function AIReviewQueue({
       );
       await onReloadNeeded();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setRestoreProgress(null);
       setBusyAction(null);
@@ -433,7 +434,7 @@ export function AIReviewQueue({
         t.aiQueueSafeAppliedNotice.replace("{count}", String(merged.updatedCount)),
       );
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : String(err));
+      onError(errorMessage(err));
     } finally {
       setBusyAction(null);
     }

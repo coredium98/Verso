@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
+import { errorMessage } from "../utils/errors";
 
 interface CachedScopeEntry {
   items: MediaMetadataDTO[];
@@ -167,7 +168,7 @@ export function useFolderMedia(
         setStreamingMetadata(hasPendingStream);
       } catch (err: unknown) {
         if (seq === requestSeqRef.current && activeScopeKeyRef.current === key) {
-          onErrorRef.current(err instanceof Error ? err.message : String(err));
+          onErrorRef.current(errorMessage(err));
         }
       } finally {
         if (seq === requestSeqRef.current && activeScopeKeyRef.current === key) {

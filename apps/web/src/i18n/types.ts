@@ -88,6 +88,7 @@ export interface TranslationCatalog {
   trimSpacesConfirmButton: string;
   trimSpacesNoneFound: string;
   trimSpacesAutoOfferTitle: string;
+  trimSpacesDoneNotice: string;
   capitalizeFoldersAction: string;
   capitalizeFoldersTitle: string;
   capitalizeFoldersAutoTitle: string;
@@ -97,12 +98,14 @@ export interface TranslationCatalog {
   capitalizeFoldersConfirmButton: string;
   capitalizeFoldersSectionLabel: string;
   capitalizeFilesSectionLabel: string;
+  capitalizeFoldersDoneNotice: string;
   numberExistingAction: string;
   numberExistingTitle: string;
   numberExistingSummary: string;
   numberExistingAutoTitle: string;
   numberExistingConfirmButton: string;
   numberExistingNoneFound: string;
+  numberExistingDoneNotice: string;
   unnumberedBadgeSuffix: string;
   inboxBannerAction: string;
   inboxDialogTitle: string;

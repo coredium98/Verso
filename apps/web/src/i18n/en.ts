@@ -97,6 +97,7 @@ export const enCatalog: TranslationCatalog = {
   trimSpacesConfirmButton: "Clean Filenames",
   trimSpacesNoneFound: "No stray spaces found in this folder tree.",
   trimSpacesAutoOfferTitle: "Stray spaces were detected in this folder",
+  trimSpacesDoneNotice: "Cleaned {count} filename(s).",
   capitalizeFoldersAction: "Capitalize Folders",
   capitalizeFoldersTitle: "Capitalize first letter of subfolders?",
   capitalizeFoldersAutoTitle: "Some subfolders start with a lowercase letter",
@@ -107,6 +108,7 @@ export const enCatalog: TranslationCatalog = {
   capitalizeFoldersConfirmButton: "Capitalize",
   capitalizeFoldersSectionLabel: "Folders",
   capitalizeFilesSectionLabel: "Synced filenames",
+  capitalizeFoldersDoneNotice: "Capitalized folders and synced {count} filename(s).",
   numberExistingAction: "Number Existing Files",
   numberExistingTitle: "Number existing unnumbered files?",
   numberExistingSummary:
@@ -114,6 +116,7 @@ export const enCatalog: TranslationCatalog = {
   numberExistingAutoTitle: "Some existing files are not numbered yet",
   numberExistingConfirmButton: "Number Files",
   numberExistingNoneFound: "All media files are already numbered.",
+  numberExistingDoneNotice: "Numbered {count} existing file(s).",
   unnumberedBadgeSuffix: "unnumbered",
   inboxBannerAction: "Sort…",
   inboxDialogTitle: "Sort files dropped in parent folder",

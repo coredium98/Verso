@@ -5,6 +5,7 @@ import type { ContactFaceCropDTO, CreateContactResultDTO, UILanguage } from "../
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
+import { errorMessage } from "../utils/errors";
 
 export interface CreateContactModalProps {
   initialName: string;
@@ -86,7 +87,7 @@ export function CreateContactModal({
       }
       onCreated(res);
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setErrorMsg(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
