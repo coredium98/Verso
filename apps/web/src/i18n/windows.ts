@@ -14,6 +14,7 @@ type WindowsText =
   | "toggleSidebarTooltip"
   | "toggleInspectorTooltip"
   | "quickLookAction"
+  | "openWithOther"
   | "trashPhotosAction"
   | "trashedPhotosNotice"
   | "activityTrashed"
@@ -47,6 +48,7 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     toggleSidebarTooltip: "Toggle Sidebar",
     toggleInspectorTooltip: "Toggle Inspector",
     quickLookAction: "Open",
+    openWithOther: "Choose another app",
     trashPhotosAction: "Delete",
     trashedPhotosNotice: "Moved {count} photo(s) to the Recycle Bin.",
     activityTrashed: "Moved to the Recycle Bin",
@@ -83,6 +85,7 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     toggleSidebarTooltip: "Afficher/masquer la barre latérale",
     toggleInspectorTooltip: "Afficher/masquer l'inspecteur",
     quickLookAction: "Ouvrir",
+    openWithOther: "Choisir une autre application",
     trashPhotosAction: "Supprimer",
     trashedPhotosNotice: "{count} photo(s) mise(s) à la Corbeille.",
     activityTrashed: "Mise à la Corbeille",

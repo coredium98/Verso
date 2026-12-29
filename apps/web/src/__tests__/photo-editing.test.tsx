@@ -153,8 +153,8 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
       case "listPhotoApps":
         return [
           { id: "/System/Applications/Preview.app", name: "Preview", isDefault: true },
-          { id: "/Applications/Photoshop.app", name: "Photoshop" },
-          { id: "/Applications/Pixelmator.app", name: "Pixelmator" },
+          { id: "/Applications/Photoshop.app", name: "Photoshop", isDefault: false },
+          { id: "/Applications/Pixelmator.app", name: "Pixelmator", isDefault: false },
         ];
       case "openPhotosWith":
         return { ok: true };
@@ -469,8 +469,24 @@ describe("photos as files", () => {
     expect(host.sent("openPhotosWith")[0].payload).toEqual({ filePaths: ["/archive/1978/a.jpg"] });
   });
 
+  it("follows the habits of Explorer on Windows", () => {
+    const apps = [
+      { id: "photos", name: "Photos", isDefault: true },
+      { id: "paint", name: "Paint", isDefault: false },
+    ];
+    const habits = { setsDefaultApart: false, canChooseAnother: true };
+    const menu = openWithMenu(apps, getCatalog("fr", "windows"), habits, () => {});
+    expect(menu.map((entry) => entry.label ?? "-")).toEqual([
+      "Photos",
+      "Paint",
+      "-",
+      "Choisir une autre application",
+    ]);
+  });
+
   it("tells when no app opens the photos together", () => {
-    const [none] = openWithMenu([], t, false, () => {});
+    const habits = { setsDefaultApart: false, canChooseAnother: false };
+    const [none] = openWithMenu([], t, habits, () => {});
     expect(none.label).toBe(t.openWithNoApp);
     expect(none.onSelect).toBeUndefined();
   });

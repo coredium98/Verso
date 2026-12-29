@@ -83,23 +83,33 @@ export function subfolderMenu(
   return entries;
 }
 
-/** The apps that open photos, like in the Finder: the usual one, the others, then a free choice. */
+/** What differs between the Finder and Explorer in the same menu. */
+interface OpenWithHabits {
+  /** The Finder names the default app and sets it apart. In Explorer, it only leads the list. */
+  setsDefaultApart: boolean;
+  /** Windows lets a person choose another app for one file at a time. */
+  canChooseAnother: boolean;
+}
+
+/** The apps that open photos: the default one, the others, then a free choice. */
 export function openWithMenu(
   apps: PhotoAppDTO[],
   t: TranslationCatalog,
-  canChooseAnother: boolean,
+  { setsDefaultApart, canChooseAnother }: OpenWithHabits,
   open: (appID?: string) => void,
 ): ContextMenuEntry[] {
   const entry = ({ id, name, icon, isDefault }: PhotoAppDTO): ContextMenuEntry => ({
     id,
     icon,
-    label: isDefault ? fill(t.openWithDefault, { name }) : name,
+    label: isDefault && setsDefaultApart ? fill(t.openWithDefault, { name }) : name,
     onSelect: () => open(id),
   });
   const another = { id: "other", label: t.openWithOther, onSelect: () => open() };
+  // The system gives the default app first.
+  const apart = setsDefaultApart ? apps.filter((app) => app.isDefault).length : 0;
   const groups = [
-    apps.filter((app) => app.isDefault).map(entry),
-    apps.filter((app) => !app.isDefault).map(entry),
+    apps.slice(0, apart).map(entry),
+    apps.slice(apart).map(entry),
     canChooseAnother ? [another] : [],
   ].filter((group) => group.length > 0);
   if (groups.length === 0) return [{ id: "none", label: t.openWithNoApp }];

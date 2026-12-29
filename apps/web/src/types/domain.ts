@@ -365,9 +365,9 @@ export interface MediaMetadataDTO {
 export interface PhotoAppDTO {
   id: string;
   name: string;
-  /** The system opens these photos with it. Absent when unknown. */
-  isDefault?: boolean;
-  /** A small PNG picture, as a data URL. Absent on Windows. */
+  /** The system opens these photos with it. */
+  isDefault: boolean;
+  /** A small PNG picture, as a data URL. Absent when the system has none. */
   icon?: string;
 }
 

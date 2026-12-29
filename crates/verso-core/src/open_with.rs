@@ -10,9 +10,14 @@ pub struct PhotoApp {
     pub id: String,
     /// The name that a person knows.
     pub name: String,
+    /// The system opens all of these photos with it.
+    pub is_default: bool,
+    /// A small PNG picture, as a data URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
-/// The programs that open all of these photos.
+/// The programs that open all of these photos: the default one, then the others by name.
 pub fn apps_for(photos: &[PathBuf]) -> Vec<PhotoApp> {
     system::apps_for(photos)
 }
@@ -48,20 +53,32 @@ mod system {
 #[cfg(windows)]
 mod system {
     use super::PhotoApp;
+    use crate::naming::name_key;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use image::{DynamicImage, ImageFormat, RgbaImage};
     use std::collections::BTreeSet;
+    use std::io::Cursor;
     use std::path::{Path, PathBuf};
     use std::thread;
-    use windows::core::{Error, Result, HSTRING, PWSTR};
+    use windows::core::{Error, Result, HSTRING, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{E_FAIL, ERROR_CANCELLED};
-    use windows::Win32::System::Com::{
-        CoInitializeEx, CoTaskMemFree, CoUninitialize, IDataObject, COINIT_APARTMENTTHREADED,
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICImagingFactory,
+        WICConvertBitmapSource,
     };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IDataObject,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Controls::{IImageList, ILD_TRANSPARENT};
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
-        BHID_DataObject, IAssocHandler, ILCreateFromPathW, ILFree, SHAssocEnumHandlers,
-        SHCreateShellItemArrayFromIDLists, SHOpenWithDialog, ASSOC_FILTER_RECOMMENDED, OAIF_EXEC,
-        OPENASINFO,
+        AssocQueryStringW, BHID_DataObject, IAssocHandler, ILCreateFromPathW, ILFree,
+        SHAssocEnumHandlers, SHCreateShellItemArrayFromIDLists, SHGetImageList,
+        SHLoadIndirectString, SHOpenWithDialog, Shell_GetCachedImageIndexW, ASSOCF_NONE,
+        ASSOCSTR_FRIENDLYAPPNAME, ASSOC_FILTER_RECOMMENDED, OAIF_EXEC, OPENASINFO, SHIL_LARGE,
     };
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 
     /// The programs of Windows must be asked from a thread of their own kind.
     fn in_shell_thread<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Result<T> {
@@ -98,7 +115,8 @@ mod system {
         }
     }
 
-    fn handlers(extension: &str) -> Result<Vec<(PhotoApp, IAssocHandler)>> {
+    /// Each program, how the system names it and the name that a person knows.
+    fn handlers(extension: &str) -> Result<Vec<(String, String, IAssocHandler)>> {
         // SAFETY: the text lives until the call ends, and each object is only used on this thread.
         unsafe {
             let found = SHAssocEnumHandlers(&HSTRING::from(extension), ASSOC_FILTER_RECOMMENDED)?;
@@ -111,7 +129,7 @@ mod system {
                     return Ok(handlers);
                 };
                 if let (Ok(id), Ok(name)) = (taken(handler.GetName()), taken(handler.GetUIName())) {
-                    handlers.push((PhotoApp { id, name }, handler));
+                    handlers.push((id, name, handler));
                 }
             }
         }
@@ -120,18 +138,115 @@ mod system {
     pub fn apps_for(photos: &[PathBuf]) -> Vec<PhotoApp> {
         let extensions: BTreeSet<String> = photos.iter().map(|photo| extension(photo)).collect();
         let find = || {
-            let mut common: Option<Vec<PhotoApp>> = None;
+            let mut common = None;
             for extension in &extensions {
-                let apps: Vec<PhotoApp> =
-                    handlers(extension)?.into_iter().map(|(app, _)| app).collect();
+                let apps = handlers(extension)?;
                 common = Some(match common {
                     None => apps,
-                    Some(known) => known.into_iter().filter(|app| apps.contains(app)).collect(),
+                    Some(mut known) => {
+                        known.retain(|(id, ..)| apps.iter().any(|(other, ..)| other == id));
+                        known
+                    }
                 });
             }
-            Ok(common.unwrap_or_default())
+            // Photos of two formats can have two usual programs. Then none is the default of both.
+            let mut defaults = extensions.iter().map(|extension| default_name(extension));
+            let first = defaults.next().flatten();
+            let default = first.filter(|name| defaults.all(|other| other.as_ref() == Some(name)));
+
+            let mut apps: Vec<PhotoApp> = common
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, name, handler)| {
+                    let is_default = default.as_ref() == Some(&name);
+                    PhotoApp { icon: icon(&handler), id, name, is_default }
+                })
+                .collect();
+            apps.sort_by_cached_key(|app| (!app.is_default, name_key(&app.name)));
+            Ok(apps)
         };
         in_shell_thread(find).unwrap_or_default()
+    }
+
+    fn text_of(buffer: &[u16]) -> Option<String> {
+        let text = buffer.split(|unit| *unit == 0).next()?;
+        String::from_utf16(text).ok().filter(|text| !text.is_empty())
+    }
+
+    /// The program that opens this format after a double click.
+    fn default_name(extension: &str) -> Option<String> {
+        let mut buffer = [0; 512];
+        let mut length = buffer.len() as u32;
+        let (extension, name) = (HSTRING::from(extension), PWSTR(buffer.as_mut_ptr()));
+        // SAFETY: Windows writes at most `length` units in the buffer.
+        let read = unsafe {
+            AssocQueryStringW(
+                ASSOCF_NONE,
+                ASSOCSTR_FRIENDLYAPPNAME,
+                &extension,
+                PCWSTR::null(),
+                Some(name),
+                &mut length,
+            )
+        };
+        read.is_ok().then(|| text_of(&buffer)).flatten()
+    }
+
+    /// The icon of a program, twice as large as it is shown, for sharp displays.
+    fn icon(handler: &IAssocHandler) -> Option<String> {
+        let (mut path, mut index) = (PWSTR::null(), 0);
+        // SAFETY: both places live until the call returns.
+        let found = unsafe { handler.GetIconLocation(&mut path, &mut index) };
+        let path = taken(found.map(|()| path)).ok()?;
+        let picture = if path.starts_with('@') {
+            packaged_picture(&path)?
+        } else {
+            shell_picture(&path, index).ok()?
+        };
+        let mut png = Cursor::new(Vec::new());
+        picture.write_to(&mut png, ImageFormat::Png).ok()?;
+        Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))
+    }
+
+    /// An app of the Microsoft Store names a picture among its resources instead of a file.
+    fn packaged_picture(resource: &str) -> Option<DynamicImage> {
+        let mut buffer = [0; 1024];
+        // SAFETY: Windows writes at most the length of the buffer.
+        unsafe { SHLoadIndirectString(&HSTRING::from(resource), &mut buffer, None).ok()? };
+        Some(image::open(text_of(&buffer)?).ok()?.thumbnail(32, 32))
+    }
+
+    /// Reads the icon from the cache that Explorer uses.
+    pub(super) fn shell_picture(path: &str, index: i32) -> Result<DynamicImage> {
+        let failed = || Error::from_hresult(E_FAIL);
+        // SAFETY: every object belongs to this thread, and the icon is given back once.
+        unsafe {
+            let position = Shell_GetCachedImageIndexW(&HSTRING::from(path), index, 0);
+            if position < 0 {
+                return Err(failed());
+            }
+            let icons: IImageList = SHGetImageList(SHIL_LARGE as i32)?;
+            let icon = icons.GetIcon(position, ILD_TRANSPARENT.0)?;
+            let pixels = pixels_of(icon);
+            let _ = DestroyIcon(icon);
+            let (width, height, pixels) = pixels?;
+            let picture = RgbaImage::from_raw(width, height, pixels).ok_or_else(failed)?;
+            Ok(DynamicImage::ImageRgba8(picture))
+        }
+    }
+
+    /// # Safety
+    /// The icon must stay valid until the call returns.
+    unsafe fn pixels_of(icon: HICON) -> Result<(u32, u32, Vec<u8>)> {
+        let factory: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let bitmap = factory.CreateBitmapFromHICON(icon)?;
+        let bitmap = WICConvertBitmapSource(&GUID_WICPixelFormat32bppRGBA, &bitmap)?;
+        let (mut width, mut height) = (0, 0);
+        bitmap.GetSize(&mut width, &mut height)?;
+        let mut pixels = vec![0; (width * height * 4) as usize];
+        bitmap.CopyPixels(std::ptr::null(), width * 4, &mut pixels)?;
+        Ok((width, height, pixels))
     }
 
     /// The photos, in the form that programs receive them from Explorer.
@@ -155,8 +270,8 @@ mod system {
     pub fn open(photos: &[PathBuf], app: &str) -> std::result::Result<(), String> {
         let run = || {
             let handlers = handlers(&extension(&photos[0]))?;
-            let handler = handlers.into_iter().find(|(found, _)| found.id == app);
-            let (_, handler) = handler.ok_or_else(|| Error::from_hresult(E_FAIL))?;
+            let handler = handlers.into_iter().find(|(id, ..)| id == app);
+            let (_, _, handler) = handler.ok_or_else(|| Error::from_hresult(E_FAIL))?;
             // SAFETY: both objects belong to this thread.
             unsafe { handler.Invoke(&data_object(photos)?) }
         };
@@ -167,7 +282,7 @@ mod system {
         let run = || {
             let path = native(photo);
             let question = OPENASINFO {
-                pcszFile: windows::core::PCWSTR(path.as_ptr()),
+                pcszFile: PCWSTR(path.as_ptr()),
                 oaifInFlags: OAIF_EXEC,
                 ..Default::default()
             };
@@ -189,9 +304,20 @@ mod system {
             let photo = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/camera.jpg");
             let apps = apps_for(&[photo.clone()]);
             assert!(apps.iter().all(|app| !app.id.is_empty() && !app.name.is_empty()), "{apps:?}");
+            // At most one program is the default, and it comes first.
+            assert!(apps.iter().skip(1).all(|app| !app.is_default), "{apps:?}");
             assert_eq!(apps_for(&[photo.clone(), photo.clone()]), apps);
             assert!(open(&[photo.clone()], "absent.exe").is_err());
             in_shell_thread(|| data_object(&[photo.clone(), photo.clone()]).map(drop)).unwrap();
+        }
+
+        #[test]
+        fn a_program_is_shown_with_its_icon() {
+            let explorer = format!(r"{}\explorer.exe", std::env::var("windir").unwrap());
+            let picture = in_shell_thread(|| shell_picture(&explorer, 0)).unwrap().to_rgba8();
+            assert!(picture.width() >= 16 && picture.width() == picture.height());
+            let has = |visible: bool| picture.pixels().any(|pixel| (pixel.0[3] > 0) == visible);
+            assert!(has(true) && has(false), "a drawing on a transparent background");
         }
     }
 }
