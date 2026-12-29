@@ -121,6 +121,8 @@ impl RuleBook {
             }),
             "useBackupFolder" => parse(command, payload)
                 .and_then(|folder: PathBuf| answer(self.choose_backup_folder(&folder)?)),
+            "restoreBackupTo" => parse(command, payload)
+                .and_then(|folder: PathBuf| answer(self.restore_everything(&folder)?)),
             "useContactsFile" => parse(command, payload)
                 .and_then(|file: PathBuf| answer(self.import_contacts(&file)?)),
             "writeQuestionnaire" => parse(command, payload).and_then(|request: AskFamily| {

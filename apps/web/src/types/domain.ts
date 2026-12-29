@@ -772,6 +772,7 @@ export interface ArchivalInventoryResultDTO {
 /** How far a backup is. */
 export interface BackupProgressDTO {
   isChecking: boolean;
+  isRestoring: boolean;
   isStopping: boolean;
   doneCount: number;
   totalCount: number;
@@ -795,4 +796,25 @@ export interface BackupStatusDTO extends BackupOptionsDTO {
   completedAt: string | null;
   safeCount: number;
   notices: { text: string; files: string[] }[];
+  /** The disk has copies, of this computer or of another one. */
+  hasCopies: boolean;
+  /** What the latest restoration did, in the person's language. */
+  restored: string | null;
+}
+
+/** Photos of the backup that are not in the watched folders anymore. */
+export interface LostPhotosDTO {
+  /** The latest first. */
+  moments: LostMomentDTO[];
+  /** Where the person can look by themselves. */
+  earlierFolder: string | null;
+}
+
+export interface LostMomentDTO {
+  id: string;
+  /** The backup that noticed it, in local time. `null` since the latest backup. */
+  date: string | null;
+  count: number;
+  /** The first ones only. */
+  files: string[];
 }

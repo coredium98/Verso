@@ -538,6 +538,18 @@ export interface TranslationCatalog {
   backupCloud: string;
   backupCloudNote: string;
   backupDisconnected: string;
+  backupRestoring: string;
+  restoreButton: string;
+  restoreTitle: string;
+  restoreNote: string;
+  restoreLooking: string;
+  restoreNothing: string;
+  restoreSinceLatest: string;
+  restoreBefore: string;
+  restoreMore: string;
+  restoreHere: string;
+  restoreEverything: string;
+  restoreEarlier: string;
   suggestionEventDateLabel: string;
   estimateLabel: string;
   estimateDay: string;

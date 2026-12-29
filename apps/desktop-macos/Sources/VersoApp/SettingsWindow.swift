@@ -234,6 +234,28 @@ final class SettingsModel {
         await changeBackup { try await $0.folders.forward("setBackupOptions", payload: options) }
     }
 
+    func findLostPhotos() async throws -> LostPhotos {
+        let found = try await daemon.folders.forward("findLostPhotos", payload: "{}")
+        return try JSONDecoder().decode(LostPhotos.self, from: Data(found.text.utf8))
+    }
+
+    func restorePhotos(of moments: Set<String>) async {
+        await changeBackup {
+            let payload = String(decoding: try JSONEncoder().encode(["moments": moments.sorted()]), as: UTF8.self)
+            return try await $0.folders.forward("restorePhotos", payload: payload)
+        }
+        await followBackup()
+    }
+
+    func restoreEverything() async {
+        await changeBackup { try await $0.exports.restoreEverything() }
+        await followBackup()
+    }
+
+    func show(folder: String) {
+        daemon.revealInFinder(path: folder)
+    }
+
     func stopBackup() async {
         await changeBackup { try await $0.folders.forward("stopBackup", payload: "{}") }
     }

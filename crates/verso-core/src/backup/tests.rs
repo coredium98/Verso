@@ -441,3 +441,189 @@ fn tells_once_what_went_wrong_and_when_the_backup_is_old() {
     assert_eq!(home.backup.take_news(now_ms()), Some(News::NeedsAttention));
     assert_eq!(home.backup.take_news(now_ms()), None);
 }
+
+impl Home {
+    fn lost(&self) -> Vec<Lost> {
+        self.backup.find_lost(&self.sources(), |_| false).unwrap()
+    }
+
+    fn lost_names(&self) -> Vec<String> {
+        self.lost().into_iter().map(|lost| format!("{} {}", lost.key, lost.moment == "latest")).collect()
+    }
+
+    fn wait(&self) -> Restored {
+        let start = Instant::now();
+        while self.backup.status(&[]).progress.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(20), "the restoration did not end");
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.backup.status(&[]).restored.unwrap()
+    }
+
+    fn put_back(&self) -> Restored {
+        self.backup.put_back(self.lost()).unwrap();
+        self.wait()
+    }
+
+    fn copy_everything_to(&self, folder: &Path) -> Restored {
+        self.backup.copy_everything_to(folder, "Restored", &self.sources()).unwrap();
+        self.wait()
+    }
+
+    fn photo(&self, name: &str) -> String {
+        fs::read_to_string(self.photos.join(name)).unwrap()
+    }
+}
+
+#[test]
+fn photos_that_left_before_or_after_the_latest_backup_come_back_at_their_place() {
+    let home = Home::new();
+    for name in ["Lake/a.jpg", "Lake/b.jpg", "c.jpg", "d.jpg"] {
+        home.write(name, &format!("photo {name}"));
+    }
+    home.run();
+    let modified = fs::metadata(home.photos.join("Lake/a.jpg")).unwrap().modified().unwrap();
+    fs::remove_dir_all(home.photos.join("Lake")).unwrap();
+    home.write("d.jpg", "a longer photo d");
+    home.run();
+    fs::remove_file(home.photos.join("c.jpg")).unwrap();
+
+    // macOS writes such files itself on the disks of other systems.
+    let archive = fs::read_dir(home.root().join("Earlier versions")).unwrap().next().unwrap().unwrap();
+    let hidden = archive.path().join("Photos/Lake/._a.jpg");
+    fs::write(&hidden, "details").unwrap();
+
+    // The earlier version of `d.jpg` is not lost: a newer one has its place.
+    let expected = ["Photos/c.jpg true", "Photos/Lake/a.jpg false", "Photos/Lake/b.jpg false"];
+    assert_eq!(home.lost_names(), expected);
+    let restored = home.put_back();
+    assert_eq!((restored.count, restored.missing_count, restored.stop), (3, 0, None));
+    for name in ["Lake/a.jpg", "Lake/b.jpg", "c.jpg"] {
+        assert_eq!(home.photo(name), format!("photo {name}"));
+    }
+    assert_eq!(home.photo("d.jpg"), "a longer photo d");
+    assert_eq!(fs::metadata(home.photos.join("Lake/a.jpg")).unwrap().modified().unwrap(), modified);
+    // No hidden file stays behind.
+    assert_eq!(fs::read_dir(home.photos.join("Lake")).unwrap().count(), 2);
+    assert!(home.lost().is_empty());
+    fs::remove_file(hidden).unwrap();
+    assert_eq!(home.earlier(), ["Photos/Lake/a.jpg=photo Lake/a.jpg", "Photos/Lake/b.jpg=photo Lake/b.jpg", "Photos/d.jpg=photo d.jpg"]);
+}
+
+#[test]
+fn a_photo_that_only_moved_is_not_lost() {
+    let home = Home::new();
+    home.write("a.jpg", "one");
+    home.write("b.jpg", "two");
+    home.write("c.jpg", "six");
+    home.run();
+    fs::create_dir(home.photos.join("Trip")).unwrap();
+    fs::rename(home.photos.join("a.jpg"), home.photos.join("Trip/z.jpg")).unwrap();
+    // Same size, and nearly the same date as the others.
+    fs::remove_file(home.photos.join("b.jpg")).unwrap();
+    fs::rename(home.photos.join("c.jpg"), home.photos.join("new name.jpg")).unwrap();
+    fs::write(home.photos.join("new name.jpg"), "edited").unwrap();
+    assert_eq!(home.lost_names(), ["Photos/b.jpg true", "Photos/c.jpg true"]);
+    let was_renamed = |path: &Path| path.ends_with("c.jpg");
+    let lost = home.backup.find_lost(&home.sources(), was_renamed).unwrap();
+    assert_eq!(lost.len(), 1);
+}
+
+#[test]
+fn a_photo_that_arrives_meanwhile_is_never_replaced() {
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    home.run();
+    fs::remove_file(home.photos.join("a.jpg")).unwrap();
+    let lost = home.lost();
+    home.write("a.jpg", "another photo");
+    home.backup.put_back(lost).unwrap();
+    let restored = home.wait();
+    assert_eq!((restored.count, restored.missing_count), (0, 1));
+    assert_eq!(home.photo("a.jpg"), "another photo");
+    assert_eq!(fs::read_dir(&home.photos).unwrap().count(), 1);
+}
+
+#[test]
+fn a_damaged_copy_does_not_come_back_as_a_good_photo() {
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    home.run();
+    fs::remove_file(home.photos.join("a.jpg")).unwrap();
+    fs::write(home.root().join("Photos/a.jpg"), "phXto").unwrap();
+    let restored = home.put_back();
+    assert_eq!((restored.count, restored.missing[0].reason), (0, Reason::Damaged));
+    assert_eq!(fs::read_dir(&home.photos).unwrap().count(), 0);
+}
+
+#[test]
+fn a_watched_folder_that_is_away_is_not_made_again() {
+    let home = Home::new();
+    home.write("Lake/a.jpg", "photo");
+    home.run();
+    fs::remove_dir_all(home.photos.join("Lake")).unwrap();
+    let lost = home.lost();
+    fs::remove_dir(&home.photos).unwrap();
+    assert!(home.lost().is_empty());
+    home.backup.put_back(lost).unwrap();
+    assert_eq!(home.wait().stop, Some(Stop::Disconnected));
+    assert!(!home.photos.exists());
+}
+
+#[test]
+fn another_computer_copies_everything_and_can_continue() {
+    let home = Home::new();
+    home.write("Lake/a.jpg", "photo a");
+    home.write("b.jpg", "photo b");
+    home.run();
+
+    let new = home.base.join("New computer");
+    fs::create_dir(&new).unwrap();
+    let other = Home { backup: Home::open(&new), base: new.clone(), photos: new.join("None"), disk: home.disk.clone() };
+    assert!(!other.backup.status(&[]).has_copies);
+    other.backup.choose(&other.disk, &[]).unwrap();
+    assert!(other.backup.status(&[]).has_copies);
+    // The folders of the other computer are not here.
+    assert!(other.backup.find_lost(&home.sources()[..0], |_| false).unwrap().is_empty());
+
+    let place = new.join("Restored/Photos");
+    let restored = other.copy_everything_to(&new);
+    assert_eq!((restored.count, restored.present_count), (2, 0));
+    assert_eq!(fs::read_to_string(place.join("Lake/a.jpg")).unwrap(), "photo a");
+
+    fs::remove_file(place.join("b.jpg")).unwrap();
+    fs::write(place.join("Lake/a.jpg"), "changed since").unwrap();
+    let restored = other.copy_everything_to(&new);
+    assert_eq!((restored.count, restored.present_count), (2, 0));
+    assert_eq!(fs::read_to_string(place.join("Lake/a.jpg")).unwrap(), "changed since");
+    assert_eq!(fs::read_to_string(place.join("Lake/a (2).jpg")).unwrap(), "photo a");
+    assert_eq!(other.copy_everything_to(&new).present_count, 2);
+}
+
+#[test]
+fn everything_is_not_copied_into_a_watched_folder_or_into_the_backup() {
+    let home = Home::new();
+    home.write("Lake/a.jpg", "photo");
+    home.run();
+    for folder in [home.photos.clone(), home.photos.join("Lake"), home.root(), home.root().join("Photos")] {
+        let refused = home.backup.copy_everything_to(&folder, "Restored", &home.sources());
+        assert_eq!(refused.unwrap_err(), Problem::RestorePlaceNotUsable, "{}", folder.display());
+    }
+    assert_eq!(home.copies("Photos"), ["Lake/a.jpg=photo"]);
+}
+
+#[test]
+fn a_list_that_points_outside_is_not_followed() {
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    home.run();
+    let list = home.root().join("Verso-Backup.json");
+    let text = fs::read_to_string(&list).unwrap().replace("Photos/a.jpg", "Photos/../../escaped.jpg");
+    fs::write(&list, text).unwrap();
+    fs::write(home.disk.join("escaped.jpg"), "photo").unwrap();
+    fs::remove_file(home.photos.join("a.jpg")).unwrap();
+    assert!(home.lost().is_empty());
+    let out = home.base.join("Out");
+    fs::create_dir(&out).unwrap();
+    assert_eq!(home.copy_everything_to(&out).count, 0);
+}

@@ -7,10 +7,9 @@ use crate::naming::name_key;
 use crate::rules::{is_skipped_folder, iso_now};
 use crate::safe_file::{first_path, rename_without_replacing, write_atomically, TemporaryFile};
 use crate::state_store::StateStore;
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, File, Metadata};
-use std::io::{self, ErrorKind, Read};
+use std::fs::{self, Metadata};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -19,7 +18,6 @@ const SETTINGS: &str = "Verso-Settings.json";
 const PARTIAL: &str = ".verso-partial";
 
 const SAVE_EVERY: Duration = Duration::from_secs(30);
-const READ_SIZE: usize = 1024 * 1024;
 
 /// Files that a system makes by itself, for itself.
 const SYSTEM_FILES: &[&str] = &["thumbs.db", "desktop.ini", "icon\r"];
@@ -281,7 +279,7 @@ impl<'a> Pass<'a> {
         if is_only_in_cloud(&original.path) {
             return Ok(true);
         }
-        match self.read(&original.path) {
+        match self.backup.read(&original.path) {
             Ok(content) => Ok(content == sha256),
             Err(error) if error.kind() == ErrorKind::Interrupted => Err(cancelled()),
             // The copy fails too, and says why.
@@ -349,7 +347,7 @@ impl<'a> Pass<'a> {
             self.show(&original);
             let path = self.root.join(&key);
             let Some(known) = self.manifest.files.get(&key).cloned() else { continue };
-            let copy = match self.read(&path) {
+            let copy = match self.backup.read(&path) {
                 Ok(copy) => Some(copy),
                 Err(error) if error.kind() == ErrorKind::Interrupted => return Err(cancelled()),
                 Err(_) if !self.root.is_dir() => return Err((Stop::Disconnected, String::new())),
@@ -360,7 +358,7 @@ impl<'a> Pass<'a> {
             let source = if is_only_in_cloud(&original.path) {
                 Ok(known.sha256.clone())
             } else {
-                self.read(&original.path)
+                self.backup.read(&original.path)
             };
             match source {
                 Err(error) if error.kind() == ErrorKind::Interrupted => return Err(cancelled()),
@@ -404,7 +402,7 @@ impl<'a> Pass<'a> {
             return Err(Failure::File(Reason::OnlyInCloud, String::new()));
         }
         // Reading it downloads it. Copying first could copy the empty file.
-        let brought = match self.read(&original.path) {
+        let brought = match self.backup.read(&original.path) {
             Ok(_) => self.bring(key, original, loose),
             Err(error) => Err(self.failure(original, error)),
         };
@@ -428,7 +426,7 @@ impl<'a> Pass<'a> {
         let has_file = look_of(&target).is_some_and(|(size, _)| size == original.look.0);
         let needs_content = has_file || candidates.iter().any(|index| !loose.all[*index].is_settled);
         if needs_content {
-            let sha256 = self.read(&original.path).map_err(|error| self.failure(original, error))?;
+            let sha256 = self.backup.read(&original.path).map_err(|error| self.failure(original, error))?;
             let is_same = |index: &usize| {
                 let copy = &loose.all[*index];
                 !copy.is_settled && copy.sha256 == sha256
@@ -436,7 +434,7 @@ impl<'a> Pass<'a> {
             let own = loose.by_place.get(&name_key(key)).copied();
             // On most disks, `A.jpg` also opens `a.jpg`. That copy still has to change its name.
             let has_own_name = own.is_none_or(|index| loose.all[index].key == key);
-            if has_file && has_own_name && self.read(&target).is_ok_and(|copy| copy == sha256) {
+            if has_file && has_own_name && self.backup.read(&target).is_ok_and(|copy| copy == sha256) {
                 // An interrupted run made it, or only the date of the original changed.
                 if let Some(index) = own {
                     loose.all[index].is_settled = true;
@@ -469,8 +467,8 @@ impl<'a> Pass<'a> {
     /// Copies a file, then reads both again. Returns what they contain.
     fn copy_and_compare(&self, original: &Original, copy: &Path) -> io::Result<String> {
         disk::copy(&original.path, copy)?;
-        let sha256 = self.read(copy)?;
-        if self.read(&original.path)? != sha256 {
+        let sha256 = self.backup.read(copy)?;
+        if self.backup.read(&original.path)? != sha256 {
             return Err(io::Error::new(ErrorKind::InvalidData, "the copy is not the same"));
         }
         Ok(sha256)
@@ -558,25 +556,6 @@ impl<'a> Pass<'a> {
 
     // Reading, progress and problems
 
-    /// What a file contains, as a SHA-256. Stops as soon as the person asks.
-    fn read(&self, path: &Path) -> io::Result<String> {
-        let mut file = File::open(path)?;
-        let mut hasher = Sha256::new();
-        let mut buffer = vec![0; READ_SIZE];
-        loop {
-            if self.backup.is_asked_to_stop() {
-                return Err(ErrorKind::Interrupted.into());
-            }
-            match file.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(count) => hasher.update(&buffer[..count]),
-                Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
-    }
-
     fn failure(&self, original: &Original, error: io::Error) -> Failure {
         if error.kind() == ErrorKind::Interrupted {
             let (stop, detail) = cancelled();
@@ -606,8 +585,7 @@ impl<'a> Pass<'a> {
     }
 
     fn show(&self, original: &Original) {
-        let name = original.path.file_name().map(|name| name.to_string_lossy().into_owned());
-        self.backup.report(|progress| progress.current_filename = name);
+        self.backup.show(&original.path);
     }
 
     fn advance(&self, original: &Original) {

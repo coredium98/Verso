@@ -43,6 +43,8 @@ export function useBackup() {
       change(() => versoBridge.invoke("startBackup", { checkEverything })),
     setOptions: (options: BackupOptionsDTO) =>
       change(() => versoBridge.invoke("setBackupOptions", options)),
+    restore: (moments: string[]) => change(() => versoBridge.invoke("restorePhotos", { moments })),
+    restoreEverything: () => change(() => versoBridge.invoke("restoreEverything", {})),
     stop: () => change(() => versoBridge.invoke("stopBackup")),
   };
 }

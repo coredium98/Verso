@@ -35,6 +35,18 @@ struct BackupSettingsTests {
         #expect(model.backup?.isAutomatic == false)
         #expect(model.backup?.includesCloud == true)
 
+        // A deleted photo comes back, and everything can go to another folder.
+        let photo = photos.appendingPathComponent("a.jpg")
+        try FileManager.default.removeItem(at: photo)
+        let lost = try await model.findLostPhotos()
+        #expect(lost.moments == [LostPhotos.Moment(id: "latest", date: nil, count: 1, files: ["Photos/a.jpg"])])
+        await model.restorePhotos(of: ["latest"])
+        #expect(try Data(contentsOf: photo) == Data("photo".utf8))
+        #expect(model.backup?.restored != nil)
+        _ = try await daemon.exports.restoreEverything(base.path)
+        await model.followBackup()
+        #expect(model.backup?.restored?.contains("1") == true)
+
         // It was just done: nothing starts, but the settings read how it is.
         var looks = 0
         daemon.automaticBackup.looks.add { looks += 1 }
@@ -42,6 +54,10 @@ struct BackupSettingsTests {
         #expect(looks == 1)
         await model.followBackup()
         #expect(model.backup?.completedAt == backup.completedAt)
+
+        let earlier = LostPhotos.Moment(id: "x", date: "2026-12-28T14:03:22", count: 1, files: [])
+        let parts = Calendar.current.dateComponents([.day, .hour, .minute], from: try #require(earlier.noticed))
+        #expect(parts == DateComponents(day: 28, hour: 14, minute: 3))
 
         let date = Date(timeIntervalSince1970: 1_766_934_000)
         #expect(AppText(language: "fr").backupDone(date, count: 1).contains("28 décembre 2025"))

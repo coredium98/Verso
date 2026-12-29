@@ -43,6 +43,7 @@ impl VersoDaemon {
             "createQuestionnaire" => self.create_questionnaire(request),
             "readQuestionnaire" => self.read_questionnaire(request),
             "chooseBackupFolder" => self.choose_backup_folder(request),
+            "restoreEverything" => self.restore_everything(request),
             _ => return None,
         })
     }
@@ -93,6 +94,13 @@ impl VersoDaemon {
     fn choose_backup_folder(&self, request: Request) -> Answer {
         match requested_folder(request, "folderPath") {
             Some(folder) => answer(self.rules.choose_backup_folder(&folder)?),
+            None => answer(self.rules.backup_report()),
+        }
+    }
+
+    fn restore_everything(&self, request: Request) -> Answer {
+        match requested_folder(request, "folderPath") {
+            Some(folder) => answer(self.rules.restore_everything(&folder)?),
             None => answer(self.rules.backup_report()),
         }
     }

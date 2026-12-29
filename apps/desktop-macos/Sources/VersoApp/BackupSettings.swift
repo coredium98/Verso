@@ -5,6 +5,7 @@ import VersoMetadata
 struct BackupStatus: Decodable, Equatable {
     struct Progress: Decodable, Equatable {
         let isChecking: Bool
+        let isRestoring: Bool
         let isStopping: Bool
         let doneCount: Int
         let totalCount: Int
@@ -26,6 +27,8 @@ struct BackupStatus: Decodable, Equatable {
     let completedAt: String?
     let safeCount: Int
     let notices: [Notice]
+    let hasCopies: Bool
+    let restored: String?
 
     var completionDate: Date? {
         completedAt.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
@@ -35,6 +38,7 @@ struct BackupStatus: Decodable, Equatable {
 /// Where the backup goes, how far it is, and what it could not do.
 struct BackupSettings: View {
     let model: SettingsModel
+    @State private var isRestoring = false
 
     private var text: AppText { model.text }
     private var backup: BackupStatus? { model.backup }
@@ -59,10 +63,18 @@ struct BackupSettings: View {
                 } else {
                     waiting(backup)
                 }
+                if let restored = backup.restored, backup.progress == nil {
+                    Label {
+                        Text(restored).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                }
                 ForEach(backup.notices, id: \.self, content: notice)
                 options(backup)
             }
         }
+        .sheet(isPresented: $isRestoring) { RestoreSheet(model: model) }
     }
 
     @ViewBuilder private func running(_ progress: BackupStatus.Progress) -> some View {
@@ -84,6 +96,9 @@ struct BackupSettings: View {
     private func title(of progress: BackupStatus.Progress) -> String {
         if progress.isStopping { return text.stopping }
         guard progress.totalCount > 0 else { return text.backupPreparing }
+        if progress.isRestoring {
+            return text.restoreProgress(done: progress.doneCount, total: progress.totalCount)
+        }
         return text.backupProgress(
             isChecking: progress.isChecking, done: progress.doneCount, total: progress.totalCount
         )
@@ -98,6 +113,9 @@ struct BackupSettings: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
+                if backup.hasCopies {
+                    Button(text.restore) { isRestoring = true }
+                }
                 Spacer()
                 if backup.completedAt != nil {
                     Button(text.checkCopies) { Task { await model.startBackup(checkEverything: true) } }

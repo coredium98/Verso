@@ -165,6 +165,14 @@ final class ExportController {
         return try await core.inBackground { try $0.callJSON("useBackupFolder", folder.path) }
     }
 
+    /// Asks where to copy the photos of the last backup.
+    func restoreEverything(_ path: String? = nil) async throws -> CoreJSON {
+        guard let folder = await folder(path, prompt: text.restoreHere, message: text.restoreHereMessage) else {
+            return try await core.inBackground { try $0.callJSON("getBackupStatus", [String: String]()) }
+        }
+        return try await core.inBackground { try $0.callJSON("restoreBackupTo", folder.path) }
+    }
+
     /// The folder that the command names. Without one, the person chooses it, or cancels.
     private func folder(
         _ path: String?,
