@@ -21,7 +21,12 @@ const FEWEST_PHOTOS: usize = 3;
 /// Likelihood that links two photos.
 const LINK: f32 = 0.6;
 /// Average likelihood between all the photos of a group.
-const WHOLE_GROUP: f32 = 0.45;
+const WHOLE_GROUP: f32 = 0.4;
+/// A few photos can look alike by chance, so they must suit each other better.
+const FEW_PHOTOS: usize = 5;
+const SMALL_GROUP: f32 = 0.65;
+/// Two scenes of one day can have nothing in common, so this only takes a little away.
+const OTHER_SCENE: f32 = -0.15;
 /// Photos of each side that are compared before two groups become one.
 const COMPARED: usize = 12;
 
@@ -112,6 +117,7 @@ fn agree(a: Option<When>, b: Option<When>) -> Option<Option<When>> {
 struct Candidate<'a> {
     photo: &'a MediaMetadataDTO,
     feature_print: &'a [f32],
+    scene_scale: SceneScale,
     scan: &'a PhotoScan,
     look: &'a Look,
     faces: &'a [DetectedFace],
@@ -124,28 +130,36 @@ struct Candidate<'a> {
     rank: usize,
 }
 
-/// How alike two photos of this library usually are. Each system measures it in its own way.
+/// From when another photo counts as the same scene as this one. A flower looks like every other
+/// flower, so each photo is measured against how much it usually looks like the library.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct SceneScale {
     alike: f32,
     same: f32,
 }
 
 impl SceneScale {
-    fn of(index: &PhotoIndex) -> Result<Self, String> {
+    /// `examples` are photos of the whole library.
+    fn of(feature_print: &[f32], examples: &[Vec<f32>]) -> Self {
         const FEWEST_EXAMPLES: usize = 40;
-        let prints = index.some_feature_prints(300)?;
-        if prints.len() < FEWEST_EXAMPLES {
-            return Ok(Self { alike: 0.80, same: 0.88 });
+        /// Nearly the same picture: the photo itself is one of the examples.
+        const ITSELF: f32 = 0.9999;
+        if examples.len() < FEWEST_EXAMPLES {
+            return Self { alike: 0.80, same: 0.88 };
         }
-        let pairs = (0..prints.len()).flat_map(|a| (0..a).map(move |b| (a, b)));
-        let scores = pairs.map(|(a, b)| f64::from(similarity(&prints[a], &prints[b])));
-        let scores: Vec<f64> = scores.filter(|score| *score > -1.0).collect();
-        let count = scores.len().max(1) as f64;
-        let mean = scores.iter().sum::<f64>() / count;
-        let spread = (scores.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / count).sqrt();
-        let alike = (mean + 2.0 * spread).clamp(0.60, 0.94);
-        let same = (mean + 3.0 * spread).clamp(alike + 0.03, 0.98);
-        Ok(Self { alike: alike as f32, same: same as f32 })
+        let scores = examples.iter().map(|example| similarity(feature_print, example));
+        let scores: Vec<f32> = scores.filter(|score| (-1.0..ITSELF).contains(score)).collect();
+        let count = scores.len().max(1) as f32;
+        let mean = scores.iter().sum::<f32>() / count;
+        let spread = (scores.iter().map(|s| (s - mean).powi(2)).sum::<f32>() / count).sqrt();
+        let alike = (mean + 2.1 * spread).clamp(0.55, 0.94);
+        let same = (mean + 3.9 * spread).clamp(alike + 0.03, 0.98);
+        Self { alike, same }
+    }
+
+    /// 0 when the scene starts to look the same, 1 when it surely is. Less than 0 for others.
+    fn place(self, likeness: f32) -> f32 {
+        (likeness - self.alike) / (self.same - self.alike)
     }
 }
 
@@ -165,7 +179,6 @@ impl Comparison {
 
 struct Comparer<'a> {
     candidates: Vec<Candidate<'a>>,
-    scale: SceneScale,
     /// False when the model that found the faces cannot tell that two of them are one person.
     knows_people: bool,
 }
@@ -178,9 +191,11 @@ impl Comparer<'_> {
         let mut found = Comparison::default();
 
         let likeness = similarity(a.feature_print, b.feature_print);
-        if likeness >= self.scale.alike {
-            let share = (likeness - self.scale.alike) / (self.scale.same - self.scale.alike);
-            found.add(0.3 + 0.35 * share.min(1.0), EventClue::Scene);
+        let place = (a.scene_scale.place(likeness) + b.scene_scale.place(likeness)) / 2.0;
+        let likelihood = (0.3 + 0.35 * place).clamp(OTHER_SCENE, 0.65);
+        match place >= 0.0 {
+            true => found.add(likelihood, EventClue::Scene),
+            false => found.likelihood += likelihood,
         }
         match self.compare_clothes(a, b) {
             Clothes { same: 0, changed: 0 } => {}
@@ -190,8 +205,8 @@ impl Comparer<'_> {
             _ => found.add(0.65, EventClue::Clothes),
         }
         match compare_prints(a, b) {
-            0 => found.add(0.1, EventClue::Print),
-            differences => found.likelihood -= 0.3 * differences as f32,
+            0.0 => found.add(0.1, EventClue::Print),
+            difference => found.likelihood -= difference,
         }
         match (a.when, b.when) {
             (Some(_), Some(_)) if when.is_some_and(|when| when.is_exact) => {
@@ -256,15 +271,17 @@ struct Clothes {
     changed: usize,
 }
 
-/// How many things differ between two prints. A roll of film gives prints that are all the same.
-fn compare_prints(a: &Candidate, b: &Candidate) -> usize {
+/// How much two prints differ. A roll of film gives prints that are all the same, but one of them
+/// can be cut.
+fn compare_prints(a: &Candidate, b: &Candidate) -> f32 {
     let (narrow, wide) = (a.look.border.min(b.look.border), a.look.border.max(b.look.border));
     let has_other_border = wide > 0.0 && (narrow == 0.0 || wide - narrow > (wide * 0.3).max(0.012));
     let has_other_shape = (a.shape - b.shape).abs() > 0.06 * a.shape.max(b.shape);
-    [has_other_border, has_other_shape, a.look.is_monochrome != b.look.is_monochrome]
+    let has_other_colors = a.look.is_monochrome != b.look.is_monochrome;
+    [(has_other_border, 0.3), (has_other_colors, 0.3), (has_other_shape, 0.1)]
         .into_iter()
-        .filter(|is_other| *is_other)
-        .count()
+        .filter_map(|(is_other, weight)| is_other.then_some(weight))
+        .sum()
 }
 
 struct Group {
@@ -292,6 +309,7 @@ pub fn find_events(
     let model = models.filter_map(Result::transpose).next().transpose()?.unwrap_or_default();
     let faces = index.faces(&model, &paths)?;
 
+    let examples = index.some_feature_prints(300)?;
     let mut ranks: HashMap<&str, usize> = HashMap::new();
     let mut candidates = Vec::new();
     for photo in &photos {
@@ -311,6 +329,7 @@ pub fn find_events(
         candidates.push(Candidate {
             photo,
             feature_print: print,
+            scene_scale: SceneScale::of(print, &examples),
             scan,
             look,
             faces,
@@ -320,12 +339,12 @@ pub fn find_events(
             rank: *rank,
         });
     }
-    let scale = SceneScale::of(index)?;
-    let comparer = Comparer { candidates, scale, knows_people: tells_people_apart(&model) };
+    let comparer = Comparer { candidates, knows_people: tells_people_apart(&model) };
 
     let mut events: Vec<EventGroup> = group(&comparer)
         .into_iter()
-        .filter(|members| members.len() >= FEWEST_PHOTOS && !is_settled(&comparer, members, &ranks))
+        .filter(|members| members.len() >= FEWEST_PHOTOS && is_sure(&comparer, members))
+        .filter(|members| !is_settled(&comparer, members, &ranks))
         .map(|members| describe(&comparer, &members))
         .collect();
     // First what saves the most work.
@@ -423,6 +442,13 @@ fn join(comparer: &Comparer, a: &Group, b: &Group) -> Option<Option<When>> {
         }
     }
     (total >= WHOLE_GROUP * count as f32).then_some(when)
+}
+
+fn is_sure(comparer: &Comparer, members: &[usize]) -> bool {
+    let pairs = || (0..members.len()).flat_map(|a| (0..a).map(move |b| (members[a], members[b])));
+    let likelihood = |(a, b)| comparer.compare(a, b).map_or(0.0, |found| found.likelihood);
+    members.len() > FEW_PHOTOS
+        || pairs().map(likelihood).sum::<f32>() >= SMALL_GROUP * pairs().count() as f32
 }
 
 /// True when nothing is left to do: these photos are a whole folder, and one of them cannot
@@ -635,6 +661,26 @@ mod tests {
         assert!(day.and(when("1972:03:01 00:30:00").unwrap()).is_some());
         assert!(day.and(when("1972:03:02 00:30:00").unwrap()).is_none());
         assert_eq!([when("0000:00:00 00:00:00"), when("1974"), when("été 1974")], [None; 3]);
+    }
+
+    #[test]
+    fn a_likeness_counts_less_for_a_photo_that_looks_like_many_others() {
+        // Flowers all share a direction, and rooms are far from each other.
+        let vector = |shared: f32, own: usize| {
+            let mut values = vec![0.0; 81];
+            values[0] = shared;
+            values[own] = (1.0 - shared * shared).sqrt();
+            values
+        };
+        let flowers = (1..=40).map(|own| vector(0.8, own));
+        let library: Vec<Vec<f32>> = flowers.chain((41..=80).map(|own| vector(0.0, own))).collect();
+        let flower = SceneScale::of(&library[0], &library);
+        let room = SceneScale::of(&library[50], &library);
+        assert!(flower.place(0.7) < 0.0, "{flower:?}");
+        assert!(room.place(0.7) > 0.0, "{room:?}");
+        // Too few photos to know what is usual.
+        let usual = SceneScale { alike: 0.80, same: 0.88 };
+        assert_eq!(SceneScale::of(&library[0], &library[..10]), usual);
     }
 
     #[test]

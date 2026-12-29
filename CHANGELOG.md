@@ -2,6 +2,12 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.32.0] - 2026-12-29
+
+### Changed
+
+- **Same event** recognizes events better. Verso now compares each photo with what it usually looks like: a flower looks like every other flower, so this counts for less. A group of a few photos must also suit each other better, and a photo that was cut differently stays with the others. On public photos of 25 events that did not serve to choose the settings, wrong links between photos went from 17 % to 5 %, and the links found from 58 % to 70 %. When the photos are out of order, wrong links went from 20 % to 7 %, but Verso finds slightly fewer links.
+
 ## [1.31.0] - 2026-12-29
 
 ### Added
