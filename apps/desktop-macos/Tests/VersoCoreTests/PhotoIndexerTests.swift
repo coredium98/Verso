@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import os
 import Testing
 @testable import VersoMetadata
 
@@ -103,6 +104,31 @@ struct PhotoIndexerTests {
             try await indexer.run(changed)
             let updated: Scans = try decode(core.analyzeScans(changed))
             #expect(updated.duplicateGroups.isEmpty)
+        }
+    }
+
+    @Test("A photo whose analysis never answers does not hold the pass forever", .timeLimit(.minutes(1)))
+    func stopsWaiting() async throws {
+        try await withFolder { folder in
+            let core = makeSharedCore(in: folder)
+            let files = (0..<6).map { folder.appendingPathComponent("\($0).jpg") }
+            for file in files {
+                try TestPicture.write(TestPicture.grid(cell: 16), to: file)
+            }
+            let photos = try files.map(summary)
+            let never = DispatchSemaphore(value: 0)
+            defer { never.signal() }
+            let studied = OSAllocatedUnfairLock(initialState: [String]())
+            let indexer = PhotoIndexer(core: core, patience: .milliseconds(300)) { photo, _, _ in
+                studied.withLock { $0.append(photo.filename) }
+                if photo.filename == "1.jpg" {
+                    never.wait()
+                }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            try await indexer.run(photos)
+            // The other photos wait for the next pass, instead of being stuck behind this one.
+            #expect(studied.withLock { $0.contains("1.jpg") && $0.count < 6 })
         }
     }
 
