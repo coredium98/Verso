@@ -648,4 +648,16 @@ export const enCatalog: TranslationCatalog = {
   undoRenameNotice: "Reverted the last action.",
   undoNothingNotice: "Nothing to undo.",
   voiceDictateUnavailable: "Voice dictation is not available.",
+  voiceWillBeKeptHint: "Your voice will stay beside the photo.",
+  voiceKeptNotice: "Voice kept beside the photo.",
+  voiceKeptWithStoryNotice:
+    "Voice kept beside the photo. Review the pre-filled story, then click Apply.",
+  voiceWillBeReplacedHint:
+    "Your voice will stay beside the photo, and the older one will go to the Trash.",
+  voicePauseButton: "Pause the voice",
+  voicePositionLabel: "Position in the recording",
+  voiceNotPlayable: "This recording cannot be played.",
+  voiceListenButton: "Listen to the voice",
+  voiceRemoveAction: "Move the voice to the Trash",
+  voiceRemovedNotice: "Voice moved to the Trash. The photo did not change.",
 };

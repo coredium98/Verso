@@ -54,6 +54,16 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - A birth year, which the person can enter, is a firm limit. It is saved with the settings, not in the photos.
 - Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
 
+## The voice of a photo
+
+The recording of a story is `<name>.m4a`, beside the photo, so it can be found and played without Verso.
+
+- `voice.rs` names, copies and reads it. `sidecar.rs` lists the files that follow a photo, the voice and the `.xmp`, and moves them together or not at all. Both systems share this code and `VoiceStory.tsx`, which plays the voice.
+- Only the Mac records: `VoiceStoryController.swift` listens, `VoiceRecorder.swift` writes, and the core puts the file in place (`keepVoice`).
+- Two photos can have the same name, such as a camera RAW and its JPEG. The voice then stays with the one that keeps this name.
+- A new recording replaces the older one, which goes to the trash. Nothing is recorded while the originals are protected, or when several photos are selected.
+- Exports do not contain the voice.
+
 ## Other photo programs
 
 Verso shares what it knows through the files, so it needs no plug-in.

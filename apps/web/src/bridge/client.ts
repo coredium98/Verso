@@ -37,6 +37,7 @@ import type {
   UndoLatestActionResultDTO,
   UpdateRulePayload,
   VersoIndexStatsDTO,
+  PhotoVoiceDTO,
   VoiceDictationStartResultDTO,
   VoiceDictationStopResultDTO,
   VoiceTranscriptEventDTO,
@@ -261,9 +262,11 @@ export type BridgeCommandMap = {
     result: ApplyMetadataBatchResultDTO;
   };
   startVoiceDictation: {
-    payload: { language: UILanguage };
+    payload: { language: UILanguage; filePath: string | null };
     result: VoiceDictationStartResultDTO;
   };
+  getPhotoVoice: { payload: { filePath: string; withSound?: boolean }; result: PhotoVoiceDTO };
+  removePhotoVoice: { payload: { filePath: string }; result: AppSnapshot };
   stopVoiceDictation: {
     payload?: Record<string, never>;
     result: VoiceDictationStopResultDTO;
@@ -650,12 +653,16 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "startVoiceDictation":
         return {
           started: false,
+          keepsVoice: false,
           error: "Preview mode",
         } as BridgeCommandMap[K]["result"];
       case "stopVoiceDictation":
         return {
           transcript: "",
+          isVoiceKept: false,
         } as BridgeCommandMap[K]["result"];
+      case "getPhotoVoice":
+        return { path: null, sound: null } as BridgeCommandMap[K]["result"];
       case "exportPhotosNormalized":
         return {
           exportedCount: 0,

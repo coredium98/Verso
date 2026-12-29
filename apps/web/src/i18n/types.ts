@@ -607,4 +607,14 @@ export interface TranslationCatalog {
   undoRenameNotice: string;
   undoNothingNotice: string;
   voiceDictateUnavailable: string;
+  voiceWillBeKeptHint: string;
+  voiceKeptNotice: string;
+  voiceKeptWithStoryNotice: string;
+  voiceListenButton: string;
+  voiceWillBeReplacedHint: string;
+  voicePauseButton: string;
+  voicePositionLabel: string;
+  voiceNotPlayable: string;
+  voiceRemoveAction: string;
+  voiceRemovedNotice: string;
 }

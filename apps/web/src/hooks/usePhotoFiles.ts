@@ -64,6 +64,9 @@ export function usePhotoFiles({ rule, t, runCommand, onStatusNotice }: PhotoFile
         filePaths,
         "trash",
       ),
+    /** Only the voice: the photo stays. */
+    removeVoice: (filePath: string, voicePath: string) =>
+      run("removePhotoVoice", { filePath }, t.voiceRemovedNotice, [voicePath], "trash"),
     rename: (filePath: string, name: string) =>
       run("renamePhoto", { filePath, name }, t.renamedPhotoNotice, [filePath]),
     move,

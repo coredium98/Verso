@@ -656,4 +656,16 @@ export const frCatalog: TranslationCatalog = {
   undoRenameNotice: "Dernière action annulée.",
   undoNothingNotice: "Rien à annuler.",
   voiceDictateUnavailable: "La dictée vocale n'est pas disponible.",
+  voiceWillBeKeptHint: "Ta voix sera gardée à côté de la photo.",
+  voiceKeptNotice: "Voix gardée à côté de la photo.",
+  voiceKeptWithStoryNotice:
+    "Voix gardée à côté de la photo. Vérifie le récit pré-rempli, puis clique sur Appliquer.",
+  voiceWillBeReplacedHint:
+    "Ta voix sera gardée à côté de la photo, et l'ancienne ira à la corbeille.",
+  voicePauseButton: "Mettre la voix en pause",
+  voicePositionLabel: "Position dans l'enregistrement",
+  voiceNotPlayable: "Cet enregistrement ne peut pas être lu.",
+  voiceListenButton: "Écouter la voix",
+  voiceRemoveAction: "Mettre la voix à la corbeille",
+  voiceRemovedNotice: "Voix mise à la corbeille. La photo n'a pas changé.",
 };

@@ -87,6 +87,7 @@ const newState = (changed: object = rule) => ({
 function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
   const requests: Request[] = [];
   let stored = photos;
+  const voices = new Set<string>();
   const answer = ({ command, payload }: Request): unknown => {
     const edit = (change: (item: MediaMetadataDTO) => MediaMetadataDTO) => {
       const paths = payload.filePaths as string[];
@@ -131,6 +132,18 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         const folders = [...folder1978, { relativePath: "Chalet" }];
         return newState({ ...rule, discoveredSubfolders: folders });
       }
+      case "startVoiceDictation":
+        return { started: true, keepsVoice: payload.filePath !== null };
+      case "stopVoiceDictation":
+        voices.add("/archive/1978/a.jpg");
+        return { transcript: "Mamie au chalet", isVoiceKept: true };
+      case "getPhotoVoice": {
+        const path = voices.has(payload.filePath as string) ? "/archive/1978/a.m4a" : null;
+        return { path, sound: path && payload.withSound ? "data:audio/mp4;base64,AAAA" : null };
+      }
+      case "removePhotoVoice":
+        voices.delete(payload.filePath as string);
+        return newState();
       case "estimatePhotoDate":
         return {
           filePath: payload.filePath,
@@ -187,11 +200,13 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
 interface StudioOptions {
   albums?: AlbumDTO[];
   album?: AlbumDTO;
+  /** Receives what the window tells the person. */
+  notices?: string[];
 }
 
 function renderStudio(
   viewMode: "gallery" | "icons" = "gallery",
-  { albums = [], album }: StudioOptions = {},
+  { albums = [], album, notices = [] }: StudioOptions = {},
 ) {
   const errors: string[] = [];
   render(
@@ -211,7 +226,7 @@ function renderStudio(
         followFiles(next);
         return next;
       }}
-      onStatusNotice={() => {}}
+      onStatusNotice={(message) => notices.push(message)}
       onError={(message) => errors.push(message)}
     />,
   );
@@ -653,6 +668,29 @@ describe("photos as files", () => {
         { name: "Favoris", search: starred },
       ]),
     );
+  });
+
+  it("keeps the voice beside the photo, plays it, and puts it in the trash", async () => {
+    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
+    const notices: string[] = [];
+    renderStudio("gallery", { notices });
+    await selectPhoto("a.jpg");
+    fireEvent.click(screen.getByRole("button", { name: t.voiceDictateButton }));
+    const stop = await screen.findByRole("button", { name: t.voiceDictateStopButton });
+    expect(host.sent("startVoiceDictation")[0].payload.filePath).toBe("/archive/1978/a.jpg");
+    expect(screen.getByText(new RegExp(t.voiceWillBeKeptHint))).toBeTruthy();
+    fireEvent.click(stop);
+
+    fireEvent.click(await screen.findByRole("button", { name: t.voiceListenButton }));
+    await screen.findByRole("slider", { name: t.voicePositionLabel });
+    const sound = document.querySelector("audio")?.getAttribute("src");
+    expect(sound).toBe("data:audio/mp4;base64,AAAA");
+    expect(notices).toContain(t.voiceKeptWithStoryNotice);
+
+    fireEvent.click(screen.getByRole("button", { name: t.voiceRemoveAction }));
+    await waitFor(() => expect(notices).toContain(t.voiceRemovedNotice));
+    expect(host.sent("removePhotoVoice")[0].payload).toEqual({ filePath: "/archive/1978/a.jpg" });
+    expect(host.sent("trashPhotos")).toEqual([]);
   });
 
   it("sends the photos to Apple Photos, in the album of the same name", async () => {

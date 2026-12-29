@@ -63,6 +63,8 @@
     "removePhotosFromAlbum",
     "sendToApplePhotos",
     "rotateMediaLossless",
+    "getPhotoVoice",
+    "removePhotoVoice",
     "startVoiceDictation",
     "stopVoiceDictation",
     "exportPhotosNormalized",

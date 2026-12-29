@@ -17,6 +17,9 @@ type WindowsText =
   | "openWithOther"
   | "trashPhotosAction"
   | "trashedPhotosNotice"
+  | "voiceRemoveAction"
+  | "voiceWillBeReplacedHint"
+  | "voiceRemovedNotice"
   | "activityTrashed"
   | "shortcutQuickLook"
   | "subfoldersEmpty"
@@ -49,6 +52,10 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     toggleInspectorTooltip: "Toggle Inspector",
     quickLookAction: "Open",
     openWithOther: "Choose another app",
+    voiceWillBeReplacedHint:
+      "Your voice will stay beside the photo, and the older one will go to the Recycle Bin.",
+    voiceRemoveAction: "Move the voice to the Recycle Bin",
+    voiceRemovedNotice: "Voice moved to the Recycle Bin. The photo did not change.",
     trashPhotosAction: "Delete",
     trashedPhotosNotice: "Moved {count} photo(s) to the Recycle Bin.",
     activityTrashed: "Moved to the Recycle Bin",
@@ -86,6 +93,10 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     toggleInspectorTooltip: "Afficher/masquer l'inspecteur",
     quickLookAction: "Ouvrir",
     openWithOther: "Choisir une autre application",
+    voiceWillBeReplacedHint:
+      "Ta voix sera gardée à côté de la photo, et l'ancienne ira à la Corbeille.",
+    voiceRemoveAction: "Mettre la voix à la Corbeille",
+    voiceRemovedNotice: "Voix mise à la Corbeille. La photo n'a pas changé.",
     trashPhotosAction: "Supprimer",
     trashedPhotosNotice: "{count} photo(s) mise(s) à la Corbeille.",
     activityTrashed: "Mise à la Corbeille",

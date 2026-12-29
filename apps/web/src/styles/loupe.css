@@ -44,6 +44,53 @@
   color: var(--color-text-on-accent);
 }
 
+.studio-voice-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-voice-controls {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 31px;
+  padding: 0 11px 0 4px;
+  border-radius: 999px;
+  border: 1px solid var(--color-hairline-strong);
+  background-color: var(--color-bg-control);
+}
+
+.studio-voice-controls input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--color-accent);
+}
+
+.studio-voice-toggle {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+.studio-voice-toggle:hover {
+  background-color: var(--color-bg-control-hover);
+}
+
+.studio-voice-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
 .studio-voice-live {
   font-size: 11px;
   line-height: 1.35;

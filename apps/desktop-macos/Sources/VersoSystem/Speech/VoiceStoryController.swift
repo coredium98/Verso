@@ -5,10 +5,13 @@ import VersoMetadata
 
 public struct VoiceDictationStartResultDTO: Codable, Sendable, Equatable {
     public let started: Bool
+    /// The voice is also recorded, to stay beside the photo.
+    public let keepsVoice: Bool
     public let error: String?
 
-    public init(started: Bool, error: String? = nil) {
+    public init(started: Bool, keepsVoice: Bool = false, error: String? = nil) {
         self.started = started
+        self.keepsVoice = keepsVoice
         self.error = error
     }
 }
@@ -22,9 +25,24 @@ public enum VoiceDictationFailure: Error {
 
 public struct VoiceDictationStopResultDTO: Codable, Sendable, Equatable {
     public let transcript: String
+    public let isVoiceKept: Bool
 
-    public init(transcript: String) {
+    public init(transcript: String, isVoiceKept: Bool = false) {
         self.transcript = transcript
+        self.isVoiceKept = isVoiceKept
+    }
+}
+
+/// What a person said about a photo.
+public struct SpokenStory: Sendable {
+    public let transcript: String
+    /// The photo that the recording belongs to.
+    public let photo: String?
+    let recorder: VoiceRecorder?
+
+    /// The recording as a temporary file, which the caller removes.
+    public func recording() async throws -> URL? {
+        try await recorder?.finish()
     }
 }
 
@@ -51,14 +69,13 @@ public final class VoiceStoryController {
     private var recognitionTask: SFSpeechRecognitionTask?
     private var latestTranscript: String = ""
     private var isRecording = false
+    private var recorder: VoiceRecorder?
+    private var photo: String?
 
     public init() {}
 
-    public func startDictation(language: String) async throws {
-        if isRecording {
-            _ = stopDictation()
-        }
-
+    /// Listens until `stopDictation`. With a photo, the voice is recorded too. Returns whether it is.
+    public func startDictation(language: String, recordingFor photo: String?) async throws -> Bool {
         try await PrivacyAccess.speech.require()
         try await PrivacyAccess.microphone.require()
 
@@ -92,9 +109,9 @@ public final class VoiceStoryController {
 
         latestTranscript = ""
         inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
-            request.append(buffer)
-        }
+        // Without room for the recording, the person can still dictate.
+        let recorder = photo == nil ? nil : try? VoiceRecorder(format: recordingFormat)
+        Self.listen(to: inputNode, format: recordingFormat, request: request, recorder: recorder)
 
         engine.prepare()
         do {
@@ -107,24 +124,48 @@ public final class VoiceStoryController {
         self.audioEngine = engine
         self.recognitionRequest = request
         self.isRecording = true
+        self.recorder = recorder
+        self.photo = photo
 
-        self.recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            let text = result?.bestTranscription.formattedString
-            let finalFlag = result?.isFinal ?? (error != nil)
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let text, !text.isEmpty {
-                    self.latestTranscript = text
-                    self.onTranscriptUpdate?(VoiceTranscriptEventDTO(transcript: text, isFinal: finalFlag))
-                } else if finalFlag {
-                    self.onTranscriptUpdate?(VoiceTranscriptEventDTO(transcript: self.latestTranscript, isFinal: true))
-                }
+        self.recognitionTask = Self.recognize(request, with: recognizer) { [weak self] text, isFinal in
+            guard let self else { return }
+            if let text, !text.isEmpty {
+                self.latestTranscript = text
+                self.onTranscriptUpdate?(VoiceTranscriptEventDTO(transcript: text, isFinal: isFinal))
+            } else if isFinal {
+                self.onTranscriptUpdate?(VoiceTranscriptEventDTO(transcript: self.latestTranscript, isFinal: true))
             }
         }
-
+        return recorder != nil
     }
 
-    public func stopDictation() -> VoiceDictationStopResultDTO {
+    /// The sound system calls this block on its own thread, so it must not belong to the main actor.
+    nonisolated static func listen(
+        to input: AVAudioNode,
+        format: AVAudioFormat,
+        request: SFSpeechAudioBufferRecognitionRequest,
+        recorder: VoiceRecorder?
+    ) {
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+            recorder?.append(buffer)
+        }
+    }
+
+    /// The recognizer can also answer on another thread.
+    private nonisolated static func recognize(
+        _ request: SFSpeechAudioBufferRecognitionRequest,
+        with recognizer: SFSpeechRecognizer,
+        onText: @escaping @MainActor @Sendable (String?, Bool) -> Void
+    ) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            let text = result?.bestTranscription.formattedString
+            let isFinal = result?.isFinal ?? (error != nil)
+            Task { @MainActor in onText(text, isFinal) }
+        }
+    }
+
+    public func stopDictation() -> SpokenStory {
         if let engine = audioEngine {
             if engine.isRunning {
                 engine.stop()
@@ -138,7 +179,11 @@ public final class VoiceStoryController {
         recognitionRequest = nil
         recognitionTask = nil
         isRecording = false
-
-        return VoiceDictationStopResultDTO(transcript: latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines))
+        defer {
+            recorder = nil
+            photo = nil
+        }
+        let transcript = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SpokenStory(transcript: transcript, photo: photo, recorder: recorder)
     }
 }

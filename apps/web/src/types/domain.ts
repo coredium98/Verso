@@ -265,11 +265,21 @@ export interface DateEstimateDTO {
 
 export interface VoiceDictationStartResultDTO {
   started: boolean;
+  /** The voice is also recorded, to stay beside the photo. */
+  keepsVoice: boolean;
   error?: string | null;
 }
 
 export interface VoiceDictationStopResultDTO {
   transcript: string;
+  isVoiceKept: boolean;
+}
+
+/** The recording beside a photo. */
+export interface PhotoVoiceDTO {
+  path: string | null;
+  /** An address that the page can play, only when it was asked for. */
+  sound: string | null;
 }
 
 export interface VoiceTranscriptEventDTO {

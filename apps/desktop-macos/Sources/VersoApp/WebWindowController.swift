@@ -269,7 +269,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         isFrontendReady = false
         pendingMenuActions.removeAll()
 
-        _ = VoiceStoryController.shared.stopDictation()
+        // What was said until now stays with its photo.
+        Task { [daemon] in _ = await daemon.finishStory() }
         VoiceStoryController.shared.onTranscriptUpdate = nil
 
         stopObserving.forEach { $0() }
