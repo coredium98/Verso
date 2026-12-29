@@ -71,6 +71,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `undoLatestBatch`          | `{}`                                                                                                     | `AppSnapshot`                      |
 | `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`        |
 | `estimatePhotoDate`        | `{ filePath: string }`                                                                                   | `DateEstimateDTO \| null`          |
+| `findEvents`               | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `EventGroupDTO[]`                  |
 | `setBirthYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                      |
 | `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                        | `AppSnapshot`                      |
 | `renameAlbum`              | `{ albumID: string, name: string }`                                                                      | `AppSnapshot`                      |

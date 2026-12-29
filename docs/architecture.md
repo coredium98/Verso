@@ -55,6 +55,15 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - The interface also gets the birth years with the state of the app. `utils/photoDates.ts` uses them to find impossible dates, and only reports what is certain. `utils/todo.ts` lists what is missing in the overview.
 - Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
 
+## Photos of the same event
+
+`photo_index/events.rs` answers `findEvents` with the groups of photos of a folder that seem to come from the same moment. It writes nothing: the person checks each group in `SameEventDialog.tsx`.
+
+- Each clue adds to the likelihood that two photos go together, or takes some away: the scene, the clothes of the same people, the paper of the print, the day, the place in the folder. A group must also hold as a whole, so a chain of small likenesses does not join two events.
+- `photo_index/look.rs` reads the clothes and the paper from the small picture of the analysis, on both systems. A photo that was analyzed before the table `looks` existed is only looked at for this, without a new analysis.
+- A photo of an accepted or refused group is remembered as `event:<path>`, like the other refused suggestions, and is left out of the next groups.
+- `utils/sharedDetails.ts` picks the date and the place to share. An exact day wins over a month, and only the photos without a date or a place receive them.
+
 ## The voice of a photo
 
 The recording of a story is `<name>.m4a`, beside the photo, so it can be found and played without Verso.
