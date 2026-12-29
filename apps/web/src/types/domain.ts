@@ -283,6 +283,17 @@ export interface SimilarPhotosResultDTO {
   matches: SimilarPhotoMatchDTO[];
 }
 
+export type EventClueID = "scene" | "clothes" | "print" | "date" | "neighbors";
+
+/** Photos that seem to come from the same event. */
+export interface EventGroupDTO {
+  groupID: string;
+  /** In the order of the folder. */
+  filePaths: string[];
+  /** What most of the photos have in common. */
+  clues: EventClueID[];
+}
+
 export interface DateProofDTO {
   filePath: string;
   modifiedAtUnixMs: number;

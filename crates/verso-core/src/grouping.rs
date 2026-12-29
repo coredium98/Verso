@@ -234,15 +234,34 @@ fn similar_faces<E: AsRef<[f32]> + Sync>(
     photos: &[u32],
     minimum: f32,
 ) -> Vec<Vec<(usize, f32)>> {
-    let count = embeddings.len();
-    let compare = |face: usize| -> Vec<(usize, f32)> {
-        (face + 1..count)
-            .filter(|&other| photos[other] != photos[face])
-            .map(|other| {
-                let (a, b) = (embeddings[face].as_ref(), embeddings[other].as_ref());
-                (other, similarity(a, b))
-            })
-            .filter(|&(_, similarity)| similarity >= minimum)
+    let compare = |face: usize, other: usize| {
+        let are_apart = photos[other] != photos[face];
+        are_apart.then(|| similarity(embeddings[face].as_ref(), embeddings[other].as_ref()))
+    };
+    let following = pairs_above(embeddings.len(), minimum, compare);
+
+    // Each list receives the lower faces first, then the higher ones: it stays sorted.
+    let mut links: Vec<Vec<(usize, f32)>> = vec![Vec::new(); embeddings.len()];
+    for (face, higher) in following.into_iter().enumerate() {
+        for &(other, similarity) in &higher {
+            links[other].push((face, similarity));
+        }
+        links[face].extend(higher);
+    }
+    links
+}
+
+/// Compares everything with everything. For each item, the following ones with a score of at least
+/// `minimum`.
+pub(crate) fn pairs_above(
+    count: usize,
+    minimum: f32,
+    compare: impl Fn(usize, usize) -> Option<f32> + Sync,
+) -> Vec<Vec<(usize, f32)>> {
+    let compare = |item: usize| -> Vec<(usize, f32)> {
+        (item + 1..count)
+            .filter_map(|other| Some((other, compare(item, other)?)))
+            .filter(|&(_, score)| score >= minimum)
             .collect()
     };
 
@@ -252,38 +271,29 @@ fn similar_faces<E: AsRef<[f32]> + Sync>(
     } else {
         std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4))
     };
-    let next_face = AtomicUsize::new(0);
+    let next_item = AtomicUsize::new(0);
     let mut following: Vec<Vec<(usize, f32)>> = vec![Vec::new(); count];
     std::thread::scope(|scope| {
         let work = || {
             let mut found = Vec::new();
             loop {
-                let face = next_face.fetch_add(1, AtomicOrdering::Relaxed);
-                if face >= count {
+                let item = next_item.fetch_add(1, AtomicOrdering::Relaxed);
+                if item >= count {
                     return found;
                 }
-                found.push((face, compare(face)));
+                found.push((item, compare(item)));
             }
         };
         let helpers: Vec<_> = (1..threads).map(|_| scope.spawn(work)).collect();
         let mut found = work();
         for helper in helpers {
-            found.extend(helper.join().expect("face comparison stopped"));
+            found.extend(helper.join().expect("a comparison stopped"));
         }
-        for (face, links) in found {
-            following[face] = links;
+        for (item, links) in found {
+            following[item] = links;
         }
     });
-
-    // Each list receives the lower faces first, then the higher ones: it stays sorted.
-    let mut links: Vec<Vec<(usize, f32)>> = vec![Vec::new(); count];
-    for (face, higher) in following.into_iter().enumerate() {
-        for &(other, similarity) in &higher {
-            links[other].push((face, similarity));
-        }
-        links[face].extend(higher);
-    }
-    links
+    following
 }
 
 /// The vector with a length of 1, or nothing when it has no direction.

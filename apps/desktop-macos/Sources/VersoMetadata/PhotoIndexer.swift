@@ -10,7 +10,6 @@ public struct PhotoIndexer: Sendable {
 
     /// Two photos at a time leave the Mac responsive.
     private static let concurrentPhotos = 2
-    private static let batchSize = 12
 
     private let core: SharedCore
 
@@ -28,7 +27,9 @@ public struct PhotoIndexer: Sendable {
     ) async throws {
         let local = photos.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
         let outdated = Set(try core.outdatedPhotos(local.map(PhotoStamp.init), model: Self.model))
-        let pending = local.filter { outdated.contains($0.filePath) }
+        // An earlier version of Verso did the rest of the analysis.
+        let withoutLook = Set(try core.photosWithoutLook(local.map(\.filePath)))
+        let pending = local.filter { outdated.contains($0.filePath) || withoutLook.contains($0.filePath) }
         var processed = local.count - pending.count
 
         func report(_ filename: String?) async {
@@ -38,38 +39,41 @@ public struct PhotoIndexer: Sendable {
         }
         await report(pending.first?.filename)
 
-        try await withThrowingTaskGroup(of: (String, PhotoAnalysis?).self) { group in
+        try await withThrowingTaskGroup(of: String.self) { [core] group in
             var remaining = pending.makeIterator()
-            var batch: [PhotoAnalysis] = []
             func analyzeNext() {
                 guard !Task.isCancelled, let photo = remaining.next() else { return }
+                let isOutdated = outdated.contains(photo.filePath)
                 group.addTask {
-                    guard !Task.isCancelled else { return (photo.filename, nil) }
-                    return (photo.filename, await BlockingWork.run { Self.analyze(photo) })
+                    guard !Task.isCancelled else { return photo.filename }
+                    try await BlockingWork.run { try Self.study(photo, isOutdated: isOutdated, core: core) }
+                    return photo.filename
                 }
             }
 
             for _ in 0..<Self.concurrentPhotos {
                 analyzeNext()
             }
-            while let (filename, analysis) = try await group.next() {
+            while let filename = try await group.next() {
                 processed += 1
-                if let analysis {
-                    batch.append(analysis)
-                }
-                if batch.count >= Self.batchSize {
-                    try core.saveAnalyses(batch, model: Self.model)
-                    batch.removeAll(keepingCapacity: true)
-                }
                 if !Task.isCancelled {
                     await report(filename)
                 }
                 analyzeNext()
             }
-            if !batch.isEmpty {
-                try core.saveAnalyses(batch, model: Self.model)
-            }
         }
+    }
+
+    private static func study(
+        _ photo: MediaMetadataSummary,
+        isOutdated: Bool,
+        core: SharedCore
+    ) throws {
+        if isOutdated {
+            guard let analysis = analyze(photo) else { return }
+            try core.saveAnalyses([analysis], model: model)
+        }
+        try core.studyLook(of: photo.filePath)
     }
 
     /// Decodes the picture only once. `nil` when it cannot be read.

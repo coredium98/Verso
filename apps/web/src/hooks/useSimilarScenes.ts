@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { versoBridge } from "../bridge/client";
 import type { MediaMetadataPatchDTO, SimilarPhotoMatchDTO } from "../types/domain";
+import { placePatch } from "../utils/photoEdits";
 import { useScopedState } from "./useScopedState";
 
 export interface SimilarScenes {
@@ -20,14 +21,10 @@ export function useSimilarScenes(ruleID: string, relativeSubfolderPath: string |
   const lookFor = useCallback(
     async (savedPaths: Set<string>, saved: MediaMetadataPatchDTO, label: string) => {
       const [anchorFilePath] = savedPaths;
-      const { exifDateString, iptcDateString, gps, city, state, country, sublocation } = saved;
+      const { exifDateString, iptcDateString, gps, city, sublocation } = saved;
       const patch: MediaMetadataPatchDTO = {
         ...(exifDateString && { exifDateString, iptcDateString }),
-        ...(gps && { gps }),
-        ...(city && { city }),
-        ...(state && { state }),
-        ...(country && { country }),
-        ...(sublocation && { sublocation }),
+        ...placePatch(saved),
       };
       const hasDate = Boolean(exifDateString);
       const hasPlace = Boolean(gps || city || sublocation);

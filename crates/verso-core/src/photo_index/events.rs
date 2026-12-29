@@ -1,0 +1,651 @@
+//! Groups the photos that seem to come from the same event, so that one date, one place and one
+//! album can serve all of them.
+//!
+//! Each clue adds to the likelihood that two photos were taken at the same event, or takes some
+//! away. The person always confirms: a wrong group costs a click, never a date.
+
+use super::look::Look;
+use super::people::{region_of, tells_people_apart, SAME_PERSON};
+use super::{local_photos, originals_first, DetectedFace, PhotoIndex, PhotoScan};
+use super::DUPLICATE_MAX_DISTANCE;
+use crate::ai_engine::extract_front_stem_from_verso_filename;
+use crate::grouping::{group_similar_hashes, pairs_above, similarity};
+use crate::metadata::MediaMetadataDTO;
+use crate::naming::natural_key;
+use serde::Serialize;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+
+/// Two photos are better compared by hand.
+const FEWEST_PHOTOS: usize = 3;
+/// Likelihood that links two photos.
+const LINK: f32 = 0.6;
+/// Average likelihood between all the photos of a group.
+const WHOLE_GROUP: f32 = 0.45;
+/// Photos of each side that are compared before two groups become one.
+const COMPARED: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EventClue {
+    /// The same place, seen the same way.
+    Scene,
+    /// The same people with the same clothes.
+    Clothes,
+    /// The same shape, border and colors.
+    Print,
+    /// The same day.
+    Date,
+    /// Side by side in their folder.
+    Neighbors,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventGroup {
+    #[serde(rename = "groupID")]
+    pub group_id: String,
+    /// In the order of the folder.
+    pub file_paths: Vec<String>,
+    /// What most of the photos have in common.
+    pub clues: Vec<EventClue>,
+}
+
+/// The days when a photo can have been taken, counted from a fixed day.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct When {
+    first: i64,
+    last: i64,
+    /// False when only the month or the year is known.
+    is_exact: bool,
+}
+
+impl When {
+    fn read(photo: &MediaMetadataDTO) -> Option<Self> {
+        let raw = photo.capture_date_raw.as_deref()?.trim();
+        let mut parts = raw.get(..10)?.split([':', '-', '/']).map(|part| part.parse::<i64>().ok());
+        let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+        if year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+            return None;
+        }
+        // Verso writes this when the person only knows the month or the year.
+        let is_exact = !raw.ends_with("01 12:00:00");
+        let (first, last) = match (is_exact, month) {
+            (true, _) => (day_number(year, month, day), day_number(year, month, day)),
+            (false, 1) => (day_number(year, 1, 1), day_number(year + 1, 1, 1) - 1),
+            (false, 12) => (day_number(year, 12, 1), day_number(year + 1, 1, 1) - 1),
+            (false, _) => (day_number(year, month, 1), day_number(year, month + 1, 1) - 1),
+        };
+        Some(Self { first, last, is_exact })
+    }
+
+    /// The days that suit both. `None` when they cannot be the same event, which can last until
+    /// after midnight.
+    fn and(self, other: Self) -> Option<Self> {
+        let (first, last) = (self.first.min(other.first), self.last.max(other.last));
+        let shared = (self.first.max(other.first), self.last.min(other.last));
+        if self.is_exact && other.is_exact {
+            return (last - first <= 1).then_some(Self { first, last, is_exact: true });
+        }
+        let is_exact = self.is_exact || other.is_exact;
+        (shared.0 <= shared.1).then_some(Self { first: shared.0, last: shared.1, is_exact })
+    }
+}
+
+/// Days since a fixed day, in the calendar used today.
+fn day_number(year: i64, month: i64, day: i64) -> i64 {
+    // The year starts in March, so that the day added every four years is its last one.
+    let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    365 * year + year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400)
+        + (153 * month + 2) / 5
+        + day
+}
+
+/// `None` when the dates of two groups exclude each other.
+fn agree(a: Option<When>, b: Option<When>) -> Option<Option<When>> {
+    match (a, b) {
+        (Some(a), Some(b)) => a.and(b).map(Some),
+        (a, b) => Some(a.or(b)),
+    }
+}
+
+struct Candidate<'a> {
+    photo: &'a MediaMetadataDTO,
+    feature_print: &'a [f32],
+    scan: &'a PhotoScan,
+    look: &'a Look,
+    faces: &'a [DetectedFace],
+    /// Lowercase name of each face, when it has one.
+    names: Vec<Option<String>>,
+    /// Long side divided by short side.
+    shape: f32,
+    when: Option<When>,
+    /// Place in its folder.
+    rank: usize,
+}
+
+/// How alike two photos of this library usually are. Each system measures it in its own way.
+struct SceneScale {
+    alike: f32,
+    same: f32,
+}
+
+impl SceneScale {
+    fn of(index: &PhotoIndex) -> Result<Self, String> {
+        const FEWEST_EXAMPLES: usize = 40;
+        let prints = index.some_feature_prints(300)?;
+        if prints.len() < FEWEST_EXAMPLES {
+            return Ok(Self { alike: 0.80, same: 0.88 });
+        }
+        let pairs = (0..prints.len()).flat_map(|a| (0..a).map(move |b| (a, b)));
+        let scores = pairs.map(|(a, b)| f64::from(similarity(&prints[a], &prints[b])));
+        let scores: Vec<f64> = scores.filter(|score| *score > -1.0).collect();
+        let count = scores.len().max(1) as f64;
+        let mean = scores.iter().sum::<f64>() / count;
+        let spread = (scores.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / count).sqrt();
+        let alike = (mean + 2.0 * spread).clamp(0.60, 0.94);
+        let same = (mean + 3.0 * spread).clamp(alike + 0.03, 0.98);
+        Ok(Self { alike: alike as f32, same: same as f32 })
+    }
+}
+
+/// What two photos have in common.
+#[derive(Default)]
+struct Comparison {
+    likelihood: f32,
+    clues: Vec<EventClue>,
+}
+
+impl Comparison {
+    fn add(&mut self, likelihood: f32, clue: EventClue) {
+        self.likelihood += likelihood;
+        self.clues.push(clue);
+    }
+}
+
+struct Comparer<'a> {
+    candidates: Vec<Candidate<'a>>,
+    scale: SceneScale,
+    /// False when the model that found the faces cannot tell that two of them are one person.
+    knows_people: bool,
+}
+
+impl Comparer<'_> {
+    /// `None` when the two photos cannot be from the same event.
+    fn compare(&self, a: usize, b: usize) -> Option<Comparison> {
+        let (a, b) = (&self.candidates[a], &self.candidates[b]);
+        let when = agree(a.when, b.when)?;
+        let mut found = Comparison::default();
+
+        let likeness = similarity(a.feature_print, b.feature_print);
+        if likeness >= self.scale.alike {
+            let share = (likeness - self.scale.alike) / (self.scale.same - self.scale.alike);
+            found.add(0.3 + 0.35 * share.min(1.0), EventClue::Scene);
+        }
+        match self.compare_clothes(a, b) {
+            Clothes { same: 0, changed: 0 } => {}
+            // Someone who changed is a better sign of another day than a living room is of one.
+            Clothes { same: 0, .. } => found.likelihood -= 0.5,
+            Clothes { same: 1, .. } => found.add(0.5, EventClue::Clothes),
+            _ => found.add(0.65, EventClue::Clothes),
+        }
+        match compare_prints(a, b) {
+            0 => found.add(0.1, EventClue::Print),
+            differences => found.likelihood -= 0.3 * differences as f32,
+        }
+        match (a.when, b.when) {
+            (Some(_), Some(_)) if when.is_some_and(|when| when.is_exact) => {
+                found.add(0.4, EventClue::Date);
+            }
+            (Some(_), Some(_)) => found.likelihood += 0.1,
+            _ => {}
+        }
+        if a.photo.relative_folder == b.photo.relative_folder {
+            match a.rank.abs_diff(b.rank) {
+                0..=3 => found.add(0.2, EventClue::Neighbors),
+                4..=10 => found.add(0.1, EventClue::Neighbors),
+                _ => {}
+            }
+        }
+        Some(found)
+    }
+
+    fn compare_clothes(&self, a: &Candidate, b: &Candidate) -> Clothes {
+        const SAME: f32 = 0.92;
+        const CHANGED: f32 = 0.6;
+        let is_seen = |clothes: &[f32]| clothes.iter().any(|share| *share > 0.0);
+        let mut found = Clothes::default();
+        for (face, (own, name)) in a.look.clothes.iter().zip(&a.names).enumerate() {
+            if !is_seen(own) {
+                continue;
+            }
+            // The clothes are compared first: it is much faster than the faces.
+            let scores = b.look.clothes.iter().enumerate().filter(|(_, other)| is_seen(other));
+            let scores = scores.map(|(other, clothes)| (other, similarity(own, clothes)));
+            for (other, score) in scores.filter(|(_, score)| *score >= SAME || *score < CHANGED) {
+                let (Some(face), Some(other_face)) = (a.faces.get(face), b.faces.get(other)) else {
+                    continue;
+                };
+                let have_same_name = match (name, &b.names[other]) {
+                    (Some(name), Some(other)) if name != other => continue,
+                    (Some(_), Some(_)) => true,
+                    _ => false,
+                };
+                let is_same_person = have_same_name
+                    || similarity(&face.embedding, &other_face.embedding) >= SAME_PERSON;
+                match score >= SAME {
+                    true if is_same_person => {
+                        found.same += 1;
+                        break;
+                    }
+                    false if have_same_name || is_same_person && self.knows_people => {
+                        found.changed += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        found
+    }
+}
+
+#[derive(Default)]
+struct Clothes {
+    /// People with the same clothes on both photos.
+    same: usize,
+    changed: usize,
+}
+
+/// How many things differ between two prints. A roll of film gives prints that are all the same.
+fn compare_prints(a: &Candidate, b: &Candidate) -> usize {
+    let (narrow, wide) = (a.look.border.min(b.look.border), a.look.border.max(b.look.border));
+    let has_other_border = wide > 0.0 && (narrow == 0.0 || wide - narrow > (wide * 0.3).max(0.012));
+    let has_other_shape = (a.shape - b.shape).abs() > 0.06 * a.shape.max(b.shape);
+    [has_other_border, has_other_shape, a.look.is_monochrome != b.look.is_monochrome]
+        .into_iter()
+        .filter(|is_other| *is_other)
+        .count()
+}
+
+struct Group {
+    members: Vec<usize>,
+    when: Option<When>,
+}
+
+impl Group {
+    /// Some members, taken at equal distances.
+    fn sample(&self) -> impl Iterator<Item = usize> + '_ {
+        self.members.iter().copied().step_by(self.members.len().div_ceil(COMPARED))
+    }
+}
+
+/// Photos of the same events. `photos` must be complete: the dates and the names count.
+pub fn find_events(
+    index: &PhotoIndex,
+    photos: &[MediaMetadataDTO],
+) -> Result<Vec<EventGroup>, String> {
+    let photos = without_copies(index, photos)?;
+    let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
+    let (prints, scans) = (index.feature_prints(&paths)?, index.scans(&paths)?);
+    let looks = index.looks(&paths)?;
+    let models = paths.iter().map(|path| index.model_of(path));
+    let model = models.filter_map(Result::transpose).next().transpose()?.unwrap_or_default();
+    let faces = index.faces(&model, &paths)?;
+
+    let mut ranks: HashMap<&str, usize> = HashMap::new();
+    let mut candidates = Vec::new();
+    for photo in &photos {
+        let rank = ranks.entry(&photo.relative_folder).or_default();
+        *rank += 1;
+        let path = &photo.file_path;
+        // A photo that was not analyzed yet waits for the next time.
+        let (Some(print), Some(scan), Some(look)) =
+            (prints.get(path), scans.get(path), looks.get(path))
+        else {
+            continue;
+        };
+        let faces = faces.get(path).map_or(&[][..], Vec::as_slice);
+        let name_of = |face| Some(region_of(&photo.face_regions, face)?.name.trim().to_lowercase());
+        let side = |length: Option<u32>| length.filter(|length| *length > 0).unwrap_or(1) as f32;
+        let (width, height) = (side(photo.pixel_width), side(photo.pixel_height));
+        candidates.push(Candidate {
+            photo,
+            feature_print: print,
+            scan,
+            look,
+            faces,
+            names: faces.iter().map(name_of).collect(),
+            shape: width.max(height) / width.min(height),
+            when: When::read(photo),
+            rank: *rank,
+        });
+    }
+    let scale = SceneScale::of(index)?;
+    let comparer = Comparer { candidates, scale, knows_people: tells_people_apart(&model) };
+
+    let mut events: Vec<EventGroup> = group(&comparer)
+        .into_iter()
+        .filter(|members| members.len() >= FEWEST_PHOTOS && !is_settled(&comparer, members, &ranks))
+        .map(|members| describe(&comparer, &members))
+        .collect();
+    // First what saves the most work.
+    let by_path: HashMap<&str, &MediaMetadataDTO> =
+        photos.iter().map(|photo| (photo.file_path.as_str(), *photo)).collect();
+    events.sort_by_cached_key(|event| {
+        let members = event.file_paths.iter().filter_map(|path| by_path.get(path.as_str()).copied());
+        Reverse((missing_details(members), event.file_paths.len()))
+    });
+    Ok(events)
+}
+
+/// The photos to compare, in the order of their folder: the best copy of each one, without the
+/// back of the prints and without what was already refused or accepted.
+fn without_copies<'a>(
+    index: &PhotoIndex,
+    photos: &'a [MediaMetadataDTO],
+) -> Result<Vec<&'a MediaMetadataDTO>, String> {
+    let dismissed = index.dismissed()?;
+    let is_front = |photo: &&MediaMetadataDTO| {
+        extract_front_stem_from_verso_filename(&photo.filename, &photo.relative_folder).is_none()
+    };
+    let photos = local_photos(photos).into_iter().filter(is_front);
+    let mut photos: Vec<&MediaMetadataDTO> = photos.collect();
+    photos.sort_by_cached_key(|p| (natural_key(&p.relative_folder), natural_key(&p.filename)));
+
+    let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
+    let hashes = index.hashes(&paths)?;
+    let hashed: Vec<(&MediaMetadataDTO, u64)> =
+        photos.iter().filter_map(|p| Some((*p, (*hashes.get(&p.file_path)?)?))).collect();
+    let values: Vec<u64> = hashed.iter().map(|(_, hash)| *hash).collect();
+    let mut copies: HashSet<&str> = HashSet::new();
+    for group in group_similar_hashes(&values, DUPLICATE_MAX_DISTANCE) {
+        let mut members: Vec<&MediaMetadataDTO> =
+            group.members.iter().map(|&member| hashed[member].0).collect();
+        members.sort_by(|a, b| originals_first(a, b));
+        copies.extend(members[1..].iter().map(|photo| photo.file_path.as_str()));
+    }
+    photos.retain(|photo| {
+        !copies.contains(photo.file_path.as_str())
+            && !dismissed.contains(&format!("event:{}", photo.file_path))
+    });
+    Ok(photos)
+}
+
+/// Joins the most likely pairs first. Two groups become one when they suit each other as a whole,
+/// so a chain of photos that only look like the next one never becomes an event.
+fn group(comparer: &Comparer) -> Vec<Vec<usize>> {
+    let count = comparer.candidates.len();
+    let likelihood = |a, b| comparer.compare(a, b).map(|found| found.likelihood);
+    let mut links: Vec<(usize, usize, f32)> = pairs_above(count, LINK, likelihood)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(a, others)| others.into_iter().map(move |(b, score)| (a, b, score)))
+        .collect();
+    links.sort_by(|a, b| b.2.total_cmp(&a.2).then((a.0, a.1).cmp(&(b.0, b.1))));
+
+    let mut group_of: Vec<usize> = (0..count).collect();
+    let mut groups: Vec<Group> = (0..count)
+        .map(|photo| Group { members: vec![photo], when: comparer.candidates[photo].when })
+        .collect();
+    // The same two groups are often linked by many photos.
+    let mut refused: HashSet<[usize; 4]> = HashSet::new();
+    for (a, b, _) in links {
+        let (a, b) = (group_of[a].min(group_of[b]), group_of[a].max(group_of[b]));
+        let attempt = [a, groups[a].members.len(), b, groups[b].members.len()];
+        if a == b || refused.contains(&attempt) {
+            continue;
+        }
+        let Some(when) = join(comparer, &groups[a], &groups[b]) else {
+            refused.insert(attempt);
+            continue;
+        };
+        let moved = std::mem::take(&mut groups[b].members);
+        for &photo in &moved {
+            group_of[photo] = a;
+        }
+        groups[a].members.extend(moved);
+        groups[a].when = when;
+    }
+    let groups = groups.into_iter().map(|group| group.members);
+    let mut groups: Vec<Vec<usize>> = groups.filter(|members| members.len() > 1).collect();
+    groups.iter_mut().for_each(|members| members.sort_unstable());
+    groups
+}
+
+/// When the photos of both groups were taken, if they can be from one event.
+fn join(comparer: &Comparer, a: &Group, b: &Group) -> Option<Option<When>> {
+    let when = agree(a.when, b.when)?;
+    let (mut total, mut count) = (0.0, 0);
+    for one in a.sample() {
+        for other in b.sample() {
+            total += comparer.compare(one, other)?.likelihood;
+            count += 1;
+        }
+    }
+    (total >= WHOLE_GROUP * count as f32).then_some(when)
+}
+
+/// True when nothing is left to do: these photos are a whole folder, and one of them cannot
+/// complete the others.
+fn is_settled(comparer: &Comparer, members: &[usize], sizes: &HashMap<&str, usize>) -> bool {
+    let photos = || members.iter().map(|&member| comparer.candidates[member].photo);
+    let folder = comparer.candidates[members[0]].photo.relative_folder.as_str();
+    !folder.is_empty()
+        && photos().all(|photo| photo.relative_folder == folder)
+        && sizes.get(folder) == Some(&members.len())
+        && missing_details(photos()) == 0
+}
+
+/// Dates and places that some photos can give to the others.
+fn missing_details<'a>(photos: impl Iterator<Item = &'a MediaMetadataDTO>) -> usize {
+    let is_filled = |text: &Option<String>| text.as_ref().is_some_and(|t| !t.trim().is_empty());
+    let (mut count, mut dates, mut places) = (0, 0, 0);
+    for photo in photos {
+        count += 1;
+        dates += usize::from(is_filled(&photo.capture_date_raw));
+        let has_place = photo.gps.is_some() || is_filled(&photo.city) || is_filled(&photo.sublocation);
+        places += usize::from(has_place);
+    }
+    [dates, places].into_iter().filter(|known| *known > 0).map(|known| count - known).sum()
+}
+
+fn describe(comparer: &Comparer, members: &[usize]) -> EventGroup {
+    let mut shown: HashMap<usize, HashSet<usize>> = HashMap::new();
+    let sample = || members.iter().copied().step_by(members.len().div_ceil(COMPARED * 4));
+    for a in sample() {
+        for b in sample().filter(|&b| b > a) {
+            for clue in comparer.compare(a, b).unwrap_or_default().clues {
+                shown.entry(clue as usize).or_default().extend([a, b]);
+            }
+        }
+    }
+    let have_same_colors = {
+        let mut colors = members.iter().map(|&member| &comparer.candidates[member].scan.color_cast);
+        let first = colors.next();
+        colors.all(|cast| Some(cast) == first)
+    };
+    let is_common = |clue: &EventClue| {
+        let photos = shown.get(&(*clue as usize)).map_or(0, HashSet::len);
+        photos * 5 >= sample().count() * 3 && (*clue != EventClue::Print || have_same_colors)
+    };
+    let paths = members.iter().map(|&member| comparer.candidates[member].photo.file_path.clone());
+    let file_paths: Vec<String> = paths.collect();
+    use EventClue::{Clothes, Date, Neighbors, Print, Scene};
+    EventGroup {
+        group_id: format!("event-{}", file_paths[0]),
+        file_paths,
+        clues: [Scene, Clothes, Print, Date, Neighbors].into_iter().filter(is_common).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{face, photo, TestIndex, MODEL};
+    use super::super::{PhotoAnalysis, PhotoStamp};
+    use super::*;
+
+    const RED: usize = 4;
+    const BLUE: usize = 20;
+
+    /// A photo that shows `scene`, where each person has the clothes of one color.
+    struct Shot {
+        photo: MediaMetadataDTO,
+        scene: [f32; 3],
+        border: f32,
+        people: Vec<(f32, usize)>,
+    }
+
+    fn shot(path: &str, scene: [f32; 3]) -> Shot {
+        Shot { photo: photo(path), scene, border: 0.04, people: Vec::new() }
+    }
+
+    impl Shot {
+        fn dated(mut self, date: &str) -> Self {
+            self.photo.capture_date_raw = Some(date.into());
+            self
+        }
+
+        /// `who` is a direction: two people never have the same.
+        fn with(mut self, who: f32, clothes: usize) -> Self {
+            self.people.push((who, clothes));
+            self
+        }
+    }
+
+    fn find(test: &TestIndex, shots: &[Shot]) -> Vec<EventGroup> {
+        let analyses: Vec<PhotoAnalysis> = shots.iter().enumerate().map(|(number, shot)| {
+            let clothes = |&(_, color): &(f32, usize)| {
+                let mut colors = vec![0.0; 28];
+                colors[color] = 1.0;
+                colors
+            };
+            let person = |&(who, _): &(f32, usize)| face(0.5, &[who.cos(), who.sin()]);
+            PhotoAnalysis {
+                photo: PhotoStamp::from(&shot.photo),
+                scan: PhotoScan {
+                    // Far from every other photo: these are not copies.
+                    dhash: Some((number as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+                    feature_print: crate::grouping::l2_normalize(&shot.scene),
+                    ..Default::default()
+                },
+                faces: shot.people.iter().map(person).collect(),
+                look: Some(Look {
+                    border: shot.border,
+                    is_monochrome: false,
+                    clothes: shot.people.iter().map(clothes).collect(),
+                }),
+            }
+        }).collect();
+        test.index.save(MODEL, &analyses).unwrap();
+        let photos: Vec<MediaMetadataDTO> = shots.iter().map(|shot| shot.photo.clone()).collect();
+        find_events(&test.index, &photos).unwrap()
+    }
+
+    fn names(group: &EventGroup) -> Vec<&str> {
+        group.file_paths.iter().map(|path| path.rsplit('/').next().unwrap()).collect()
+    }
+
+    const LAKE: [f32; 3] = [1.0, 0.1, 0.0];
+    const KITCHEN: [f32; 3] = [0.0, 1.0, 0.1];
+    const CHURCH: [f32; 3] = [0.1, 0.0, 1.0];
+
+    #[test]
+    fn groups_the_same_scene_until_it_is_refused() {
+        let test = TestIndex::new();
+        let shots = [
+            shot("/album/Box/1.jpg", LAKE),
+            shot("/album/Box/2.jpg", KITCHEN),
+            shot("/album/Box/3.jpg", LAKE),
+            shot("/album/Box/4.jpg", LAKE),
+            shot("/album/Box/5.jpg", CHURCH),
+            shot("/album/Box/6.jpg", KITCHEN),
+        ];
+        let events = find(&test, &shots);
+        // Two photos of the kitchen are too few.
+        assert_eq!(events.len(), 1);
+        assert_eq!(names(&events[0]), ["1.jpg", "3.jpg", "4.jpg"]);
+        use EventClue::{Neighbors, Print, Scene};
+        assert_eq!(events[0].clues, [Scene, Print, Neighbors]);
+        let json = serde_json::to_value(&events[0]).unwrap();
+        assert_eq!(json["groupID"], "event-/album/Box/1.jpg");
+        assert_eq!(json["clues"][0], "scene");
+
+        let refused = events[0].file_paths.iter().map(|path| format!("event:{path}"));
+        test.index.dismiss(&refused.collect::<Vec<_>>()).unwrap();
+        assert!(find(&test, &shots).is_empty());
+    }
+
+    #[test]
+    fn the_same_clothes_join_different_scenes_and_other_clothes_part_the_same_one() {
+        let test = TestIndex::new();
+        let (rose, paul) = (0.0, 1.5);
+        let events = find(&test, &[
+            shot("/album/Box/1.jpg", LAKE).with(rose, RED),
+            shot("/album/Box/2.jpg", KITCHEN).with(rose, RED),
+            shot("/album/Box/3.jpg", CHURCH).with(rose, RED).with(paul, BLUE),
+            // The same kitchen, another day.
+            shot("/album/Box/4.jpg", KITCHEN).with(rose, BLUE),
+            shot("/album/Box/5.jpg", KITCHEN).with(rose, BLUE),
+            shot("/album/Box/6.jpg", KITCHEN).with(rose, BLUE),
+        ]);
+        let found: Vec<Vec<&str>> = events.iter().map(names).collect();
+        assert_eq!(found, [["1.jpg", "2.jpg", "3.jpg"], ["4.jpg", "5.jpg", "6.jpg"]]);
+        assert!(events[0].clues.contains(&EventClue::Clothes));
+        assert!(!events[0].clues.contains(&EventClue::Scene));
+    }
+
+    #[test]
+    fn another_date_or_another_paper_is_another_event() {
+        let test = TestIndex::new();
+        let lake = |number: usize| shot(&format!("/album/Lake/{number}.jpg"), LAKE);
+        let events = find(&test, &[
+            lake(1).dated("1974:07:12 15:00:00"),
+            lake(2),
+            lake(3).dated("1974:07:13 01:00:00"),
+            // Only the month is known.
+            lake(4).dated("1974:07:01 12:00:00"),
+            lake(5).dated("1981:07:12 15:00:00"),
+            Shot { border: 0.0, ..lake(6) },
+        ]);
+        assert_eq!(events.len(), 1);
+        assert_eq!(names(&events[0]), ["1.jpg", "2.jpg", "3.jpg", "4.jpg"]);
+    }
+
+    #[test]
+    fn a_folder_that_is_already_one_complete_event_is_left_alone() {
+        let test = TestIndex::new();
+        let day = "1974:07:12 15:00:00";
+        let lake = |number: usize| shot(&format!("/album/Lake/{number}.jpg"), LAKE).dated(day);
+        assert!(find(&test, &[lake(1), lake(2), lake(3)]).is_empty());
+        // One photo can now receive the date of the others.
+        let without_date = shot("/album/Lake/4.jpg", LAKE);
+        assert_eq!(find(&test, &[lake(1), lake(2), lake(3), without_date]).len(), 1);
+    }
+
+    #[test]
+    fn a_vague_date_covers_its_whole_month_or_year() {
+        let when = |raw: &str| {
+            let dated = MediaMetadataDTO { capture_date_raw: Some(raw.into()), ..photo("/a.jpg") };
+            When::read(&dated)
+        };
+        let day = when("1972-02-29 10:00:00").unwrap();
+        assert!(when("1972:02:01 12:00:00").unwrap().and(day) == Some(day));
+        assert!(when("1972:01:01 12:00:00").unwrap().and(day) == Some(day));
+        assert!(when("1972:03:01 12:00:00").unwrap().and(day).is_none());
+        assert!(day.and(when("1972:03:01 00:30:00").unwrap()).is_some());
+        assert!(day.and(when("1972:03:02 00:30:00").unwrap()).is_none());
+        assert_eq!([when("0000:00:00 00:00:00"), when("1974"), when("été 1974")], [None; 3]);
+    }
+
+    #[test]
+    fn a_long_series_stays_fast() {
+        let test = TestIndex::new();
+        let shots: Vec<Shot> = (0..1500)
+            .map(|number| shot(&format!("/album/Box/{number}.jpg"), [LAKE, KITCHEN, CHURCH][number % 3]))
+            .collect();
+        let start = std::time::Instant::now();
+        let events = find(&test, &shots);
+        assert_eq!(events.iter().map(|event| event.file_paths.len()).sum::<usize>(), 1500);
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    }
+}

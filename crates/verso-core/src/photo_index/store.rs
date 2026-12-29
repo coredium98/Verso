@@ -4,21 +4,24 @@
 //! The metadata is quick to read again. The analysis can always be done again, but it takes hours on a large library and the
 //! suggestions a person refused cannot be guessed. All of it follows the photos when Verso moves them.
 
+use super::look::{Look, CLOTHES_SIZE};
 use super::IndexStats;
 use crate::metadata::{file_stat_ms, FaceRegion, MediaMetadataDTO};
 use crate::sidecar;
+use crate::thumbnails::open_upright;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
 use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -64,6 +67,16 @@ const METADATA_TABLE: &str = "
         modified_ms INTEGER NOT NULL,
         sidecar_ms INTEGER,
         summary TEXT NOT NULL
+    );
+";
+
+/// `clothes` holds one vector for each face of the photo.
+const LOOKS_TABLE: &str = "
+    CREATE TABLE looks (
+        photo_id INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        border REAL NOT NULL,
+        is_monochrome INTEGER NOT NULL,
+        clothes BLOB NOT NULL
     );
 ";
 
@@ -140,6 +153,9 @@ pub struct PhotoAnalysis {
     pub photo: PhotoStamp,
     pub scan: PhotoScan,
     pub faces: Vec<DetectedFace>,
+    /// Added later by `study_look` when the host did not look for it.
+    #[serde(skip)]
+    pub look: Option<Look>,
 }
 
 pub struct PhotoIndex {
@@ -299,11 +315,13 @@ impl PhotoIndex {
                 )?;
                 let mut remove_faces =
                     transaction.prepare("DELETE FROM faces WHERE photo_id = ?1")?;
+                let mut remove_look =
+                    transaction.prepare("DELETE FROM looks WHERE photo_id = ?1")?;
                 let mut save_face = transaction.prepare(
                     "INSERT INTO faces (photo_id, position, x, y, width, height, embedding)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 )?;
-                for PhotoAnalysis { photo, scan, faces } in analyses {
+                for PhotoAnalysis { photo, scan, faces, look } in analyses {
                     let values = params![
                         photo.path,
                         photo.file_size as i64,
@@ -321,6 +339,7 @@ impl PhotoIndex {
                     ];
                     let id: i64 = save_photo.query_row(values, |row| row.get(0))?;
                     remove_faces.execute([id])?;
+                    remove_look.execute([id])?;
                     for (position, face) in faces.iter().enumerate() {
                         save_face.execute(params![
                             id,
@@ -331,6 +350,9 @@ impl PhotoIndex {
                             face.height,
                             bytes_of(&face.embedding)
                         ])?;
+                    }
+                    if let Some(look) = look {
+                        save_look(&transaction, &photo.path, look)?;
                     }
                 }
             }
@@ -363,6 +385,52 @@ impl PhotoIndex {
     pub fn hashes(&self, paths: &[&str]) -> Result<HashMap<String, Option<u64>>, String> {
         self.find_each(paths, "SELECT dhash FROM photos WHERE path = ?1", |row| {
             Ok(row.get::<_, Option<i64>>(0)?.map(|hash| hash as u64))
+        })
+    }
+
+    /// The analyzed photos whose paper and clothes were never looked at.
+    pub fn without_look(&self, paths: &[&str]) -> Result<Vec<String>, String> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM looks WHERE photo_id = id) FROM photos
+                   WHERE path = ?1";
+        let known = self.find_each(paths, sql, |row| row.get::<_, bool>(0))?;
+        let is_missing = |path: &&&str| known.get(**path) == Some(&false);
+        Ok(paths.iter().filter(is_missing).map(|path| path.to_string()).collect())
+    }
+
+    /// Looks at the paper and the clothes of a photo that was already analyzed.
+    pub fn study_look(&self, path: &str) -> Result<(), String> {
+        let rotation = self.scans(&[path])?.get(path).map_or(0, |scan| scan.rotation_deg);
+        let model = self.model_of(path)?.unwrap_or_default();
+        let faces = self.faces(&model, &[path])?.remove(path).unwrap_or_default();
+        // An unusual picture says nothing, and must not be opened again each time.
+        let study = || Some(Look::of(&open_upright(Path::new(path))?, rotation, &faces));
+        let look = catch_unwind(AssertUnwindSafe(study)).ok().flatten().unwrap_or_default();
+        self.run(|connection| save_look(connection, path, &look))
+    }
+
+    pub fn looks(&self, paths: &[&str]) -> Result<HashMap<String, Look>, String> {
+        let sql = "SELECT border, is_monochrome, clothes FROM looks
+                   JOIN photos ON photos.id = photo_id WHERE path = ?1";
+        self.find_each(paths, sql, |row| {
+            Ok(Look {
+                border: row.get(0)?,
+                is_monochrome: row.get(1)?,
+                clothes: floats(row, 2)?.chunks(CLOTHES_SIZE).map(<[f32]>::to_vec).collect(),
+            })
+        })
+    }
+
+    /// Feature prints of photos taken here and there in the whole index.
+    pub fn some_feature_prints(&self, count: usize) -> Result<Vec<Vec<f32>>, String> {
+        self.run(|connection| {
+            connection
+                .prepare(
+                    // A prime number mixes the photos of all folders, always in the same way.
+                    "SELECT feature_print FROM photos WHERE length(feature_print) > 0
+                     ORDER BY id * 7919 % 10007, id LIMIT ?1",
+                )?
+                .query_map([count as i64], |row| floats(row, 0))?
+                .collect()
         })
     }
 
@@ -691,6 +759,9 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
         transaction.execute_batch("DROP TABLE IF EXISTS metadata;")?;
         transaction.execute_batch(METADATA_TABLE)?;
     }
+    if version < 6 {
+        transaction.execute_batch(LOOKS_TABLE)?;
+    }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
     if has_first_version {
@@ -736,6 +807,16 @@ fn import_first_version(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute_batch(
         "DROP TABLE indexed_faces; DROP TABLE indexed_media; DROP TABLE dismissed_suggestions;",
     )
+}
+
+/// Without effect when the photo is not in the index anymore.
+fn save_look(connection: &Connection, path: &str, look: &Look) -> rusqlite::Result<()> {
+    connection.execute(
+        "INSERT OR REPLACE INTO looks (photo_id, border, is_monochrome, clothes)
+         SELECT id, ?2, ?3, ?4 FROM photos WHERE path = ?1",
+        params![path, look.border, look.is_monochrome, bytes_of(&look.clothes.concat())],
+    )?;
+    Ok(())
 }
 
 fn save_dismissals(connection: &Connection, keys: &[&str]) -> rusqlite::Result<()> {

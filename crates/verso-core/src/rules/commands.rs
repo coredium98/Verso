@@ -11,7 +11,7 @@ use crate::naming::{
     SpaceIssue, SpaceIssues,
 };
 use super::timestamp::this_year;
-use crate::photo_index::{estimate_date, DateEstimate};
+use crate::photo_index::{estimate_date, find_events, DateEstimate};
 use crate::safe_file::stays_inside;
 use crate::voice;
 use serde::de::DeserializeOwned;
@@ -125,6 +125,15 @@ struct FolderNameRequest {
 #[serde(rename_all = "camelCase")]
 struct PhotoRequest {
     file_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EventsRequest {
+    /// An album or a watched folder.
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    relative_subfolder_path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -316,6 +325,10 @@ impl RuleBook {
             }),
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
+            "findEvents" => parse(command, payload).and_then(|r: EventsRequest| {
+                let files = self.list_media(&r.rule_id, r.relative_subfolder_path.as_deref(), true);
+                answer(find_events(&self.library.index, &self.library.recall(files))?)
+            }),
             "getPhotoVoice" => parse(command, payload).and_then(|r: VoiceRequest| {
                 let path = voice::existing(&r.file_path);
                 let sound = path.as_deref().filter(|_| r.with_sound).map(voice::as_data_url);

@@ -28,7 +28,7 @@ impl TestIndex {
 
     pub fn save(&self, path: &str, scan: PhotoScan, faces: Vec<DetectedFace>) {
         let photo = PhotoStamp::from(&photo(path));
-        let analysis = PhotoAnalysis { photo, scan, faces };
+        let analysis = PhotoAnalysis { photo, scan, faces, look: None };
         self.index.save(MODEL, &[analysis]).unwrap();
     }
 }

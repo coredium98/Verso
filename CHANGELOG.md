@@ -2,6 +2,16 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.31.0] - 2026-12-29
+
+### Added
+
+- **Same event**: the overview of a folder shows the photos that seem to come from the same moment, because of the scene, the clothes, the paper of the prints, the day and their place in the folder. You check them, take out the wrong ones, then put them in an album. The date and the place that some of them have can go to those without. One undo takes back the date and the place, and the files do not move. Verso does not propose again what you accepted or refused.
+
+### Changed
+
+- Verso looks once more at the photos that it already analyzed, for their clothes and their paper. It does so in the background, and what it knew stays.
+
 ## [1.30.0] - 2026-12-29
 
 ### Added

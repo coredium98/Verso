@@ -107,7 +107,7 @@ fn an_edit_that_keeps_the_picture_does_not_need_a_new_analysis() {
     let mut stamps = files.each_ref().map(|file| PhotoStamp::read(file));
     stamps[1].file_size += 1;
     for photo in stamps.clone() {
-        let analysis = PhotoAnalysis { photo, scan: scan("x"), faces: Vec::new() };
+        let analysis = PhotoAnalysis { photo, scan: scan("x"), faces: Vec::new(), look: None };
         test.index.save(MODEL, &[analysis]).unwrap();
     }
     test.index.keep_through_edit(&files, || {
@@ -191,11 +191,42 @@ fn upgrades_the_second_version_without_a_new_analysis() {
     let mut test = TestIndex::new();
     test.save("/a.jpg", scan("kept"), vec![face(0.2, &[1.0, 0.0])]);
     Connection::open(&test.index.file)
-        .and_then(|c| c.execute_batch("DROP TABLE metadata; PRAGMA user_version = 2;"))
+        .and_then(|c| c.execute_batch("DROP TABLE metadata; DROP TABLE looks; PRAGMA user_version = 2;"))
         .unwrap();
     test.reopen();
     test.index.save_metadata(&[photo("/a.jpg")]).unwrap();
     assert_eq!(test.index.faces(MODEL, &["/a.jpg"]).unwrap()["/a.jpg"].len(), 1);
+}
+
+#[test]
+fn an_older_analysis_only_misses_the_paper_and_the_clothes() {
+    let mut test = TestIndex::new();
+    let path = test.folder.join("print.png").to_string_lossy().into_owned();
+    test.save(&path, scan("kept"), vec![face(0.2, &[1.0]), face(0.7, &[1.0])]);
+    test.save("/unreadable.jpg", scan("kept"), Vec::new());
+    Connection::open(&test.index.file)
+        .and_then(|c| c.execute_batch("DROP TABLE looks; PRAGMA user_version = 5;"))
+        .unwrap();
+    test.reopen();
+    let field = image::Rgb([60, 140, 70]);
+    let paper = image::Rgb([240, 238, 230]);
+    let print = image::RgbImage::from_fn(200, 100, |x, y| {
+        if (5..195).contains(&x) && (5..95).contains(&y) { field } else { paper }
+    });
+    print.save(&path).unwrap();
+
+    let paths = [path.as_str(), "/unreadable.jpg", "/never-analyzed.jpg"];
+    assert_eq!(test.index.without_look(&paths).unwrap(), paths[..2]);
+    paths.iter().for_each(|path| test.index.study_look(path).unwrap());
+    assert!(test.index.without_look(&paths).unwrap().is_empty());
+    let looks = test.index.looks(&paths).unwrap();
+    assert_eq!(looks.len(), 2);
+    assert!((looks[&path].border - 0.05).abs() < 0.01 && looks[&path].clothes.len() == 2);
+    assert_eq!(looks["/unreadable.jpg"], super::Look::default());
+
+    // The photo changed: its paper must be looked at again.
+    test.save(&path, scan("changed"), Vec::new());
+    assert_eq!(test.index.without_look(&paths).unwrap(), paths[..1]);
 }
 
 #[test]

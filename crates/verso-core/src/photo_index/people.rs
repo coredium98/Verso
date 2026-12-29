@@ -2,6 +2,7 @@
 //! that look like the same unknown person.
 
 use super::{local_photos, originals_first, DetectedFace, PhotoIndex, DUPLICATE_MAX_DISTANCE};
+use crate::ai_engine::LOCAL_AI_MODEL_ID;
 use crate::grouping::{centroid, cluster_faces, group_similar_hashes, similarity, FaceThresholds};
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use serde::Serialize;
@@ -10,6 +11,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Model of the macOS builds without the biometric one. It compares pictures, not identities.
 const PICTURE_MODEL: &str = "vision-featureprint-v2";
+
+/// Similarity of two faces of one person, for the models that compare faces.
+pub(super) const SAME_PERSON: f32 = 0.48;
+
+/// False for the models that only compare pictures: two people can look the same to them.
+pub(super) fn tells_people_apart(model: &str) -> bool {
+    model != PICTURE_MODEL && model != LOCAL_AI_MODEL_ID
+}
 
 /// Named faces compared one by one with an unknown face, on top of their average.
 const EXAMPLES_PER_PERSON: usize = 8;
@@ -80,7 +89,7 @@ impl Limits {
         let (known_person, average, minimum) = if model == PICTURE_MODEL {
             (0.68, 0.72, 0.64)
         } else {
-            (0.48, 0.50, 0.40)
+            (SAME_PERSON, 0.50, 0.40)
         };
         Self {
             known_person,

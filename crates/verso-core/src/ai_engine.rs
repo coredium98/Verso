@@ -1,6 +1,6 @@
 use crate::grouping::l2_normalize;
 use crate::metadata::FaceRegion;
-use crate::photo_index::{DetectedFace, PhotoAnalysis, PhotoScan, PhotoStamp};
+use crate::photo_index::{DetectedFace, Look, PhotoAnalysis, PhotoScan, PhotoStamp};
 use crate::scan_restoration::classify_color_cast_image;
 use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
@@ -845,7 +845,8 @@ pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
         color_cast: Some(classify_color_cast_image(&img)),
         feature_print: extract_scene_feature_print(&img),
     };
-    Some(PhotoAnalysis { photo, scan, faces })
+    let look = Some(Look::of(&img, scan.rotation_deg, &faces));
+    Some(PhotoAnalysis { photo, scan, faces, look })
 }
 
 #[cfg(test)]

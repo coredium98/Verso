@@ -27,6 +27,14 @@ pub struct IndexingProgress {
 
 pub type ProgressListener = Arc<dyn Fn(IndexingProgress) + Send + Sync>;
 
+/// What was not looked at yet in a photo.
+#[derive(Clone, Copy)]
+enum Missing {
+    Everything,
+    /// An earlier version of Verso did the rest.
+    Look,
+}
+
 pub struct PhotoIndexer {
     pub index: Arc<PhotoIndex>,
     progress: Mutex<IndexingProgress>,
@@ -128,10 +136,10 @@ impl PhotoIndexer {
             }));
         }
 
-        let outdated = self.outdated(&photos)?;
+        let pending = self.pending(&photos)?;
         let total = photos.len();
-        let already_done = total - outdated.len();
-        for (position, photo) in outdated.iter().enumerate() {
+        let already_done = total - pending.len();
+        for (position, &(photo, missing)) in pending.iter().enumerate() {
             let progress = self.progress();
             if progress.is_paused || self.requested.load(Ordering::SeqCst) {
                 return Ok(());
@@ -142,7 +150,7 @@ impl PhotoIndexer {
                 progress.total_count = total;
                 progress.current_filename = Some(photo.filename.clone());
             });
-            self.analyze_one(photo)?;
+            self.analyze_one(photo, missing)?;
             std::thread::sleep(pause);
         }
         self.report(|progress| {
@@ -161,14 +169,14 @@ impl PhotoIndexer {
 
     /// Analyzes what is missing among `photos` before it returns.
     pub fn analyze_now(&self, photos: &[MediaMetadataDTO]) -> Result<(), String> {
-        let mut outdated = self.outdated(photos)?.into_iter();
-        outdated.try_for_each(|photo| self.analyze_one(photo))
+        let mut pending = self.pending(photos)?.into_iter();
+        pending.try_for_each(|(photo, missing)| self.analyze_one(photo, missing))
     }
 
-    fn outdated<'a>(
+    fn pending<'a>(
         &self,
         photos: &'a [MediaMetadataDTO],
-    ) -> Result<Vec<&'a MediaMetadataDTO>, String> {
+    ) -> Result<Vec<(&'a MediaMetadataDTO, Missing)>, String> {
         let local: Vec<&MediaMetadataDTO> = photos
             .iter()
             .filter(|photo| photo.media_kind == MediaKind::Photo && !photo.is_cloud_evicted)
@@ -176,11 +184,20 @@ impl PhotoIndexer {
         let stamps: Vec<PhotoStamp> = local.iter().map(|photo| PhotoStamp::from(*photo)).collect();
         let outdated = self.index.outdated(LOCAL_AI_MODEL_ID, &stamps)?;
         let outdated: HashSet<String> = outdated.into_iter().collect();
-        let is_outdated = |photo: &&MediaMetadataDTO| outdated.contains(&photo.file_path);
-        Ok(local.into_iter().filter(is_outdated).collect())
+        let paths: Vec<&str> = local.iter().map(|photo| photo.file_path.as_str()).collect();
+        let without_look: HashSet<String> = self.index.without_look(&paths)?.into_iter().collect();
+        let missing = |photo: &MediaMetadataDTO| match &photo.file_path {
+            path if outdated.contains(path) => Some(Missing::Everything),
+            path if without_look.contains(path) => Some(Missing::Look),
+            _ => None,
+        };
+        Ok(local.into_iter().filter_map(|photo| Some((photo, missing(photo)?))).collect())
     }
 
-    fn analyze_one(&self, photo: &MediaMetadataDTO) -> Result<(), String> {
+    fn analyze_one(&self, photo: &MediaMetadataDTO, missing: Missing) -> Result<(), String> {
+        if let Missing::Look = missing {
+            return self.index.study_look(&photo.file_path);
+        }
         let photo = PhotoStamp::from(photo);
         let resets_before = *lock(&self.resets);
         // One unusual picture must not stop the analysis of all the others.
