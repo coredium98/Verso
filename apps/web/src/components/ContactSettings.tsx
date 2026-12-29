@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { versoBridge } from "../bridge/client";
+import { useAction } from "../hooks/useAction";
+import type { TranslationCatalog } from "../i18n";
+import { fill } from "../i18n/fill";
+import type { ContactListDTO, UILanguage } from "../types/domain";
+import { formatNumber } from "../utils/format";
+import { DialogError } from "./DialogError";
+
+interface ContactSettingsProps {
+  t: TranslationCatalog;
+  language: UILanguage;
+}
+
+/** Names brought from Google, Outlook or another service. The Mac app has its own. */
+export function ContactSettings({ t, language }: ContactSettingsProps) {
+  const [contacts, setContacts] = useState<ContactListDTO | null>(null);
+  const { running, error, run } = useAction<"import" | "clear">();
+
+  useEffect(() => {
+    let isClosed = false;
+    versoBridge
+      .invoke("getContactList")
+      .then((list) => {
+        if (!isClosed) setContacts(list);
+      })
+      // Importing can still work.
+      .catch(() => undefined);
+    return () => {
+      isClosed = true;
+    };
+  }, []);
+
+  const count = contacts?.count ?? 0;
+  const added = contacts?.addedCount ?? null;
+
+  return (
+    <>
+      <div className="settings-row">
+        <div className="settings-version-block">
+          <span className="settings-row-label">{t.contactsLabel}</span>
+          <span className="meta-muted">{t.contactsNote}</span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={running !== null}
+          onClick={() =>
+            void run("import", async () => setContacts(await versoBridge.invoke("importContacts")))
+          }
+        >
+          {t.contactsImport}
+        </button>
+      </div>
+      {count > 0 && (
+        <div className="settings-row">
+          <div className="settings-version-block" role="status">
+            <span className="settings-row-label">
+              {fill(t.contactsCount, { count: formatNumber(count, language) })}
+            </span>
+            {added !== null && (
+              <span className="meta-muted">
+                {fill(t.contactsAdded, { count: formatNumber(added, language) })}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={running !== null}
+            onClick={() =>
+              void run("clear", async () => setContacts(await versoBridge.invoke("clearContacts")))
+            }
+          >
+            {t.contactsForget}
+          </button>
+        </div>
+      )}
+      <DialogError message={error} />
+    </>
+  );
+}

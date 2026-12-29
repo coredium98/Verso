@@ -519,6 +519,13 @@ export const frCatalog: TranslationCatalog = {
   settingsInventoryExportButton: "Exporter l'inventaire…",
   settingsInventoryExporting: "Export en cours…",
   settingsInventoryExportSuccess: "Inventaire exporté : {count} photo(s) sauvegardée(s).",
+  contactsLabel: "Contacts de Google, d'Outlook et d'autres",
+  contactsNote:
+    "Exporte-y tes contacts, puis choisis le fichier ici (.vcf ou .csv). Verso propose leurs noms dans tes photos. Il garde seulement les noms, sur cet ordinateur.",
+  contactsImport: "Importer…",
+  contactsCount: "Contacts importés : {count}",
+  contactsAdded: "Nouveaux dans ce fichier : {count}",
+  contactsForget: "Retirer",
   backupLabel: "Sauvegarde sur un autre disque",
   backupNote:
     "Une deuxième copie des dossiers surveillés, comparée aux originaux et tenue à jour. Rien n'y est jamais effacé. Les photothèques d'autres apps ne sont pas copiées.",

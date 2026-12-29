@@ -1,4 +1,5 @@
-//! New files made from photos. The originals never change.
+//! New files made from photos, and the files and folders that the person chooses. The originals
+//! never change.
 
 use super::request::Request;
 use super::VersoDaemon;
@@ -38,6 +39,7 @@ impl VersoDaemon {
             "exportSouvenirBookPdf" => self.export_souvenir_book(request),
             "exportArchivalInventory" => self.export_inventory(request),
             "exportPhotosNormalized" => self.export_photos(request),
+            "importContacts" => self.import_contacts(request),
             "chooseBackupFolder" => self.choose_backup_folder(request),
             _ => return None,
         })
@@ -90,6 +92,15 @@ impl VersoDaemon {
         match requested_folder(request, "folderPath") {
             Some(folder) => answer(self.rules.choose_backup_folder(&folder)?),
             None => answer(self.rules.backup_report()),
+        }
+    }
+
+    fn import_contacts(&self, request: Request) -> Answer {
+        let sent = request.optional_text("filePath").map(PathBuf::from);
+        let ask = || rfd::FileDialog::new().add_filter("vCard, CSV", &["vcf", "csv"]).pick_file();
+        match sent.or_else(ask) {
+            Some(file) => answer(self.rules.import_contacts(&file)?),
+            None => answer(self.rules.contact_list()),
         }
     }
 

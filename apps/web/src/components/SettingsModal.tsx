@@ -9,6 +9,7 @@ import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/do
 import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { BackupSettings } from "./BackupSettings";
+import { ContactSettings } from "./ContactSettings";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
@@ -312,6 +313,7 @@ export function SettingsModal({
                 </span>
               </button>
             </div>
+            <ContactSettings t={t} language={language} />
           </div>
         </section>
 

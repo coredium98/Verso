@@ -2,6 +2,12 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.23.0] - 2026-12-28
+
+### Added
+
+- **Contacts of Google, Outlook and others**: choose the file that they export (vCard or CSV) in the settings, and Verso suggests these names in your photos. It works on the Mac, beside Apple Contacts, and on Windows. Verso keeps only the names, and can forget them.
+
 ## [1.22.0] - 2026-12-28
 
 ### Added

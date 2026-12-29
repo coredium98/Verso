@@ -57,7 +57,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
              "estimatePhotoDate", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
-             "setBackupOptions":
+             "setBackupOptions", "getContactList", "clearContacts":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 
         // The answer is the new state of the app, which the interface then shows.
@@ -166,7 +166,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "searchContacts":
             let query: String = try payload.required("query")
-            return try encodeSuccess(await AppleContactsService.search(query))
+            return try encodeSuccess(await daemon.exports.searchContacts(query))
 
         case "createContact":
             let dto = try payload.decode(CreateContactPayloadDTO.self)
@@ -233,6 +233,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                     subfolder: rel,
                     directory: outDir
                 )
+            )
+
+        case "importContacts":
+            return try await encodeSuccess(
+                daemon.exports.importContacts(payload.optional("filePath"))
             )
 
         case "chooseBackupFolder":

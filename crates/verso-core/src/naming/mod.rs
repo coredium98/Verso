@@ -20,7 +20,7 @@ pub use sequence::{format_sequence, Numbering, PlannedRename, SequenceReader};
 pub use series::{detect_series, plan_combine_series, plan_rename_series, DetectedSeries, SeriesTarget};
 pub use spaces::{clean_spaces, plan_space_cleanup, SpaceCleanup, SpaceIssue, SpaceIssues};
 pub use text::{
-    name_key, natural_key, same_name, same_text, sanitize_prefix, sanitize_separator,
+    name_key, natural_key, same_name, same_text, search_key, sanitize_prefix, sanitize_separator,
     sort_naturally, split_extension,
 };
 

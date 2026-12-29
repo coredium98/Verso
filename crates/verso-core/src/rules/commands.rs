@@ -334,6 +334,8 @@ impl RuleBook {
             "setBackupOptions" => parse(command, payload)
                 .and_then(|options: Options| answer(self.set_backup_options(options)?)),
             "stopBackup" => answer(self.stop_backup()),
+            "getContactList" => answer(self.contact_list()),
+            "clearContacts" => self.clear_contacts().and_then(answer),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {
                 self.update(|state| state.master_files_locked = r.locked);

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import VersoMetadata
 import VersoSystem
 
-/// Saves albums, inventories and copies of photos where the person chooses.
+/// Opens the panels of macOS to save albums, inventories and copies, or to read contacts.
 @MainActor
 final class ExportController {
     private let core: SharedCore
@@ -87,6 +87,35 @@ final class ExportController {
                 core: core
             )
         }.value
+    }
+
+    /// Reads the names in the file that Google, Outlook or another service made.
+    func importContacts(_ path: String? = nil) async throws -> CoreJSON {
+        var file = path.flatMap { $0.isEmpty ? nil : $0 }
+        if file == nil {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.vCard, .commaSeparatedText]
+            panel.prompt = text.importContactsHere
+            panel.message = text.importContactsMessage
+            file = await panel.ask() ? panel.url?.path : nil
+        }
+        return try await core.inBackground { [file] core in
+            guard let file else { return try core.callJSON("getContactList", [String: String]()) }
+            return try core.callJSON("useContactsFile", file)
+        }
+    }
+
+    /// Names of Contacts, then those of the files that the person imported.
+    func searchContacts(_ query: String) async -> [String] {
+        async let ofTheMac = AppleContactsService.search(query)
+        let imported = try? await importedContacts(matching: query)
+        let known = await ofTheMac
+        let keys = Set(known.map(AppleContactsService.normalizedComparisonKey))
+        return known + (imported ?? []).filter { !keys.contains(AppleContactsService.normalizedComparisonKey($0)) }
+    }
+
+    func importedContacts(matching query: String) async throws -> [String] {
+        try await core.inBackground { try $0.call("searchImportedContacts", query) }
     }
 
     /// Asks where to keep the second copy of the watched folders.

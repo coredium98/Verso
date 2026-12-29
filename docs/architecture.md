@@ -81,6 +81,14 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 - When the Finder ejects the disk, the run stops, and continues when the disk comes back.
 - Verso says in its window when an automatic run could not finish, when photos may be damaged, and when the last backup is more than 30 days old.
 
+## Contacts
+
+`crates/verso-core/src/contacts/` reads the file that another service exports: vCard 2.1 to 4.0, or a table (CSV). No account and no password are involved. Only names and nicknames are kept, in `contacts.json` beside the state file.
+
+- Google documents its columns. Outlook writes them in its own language, so the usual names are recognized in English and in French. A file without any known column is refused with a message.
+- Importing again adds only new names.
+- On Windows, `searchContacts` answers with these names. On the Mac, they come after those of Apple Contacts.
+
 ## Other photo programs
 
 Verso shares what it knows through the files, so it needs no plug-in.

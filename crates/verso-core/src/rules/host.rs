@@ -114,6 +114,10 @@ impl RuleBook {
             }),
             "useBackupFolder" => parse(command, payload)
                 .and_then(|folder: PathBuf| answer(self.choose_backup_folder(&folder)?)),
+            "useContactsFile" => parse(command, payload)
+                .and_then(|file: PathBuf| answer(self.import_contacts(&file)?)),
+            "searchImportedContacts" => parse(command, payload)
+                .and_then(|text: String| answer(self.search_contacts(&text))),
             "backUpIfDue" => answer(self.back_up_if_due()),
             "releaseBackupDisk" => parse(command, payload).and_then(|disk: PathBuf| {
                 self.release_backup_disk(&disk);

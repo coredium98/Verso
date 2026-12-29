@@ -13,6 +13,11 @@ pub fn name_key(text: &str) -> String {
     }
 }
 
+/// Without accents and case, to find what a person types.
+pub fn search_key(text: &str) -> String {
+    text.nfd().filter(|letter| !is_combining_mark(*letter)).collect::<String>().to_lowercase()
+}
+
 pub fn same_name(a: &str, b: &str) -> bool {
     a == b || name_key(a) == name_key(b)
 }

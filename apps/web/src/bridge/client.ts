@@ -9,6 +9,7 @@ import type {
   ArchivalInventoryResultDTO,
   BackupOptionsDTO,
   BackupStatusDTO,
+  ContactListDTO,
   CapitalizationPreviewDTO,
   CreateContactPayloadDTO,
   CreateContactResultDTO,
@@ -328,6 +329,18 @@ export type BridgeCommandMap = {
   stopBackup: {
     payload?: Record<string, never>;
     result: BackupStatusDTO;
+  };
+  getContactList: {
+    payload?: Record<string, never>;
+    result: ContactListDTO;
+  };
+  importContacts: {
+    payload?: { filePath?: string };
+    result: ContactListDTO;
+  };
+  clearContacts: {
+    payload?: Record<string, never>;
+    result: ContactListDTO;
   };
   setBackupOptions: {
     payload: BackupOptionsDTO;
@@ -748,6 +761,10 @@ class NativeOrPreviewTransport implements BridgeTransport {
           photoCount: 0,
           cancelled: true,
         } as BridgeCommandMap[K]["result"];
+      case "getContactList":
+      case "importContacts":
+      case "clearContacts":
+        return { count: 0, addedCount: null } as BridgeCommandMap[K]["result"];
       case "getBackupStatus":
       case "chooseBackupFolder":
       case "startBackup":

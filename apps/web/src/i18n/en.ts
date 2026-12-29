@@ -514,6 +514,13 @@ export const enCatalog: TranslationCatalog = {
   settingsInventoryExportButton: "Export inventory…",
   settingsInventoryExporting: "Exporting…",
   settingsInventoryExportSuccess: "Inventory exported: {count} photo(s) backed up.",
+  contactsLabel: "Contacts of Google, Outlook and others",
+  contactsNote:
+    "Export your contacts there, then choose the file here (.vcf or .csv). Verso suggests their names in your photos. It keeps only the names, on this computer.",
+  contactsImport: "Import…",
+  contactsCount: "Imported contacts: {count}",
+  contactsAdded: "New in this file: {count}",
+  contactsForget: "Remove",
   backupLabel: "Backup on another disk",
   backupNote:
     "A second copy of the watched folders, compared with the originals and kept up to date. Nothing in it is ever deleted. The libraries of other apps are not copied.",

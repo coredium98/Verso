@@ -478,6 +478,12 @@ export interface TranslationCatalog {
   settingsInventoryExportButton: string;
   settingsInventoryExporting: string;
   settingsInventoryExportSuccess: string;
+  contactsLabel: string;
+  contactsNote: string;
+  contactsImport: string;
+  contactsCount: string;
+  contactsAdded: string;
+  contactsForget: string;
   backupLabel: string;
   backupNote: string;
   backupChoose: string;

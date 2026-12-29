@@ -139,6 +139,7 @@ private struct AnalysisSettings: View {
         } message: {
             Text(text.clearAnalysisNote)
         }
+        ContactSettings(model: model)
     }
 
     private func row(_ title: String, _ value: String?) -> some View {

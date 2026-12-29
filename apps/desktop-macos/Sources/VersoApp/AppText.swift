@@ -194,6 +194,28 @@ struct AppText: Equatable, Sendable {
     func inventoryExported(_ count: Int) -> String {
         text("Exported photos: \(count.formatted())", "Photos exportées : \(count.formatted())")
     }
+    var otherContacts: String { text("Contacts of Google, Outlook and others", "Contacts de Google, d'Outlook et d'autres") }
+    var otherContactsNote: String {
+        text(
+            "Export your contacts there, then choose the file here (.vcf or .csv). Verso suggests their names in your photos. It keeps only the names, on this Mac.",
+            "Exportez-y vos contacts, puis choisissez le fichier ici (.vcf ou .csv). Verso propose leurs noms dans vos photos. Il garde seulement les noms, sur ce Mac."
+        )
+    }
+    var importContacts: String { text("Import…", "Importer…") }
+    var importContactsHere: String { text("Import", "Importer") }
+    var importContactsMessage: String {
+        text(
+            "Choose the file that you exported from Google Contacts, Outlook or another app.",
+            "Choisissez le fichier exporté de Google Contacts, d'Outlook ou d'une autre app."
+        )
+    }
+    func contactCount(_ count: Int) -> String {
+        text("Imported contacts: \(count.formatted())", "Contacts importés : \(count.formatted())")
+    }
+    func contactsAdded(_ count: Int) -> String {
+        text("New in this file: \(count.formatted())", "Nouveaux dans ce fichier : \(count.formatted())")
+    }
+    var forgetContacts: String { text("Remove", "Retirer") }
     var backup: String { text("Backup on another disk", "Sauvegarde sur un autre disque") }
     var backupNote: String {
         text(
