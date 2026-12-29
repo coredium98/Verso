@@ -3,7 +3,7 @@ use crate::safe_file::temporary_sibling;
 use crate::psd;
 use crate::system_media;
 use image::codecs::jpeg::JpegEncoder;
-use image::DynamicImage;
+use image::{DynamicImage, ImageDecoder};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -297,6 +297,15 @@ fn remove_oldest(folder: &Path, limit: u64) {
             total -= size;
         }
     }
+}
+
+/// The meaning of the colors that [`open_upright`] gives, when they are not the usual ones (sRGB).
+pub fn color_profile(path: &Path) -> Option<Vec<u8>> {
+    // Photos that the system opens are already converted.
+    let mut decoder = image::ImageReader::open(path).ok()?.into_decoder().ok()?;
+    let profile = decoder.icc_profile().ok()??;
+    // A profile for gray or printed colors does not describe an RGB picture.
+    (profile.get(16..20) == Some(b"RGB ")).then_some(profile)
 }
 
 /// Decodes a photo the way it should be seen, with its orientation applied.

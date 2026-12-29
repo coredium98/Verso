@@ -40,6 +40,7 @@ interface StudioInspectorProps {
   /** Shows a photo that can be in another folder. */
   onOpenProof: (filePath: string) => void;
   onTagFaces: (photo: MediaMetadataDTO) => void;
+  onCrop: (photo: MediaMetadataDTO) => void;
   onRestore: (photo: MediaMetadataDTO) => void;
   onSplit: (filePath: string) => void;
   onRotate: (degreesClockwise: number) => void;
@@ -68,6 +69,7 @@ export function StudioInspector({
   onOpen,
   onOpenProof,
   onTagFaces,
+  onCrop,
   onRestore,
   onSplit,
   onRotate,
@@ -158,6 +160,7 @@ export function StudioInspector({
             t={t}
             onTagFaces={onTagFaces}
             onRotate={onRotate}
+            onCrop={onCrop}
             onRestore={onRestore}
             onSplit={onSplit}
           />

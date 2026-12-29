@@ -85,7 +85,7 @@ struct MainWindowTests {
         model.apply(try update(#"{ "selectedPhotoCount": 1 }"#))
         #expect(allowed() == PhotoAction.allCases)
         model.apply(try update(#"{ "selectedPhotoCount": 2 }"#))
-        #expect(allowed() == PhotoAction.allCases.filter { $0 != .rename })
+        #expect(allowed() == PhotoAction.allCases.filter { $0 != .rename && $0 != .crop })
         model.apply(try update(#"{ "isEditingText": true }"#))
         #expect(allowed().isEmpty)
     }

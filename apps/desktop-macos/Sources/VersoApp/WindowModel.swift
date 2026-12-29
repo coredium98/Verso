@@ -39,6 +39,7 @@ enum PhotoAction: String, CaseIterable {
     case move
     case rotateLeft
     case rotateRight
+    case crop
     case trash
 }
 
@@ -116,7 +117,7 @@ final class WindowModel {
     /// Whether the chosen photos allow this. Command-Delete belongs to the text while a person types.
     func canRun(_ action: PhotoAction) -> Bool {
         guard !isEditingText else { return false }
-        return action == .rename ? selectedPhotoCount == 1 : selectedPhotoCount > 0
+        return [.rename, .crop].contains(action) ? selectedPhotoCount == 1 : selectedPhotoCount > 0
     }
 
     /// Shows a choice of the person right away. Returns what the interface must open.

@@ -55,6 +55,7 @@ import type {
   WindowStateDTO,
   PreferencesDTO,
 } from "../types/domain";
+import type { CropFrame } from "../utils/cropFrame";
 
 export type BridgeCommandMap = {
   getSnapshot: { payload?: Record<string, never>; result: AppSnapshot };
@@ -303,6 +304,11 @@ export type BridgeCommandMap = {
   saveRestoredPhotoCopy: {
     payload: { filePath: string; strength?: number };
     result: SaveRestoredCopyResultDTO;
+  };
+  saveCroppedCopy: {
+    /** `degrees` is clockwise. The area belongs to the turned photo, from 0 to 1. */
+    payload: { filePath: string; degrees: number; area: CropFrame };
+    result: { outputPath: string };
   };
   exportSouvenirBookPdf: {
     payload: SouvenirBookPayloadDTO;
@@ -777,6 +783,8 @@ class NativeOrPreviewTransport implements BridgeTransport {
           masterPreserved: true,
           updatedItem: null,
         } as BridgeCommandMap[K]["result"];
+      case "saveCroppedCopy":
+        return { outputPath: "" } as BridgeCommandMap[K]["result"];
       case "exportSouvenirBookPdf":
         return {
           outputPath: null,

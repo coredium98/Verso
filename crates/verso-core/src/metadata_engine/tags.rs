@@ -1,6 +1,7 @@
 //! Translation between a Verso metadata patch and the exact tags stored in a file.
 
 use super::error::{EditError, ErrorCode};
+use crate::crop::{Area, Framing};
 use crate::metadata::{FaceRegion, GPSCoordinate, MediaMetadataDTO, MediaMetadataPatch};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -53,6 +54,16 @@ pub const RATING_PERCENT_XMP: &str = "XMP-microsoft:RatingPercent";
 const STAR_PERCENTS: [u8; 5] = [1, 25, 50, 75, 99];
 /// Two face boxes closer than this share of their size are the same face.
 const DUPLICATE_FACE_OVERLAP: f64 = 0.35;
+/// What other programs locate in a photo. These places are wrong once it is cropped.
+const PLACED_BY_OTHERS: [&str; 7] = [
+    "XMP-MP:RegionInfoMP",
+    "XMP-crs:HasCrop",
+    "XMP-crs:CropTop",
+    "XMP-crs:CropLeft",
+    "XMP-crs:CropBottom",
+    "XMP-crs:CropRight",
+    "XMP-crs:CropAngle",
+];
 const IPTC_CHARSET: &str = "IPTC:CodedCharacterSet";
 /// ISO 2022 escape sequence that declares UTF-8.
 const IPTC_UTF8: &str = "\u{1b}%G";
@@ -755,6 +766,69 @@ fn merge_keywords(
         .iter()
         .filter(|word| !previous_people.iter().any(|person| same_name(person, word)));
     unique_names(kept.chain(people).map(String::as_str))
+}
+
+/// Tags that must be read before [`plan_framing`].
+pub fn tags_for_framing(support: ContainerSupport) -> Vec<&'static str> {
+    let people = MediaMetadataPatch { people: Some(Vec::new()), ..Default::default() };
+    let mut tags = tags_for_patch(&people, support);
+    tags.extend(PLACED_BY_OTHERS);
+    tags
+}
+
+/// Moves the faces with the picture that shows them. A person whose face was cut off is no longer
+/// in the copy.
+pub fn plan_framing(
+    framing: &Framing,
+    before: &TagMap,
+    support: ContainerSupport,
+) -> Result<TagMap, EditError> {
+    let absent = PLACED_BY_OTHERS.map(|tag| (tag.to_string(), TagValue::Absent));
+    let mut plan = TagMap::from(absent);
+    let Some(TagValue::Struct(info)) = before.get(REGIONS) else {
+        return Ok(plan);
+    };
+    let regions = info.get("RegionList").and_then(Value::as_array).into_iter().flatten();
+    let (kept, lost): (Vec<_>, Vec<_>) =
+        regions.map(|region| (region, moved_region(region, framing))).partition(|(_, moved)| moved.is_some());
+    let name_of = |region: &Value| region.get("Name").map(plain_text).unwrap_or_default();
+    let is_shown = |name: &str| kept.iter().any(|(region, _)| same_name(&name_of(region), name));
+    let lost: Vec<String> = lost
+        .iter()
+        .map(|(region, _)| name_of(region))
+        .filter(|name| !name.is_empty() && !is_shown(name))
+        .collect();
+    if !lost.is_empty() {
+        let mut people = people_in(before);
+        people.retain(|name| !lost.iter().any(|lost| same_name(lost, name)));
+        let patch = MediaMetadataPatch { people: Some(people), ..Default::default() };
+        plan.extend(plan_patch(&patch, before, support)?);
+    }
+    let regions: Vec<Value> = kept.into_iter().filter_map(|(_, moved)| moved).collect();
+    let info = json!({
+        "RegionList": regions,
+        "AppliedToDimensions": {
+            "W": framing.width.to_string(),
+            "H": framing.height.to_string(),
+            "Unit": "pixel",
+        },
+    });
+    let is_empty = info["RegionList"].as_array().is_some_and(Vec::is_empty);
+    plan.insert(REGIONS.into(), if is_empty { TagValue::Absent } else { TagValue::Struct(info) });
+    Ok(plan)
+}
+
+fn moved_region(region: &Value, framing: &Framing) -> Option<Value> {
+    let area = region.get("Area")?;
+    let side = |key: &str| plain_text(area.get(key)?).parse::<f64>().ok();
+    let place = Area { x: side("X")?, y: side("Y")?, width: side("W")?, height: side("H")? };
+    let place = framing.place(place)?;
+    let mut region = region.clone();
+    let sides = [("X", place.x), ("Y", place.y), ("W", place.width), ("H", place.height)];
+    for (key, value) in sides {
+        region["Area"][key] = json!(coordinate(value));
+    }
+    Some(region)
 }
 
 /// Replaces the face regions and keeps the others (pets, focus points, bar codes).

@@ -3,6 +3,7 @@
 //! Both apps go through this module, so an edit, a rotation or a rename never leaves the photo
 //! index or the undo history behind.
 
+use crate::crop::Framing;
 use crate::metadata::{fast_media_summary, read_header, MediaMetadataDTO};
 use crate::metadata_engine::{
     changed_paths, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
@@ -10,8 +11,9 @@ use crate::metadata_engine::{
 use crate::photo_index::PhotoIndex;
 use crate::safe_file::is_held_by_a_writer;
 use crate::sidecar;
+use crate::thumbnails::color_profile;
 use image::codecs::jpeg::JpegEncoder;
-use image::DynamicImage;
+use image::{DynamicImage, ImageEncoder};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -131,15 +133,32 @@ impl PhotoLibrary {
         target: &Path,
     ) -> Result<(), String> {
         let mut jpeg = Vec::new();
-        JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY)
-            .encode_image(&picture.to_rgb8())
-            .map_err(|error| error.to_string())?;
+        let mut encoder = JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY);
+        if let Some(profile) = color_profile(source) {
+            encoder.set_icc_profile(profile).map_err(|error| error.to_string())?;
+        }
+        encoder.encode_image(&picture.to_rgb8()).map_err(|error| error.to_string())?;
         let saved = fs::write(target, jpeg).map_err(|error| error.to_string());
         let copied = saved.and_then(|()| {
             self.metadata.copy_metadata(source, target).map_err(|error| error.detail)
         });
         copied.inspect_err(|_| {
             let _ = fs::remove_file(target);
+        })
+    }
+
+    /// Saves a part of `source` like [`Self::save_jpeg_copy`]. Its faces stay on the right people.
+    pub fn save_jpeg_part(
+        &self,
+        source: &Path,
+        picture: &DynamicImage,
+        framing: &Framing,
+        target: &Path,
+    ) -> Result<(), String> {
+        self.save_jpeg_copy(source, picture, target)?;
+        self.metadata.follow_framing(target, framing).map_err(|error| {
+            let _ = fs::remove_file(target);
+            error.detail
         })
     }
 

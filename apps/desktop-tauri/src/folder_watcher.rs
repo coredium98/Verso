@@ -165,8 +165,11 @@ mod tests {
         });
         let watcher = watcher.unwrap();
         watcher.watch(daemon.watched_folders());
-        // The system needs a moment before it reports changes.
-        thread::sleep(Duration::from_millis(500));
+        // The system needs a moment before it reports changes, longer on a busy computer.
+        wait_until("the folder is watched", || {
+            fs::write(root.join("notes.txt"), "a change").unwrap();
+            sortings.recv_timeout(GATHERING_TIME * 2).is_ok()
+        });
 
         fs::write(root.join("Noel").join("IMG_0001.jpg"), "photo").unwrap();
         wait_until("the photo is numbered", || !root.join("Noel").join("IMG_0001.jpg").exists());

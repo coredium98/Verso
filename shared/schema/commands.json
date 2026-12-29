@@ -73,6 +73,7 @@
     "splitFlatbedScan",
     "previewPhotoRestoration",
     "saveRestoredPhotoCopy",
+    "saveCroppedCopy",
     "exportSouvenirBookPdf",
     "getMasterFilesLocked",
     "setMasterFilesLocked",

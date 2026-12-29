@@ -729,6 +729,7 @@ export type PhotoActionID =
   | "move"
   | "rotateLeft"
   | "rotateRight"
+  | "crop"
   | "trash";
 
 /** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
