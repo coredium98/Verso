@@ -11,16 +11,30 @@ public struct PhotoIndexer: Sendable {
     /// Two photos at a time leave the Mac responsive.
     private static let concurrentPhotos = 2
 
+    /// The slowest photos take a few seconds.
+    private static let patience = DispatchTimeInterval.seconds(90)
+
+    typealias Study = @Sendable (MediaMetadataSummary, _ isOutdated: Bool, SharedCore) throws -> Void
+
     private let core: SharedCore
+    private let patience: DispatchTimeInterval
+    private let study: Study
 
     public init(core: SharedCore) {
+        self.init(core: core, patience: Self.patience, study: Self.study)
+    }
+
+    init(core: SharedCore, patience: DispatchTimeInterval, study: @escaping Study) {
         self.core = core
+        self.patience = patience
+        self.study = study
     }
 
     /// Loading the model takes time: read it away from the main actor.
     public static var model: String { FaceEmbeddingEngine.shared.activeModelID }
 
-    /// Analyzes the new and changed photos of `photos`. A cancelled pass keeps what is done.
+    /// Analyzes the new and changed photos of `photos`. A cancelled pass keeps what is done. When
+    /// Vision stops answering, the pass ends and the other photos wait for the next one.
     public func run(
         _ photos: [MediaMetadataSummary],
         onProgress: @Sendable (Progress) async -> Void = { _ in }
@@ -39,22 +53,29 @@ public struct PhotoIndexer: Sendable {
         }
         await report(pending.first?.filename)
 
-        try await withThrowingTaskGroup(of: String.self) { [core] group in
+        try await withThrowingTaskGroup(of: String?.self) { [core, patience, study] group in
             var remaining = pending.makeIterator()
+            var isAnswering = true
             func analyzeNext() {
-                guard !Task.isCancelled, let photo = remaining.next() else { return }
+                guard isAnswering, !Task.isCancelled, let photo = remaining.next() else { return }
                 let isOutdated = outdated.contains(photo.filePath)
                 group.addTask {
                     guard !Task.isCancelled else { return photo.filename }
-                    try await BlockingWork.run { try Self.study(photo, isOutdated: isOutdated, core: core) }
-                    return photo.filename
+                    let answer = try await BlockingWork.run(within: patience) {
+                        try study(photo, isOutdated, core)
+                    }
+                    return answer.map { photo.filename }
                 }
             }
 
             for _ in 0..<Self.concurrentPhotos {
                 analyzeNext()
             }
-            while let filename = try await group.next() {
+            while let answer = try await group.next() {
+                guard let filename = answer else {
+                    isAnswering = false
+                    continue
+                }
                 processed += 1
                 if !Task.isCancelled {
                     await report(filename)

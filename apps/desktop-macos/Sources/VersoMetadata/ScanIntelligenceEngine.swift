@@ -20,7 +20,8 @@ public enum ScanIntelligenceEngine {
         let featurePrintReq = VNGenerateImageFeaturePrintRequest()
 
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
-        try? handler.perform([classifyReq, ocrReq, featurePrintReq])
+        try? handler.perform([classifyReq, featurePrintReq])
+        read(ocrReq, with: handler)
 
         let featurePrint: [Float]
         if let obs = featurePrintReq.results?.first as? VNFeaturePrintObservation {
@@ -200,6 +201,14 @@ public enum ScanIntelligenceEngine {
         return bestDegrees
     }
 
+    private static let textLock = NSLock()
+
+    /// Several text recognitions at once can wait for each other forever inside Vision, so only one
+    /// runs at a time: https://developer.apple.com/forums/thread/784672
+    private static func read(_ request: VNRecognizeTextRequest, with handler: VNImageRequestHandler) {
+        textLock.withLock { try? handler.perform([request]) }
+    }
+
     private static func recognizeRotatedEdgeText(cgImage: CGImage) -> [String] {
         let w = cgImage.width
         let h = cgImage.height
@@ -219,7 +228,7 @@ public enum ScanIntelligenceEngine {
                 let req = VNRecognizeTextRequest()
                 req.recognitionLevel = .fast
                 req.usesLanguageCorrection = false
-                try? VNImageRequestHandler(cgImage: sub, orientation: orientation, options: [:]).perform([req])
+                read(req, with: VNImageRequestHandler(cgImage: sub, orientation: orientation, options: [:]))
                 let lines = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }
                 if !lines.isEmpty {
                     collected.append(contentsOf: lines)

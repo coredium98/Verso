@@ -2,11 +2,21 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.32.1] - 2026-12-29
+
+### Fixed
+
+- On a Mac, the analysis of a large folder could stop for good, without a message. Reading the text of several photos at once can block the text recognition of macOS, so Verso now reads one photo at a time, which is also a little faster. If a photo still gets no answer, Verso stops waiting for it and tries again at the next analysis.
+
+### Corrected
+
+- The figures given for **Same event** in 1.32.0 were too optimistic: some photographers had served both to choose the settings and to check them, and several photographers were mixed in one collection. On the photos of 14 other photographers, each one alone, 1.32.0 makes fewer mistakes than 1.31.0 (0.8 % of wrong links instead of 7.7 % when the photos are in order) but finds few of the links: 16 % in order, and 1 % when the photos are out of order, less than 1.31.0 (6 %).
+
 ## [1.32.0] - 2026-12-29
 
 ### Changed
 
-- **Same event** recognizes events better. Verso now compares each photo with what it usually looks like: a flower looks like every other flower, so this counts for less. A group of a few photos must also suit each other better, and a photo that was cut differently stays with the others. On public photos of 25 events that did not serve to choose the settings, wrong links between photos went from 17 % to 5 %, and the links found from 58 % to 70 %. When the photos are out of order, wrong links went from 20 % to 7 %, but Verso finds slightly fewer links.
+- **Same event** recognizes events better. Verso now compares each photo with what it usually looks like: a flower looks like every other flower, so this counts for less. A group of a few photos must also suit each other better, and a photo that was cut differently stays with the others. On public photos of 25 events that did not serve to choose the settings, wrong links between photos went from 17 % to 5 %, and the links found from 58 % to 70 %. When the photos are out of order, wrong links went from 20 % to 7 %, but Verso finds slightly fewer links. (These figures were too optimistic: see 1.32.1.)
 
 ## [1.31.0] - 2026-12-29
 
