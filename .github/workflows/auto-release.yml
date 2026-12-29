@@ -14,61 +14,38 @@ jobs:
     if: "!contains(github.event.head_commit.message, '[skip release]')"
     outputs:
       tag: ${{ steps.semver.outputs.tag }}
+      is_new: ${{ steps.semver.outputs.is_new }}
     steps:
-      - name: Checkout repository with full tags
+      - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
-      - name: Compute next Semantic Version from Conventional Commit
+      # The app compares its own version with the latest release. Another number here would tell
+      # people to update forever.
+      - name: Read the version of the app
         id: semver
-        env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          LATEST_TAG=$(git tag --list "v*" --sort=-v:refname | head -n 1)
-          if [ -z "$LATEST_TAG" ]; then
-            NEXT_VERSION=$(node -p "require('./package.json').version")
-            BUMP="initial"
-          else
-            BASE_VERSION="${LATEST_TAG#v}"
-            IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VERSION"
-            MAJOR=${MAJOR:-0}
-            MINOR=${MINOR:-0}
-            PATCH=${PATCH:-0}
-
-            if echo "$COMMIT_MSG" | grep -Eqi '(^[a-z]+(\([^)]+\))?!:|BREAKING[ -]CHANGE:)'; then
-              BUMP="major"
-              NEXT_VERSION="$((MAJOR + 1)).0.0"
-            elif echo "$COMMIT_MSG" | grep -Eqi '^feat(\([^)]+\))?:'; then
-              BUMP="minor"
-              NEXT_VERSION="${MAJOR}.$((MINOR + 1)).0"
-            else
-              BUMP="patch"
-              NEXT_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
-            fi
-          fi
-
-          echo "bump=${BUMP}" >> "$GITHUB_OUTPUT"
-          echo "version=${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Computed ${BUMP} release: v${NEXT_VERSION}"
-
-      - name: Publish GitHub Release (notifies all Verso users)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.semver.outputs.tag }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists, skipping."
-          else
-            gh release create "$TAG" \
-              --target "${{ github.sha }}" \
-              --title "Verso ${TAG}" \
-              --generate-notes
-          fi
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh release view "$TAG" >/dev/null 2>&1; then IS_NEW=false; else IS_NEW=true; fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_new=${IS_NEW}" >> "$GITHUB_OUTPUT"
+          echo "Release ${TAG}, new: ${IS_NEW}"
+
+      - name: Publish GitHub Release (notifies all Verso users)
+        if: steps.semver.outputs.is_new == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.semver.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            --target "${{ github.sha }}" \
+            --title "Verso ${TAG}" \
+            --generate-notes
 
   installers:
     needs: semver-release
+    if: needs.semver-release.outputs.is_new == 'true'
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.semver-release.outputs.tag }}
