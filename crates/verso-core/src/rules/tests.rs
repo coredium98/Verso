@@ -911,7 +911,8 @@ fn another_computer_reads_the_answers_and_recognizes_the_photos() {
     // The same name, a new name, another photo under the same name, and no photo.
     let files = ["2024/a.jpg", "2024/Summer.jpg", "2024/c.jpg"];
     let reading = Archive::new(&files);
-    let path = |file: &str| reading.root.join(file);
+    // The index knows a photo by its path, as the system writes it.
+    let path = |file: &str| file.split('/').fold(reading.root.clone(), |path, part| path.join(part));
     picture(0, 200).save(path(files[0])).unwrap();
     picture(1, 200).save(path(files[1])).unwrap();
     picture(9, 200).save(path(files[2])).unwrap();
