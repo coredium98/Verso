@@ -117,6 +117,13 @@ export interface CreateContactResultDTO {
   error?: string | null;
 }
 
+/** Names brought from another service. */
+export interface ContactListDTO {
+  count: number;
+  /** Absent when no file was read. */
+  addedCount: number | null;
+}
+
 export interface FaceSuggestionDTO {
   id: string;
   dismissKey?: string;

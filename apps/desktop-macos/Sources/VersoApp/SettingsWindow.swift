@@ -30,6 +30,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if window == nil { makeWindow() }
         Task { await model.readStatistics() }
         Task { await model.followBackup() }
+        Task { await model.readContacts() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -130,6 +131,7 @@ final class SettingsModel {
     private(set) var isWorking = false
     private(set) var exportedPhotoCount: Int?
     private(set) var backup: BackupStatus?
+    private(set) var contacts: ContactList?
     var access: [PrivacyAccess: PrivacyAccess.Status] = [:]
     private(set) var waitingAccess: Set<PrivacyAccess> = []
     var problem: String?
@@ -187,6 +189,28 @@ final class SettingsModel {
         do {
             let result = try await daemon.exports.exportInventory()
             exportedPhotoCount = result.cancelled ? nil : result.photoCount
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    // MARK: - Contacts
+
+    func readContacts() async {
+        await changeContacts { try await $0.folders.forward("getContactList", payload: "{}") }
+    }
+
+    func importContacts() async {
+        await changeContacts { try await $0.exports.importContacts() }
+    }
+
+    func clearContacts() async {
+        await changeContacts { try await $0.folders.forward("clearContacts", payload: "{}") }
+    }
+
+    private func changeContacts(_ answer: (DaemonController) async throws -> CoreJSON) async {
+        do {
+            contacts = try JSONDecoder().decode(ContactList.self, from: Data(try await answer(daemon).text.utf8))
         } catch {
             problem = error.localizedDescription
         }

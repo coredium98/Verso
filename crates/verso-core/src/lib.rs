@@ -1,5 +1,6 @@
 pub mod ai_engine;
 pub mod backup;
+pub mod contacts;
 pub mod daemon;
 pub mod grouping;
 pub mod inventory_export;

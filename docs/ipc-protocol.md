@@ -89,6 +89,9 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`         |
 | `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`              |
 | `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                     |
+| `getContactList`           | `{}`                                                                                                     | `ContactListDTO`               |
+| `importContacts`           | `{ filePath?: string }`                                                                                  | `ContactListDTO`               |
+| `clearContacts`            | `{}`                                                                                                     | `ContactListDTO`               |
 | `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`            | `ApplyMetadataBatchResultDTO`  |
 
 ## Push events (7)

@@ -24,6 +24,8 @@ pub enum Problem {
     BackupInWatchedFolder { name: String },
     BackupNeedsAttention,
     BackupTooOld,
+    NotRead { name: String, detail: String },
+    NoContacts { name: String },
     Other { detail: String },
 }
 
@@ -60,6 +62,8 @@ impl Problem {
             Self::BackupInWatchedFolder { name } => format!("The backup cannot be in “{name}”, or contain it: Verso watches that folder. Choose another place."),
             Self::BackupNeedsAttention => "The last automatic backup has a problem. See Protection in Settings.".into(),
             Self::BackupTooOld => "The last backup is more than 30 days old. Connect the backup disk, and Verso does the rest.".into(),
+            Self::NotRead { name, detail } => format!("Could not read {name}: {detail}"),
+            Self::NoContacts { name } => format!("Verso found no names in {name}. Export your contacts as a vCard (.vcf) or CSV file."),
             Self::Other { detail } => detail.clone(),
         }
     }
@@ -88,6 +92,8 @@ impl Problem {
             Self::BackupInWatchedFolder { name } => format!("La sauvegarde ne peut pas être dans « {name} », ni le contenir : Verso surveille ce dossier. Choisissez un autre endroit."),
             Self::BackupNeedsAttention => "La dernière sauvegarde automatique a un problème. Voyez Protection dans les réglages.".into(),
             Self::BackupTooOld => "La dernière sauvegarde date de plus de 30 jours. Branchez le disque de sauvegarde, et Verso s'occupe du reste.".into(),
+            Self::NotRead { name, detail } => format!("Impossible de lire {name} : {detail}"),
+            Self::NoContacts { name } => format!("Verso n'a trouvé aucun nom dans {name}. Exportez vos contacts dans un fichier vCard (.vcf) ou CSV."),
             Self::Other { detail } => detail.clone(),
         }
     }

@@ -106,8 +106,7 @@ impl RuleBook {
     }
 
     fn explain(&self, done: Result<(), Problem>) -> Result<BackupReport, String> {
-        let in_language = |problem: Problem| self.read(|state| problem.message(&state.ui_language));
-        done.map(|()| self.backup_report()).map_err(in_language)
+        done.map(|()| self.backup_report()).map_err(|problem| self.in_language(&problem))
     }
 }
 

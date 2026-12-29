@@ -53,7 +53,7 @@ impl VersoDaemon {
                 answer(search_places(&request.text("query"), language))
             }
             "sendToApplePhotos" => Err("Apple Photos is only on the Mac.".into()),
-            "searchContacts" => Ok(json!([])),
+            "searchContacts" => answer(self.rules.search_contacts(&request.text("query"))),
             "createContact" => Ok(refuse_contact(request)),
             "startVoiceDictation" => Ok(json!({
                 "started": false,
