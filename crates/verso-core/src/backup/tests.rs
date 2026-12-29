@@ -117,7 +117,11 @@ fn copies_every_file_once_and_only_what_changed_after() {
 fn copies_follow_renamed_photos_even_when_the_numbers_shift() {
     let home = Home::new();
     for number in 1..=4 {
-        home.write(&format!("Lac-{number}.jpg"), &format!("photo {number}"));
+        let name = format!("Lac-{number}.jpg");
+        home.write(&name, &format!("photo {number}"));
+        // Only the content of these photos is different.
+        let file = fs::File::options().write(true).open(home.photos.join(name)).unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)).unwrap();
     }
     home.write("Camp/tente.jpg", "tent");
     home.run();
@@ -136,6 +140,15 @@ fn copies_follow_renamed_photos_even_when_the_numbers_shift() {
     assert_eq!(home.copies("Photos"), expected);
     assert!(!home.root().join("Photos/Camp").exists());
     assert_eq!(home.earlier(), [""; 0]);
+
+    // Two photos exchange their names.
+    let name = |name: &str| home.photos.join(name);
+    fs::rename(name("Lac-2.jpg"), name("x.jpg")).unwrap();
+    fs::rename(name("Lac-3.jpg"), name("Lac-2.jpg")).unwrap();
+    fs::rename(name("x.jpg"), name("Lac-3.jpg")).unwrap();
+    let outcome = home.check();
+    assert_eq!((outcome.moved_count, outcome.suspect_count, outcome.archived_count), (2, 0, 0));
+    assert_eq!(home.copies("Photos")[..2], ["Lac-2.jpg=photo 2", "Lac-3.jpg=photo 1"]);
 
     // Only the case changes.
     fs::rename(home.photos.join("TENTE.jpg"), home.photos.join("tente.jpg")).unwrap();

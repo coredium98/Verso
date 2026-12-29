@@ -774,7 +774,7 @@ fn a_backup_is_started_followed_and_explained_from_the_interface() {
     }
     archive.call("setLanguage", json!({ "language": "fr" }));
     let notices = archive.call("stopBackup", json!({}))["notices"].clone();
-    let missing = &notices.as_array().unwrap()[0];
-    assert_eq!(missing["text"], "Non copiés : 1");
+    let mut notices = notices.as_array().unwrap().iter();
+    let missing = notices.find(|notice| notice["text"] == "Non copiés : 1").unwrap();
     assert!(missing["files"][0].as_str().unwrap().ends_with("Photos — dossier introuvable"));
 }

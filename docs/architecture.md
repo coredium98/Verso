@@ -69,7 +69,7 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 `crates/verso-core/src/backup/` keeps a second copy of the watched folders in `Verso Backup`, in the folder that the person chose. Both apps share it. Each one only has its own folder chooser and its own screen: `BackupSettings.swift` on the Mac, `BackupSettings.tsx` on Windows.
 
 - A run works on its own thread. The apps ask how far it is (`getBackupStatus`), so the core never calls them. The core also writes the notices, in the language of the person.
-- `Verso-Backup.json`, on the backup disk, says what each original was when it was copied: size, date and SHA-256. A run only reads what changed. Without this list, it compares the files and recognizes the copies that are good.
+- `Verso-Backup.json`, on the backup disk, says what each original was when it was copied: size, date and SHA-256. A run only reads what changed, and photos that have the same size and date as another one. Without this list, it compares the files and recognizes the copies that are good.
 - A copy is written in `.verso-partial`, flushed to the disk, read again and compared with the original, and only then gets its place. An interruption never leaves half a file under the name of a photo.
 - A renamed photo has the same size, date and content as a copy that lost its original: that copy moves. This also works when all the numbers of a folder shift.
 - Nothing is deleted. A copy that is replaced, or whose original is gone, goes to `Earlier versions/<date>` (`Anciennes versions` in French), and only when the whole folder could be read.

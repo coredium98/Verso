@@ -25,7 +25,7 @@ const READ_SIZE: usize = 1024 * 1024;
 /// Files that a system makes by itself, for itself.
 const SYSTEM_FILES: &[&str] = &["thumbs.db", "desktop.ini", "icon\r"];
 
-/// Two files with the same size and the same date are probably one. Their content decides.
+/// Two files with the same size and the same date can be one photo. Their content decides.
 type Look = (u64, i128);
 
 #[derive(Debug, Clone)]
@@ -209,6 +209,11 @@ impl<'a> Pass<'a> {
 
     fn compare(&mut self) -> Result<Changes, (Stop, String)> {
         let Changes { mut pending, mut unchanged, mut loose } = Changes::default();
+        // Scans often have the same size, and several files can be written in the same instant.
+        let mut seen: HashMap<Look, usize> = HashMap::new();
+        for copy in self.manifest.files.values().filter(|copy| copy.size > 0) {
+            *seen.entry((copy.size, copy.modified_ns)).or_default() += 1;
+        }
         let sources = &self.job.sources;
         let is_with_another = |source: &Source| {
             let mut others = sources.iter().filter(|other| other.folder != source.folder);
@@ -233,8 +238,15 @@ impl<'a> Pass<'a> {
                     lost.push(key.clone());
                     continue;
                 }
-                match originals.get(key) {
+                let is_known = match originals.get(key) {
                     Some(original) if original.look == (copy.size, copy.modified_ns) => {
+                        let is_unique = seen.get(&original.look).is_none_or(|count| *count < 2);
+                        is_unique || self.still_contains(original, &copy.sha256)?
+                    }
+                    _ => false,
+                };
+                match originals.get(key) {
+                    Some(original) if is_known => {
                         unchanged.push((key.clone(), original.clone()));
                         originals.remove(key);
                     }
@@ -250,6 +262,19 @@ impl<'a> Pass<'a> {
             pending.extend(originals);
         }
         Ok(Changes { pending, unchanged, loose })
+    }
+
+    /// Reads a photo that another one could have replaced without any visible difference.
+    fn still_contains(&self, original: &Original, sha256: &str) -> Result<bool, (Stop, String)> {
+        if is_only_in_cloud(&original.path) {
+            return Ok(true);
+        }
+        match self.read(&original.path) {
+            Ok(content) => Ok(content == sha256),
+            Err(error) if error.kind() == ErrorKind::Interrupted => Err(cancelled()),
+            // The copy fails too, and says why.
+            Err(_) => Ok(false),
+        }
     }
 
     /// Lists the files of a folder and of its subfolders. False when a part could not be read.
