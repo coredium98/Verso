@@ -60,6 +60,8 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 `photo_index/events.rs` answers `findEvents` with the groups of photos of a folder that seem to come from the same moment. It writes nothing: the person checks each group in `SameEventDialog.tsx`.
 
 - Each clue adds to the likelihood that two photos go together, or takes some away: the scene, the clothes of the same people, the paper of the print, the day, the place in the folder. A group must also hold as a whole, so a chain of small likenesses does not join two events.
+- A scene is measured against the photo itself: `SceneScale` knows how much this photo usually looks like 300 photos of the library, so a common subject is not taken for a common place.
+- The weights were chosen on 26 public events of Wikimedia Commons, then checked once on 25 others. Measure again on photos sorted by event before changing them: a weight that looks right on a few pictures can be wrong on real ones.
 - `photo_index/look.rs` reads the clothes and the paper from the small picture of the analysis, on both systems. A photo that was analyzed before the table `looks` existed is only looked at for this, without a new analysis.
 - A photo of an accepted or refused group is remembered as `event:<path>`, like the other refused suggestions, and is left out of the next groups.
 - `utils/sharedDetails.ts` picks the date and the place to share. An exact day wins over a month, and only the photos without a date or a place receive them.
