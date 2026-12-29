@@ -40,6 +40,9 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
               };
               return JSON.stringify({ ok: true, data: currentStats });
             }
+            if (msg.command === "getBackupStatus") {
+              return JSON.stringify({ ok: false, error: "No backup in this test" });
+            }
             return JSON.stringify({ ok: true, data: {} });
           },
         },
@@ -105,7 +108,7 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
             const { command } = raw as { command: string };
             return command === "setMasterFilesLocked"
               ? { ok: false, error: "disk is read-only" }
-              : { ok: true, data: {} };
+              : { ok: false, error: "Not in this test" };
           },
         },
       },

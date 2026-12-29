@@ -22,6 +22,7 @@ ureq = { version = "3", features = ["json"] }
 walkdir = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [target.'cfg(windows)'.dependencies]

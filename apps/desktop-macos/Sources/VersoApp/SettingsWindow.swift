@@ -25,6 +25,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         if window == nil { makeWindow() }
         Task { await model.readStatistics() }
+        Task { await model.followBackup() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -56,9 +57,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.setFrameAutosaveName("VersoSettingsFrame")
     }
 
-    /// The person can come back from System Settings with another answer.
+    /// The person can come back from System Settings with another answer, or connect a disk.
     func windowDidBecomeKey(_ notification: Notification) {
         model.readAccess()
+        Task { await model.followBackup() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -123,11 +125,13 @@ final class SettingsModel {
     private(set) var statistics: Statistics?
     private(set) var isWorking = false
     private(set) var exportedPhotoCount: Int?
+    private(set) var backup: BackupStatus?
     var access: [PrivacyAccess: PrivacyAccess.Status] = [:]
     private(set) var waitingAccess: Set<PrivacyAccess> = []
     var problem: String?
 
     @ObservationIgnored private let daemon: DaemonController
+    @ObservationIgnored private var isFollowingBackup = false
 
     init(daemon: DaemonController) {
         self.daemon = daemon
@@ -179,6 +183,51 @@ final class SettingsModel {
         do {
             let result = try await daemon.exports.exportInventory()
             exportedPhotoCount = result.cancelled ? nil : result.photoCount
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    // MARK: - Backup
+
+    func chooseBackupFolder() async {
+        await changeBackup { try await $0.exports.chooseBackupFolder() }
+    }
+
+    func startBackup(checkEverything: Bool = false) async {
+        await changeBackup {
+            try await $0.folders.forward("startBackup", payload: #"{"checkEverything":\#(checkEverything)}"#)
+        }
+        await followBackup()
+    }
+
+    func stopBackup() async {
+        await changeBackup { try await $0.folders.forward("stopBackup", payload: "{}") }
+    }
+
+    /// Reads how the backup is, until it ends. The Mac stays awake meanwhile.
+    func followBackup() async {
+        guard !isFollowingBackup else { return }
+        isFollowingBackup = true
+        defer { isFollowingBackup = false }
+        await readBackup()
+        guard backup?.progress != nil else { return }
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Backup")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        while backup?.progress != nil {
+            try? await Task.sleep(for: .milliseconds(400))
+            await readBackup()
+        }
+    }
+
+    private func readBackup() async {
+        await changeBackup { try await $0.folders.forward("getBackupStatus", payload: "{}") }
+    }
+
+    private func changeBackup(_ answer: (DaemonController) async throws -> CoreJSON) async {
+        do {
+            let status = Data(try await answer(daemon).text.utf8)
+            backup = try JSONDecoder().decode(BackupStatus.self, from: status)
         } catch {
             problem = error.localizedDescription
         }

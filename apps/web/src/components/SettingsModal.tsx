@@ -8,6 +8,7 @@ import type { TranslationCatalog } from "../i18n/types";
 import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/domain";
 import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
+import { BackupSettings } from "./BackupSettings";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
@@ -335,6 +336,8 @@ export function SettingsModal({
                 <span className="mac-switch-thumb" />
               </button>
             </div>
+
+            <BackupSettings t={t} language={language} />
 
             <div className="settings-row">
               <div className="settings-version-block">

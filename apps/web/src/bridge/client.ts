@@ -7,6 +7,7 @@ import type {
   ApplyMetadataBatchResultDTO,
   ArchivalInventoryPayloadDTO,
   ArchivalInventoryResultDTO,
+  BackupStatusDTO,
   CapitalizationPreviewDTO,
   CreateContactPayloadDTO,
   CreateContactResultDTO,
@@ -310,6 +311,22 @@ export type BridgeCommandMap = {
   exportArchivalInventory: {
     payload?: ArchivalInventoryPayloadDTO;
     result: ArchivalInventoryResultDTO;
+  };
+  getBackupStatus: {
+    payload?: Record<string, never>;
+    result: BackupStatusDTO;
+  };
+  chooseBackupFolder: {
+    payload?: { folderPath?: string };
+    result: BackupStatusDTO;
+  };
+  startBackup: {
+    payload: { checkEverything: boolean };
+    result: BackupStatusDTO;
+  };
+  stopBackup: {
+    payload?: Record<string, never>;
+    result: BackupStatusDTO;
   };
 };
 
@@ -725,6 +742,18 @@ class NativeOrPreviewTransport implements BridgeTransport {
           jsonPath: null,
           photoCount: 0,
           cancelled: true,
+        } as BridgeCommandMap[K]["result"];
+      case "getBackupStatus":
+      case "chooseBackupFolder":
+      case "startBackup":
+      case "stopBackup":
+        return {
+          folder: null,
+          isConnected: false,
+          progress: null,
+          completedAt: null,
+          safeCount: 0,
+          notices: [],
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];

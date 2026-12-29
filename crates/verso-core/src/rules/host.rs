@@ -112,6 +112,8 @@ impl RuleBook {
                 self.remember_apple_photo(photo.path, photo.id);
                 answer(())
             }),
+            "useBackupFolder" => parse(command, payload)
+                .and_then(|folder: PathBuf| answer(self.choose_backup_folder(&folder)?)),
             "keepVoice" => parse(command, payload)
                 .and_then(|r: Recording| answer(self.keep_voice(&r.photo, &r.recording))),
             "lookAgain" => answer(milliseconds(self.look_again())),

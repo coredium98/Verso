@@ -6,6 +6,7 @@ mod actions;
 mod albums;
 mod arrivals;
 mod auto_rename;
+mod backup;
 mod batch;
 mod commands;
 mod files;
@@ -32,8 +33,9 @@ pub use host::{HostState, LatestAction};
 pub use model::{AppState, Appearance, FolderRule, Preferences, RecordKind, RenameRecord, SubfolderOverride};
 pub use problem::Problem;
 pub use snapshot::AppSnapshot;
-pub use timestamp::{iso_timestamp, unique_id};
+pub use timestamp::{iso_timestamp, now as iso_now, unique_id};
 
+use crate::backup::Backup;
 use crate::naming::{same_name, MediaFilterMode, RuleTargetMode};
 use crate::photo_library::PhotoLibrary;
 use crate::safe_file::{canonical, stays_inside};
@@ -55,6 +57,7 @@ pub struct RuleBook {
     /// Held only to read or change the state, never while reading or renaming files.
     shared: Mutex<Shared>,
     waiting: Mutex<Waiting>,
+    backup: Arc<Backup>,
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
     contents: FolderCache<MediaFilterMode, u64>,
@@ -74,6 +77,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl RuleBook {
     pub fn new(state_file: Option<PathBuf>, library: Arc<PhotoLibrary>, language: &str) -> Self {
+        let backup_file = state_file.as_ref().map(|file| file.with_file_name("photo-backup.json"));
         let store = state_file.map(StateStore::new);
         let loaded: Option<AppState> = store.as_ref().and_then(StateStore::load);
         let mut state = loaded.unwrap_or_else(|| AppState::new(language));
@@ -84,6 +88,7 @@ impl RuleBook {
             actions: Mutex::new(()),
             shared: Mutex::new(Shared { state, problem: None }),
             waiting: Mutex::default(),
+            backup: Arc::new(Backup::new(backup_file)),
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),
             contents: FolderCache::default(),

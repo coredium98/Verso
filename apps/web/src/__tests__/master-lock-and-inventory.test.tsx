@@ -49,6 +49,9 @@ describe("SettingsModal Master Lock & CSV/JSON Archival Inventory (zero mocks)",
                 },
               });
             }
+            if (msg.command === "getBackupStatus") {
+              return JSON.stringify({ ok: false, error: "No backup in this test" });
+            }
             return JSON.stringify({ ok: true, data: {} });
           },
         },

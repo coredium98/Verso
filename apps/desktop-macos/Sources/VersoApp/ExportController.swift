@@ -89,13 +89,29 @@ final class ExportController {
         }.value
     }
 
+    /// Asks where to keep the second copy of the watched folders.
+    func chooseBackupFolder(_ path: String? = nil) async throws -> CoreJSON {
+        guard let folder = await folder(
+            path, prompt: text.backUpHere, message: text.backUpHereMessage, startingIn: "/Volumes"
+        ) else {
+            return try await core.inBackground { try $0.callJSON("getBackupStatus", [String: String]()) }
+        }
+        return try await core.inBackground { try $0.callJSON("useBackupFolder", folder.path) }
+    }
+
     /// The folder that the command names. Without one, the person chooses it, or cancels.
-    private func folder(_ path: String?, prompt: String, message: String? = nil) async -> URL? {
+    private func folder(
+        _ path: String?,
+        prompt: String,
+        message: String? = nil,
+        startingIn directory: String? = nil
+    ) async -> URL? {
         if let path, !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
         let panel = NSOpenPanel.forFolders(prompt: prompt)
         panel.message = message ?? ""
+        panel.directoryURL = directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
         return await panel.ask() ? panel.url : nil
     }
 }

@@ -2,3 +2,5 @@
 "NSMicrophoneUsageDescription" = "Verso listens only while you tell the story of a photo. The recording stays on your Mac, beside the photo.";
 "NSSpeechRecognitionUsageDescription" = "Verso turns what you dictate into text on your Mac, without sending the sound anywhere.";
 "NSPhotoLibraryUsageDescription" = "Verso adds the photos that you choose to Apple Photos, and finds those that you already sent.";
+"NSRemovableVolumesUsageDescription" = "Verso reads the photos that you keep on this disk, and saves their backup there when you ask for it.";
+"NSNetworkVolumesUsageDescription" = "Verso reads the photos that you keep on this server, and saves their backup there when you ask for it.";
