@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.27.0] - 2026-12-28
+
+### Changed
+
+- **Who is it?** accepts up to 500 photos at a time. Verso makes one questionnaire for every 50 photos, so that each one still goes through email.
+- The answers can be read on another computer that has the same photos, even when they have other names or folders there. The saved answers and the PDF are enough. For answers pasted from a message, open the page or the PDF that you sent once.
+- A photo that another program moved or renamed still gets its answers, when Verso recognizes it without doubt.
+
 ## [1.26.0] - 2026-12-28
 
 ### Added

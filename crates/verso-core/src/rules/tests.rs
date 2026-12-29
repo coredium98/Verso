@@ -872,3 +872,97 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     fs::remove_file(path("Lac/Été.jpg")).unwrap();
     assert_eq!(host("readQuestionnaire", json!({ "text": text })).unwrap()["missingCount"], 1);
 }
+
+/// A picture that its `seed` makes different from the others.
+fn picture(seed: u32, side: u32) -> image::RgbImage {
+    let shade = |x: u32, y: u32| {
+        let (column, row) = (x * 9 / side, y * 8 / side);
+        ((column * 37 + row * 91 + seed * 53) * (seed + 7) % 251) as u8
+    };
+    image::RgbImage::from_fn(side, side, |x, y| image::Rgb([shade(x, y); 3]))
+}
+
+#[test]
+fn another_computer_reads_the_answers_and_recognizes_the_photos() {
+    use crate::photo_index::{PhotoAnalysis, PhotoScan, PhotoStamp};
+    let asking = Archive::new(&["Lac/a.jpg", "Lac/b.jpg", "Lac/c.jpg", "Lac/d.jpg"]);
+    let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+    for (seed, name) in names.iter().enumerate() {
+        picture(seed as u32, 360).save(asking.root.join("Lac").join(name)).unwrap();
+    }
+    let folder = asking.base.join("Sent");
+    fs::create_dir_all(&folder).unwrap();
+    let photos = names.map(|name| asking.root.join("Lac").join(name));
+    let asked = json!({ "filePaths": photos, "page": true, "folder": folder });
+    let written = asking.book.call_from_host("writeQuestionnaire", &asked).unwrap().unwrap();
+    let page = written["files"][0].clone();
+    let made = asking.call("getQuestionnaires", json!({}));
+    let code = made[0]["code"].as_str().unwrap();
+
+    // The same name, a new name, another photo under the same name, and no photo.
+    let files = ["2024/a.jpg", "2024/Summer.jpg", "2024/c.jpg"];
+    let reading = Archive::new(&files);
+    let path = |file: &str| reading.root.join(file);
+    picture(0, 200).save(path(files[0])).unwrap();
+    picture(1, 200).save(path(files[1])).unwrap();
+    picture(9, 200).save(path(files[2])).unwrap();
+    let analyses = files.map(|file| {
+        let opened = image::open(path(file)).unwrap();
+        let dhash = Some(crate::ai_engine::compute_dhash64_image(&opened));
+        PhotoAnalysis {
+            photo: PhotoStamp::read(&path(file)),
+            scan: PhotoScan { dhash, ..PhotoScan::default() },
+            faces: Vec::new(),
+        }
+    });
+    reading.book.library.index.save("model", &analyses).unwrap();
+    let host = |payload| reading.book.call_from_host("readQuestionnaire", &payload).unwrap();
+
+    let text = format!("Photo 1\nWhen: 1961\nPhoto 2\nWhen: 1962\nPhoto 3\nWhen: 1963\nCode: {code}");
+    let unknown = host(json!({ "text": text })).unwrap_err();
+    assert!(unknown.contains(code) && unknown.contains("the page or the PDF"));
+    // The page that was sent teaches the questionnaire, ready to type what is on paper.
+    let learned = host(json!({ "filePath": page })).unwrap();
+    assert_eq!((learned["photos"].as_array().unwrap().len(), &learned["missingCount"]), (2, &json!(2)));
+    assert_eq!(reading.call("getQuestionnaires", json!({}))[0]["code"], code);
+
+    let answers = host(json!({ "text": text })).unwrap();
+    let found = |index: usize| {
+        let answered = &answers["photos"][index];
+        (answered["photo"]["filename"].clone(), answered["when"].clone())
+    };
+    assert_eq!(found(0), (json!("a.jpg"), json!("1961")));
+    assert_eq!(found(1), (json!("Summer.jpg"), json!("1962")));
+    assert_eq!((&answers["photos"][2], &answers["missingCount"]), (&Value::Null, &json!(1)));
+
+    // Now that it is known, its photos are followed, and an empty file is only an empty file.
+    reading.call("renamePhoto", json!({ "filePath": path(files[1]), "name": "Winter" }));
+    let renamed = host(json!({ "text": text })).unwrap();
+    assert_eq!(renamed["photos"][1]["photo"]["filename"], "Winter.jpg");
+    assert!(host(json!({ "filePath": page })).unwrap_err().contains("no answers"));
+}
+
+#[test]
+fn many_photos_become_several_questionnaires() {
+    let names: Vec<String> = (1..=51).map(|number| format!("Lac/{number:02}.jpg")).collect();
+    let archive = Archive::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    for name in &names {
+        image::RgbImage::new(9, 8).save(archive.root.join(name)).unwrap();
+    }
+    let folder = archive.base.join("Sent");
+    fs::create_dir_all(&folder).unwrap();
+    let photos: Vec<PathBuf> = names.iter().map(|name| archive.root.join(name)).collect();
+    let ask = |photos: &[PathBuf]| {
+        let asked = json!({ "filePaths": photos, "page": true, "pdf": true, "folder": folder });
+        archive.book.call_from_host("writeQuestionnaire", &asked).unwrap()
+    };
+    let written = ask(&photos).unwrap();
+    assert_eq!((&written["photoCount"], &written["skippedCount"]), (&json!(51), &json!(0)));
+    assert_eq!(written["files"].as_array().unwrap().len(), 4);
+    assert!(written["files"][2].as_str().unwrap().contains("Who is it 2-2 - "));
+    let made = archive.call("getQuestionnaires", json!({}));
+    assert_eq!((&made[0]["photoCount"], &made[1]["photoCount"]), (&json!(1), &json!(50)));
+    assert_ne!(made[0]["code"], made[1]["code"]);
+    let too_many = vec![photos[0].clone(); 501];
+    assert!(ask(&too_many).unwrap_err().contains("500"));
+}

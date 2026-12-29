@@ -24,7 +24,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 
 /// Different bits allowed between the perceptual hashes of two copies of the same photo.
-const DUPLICATE_MAX_DISTANCE: u32 = 5;
+pub(crate) const DUPLICATE_MAX_DISTANCE: u32 = 5;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

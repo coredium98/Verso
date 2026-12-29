@@ -128,7 +128,7 @@ impl VersoDaemon {
         let mut source: AnswerSource =
             serde_json::from_value(request.0.clone()).map_err(|error| error.to_string())?;
         if source.is_missing() {
-            let dialog = rfd::FileDialog::new().add_filter("TXT, PDF", &["txt", "pdf"]);
+            let dialog = rfd::FileDialog::new().add_filter("TXT, PDF, HTML", &["txt", "pdf", "html"]);
             source.file_path = dialog.pick_file();
             if source.is_missing() {
                 return answer(());

@@ -11,6 +11,7 @@ mod batch;
 mod commands;
 mod contacts;
 mod files;
+mod find_photo;
 mod folder_cache;
 mod host;
 mod inbox;

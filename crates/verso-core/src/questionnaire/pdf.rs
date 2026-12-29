@@ -24,6 +24,7 @@ impl Field {
     fn name(self) -> String {
         match self {
             Self::Code => "code".into(),
+            Self::Key => "key".into(),
             Self::From => "from".into(),
             Self::Face(photo, face) => format!("photo{photo}-face{face}"),
             Self::Others(photo) => format!("photo{photo}-others"),
@@ -36,6 +37,7 @@ impl Field {
     fn named(name: &str) -> Option<Self> {
         match name {
             "code" => return Some(Self::Code),
+            "key" => return Some(Self::Key),
             "from" => return Some(Self::From),
             _ => {}
         }
@@ -151,9 +153,12 @@ impl Drawing {
             self.text(labels.intro, MARGIN, top, "Helv", 11.0);
             top -= LINE + 2.0;
             self.answer(labels.from, Field::From, (MARGIN, top, WIDTH));
-            self.widget(Field::Code, (0.0, 0.0, 1.0, 1.0), labels.code, READ_ONLY, HIDDEN);
-            if let Some(widget) = self.widgets.last_mut() {
-                widget.set("V", text_string(&sheet.code));
+            let hidden = [(Field::Code, labels.code, &sheet.code), (Field::Key, labels.key, &sheet.key)];
+            for (field, label, value) in hidden {
+                self.widget(field, (0.0, 0.0, 1.0, 1.0), label, READ_ONLY, HIDDEN);
+                if let Some(widget) = self.widgets.last_mut() {
+                    widget.set("V", text_string(value));
+                }
             }
         }
         top -= 12.0;
