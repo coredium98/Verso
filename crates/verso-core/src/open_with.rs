@@ -306,10 +306,8 @@ mod system {
             let photo = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/camera.jpg");
             let apps = apps_for(&[photo.clone()]);
             assert!(apps.iter().all(|app| !app.id.is_empty() && !app.name.is_empty()), "{apps:?}");
-            let seen: Vec<_> = apps.iter().map(|a| (&a.id, &a.name, a.is_default, a.icon.as_ref().map(|i| i.len()))).collect();
-            let places = in_shell_thread(|| Ok(handlers(".jpg")?.iter().map(|(_, n, h)| { let (mut p, mut i) = (PWSTR::null(), 0); let r = unsafe { h.GetIconLocation(&mut p, &mut i) }; (n.clone(), taken(r.map(|()| p)).ok(), i) }).collect::<Vec<_>>())).unwrap();
-            panic!("SEEN {seen:#?} DEFAULT {:?} PLACES {places:#?}", default_name(".jpg"));
             // At most one program is the default, and it comes first.
+            assert!(apps.iter().all(|app| app.icon.is_some()), "{apps:?}");
             assert!(apps.iter().skip(1).all(|app| !app.is_default), "{apps:?}");
             assert_eq!(apps_for(&[photo.clone(), photo.clone()]), apps);
             assert!(open(&[photo.clone()], "absent.exe").is_err());
