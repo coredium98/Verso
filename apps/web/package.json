@@ -1,6 +1,6 @@
 {
   "name": "@verso/web",
-  "version": "1.17.2",
+  "version": "1.19.1",
   "private": true,
   "type": "module",
   "scripts": {
