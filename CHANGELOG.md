@@ -2,6 +2,12 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.17.2] - 2026-12-28
+
+### Changed
+
+- On Windows, "Open with" shows each program with its icon and puts the default one first, like Explorer. Its last choice has the words of Windows: "Choose another app".
+
 ## [1.17.1] - 2026-12-28
 
 ### Changed

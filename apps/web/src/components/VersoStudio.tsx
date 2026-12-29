@@ -399,9 +399,12 @@ export function VersoStudio({
         onError(errorMessage(error));
         return [];
       });
-    // Windows asks for one file at a time.
-    const canChooseAnother = hasAppleServices() || filePaths.length === 1;
-    return openWithMenu(apps, t, canChooseAnother, (appID) => openPhotosWith(filePaths, appID));
+    const isMac = hasAppleServices();
+    const habits = {
+      setsDefaultApart: isMac,
+      canChooseAnother: isMac || filePaths.length === 1,
+    };
+    return openWithMenu(apps, t, habits, (appID) => openPhotosWith(filePaths, appID));
   };
 
   const showPhotoMenu = (index: number, filePath: string, event: React.MouseEvent) => {

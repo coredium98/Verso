@@ -76,7 +76,7 @@ Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-m
 ## What Windows Does Differently
 
 - Verso stays near the clock when its window is closed, and can open with the session.
-- **Open With** shows the programs without their icons, and its **Other…** takes one photo at a time.
+- **Open with** leads with the default program, like Explorer, and its **Choose another app** takes one photo at a time.
 - HEIC and camera RAW photos open with the formats installed in Windows, and printed dates are read by the text recognition of Windows.
 - Contacts, voice dictation and HEIC export need macOS: they are not offered.
 
