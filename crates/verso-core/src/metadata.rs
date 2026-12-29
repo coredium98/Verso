@@ -197,6 +197,16 @@ fn exif_dms_degrees(exif_data: &exif::Exif, tag: exif::Tag) -> Option<f64> {
     None
 }
 
+fn read_exif(path: &Path) -> Option<exif::Exif> {
+    let mut reader = BufReader::new(File::open(path).ok()?);
+    exif::Reader::new().read_from_container(&mut reader).ok()
+}
+
+/// When the photo was taken, as the photo itself says it.
+pub fn capture_date(path: &Path) -> Option<String> {
+    exif_ascii(&read_exif(path)?, exif::Tag::DateTimeOriginal)
+}
+
 /// Reads the size and the EXIF tags of a photo. `MetadataEngine::describe` completes them.
 pub fn read_header(dto: &mut MediaMetadataDTO) {
     let path = Path::new(&dto.file_path).to_path_buf();
@@ -207,34 +217,31 @@ pub fn read_header(dto: &mut MediaMetadataDTO) {
             dto.pixel_height = Some(h);
         }
 
-        if let Ok(file) = File::open(path) {
-            let mut reader = BufReader::new(file);
-            if let Ok(exif_data) = exif::Reader::new().read_from_container(&mut reader) {
-                dto.capture_date_raw = exif_ascii(&exif_data, exif::Tag::DateTimeOriginal);
-                dto.camera_make = exif_ascii(&exif_data, exif::Tag::Make);
-                dto.camera_model = exif_ascii(&exif_data, exif::Tag::Model);
-                dto.caption = exif_ascii(&exif_data, exif::Tag::ImageDescription);
+        if let Some(exif_data) = read_exif(path) {
+            dto.capture_date_raw = exif_ascii(&exif_data, exif::Tag::DateTimeOriginal);
+            dto.camera_make = exif_ascii(&exif_data, exif::Tag::Make);
+            dto.camera_model = exif_ascii(&exif_data, exif::Tag::Model);
+            dto.caption = exif_ascii(&exif_data, exif::Tag::ImageDescription);
 
-                if let (Some(mut lat), Some(mut lon)) = (
-                    exif_dms_degrees(&exif_data, exif::Tag::GPSLatitude),
-                    exif_dms_degrees(&exif_data, exif::Tag::GPSLongitude),
-                ) {
-                    if let Some(lat_ref) = exif_ascii(&exif_data, exif::Tag::GPSLatitudeRef) {
-                        if lat_ref.to_ascii_uppercase().starts_with('S') {
-                            lat = -lat.abs();
-                        }
+            if let (Some(mut lat), Some(mut lon)) = (
+                exif_dms_degrees(&exif_data, exif::Tag::GPSLatitude),
+                exif_dms_degrees(&exif_data, exif::Tag::GPSLongitude),
+            ) {
+                if let Some(lat_ref) = exif_ascii(&exif_data, exif::Tag::GPSLatitudeRef) {
+                    if lat_ref.to_ascii_uppercase().starts_with('S') {
+                        lat = -lat.abs();
                     }
-                    if let Some(lon_ref) = exif_ascii(&exif_data, exif::Tag::GPSLongitudeRef) {
-                        if lon_ref.to_ascii_uppercase().starts_with('W') {
-                            lon = -lon.abs();
-                        }
-                    }
-                    dto.gps = Some(GPSCoordinate {
-                        latitude: lat,
-                        longitude: lon,
-                        altitude: None,
-                    });
                 }
+                if let Some(lon_ref) = exif_ascii(&exif_data, exif::Tag::GPSLongitudeRef) {
+                    if lon_ref.to_ascii_uppercase().starts_with('W') {
+                        lon = -lon.abs();
+                    }
+                }
+                dto.gps = Some(GPSCoordinate {
+                    latitude: lat,
+                    longitude: lon,
+                    altitude: None,
+                });
             }
         }
     }

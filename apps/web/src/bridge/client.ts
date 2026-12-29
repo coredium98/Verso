@@ -344,6 +344,10 @@ export type BridgeCommandMap = {
     payload: { moments: string[] };
     result: BackupStatusDTO;
   };
+  restoreSettings: {
+    payload?: Record<string, never>;
+    result: BackupStatusDTO;
+  };
   restoreEverything: {
     payload?: { folderPath?: string };
     result: BackupStatusDTO;
@@ -808,6 +812,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "getBackupStatus":
       case "chooseBackupFolder":
       case "restorePhotos":
+      case "restoreSettings":
       case "restoreEverything":
       case "startBackup":
       case "stopBackup":

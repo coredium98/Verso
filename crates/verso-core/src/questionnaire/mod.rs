@@ -17,12 +17,12 @@ pub use labels::Labels;
 
 use crate::ai_engine::compute_dhash64_image;
 use crate::metadata::FaceRegion;
+use crate::parallel;
 use crate::souvenir_pdf::load_jpeg;
 use crate::state_store::StateStore;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread;
 
 /// Photos in one questionnaire. More would make a file that most mail services refuse, so a larger
 /// choice becomes several questionnaires.
@@ -103,14 +103,7 @@ pub fn pictures(files: &[PathBuf]) -> Vec<Option<Picture>> {
         let look = image::load_from_memory(&jpeg).ok().as_ref().map(compute_dhash64_image);
         Some(Picture { jpeg, width, height, look })
     };
-    thread::scope(|scope| {
-        let parts = files.chunks(files.len().div_ceil(DECODERS).max(1));
-        let started: Vec<_> = parts
-            .map(|part| scope.spawn(move || part.iter().map(open).collect::<Vec<_>>()))
-            .collect();
-        let finished = started.into_iter().map(|part| part.join().unwrap_or_default());
-        finished.flatten().collect()
-    })
+    parallel::map(files, DECODERS, open)
 }
 
 /// The questionnaires that were made, the latest first.

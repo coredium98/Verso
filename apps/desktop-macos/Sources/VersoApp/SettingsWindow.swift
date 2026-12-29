@@ -252,6 +252,15 @@ final class SettingsModel {
         await followBackup()
     }
 
+    /// The albums and the settings of the folders, even from another computer.
+    func restoreSettings() async {
+        await changeBackup {
+            let answer = try await $0.folders.forwardChange("restoreSettings", payload: "{}")
+            $0.folders.pushSnapshot()
+            return answer
+        }
+    }
+
     func show(folder: String) {
         daemon.revealInFinder(path: folder)
     }

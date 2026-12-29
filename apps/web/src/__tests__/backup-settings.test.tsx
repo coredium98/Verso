@@ -119,12 +119,20 @@ describe("BackupSettings", () => {
     };
     const lost: LostPhotosDTO = {
       moments: [
-        { id: "latest", date: null, count: 1, files: ["Photos/a.jpg"] },
+        { id: "latest", date: null, isUncertain: false, count: 1, files: ["Photos/a.jpg"] },
         {
           id: "2026-12-20 14-03-22",
           date: "2026-12-20T14:03:22",
+          isUncertain: false,
           count: 300,
           files: ["Photos/b.jpg"],
+        },
+        {
+          id: "uncertain",
+          date: null,
+          isUncertain: true,
+          count: 2,
+          files: ["Photos/c.jpg — ressemble à « Photos/d.jpg »"],
         },
       ],
       earlierFolder: "/Volumes/Famille/Verso Backup/Anciennes versions",
@@ -150,6 +158,8 @@ describe("BackupSettings", () => {
     fireEvent.click(await screen.findByText(t.restoreButton));
     fireEvent.click(await screen.findByRole("checkbox", { name: /20 décembre 2026.*: 300/ }));
     expect(screen.getByText("Et 299 de plus")).toBeTruthy();
+    const uncertain = { name: "Peut-être déjà là, modifiées : 2" };
+    expect(screen.getByRole<HTMLInputElement>("checkbox", uncertain).checked).toBe(false);
     fireEvent.click(screen.getByText("Remettre 301"));
     await screen.findByText("Photos remises à leur place : 301.");
     expect(sent.at(-1)).toEqual(["restorePhotos", { moments: ["latest", "2026-12-20 14-03-22"] }]);
@@ -162,5 +172,9 @@ describe("BackupSettings", () => {
     fireEvent.click(screen.getByText(t.restoreEverything));
     await waitFor(() => expect(sent.at(-1)?.[0]).toBe("restoreEverything"));
     expect(sent.at(-2)).toEqual(["revealInFinder", { path: lost.earlierFolder }]);
+
+    fireEvent.click(screen.getByText(t.restoreButton));
+    fireEvent.click(await screen.findByText(t.restoreSettings));
+    await waitFor(() => expect(sent.at(-1)?.[0]).toBe("restoreSettings"));
   });
 });

@@ -810,7 +810,7 @@ fn a_restored_photo_keeps_its_name_and_a_renamed_one_is_not_lost() {
     fs::write(photo("Summer.jpg"), "with a caption").unwrap();
     fs::remove_file(photo("IMG_2.jpg")).unwrap();
     let lost = archive.call("findLostPhotos", json!({}));
-    let moments = json!([{ "id": "latest", "date": null, "count": 1, "files": ["Photos/Lake/IMG_2.jpg"] }]);
+    let moments = json!([{ "id": "latest", "date": null, "isUncertain": false, "count": 1, "files": ["Photos/Lake/IMG_2.jpg"] }]);
     assert_eq!((&lost["moments"], &lost["earlierFolder"]), (&moments, &Value::Null));
 
     archive.call("restorePhotos", json!({ "moments": [] }));
@@ -976,4 +976,130 @@ fn many_photos_become_several_questionnaires() {
     assert_ne!(made[0]["code"], made[1]["code"]);
     let too_many = vec![photos[0].clone(); 501];
     assert!(ask(&too_many).unwrap_err().contains("500"));
+}
+
+impl Archive {
+    fn finish_backup(&self) -> Value {
+        loop {
+            let status = self.call("getBackupStatus", json!({}));
+            if status["progress"].is_null() {
+                return status;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    fn back_up(&self) {
+        self.call("startBackup", json!({ "checkEverything": false }));
+        assert_eq!(self.finish_backup()["notices"], json!([{
+            "text": "This copy is on the same disk as your photos. If the disk fails, both are lost.",
+            "files": [],
+        }]));
+    }
+}
+
+#[test]
+fn a_photo_that_another_program_renamed_and_changed_is_not_ticked_with_the_lost_ones() {
+    let archive = Archive::new(&["Lake/note.txt"]);
+    let photo = |name: &str| archive.root.join("Lake").join(name);
+    picture(1, 360).save(photo("IMG_1.jpg")).unwrap();
+    picture(2, 360).save(photo("IMG_2.jpg")).unwrap();
+    let disk = archive.base.join("Disk");
+    fs::create_dir_all(&disk).unwrap();
+    archive.book.choose_backup_folder(&disk).unwrap();
+    archive.back_up();
+    fs::remove_file(photo("IMG_1.jpg")).unwrap();
+    fs::remove_file(photo("IMG_2.jpg")).unwrap();
+    picture(1, 200).save(photo("Chalet.jpg")).unwrap();
+    // The Mac or Windows analyses the new photo in the background.
+    use crate::photo_index::{PhotoAnalysis, PhotoScan, PhotoStamp};
+    let dhash = Some(crate::ai_engine::compute_dhash64_image(&image::open(photo("Chalet.jpg")).unwrap()));
+    let scan = PhotoScan { dhash, ..PhotoScan::default() };
+    let stamp = PhotoStamp::read(&photo("Chalet.jpg"));
+    let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new() };
+    archive.book.library.index.save("model", &[analysis]).unwrap();
+
+    let lost = archive.call("findLostPhotos", json!({}));
+    let expected = json!([
+        { "id": "latest", "date": null, "isUncertain": false, "count": 1, "files": ["Photos/Lake/IMG_2.jpg"] },
+        { "id": "uncertain", "date": null, "isUncertain": true, "count": 1,
+          "files": ["Photos/Lake/IMG_1.jpg — looks like “Lake/Chalet.jpg”"] },
+    ]);
+    assert_eq!(lost["moments"], expected);
+    archive.call("restorePhotos", json!({ "moments": ["latest"] }));
+    assert_eq!(archive.finish_backup()["restored"], "Photos put back at their place: 1.");
+    assert!(photo("IMG_2.jpg").is_file() && !photo("IMG_1.jpg").exists());
+    archive.call("restorePhotos", json!({ "moments": ["uncertain"] }));
+    archive.finish_backup();
+    assert!(photo("IMG_1.jpg").is_file());
+}
+
+#[test]
+fn history_knows_every_photo_that_had_a_name() {
+    let archive = Archive::new(&["Lake/IMG_1.jpg", "Lake/a.jpg", "Lake/b.jpg"]);
+    let path = |name: &str| archive.root.join("Lake").join(name);
+    let rename = |from: &str, to: &str| {
+        archive.call("renamePhoto", json!({ "filePath": path(from), "name": to }));
+    };
+    rename("IMG_1.jpg", "First");
+    archive.add(&["Lake/IMG_1.jpg"]);
+    rename("IMG_1.jpg", "Second");
+    rename("First.jpg", "Oldest");
+    rename("a.jpg", "c");
+    rename("b.jpg", "a");
+    rename("c.jpg", "b");
+    let renamed = archive.book.read(|state| super::restore::renamed(&state.recent_activity));
+    let mut first = renamed[&path("IMG_1.jpg")].clone();
+    first.sort();
+    assert_eq!(first, [path("Oldest.jpg"), path("Second.jpg")]);
+    assert_eq!((&renamed[&path("a.jpg")], &renamed[&path("b.jpg")]), (&vec![path("b.jpg")], &vec![path("a.jpg")]));
+}
+
+#[test]
+fn albums_and_settings_come_back_on_another_computer() {
+    let old = Archive::new(&["Lake/a.jpg", "Lake/b.jpg", "Trip/c.jpg"]);
+    let photo = |archive: &Archive, name: &str| archive.root.join("Lake").join(name);
+    let photos = [photo(&old, "a.jpg"), photo(&old, "b.jpg")];
+    old.call("createAlbum", json!({ "name": "Summer", "filePaths": photos }));
+    let search = json!({ "text": "lake", "tokens": [], "filter": "all" });
+    old.call("createAlbum", json!({ "name": "Lakes", "filePaths": [], "search": search }));
+    old.call("setBirthYear", json!({ "name": "Rose", "year": 1931 }));
+    old.book.update_rule(&old.rule_id, |rule| {
+        rule.override_mut("Lake").custom_prefix = "Holidays".into();
+        rule.override_mut("Gone").custom_prefix = "Gone".into();
+    });
+    let disk = old.base.join("Disk");
+    fs::create_dir_all(&disk).unwrap();
+    old.book.choose_backup_folder(&disk).unwrap();
+    old.back_up();
+
+    // Everything was copied there, but Verso does not watch the folder yet.
+    let new = Archive::new(&["Other/z.jpg"]);
+    new.book.choose_backup_folder(&disk).unwrap();
+    new.call("createAlbum", json!({ "name": "Mine", "filePaths": [new.root.join("Other/z.jpg")] }));
+    let restored = |archive: &Archive| archive.call("restoreSettings", json!({}))["restored"].clone();
+    let waiting = "Some are waiting for these folders: Photos. Add them to Verso, then start again.";
+    assert_eq!(restored(&new), format!("Brought back — albums: 1, birth years: 1. {waiting}"));
+
+    let everything = new.base.join("Restored Photos");
+    for name in ["Lake/a.jpg", "Lake/b.jpg", "Trip/c.jpg"] {
+        write(&everything.join("Photos").join(name));
+    }
+    let id = new.book.add_folder(&everything, RuleTargetMode::Subfolders).unwrap();
+    assert_eq!(restored(&new), "Brought back — albums: 1, folders with their settings: 1.");
+    let state = new.book.read(Clone::clone);
+    let names: Vec<_> = state.albums.iter().map(|album| album.name.as_str()).collect();
+    assert_eq!(names, ["Mine", "Lakes", "Summer"]);
+    let place = everything.join("Photos").join("Lake");
+    let expected = ["a.jpg", "b.jpg"].map(|name| place.join(name).to_string_lossy().into_owned());
+    assert_eq!(state.albums[2].photos, expected);
+    let rule = state.rules.iter().find(|rule| rule.id == id).unwrap();
+    assert_eq!(rule.override_for("Photos/Lake").unwrap().custom_prefix, "Holidays");
+    assert!(rule.override_for("Photos/Gone").is_none());
+    assert_eq!(state.birth_years.len(), 1);
+
+    // What the person changes afterwards stays.
+    new.call("removePhotosFromAlbum", json!({ "albumID": state.albums[2].id, "filePaths": [expected[0]] }));
+    assert_eq!(restored(&new), "Verso already has these albums and settings.");
+    assert_eq!(new.book.read(|state| state.albums[2].photos.clone()), expected[1..]);
 }

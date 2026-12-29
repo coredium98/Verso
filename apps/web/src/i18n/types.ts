@@ -547,8 +547,11 @@ export interface TranslationCatalog {
   restoreNothing: string;
   restoreSinceLatest: string;
   restoreBefore: string;
+  restoreUncertain: string;
   restoreMore: string;
   restoreHere: string;
+  restoreSettings: string;
+  restoreSettingsNote: string;
   restoreEverything: string;
   restoreEarlier: string;
   suggestionEventDateLabel: string;

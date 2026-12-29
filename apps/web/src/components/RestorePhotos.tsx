@@ -12,6 +12,7 @@ interface RestorePhotosProps {
   language: UILanguage;
   isBusy: boolean;
   onRestore: (moments: string[]) => void;
+  onRestoreSettings: () => void;
   onRestoreEverything: () => void;
 }
 
@@ -21,6 +22,7 @@ export function RestorePhotos({
   language,
   isBusy,
   onRestore,
+  onRestoreSettings,
   onRestoreEverything,
 }: RestorePhotosProps) {
   const [lost, setLost] = useState<LostPhotosDTO | null>(null);
@@ -33,7 +35,8 @@ export function RestorePhotos({
       (found) => {
         if (isClosed) return;
         setLost(found);
-        setChosen(new Set(found.moments.slice(0, 1).map((moment) => moment.id)));
+        const sure = found.moments.slice(0, 1).filter((moment) => !moment.isUncertain);
+        setChosen(new Set(sure.map((moment) => moment.id)));
       },
       (failure: unknown) => {
         if (!isClosed) setError(errorMessage(failure));
@@ -46,6 +49,7 @@ export function RestorePhotos({
 
   const title = (moment: LostMomentDTO) => {
     const count = formatNumber(moment.count, language);
+    if (moment.isUncertain) return fill(t.restoreUncertain, { count });
     if (!moment.date) return fill(t.restoreSinceLatest, { count });
     const format = new Intl.DateTimeFormat(language, { dateStyle: "long", timeStyle: "short" });
     return fill(t.restoreBefore, { date: format.format(new Date(moment.date)), count });
@@ -104,6 +108,15 @@ export function RestorePhotos({
             {t.restoreEarlier}
           </button>
         )}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          title={t.restoreSettingsNote}
+          disabled={isBusy}
+          onClick={onRestoreSettings}
+        >
+          {t.restoreSettings}
+        </button>
         <button
           type="button"
           className="btn btn-secondary"

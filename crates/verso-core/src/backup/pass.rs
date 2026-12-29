@@ -13,7 +13,6 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-const SETTINGS: &str = "Verso-Settings.json";
 /// Copies that are not complete yet.
 const PARTIAL: &str = ".verso-partial";
 
@@ -23,7 +22,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(30);
 const SYSTEM_FILES: &[&str] = &["thumbs.db", "desktop.ini", "icon\r"];
 
 /// Two files with the same size and the same date can be one photo. Their content decides.
-type Look = (u64, i128);
+pub(super) type Look = (u64, i128);
 
 #[derive(Debug, Clone)]
 struct Original {
@@ -103,7 +102,7 @@ fn look(metadata: &Metadata) -> Look {
     (metadata.len(), modified)
 }
 
-fn look_of(path: &Path) -> Option<Look> {
+pub(super) fn look_of(path: &Path) -> Option<Look> {
     fs::metadata(path).ok().map(|metadata| look(&metadata))
 }
 
@@ -193,7 +192,8 @@ impl<'a> Pass<'a> {
             self.save_sometimes();
         }
         self.archive_what_is_gone(&mut loose).map_err(|error| self.explain(&error))?;
-        let settings = write_atomically(&self.root.join(SETTINGS), &self.job.settings);
+        let settings = self.manifest.settings_file(&self.owner, &self.root);
+        let settings = write_atomically(&settings, &self.job.settings);
         settings.map_err(|error| self.explain(&error))
     }
 

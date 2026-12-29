@@ -2,6 +2,18 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.28.0] - 2026-12-29
+
+### Added
+
+- **Bring back albums and settings**: the restore screen brings back the albums, the birth years and the settings of the folders from the backup, even on a new computer. After you copy everything to a folder, the albums find their photos there. Only what is missing is added.
+
+### Changed
+
+- When another photo took the place of a lost one, for example because a camera used the same name again, Verso now offers the lost photo. It comes back beside the other one, with a number, its voice and its `.xmp` file.
+- A photo that another program renamed and changed is not called missing anymore. Verso shows it apart, with the photo it looks like, and does not select it for you.
+- Each computer keeps its own settings in the backup. A new computer that continues a backup does not replace the albums of the old one.
+
 ## [1.27.0] - 2026-12-28
 
 ### Changed

@@ -1,13 +1,11 @@
 //! The second copy of the watched folders, as the interface shows it.
 
-use super::model::RecordKind;
+use super::restore::{describe, restoration_stopped};
 use super::{now_ms, Problem, RuleBook};
 use crate::backup::{
-    date_of, BackupStatus, Job, Lost, Missing, News, Options, Outcome, Progress, Reason, Restored,
-    Source, Stop,
+    BackupStatus, Job, Missing, News, Options, Outcome, Progress, Reason, Source, Stop,
 };
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize)]
@@ -29,34 +27,6 @@ pub struct BackupReport {
     pub restored: Option<String>,
 }
 
-/// Photos of the backup that are not in the watched folders anymore.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LostPhotos {
-    /// The latest first.
-    pub moments: Vec<LostMoment>,
-    /// Where the person can look by themselves.
-    pub earlier_folder: Option<PathBuf>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct LostMoment {
-    pub id: String,
-    /// The backup that noticed it, in local time. `None` since the latest backup.
-    pub date: Option<String>,
-    pub count: usize,
-    /// The first ones only.
-    pub files: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct RestoreRequest {
-    pub moments: Vec<String>,
-}
-
-/// Enough to recognize them.
-const MAX_LISTED: usize = 200;
-
 /// Something that the person should know, in their language.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Notice {
@@ -65,14 +35,14 @@ pub struct Notice {
 }
 
 impl RuleBook {
-    fn backup_sources(&self) -> Vec<Source> {
+    pub(super) fn backup_sources(&self) -> Vec<Source> {
         self.read(|state| {
             let rules = state.rules.iter();
             rules.map(|rule| Source { id: rule.id.clone(), folder: rule.root().into() }).collect()
         })
     }
 
-    fn is_english(&self) -> bool {
+    pub(super) fn is_english(&self) -> bool {
         self.read(|state| state.ui_language == "en")
     }
 
@@ -139,78 +109,12 @@ impl RuleBook {
         self.explain(self.backup.start(job))
     }
 
-    pub(super) fn lost_photos(&self) -> Result<LostPhotos, String> {
-        let mut moments: Vec<LostMoment> = Vec::new();
-        for lost in self.find_lost()? {
-            if moments.last().is_none_or(|moment| moment.id != lost.moment) {
-                moments.push(LostMoment {
-                    date: date_of(&lost.moment),
-                    id: lost.moment,
-                    count: 0,
-                    files: Vec::new(),
-                });
-            }
-            if let Some(moment) = moments.last_mut() {
-                moment.count += 1;
-                if moment.files.len() < MAX_LISTED {
-                    moment.files.push(lost.key);
-                }
-            }
-        }
-        Ok(LostPhotos { moments, earlier_folder: self.backup.earlier_folder() })
-    }
-
-    /// Puts the photos of these moments back at their place, under the name they had.
-    pub(super) fn restore_photos(&self, request: &RestoreRequest) -> Result<BackupReport, String> {
-        let mut lost = self.find_lost()?;
-        lost.retain(|lost| request.moments.contains(&lost.moment));
-        // Without this, Verso would number them like new photos.
-        self.update(|state| {
-            for lost in &lost {
-                let (Some(folder), Some(name)) = (lost.target.parent(), lost.target.file_name()) else {
-                    continue;
-                };
-                let rule = state.rule_for_folder(folder);
-                let Some((id, relative)) = rule.map(|(rule, relative)| (rule.id.clone(), relative)) else {
-                    continue;
-                };
-                if let Some(rule) = state.rule_mut(&id) {
-                    rule.protect(&relative, [name.to_string_lossy().into_owned()]);
-                }
-            }
-        });
-        self.explain(self.backup.put_back(lost))
-    }
-
-    pub fn restore_everything(&self, folder: &Path) -> Result<BackupReport, String> {
-        let name = if self.is_english() { "Restored Photos" } else { "Photos restaurées" };
-        self.explain(self.backup.copy_everything_to(folder, name, &self.backup_sources()))
-    }
-
-    fn find_lost(&self) -> Result<Vec<Lost>, String> {
-        let mut renamed: HashMap<PathBuf, PathBuf> = HashMap::new();
-        self.read(|state| {
-            // The latest first. A photo in the trash is lost.
-            let records = state.recent_activity.iter();
-            for record in records.filter(|record| record.kind != RecordKind::Trash) {
-                renamed.entry(record.original_path()).or_insert_with(|| record.current_path());
-            }
-        });
-        let was_renamed = |path: &Path| {
-            let next = |path: &&PathBuf| renamed.get(*path);
-            // Two photos can have exchanged their names.
-            std::iter::successors(renamed.get(path), next).take(100).any(|path| path.exists())
-        };
-        let lost = self.backup.find_lost(&self.backup_sources(), was_renamed);
-        lost.map_err(|problem| self.in_language(&problem))
-    }
-
     pub(super) fn stop_backup(&self) -> BackupReport {
         self.backup.stop();
         self.backup_report()
     }
 
-    fn explain(&self, done: Result<(), Problem>) -> Result<BackupReport, String> {
+    pub(super) fn explain(&self, done: Result<(), Problem>) -> Result<BackupReport, String> {
         done.map(|()| self.backup_report()).map_err(|problem| self.in_language(&problem))
     }
 }
@@ -286,44 +190,6 @@ fn stopped(stop: Stop, last: &Outcome, is_english: bool) -> String {
         ),
         Stop::Failed if is_english => return format!("The backup could not finish: {detail}"),
         Stop::Failed => return format!("La sauvegarde n'a pas pu se terminer : {detail}"),
-    };
-    if is_english { english } else { french }.to_string()
-}
-
-fn describe(restored: &Restored, is_english: bool) -> String {
-    let Restored { count, present_count, folder, .. } = restored;
-    let mut text = match (folder.as_ref().map(|folder| folder.display()), is_english) {
-        (None, true) => format!("Photos put back at their place: {count}."),
-        (None, false) => format!("Photos remises à leur place : {count}."),
-        (Some(folder), true) => format!("Files copied to “{folder}”: {count}."),
-        (Some(folder), false) => format!("Fichiers copiés dans « {folder} » : {count}."),
-    };
-    if *present_count > 0 {
-        text += &if is_english {
-            format!(" Already there: {present_count}.")
-        } else {
-            format!(" Déjà là : {present_count}.")
-        };
-    }
-    text
-}
-
-fn restoration_stopped(stop: Stop, detail: &str, is_english: bool) -> String {
-    let (english, french) = match stop {
-        Stop::Cancelled => (
-            "Restoration stopped. Start it again to bring back the others.",
-            "Restauration arrêtée. Recommencez pour ramener les autres.",
-        ),
-        Stop::DiskFull => (
-            "The restoration stopped: there is not enough space. Free some, then start again.",
-            "La restauration s'est arrêtée : il n'y a pas assez d'espace. Libérez-en, puis recommencez.",
-        ),
-        Stop::Disconnected => (
-            "The restoration stopped: a disk was disconnected. Connect it, then start again.",
-            "La restauration s'est arrêtée : un disque a été débranché. Branchez-le, puis recommencez.",
-        ),
-        Stop::Failed if is_english => return format!("The restoration could not finish: {detail}"),
-        Stop::Failed => return format!("La restauration n'a pas pu se terminer : {detail}"),
     };
     if is_english { english } else { french }.to_string()
 }
