@@ -17,6 +17,7 @@ import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   AlbumDTO,
+  BirthYears,
   FaceRegionDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
@@ -73,6 +74,7 @@ interface VersoStudioProps {
   /** The watched folder, or the album. */
   rule: PhotoSourceDTO;
   albums: AlbumDTO[];
+  birthYears: BirthYears;
   album?: AlbumDTO | null;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath: (path: string | null) => void;
@@ -97,6 +99,7 @@ interface VersoStudioProps {
 export function VersoStudio({
   rule,
   albums,
+  birthYears,
   album = null,
   selectedSubfolderPath,
   onSelectSubfolderPath,
@@ -208,7 +211,7 @@ export function VersoStudio({
     dismissedKeys,
     language,
   });
-  const dateEstimate = useDateEstimate(selection.single, dismissedKeys);
+  const dateEstimate = useDateEstimate(selection.single, dismissedKeys, runCommand);
   const similar = useSimilarScenes(rule.id, subfolderPath);
 
   const exportItems = useMemo(
@@ -778,6 +781,7 @@ export function VersoStudio({
             draft={draft}
             suggestions={suggestions}
             dateEstimate={dateEstimate}
+            birthYears={birthYears}
             knownPeople={knownPeople}
             isSaving={isSaving}
             isSplitting={isSplitting}

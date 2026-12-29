@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import type {
   AlbumDTO,
+  BirthYears,
   DiscoveredSubfolderDTO,
   FolderActionID,
   FolderRuleDTO,
@@ -28,6 +29,7 @@ import { WorkbenchToolbar } from "./workbench/WorkbenchToolbar";
 interface RuleWorkbenchProps {
   rule: FolderRuleDTO | null;
   albums: AlbumDTO[];
+  birthYears: BirthYears;
   /** Shown instead of the folder. */
   album: AlbumDTO | null;
   activeTab: WorkbenchTab;
@@ -74,6 +76,7 @@ interface RuleWorkbenchProps {
 export function RuleWorkbench({
   rule,
   albums,
+  birthYears,
   album,
   activeTab,
   onChangeTab,
@@ -117,6 +120,7 @@ export function RuleWorkbench({
     <VersoStudio
       rule={source}
       albums={albums}
+      birthYears={birthYears}
       album={album}
       selectedSubfolderPath={subfolderPath}
       onSelectSubfolderPath={onSelectSubfolderPath}
@@ -178,6 +182,7 @@ export function RuleWorkbench({
         <FolderOverview
           rule={rule}
           albums={albums}
+          birthYears={birthYears}
           selectedSubfolderPath={selectedSubfolderPath}
           onSelectSubfolderPath={onSelectSubfolderPath}
           viewMode={viewMode}

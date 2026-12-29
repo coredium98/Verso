@@ -553,6 +553,17 @@ export interface TranslationCatalog {
   clueBirth: string;
   clueDisagrees: string;
   clueProofLabel: string;
+  todoHeading: string;
+  todoNothing: string;
+  todoImpossibleDate: string;
+  todoMissingPeople: string;
+  todoMissingDate: string;
+  todoMissingPlace: string;
+  todoMissingStory: string;
+  dateInFuture: string;
+  dateTooOld: string;
+  dateUnreadable: string;
+  dateBeforeBirth: string;
   birthYearsHeading: string;
   birthYearLabel: string;
   suggestionCaptionLabel: string;

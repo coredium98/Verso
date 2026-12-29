@@ -448,6 +448,7 @@ export function App() {
       <RuleWorkbench
         rule={selectedRule}
         albums={snapshot.albums}
+        birthYears={snapshot.birthYears}
         album={selectedAlbum}
         activeTab={activeTab}
         onChangeTab={setActiveTab}

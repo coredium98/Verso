@@ -3,9 +3,12 @@ import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
+import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { UILanguage } from "../../types/domain";
+import type { DateProblem } from "../../utils/photoDates";
 import { SfIcon } from "../SfIcons";
+import { BirthYearField } from "./BirthYearField";
 import { DateEstimateCard } from "./DateEstimateCard";
 import { SuggestionRow } from "./SuggestionRow";
 
@@ -13,6 +16,8 @@ interface DateCardProps {
   draft: PhotoDraft;
   suggestions: PhotoSuggestions;
   dateEstimate: PhotoDateEstimate;
+  /** Why the date of the photo is wrong. */
+  problem: DateProblem | null;
   /** No selected photo has a date. */
   isMissing: boolean;
   language: UILanguage;
@@ -28,6 +33,7 @@ export function DateCard({
   draft,
   suggestions,
   dateEstimate: { estimate, setBirthYear },
+  problem,
   isMissing,
   language,
   t,
@@ -54,6 +60,19 @@ export function DateCard({
         <SfIcon name="calendar" size={14} />
         <span>{t.studioWhenHeading}</span>
       </div>
+      {problem && (
+        <div role="note">
+          <p className="studio-date-invalid">{problemText(problem, t)}</p>
+          {problem.kind === "beforeBirth" && (
+            <BirthYearField
+              key={`${problem.name}:${problem.birthYear}`}
+              person={problem}
+              t={t}
+              onSave={(year) => setBirthYear(problem.name, year).catch(onError)}
+            />
+          )}
+        </div>
+      )}
       <div className="studio-date-row">
         <input
           type="text"
@@ -121,6 +140,19 @@ export function DateCard({
       )}
     </div>
   );
+}
+
+function problemText(problem: DateProblem, t: TranslationCatalog): string {
+  switch (problem.kind) {
+    case "future":
+      return t.dateInFuture;
+    case "tooOld":
+      return t.dateTooOld;
+    case "unreadable":
+      return t.dateUnreadable;
+    case "beforeBirth":
+      return fill(t.dateBeforeBirth, { name: problem.name, year: problem.birthYear });
+  }
 }
 
 /** These come from the photo itself, its name or its roll: they are more exact than an estimate. */

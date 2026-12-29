@@ -1,6 +1,8 @@
-import type { MediaMetadataDTO } from "../types/domain";
+import type { TranslationCatalog } from "../i18n/types";
+import type { BirthYears, MediaMetadataDTO } from "../types/domain";
 import { photoPeople } from "./photoFields";
 import { buildThumbUrl, faceThumbUrl } from "./thumbUrl";
+import { isTodo, todoLabel, type TodoID } from "./todo";
 
 /** The part of a folder that was opened from its overview. */
 export type FolderSlice =
@@ -8,6 +10,7 @@ export type FolderSlice =
   | { kind: "year"; year: string }
   | { kind: "decade"; decade: number }
   | { kind: "place"; place: string }
+  | { kind: "todo"; id: TodoID }
   | { kind: "geo"; label: string; filePaths: Set<string> };
 
 export interface PersonStat {
@@ -32,7 +35,7 @@ function placeLabel({ sublocation, city, country }: MediaMetadataDTO): string | 
   return country || null;
 }
 
-export function sliceTitle(slice: FolderSlice): string {
+export function sliceTitle(slice: FolderSlice, t: TranslationCatalog): string {
   switch (slice.kind) {
     case "person":
       return slice.name;
@@ -42,12 +45,18 @@ export function sliceTitle(slice: FolderSlice): string {
       return `${slice.decade}s`;
     case "place":
       return slice.place;
+    case "todo":
+      return todoLabel(slice.id, t);
     case "geo":
       return slice.label;
   }
 }
 
-export function isInSlice(item: MediaMetadataDTO, slice: FolderSlice): boolean {
+export function isInSlice(
+  item: MediaMetadataDTO,
+  slice: FolderSlice,
+  birthYears: BirthYears,
+): boolean {
   switch (slice.kind) {
     case "person": {
       const wanted = slice.name.toLowerCase();
@@ -61,6 +70,8 @@ export function isInSlice(item: MediaMetadataDTO, slice: FolderSlice): boolean {
     }
     case "place":
       return placeLabel(item) === slice.place;
+    case "todo":
+      return isTodo(slice.id, item, birthYears);
     case "geo":
       return slice.filePaths.has(item.filePath);
   }

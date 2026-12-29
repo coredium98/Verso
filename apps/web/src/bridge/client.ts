@@ -469,6 +469,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
       },
     ],
     albums: [],
+    birthYears: {},
     recentActivity: [
       {
         id: "act-1",
