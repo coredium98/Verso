@@ -594,7 +594,7 @@ export const enCatalog: TranslationCatalog = {
   restoreHere: "Put back {count}",
   restoreSettings: "Bring back albums and settings",
   restoreSettingsNote:
-    "Adds the albums, birth years and folder settings that are missing. What you changed since stays.",
+    "Adds the albums, birth years, folder settings, preferences and rename history that are missing. What you changed since stays.",
   restoreEverything: "Copy everything to a folder…",
   restoreEarlier: "Open earlier versions",
   suggestionEventDateLabel: "Suggested date (local AI):",

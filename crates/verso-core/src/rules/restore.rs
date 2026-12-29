@@ -41,10 +41,6 @@ pub struct RestoreRequest {
 /// The photos that are perhaps already there, whatever the date.
 const UNCERTAIN: &str = "uncertain";
 
-/// Opening more lost photos to compare them would take too long. So many of them left together, and
-/// were not edited one by one.
-const MAX_COMPARED: usize = 500;
-
 /// Enough to recognize them.
 const MAX_LISTED: usize = 200;
 
@@ -123,11 +119,10 @@ impl RuleBook {
         };
         let compared = lost.iter().enumerate();
         let compared = compared.filter(|(_, lost)| lost.resembles.is_none() && is_photo(&lost.copy));
-        let compared: Vec<(usize, PathBuf)> =
-            compared.take(MAX_COMPARED).map(|(index, lost)| (index, lost.copy.clone())).collect();
-        let copies: Vec<PathBuf> = compared.iter().map(|(_, copy)| copy.clone()).collect();
-        for ((index, _), found) in compared.iter().zip(self.find_resembling(&copies)?) {
-            lost[*index].resembles = found;
+        let (compared, copies): (Vec<usize>, Vec<PathBuf>) =
+            compared.map(|(index, lost)| (index, lost.copy.clone())).unzip();
+        for (index, found) in compared.into_iter().zip(self.find_resembling(&copies)?) {
+            lost[index].resembles = found;
         }
         // What belongs to a photo stays with it.
         let followed = lost.iter().filter(|lost| lost.resembles.is_some());

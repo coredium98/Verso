@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.29.0] - 2026-12-29
+
+### Changed
+
+- **Bring back albums and settings** also brings back the preferences, such as the appearance, the text size and the protection of the originals, and the history of names. On a new computer, the renames done on the old one can be undone. A preference that you already changed stays.
+- Verso compares every missing photo with the ones you have, not only the first 500. Photos whose date already gives the answer are not opened, so the search stays short.
+
 ## [1.28.0] - 2026-12-29
 
 ### Added

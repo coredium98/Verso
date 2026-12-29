@@ -327,8 +327,8 @@ struct AppText: Equatable, Sendable {
     var restoreSettings: String { text("Bring Back Albums and Settings", "Reprendre les albums et les réglages") }
     var restoreSettingsNote: String {
         text(
-            "Adds the albums, birth years and folder settings that are missing. What you changed since stays.",
-            "Ajoute les albums, les années de naissance et les réglages de dossiers qui manquent. Ce que vous avez changé depuis reste."
+            "Adds the albums, birth years, folder settings, preferences and rename history that are missing. What you changed since stays.",
+            "Ajoute ce qui manque : albums, années de naissance, réglages des dossiers, préférences et historique des noms. Ce que vous avez changé depuis reste."
         )
     }
     var openEarlierVersions: String { text("Open Earlier Versions", "Ouvrir les anciennes versions") }
