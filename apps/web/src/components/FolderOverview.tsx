@@ -5,8 +5,15 @@ import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { AlbumDTO, FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type {
+  AlbumDTO,
+  BirthYears,
+  FolderRuleDTO,
+  MediaMetadataDTO,
+  UILanguage,
+} from "../types/domain";
 import { computeFolderStats, isInSlice, sliceTitle, type FolderSlice } from "../utils/folderStats";
+import { listTodo, todoLabel } from "../utils/todo";
 import { AIReviewQueue } from "./AIReviewQueue";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
@@ -25,6 +32,7 @@ const MAX_PLACES = 12;
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
   albums: AlbumDTO[];
+  birthYears: BirthYears;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath?: (path: string | null) => void;
   viewMode?: FinderViewMode;
@@ -43,6 +51,7 @@ interface FolderOverviewProps {
 export function FolderOverview({
   rule,
   albums,
+  birthYears,
   selectedSubfolderPath,
   onSelectSubfolderPath = () => {},
   viewMode,
@@ -81,11 +90,12 @@ export function FolderOverview({
     streamingMetadata,
   });
   const stats = useMemo(() => computeFolderStats(items), [items]);
+  const todo = useMemo(() => listTodo(items, birthYears), [birthYears, items]);
   const knownPeople = useMemo(() => stats.people.map(({ name }) => name), [stats]);
 
   const isInOpenSlice = useCallback(
-    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice),
-    [slice],
+    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, birthYears),
+    [birthYears, slice],
   );
   const sliceItems = useMemo(() => items.filter(isInOpenSlice), [isInOpenSlice, items]);
 
@@ -110,7 +120,7 @@ export function FolderOverview({
   );
 
   if (slice) {
-    const title = sliceTitle(slice);
+    const title = sliceTitle(slice, t);
     return (
       <div className="overview-container overview-drilldown-shell">
         <div className="overview-drilldown-bar">
@@ -136,6 +146,7 @@ export function FolderOverview({
           <VersoStudio
             rule={rule}
             albums={albums}
+            birthYears={birthYears}
             selectedSubfolderPath={selectedSubfolderPath}
             onSelectSubfolderPath={onSelectSubfolderPath}
             viewMode={viewMode ?? ownViewMode}
@@ -187,6 +198,17 @@ export function FolderOverview({
 
       <StatCards stats={stats} t={t} />
 
+      {!streamingMetadata && (
+        <BarList
+          icon="list.bullet"
+          heading={t.todoHeading}
+          emptyText={t.todoNothing}
+          rows={todo.map(({ id, count }) => ({ id, label: todoLabel(id, t), count }))}
+          total={stats.total}
+          onOpen={(id) => setSlice({ kind: "todo", id })}
+        />
+      )}
+
       <AIReviewQueue
         ruleID={rule.id}
         relativeSubfolderPath={selectedSubfolderPath}
@@ -228,7 +250,7 @@ export function FolderOverview({
           icon="calendar"
           heading={t.overviewDatesHeading}
           emptyText={t.overviewNoDatesYet}
-          rows={stats.years.map(({ year, count }) => ({ label: year, count }))}
+          rows={stats.years.map(({ year, count }) => ({ id: year, label: year, count }))}
           total={stats.total}
           onOpen={(year) => setSlice({ kind: "year", year })}
         />
@@ -238,7 +260,7 @@ export function FolderOverview({
           emptyText={t.overviewNoPlacesYet}
           rows={stats.places
             .slice(0, MAX_PLACES)
-            .map(({ place, count }) => ({ label: place, count }))}
+            .map(({ place, count }) => ({ id: place, label: place, count }))}
           total={stats.total}
           showTooltips
           onOpen={(place) => setSlice({ kind: "place", place })}

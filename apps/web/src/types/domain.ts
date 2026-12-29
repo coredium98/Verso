@@ -535,6 +535,9 @@ export type PhotoSourceDTO = Pick<
   "id" | "folderName" | "targetMode" | "discoveredSubfolders"
 >;
 
+/** Birth years, by lowercase name. */
+export type BirthYears = Partial<Record<string, number>>;
+
 export interface AppSnapshot {
   version: string;
   isGloballyPaused: boolean;
@@ -545,6 +548,7 @@ export interface AppSnapshot {
   lastError?: string | null;
   rules: FolderRuleDTO[];
   albums: AlbumDTO[];
+  birthYears: BirthYears;
   recentActivity: RenameRecordDTO[];
 }
 

@@ -6,7 +6,8 @@ import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
+import type { BirthYears, MediaMetadataDTO, UILanguage } from "../../types/domain";
+import { dateProblem } from "../../utils/photoDates";
 import { formatPrimaryShortcut } from "../../utils/platform";
 import { commonRating } from "../../utils/rating";
 import { parseSpokenPhotoStory } from "../../utils/storyVoiceParser";
@@ -27,6 +28,7 @@ interface StudioInspectorProps {
   draft: PhotoDraft;
   suggestions: PhotoSuggestions;
   dateEstimate: PhotoDateEstimate;
+  birthYears: BirthYears;
   knownPeople: string[];
   isSaving: boolean;
   isSplitting: boolean;
@@ -56,6 +58,7 @@ export function StudioInspector({
   draft,
   suggestions,
   dateEstimate,
+  birthYears,
   knownPeople,
   isSaving,
   isSplitting,
@@ -203,6 +206,7 @@ export function StudioInspector({
         draft={draft}
         suggestions={suggestions}
         dateEstimate={dateEstimate}
+        problem={single && dateProblem(single, birthYears)}
         isMissing={details.date.status === "missing"}
         language={language}
         t={t}

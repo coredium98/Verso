@@ -162,7 +162,7 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
           people: [{ name: "Jeanne", birthYear: null }],
         };
       case "setBirthYear":
-        return {};
+        return newState();
       case "listPhotoApps":
         return [
           { id: "/System/Applications/Preview.app", name: "Preview", isDefault: true },
@@ -213,6 +213,7 @@ function renderStudio(
     <VersoStudio
       rule={album ? albumSource(album) : rule}
       albums={albums}
+      birthYears={{}}
       album={album}
       selectedSubfolderPath={album ? null : "1978"}
       onSelectSubfolderPath={() => {}}

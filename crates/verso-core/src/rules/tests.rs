@@ -629,7 +629,8 @@ fn an_undated_photo_gets_a_period_that_births_make_shorter() {
     let found = ask();
     assert!(found["period"]["earliestYear"].as_i64().unwrap() < 1983, "{found}");
     assert_eq!(found["people"], json!([{ "name": "Rose", "birthYear": null }]));
-    archive.call("setBirthYear", json!({ "name": " Rose ", "year": 1983 }));
+    let snapshot = archive.call("setBirthYear", json!({ "name": " Rose ", "year": 1983 }));
+    assert_eq!(snapshot["birthYears"], json!({ "rose": 1983 }));
     let found = ask();
     assert!(found["period"]["earliestYear"].as_i64().unwrap() >= 1983, "{found}");
     archive.call("setBirthYear", json!({ "name": "rose", "year": null }));

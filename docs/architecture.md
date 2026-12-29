@@ -52,6 +52,7 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Each clue gives a likelihood to each year: the same scene, people seen together, the age of a face, the folder, the look of the print. The clues are multiplied, and the answer is the shortest period that holds 80 % of the result, when it is 20 years or less.
 - Each clue keeps some doubt, so one wrong date cannot decide alone. A clue that points to other years is shown as such.
 - A birth year, which the person can enter, is a firm limit. It is saved with the settings, not in the photos.
+- The interface also gets the birth years with the state of the app. `utils/photoDates.ts` uses them to find impossible dates, and only reports what is certain. `utils/todo.ts` lists what is missing in the overview.
 - Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
 
 ## The voice of a photo

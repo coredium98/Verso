@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.25.0] - 2026-12-28
+
+### Added
+
+- **To complete**: the overview of a folder lists what is missing, with the number of photos: impossible dates, people, dates, places and stories. A click opens these photos, and each one leaves the list once it is done.
+- **Impossible dates**: Verso finds photos dated in the future, before photography, on a day that does not exist, or before someone in the photo was born. It says why, and lets you correct the date or the birth year.
+
 ## [1.24.0] - 2026-12-28
 
 ### Added

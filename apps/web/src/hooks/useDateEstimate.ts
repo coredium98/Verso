@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { DateEstimateDTO, MediaMetadataDTO } from "../types/domain";
 import { hasPhotoDate, isLocalPhoto } from "../utils/photoFields";
+import type { RunCommand } from "./usePhotoFiles";
 import { useAIIndexRevision } from "./useAIIndexRevision";
 import { useScopedState } from "./useScopedState";
 
@@ -9,7 +10,11 @@ import { useScopedState } from "./useScopedState";
 const PAUSE_BEFORE_ESTIMATE_MS = 200;
 
 /** When an undated photo was probably taken, with the photos that say so. Nothing is written. */
-export function useDateEstimate(photo: MediaMetadataDTO | null, dismissedKeys: Set<string>) {
+export function useDateEstimate(
+  photo: MediaMetadataDTO | null,
+  dismissedKeys: Set<string>,
+  runCommand: RunCommand,
+) {
   const filePath = photo && isLocalPhoto(photo) && !hasPhotoDate(photo) ? photo.filePath : null;
   const isRefused = filePath !== null && dismissedKeys.has(estimateDismissKey(filePath));
   const revision = useAIIndexRevision();
@@ -36,10 +41,13 @@ export function useDateEstimate(photo: MediaMetadataDTO | null, dismissedKeys: S
     };
   }, [filePath, isRefused, setEstimate, version]);
 
-  const setBirthYear = useCallback(async (name: string, year: number | null) => {
-    await versoBridge.invoke("setBirthYear", { name, year });
-    setBirthChanges((count) => count + 1);
-  }, []);
+  const setBirthYear = useCallback(
+    async (name: string, year: number | null) => {
+      await runCommand("setBirthYear", { name, year });
+      setBirthChanges((count) => count + 1);
+    },
+    [runCommand],
+  );
 
   return { estimate: isRefused ? null : estimate, setBirthYear };
 }

@@ -1,20 +1,20 @@
 import { SfIcon, type SfIconName } from "../SfIcons";
 
-interface BarListProps {
+interface BarListProps<ID extends string> {
   icon: SfIconName;
   heading: string;
   emptyText: string;
-  rows: Array<{ label: string; count: number }>;
+  rows: Array<{ id: ID; label: string; count: number }>;
   /** The number of photos that fills a whole bar. */
   total: number;
   showTooltips?: boolean;
-  onOpen: (label: string) => void;
+  onOpen: (id: ID) => void;
 }
 
 const MIN_WIDTH_PERCENT = 8;
 
-/** How many photos there are for each year or place. A click shows them. */
-export function BarList({
+/** How many photos there are for each year, place or thing to do. A click shows them. */
+export function BarList<ID extends string>({
   icon,
   heading,
   emptyText,
@@ -22,7 +22,7 @@ export function BarList({
   total,
   showTooltips = false,
   onOpen,
-}: BarListProps) {
+}: BarListProps<ID>) {
   return (
     <section className="grouped-tray overview-section">
       <h3 className="studio-card-title overview-heading-with-icon">
@@ -33,14 +33,14 @@ export function BarList({
         <p className="form-row-hint">{emptyText}</p>
       ) : (
         <div className="overview-bar-list">
-          {rows.map(({ label, count }) => {
+          {rows.map(({ id, label, count }) => {
             const width = Math.max(MIN_WIDTH_PERCENT, Math.round((count / total) * 100));
             return (
               <button
-                key={label}
+                key={id}
                 type="button"
                 className="overview-bar-row"
-                onClick={() => onOpen(label)}
+                onClick={() => onOpen(id)}
               >
                 <span className="overview-bar-label" title={showTooltips ? label : undefined}>
                   {label}
