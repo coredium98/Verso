@@ -31,6 +31,18 @@ struct BackupSettingsTests {
         #expect(try Data(contentsOf: copy) == Data("photo".utf8))
         #expect(backup.completionDate != nil)
 
+        await model.setBackupOptions(isAutomatic: false, includesCloud: true)
+        #expect(model.backup?.isAutomatic == false)
+        #expect(model.backup?.includesCloud == true)
+
+        // It was just done: nothing starts, but the settings read how it is.
+        var looks = 0
+        daemon.automaticBackup.looks.add { looks += 1 }
+        await daemon.automaticBackup.look()
+        #expect(looks == 1)
+        await model.followBackup()
+        #expect(model.backup?.completedAt == backup.completedAt)
+
         let date = Date(timeIntervalSince1970: 1_766_934_000)
         #expect(AppText(language: "fr").backupDone(date, count: 1).contains("28 décembre 2025"))
         #expect(AppText(language: "en").backupDone(date, count: 1).contains("December 28, 2025"))

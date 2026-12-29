@@ -167,6 +167,17 @@ public final class WatchedFolders {
         return true
     }
 
+    /// Starts the backup when it is time. True when the person has something new to read.
+    public func backUpIfDue() async -> Bool {
+        let hasNews: Bool? = try? await core.inBackground { try $0.call("backUpIfDue", Optional<Int>.none) }
+        return hasNews == true
+    }
+
+    /// Lets the person eject the disk of the backup.
+    public func releaseBackupDisk(_ disk: URL) async {
+        await send("releaseBackupDisk", disk.path)
+    }
+
     private func send(_ command: String, _ payload: some Encodable & Sendable) async {
         _ = try? await core.inBackground { try $0.callJSON(command, payload) }
     }

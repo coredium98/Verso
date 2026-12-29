@@ -28,9 +28,37 @@ function summary(status: BackupStatusDTO, t: TranslationCatalog, language: UILan
   });
 }
 
+interface OptionRowProps {
+  label: string;
+  note: string;
+  isOn: boolean;
+  onChange: (isOn: boolean) => void;
+}
+
+function OptionRow({ label, note, isOn, onChange }: OptionRowProps) {
+  return (
+    <div className="settings-row">
+      <div className="settings-version-block">
+        <span className="settings-row-label">{label}</span>
+        <span className="meta-muted">{note}</span>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isOn}
+        aria-label={label}
+        className="mac-switch"
+        onClick={() => onChange(!isOn)}
+      >
+        <span className="mac-switch-thumb" />
+      </button>
+    </div>
+  );
+}
+
 /** Where the backup goes, how far it is, and what it could not do. The Mac app has its own. */
 export function BackupSettings({ t, language }: BackupSettingsProps) {
-  const { status, error, isBusy, chooseFolder, start, stop } = useBackup();
+  const { status, error, isBusy, chooseFolder, start, stop, setOptions } = useBackup();
   const progress = status?.progress;
   // An empty file has no bytes to count.
   const done = progress ? progress.doneBytes / Math.max(progress.totalBytes, 1) : 0;
@@ -124,6 +152,26 @@ export function BackupSettings({ t, language }: BackupSettingsProps) {
             {notice.text}
           </div>
         ),
+      )}
+      {status?.folder && (
+        <>
+          <OptionRow
+            label={t.backupAutomatic}
+            note={t.backupAutomaticNote}
+            isOn={status.isAutomatic}
+            onChange={(isAutomatic) =>
+              void setOptions({ isAutomatic, includesCloud: status.includesCloud })
+            }
+          />
+          <OptionRow
+            label={t.backupCloud}
+            note={t.backupCloudNote}
+            isOn={status.includesCloud}
+            onChange={(includesCloud) =>
+              void setOptions({ isAutomatic: status.isAutomatic, includesCloud })
+            }
+          />
+        </>
       )}
       <DialogError message={error} />
     </>

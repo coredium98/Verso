@@ -1,7 +1,7 @@
 //! The second copy of the watched folders, as the interface shows it.
 
-use super::{Problem, RuleBook};
-use crate::backup::{BackupStatus, Job, Missing, Outcome, Progress, Reason, Source, Stop};
+use super::{now_ms, Problem, RuleBook};
+use crate::backup::{BackupStatus, Job, Missing, News, Options, Outcome, Progress, Reason, Source, Stop};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 pub struct BackupReport {
     pub folder: Option<PathBuf>,
     pub is_connected: bool,
+    #[serde(flatten)]
+    pub options: Options,
     /// Present while a run is going on.
     pub progress: Option<Progress>,
     /// The end of the latest run that was not stopped.
@@ -43,6 +45,7 @@ impl RuleBook {
         BackupReport {
             folder: status.folder,
             is_connected: status.is_connected,
+            options: status.options,
             progress: status.progress,
             completed_at: status.completed_at,
             safe_count: status.last.map_or(0, |last| last.safe_count),
@@ -56,12 +59,43 @@ impl RuleBook {
 
     /// Paused folders are copied too: a pause only stops the renaming.
     pub(super) fn start_backup(&self, checks_everything: bool) -> Result<BackupReport, String> {
+        self.run_backup(checks_everything, false)
+    }
+
+    pub(super) fn set_backup_options(&self, options: Options) -> Result<BackupReport, String> {
+        self.explain(self.backup.set_options(options))
+    }
+
+    /// Starts a backup when it is time. True when the person has something new to read.
+    pub fn back_up_if_due(&self) -> bool {
+        let news = self.backup.take_news(now_ms());
+        self.report_any(news.as_ref().map(|news| match news {
+            News::NeedsAttention => Problem::BackupNeedsAttention,
+            News::TooOld => Problem::BackupTooOld,
+        }));
+        if self.backup.is_due(now_ms()) {
+            if let Err(error) = self.run_backup(false, true) {
+                eprintln!("The automatic backup did not start: {error}");
+            }
+        }
+        news.is_some()
+    }
+
+    /// The person wants to eject a disk. An automatic backup continues when the disk comes back.
+    pub(super) fn release_backup_disk(&self, disk: &Path) {
+        if self.backup_report().folder.is_some_and(|folder| folder.starts_with(disk)) {
+            self.backup.stop();
+        }
+    }
+
+    fn run_backup(&self, checks_everything: bool, is_automatic: bool) -> Result<BackupReport, String> {
         let settings = self.read(|state| serde_json::to_vec_pretty(state));
         let job = Job {
             sources: self.backup_sources(),
             settings: settings.map_err(|error| error.to_string())?,
             language: self.read(|state| state.ui_language.clone()),
             checks_everything,
+            is_automatic,
         };
         self.explain(self.backup.start(job))
     }

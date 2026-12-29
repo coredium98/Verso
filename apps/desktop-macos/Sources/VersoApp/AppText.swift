@@ -223,6 +223,20 @@ struct AppText: Equatable, Sendable {
             "Dernière sauvegarde : \(date). Fichiers avec une bonne copie : \(count.formatted())"
         )
     }
+    var backupAutomatic: String { text("Back up automatically", "Sauvegarder automatiquement") }
+    var backupAutomaticNote: String {
+        text(
+            "After the first backup: when the disk is connected, then once a day.",
+            "Après la première sauvegarde : quand le disque est branché, puis une fois par jour."
+        )
+    }
+    var backupCloud: String { text("Include photos that are only in iCloud", "Inclure les photos qui sont seulement dans iCloud") }
+    var backupCloudNote: String {
+        text(
+            "Verso downloads them one at a time, then frees the space on this Mac again.",
+            "Verso les télécharge une à la fois, puis libère de nouveau l'espace sur ce Mac."
+        )
+    }
     var backupDisconnected: String { text("The disk is not connected.", "Le disque n'est pas branché.") }
     var version: String { text("Version", "Version") }
     var checksForUpdates: String { text("Check for updates automatically", "Rechercher les mises à jour automatiquement") }

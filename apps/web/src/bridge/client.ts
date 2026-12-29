@@ -7,6 +7,7 @@ import type {
   ApplyMetadataBatchResultDTO,
   ArchivalInventoryPayloadDTO,
   ArchivalInventoryResultDTO,
+  BackupOptionsDTO,
   BackupStatusDTO,
   CapitalizationPreviewDTO,
   CreateContactPayloadDTO,
@@ -326,6 +327,10 @@ export type BridgeCommandMap = {
   };
   stopBackup: {
     payload?: Record<string, never>;
+    result: BackupStatusDTO;
+  };
+  setBackupOptions: {
+    payload: BackupOptionsDTO;
     result: BackupStatusDTO;
   };
 };
@@ -747,9 +752,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "chooseBackupFolder":
       case "startBackup":
       case "stopBackup":
+      case "setBackupOptions":
         return {
           folder: null,
           isConnected: false,
+          isAutomatic: true,
+          includesCloud: false,
           progress: null,
           completedAt: null,
           safeCount: 0,

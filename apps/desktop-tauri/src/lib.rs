@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::env;
 use std::sync::{Arc, OnceLock};
 use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use thumbnail_protocol::ThumbnailProtocol;
@@ -166,6 +167,18 @@ fn start(app: &AppHandle, daemon: &Arc<VersoDaemon>) {
     match watcher {
         Ok(watcher) => drop(app.state::<SharedWatcher>().set(watcher)),
         Err(error) => eprintln!("Folders cannot be watched: {error}"),
+    }
+
+    let (backup_app, backup_daemon) = (app.clone(), Arc::clone(daemon));
+    // Windows has no simple message for a disk that comes. Looking for a folder costs nothing.
+    let backup = thread::Builder::new().name("verso-automatic-backup".into()).spawn(move || loop {
+        if backup_daemon.rules().back_up_if_due() {
+            push(&backup_app, "__VERSO_PUSH_SNAPSHOT__", &backup_daemon.rules().snapshot());
+        }
+        thread::sleep(Duration::from_secs(20));
+    });
+    if let Err(error) = backup {
+        eprintln!("The automatic backup did not start: {error}");
     }
 
     follow_settings(app, daemon);

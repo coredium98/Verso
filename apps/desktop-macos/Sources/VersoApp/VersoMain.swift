@@ -20,6 +20,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         mainMenu = MainMenu(daemon: daemon, windowController: windowController, settings: settings)
         showState()
         daemon.stateChanges.add { [weak self] in self?.showState() }
+        daemon.automaticBackup.start()
 
         let launchedSilently = CommandLine.arguments.contains("--background")
         if !launchedSilently {

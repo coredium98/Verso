@@ -5,6 +5,7 @@
 //! place anymore goes to a folder for earlier versions. The work runs on its own thread, and the
 //! apps ask how far it is.
 
+mod cloud;
 mod disk;
 mod manifest;
 mod pass;
@@ -13,7 +14,7 @@ mod pass;
 mod tests;
 
 use crate::naming::name_key;
-use crate::rules::{iso_now, unique_id, Problem};
+use crate::rules::{iso_now, iso_timestamp, unique_id, Problem};
 use crate::safe_file::canonical;
 use crate::state_store::StateStore;
 use pass::Pass;
@@ -25,6 +26,9 @@ use std::thread;
 
 /// The folder that Verso makes in the one that the person chose.
 pub const FOLDER_NAME: &str = "Verso Backup";
+
+const HOUR_MS: i64 = 60 * 60 * 1000;
+const DAY_MS: i64 = 24 * HOUR_MS;
 
 /// More of them would not help the person, and would make the settings file large.
 const MAX_LISTED: usize = 50;
@@ -44,6 +48,33 @@ pub struct Job {
     pub language: String,
     /// Reads every photo and every copy again, instead of only what changed.
     pub checks_everything: bool,
+    /// Verso started it by itself.
+    pub is_automatic: bool,
+}
+
+/// What the person decided about the runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Options {
+    /// Back up when the disk is connected, then once a day.
+    pub is_automatic: bool,
+    /// Download the photos that are only in the cloud, copy them, then free their space again.
+    pub includes_cloud: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { is_automatic: true, includes_cloud: false }
+    }
+}
+
+/// What the person should hear about the automatic runs, even with the settings closed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum News {
+    /// The last run could not finish, or found damaged photos.
+    NeedsAttention,
+    /// The disk has not been connected for a long time.
+    TooOld,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -90,6 +121,7 @@ pub enum Stop {
 pub struct Outcome {
     pub finished_at: String,
     pub checked_everything: bool,
+    pub is_automatic: bool,
     /// Files that have a good copy now.
     pub safe_count: usize,
     pub copied_count: usize,
@@ -135,6 +167,9 @@ struct Settings {
     last: Option<Outcome>,
     /// The end of the latest run that was not stopped.
     completed_at: Option<String>,
+    options: Options,
+    /// When the person last heard about the automatic runs.
+    told_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -144,6 +179,7 @@ pub struct BackupStatus {
     pub is_connected: bool,
     /// The copy is on the same disk as a watched folder: both would be lost together.
     pub is_same_disk: bool,
+    pub options: Options,
     /// Present while a run is going on.
     pub progress: Option<Progress>,
     pub last: Option<Outcome>,
@@ -155,6 +191,8 @@ pub struct Backup {
     settings: Mutex<Settings>,
     progress: Mutex<Option<Progress>>,
     is_stopping: AtomicBool,
+    /// The disk was there at the last look. A disk that just came gets its backup at once.
+    was_connected: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -211,6 +249,7 @@ impl Backup {
             settings: Mutex::new(settings),
             progress: Mutex::default(),
             is_stopping: AtomicBool::new(false),
+            was_connected: AtomicBool::new(false),
         }
     }
 
@@ -230,6 +269,7 @@ impl Backup {
             folder,
             is_connected,
             is_same_disk,
+            options: settings.options,
             progress,
             last: settings.last,
             completed_at: settings.completed_at,
@@ -249,6 +289,50 @@ impl Backup {
                 settings.completed_at = None;
             }
         })
+    }
+
+    pub fn set_options(&self, options: Options) -> Result<(), Problem> {
+        self.save(|settings| settings.options = options)
+    }
+
+    /// True when Verso should start a run by itself. The apps ask when a disk comes or leaves, and
+    /// from time to time.
+    pub fn is_due(&self, now_ms: i64) -> bool {
+        let settings = lock(&self.settings).clone();
+        let folder = settings.folder.filter(|folder| folder.is_dir());
+        let is_connected = folder.is_some();
+        let just_came = !self.was_connected.swap(is_connected, Ordering::SeqCst) && is_connected;
+        // The person starts the first run.
+        let (Some(folder), Some(last)) = (folder, settings.last) else {
+            return false;
+        };
+        if !settings.options.is_automatic || lock(&self.progress).is_some() {
+            return false;
+        }
+        let is_older = |age: i64| last.finished_at <= iso_timestamp(now_ms - age);
+        let is_time = is_older(DAY_MS) || just_came && (last.stop.is_some() || is_older(HOUR_MS));
+        // Another disk can be at the same place, above all under a drive letter of Windows.
+        is_time && manifest::belongs_to(&root_in(&folder), &settings.owner)
+    }
+
+    /// What to tell the person now. It is told once.
+    pub fn take_news(&self, now_ms: i64) -> Option<News> {
+        let settings = lock(&self.settings).clone();
+        let last = settings.last.filter(|_| settings.options.is_automatic)?;
+        let is_told_since = |date: &str| settings.told_at.as_deref().is_some_and(|told| told >= date);
+        let has_failed = matches!(last.stop, Some(Stop::DiskFull | Stop::Failed));
+        let needs_attention = last.is_automatic && (has_failed || last.suspect_count > 0);
+        let is_old = settings.completed_at? <= iso_timestamp(now_ms - 30 * DAY_MS);
+        let news = if needs_attention && !is_told_since(&last.finished_at) {
+            News::NeedsAttention
+        } else if is_old && !is_told_since(&iso_timestamp(now_ms - 7 * DAY_MS)) {
+            News::TooOld
+        } else {
+            return None;
+        };
+        // If this is not saved, the person hears it again.
+        let _ = self.save(|settings| settings.told_at = Some(iso_timestamp(now_ms)));
+        Some(news)
     }
 
     /// Starts a run on its own thread. One that is already going on simply continues.
@@ -286,8 +370,14 @@ impl Backup {
     }
 
     fn run(&self, root: PathBuf, job: &Job) {
-        let owner = lock(&self.settings).owner.clone();
-        let mut outcome = Pass::new(self, root, job, owner).run();
+        let (owner, options) = {
+            let settings = lock(&self.settings);
+            (settings.owner.clone(), settings.options)
+        };
+        if options.includes_cloud {
+            cloud::allow_downloads();
+        }
+        let mut outcome = Pass::new(self, root, job, owner, options.includes_cloud).run();
         outcome.finished_at = iso_now();
         let saved = self.save(|settings| {
             if outcome.stop.is_none() {

@@ -528,6 +528,11 @@ export const enCatalog: TranslationCatalog = {
   backupChecking: "Checking: {done} of {total}",
   backupNever: "No backup yet",
   backupDone: "Last backup: {date}. Files with a good copy: {count}",
+  backupAutomatic: "Back up automatically",
+  backupAutomaticNote: "After the first backup: when the disk is connected, then once a day.",
+  backupCloud: "Include photos that are only in the cloud",
+  backupCloudNote:
+    "Verso downloads them one at a time, then frees the space on this computer again.",
   backupDisconnected: "The disk is not connected.",
   suggestionEventDateLabel: "Suggested date (local AI):",
   estimateLabel: "Probably",

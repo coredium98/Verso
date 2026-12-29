@@ -33,7 +33,7 @@ pub use host::{HostState, LatestAction};
 pub use model::{AppState, Appearance, FolderRule, Preferences, RecordKind, RenameRecord, SubfolderOverride};
 pub use problem::Problem;
 pub use snapshot::AppSnapshot;
-pub use timestamp::{iso_timestamp, now as iso_now, unique_id};
+pub use timestamp::{iso_timestamp, now as iso_now, now_ms, unique_id};
 
 use crate::backup::Backup;
 use crate::naming::{same_name, MediaFilterMode, RuleTargetMode};

@@ -75,8 +75,11 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 - Nothing is deleted. A copy that is replaced, or whose original is gone, goes to `Earlier versions/<date>` (`Anciennes versions` in French), and only when the whole folder could be read.
 - **Check Every Copy** reads every original and every copy again. A bad copy is made again. A photo whose content changed while its date did not is reported, and its earlier copy is kept.
 - `Verso-Settings.json` is a copy of the state file: albums, birth years and folder rules. Verso does not read it back by itself.
-- Not copied: hidden files, the libraries of other programs, and files that are only in the cloud, which are listed as missing.
-- A backup starts only when the person asks.
+- Not copied: hidden files and the libraries of other programs. Files that are only in the cloud are listed as missing, unless the person includes them: each one is downloaded, copied, and its space is freed again (`backup/cloud.rs`). When the space cannot be freed, no other file is downloaded.
+- The person starts the first backup. The next ones start by themselves when the disk comes, then once a day. The apps call `backUpIfDue` and the core decides. The Mac calls it when a disk is mounted or unmounted, and every five minutes (`AutomaticBackup.swift`). Windows looks every 20 seconds.
+- An automatic run needs the list of this computer on the disk: another disk under the same drive letter is left alone.
+- When the Finder ejects the disk, the run stops, and continues when the disk comes back.
+- Verso says in its window when an automatic run could not finish, when photos may be damaged, and when the last backup is more than 30 days old.
 
 ## Other photo programs
 
