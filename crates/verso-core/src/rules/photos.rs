@@ -157,23 +157,22 @@ impl RuleBook {
     /// Keeps what a person just said beside the photo. An older recording goes to the trash.
     pub fn keep_voice(&self, photo: &Path, recording: &Path) -> bool {
         let _action = lock(&self.actions);
-        let mut is_kept = false;
         let batch = self.act_on_photos(&[photo.to_path_buf()], |_, _, photo| {
             if let Some(older) = voice::existing(photo) {
                 put_in_trash(&older)?;
             }
-            voice::keep(photo, recording).map_err(|error| Problem::VoiceNotKept {
-                name: name_of(photo),
-                recording: recording.display().to_string(),
-                detail: error.to_string(),
-            })?;
-            is_kept = true;
-            Ok(())
+            voice::keep(photo, recording)
+                .map_err(|error| Problem::Other { detail: error.to_string() })
         });
-        if let Some(batch) = batch {
-            self.commit(batch, |_, _| {});
-        }
-        is_kept
+        let refusal = batch.map_or(Some(Problem::MasterFilesLocked), |batch| batch.problem);
+        let Some(refusal) = refusal else { return true };
+        // Nobody can say the same thing twice: the person must know where the recording is.
+        self.report(Some(Problem::VoiceNotKept {
+            name: name_of(photo),
+            recording: recording.display().to_string(),
+            detail: self.read(|state| refusal.message(&state.ui_language)),
+        }));
+        false
     }
 
     /// Puts the voice of a photo in the trash. The photo stays.

@@ -710,7 +710,12 @@ fn a_voice_is_refused_outside_the_watched_folders_and_when_originals_are_protect
     let archive = Archive::new(&["Lac/a.jpg", "Lac/b.mov"]);
     let recording = archive.root.with_extension("refused.m4a");
     fs::write(&recording, "voice").unwrap();
-    let keep = |photo: &Path| archive.book.keep_voice(photo, &recording);
+    let keep = |photo: &Path| {
+        let is_kept = archive.book.keep_voice(photo, &recording);
+        let error = archive.call("getSnapshot", json!({}))["lastError"].to_string();
+        assert!(is_kept || error.contains("refused.m4a"), "{error}");
+        is_kept
+    };
     assert!(!keep(&archive.root.with_extension("jpg")));
     assert!(!keep(&archive.root.join("Lac/b.mov")));
     archive.call("setMasterFilesLocked", json!({ "locked": true }));

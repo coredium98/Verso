@@ -22,15 +22,18 @@ struct VoiceRecorderTests {
         return try await recorder.finish()
     }
 
+    private func seconds(of recording: URL) throws -> Double {
+        let sound = try AVAudioFile(forReading: recording)
+        return Double(sound.length) / sound.fileFormat.sampleRate
+    }
+
     @Test("Compresses what was said, and ignores a button pressed by mistake")
     func compressesTheRecording() async throws {
         let recording = try #require(await record(seconds: 3))
         defer { try? FileManager.default.removeItem(at: recording) }
         #expect(recording.pathExtension == "m4a")
-        let sound = AVURLAsset(url: recording)
-        let duration = try await sound.load(.duration).seconds
+        let duration = try seconds(of: recording)
         #expect(abs(duration - 3) < 0.2, "\(duration)")
-        #expect(try await sound.loadTracks(withMediaType: .audio).count == 1)
         #expect(try await record(seconds: 0.5) == nil)
     }
 
@@ -65,7 +68,7 @@ struct VoiceRecorderTests {
         player.removeTap(onBus: 0)
         let recording = try #require(await recorder.finish())
         defer { try? FileManager.default.removeItem(at: recording) }
-        #expect(try await AVURLAsset(url: recording).load(.duration).seconds > 1.5)
+        #expect(try seconds(of: recording) > 1.5)
     }
 
     @Test("Keeps the recording beside its photo, and does not lose it when that is refused")
