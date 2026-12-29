@@ -271,6 +271,8 @@ mod tests {
         let [jeanne] = &copy.face_regions[..] else { panic!("{:?}", copy.face_regions) };
         assert_eq!(jeanne.name, "Jeanne");
         assert!((jeanne.x - 0.5).abs() < 1e-3 && (jeanne.width - 0.2).abs() < 1e-3);
-        fs::remove_dir_all(&folder).unwrap();
+        // Windows keeps the files of a library that is still open.
+        drop(library);
+        let _ = fs::remove_dir_all(&folder);
     }
 }
