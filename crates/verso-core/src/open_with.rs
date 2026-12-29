@@ -80,6 +80,9 @@ mod system {
     };
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 
+    /// How the system names a program, the name that a person knows, and what starts it.
+    type Program = (String, String, IAssocHandler);
+
     /// The programs of Windows must be asked from a thread of their own kind.
     fn in_shell_thread<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Result<T> {
         thread::scope(|scope| {
@@ -115,8 +118,7 @@ mod system {
         }
     }
 
-    /// Each program, how the system names it and the name that a person knows.
-    fn handlers(extension: &str) -> Result<Vec<(String, String, IAssocHandler)>> {
+    fn handlers(extension: &str) -> Result<Vec<Program>> {
         // SAFETY: the text lives until the call ends, and each object is only used on this thread.
         unsafe {
             let found = SHAssocEnumHandlers(&HSTRING::from(extension), ASSOC_FILTER_RECOMMENDED)?;
@@ -138,7 +140,7 @@ mod system {
     pub fn apps_for(photos: &[PathBuf]) -> Vec<PhotoApp> {
         let extensions: BTreeSet<String> = photos.iter().map(|photo| extension(photo)).collect();
         let find = || {
-            let mut common = None;
+            let mut common: Option<Vec<Program>> = None;
             for extension in &extensions {
                 let apps = handlers(extension)?;
                 common = Some(match common {
