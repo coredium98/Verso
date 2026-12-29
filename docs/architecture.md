@@ -65,7 +65,7 @@ Verso shares what it knows through the files, so it needs no plug-in.
 - `rules/albums.rs` keeps the albums: paths of chosen photos, or a saved search. `RuleBook::list_media` answers for an album like for a watched folder, so the lists, the suggestions and the exports work the same on both.
 - `ApplePhotosSender.swift` decides what Apple Photos receives and never adds a photo twice: the core remembers the identifier that Apple Photos gave to each path. `ApplePhotosLibrary.swift` is the only file that touches the library of the person; the tests use a stand-in.
 - `PrivacyAccess.swift` is the only file that asks macOS for Photos, Contacts, the microphone and speech recognition. Call `require()` before using one of them: its `PrivacyRefusal` becomes an alert that opens System Settings. The "Permissions" page of the settings shows the same list.
-- "Open With" asks the system which programs open the photos: `open_with.rs` on Windows, `PhotoApps.swift` on macOS.
+- "Open With" asks the system which programs open the photos: `open_with.rs` on Windows, `PhotoApps.swift` on macOS. `ContextMenu.tsx` shows them in a submenu on both, and `OpenWithMenu.swift` in the menu bar of the Mac.
 
 ## Releases
 

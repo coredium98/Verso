@@ -5,16 +5,24 @@
   min-width: 184px;
   padding: 4px;
   border-radius: 8px;
-  background-color: var(--color-bg-popover);
+  /* Opaque: a blur here would trap the submenu inside the menu. */
+  background:
+    linear-gradient(var(--color-bg-popover), var(--color-bg-popover)), var(--color-bg-elevated);
   border: 1px solid var(--color-hairline-strong);
   box-shadow: var(--shadow-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;
   user-select: none;
+  /* A long list of apps scrolls instead of leaving the window. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
 .context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   text-align: left;
   padding: 5px 10px;
@@ -25,9 +33,24 @@
   font-size: 12px;
 }
 
-.context-menu-item:hover {
+.context-menu-item:hover,
+.context-menu-item.is-open {
   background-color: var(--color-accent);
   color: #ffffff;
+}
+
+.context-menu-item:disabled {
+  background: transparent;
+  color: var(--color-text-tertiary);
+}
+
+.context-menu-item.has-submenu {
+  justify-content: space-between;
+}
+
+.context-menu-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .context-menu-item.is-destructive {

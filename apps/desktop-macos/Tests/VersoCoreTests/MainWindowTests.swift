@@ -120,6 +120,25 @@ struct MainWindowTests {
             controller.apply(try update(#"{ "activeTab": "studio", "selectedFolderID": "r1", \#(folders) }"#))
             controller.window?.orderBack(nil)
             #expect(menus.validateMenuItem(view.items[1]))
+            let photo = try #require(NSApp.mainMenu?.items[4].submenu)
+            let openWith = try #require(photo.items[1].submenu)
+            openWith.delegate?.menuNeedsUpdate?(openWith)
+            #expect(openWith.items.map(\.title) == ["Other…"], "No photo is chosen")
+            let other = try #require(openWith.items.first)
+            let validator = try #require(other.target as? any NSMenuItemValidation)
+            #expect(!validator.validateMenuItem(other))
+            let picture = FileManager.default.temporaryDirectory.appendingPathComponent("Verso-\(UUID().uuidString).jpg")
+            try TestPicture.write(TestPicture.grid(cell: 16), to: picture)
+            defer { try? FileManager.default.removeItem(at: picture) }
+            controller.apply(try update(
+                #"{ "selectedPhotoCount": 1, "selectedFormatSamples": ["\#(picture.path)"] }"#
+            ))
+            openWith.delegate?.menuNeedsUpdate?(openWith)
+            #expect(validator.validateMenuItem(other))
+            #expect(openWith.items.contains { ($0.representedObject as? String)?.hasSuffix("/Preview.app") == true })
+            #expect(openWith.items.last?.title == "Other…")
+            #expect(openWith.items.dropLast().allSatisfy { $0.isSeparatorItem || $0.image != nil })
+
             let states = view.items.prefix(3).map { item in
                 _ = menus.validateMenuItem(item)
                 return item.state

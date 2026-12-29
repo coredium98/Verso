@@ -25,6 +25,7 @@ import type {
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
 } from "../types/domain";
+import { openWithMenu } from "../utils/contextMenus";
 
 const t = getCatalog("fr");
 
@@ -151,6 +152,7 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         return {};
       case "listPhotoApps":
         return [
+          { id: "/System/Applications/Preview.app", name: "Preview", isDefault: true },
           { id: "/Applications/Photoshop.app", name: "Photoshop" },
           { id: "/Applications/Pixelmator.app", name: "Pixelmator" },
         ];
@@ -422,18 +424,55 @@ describe("photos as files", () => {
     expect(input.value).toBe(fill(t.dateCircaLabel, { year: 1978 }));
   });
 
-  it("opens the chosen photos in another app", async () => {
+  it("opens the chosen photos in another app, like in the Finder", async () => {
     const host = await openGrid();
     fireEvent.click(tile("a.jpg"));
     fireEvent.click(tile("c.jpg"), { metaKey: true });
     fireEvent.contextMenu(tile("c.jpg"));
-    fireEvent.click(screen.getByText(t.openWithAction));
-    fireEvent.click(await screen.findByText("Pixelmator"));
-    fireEvent.click(screen.getByText(t.openWithConfirm));
-    expect(host.sent("openPhotosWith")[0].payload).toEqual({
-      filePaths: ["/archive/1978/a.jpg", "/archive/1978/c.jpg"],
-      appID: "/Applications/Pixelmator.app",
-    });
+    // The apps are asked before the person reaches the submenu.
+    const filePaths = ["/archive/1978/a.jpg", "/archive/1978/c.jpg"];
+    await waitFor(() => expect(host.sent("listPhotoApps")[0]?.payload).toEqual({ filePaths }));
+    const parent = screen.getByRole("menuitem", { name: t.openWithAction });
+    expect(screen.queryByText("Pixelmator")).toBeNull();
+    fireEvent.mouseEnter(parent);
+    const submenu = await screen.findByRole("menu", { name: t.openWithAction });
+    const names = within(submenu).getAllByRole("menuitem");
+    expect(names.map((entry) => entry.textContent)).toEqual([
+      fill(t.openWithDefault, { name: "Preview" }),
+      "Photoshop",
+      "Pixelmator",
+      t.openWithOther,
+    ]);
+    fireEvent.click(within(submenu).getByText("Pixelmator"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(host.sent("openPhotosWith").map((request) => request.payload)).toEqual([
+      { filePaths, appID: "/Applications/Pixelmator.app" },
+    ]);
+  });
+
+  it("reaches the other apps with the keyboard", async () => {
+    const host = await openGrid();
+    fireEvent.contextMenu(tile("a.jpg"));
+    const parent = screen.getByRole("menuitem", { name: t.openWithAction });
+    parent.focus();
+    fireEvent.keyDown(parent, { key: "ArrowRight" });
+    const submenu = await screen.findByRole("menu", { name: t.openWithAction });
+    expect(document.activeElement?.textContent).toContain("Preview");
+    // The arrows stay in the submenu and go around it.
+    fireEvent.keyDown(document.activeElement ?? parent, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe(t.openWithOther);
+    fireEvent.keyDown(submenu, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(parent);
+    expect(screen.queryByText("Pixelmator")).toBeNull();
+    fireEvent.keyDown(parent, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByText(t.openWithOther));
+    expect(host.sent("openPhotosWith")[0].payload).toEqual({ filePaths: ["/archive/1978/a.jpg"] });
+  });
+
+  it("tells when no app opens the photos together", () => {
+    const [none] = openWithMenu([], t, false, () => {});
+    expect(none.label).toBe(t.openWithNoApp);
+    expect(none.onSelect).toBeUndefined();
   });
 
   it("offers to undo only the action that was just done", async () => {

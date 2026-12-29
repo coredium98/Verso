@@ -5,7 +5,9 @@ import type {
   DiscoveredSubfolderDTO,
   FolderActionID,
   FolderRuleDTO,
+  PhotoAppDTO,
 } from "../types/domain";
+import { fill } from "../i18n/fill";
 import { albumActions } from "./albums";
 import { folderActions } from "./windowState";
 
@@ -81,12 +83,38 @@ export function subfolderMenu(
   return entries;
 }
 
+/** The apps that open photos, like in the Finder: the usual one, the others, then a free choice. */
+export function openWithMenu(
+  apps: PhotoAppDTO[],
+  t: TranslationCatalog,
+  canChooseAnother: boolean,
+  open: (appID?: string) => void,
+): ContextMenuEntry[] {
+  const entry = ({ id, name, icon, isDefault }: PhotoAppDTO): ContextMenuEntry => ({
+    id,
+    icon,
+    label: isDefault ? fill(t.openWithDefault, { name }) : name,
+    onSelect: () => open(id),
+  });
+  const another = { id: "other", label: t.openWithOther, onSelect: () => open() };
+  const groups = [
+    apps.filter((app) => app.isDefault).map(entry),
+    apps.filter((app) => !app.isDefault).map(entry),
+    canChooseAnother ? [another] : [],
+  ].filter((group) => group.length > 0);
+  if (groups.length === 0) return [{ id: "none", label: t.openWithNoApp }];
+  return groups.flatMap((group, index) =>
+    index === 0 ? group : [{ id: `separator ${index}`, separator: true }, ...group],
+  );
+}
+
 interface PhotoMenuActions {
   open: () => void;
   /** Shows the photo or plays the video with the system. */
   quickLook: () => void;
   reveal: () => void;
-  openWith: () => void;
+  /** The apps that open these photos. */
+  openWith: () => Promise<ContextMenuEntry[]>;
   addToAlbum: () => void;
   /** Absent on Windows. */
   sendToApplePhotos?: () => void;
@@ -110,15 +138,18 @@ export function photoMenu(
   actions: PhotoMenuActions,
 ): ContextMenuEntry[] {
   const { rotate } = actions;
+  const openWith = { id: "openWith", label: t.openWithAction, loadSubmenu: actions.openWith };
   const entries: ContextMenuEntry[] = [];
   if (count === 1) {
     entries.push(
       { id: "open", label: t.loupeOpenButton, onSelect: actions.open },
+      openWith,
       { id: "quickLook", label: t.quickLookAction, onSelect: actions.quickLook },
       { id: "reveal", label: t.revealInFinder, onSelect: actions.reveal },
     );
+  } else {
+    entries.push(openWith);
   }
-  entries.push({ id: "openWith", label: t.openWithAction, onSelect: actions.openWith });
   entries.push({ id: "fileSeparator", separator: true });
   if (actions.favorite) {
     const { isOn, toggle } = actions.favorite;

@@ -32,7 +32,6 @@ enum WindowTab: String, CaseIterable, Decodable {
 /// What the Photo menu does with the photos chosen in the interface.
 enum PhotoAction: String, CaseIterable {
     case open
-    case openWith
     case addToAlbum
     case toggleFavorite
     case rename
@@ -50,6 +49,8 @@ struct WindowUpdate: Decodable {
     var isInspectorVisible: Bool?
     var isEditingText: Bool?
     var selectedPhotoCount: Int?
+    /// One chosen photo of each file format.
+    var selectedFormatSamples: [String]?
     var selectedFolderID: String?
     var selectionRequest: Int?
     var folders: [SidebarFolder]?
@@ -67,6 +68,7 @@ final class WindowModel {
     private(set) var isInspectorVisible = true
     private(set) var isEditingText = false
     private(set) var selectedPhotoCount = 0
+    private(set) var selectedFormatSamples: [String] = []
     private(set) var folders: [SidebarFolder] = []
     private(set) var albums: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
@@ -100,6 +102,7 @@ final class WindowModel {
         if let isVisible = update.isInspectorVisible { isInspectorVisible = isVisible }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
         if let count = update.selectedPhotoCount { selectedPhotoCount = count }
+        if let samples = update.selectedFormatSamples { selectedFormatSamples = samples }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
         if let albums = update.albums, albums != self.albums { self.albums = albums }
         // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.

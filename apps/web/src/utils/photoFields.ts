@@ -61,3 +61,13 @@ export function isPhotoIncomplete(item: MediaMetadataDTO): boolean {
 export function isLocalPhoto(item: MediaMetadataDTO): boolean {
   return item.mediaKind === "photo" && !item.isCloudEvicted;
 }
+
+/** One photo of each file format. */
+export function formatSamples(photos: MediaMetadataDTO[]): string[] {
+  const samples = new Map<string, string>();
+  for (const { filename, filePath } of photos) {
+    const format = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
+    if (!samples.has(format)) samples.set(format, filePath);
+  }
+  return [...samples.values()];
+}

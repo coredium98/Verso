@@ -7,6 +7,7 @@ struct NativeMenuAction: Encodable, Sendable {
         case toggleInspector
         case quickLookSelected
         case photoAction
+        case openPhotosWith
         case focusSubfolderSearch
         case newSubfolder
         case undoLatestAction
