@@ -200,6 +200,25 @@
   user-select: text;
 }
 
+.restore-photos {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 8px;
+}
+
+.restore-moment {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.restore-moment .backup-notice {
+  flex: 1;
+  min-width: 0;
+}
+
 .settings-shortcuts-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

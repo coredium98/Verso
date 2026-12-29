@@ -9,6 +9,7 @@ mod cloud;
 mod disk;
 mod manifest;
 mod pass;
+mod restore;
 
 #[cfg(test)]
 mod tests;
@@ -18,7 +19,11 @@ use crate::rules::{iso_now, iso_timestamp, unique_id, Problem};
 use crate::safe_file::canonical;
 use crate::state_store::StateStore;
 use pass::Pass;
+pub use restore::{date_of, Lost, Restored};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -26,6 +31,8 @@ use std::thread;
 
 /// The folder that Verso makes in the one that the person chose.
 pub const FOLDER_NAME: &str = "Verso Backup";
+
+const READ_SIZE: usize = 1024 * 1024;
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 const DAY_MS: i64 = 24 * HOUR_MS;
@@ -81,6 +88,7 @@ pub enum News {
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub is_checking: bool,
+    pub is_restoring: bool,
     pub is_stopping: bool,
     pub done_count: usize,
     pub total_count: usize,
@@ -97,6 +105,8 @@ pub enum Reason {
     FolderUnreadable,
     ChangedMeanwhile,
     NotCopied,
+    /// The copy no longer has the content that it had.
+    Damaged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,8 +182,7 @@ struct Settings {
     told_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct BackupStatus {
     pub folder: Option<PathBuf>,
     pub is_connected: bool,
@@ -184,12 +193,17 @@ pub struct BackupStatus {
     pub progress: Option<Progress>,
     pub last: Option<Outcome>,
     pub completed_at: Option<String>,
+    /// The disk has copies, of this computer or of another one.
+    pub has_copies: bool,
+    /// What the latest restoration did, until the app quits.
+    pub restored: Option<Restored>,
 }
 
 pub struct Backup {
     store: Option<StateStore>,
     settings: Mutex<Settings>,
     progress: Mutex<Option<Progress>>,
+    restored: Mutex<Option<Restored>>,
     is_stopping: AtomicBool,
     /// The disk was there at the last look. A disk that just came gets its backup at once.
     was_connected: AtomicBool,
@@ -248,6 +262,7 @@ impl Backup {
             store,
             settings: Mutex::new(settings),
             progress: Mutex::default(),
+            restored: Mutex::default(),
             is_stopping: AtomicBool::new(false),
             was_connected: AtomicBool::new(false),
         }
@@ -265,7 +280,10 @@ impl Backup {
             is_stopping: self.is_stopping.load(Ordering::SeqCst),
             ..progress
         });
+        let list = folder.as_deref().map(|folder| root_in(folder).join(manifest::FILE_NAME));
         BackupStatus {
+            has_copies: list.is_some_and(|list| list.is_file()),
+            restored: lock(&self.restored).clone(),
             folder,
             is_connected,
             is_same_disk,
@@ -284,6 +302,7 @@ impl Backup {
         refuse_overlap(&root_in(&folder), sources)?;
         self.save(|settings| {
             if settings.folder.as_ref() != Some(&folder) {
+                *lock(&self.restored) = None;
                 settings.folder = Some(folder);
                 settings.last = None;
                 settings.completed_at = None;
@@ -343,25 +362,32 @@ impl Backup {
         }
         let root = root_in(&folder);
         refuse_overlap(&root, &job.sources)?;
+        let progress = Progress { is_checking: job.checks_everything, ..Progress::default() };
+        self.begin(progress, move |backup| backup.run(root, &job)).map(drop)
+    }
+
+    /// Starts one work on its own thread. False when another one is going on.
+    fn begin(
+        self: &Arc<Self>,
+        first: Progress,
+        work: impl FnOnce(&Self) + Send + 'static,
+    ) -> Result<bool, Problem> {
         {
             let mut progress = lock(&self.progress);
             if progress.is_some() {
-                return Ok(());
+                return Ok(false);
             }
             self.is_stopping.store(false, Ordering::SeqCst);
-            *progress = Some(Progress {
-                is_checking: job.checks_everything,
-                ..Progress::default()
-            });
+            *progress = Some(first);
         }
         let running = Running(Arc::clone(self));
         let work = move || {
             let running = running;
-            running.0.run(root, &job);
+            work(&running.0);
         };
         let thread = thread::Builder::new().name("verso-backup".into());
         let started = thread.spawn(work);
-        started.map(drop).map_err(|error| Problem::Other { detail: error.to_string() })
+        started.map(|_| true).map_err(|error| Problem::Other { detail: error.to_string() })
     }
 
     /// Asks the run to stop after the file it is copying. The next one continues from there.
@@ -399,6 +425,30 @@ impl Backup {
 
     fn is_asked_to_stop(&self) -> bool {
         self.is_stopping.load(Ordering::SeqCst)
+    }
+
+    /// What a file contains, as a SHA-256. Stops as soon as the person asks.
+    fn read(&self, path: &Path) -> io::Result<String> {
+        let mut file = File::open(path)?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0; READ_SIZE];
+        loop {
+            if self.is_asked_to_stop() {
+                return Err(ErrorKind::Interrupted.into());
+            }
+            match file.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => hasher.update(&buffer[..count]),
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    fn show(&self, path: &Path) {
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+        self.report(|progress| progress.current_filename = name);
     }
 
     fn report(&self, change: impl FnOnce(&mut Progress)) {

@@ -57,6 +57,14 @@ struct AppText: Equatable, Sendable {
         )
     }
 
+    var restoreHere: String { text("Copy Here", "Copier ici") }
+    var restoreHereMessage: String {
+        text(
+            "Verso makes a “Restored Photos” folder there and copies the photos of the last backup into it.",
+            "Verso y crée un dossier « Photos restaurées » et y copie les photos de la dernière sauvegarde."
+        )
+    }
+
     // Edit menu
     var edit: String { text("Edit", "Édition") }
     var undo: String { text("Undo", "Annuler") }
@@ -242,6 +250,9 @@ struct AppText: Equatable, Sendable {
     var stop: String { text("Stop", "Arrêter") }
     var stopping: String { text("Stopping…", "Arrêt en cours…") }
     var backupPreparing: String { text("Looking for what changed…", "Recherche de ce qui a changé…") }
+    func restoreProgress(done: Int, total: Int) -> String {
+        text("Restoring: \(done.formatted()) of \(total.formatted())", "Restauration : \(done.formatted()) sur \(total.formatted())")
+    }
     func backupProgress(isChecking: Bool, done: Int, total: Int) -> String {
         let (done, total) = (done.formatted(), total.formatted())
         return isChecking
@@ -249,9 +260,12 @@ struct AppText: Equatable, Sendable {
             : text("Copying: \(done) of \(total)", "Copie : \(done) sur \(total)")
     }
     var backupNever: String { text("No backup yet", "Aucune sauvegarde pour l'instant") }
-    func backupDone(_ date: Date, count: Int) -> String {
+    private func longDate(_ date: Date) -> String {
         let locale = Locale(identifier: isEnglish ? "en" : "fr")
-        let date = date.formatted(Date.FormatStyle(date: .long, time: .shortened, locale: locale))
+        return date.formatted(Date.FormatStyle(date: .long, time: .shortened, locale: locale))
+    }
+    func backupDone(_ date: Date, count: Int) -> String {
+        let date = longDate(date)
         return text(
             "Last backup: \(date). Files with a good copy: \(count.formatted())",
             "Dernière sauvegarde : \(date). Fichiers avec une bonne copie : \(count.formatted())"
@@ -272,6 +286,39 @@ struct AppText: Equatable, Sendable {
         )
     }
     var backupDisconnected: String { text("The disk is not connected.", "Le disque n'est pas branché.") }
+
+    // Restoring from the backup
+    var restore: String { text("Restore…", "Restaurer…") }
+    var restoreTitle: String { text("Restore Photos", "Restaurer des photos") }
+    var restoreNote: String {
+        text(
+            "Only photos that are missing come back. Nothing is replaced.",
+            "Seules les photos absentes reviennent. Rien n'est remplacé."
+        )
+    }
+    var restoreLooking: String { text("Looking for missing photos…", "Recherche des photos absentes…") }
+    var restoreNothing: String {
+        text("No photo is missing in the watched folders.", "Aucune photo ne manque dans les dossiers surveillés.")
+    }
+    func restoreMoment(_ date: Date?, count: Int) -> String {
+        let count = count.formatted()
+        guard let date else {
+            return text("Missing since the last backup: \(count)", "Absentes depuis la dernière sauvegarde : \(count)")
+        }
+        return text(
+            "Missing at the backup of \(longDate(date)): \(count)",
+            "Absentes à la sauvegarde du \(longDate(date)) : \(count)"
+        )
+    }
+    func restoreMore(_ count: Int) -> String {
+        text("And \(count.formatted()) more", "Et \(count.formatted()) de plus")
+    }
+    func putBack(_ count: Int) -> String {
+        text("Put Back \(count.formatted())", "Remettre \(count.formatted())")
+    }
+    var cancel: String { text("Cancel", "Annuler") }
+    var restoreEverything: String { text("Copy Everything to a Folder…", "Tout copier dans un dossier…") }
+    var openEarlierVersions: String { text("Open Earlier Versions", "Ouvrir les anciennes versions") }
     var version: String { text("Version", "Version") }
     var checksForUpdates: String { text("Check for updates automatically", "Rechercher les mises à jour automatiquement") }
     var checkNow: String { text("Check Now", "Rechercher maintenant") }

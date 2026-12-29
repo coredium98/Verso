@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.26.0] - 2026-12-28
+
+### Added
+
+- **Restore from the backup**: Verso finds the photos that are not in your folders anymore, since the last backup or before, and puts back the ones you choose. Nothing is replaced, and every restored photo is compared with its copy. A photo that was only renamed or moved is not counted as missing.
+- **Copy everything to a folder**: on a new computer, choose the backup disk and Verso copies the photos of the last backup to a folder. You can stop and continue later.
+- **Open earlier versions**: a button opens the folder with the versions that were replaced.
+
 ## [1.25.0] - 2026-12-28
 
 ### Added

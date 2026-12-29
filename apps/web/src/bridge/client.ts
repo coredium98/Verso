@@ -21,6 +21,7 @@ import type {
   FaceRegionDTO,
   DateEstimateDTO,
   FolderScanAnalysisDTO,
+  LostPhotosDTO,
   MasterFilesLockStateDTO,
   MediaMetadataBatchEventDTO,
   MediaMetadataDTO,
@@ -333,6 +334,18 @@ export type BridgeCommandMap = {
   };
   stopBackup: {
     payload?: Record<string, never>;
+    result: BackupStatusDTO;
+  };
+  findLostPhotos: {
+    payload?: Record<string, never>;
+    result: LostPhotosDTO;
+  };
+  restorePhotos: {
+    payload: { moments: string[] };
+    result: BackupStatusDTO;
+  };
+  restoreEverything: {
+    payload?: { folderPath?: string };
     result: BackupStatusDTO;
   };
   getContactList: {
@@ -790,8 +803,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "importContacts":
       case "clearContacts":
         return { count: 0, addedCount: null } as BridgeCommandMap[K]["result"];
+      case "findLostPhotos":
+        return { moments: [], earlierFolder: null } as BridgeCommandMap[K]["result"];
       case "getBackupStatus":
       case "chooseBackupFolder":
+      case "restorePhotos":
+      case "restoreEverything":
       case "startBackup":
       case "stopBackup":
       case "setBackupOptions":
@@ -804,6 +821,8 @@ class NativeOrPreviewTransport implements BridgeTransport {
           completedAt: null,
           safeCount: 0,
           notices: [],
+          hasCopies: false,
+          restored: null,
         } as BridgeCommandMap[K]["result"];
       default:
         return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];

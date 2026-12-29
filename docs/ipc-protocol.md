@@ -86,6 +86,9 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `startBackup`              | `{ checkEverything: boolean }`                                                                           | `BackupStatusDTO`                  |
 | `stopBackup`               | `{}`                                                                                                     | `BackupStatusDTO`                  |
 | `setBackupOptions`         | `{ isAutomatic: boolean, includesCloud: boolean }`                                                       | `BackupStatusDTO`                  |
+| `findLostPhotos`           | `{}`                                                                                                     | `LostPhotosDTO`                    |
+| `restorePhotos`            | `{ moments: string[] }`                                                                                  | `BackupStatusDTO`                  |
+| `restoreEverything`        | `{ folderPath?: string }`                                                                                | `BackupStatusDTO`                  |
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`             |
 | `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`                  |
 | `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                         |

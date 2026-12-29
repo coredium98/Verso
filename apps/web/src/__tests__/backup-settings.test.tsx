@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { BackupSettings } from "../components/BackupSettings";
 import { getCatalog } from "../i18n";
-import type { BackupOptionsDTO, BackupStatusDTO } from "../types/domain";
+import type { BackupOptionsDTO, BackupStatusDTO, LostPhotosDTO } from "../types/domain";
 
 afterEach(() => {
   cleanup();
@@ -25,6 +25,8 @@ describe("BackupSettings", () => {
       completedAt: null,
       safeCount: 0,
       notices: [],
+      hasCopies: false,
+      restored: null,
     };
     const answer = (command: string, payload?: Payload) => {
       commands.push(command);
@@ -41,7 +43,7 @@ describe("BackupSettings", () => {
         const isChecking = Boolean(payload?.checkEverything);
         status = {
           ...status,
-          progress: { ...progress, isChecking, doneBytes: 25, totalBytes: 100 },
+          progress: { ...progress, isChecking, isRestoring: false, doneBytes: 25, totalBytes: 100 },
         };
       } else if (status.progress && ++readings > 1) {
         status = {
@@ -98,5 +100,67 @@ describe("BackupSettings", () => {
     await waitFor(() => expect(switches()).toEqual(["true", "true"]));
     fireEvent.click(screen.getByRole("switch", { name: t.backupAutomatic }));
     await waitFor(() => expect(switches()).toEqual(["false", "true"]));
+  });
+
+  it("puts back the photos that the person chooses, and copies everything on request", async () => {
+    const t = getCatalog("fr");
+    const sent: [string, unknown][] = [];
+    const status: BackupStatusDTO = {
+      folder: "/Volumes/Famille",
+      isConnected: true,
+      isAutomatic: true,
+      includesCloud: false,
+      progress: null,
+      completedAt: "2026-12-28T15:00:00.000Z",
+      safeCount: 9,
+      notices: [],
+      hasCopies: true,
+      restored: null,
+    };
+    const lost: LostPhotosDTO = {
+      moments: [
+        { id: "latest", date: null, count: 1, files: ["Photos/a.jpg"] },
+        {
+          id: "2026-12-20 14-03-22",
+          date: "2026-12-20T14:03:22",
+          count: 300,
+          files: ["Photos/b.jpg"],
+        },
+      ],
+      earlierFolder: "/Volumes/Famille/Verso Backup/Anciennes versions",
+    };
+    window.webkit = {
+      messageHandlers: {
+        verso: {
+          postMessage: async (raw: unknown) => {
+            const { command, payload } = raw as { command: string; payload?: unknown };
+            if (command !== "getBackupStatus") sent.push([command, payload]);
+            const restored = "Photos remises à leur place : 301.";
+            const answers: Record<string, unknown> = {
+              findLostPhotos: lost,
+              restorePhotos: { ...status, restored },
+            };
+            return JSON.stringify({ ok: true, data: answers[command] ?? status });
+          },
+        },
+      },
+    };
+
+    render(<BackupSettings t={t} language="fr" />);
+    fireEvent.click(await screen.findByText(t.restoreButton));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /20 décembre 2026.*: 300/ }));
+    expect(screen.getByText("Et 299 de plus")).toBeTruthy();
+    fireEvent.click(screen.getByText("Remettre 301"));
+    await screen.findByText("Photos remises à leur place : 301.");
+    expect(sent.at(-1)).toEqual(["restorePhotos", { moments: ["latest", "2026-12-20 14-03-22"] }]);
+
+    fireEvent.click(screen.getByText(t.restoreButton));
+    const name = "Absentes depuis la dernière sauvegarde : 1";
+    fireEvent.click(await screen.findByRole("checkbox", { name }));
+    expect(screen.getByText<HTMLButtonElement>("Remettre 0").disabled).toBe(true);
+    fireEvent.click(screen.getByText(t.restoreEarlier));
+    fireEvent.click(screen.getByText(t.restoreEverything));
+    await waitFor(() => expect(sent.at(-1)?.[0]).toBe("restoreEverything"));
+    expect(sent.at(-2)).toEqual(["revealInFinder", { path: lost.earlierFolder }]);
   });
 });

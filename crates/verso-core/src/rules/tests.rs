@@ -787,6 +787,46 @@ fn a_backup_is_started_followed_and_explained_from_the_interface() {
 }
 
 #[test]
+fn a_restored_photo_keeps_its_name_and_a_renamed_one_is_not_lost() {
+    let archive = Archive::new(&["Lake/IMG_1.jpg", "Lake/IMG_2.jpg"]);
+    let disk = archive.base.join("Disk");
+    fs::create_dir(&disk).unwrap();
+    let host = |command: &str, payload: Value| archive.book.call_from_host(command, &payload).unwrap();
+    host("useBackupFolder", json!(disk)).unwrap();
+    let wait = || loop {
+        let status = archive.call("getBackupStatus", json!({}));
+        if status["progress"].is_null() {
+            return status;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(archive.call("getBackupStatus", json!({}))["hasCopies"], false);
+    archive.call("startBackup", json!({ "checkEverything": false }));
+    assert_eq!(wait()["hasCopies"], true);
+
+    let photo = |name: &str| archive.root.join("Lake").join(name);
+    archive.call("renamePhoto", json!({ "filePath": photo("IMG_1.jpg"), "name": "Summer" }));
+    // The caption changed: the content does not say anymore that it is the same photo.
+    fs::write(photo("Summer.jpg"), "with a caption").unwrap();
+    fs::remove_file(photo("IMG_2.jpg")).unwrap();
+    let lost = archive.call("findLostPhotos", json!({}));
+    let moments = json!([{ "id": "latest", "date": null, "count": 1, "files": ["Photos/Lake/IMG_2.jpg"] }]);
+    assert_eq!((&lost["moments"], &lost["earlierFolder"]), (&moments, &Value::Null));
+
+    archive.call("restorePhotos", json!({ "moments": [] }));
+    assert_eq!(wait()["restored"], "Photos put back at their place: 0.");
+    archive.call("restorePhotos", json!({ "moments": ["latest"] }));
+    assert_eq!(wait()["restored"], "Photos put back at their place: 1.");
+    assert!(archive.rule().protected_files("Lake").unwrap().contains("IMG_2.jpg"));
+
+    let watched = host("restoreBackupTo", json!(archive.root)).unwrap_err();
+    assert_eq!(watched, "Choose a folder that Verso does not watch, outside the backup.");
+    host("restoreBackupTo", json!(archive.base)).unwrap();
+    assert!(wait()["restored"].as_str().unwrap().ends_with("Restored Photos”: 2."));
+    assert!(archive.base.join("Restored Photos/Photos/Lake/IMG_1.jpg").is_file());
+}
+
+#[test]
 fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     use crate::photo_index::{DetectedFace, PhotoAnalysis, PhotoScan, PhotoStamp};
     let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg"]);

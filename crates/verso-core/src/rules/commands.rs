@@ -1,6 +1,7 @@
 //! Commands of the interface about watched folders, the same in both apps.
 
 use super::actions::SeriesRequest;
+use super::backup::RestoreRequest;
 use super::inbox::InboxDecision;
 use super::model::{Appearance, FolderRule, TextScale};
 use super::RuleBook;
@@ -334,6 +335,9 @@ impl RuleBook {
             "setBackupOptions" => parse(command, payload)
                 .and_then(|options: Options| answer(self.set_backup_options(options)?)),
             "stopBackup" => answer(self.stop_backup()),
+            "findLostPhotos" => self.lost_photos().and_then(answer),
+            "restorePhotos" => parse(command, payload)
+                .and_then(|r: RestoreRequest| answer(self.restore_photos(&r)?)),
             "getContactList" => answer(self.contact_list()),
             "getQuestionnaires" => answer(self.questionnaires()),
             "clearContacts" => self.clear_contacts().and_then(answer),

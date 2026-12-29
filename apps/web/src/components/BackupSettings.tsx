@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useBackup } from "../hooks/useBackup";
 import type { TranslationCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { BackupProgressDTO, BackupStatusDTO, UILanguage } from "../types/domain";
 import { formatNumber } from "../utils/format";
 import { DialogError } from "./DialogError";
+import { RestorePhotos } from "./RestorePhotos";
 
 interface BackupSettingsProps {
   t: TranslationCatalog;
@@ -13,7 +15,8 @@ interface BackupSettingsProps {
 function progressTitle(progress: BackupProgressDTO, t: TranslationCatalog, language: UILanguage) {
   if (progress.isStopping) return t.backupStopping;
   if (progress.totalCount === 0) return t.backupPreparing;
-  return fill(progress.isChecking ? t.backupChecking : t.backupCopying, {
+  const title = progress.isChecking ? t.backupChecking : t.backupCopying;
+  return fill(progress.isRestoring ? t.backupRestoring : title, {
     done: formatNumber(progress.doneCount, language),
     total: formatNumber(progress.totalCount, language),
   });
@@ -58,7 +61,9 @@ function OptionRow({ label, note, isOn, onChange }: OptionRowProps) {
 
 /** Where the backup goes, how far it is, and what it could not do. The Mac app has its own. */
 export function BackupSettings({ t, language }: BackupSettingsProps) {
-  const { status, error, isBusy, chooseFolder, start, stop, setOptions } = useBackup();
+  const backup = useBackup();
+  const { status, error, isBusy, chooseFolder, start, stop, setOptions } = backup;
+  const [isRestoring, setIsRestoring] = useState(false);
   const progress = status?.progress;
   // An empty file has no bytes to count.
   const done = progress ? progress.doneBytes / Math.max(progress.totalBytes, 1) : 0;
@@ -115,6 +120,17 @@ export function BackupSettings({ t, language }: BackupSettingsProps) {
             </span>
           </div>
           <div className="backup-actions">
+            {status.hasCopies && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-expanded={isRestoring}
+                disabled={isBusy}
+                onClick={() => setIsRestoring(!isRestoring)}
+              >
+                {t.restoreButton}
+              </button>
+            )}
             {status.completedAt && (
               <button
                 type="button"
@@ -134,6 +150,28 @@ export function BackupSettings({ t, language }: BackupSettingsProps) {
               {t.backupStart}
             </button>
           </div>
+        </div>
+      )}
+
+      {isRestoring && status?.hasCopies && !progress && (
+        <RestorePhotos
+          t={t}
+          language={language}
+          isBusy={isBusy}
+          onRestore={(moments) => {
+            setIsRestoring(false);
+            void backup.restore(moments);
+          }}
+          onRestoreEverything={() => {
+            setIsRestoring(false);
+            void backup.restoreEverything();
+          }}
+        />
+      )}
+
+      {status?.restored && !progress && (
+        <div className="settings-update-status" role="status">
+          {status.restored}
         </div>
       )}
 
