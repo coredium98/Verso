@@ -30,6 +30,7 @@ export type SfIconName =
   | "pause.fill"
   | "heart.fill"
   | "star.fill"
+  | "checkmark"
   | "crop";
 
 export function SfIcon({
@@ -284,6 +285,12 @@ export function SfIcon({
           <path d="M4.8 9.2a5.2 5.2 0 0 0 10.4 0" />
           <line x1="10" y1="14.5" x2="10" y2="17.5" />
           <line x1="7.2" y1="17.5" x2="12.8" y2="17.5" />
+        </svg>
+      );
+    case "checkmark":
+      return (
+        <svg {...common}>
+          <polyline points="5.5,10.4 8.7,13.6 14.6,6.8" />
         </svg>
       );
     case "crop":

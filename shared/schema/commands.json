@@ -55,6 +55,7 @@
     "analyzeFolderScans",
     "findVisuallySimilarPhotos",
     "estimatePhotoDate",
+    "findEvents",
     "setBirthYear",
     "createAlbum",
     "renameAlbum",

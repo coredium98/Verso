@@ -66,6 +66,16 @@ extension SharedCore {
         let _: Int? = try call("saveAnalyses", Request(model: model, analyses: analyses))
     }
 
+    /// Analyzed photos whose paper and clothes were never looked at.
+    public func photosWithoutLook(_ paths: [String]) throws -> [String] {
+        try call("photosWithoutLook", paths)
+    }
+
+    /// Looks at the paper of an analyzed photo and at what the people wear.
+    public func studyLook(of path: String) throws {
+        let _: Int? = try call("studyLook", path)
+    }
+
     /// Forgets the photos that are no longer in `folder`. `existing` lists all of its photos.
     public func forgetMissingPhotos(in folder: String, existing: [String]) throws {
         struct Request: Encodable {

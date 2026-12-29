@@ -7,6 +7,7 @@ import type {
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate, isoFromExifDate, parseNaturalDate } from "./dateParser";
+import { placePatch } from "./photoEdits";
 import { hasPhotoDate, photoPlace, uniqueNames } from "./photoFields";
 import { pad2, removeAccents, stripExtension } from "./text";
 
@@ -754,18 +755,11 @@ export function predictBatchRollPlaceGroups(
     );
     if (targets.length === 0) continue;
 
-    const patch: MediaMetadataPatchDTO = {};
-    if (located.gps) patch.gps = located.gps;
-    if (located.city) patch.city = located.city;
-    if (located.state) patch.state = located.state;
-    if (located.country) patch.country = located.country;
-    if (located.sublocation) patch.sublocation = located.sublocation;
-
     groups.push({
       groupID: `place:${key}`,
       title: `${fill(t.rollLabel, { roll: bucket.rollPrefix })} · ${placeLabel}`,
       placeLabel,
-      patch,
+      patch: placePatch(located),
       confidence: 89,
       reason: fill(t.reasonSameRoll, { roll: bucket.rollPrefix, filename: located.filename }),
       filePaths: targets.map((i) => i.filePath),

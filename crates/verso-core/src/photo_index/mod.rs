@@ -4,6 +4,8 @@
 //! Everything that follows is the same on every system: storage, suggestions and grouping.
 
 mod dating;
+mod events;
+mod look;
 mod people;
 mod scans;
 mod store;
@@ -11,6 +13,8 @@ mod store;
 mod testing;
 
 pub use dating::{estimate_date, BirthYears, DateEstimate};
+pub use events::{find_events, EventClue, EventGroup};
+pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
 pub use scans::{
     analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,

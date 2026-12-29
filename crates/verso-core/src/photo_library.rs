@@ -41,13 +41,19 @@ impl PhotoLibrary {
         }
     }
 
-    /// Metadata of these files, with their folder. Only what is not known yet is read.
-    pub fn read(&self, files: Vec<(PathBuf, String)>) -> Vec<MediaMetadataDTO> {
+    /// What is already known about these files, with their folder. No file is opened.
+    pub fn recall(&self, files: Vec<(PathBuf, String)>) -> Vec<MediaMetadataDTO> {
         let mut items: Vec<MediaMetadataDTO> = files
             .into_iter()
             .filter_map(|(path, relative_folder)| fast_media_summary(&path, relative_folder))
             .collect();
         let _ = self.index.recall_metadata(&mut items);
+        items
+    }
+
+    /// Metadata of these files, with their folder. Only what is not known yet is read.
+    pub fn read(&self, files: Vec<(PathBuf, String)>) -> Vec<MediaMetadataDTO> {
+        let mut items = self.recall(files);
         // Opening a photo that is only in the cloud would download it.
         for item in items.iter_mut().filter(|item| item.is_cloud_evicted) {
             item.metadata_loaded = true;

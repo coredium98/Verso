@@ -20,6 +20,7 @@ import type {
   CreateContactResultDTO,
   FaceRegionDTO,
   DateEstimateDTO,
+  EventGroupDTO,
   FolderScanAnalysisDTO,
   LostPhotosDTO,
   MasterFilesLockStateDTO,
@@ -254,6 +255,10 @@ export type BridgeCommandMap = {
     result: SimilarPhotosResultDTO;
   };
   estimatePhotoDate: { payload: { filePath: string }; result: DateEstimateDTO | null };
+  findEvents: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: EventGroupDTO[];
+  };
   createAlbum: {
     payload: { name: string; filePaths?: string[]; search?: AlbumSearchDTO };
     result: AppSnapshot;
@@ -717,6 +722,8 @@ class NativeOrPreviewTransport implements BridgeTransport {
           matches: [],
         } as BridgeCommandMap[K]["result"];
       }
+      case "findEvents":
+        return [] as BridgeCommandMap[K]["result"];
       case "estimatePhotoDate":
         return null as BridgeCommandMap[K]["result"];
       case "rotateMediaLossless":

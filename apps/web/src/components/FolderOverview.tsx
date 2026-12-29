@@ -23,6 +23,7 @@ import { DuplicateGroups } from "./overview/DuplicateGroups";
 import { PeoplePortraits } from "./overview/PeoplePortraits";
 import { SouvenirBookButton } from "./overview/SouvenirBookButton";
 import { StatCards } from "./overview/StatCards";
+import { SameEvents } from "./SameEvents";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { VersoStudio } from "./VersoStudio";
 import { useScopedState } from "../hooks/useScopedState";
@@ -223,6 +224,20 @@ export function FolderOverview({
         onReloadNeeded={() => reload(true)}
         onRotated={scans.forgetRotations}
         onDismiss={scans.dismiss}
+        onError={onError}
+      />
+
+      <SameEvents
+        ruleID={rule.id}
+        relativeSubfolderPath={selectedSubfolderPath}
+        items={items}
+        streamingMetadata={streamingMetadata}
+        language={language}
+        t={t}
+        runCommand={runCommand}
+        onQuickLook={onQuickLook}
+        onEdited={(result, notice) => void showEditOutcome(result, notice)}
+        onStatusNotice={onStatusNotice}
         onError={onError}
       />
 

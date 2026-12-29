@@ -183,6 +183,12 @@ impl VersoCore {
                 let request: SaveAnalysesRequest = parse(payload)?;
                 answer(index.save(&request.model, &request.analyses)?)
             }
+            "photosWithoutLook" => {
+                let paths: Vec<String> = parse(payload)?;
+                let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+                answer(index.without_look(&paths)?)
+            }
+            "studyLook" => answer(index.study_look(&parse::<String>(payload)?)?),
             "forgetMissingPhotos" => {
                 let request: ForgetMissingRequest = parse(payload)?;
                 let existing: Vec<&str> = request.existing.iter().map(String::as_str).collect();

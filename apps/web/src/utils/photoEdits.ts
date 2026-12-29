@@ -1,5 +1,10 @@
 import type { TranslationCatalog } from "../i18n/types";
-import type { ApplyMetadataBatchResultDTO, PhotoEditErrorCode } from "../types/domain";
+import type {
+  ApplyMetadataBatchResultDTO,
+  MediaMetadataDTO,
+  MediaMetadataPatchDTO,
+  PhotoEditErrorCode,
+} from "../types/domain";
 
 function reasonFor(code: PhotoEditErrorCode, t: TranslationCatalog): string {
   const reasons: Record<PhotoEditErrorCode, string> = {
@@ -31,6 +36,23 @@ export function describeEditFailure(
   return t.photoEditFailedNotice
     .replace("{count}", String(result.failedCount))
     .replace("{reason}", reason);
+}
+
+/** Gives the place of a photo to others. */
+export function placePatch({
+  gps,
+  city,
+  state,
+  country,
+  sublocation,
+}: MediaMetadataDTO | MediaMetadataPatchDTO): MediaMetadataPatchDTO {
+  return {
+    ...(gps && { gps }),
+    ...(city && { city }),
+    ...(state && { state }),
+    ...(country && { country }),
+    ...(sublocation && { sublocation }),
+  };
 }
 
 /** Adds up the results of several requests that form one user action. */

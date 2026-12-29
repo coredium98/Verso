@@ -837,6 +837,7 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
         photo: PhotoStamp::read(&path("Lac/a.jpg")),
         scan: PhotoScan::default(),
         faces: vec![face(0.1), face(0.6)],
+        look: None,
     };
     archive.book.library.index.save("model", &[analysis]).unwrap();
     let host = |command, payload| archive.book.call_from_host(command, &payload).unwrap();
@@ -919,6 +920,7 @@ fn another_computer_reads_the_answers_and_recognizes_the_photos() {
             photo: PhotoStamp::read(&path(file)),
             scan: PhotoScan { dhash, ..PhotoScan::default() },
             faces: Vec::new(),
+            look: None,
         }
     });
     reading.book.library.index.save("model", &analyses).unwrap();
@@ -1020,7 +1022,7 @@ fn a_photo_that_another_program_renamed_and_changed_is_not_ticked_with_the_lost_
     let analyses = ["Chalet.jpg", "Dock.jpg", "Next.jpg"].map(|name| {
         let dhash = Some(crate::ai_engine::compute_dhash64_image(&image::open(photo(name)).unwrap()));
         let scan = PhotoScan { dhash, ..PhotoScan::default() };
-        PhotoAnalysis { photo: PhotoStamp::read(&photo(name)), scan, faces: Vec::new() }
+        PhotoAnalysis { photo: PhotoStamp::read(&photo(name)), scan, faces: Vec::new(), look: None }
     });
     archive.book.library.index.save("model", &analyses).unwrap();
 
@@ -1050,7 +1052,7 @@ fn only_lost_photos_that_one_could_be_are_opened() {
     let analyze = |name: &str| {
         let dhash = Some(crate::ai_engine::compute_dhash64_image(&image::open(photo(name)).unwrap()));
         let scan = PhotoScan { dhash, ..PhotoScan::default() };
-        let analysis = PhotoAnalysis { photo: PhotoStamp::read(&photo(name)), scan, faces: Vec::new() };
+        let analysis = PhotoAnalysis { photo: PhotoStamp::read(&photo(name)), scan, faces: Vec::new(), look: None };
         archive.book.library.index.save("model", &[analysis]).unwrap();
     };
     let mut lost: Vec<PathBuf> = (0..600).map(|index| archive.base.join(format!("{index}.jpg"))).collect();
