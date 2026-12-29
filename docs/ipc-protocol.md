@@ -81,6 +81,10 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `removePhotoVoice`         | `{ filePath: string }`                                                                                   | `AppSnapshot`                  |
 | `startVoiceDictation`      | `{ language: "fr" \| "en", filePath: string \| null }`                                                   | `VoiceDictationStartResultDTO` |
 | `stopVoiceDictation`       | `{}`                                                                                                     | `VoiceDictationStopResultDTO`  |
+| `getBackupStatus`          | `{}`                                                                                                     | `BackupStatusDTO`              |
+| `chooseBackupFolder`       | `{ folderPath?: string }`                                                                                | `BackupStatusDTO`              |
+| `startBackup`              | `{ checkEverything: boolean }`                                                                           | `BackupStatusDTO`              |
+| `stopBackup`               | `{}`                                                                                                     | `BackupStatusDTO`              |
 | `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`         |
 | `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`              |
 | `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                     |

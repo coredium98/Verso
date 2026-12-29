@@ -64,6 +64,20 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 - A new recording replaces the older one, which goes to the trash. Nothing is recorded while the originals are protected, or when several photos are selected.
 - Exports do not contain the voice.
 
+## The backup
+
+`crates/verso-core/src/backup/` keeps a second copy of the watched folders in `Verso Backup`, in the folder that the person chose. Both apps share it. Each one only has its own folder chooser and its own screen: `BackupSettings.swift` on the Mac, `BackupSettings.tsx` on Windows.
+
+- A run works on its own thread. The apps ask how far it is (`getBackupStatus`), so the core never calls them. The core also writes the notices, in the language of the person.
+- `Verso-Backup.json`, on the backup disk, says what each original was when it was copied: size, date and SHA-256. A run only reads what changed. Without this list, it compares the files and recognizes the copies that are good.
+- A copy is written in `.verso-partial`, flushed to the disk, read again and compared with the original, and only then gets its place. An interruption never leaves half a file under the name of a photo.
+- A renamed photo has the same size, date and content as a copy that lost its original: that copy moves. This also works when all the numbers of a folder shift.
+- Nothing is deleted. A copy that is replaced, or whose original is gone, goes to `Earlier versions/<date>` (`Anciennes versions` in French), and only when the whole folder could be read.
+- **Check Every Copy** reads every original and every copy again. A bad copy is made again. A photo whose content changed while its date did not is reported, and its earlier copy is kept.
+- `Verso-Settings.json` is a copy of the state file: albums, birth years and folder rules. Verso does not read it back by itself.
+- Not copied: hidden files, the libraries of other programs, and files that are only in the cloud, which are listed as missing.
+- A backup starts only when the person asks.
+
 ## Other photo programs
 
 Verso shares what it knows through the files, so it needs no plug-in.

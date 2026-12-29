@@ -703,3 +703,24 @@ export interface ArchivalInventoryResultDTO {
   photoCount: number;
   cancelled: boolean;
 }
+
+/** How far a backup is. */
+export interface BackupProgressDTO {
+  isChecking: boolean;
+  isStopping: boolean;
+  doneCount: number;
+  totalCount: number;
+  doneBytes: number;
+  totalBytes: number;
+  currentFilename: string | null;
+}
+
+/** The second copy of the watched folders. The core writes the notices in the person's language. */
+export interface BackupStatusDTO {
+  folder: string | null;
+  isConnected: boolean;
+  progress: BackupProgressDTO | null;
+  completedAt: string | null;
+  safeCount: number;
+  notices: { text: string; files: string[] }[];
+}

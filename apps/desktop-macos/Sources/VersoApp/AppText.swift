@@ -49,6 +49,14 @@ struct AppText: Equatable, Sendable {
         )
     }
 
+    var backUpHere: String { text("Back Up Here", "Sauvegarder ici") }
+    var backUpHereMessage: String {
+        text(
+            "Choose a disk other than the one that holds your photos. Verso makes a “Verso Backup” folder there.",
+            "Choisissez un autre disque que celui de vos photos. Verso y crée un dossier « Verso Backup »."
+        )
+    }
+
     // Edit menu
     var edit: String { text("Edit", "Édition") }
     var undo: String { text("Undo", "Annuler") }
@@ -186,6 +194,36 @@ struct AppText: Equatable, Sendable {
     func inventoryExported(_ count: Int) -> String {
         text("Exported photos: \(count.formatted())", "Photos exportées : \(count.formatted())")
     }
+    var backup: String { text("Backup on another disk", "Sauvegarde sur un autre disque") }
+    var backupNote: String {
+        text(
+            "A second copy of the watched folders, compared with the originals and kept up to date. Nothing in it is ever deleted. The libraries of other apps are not copied.",
+            "Une deuxième copie des dossiers surveillés, comparée aux originaux et tenue à jour. Rien n'y est jamais effacé. Les photothèques d'autres apps ne sont pas copiées."
+        )
+    }
+    var chooseDisk: String { text("Choose Disk…", "Choisir un disque…") }
+    var changeDisk: String { text("Change…", "Changer…") }
+    var backUpNow: String { text("Back Up Now", "Sauvegarder maintenant") }
+    var checkCopies: String { text("Check Every Copy", "Vérifier toutes les copies") }
+    var stop: String { text("Stop", "Arrêter") }
+    var stopping: String { text("Stopping…", "Arrêt en cours…") }
+    var backupPreparing: String { text("Looking for what changed…", "Recherche de ce qui a changé…") }
+    func backupProgress(isChecking: Bool, done: Int, total: Int) -> String {
+        let (done, total) = (done.formatted(), total.formatted())
+        return isChecking
+            ? text("Checking: \(done) of \(total)", "Vérification : \(done) sur \(total)")
+            : text("Copying: \(done) of \(total)", "Copie : \(done) sur \(total)")
+    }
+    var backupNever: String { text("No backup yet", "Aucune sauvegarde pour l'instant") }
+    func backupDone(_ date: Date, count: Int) -> String {
+        let locale = Locale(identifier: isEnglish ? "en" : "fr")
+        let date = date.formatted(Date.FormatStyle(date: .long, time: .shortened, locale: locale))
+        return text(
+            "Last backup: \(date). Files with a good copy: \(count.formatted())",
+            "Dernière sauvegarde : \(date). Fichiers avec une bonne copie : \(count.formatted())"
+        )
+    }
+    var backupDisconnected: String { text("The disk is not connected.", "Le disque n'est pas branché.") }
     var version: String { text("Version", "Version") }
     var checksForUpdates: String { text("Check for updates automatically", "Rechercher les mises à jour automatiquement") }
     var checkNow: String { text("Check Now", "Rechercher maintenant") }

@@ -44,6 +44,13 @@ struct UpdateRule {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct BackupRequest {
+    #[serde(default)]
+    check_everything: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SubfolderSettings {
     #[serde(rename = "ruleID")]
     rule_id: String,
@@ -319,6 +326,11 @@ impl RuleBook {
             "removeAlbum" => run!(|r: AlbumRequest| self.remove_album(&r.id)),
             "addPhotosToAlbum" => run!(|r: AlbumPhotos| self.add_to_album(&r.id, r.photos)),
             "removePhotosFromAlbum" => run!(|r: AlbumPhotos| self.remove_from_album(&r.id, &r.photos)),
+            "getBackupStatus" => answer(self.backup_report()),
+            "startBackup" => parse(command, payload).and_then(|r: BackupRequest| {
+                answer(self.start_backup(r.check_everything)?)
+            }),
+            "stopBackup" => answer(self.stop_backup()),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {
                 self.update(|state| state.master_files_locked = r.locked);

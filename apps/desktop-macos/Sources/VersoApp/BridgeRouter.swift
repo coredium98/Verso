@@ -53,10 +53,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             windowController?.markFrontendReady()
             return encodeSuccess(try await folders.snapshot())
 
-        // The core answers these without changing anything.
+        // The core answers these without changing what the interface shows of the folders.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
-             "estimatePhotoDate", "getPhotoVoice":
+             "estimatePhotoDate", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 
         // The answer is the new state of the app, which the interface then shows.
@@ -232,6 +232,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
                     subfolder: rel,
                     directory: outDir
                 )
+            )
+
+        case "chooseBackupFolder":
+            return try await encodeSuccess(
+                daemon.exports.chooseBackupFolder(payload.optional("folderPath"))
             )
 
         case "analyzeFolderScans":

@@ -30,6 +30,7 @@ function answerWith(answers: Answers) {
   const invoke = async (_: string, args?: Record<string, unknown>) => {
     const { command, payload } = args as { command: string; payload: Record<string, unknown> };
     calls.push({ command, payload });
+    if (command === "getBackupStatus") throw new Error("No backup in this test");
     return structuredClone(all[command]?.(payload) ?? { ok: true });
   };
   window.__TAURI_INTERNALS__ = { invoke };

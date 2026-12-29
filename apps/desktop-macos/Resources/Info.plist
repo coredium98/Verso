@@ -24,9 +24,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.20.0</string>
+    <string>1.21.0</string>
     <key>CFBundleVersion</key>
-    <string>47</string>
+    <string>48</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.photography</string>
     <key>LSMinimumSystemVersion</key>
@@ -43,6 +43,10 @@
     <string>Verso can search and create Apple Contacts directly from your Mac when you tag faces or name people on your photos locally.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Verso adds the photos that you choose to Apple Photos, and finds those that you already sent.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Verso reads the photos that you keep on this disk, and saves their backup there when you ask for it.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>Verso reads the photos that you keep on this server, and saves their backup there when you ask for it.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Verso listens only while you tell the story of a photo. The recording stays on your Mac, beside the photo.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

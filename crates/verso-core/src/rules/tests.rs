@@ -740,3 +740,41 @@ fn a_voice_in_the_trash_comes_back_alone_or_with_its_photo() {
         assert!(photo.is_file() && voice.is_file());
     }
 }
+
+#[test]
+fn a_backup_is_started_followed_and_explained_from_the_interface() {
+    let archive = Archive::new(&["Noël/a.jpg"]);
+    let start = json!({ "checkEverything": false });
+    let refused = archive.book.call("startBackup", &start).unwrap().unwrap_err();
+    assert_eq!(refused, "Choose where to keep the backup first.");
+    let choose = |folder: &Path| archive.book.call_from_host("useBackupFolder", &json!(folder)).unwrap();
+    assert!(choose(&archive.root).unwrap_err().contains("“Photos”"));
+
+    let disk = archive.base.join("Disk");
+    fs::create_dir(&disk).unwrap();
+    let chosen = choose(&disk).unwrap();
+    assert_eq!((&chosen["isConnected"], &chosen["completedAt"]), (&json!(true), &Value::Null));
+    archive.call("startBackup", start);
+    let mut status = archive.call("getBackupStatus", json!({}));
+    while !status["progress"].is_null() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        status = archive.call("getBackupStatus", json!({}));
+    }
+    assert_eq!(status["safeCount"], 1);
+    assert!(status["completedAt"].is_string());
+    // The folder of this test is on the same disk.
+    assert_eq!(status["notices"].as_array().unwrap().len(), 1);
+    assert!(disk.join("Verso Backup/Photos/Noël/a.jpg").is_file());
+
+    fs::remove_dir_all(archive.root.join("Noël")).unwrap();
+    fs::remove_dir_all(&archive.root).unwrap();
+    archive.call("startBackup", json!({ "checkEverything": true }));
+    while !archive.call("getBackupStatus", json!({}))["progress"].is_null() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    archive.call("setLanguage", json!({ "language": "fr" }));
+    let notices = archive.call("stopBackup", json!({}))["notices"].clone();
+    let missing = &notices.as_array().unwrap()[0];
+    assert_eq!(missing["text"], "Non copiés : 1");
+    assert!(missing["files"][0].as_str().unwrap().ends_with("Photos — dossier introuvable"));
+}

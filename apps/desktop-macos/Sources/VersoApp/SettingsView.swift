@@ -209,6 +209,7 @@ private struct ProtectionSettings: View {
                 Text(text.protectOriginalsNote)
             }
         }
+        BackupSettings(model: model)
         Section {
             LabeledContent {
                 Button(text.exportInventory) { Task { await model.exportInventory() } }

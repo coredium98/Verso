@@ -102,8 +102,16 @@ pub fn is_only_in_cloud(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|file| file.file_attributes() & MISSING_CONTENT != 0)
 }
 
-/// The Mac app finds the photos that are only in iCloud from Swift.
-#[cfg(not(windows))]
+/// True for a file that iCloud or a similar service would have to download first.
+#[cfg(target_os = "macos")]
+pub fn is_only_in_cloud(path: &Path) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    /// `SF_DATALESS` in `sys/stat.h`.
+    const WITHOUT_CONTENT: u32 = 0x4000_0000;
+    fs::metadata(path).is_ok_and(|file| file.st_flags() & WITHOUT_CONTENT != 0)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn is_only_in_cloud(_path: &Path) -> bool {
     false
 }

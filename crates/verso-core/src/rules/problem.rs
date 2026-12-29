@@ -19,6 +19,9 @@ pub enum Problem {
     UndoFileMissing { name: String },
     UndoNameTaken { name: String },
     NotUndone { name: String, detail: String },
+    NoBackupFolder,
+    BackupDiskMissing { path: String },
+    BackupInWatchedFolder { name: String },
     Other { detail: String },
 }
 
@@ -50,6 +53,9 @@ impl Problem {
             Self::UndoFileMissing { name } => format!("Cannot undo: {name} no longer exists in that folder."),
             Self::UndoNameTaken { name } => format!("Cannot undo: {name} already exists in that folder."),
             Self::NotUndone { name, detail } => format!("Undo failed for {name}: {detail}"),
+            Self::NoBackupFolder => "Choose where to keep the backup first.".into(),
+            Self::BackupDiskMissing { path } => format!("The backup disk is not connected: {path}"),
+            Self::BackupInWatchedFolder { name } => format!("The backup cannot be in “{name}”, or contain it: Verso watches that folder. Choose another place."),
             Self::Other { detail } => detail.clone(),
         }
     }
@@ -73,6 +79,9 @@ impl Problem {
             Self::UndoFileMissing { name } => format!("Impossible d'annuler : {name} n'existe plus dans ce dossier."),
             Self::UndoNameTaken { name } => format!("Impossible d'annuler : {name} existe déjà dans ce dossier."),
             Self::NotUndone { name, detail } => format!("Échec de l'annulation pour {name} : {detail}"),
+            Self::NoBackupFolder => "Choisissez d'abord où garder la sauvegarde.".into(),
+            Self::BackupDiskMissing { path } => format!("Le disque de sauvegarde n'est pas branché : {path}"),
+            Self::BackupInWatchedFolder { name } => format!("La sauvegarde ne peut pas être dans « {name} », ni le contenir : Verso surveille ce dossier. Choisissez un autre endroit."),
             Self::Other { detail } => detail.clone(),
         }
     }

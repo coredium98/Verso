@@ -1,0 +1,351 @@
+use super::*;
+use crate::safe_file::{canonical, temporary_sibling};
+use std::fs;
+use std::time::{Duration, Instant, SystemTime};
+
+struct Home {
+    base: PathBuf,
+    photos: PathBuf,
+    disk: PathBuf,
+    backup: Arc<Backup>,
+}
+
+impl Home {
+    fn new() -> Self {
+        let temporary = canonical(&std::env::temp_dir()).unwrap();
+        let base = temporary_sibling(&temporary.join("backup"));
+        let (photos, disk) = (base.join("Photos"), base.join("Disk"));
+        fs::create_dir_all(&photos).unwrap();
+        fs::create_dir_all(&disk).unwrap();
+        let home = Self { backup: Self::open(&base), base, photos, disk };
+        home.backup.choose(&home.disk, &home.sources()).unwrap();
+        home
+    }
+
+    fn open(base: &Path) -> Arc<Backup> {
+        Arc::new(Backup::new(Some(base.join("photo-backup.json"))))
+    }
+
+    fn sources(&self) -> Vec<Source> {
+        vec![Source { id: "rule-1".into(), folder: self.photos.clone() }]
+    }
+
+    fn write(&self, name: &str, content: &str) {
+        let file = self.photos.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    }
+
+    fn run_with(&self, sources: Vec<Source>, checks_everything: bool) -> Outcome {
+        let job = Job { sources, settings: b"{}".into(), language: "en".into(), checks_everything };
+        self.backup.start(job).unwrap();
+        let start = Instant::now();
+        while self.backup.status(&[]).progress.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(20), "the backup did not end");
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.backup.status(&[]).last.unwrap()
+    }
+
+    fn run(&self) -> Outcome {
+        self.run_with(self.sources(), false)
+    }
+
+    fn check(&self) -> Outcome {
+        self.run_with(self.sources(), true)
+    }
+
+    fn root(&self) -> PathBuf {
+        self.disk.join(FOLDER_NAME)
+    }
+
+    /// Each file under a folder of the backup, with what it contains.
+    fn copies(&self, folder: &str) -> Vec<String> {
+        let root = self.root().join(folder);
+        let files = walkdir::WalkDir::new(&root).sort_by_file_name().into_iter().flatten();
+        let files = files.filter(|entry| entry.file_type().is_file());
+        files
+            .map(|entry| {
+                let name = entry.path().strip_prefix(&root).unwrap().to_string_lossy();
+                let name = name.replace('\\', "/");
+                format!("{name}={}", fs::read_to_string(entry.path()).unwrap())
+            })
+            .collect()
+    }
+
+    /// The same, without the date of the run.
+    fn earlier(&self) -> Vec<String> {
+        let copies = self.copies("Earlier versions").into_iter();
+        copies.map(|copy| copy.split_once('/').unwrap().1.to_string()).collect()
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.base);
+    }
+}
+
+#[test]
+fn copies_every_file_once_and_only_what_changed_after() {
+    let home = Home::new();
+    home.write("1964/Noël.jpg", "tree");
+    home.write("1964/Noël.xmp", "story");
+    home.write("empty.txt", "");
+    home.write(".hidden", "x");
+    home.write("Old.photoslibrary/inside.jpg", "x");
+    let first = home.run();
+    assert_eq!((first.copied_count, first.safe_count, first.missing_count), (3, 3, 0));
+    assert_eq!((first.stop, first.archived_count), (None, 0));
+    let copies = ["1964/Noël.jpg=tree", "1964/Noël.xmp=story", "empty.txt="];
+    assert_eq!(home.copies("Photos"), copies);
+    assert!(home.root().join("Verso-Settings.json").is_file());
+    let date = |path: PathBuf| fs::metadata(path).unwrap().modified().unwrap();
+    let (original, copy) = (home.photos.join("empty.txt"), home.root().join("Photos/empty.txt"));
+    assert_eq!(date(original), date(copy));
+
+    let again = home.run();
+    assert_eq!((again.copied_count, again.safe_count), (0, 3));
+    home.write("1964/Noël.jpg", "a better scan");
+    let changed = home.run();
+    assert_eq!((changed.copied_count, changed.safe_count, changed.archived_count), (1, 3, 1));
+    assert_eq!(home.copies("Photos")[0], "1964/Noël.jpg=a better scan");
+    assert_eq!(home.earlier(), ["Photos/1964/Noël.jpg=tree"]);
+}
+
+#[test]
+fn copies_follow_renamed_photos_even_when_the_numbers_shift() {
+    let home = Home::new();
+    for number in 1..=4 {
+        home.write(&format!("Lac-{number}.jpg"), &format!("photo {number}"));
+    }
+    home.write("Camp/tente.jpg", "tent");
+    home.run();
+    for number in (1..=4).rev() {
+        let name = |number| home.photos.join(format!("Lac-{number}.jpg"));
+        fs::rename(name(number), name(number + 1)).unwrap();
+    }
+    fs::rename(home.photos.join("Camp/tente.jpg"), home.photos.join("TENTE.jpg")).unwrap();
+    fs::remove_dir(home.photos.join("Camp")).unwrap();
+    let outcome = home.run();
+    assert_eq!((outcome.copied_count, outcome.moved_count, outcome.archived_count), (0, 5, 0));
+    let expected = [
+        "Lac-2.jpg=photo 1", "Lac-3.jpg=photo 2", "Lac-4.jpg=photo 3", "Lac-5.jpg=photo 4",
+        "TENTE.jpg=tent",
+    ];
+    assert_eq!(home.copies("Photos"), expected);
+    assert!(!home.root().join("Photos/Camp").exists());
+    assert_eq!(home.earlier(), [""; 0]);
+
+    // Only the case changes.
+    fs::rename(home.photos.join("TENTE.jpg"), home.photos.join("tente.jpg")).unwrap();
+    assert_eq!(home.run().moved_count, 1);
+    assert_eq!(home.copies("Photos")[4], "tente.jpg=tent");
+}
+
+#[test]
+fn a_deleted_photo_stays_with_the_earlier_versions() {
+    let home = Home::new();
+    home.write("a.jpg", "a");
+    home.write("b.jpg", "b");
+    home.run();
+    fs::remove_file(home.photos.join("a.jpg")).unwrap();
+    assert_eq!(home.run().archived_count, 1);
+    assert_eq!((home.copies("Photos"), home.earlier()), (vec!["b.jpg=b".into()], vec!["Photos/a.jpg=a".into()]));
+
+    // The disk of the photos is not connected: nothing moves in the backup.
+    fs::rename(&home.photos, home.base.join("Away")).unwrap();
+    let outcome = home.run();
+    assert_eq!((outcome.archived_count, outcome.missing[0].reason), (0, Reason::FolderMissing));
+    assert_eq!(home.copies("Photos"), ["b.jpg=b"]);
+}
+
+#[test]
+fn a_complete_check_repairs_a_copy_and_reports_a_photo_that_changed_by_itself() {
+    let home = Home::new();
+    home.write("good.jpg", "good");
+    home.write("copy.jpg", "copy");
+    home.write("photo.jpg", "photo");
+    home.run();
+    assert_eq!(home.check().safe_count, 3);
+
+    fs::write(home.root().join("Photos/copy.jpg"), "c0py").unwrap();
+    let photo = home.photos.join("photo.jpg");
+    let date = fs::metadata(&photo).unwrap().modified().unwrap();
+    fs::write(&photo, "ph0to").unwrap();
+    fs::File::options().write(true).open(&photo).unwrap().set_modified(date).unwrap();
+    // The size and the date say nothing.
+    assert_eq!(home.run().copied_count, 0);
+
+    let outcome = home.check();
+    assert_eq!((outcome.repaired_count, outcome.suspect_count, outcome.safe_count), (1, 1, 3));
+    assert_eq!(outcome.suspects, [photo]);
+    assert_eq!(home.copies("Photos"), ["copy.jpg=copy", "good.jpg=good", "photo.jpg=ph0to"]);
+    // The content that was good before is still there.
+    assert_eq!(home.earlier(), ["Photos/copy.jpg=c0py", "Photos/photo.jpg=photo"]);
+    let last = home.check();
+    assert_eq!((last.repaired_count, last.suspect_count, last.archived_count), (0, 0, 0));
+}
+
+#[test]
+fn an_interrupted_backup_recognizes_what_it_already_copied() {
+    let home = Home::new();
+    home.write("a.jpg", "a");
+    home.write("b.jpg", "b");
+    home.run();
+    for list in ["Verso-Backup.json", "Verso-Backup.backup.json"] {
+        let _ = fs::remove_file(home.root().join(list));
+    }
+    fs::create_dir_all(home.root().join(".verso-partial")).unwrap();
+    fs::write(home.root().join(".verso-partial/half.jpg"), "h").unwrap();
+    // The place of the folder is taken by copies that nothing describes: they stay as they are.
+    let outcome = home.run();
+    assert_eq!((outcome.copied_count, outcome.archived_count), (2, 0));
+    assert_eq!(home.copies("Photos"), home.copies("Photos (2)"));
+    assert!(!home.root().join(".verso-partial").exists());
+
+    // Copied, but the list was not saved since.
+    home.write("c.jpg", "c");
+    fs::copy(home.photos.join("c.jpg"), home.root().join("Photos (2)/c.jpg")).unwrap();
+    let outcome = home.run();
+    assert_eq!((outcome.copied_count, outcome.safe_count, outcome.archived_count), (0, 3, 0));
+}
+
+#[test]
+fn folders_never_share_a_place_and_a_folder_added_again_finds_its_copies() {
+    let home = Home::new();
+    home.write("a.jpg", "a");
+    let other = home.base.join("Other/Photos");
+    fs::create_dir_all(other.join("Inside")).unwrap();
+    fs::write(other.join("Inside/b.jpg"), "b").unwrap();
+    let source = |id: &str, folder: &Path| Source { id: id.into(), folder: folder.into() };
+    let sources = vec![
+        source("1", &home.photos),
+        source("2", &other),
+        source("3", &other.join("Inside")),
+    ];
+    assert_eq!(home.run_with(sources, false).copied_count, 2);
+    assert_eq!(home.copies("Photos"), ["a.jpg=a"]);
+    assert_eq!(home.copies("Photos (2)"), ["Inside/b.jpg=b"]);
+
+    let again = home.run_with(vec![source("4", &other)], false);
+    assert_eq!((again.copied_count, again.safe_count), (0, 1));
+    // A folder that Verso does not watch anymore keeps its copies.
+    assert_eq!(home.copies("Photos"), ["a.jpg=a"]);
+
+    // Listing the first folder does not find the second one.
+    let hidden = home.photos.join(".archive/Scans");
+    fs::create_dir_all(&hidden).unwrap();
+    fs::write(hidden.join("c.jpg"), "c").unwrap();
+    home.run_with(vec![source("1", &home.photos), source("5", &hidden)], false);
+    assert_eq!(home.copies("Scans"), ["c.jpg=c"]);
+}
+
+#[test]
+fn a_protected_photo_gets_a_copy_that_can_still_move() {
+    let home = Home::new();
+    home.write("a.jpg", "a");
+    let original = home.photos.join("a.jpg");
+    let mut permissions = fs::metadata(&original).unwrap().permissions();
+    let writable = permissions.clone();
+    permissions.set_readonly(true);
+    fs::set_permissions(&original, permissions).unwrap();
+    assert_eq!(home.run().copied_count, 1);
+    fs::set_permissions(&original, writable).unwrap();
+    fs::rename(&original, home.photos.join("b.jpg")).unwrap();
+    assert_eq!(home.run().moved_count, 1);
+}
+
+#[test]
+fn refuses_a_place_that_would_mix_photos_and_copies() {
+    let home = Home::new();
+    let name = "Photos".to_string();
+    let inside = home.backup.choose(&home.photos, &home.sources());
+    assert_eq!(inside, Err(Problem::BackupInWatchedFolder { name }));
+    let watched = [Source { id: "1".into(), folder: home.root().join("Photos") }];
+    assert!(home.backup.choose(&home.disk, &watched).is_err());
+    let around = home.disk.join("../Photos");
+    assert!(home.backup.choose(&around, &home.sources()).is_err());
+    let absent = home.backup.choose(&home.base.join("Absent"), &home.sources());
+    assert!(matches!(absent, Err(Problem::BackupDiskMissing { .. })));
+    // The folder of the backup itself is the same place.
+    fs::create_dir(home.root()).unwrap();
+    home.backup.choose(&home.root(), &home.sources()).unwrap();
+    home.write("a.jpg", "a");
+    home.run();
+    assert_eq!(home.copies("Photos"), ["a.jpg=a"]);
+
+    let status = Home::open(&home.base).status(&home.sources());
+    assert!(status.is_connected && status.is_same_disk && status.completed_at.is_some());
+    fs::remove_dir_all(home.root()).unwrap();
+    let job = Job {
+        sources: home.sources(),
+        settings: Vec::new(),
+        language: "en".into(),
+        checks_everything: false,
+    };
+    assert!(matches!(home.backup.start(job), Err(Problem::BackupDiskMissing { .. })));
+}
+
+#[test]
+fn a_stopped_backup_continues_where_it_was() {
+    let home = Home::new();
+    let content = "x".repeat(200_000);
+    for number in 0..300 {
+        home.write(&format!("{number}.jpg"), &format!("{number}{content}"));
+    }
+    let job = Job {
+        sources: home.sources(),
+        settings: Vec::new(),
+        language: "en".into(),
+        checks_everything: false,
+    };
+    home.backup.start(job).unwrap();
+    let start = SystemTime::now();
+    while home.backup.status(&[]).progress.is_some_and(|progress| progress.done_count < 3) {
+        assert!(start.elapsed().unwrap() < Duration::from_secs(20));
+    }
+    home.backup.stop();
+    while home.backup.status(&[]).progress.is_some() {
+        thread::sleep(Duration::from_millis(2));
+    }
+    let status = home.backup.status(&[]);
+    let stopped = status.last.unwrap();
+    assert_eq!((stopped.stop, status.completed_at), (Some(Stop::Cancelled), None));
+    assert!((3..300).contains(&stopped.copied_count), "{}", stopped.copied_count);
+    let next = home.run();
+    assert_eq!((next.copied_count + stopped.copied_count, next.safe_count), (300, 300));
+}
+
+/// Windows does not rename a folder while one of its files is open.
+#[cfg(unix)]
+#[test]
+fn a_disk_that_leaves_is_not_blamed_on_the_photos() {
+    let home = Home::new();
+    let content = "x".repeat(200_000);
+    for number in 0..300 {
+        home.write(&format!("{number}.jpg"), &format!("{number}{content}"));
+    }
+    let job = Job {
+        sources: home.sources(),
+        settings: Vec::new(),
+        language: "en".into(),
+        checks_everything: false,
+    };
+    home.backup.start(job).unwrap();
+    while home.backup.status(&[]).progress.is_some_and(|progress| progress.done_count < 3) {
+        thread::sleep(Duration::from_millis(1));
+    }
+    let away = home.base.join("Away");
+    fs::rename(home.root(), &away).unwrap();
+    while home.backup.status(&[]).progress.is_some() {
+        thread::sleep(Duration::from_millis(2));
+    }
+    let left = home.backup.status(&[]).last.unwrap();
+    assert_eq!((left.stop, left.missing_count), (Some(Stop::Disconnected), 0));
+    assert!(!home.root().exists());
+    fs::rename(&away, home.root()).unwrap();
+    let next = home.run();
+    assert_eq!((next.safe_count, next.archived_count), (300, 0));
+    assert_eq!(home.copies("Photos").len(), 300);
+}

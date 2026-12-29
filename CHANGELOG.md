@@ -2,6 +2,19 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.21.0] - 2026-12-28
+
+### Added
+
+- **Backup on another disk**, in the Protection settings, on the Mac and on Windows. Verso keeps a second copy of the watched folders, reads every copy again and compares it with the original. Later runs only copy what changed, and a renamed or moved photo is not copied again.
+- Nothing is ever deleted in a backup: replaced copies and copies of deleted photos go to a folder for earlier versions.
+- **Check Every Copy** makes damaged copies again and reports photos whose content changed by itself, which a failing disk can cause.
+- A backup can be stopped, and continues from there the next time. Verso says when the disk is full, not connected, or the same as the one that holds the photos.
+
+### Changed
+
+- On the Mac, the shared core also recognizes files that are only in iCloud.
+
 ## [1.20.0] - 2026-12-28
 
 ### Added

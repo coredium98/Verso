@@ -38,6 +38,7 @@ impl VersoDaemon {
             "exportSouvenirBookPdf" => self.export_souvenir_book(request),
             "exportArchivalInventory" => self.export_inventory(request),
             "exportPhotosNormalized" => self.export_photos(request),
+            "chooseBackupFolder" => self.choose_backup_folder(request),
             _ => return None,
         })
     }
@@ -83,6 +84,13 @@ impl VersoDaemon {
             items.extend(found.filter(|item| seen.insert(item.file_path.clone())));
         }
         answer(export_archival_inventory_rust(&items, &folder)?)
+    }
+
+    fn choose_backup_folder(&self, request: Request) -> Answer {
+        match requested_folder(request, "folderPath") {
+            Some(folder) => answer(self.rules.choose_backup_folder(&folder)?),
+            None => answer(self.rules.backup_report()),
+        }
     }
 
     fn export_photos(&self, request: Request) -> Answer {
