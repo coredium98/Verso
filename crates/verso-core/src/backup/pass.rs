@@ -1,7 +1,7 @@
 //! One run: finds what changed, brings the copies up to date, then says what happened.
 
-use super::manifest::{Copy, Manifest};
-use super::{disk, is_inside, Backup, Job, Outcome, Reason, Source, Stop};
+use super::manifest::{self, Copy, Manifest};
+use super::{cloud, disk, is_inside, Backup, Job, Outcome, Reason, Source, Stop};
 use crate::metadata::is_only_in_cloud;
 use crate::naming::name_key;
 use crate::rules::{is_skipped_folder, iso_now};
@@ -14,7 +14,6 @@ use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-const MANIFEST: &str = "Verso-Backup.json";
 const SETTINGS: &str = "Verso-Settings.json";
 /// Copies that are not complete yet.
 const PARTIAL: &str = ".verso-partial";
@@ -88,6 +87,7 @@ pub struct Pass<'a> {
     backup: &'a Backup,
     job: &'a Job,
     owner: String,
+    includes_cloud: bool,
     root: PathBuf,
     archive: PathBuf,
     store: StateStore,
@@ -120,16 +120,27 @@ fn is_listed_with(inner: &Path, folder: &Path) -> bool {
 }
 
 impl<'a> Pass<'a> {
-    pub fn new(backup: &'a Backup, root: PathBuf, job: &'a Job, owner: String) -> Self {
+    pub fn new(
+        backup: &'a Backup,
+        root: PathBuf,
+        job: &'a Job,
+        owner: String,
+        includes_cloud: bool,
+    ) -> Self {
         Self {
             backup,
             job,
             owner,
+            includes_cloud,
             archive: PathBuf::new(),
-            store: StateStore::new(root.join(MANIFEST)),
+            store: StateStore::new(root.join(manifest::FILE_NAME)),
             root,
             manifest: Manifest::default(),
-            outcome: Outcome { checked_everything: job.checks_everything, ..Outcome::default() },
+            outcome: Outcome {
+                checked_everything: job.checks_everything,
+                is_automatic: job.is_automatic,
+                ..Outcome::default()
+            },
             saved_at: Instant::now(),
         }
     }
@@ -173,7 +184,7 @@ impl<'a> Pass<'a> {
         for (key, original) in &pending {
             self.stop_if_asked()?;
             self.show(original);
-            match self.bring(key, original, &mut loose) {
+            match self.bring_from_anywhere(key, original, &mut loose) {
                 Ok(()) => self.outcome.safe_count += 1,
                 Err(Failure::File(reason, detail)) => {
                     self.outcome.miss(&original.path, reason, detail);
@@ -195,8 +206,9 @@ impl<'a> Pass<'a> {
             let name = if is_english { "Earlier versions" } else { "Anciennes versions" };
             self.manifest.archive_name = name.to_string();
         }
-        let date = iso_now().replace('T', " ").replace(':', "-");
-        self.archive = self.root.join(&self.manifest.archive_name).join(&date[..19]);
+        let date = local_time().unwrap_or_else(|| iso_now()[..19].replace('T', " "));
+        let date = date.replace(':', "-");
+        self.archive = self.root.join(&self.manifest.archive_name).join(date);
         // Only holds what an interrupted run was writing.
         let partial = self.root.join(PARTIAL);
         if partial.is_dir() {
@@ -378,6 +390,32 @@ impl<'a> Pass<'a> {
 
     // Copies
 
+    /// Brings a photo that is only in the cloud too, when the person wants it.
+    fn bring_from_anywhere(
+        &mut self,
+        key: &str,
+        original: &Original,
+        loose: &mut LooseCopies,
+    ) -> Result<(), Failure> {
+        if !is_only_in_cloud(&original.path) {
+            return self.bring(key, original, loose);
+        }
+        if !self.includes_cloud {
+            return Err(Failure::File(Reason::OnlyInCloud, String::new()));
+        }
+        // Reading it downloads it. Copying first could copy the empty file.
+        let brought = match self.read(&original.path) {
+            Ok(_) => self.bring(key, original, loose),
+            Err(error) => Err(self.failure(original, error)),
+        };
+        if let Err(error) = cloud::free_space(&original.path) {
+            // The next ones could fill this computer.
+            eprintln!("{} still takes space: {error}", original.path.display());
+            self.includes_cloud = false;
+        }
+        brought
+    }
+
     /// Gives an original its copy: the one it already had elsewhere, or a new one.
     fn bring(
         &mut self,
@@ -385,9 +423,6 @@ impl<'a> Pass<'a> {
         original: &Original,
         loose: &mut LooseCopies,
     ) -> Result<(), Failure> {
-        if is_only_in_cloud(&original.path) {
-            return Err(Failure::File(Reason::OnlyInCloud, String::new()));
-        }
         let target = self.root.join(key);
         let candidates = loose.by_look.get(&original.look).cloned().unwrap_or_default();
         let has_file = look_of(&target).is_some_and(|(size, _)| size == original.look.0);
@@ -595,6 +630,12 @@ impl<'a> Pass<'a> {
             self.saved_at = Instant::now();
         }
     }
+}
+
+/// The date and the time of this computer. SQLite knows its time zone on every system.
+fn local_time() -> Option<String> {
+    let database = rusqlite::Connection::open_in_memory().ok()?;
+    database.query_row("SELECT datetime('now', 'localtime')", [], |row| row.get(0)).ok()
 }
 
 fn cancelled() -> (Stop, String) {

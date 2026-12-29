@@ -22,6 +22,8 @@ pub enum Problem {
     NoBackupFolder,
     BackupDiskMissing { path: String },
     BackupInWatchedFolder { name: String },
+    BackupNeedsAttention,
+    BackupTooOld,
     Other { detail: String },
 }
 
@@ -56,6 +58,8 @@ impl Problem {
             Self::NoBackupFolder => "Choose where to keep the backup first.".into(),
             Self::BackupDiskMissing { path } => format!("The backup disk is not connected: {path}"),
             Self::BackupInWatchedFolder { name } => format!("The backup cannot be in “{name}”, or contain it: Verso watches that folder. Choose another place."),
+            Self::BackupNeedsAttention => "The last automatic backup has a problem. See Protection in Settings.".into(),
+            Self::BackupTooOld => "The last backup is more than 30 days old. Connect the backup disk, and Verso does the rest.".into(),
             Self::Other { detail } => detail.clone(),
         }
     }
@@ -82,6 +86,8 @@ impl Problem {
             Self::NoBackupFolder => "Choisissez d'abord où garder la sauvegarde.".into(),
             Self::BackupDiskMissing { path } => format!("Le disque de sauvegarde n'est pas branché : {path}"),
             Self::BackupInWatchedFolder { name } => format!("La sauvegarde ne peut pas être dans « {name} », ni le contenir : Verso surveille ce dossier. Choisissez un autre endroit."),
+            Self::BackupNeedsAttention => "La dernière sauvegarde automatique a un problème. Voyez Protection dans les réglages.".into(),
+            Self::BackupTooOld => "La dernière sauvegarde date de plus de 30 jours. Branchez le disque de sauvegarde, et Verso s'occupe du reste.".into(),
             Self::Other { detail } => detail.clone(),
         }
     }

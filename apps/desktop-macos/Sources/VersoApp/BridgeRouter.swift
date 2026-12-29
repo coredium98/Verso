@@ -56,7 +56,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         // The core answers these without changing what the interface shows of the folders.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
-             "estimatePhotoDate", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup":
+             "estimatePhotoDate", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
+             "setBackupOptions":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 
         // The answer is the new state of the app, which the interface then shows.

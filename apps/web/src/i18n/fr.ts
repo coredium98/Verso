@@ -533,6 +533,12 @@ export const frCatalog: TranslationCatalog = {
   backupChecking: "Vérification : {done} sur {total}",
   backupNever: "Aucune sauvegarde pour l'instant",
   backupDone: "Dernière sauvegarde : {date}. Fichiers avec une bonne copie : {count}",
+  backupAutomatic: "Sauvegarder automatiquement",
+  backupAutomaticNote:
+    "Après la première sauvegarde : quand le disque est branché, puis une fois par jour.",
+  backupCloud: "Inclure les photos qui sont seulement dans le nuage",
+  backupCloudNote:
+    "Verso les télécharge une à la fois, puis libère de nouveau l'espace sur cet ordinateur.",
   backupDisconnected: "Le disque n'est pas branché.",
   suggestionEventDateLabel: "Date suggérée (IA locale) :",
   estimateLabel: "Probablement",

@@ -19,6 +19,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model = SettingsModel(daemon: daemon)
         super.init()
         daemon.stateChanges.add { [weak self] in self?.showState() }
+        daemon.automaticBackup.looks.add { [weak self] in
+            guard let self, window != nil else { return }
+            Task { await self.model.followBackup() }
+        }
     }
 
     func show() {
@@ -199,6 +203,11 @@ final class SettingsModel {
             try await $0.folders.forward("startBackup", payload: #"{"checkEverything":\#(checkEverything)}"#)
         }
         await followBackup()
+    }
+
+    func setBackupOptions(isAutomatic: Bool, includesCloud: Bool) async {
+        let options = #"{"isAutomatic":\#(isAutomatic),"includesCloud":\#(includesCloud)}"#
+        await changeBackup { try await $0.folders.forward("setBackupOptions", payload: options) }
     }
 
     func stopBackup() async {

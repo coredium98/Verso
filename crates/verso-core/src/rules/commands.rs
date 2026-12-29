@@ -4,6 +4,7 @@ use super::actions::SeriesRequest;
 use super::inbox::InboxDecision;
 use super::model::{Appearance, FolderRule, TextScale};
 use super::RuleBook;
+use crate::backup::Options;
 use crate::naming::{
     same_name, sanitize_prefix, sanitize_separator, CounterScope, MediaFilterMode, RuleTargetMode,
     SpaceIssue, SpaceIssues,
@@ -330,6 +331,8 @@ impl RuleBook {
             "startBackup" => parse(command, payload).and_then(|r: BackupRequest| {
                 answer(self.start_backup(r.check_everything)?)
             }),
+            "setBackupOptions" => parse(command, payload)
+                .and_then(|options: Options| answer(self.set_backup_options(options)?)),
             "stopBackup" => answer(self.stop_backup()),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {

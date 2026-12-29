@@ -3,13 +3,13 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn now_millis() -> i64 {
+pub fn now_ms() -> i64 {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH);
     elapsed.map_or(0, |d| d.as_millis() as i64)
 }
 
 pub fn now() -> String {
-    iso_timestamp(now_millis())
+    iso_timestamp(now_ms())
 }
 
 pub fn this_year() -> i32 {
@@ -19,7 +19,7 @@ pub fn this_year() -> i32 {
 pub fn unique_id(kind: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
-    format!("{kind}-{}-{number}", now_millis())
+    format!("{kind}-{}-{number}", now_ms())
 }
 
 /// Formats Unix milliseconds as ISO 8601 UTC (days-to-civil conversion of the Gregorian calendar).

@@ -81,6 +81,7 @@
     "chooseBackupFolder",
     "startBackup",
     "stopBackup",
+    "setBackupOptions",
     "renamePhoto",
     "movePhotos",
     "trashPhotos",

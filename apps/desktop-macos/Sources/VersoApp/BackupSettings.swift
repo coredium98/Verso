@@ -20,6 +20,8 @@ struct BackupStatus: Decodable, Equatable {
 
     let folder: String?
     let isConnected: Bool
+    let isAutomatic: Bool
+    let includesCloud: Bool
     let progress: Progress?
     let completedAt: String?
     let safeCount: Int
@@ -58,6 +60,7 @@ struct BackupSettings: View {
                     waiting(backup)
                 }
                 ForEach(backup.notices, id: \.self, content: notice)
+                options(backup)
             }
         }
     }
@@ -103,6 +106,21 @@ struct BackupSettings: View {
                     .buttonStyle(.borderedProminent)
             }
             .disabled(!backup.isConnected)
+        }
+    }
+
+    @ViewBuilder private func options(_ backup: BackupStatus) -> some View {
+        Toggle(isOn: Binding { backup.isAutomatic } set: { isAutomatic in
+            Task { await model.setBackupOptions(isAutomatic: isAutomatic, includesCloud: backup.includesCloud) }
+        }) {
+            Text(text.backupAutomatic)
+            Text(text.backupAutomaticNote)
+        }
+        Toggle(isOn: Binding { backup.includesCloud } set: { includesCloud in
+            Task { await model.setBackupOptions(isAutomatic: backup.isAutomatic, includesCloud: includesCloud) }
+        }) {
+            Text(text.backupCloud)
+            Text(text.backupCloudNote)
         }
     }
 

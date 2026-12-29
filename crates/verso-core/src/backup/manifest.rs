@@ -2,9 +2,12 @@
 
 use super::Source;
 use crate::naming::name_key;
+use crate::state_store::StateStore;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+pub const FILE_NAME: &str = "Verso-Backup.json";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -33,6 +36,12 @@ pub struct Copy {
     pub size: u64,
     pub modified_ns: i128,
     pub sha256: String,
+}
+
+/// True when this computer already made copies there.
+pub fn belongs_to(root: &Path, owner: &str) -> bool {
+    let manifest: Option<Manifest> = StateStore::new(root.join(FILE_NAME)).load();
+    manifest.is_some_and(|manifest| manifest.folders.iter().any(|kept| kept.owner == owner))
 }
 
 impl Manifest {

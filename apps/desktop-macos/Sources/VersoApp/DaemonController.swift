@@ -11,6 +11,7 @@ final class DaemonController {
     let photoIndex: PhotoIndexController
     let exports: ExportController
     let applePhotos: ApplePhotosController
+    let automaticBackup: AutomaticBackup
 
     let snapshots = Observers<CoreJSON>()
     let stateChanges = Observers<Void>()
@@ -28,6 +29,7 @@ final class DaemonController {
         photoIndex = PhotoIndexController(core: core) { folders.state.folders }
         exports = ExportController(core: core, folders: folders)
         applePhotos = ApplePhotosController(core: core)
+        automaticBackup = AutomaticBackup(folders: folders)
 
         folders.onStateChange = { [stateChanges] state in
             if !state.showMenuBarExtra {
@@ -48,6 +50,7 @@ final class DaemonController {
     }
 
     func shutdown() {
+        automaticBackup.stop()
         photos.stop()
         photoIndex.stop()
         folders.stop()

@@ -491,6 +491,10 @@ export interface TranslationCatalog {
   backupChecking: string;
   backupNever: string;
   backupDone: string;
+  backupAutomatic: string;
+  backupAutomaticNote: string;
+  backupCloud: string;
+  backupCloudNote: string;
   backupDisconnected: string;
   suggestionEventDateLabel: string;
   estimateLabel: string;

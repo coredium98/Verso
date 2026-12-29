@@ -1,5 +1,6 @@
 use super::*;
 use crate::safe_file::{canonical, temporary_sibling};
+use crate::rules::now_ms;
 use std::fs;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -8,6 +9,10 @@ struct Home {
     photos: PathBuf,
     disk: PathBuf,
     backup: Arc<Backup>,
+}
+
+fn job(sources: Vec<Source>, checks_everything: bool, is_automatic: bool) -> Job {
+    Job { sources, settings: b"{}".into(), language: "en".into(), checks_everything, is_automatic }
 }
 
 impl Home {
@@ -37,7 +42,10 @@ impl Home {
     }
 
     fn run_with(&self, sources: Vec<Source>, checks_everything: bool) -> Outcome {
-        let job = Job { sources, settings: b"{}".into(), language: "en".into(), checks_everything };
+        self.finish(job(sources, checks_everything, false))
+    }
+
+    fn finish(&self, job: Job) -> Outcome {
         self.backup.start(job).unwrap();
         let start = Instant::now();
         while self.backup.status(&[]).progress.is_some() {
@@ -291,12 +299,7 @@ fn refuses_a_place_that_would_mix_photos_and_copies() {
     let status = Home::open(&home.base).status(&home.sources());
     assert!(status.is_connected && status.is_same_disk && status.completed_at.is_some());
     fs::remove_dir_all(home.root()).unwrap();
-    let job = Job {
-        sources: home.sources(),
-        settings: Vec::new(),
-        language: "en".into(),
-        checks_everything: false,
-    };
+    let job = job(home.sources(), false, false);
     assert!(matches!(home.backup.start(job), Err(Problem::BackupDiskMissing { .. })));
 }
 
@@ -307,12 +310,7 @@ fn a_stopped_backup_continues_where_it_was() {
     for number in 0..300 {
         home.write(&format!("{number}.jpg"), &format!("{number}{content}"));
     }
-    let job = Job {
-        sources: home.sources(),
-        settings: Vec::new(),
-        language: "en".into(),
-        checks_everything: false,
-    };
+    let job = job(home.sources(), false, false);
     home.backup.start(job).unwrap();
     let start = SystemTime::now();
     while home.backup.status(&[]).progress.is_some_and(|progress| progress.done_count < 3) {
@@ -339,12 +337,7 @@ fn a_disk_that_leaves_is_not_blamed_on_the_photos() {
     for number in 0..300 {
         home.write(&format!("{number}.jpg"), &format!("{number}{content}"));
     }
-    let job = Job {
-        sources: home.sources(),
-        settings: Vec::new(),
-        language: "en".into(),
-        checks_everything: false,
-    };
+    let job = job(home.sources(), false, false);
     home.backup.start(job).unwrap();
     while home.backup.status(&[]).progress.is_some_and(|progress| progress.done_count < 3) {
         thread::sleep(Duration::from_millis(1));
@@ -361,4 +354,64 @@ fn a_disk_that_leaves_is_not_blamed_on_the_photos() {
     let next = home.run();
     assert_eq!((next.safe_count, next.archived_count), (300, 0));
     assert_eq!(home.copies("Photos").len(), 300);
+}
+
+#[test]
+fn starts_by_itself_when_the_disk_comes_then_once_a_day() {
+    let home = Home::new();
+    home.write("a.jpg", "a");
+    let now = now_ms();
+    assert!(!home.backup.is_due(now), "the person starts the first run");
+    home.run();
+    assert!(!home.backup.is_due(now + 23 * HOUR_MS));
+    assert!(home.backup.is_due(now + 25 * HOUR_MS));
+
+    // The disk leaves and comes back.
+    let comes_back = |at: i64| {
+        let away = home.base.join("Away");
+        fs::rename(&home.disk, &away).unwrap();
+        assert!(!home.backup.is_due(at));
+        fs::rename(&away, &home.disk).unwrap();
+        home.backup.is_due(at)
+    };
+    assert!(!comes_back(now + HOUR_MS / 2));
+    assert!(comes_back(now + 2 * HOUR_MS));
+    assert!(!home.backup.is_due(now + 2 * HOUR_MS), "it only comes once");
+
+    // Another disk takes the same place.
+    fs::rename(home.root(), home.disk.join("Mine")).unwrap();
+    assert!(!home.backup.is_due(now + 25 * HOUR_MS));
+    fs::create_dir(home.root()).unwrap();
+    fs::write(home.root().join(manifest::FILE_NAME), r#"{"folders":[]}"#).unwrap();
+    assert!(!home.backup.is_due(now + 25 * HOUR_MS));
+    fs::remove_dir_all(home.root()).unwrap();
+    fs::rename(home.disk.join("Mine"), home.root()).unwrap();
+
+    home.backup.set_options(Options { is_automatic: false, includes_cloud: false }).unwrap();
+    assert!(!home.backup.is_due(now + 25 * HOUR_MS));
+    assert!(!Home::open(&home.base).is_due(now + 25 * HOUR_MS), "the choice is saved");
+}
+
+#[test]
+fn tells_once_what_went_wrong_and_when_the_backup_is_old() {
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    home.run();
+    let now = now_ms();
+    assert_eq!(home.backup.take_news(now), None);
+    assert_eq!(home.backup.take_news(now + 31 * DAY_MS), Some(News::TooOld));
+    assert_eq!(home.backup.take_news(now + 32 * DAY_MS), None);
+    assert_eq!(home.backup.take_news(now + 39 * DAY_MS), Some(News::TooOld));
+
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    home.run();
+    // The content changes, but not the date.
+    let file = home.photos.join("a.jpg");
+    let date = fs::metadata(&file).unwrap().modified().unwrap();
+    fs::write(&file, "phot0").unwrap();
+    fs::File::options().write(true).open(&file).unwrap().set_modified(date).unwrap();
+    assert_eq!(home.finish(job(home.sources(), true, true)).suspect_count, 1);
+    assert_eq!(home.backup.take_news(now_ms()), Some(News::NeedsAttention));
+    assert_eq!(home.backup.take_news(now_ms()), None);
 }

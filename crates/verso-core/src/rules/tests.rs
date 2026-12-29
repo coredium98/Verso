@@ -776,5 +776,11 @@ fn a_backup_is_started_followed_and_explained_from_the_interface() {
     let notices = archive.call("stopBackup", json!({}))["notices"].clone();
     let mut notices = notices.as_array().unwrap().iter();
     let missing = notices.find(|notice| notice["text"] == "Non copiés : 1").unwrap();
+    let options = json!({ "isAutomatic": false, "includesCloud": true });
+    let status = archive.call("setBackupOptions", options);
+    assert_eq!((&status["isAutomatic"], &status["includesCloud"]), (&json!(false), &json!(true)));
+    let host = |command: &str, payload: Value| archive.book.call_from_host(command, &payload).unwrap();
+    assert_eq!(host("backUpIfDue", Value::Null), Ok(json!(false)));
+    assert_eq!(host("releaseBackupDisk", json!(archive.base)), Ok(Value::Null));
     assert!(missing["files"][0].as_str().unwrap().ends_with("Photos — dossier introuvable"));
 }

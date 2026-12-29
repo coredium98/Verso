@@ -2,6 +2,19 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.22.0] - 2026-12-28
+
+### Added
+
+- **Automatic backup**: after the first one, a backup starts when its disk is connected, then once a day. It never writes on another disk that takes the same place.
+- **Photos that are only in iCloud or OneDrive** can be included in the backup. Verso downloads them one at a time, then frees the space again.
+- Verso says when an automatic backup could not finish, when photos may be damaged, and when the last backup is more than 30 days old.
+- On the Mac, ejecting the disk stops the backup, which continues when the disk comes back.
+
+### Changed
+
+- The folders for earlier versions have the local date and time.
+
 ## [1.21.0] - 2026-12-28
 
 ### Added

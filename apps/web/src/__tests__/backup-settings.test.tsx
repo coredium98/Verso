@@ -2,12 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { BackupSettings } from "../components/BackupSettings";
 import { getCatalog } from "../i18n";
-import type { BackupStatusDTO } from "../types/domain";
+import type { BackupOptionsDTO, BackupStatusDTO } from "../types/domain";
 
 afterEach(() => {
   cleanup();
   delete window.webkit;
 });
+
+type Payload = Partial<BackupOptionsDTO> & { checkEverything?: boolean };
 
 describe("BackupSettings", () => {
   it("chooses a disk, follows the backup until it ends, then shows what was not copied", async () => {
@@ -17,13 +19,16 @@ describe("BackupSettings", () => {
     let status: BackupStatusDTO = {
       folder: null,
       isConnected: false,
+      isAutomatic: true,
+      includesCloud: false,
       progress: null,
       completedAt: null,
       safeCount: 0,
       notices: [],
     };
-    const answer = (command: string, payload?: { checkEverything?: boolean }) => {
+    const answer = (command: string, payload?: Payload) => {
       commands.push(command);
+      if (command === "setBackupOptions") status = { ...status, ...payload };
       if (command === "chooseBackupFolder") {
         status = { ...status, folder: "/Volumes/Famille", isConnected: true };
       } else if (command === "startBackup") {
@@ -55,7 +60,7 @@ describe("BackupSettings", () => {
           postMessage: async (raw: unknown) => {
             const { command, payload } = raw as {
               command: string;
-              payload?: { checkEverything?: boolean };
+              payload?: Payload;
             };
             return JSON.stringify({ ok: true, data: answer(command, payload) });
           },
@@ -81,7 +86,17 @@ describe("BackupSettings", () => {
 
     const readingsAtTheEnd = commands.length;
     await new Promise((resolve) => setTimeout(resolve, 900));
-    // Nothing runs anymore: nothing is asked anymore.
+    // Nothing runs anymore: Verso only looks from time to time.
     expect(commands.length).toBeLessThanOrEqual(readingsAtTheEnd + 1);
+
+    const switches = () =>
+      [t.backupAutomatic, t.backupCloud].map((name) =>
+        screen.getByRole("switch", { name }).getAttribute("aria-checked"),
+      );
+    expect(switches()).toEqual(["true", "false"]);
+    fireEvent.click(screen.getByRole("switch", { name: t.backupCloud }));
+    await waitFor(() => expect(switches()).toEqual(["true", "true"]));
+    fireEvent.click(screen.getByRole("switch", { name: t.backupAutomatic }));
+    await waitFor(() => expect(switches()).toEqual(["false", "true"]));
   });
 });

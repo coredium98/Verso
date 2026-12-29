@@ -114,6 +114,11 @@ impl RuleBook {
             }),
             "useBackupFolder" => parse(command, payload)
                 .and_then(|folder: PathBuf| answer(self.choose_backup_folder(&folder)?)),
+            "backUpIfDue" => answer(self.back_up_if_due()),
+            "releaseBackupDisk" => parse(command, payload).and_then(|disk: PathBuf| {
+                self.release_backup_disk(&disk);
+                answer(())
+            }),
             "keepVoice" => parse(command, payload)
                 .and_then(|r: Recording| answer(self.keep_voice(&r.photo, &r.recording))),
             "lookAgain" => answer(milliseconds(self.look_again())),

@@ -716,7 +716,14 @@ export interface BackupProgressDTO {
 }
 
 /** The second copy of the watched folders. The core writes the notices in the person's language. */
-export interface BackupStatusDTO {
+export interface BackupOptionsDTO {
+  /** When the disk is connected, then once a day. */
+  isAutomatic: boolean;
+  /** Photos that are only in the cloud are downloaded one at a time. */
+  includesCloud: boolean;
+}
+
+export interface BackupStatusDTO extends BackupOptionsDTO {
   folder: string | null;
   isConnected: boolean;
   progress: BackupProgressDTO | null;
