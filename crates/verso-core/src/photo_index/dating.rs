@@ -3,7 +3,7 @@
 //! Each clue says how likely every year is, and is never fully trusted: a scan can carry a wrong
 //! date. The answer is the shortest period that holds most of the likelihood, or nothing.
 
-use super::people::{analyze_people, people_in, region_of};
+use super::people::{analyze_people, people_in, region_of, tells_people_apart};
 use super::PhotoIndex;
 use crate::grouping::similarity;
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
@@ -20,9 +20,10 @@ pub type BirthYears = BTreeMap<String, i32>;
 /// The first photo of all was taken in this decade.
 const FIRST_YEAR: i32 = 1820;
 /// Part of the likelihood that the proposed period holds.
-const CONFIDENCE: f64 = 0.8;
-/// A longer period helps nobody.
-const LONGEST_PERIOD: i32 = 20;
+/// Measured on real people: with less, the period misses the true year too often.
+const CONFIDENCE: f64 = 0.85;
+/// A longer period helps nobody. A shorter limit hides honest answers about a long life.
+const LONGEST_PERIOD: i32 = 40;
 const MAX_PROOFS: usize = 4;
 const MAX_SCENES: usize = 8;
 
@@ -188,8 +189,14 @@ pub fn estimate_date(
     let recognized = Recognized::find(index, target, photos)?;
     let scenes = scene_clue(index, target, &dated, &years)?;
     let mut clues: Vec<Clue> = scenes.into_iter().collect();
-    clues.extend(people_clue(&recognized, &dated, &years));
-    clues.extend(face_clues(index, &recognized, &dated, &years)?);
+    let faces = face_clues(index, &recognized, &dated, &years)?;
+    // The faces of a person already tell when this person was photographed.
+    let has_faces_of = |name: &String| faces.iter().any(|clue| clue.names.contains(name));
+    let people = people_clue(&recognized, &dated, &years);
+    clues.extend(people.filter(|(clue, together)| {
+        *together > 1 || !clue.names.iter().all(has_faces_of)
+    }).map(|(clue, _)| clue));
+    clues.extend(faces);
     clues.extend(folder_clue(target, &dated, &years));
     let has_solid_clue = !clues.is_empty();
     clues.extend(print_clue(index, target, &dated, &years)?);
@@ -383,11 +390,12 @@ impl Recognized {
     }
 }
 
+/// Also tells how many people of the photo are together in these photos.
 fn people_clue<'a>(
     recognized: &Recognized,
     dated: &'a [Dated<'a>],
     years: &Years,
-) -> Option<Clue<'a>> {
+) -> Option<(Clue<'a>, usize)> {
     let wanted: HashSet<&String> = recognized.names.keys().collect();
     let shared: Vec<(&Dated, Vec<String>)> = dated
         .iter()
@@ -411,10 +419,101 @@ fn people_clue<'a>(
     names.sort();
     // One person is photographed during a whole life. A group usually is not.
     let strength = if most == 1 { 0.5 } else { 1.0 };
-    clue(ClueKind::People, names, votes, years, &Trust { years: 2.5, doubt: 0.1, strength })
+    let trust = Trust { years: 2.5, doubt: 0.1, strength };
+    clue(ClueKind::People, names, votes, years, &trust).map(|clue| (clue, most))
 }
 
-/// A face changes with age: the photos where it looks the most alike are usually close in time.
+/// How the years follow a face, for each face model. `docs/measurements.md` tells how it was measured.
+struct Ageing {
+    /// Years between two faces that have nothing in common.
+    reach: f64,
+    /// How fast two faces that look less alike stop saying the same year.
+    likeness: f64,
+    /// Years between two photos with the same face. Four years more than what the public figures
+    /// gave: with less, many photos or a few wrong dates make the answer too sure of itself.
+    noise: f64,
+    /// How often a face says nothing about the year.
+    doubt: f64,
+}
+
+impl Ageing {
+    const VISION: Self = Self { reach: 15.19, likeness: 1.588, noise: 4.08, doubt: 0.146 };
+    /// This model hardly tells an age: the years of the other photos count the most.
+    const LOCAL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
+
+    fn of(model: &str) -> &'static Self {
+        if tells_people_apart(model) { &Self::VISION } else { &Self::LOCAL }
+    }
+
+    fn shared_years(&self, likeness: f64) -> f64 {
+        self.reach.powi(2) * (-(1.0 - likeness) / self.likeness).exp() + SPREAD_OF_A_LIFE
+    }
+
+    /// The most likely year of a face, and the variance around it, from faces with a known year.
+    fn year_of(&self, own: &[f32], examples: &[Example]) -> Option<(f64, f64)> {
+        let middle = examples.iter().map(|e| f64::from(e.dated.year)).sum::<f64>() / examples.len() as f64;
+        let shared: Vec<Vec<f64>> = examples
+            .iter()
+            .enumerate()
+            .map(|(row, a)| {
+                let before = examples[..=row].iter().enumerate();
+                before
+                    .map(|(column, b)| {
+                        let own_noise = if row == column { self.noise.powi(2) } else { 0.0 };
+                        self.shared_years(f64::from(similarity(&a.embedding, &b.embedding))) + own_noise
+                    })
+                    .collect()
+            })
+            .collect();
+        let lower = lower_triangle(shared)?;
+        let with_own = examples.iter().map(|e| self.shared_years(f64::from(similarity(own, &e.embedding))));
+        let known = solve_lower(&lower, with_own);
+        let years = solve_lower(&lower, examples.iter().map(|e| f64::from(e.dated.year) - middle));
+        let year = middle + known.iter().zip(&years).map(|(a, b)| a * b).sum::<f64>();
+        let explained = known.iter().map(|a| a * a).sum::<f64>();
+        let variance = self.reach.powi(2) + SPREAD_OF_A_LIFE + self.noise.powi(2) - explained;
+        Some((year, variance.max(1.0)))
+    }
+}
+
+/// A person is photographed during about 20 years around the middle of the known photos.
+const SPREAD_OF_A_LIFE: f64 = 400.0;
+
+/// The Cholesky factor of a matrix given by its lower half.
+fn lower_triangle(mut matrix: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
+    for row in 0..matrix.len() {
+        for column in 0..=row {
+            let done: f64 = (0..column).map(|k| matrix[row][k] * matrix[column][k]).sum();
+            let left = matrix[row][column] - done;
+            matrix[row][column] = if row > column {
+                left / matrix[column][column]
+            } else if left > 0.0 {
+                left.sqrt()
+            } else {
+                return None;
+            };
+        }
+    }
+    Some(matrix)
+}
+
+fn solve_lower(lower: &[Vec<f64>], values: impl Iterator<Item = f64>) -> Vec<f64> {
+    let mut found: Vec<f64> = Vec::with_capacity(lower.len());
+    for (row, value) in lower.iter().zip(values) {
+        let done: f64 = row.iter().zip(&found).map(|(a, b)| a * b).sum();
+        found.push((value - done) / row[found.len()]);
+    }
+    found
+}
+
+/// A dated photo of someone, and how much the face looks like the one of the undated photo.
+struct Example<'a> {
+    dated: &'a Dated<'a>,
+    score: f64,
+    embedding: Vec<f32>,
+}
+
+/// A face changes with age: photos where it looks alike are usually close in time.
 fn face_clues<'a>(
     index: &PhotoIndex,
     recognized: &Recognized,
@@ -422,6 +521,8 @@ fn face_clues<'a>(
     years: &Years,
 ) -> Result<Vec<Clue<'a>>, String> {
     const FEWEST_EXAMPLES: usize = 4;
+    /// Keeps the calculation short for someone who is in thousands of photos.
+    const MOST_EXAMPLES: usize = 200;
     let Some(model) = &recognized.model else {
         return Ok(Vec::new());
     };
@@ -433,30 +534,37 @@ fn face_clues<'a>(
         .collect();
     let paths: Vec<&str> = with_faces.iter().map(|d| d.photo.file_path.as_str()).collect();
     let faces = index.faces(model, &paths)?;
-    let mut examples: BTreeMap<String, Vec<(&Dated, f64)>> = BTreeMap::new();
+    let mut examples: BTreeMap<String, Vec<Example>> = BTreeMap::new();
     for dated in with_faces {
         for face in faces.get(&dated.photo.file_path).into_iter().flatten() {
             let Some(region) = region_of(&dated.photo.face_regions, face) else { continue };
             let key = region.name.trim().to_lowercase();
             if let Some(own) = recognized.embeddings.get(&key) {
                 let score = f64::from(similarity(own, &face.embedding));
-                examples.entry(key).or_default().push((dated, score));
+                let embedding = face.embedding.clone();
+                examples.entry(key).or_default().push(Example { dated, score, embedding });
             }
         }
     }
+    let ageing = Ageing::of(model);
     let clues = examples.into_iter().filter(|(_, found)| found.len() >= FEWEST_EXAMPLES);
     let clues = clues.filter_map(|(key, mut found)| {
-        found.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let best = found[0].1;
+        found.sort_by(|a, b| b.score.total_cmp(&a.score));
+        found.truncate(MOST_EXAMPLES);
+        let (year, variance) = ageing.year_of(&recognized.embeddings[&key], &found)?;
+        let near = years.likelihood(|y| (-0.5 * (f64::from(y) - year).powi(2) / variance).exp());
+        let total = near.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+        let share = (1.0 - ageing.doubt) * near.len() as f64 / total;
+        let likelihood = near.iter().map(|near| ageing.doubt + share * near).collect();
+        // The closest faces are the ones that the person can check.
+        let best = found[0].score;
         let closest = (found.len() as f64).sqrt().ceil().max(3.0) as usize;
-        let votes = found.into_iter().take(closest);
-        let votes = votes.map(|(dated, score)| Vote {
-            dated,
-            weight: ((score - best) / 0.05).exp(),
+        let votes = found.into_iter().take(closest).map(|example| Vote {
+            dated: example.dated,
+            weight: ((example.score - best) / 0.05).exp(),
         });
         let name = recognized.names.get(&key).cloned().unwrap_or(key);
-        let trust = Trust { years: 2.5, doubt: 0.2, strength: 0.7 };
-        clue(ClueKind::Face, vec![name], votes.collect(), years, &trust)
+        Some(Clue { kind: ClueKind::Face, names: vec![name], votes: votes.collect(), likelihood })
     });
     Ok(clues.collect())
 }
@@ -467,15 +575,23 @@ fn folder_clue<'a>(
     years: &Years,
 ) -> Option<Clue<'a>> {
     const FEWEST_PHOTOS: usize = 2;
+    /// A folder of one time has most of its photos this close to the middle one.
+    const YEARS_AROUND: i32 = 5;
     let folder = Path::new(&target.file_path).parent();
     let is_beside = |d: &&Dated| Path::new(&d.photo.file_path).parent() == folder;
     let votes: Vec<Vote> =
         dated.iter().filter(is_beside).map(|dated| Vote { dated, weight: 1.0 }).collect();
     // The photos directly in the watched folder usually have nothing in common.
     let is_named = !target.relative_folder.trim().is_empty();
+    // "Family", from 1932 to 2025, says nothing about the year of one of its photos.
+    let mut found: Vec<i32> = votes.iter().map(|vote| vote.dated.year).collect();
+    found.sort_unstable();
+    let middle = found.get(found.len() / 2).copied()?;
+    let close = found.iter().filter(|&&year| (year - middle).abs() <= YEARS_AROUND).count();
+    let is_of_one_time = close * 4 >= found.len() * 3;
     let trust = Trust { years: 1.5, doubt: 0.15, strength: 1.0 };
     clue(ClueKind::Folder, Vec::new(), votes, years, &trust)
-        .filter(|clue| is_named && clue.votes.len() >= FEWEST_PHOTOS)
+        .filter(|clue| is_named && is_of_one_time && clue.votes.len() >= FEWEST_PHOTOS)
 }
 
 /// Shape and colors of a print, which follow the fashion and the film of its time.
@@ -669,6 +785,24 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_counts_only_when_its_photos_are_of_one_time() {
+        let test = TestIndex::new();
+        let clues = |years: &[i32]| {
+            let mut photos = vec![photo("/album/Famille/x.jpg")];
+            for (number, year) in years.iter().enumerate() {
+                let path = format!("/album/Famille/{number}.jpg");
+                photos.push(dated(photo(&path), &format!("{year}:07:03")));
+            }
+            estimate(&test, "/album/Famille/x.jpg", &photos, &[])
+        };
+        // The date of one scan does not hide that the others go together.
+        let period = clues(&[1983, 1984, 1984, 1985, 2019]).period.unwrap();
+        assert_eq!(period.best_year, 1984);
+        let mixed = clues(&[1932, 1950, 1968, 1969, 1970, 1990, 2010, 2025]);
+        assert_eq!((mixed.period, mixed.clues), (None, Vec::new()));
+    }
+
+    #[test]
     fn says_nothing_without_enough_clues() {
         let test = TestIndex::new();
         let mut photos = vec![people("/album/x.jpg", &["Jeanne"])];
@@ -682,6 +816,51 @@ mod tests {
         assert_eq!(estimate(&test, "/album/x.jpg", &photos, &[]).period, None);
         let births = BirthYears::new();
         assert_eq!(estimate_date(&test.index, "/album/gone.jpg", &photos, &births, NOW), Ok(None));
+    }
+
+    /// One photo every three years. The face turns slowly, from one side to the other.
+    fn a_life(test: &TestIndex, years: std::ops::RangeInclusive<i32>) -> Vec<MediaMetadataDTO> {
+        let first = *years.start();
+        years.step_by(3).map(|year| {
+            let path = format!("/album/{year}.jpg");
+            let turn = (year - first) as f32 / 60.0;
+            test.save(&path, PhotoScan::default(), vec![face(0.2, &[turn.cos(), turn.sin()])]);
+            dated(named(&path, 0.2, "Jeanne"), &format!("{year}:05:03"))
+        }).collect()
+    }
+
+    #[test]
+    fn a_face_gives_a_period_inside_a_long_life() {
+        let test = TestIndex::new();
+        let mut photos = a_life(&test, 1950..=2010);
+        for position in [4, 10, 16] {
+            let known = photos[position].capture_date_raw.take();
+            let path = photos[position].file_path.clone();
+            let year = 1950 + 3 * position as i32;
+            let found = estimate(&test, &path, &photos, &[]);
+            let period = found.period.unwrap();
+            assert!((period.earliest_year..=period.latest_year).contains(&year), "{year}: {period:?}");
+            assert!(period.latest_year - period.earliest_year < LONGEST_PERIOD, "{period:?}");
+            // The faces already tell when this person was photographed.
+            assert_eq!(found.clues.iter().map(|clue| clue.kind).collect::<Vec<_>>(), [ClueKind::Face]);
+            photos[position].capture_date_raw = known;
+        }
+    }
+
+    #[test]
+    fn the_closest_faces_pull_the_year_and_an_unknown_face_stays_vague() {
+        let test = TestIndex::new();
+        let photos = a_life(&test, 1950..=2010);
+        let dated: Vec<Dated> = photos.iter().filter_map(|photo| Dated::read(photo, NOW)).collect();
+        let examples: Vec<Example> = dated.iter().map(|dated| {
+            let turn = (dated.year - 1950) as f32 / 60.0;
+            Example { dated, score: 0.0, embedding: vec![turn.cos(), turn.sin()] }
+        }).collect();
+        let (young, sure) = Ageing::VISION.year_of(&[1.0, 0.0], &examples).unwrap();
+        let (old, _) = Ageing::VISION.year_of(&[1.0f32.cos(), 1.0f32.sin()], &examples).unwrap();
+        let (_, vague) = Ageing::VISION.year_of(&[-1.0, 0.0], &examples).unwrap();
+        assert!(young < 1965.0 && old > 1995.0, "{young} {old}");
+        assert!(vague > sure, "{vague} {sure}");
     }
 
     /// Repeatable numbers around 0, with a spread of 1.
@@ -704,7 +883,7 @@ mod tests {
         let results = [7, 21, 99].map(answers_for_a_family);
         let [photos, answers, right] = [0, 1, 2].map(|i| results.iter().map(|r| r[i]).sum::<usize>());
         println!("{right} right of {answers} answers for {photos} photos: {results:?}");
-        // Most of these photos say too little, and must stay without an answer.
+        // An answer that is always right because it is never given helps nobody.
         assert!(answers * 8 >= photos);
         assert!(right as f64 >= answers as f64 * CONFIDENCE * 0.95);
     }
@@ -734,6 +913,9 @@ mod tests {
                     (base + drift + chance.normal() * 0.25) as f32
                 })
                 .collect();
+            // The real models give faces of length 1.
+            let length = embedding.iter().map(|value| value * value).sum::<f32>().sqrt();
+            let embedding: Vec<f32> = embedding.iter().map(|value| value / length).collect();
             test.save(&path, PhotoScan::default(), vec![face(0.2, &embedding)]);
             let mut item = named(&path, 0.2, family[first].0);
             item.people = there.iter().map(|&who| family[who].0.to_string()).collect();

@@ -2,6 +2,17 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.33.0] - 2026-12-29
+
+### Changed
+
+- The period proposed for a photo without a date is now honest when it comes from a face. We checked it on public photos of real people, taken over decades. The period held the true year only 59 % of the time on a Mac and 39 % on Windows. It now does so 85 % and 77 % of the time, on people who did not serve to choose the settings, and Verso answers for 8 photos out of 10 instead of 5. In return the period is longer: often about 30 years, and up to 40. Another clue, such as the same scene or a birth year, can make it shorter.
+- A folder no longer counts as a clue for the date when its photos come from many different years.
+
+### Corrected
+
+- The figures of **Same event** in 1.32.1 were still too good. On 18 new photographers, 10 % of the links are wrong and 13 % are found when the photos are in order; when they are mixed, 20 % are wrong and 4 % are found. We tried a new way to group the photos. It found more links but too many were wrong, so it is not in this version. `docs/measurements.md` gives the details.
+
 ## [1.32.1] - 2026-12-29
 
 ### Fixed
