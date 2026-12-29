@@ -873,13 +873,8 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     assert_eq!(host("readQuestionnaire", json!({ "text": text })).unwrap()["missingCount"], 1);
 }
 
-/// A picture that its `seed` makes different from the others.
 fn picture(seed: u32, side: u32) -> image::RgbImage {
-    let shade = |x: u32, y: u32| {
-        let (column, row) = (x * 9 / side, y * 8 / side);
-        ((column * 37 + row * 91 + seed * 53) * (seed + 7) % 251) as u8
-    };
-    image::RgbImage::from_fn(side, side, |x, y| image::Rgb([shade(x, y); 3]))
+    crate::test_pictures::picture(seed).thumbnail_exact(side, side).to_rgb8()
 }
 
 #[test]
@@ -1004,30 +999,43 @@ fn a_photo_that_another_program_renamed_and_changed_is_not_ticked_with_the_lost_
     let photo = |name: &str| archive.root.join("Lake").join(name);
     picture(1, 360).save(photo("IMG_1.jpg")).unwrap();
     picture(2, 360).save(photo("IMG_2.jpg")).unwrap();
+    let dated = |seed, date| crate::test_pictures::photo(seed, date);
+    fs::write(photo("IMG_3.jpg"), dated(3, "2024:07:01 10:11:12")).unwrap();
+    fs::write(photo("IMG_4.jpg"), dated(4, "2024:07:01 10:11:12")).unwrap();
     let disk = archive.base.join("Disk");
     fs::create_dir_all(&disk).unwrap();
     archive.book.choose_backup_folder(&disk).unwrap();
     archive.back_up();
-    fs::remove_file(photo("IMG_1.jpg")).unwrap();
-    fs::remove_file(photo("IMG_2.jpg")).unwrap();
+    for number in 1..=4 {
+        fs::remove_file(photo(&format!("IMG_{number}.jpg"))).unwrap();
+    }
     picture(1, 200).save(photo("Chalet.jpg")).unwrap();
+    // No folder was opened: the index knows how they look, not when they were taken.
+    fs::write(photo("Dock.jpg"), dated(3, "2024:07:01 10:11:12")).unwrap();
+    fs::OpenOptions::new().append(true).open(photo("Dock.jpg")).unwrap().set_len(40_000).unwrap();
+    // The next photo of a burst is another photo.
+    fs::write(photo("Next.jpg"), dated(4, "2024:07:01 10:11:13")).unwrap();
     // The Mac or Windows analyses the new photo in the background.
     use crate::photo_index::{PhotoAnalysis, PhotoScan, PhotoStamp};
-    let dhash = Some(crate::ai_engine::compute_dhash64_image(&image::open(photo("Chalet.jpg")).unwrap()));
-    let scan = PhotoScan { dhash, ..PhotoScan::default() };
-    let stamp = PhotoStamp::read(&photo("Chalet.jpg"));
-    let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new() };
-    archive.book.library.index.save("model", &[analysis]).unwrap();
+    let analyses = ["Chalet.jpg", "Dock.jpg", "Next.jpg"].map(|name| {
+        let dhash = Some(crate::ai_engine::compute_dhash64_image(&image::open(photo(name)).unwrap()));
+        let scan = PhotoScan { dhash, ..PhotoScan::default() };
+        PhotoAnalysis { photo: PhotoStamp::read(&photo(name)), scan, faces: Vec::new() }
+    });
+    archive.book.library.index.save("model", &analyses).unwrap();
 
     let lost = archive.call("findLostPhotos", json!({}));
     let expected = json!([
-        { "id": "latest", "date": null, "isUncertain": false, "count": 1, "files": ["Photos/Lake/IMG_2.jpg"] },
-        { "id": "uncertain", "date": null, "isUncertain": true, "count": 1,
-          "files": ["Photos/Lake/IMG_1.jpg — looks like “Lake/Chalet.jpg”"] },
+        { "id": "latest", "date": null, "isUncertain": false, "count": 2,
+          "files": ["Photos/Lake/IMG_2.jpg", "Photos/Lake/IMG_4.jpg"] },
+        { "id": "uncertain", "date": null, "isUncertain": true, "count": 2, "files": [
+            "Photos/Lake/IMG_1.jpg — looks like “Lake/Chalet.jpg”",
+            "Photos/Lake/IMG_3.jpg — looks like “Lake/Dock.jpg”",
+        ] },
     ]);
     assert_eq!(lost["moments"], expected);
     archive.call("restorePhotos", json!({ "moments": ["latest"] }));
-    assert_eq!(archive.finish_backup()["restored"], "Photos put back at their place: 1.");
+    assert_eq!(archive.finish_backup()["restored"], "Photos put back at their place: 2.");
     assert!(photo("IMG_2.jpg").is_file() && !photo("IMG_1.jpg").exists());
     archive.call("restorePhotos", json!({ "moments": ["uncertain"] }));
     archive.finish_backup();

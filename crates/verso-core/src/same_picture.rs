@@ -91,13 +91,9 @@ fn have_same_end(a: &Path, b: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
     use crate::safe_file::temporary_sibling;
-    use image::{DynamicImage, Rgb, RgbImage};
+    use crate::test_pictures::picture;
+    use image::DynamicImage;
     use std::fs;
-
-    fn picture(seed: u32) -> DynamicImage {
-        let shade = |x: u32, y: u32| ((x / 40 * 37 + y / 45 * 91 + seed * 53) * (seed + 7) % 251) as u8;
-        DynamicImage::ImageRgb8(RgbImage::from_fn(360, 360, |x, y| Rgb([shade(x, y); 3])))
-    }
 
     #[test]
     fn an_edited_photo_is_the_same_and_another_one_is_not() {

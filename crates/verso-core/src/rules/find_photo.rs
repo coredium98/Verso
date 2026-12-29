@@ -3,13 +3,18 @@
 
 use super::albums::everything;
 use super::RuleBook;
+use crate::metadata::{capture_date, is_only_in_cloud};
 use crate::naming::name_key;
+use crate::parallel;
 use crate::photo_index::DUPLICATE_MAX_DISTANCE;
 use crate::same_picture::{is_exact, look_of, MAX_DISTANCE};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+const READERS: usize = 4;
+
 /// What stays the same in a photo when its place or its details change.
+#[derive(Default)]
 pub struct Wanted {
     pub name: String,
     pub taken: Option<String>,
@@ -23,6 +28,12 @@ struct Around {
     named: HashMap<String, Vec<PathBuf>>,
     /// What the index knows, and the dates of the photos above.
     dates: HashMap<PathBuf, String>,
+}
+
+/// Reads the photo itself. A photo that is only in the cloud would be downloaded.
+fn exact_date(path: &Path) -> Option<String> {
+    let date = if is_only_in_cloud(path) { None } else { capture_date(path) };
+    date.filter(|date| is_exact(date))
 }
 
 fn distance(look: Option<u64>, other: Option<u64>) -> Option<u32> {
@@ -75,12 +86,19 @@ impl RuleBook {
         Ok(wanted.iter().map(|photo| around.find(photo)).collect())
     }
 
-    /// The same, for a person who will compare them: a photo taken in the same second is enough.
-    pub(super) fn find_resembling(&self, wanted: &[Wanted]) -> Result<Vec<Option<PathBuf>>, String> {
-        if wanted.is_empty() {
+    /// For a person who will compare them: the photos of the watched folders that these files could
+    /// be. A photo taken in the same second is enough.
+    pub(super) fn find_resembling(&self, files: &[PathBuf]) -> Result<Vec<Option<PathBuf>>, String> {
+        if files.is_empty() {
             return Ok(Vec::new());
         }
-        let around = self.look_around(wanted)?;
+        let read = |file: &PathBuf| Wanted {
+            name: file.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            taken: exact_date(file),
+            look: None,
+        };
+        let mut wanted = parallel::map(files, READERS, read);
+        let around = self.look_around(&wanted)?;
         let mut taken: HashMap<&str, &PathBuf> = HashMap::new();
         for (path, _) in &around.files {
             if let Some(date) = around.dates.get(path).filter(|date| is_exact(date)) {
@@ -88,7 +106,21 @@ impl RuleBook {
             }
         }
         let same_date = |photo: &Wanted| Some(taken.get(photo.taken.as_deref()?)?.to_path_buf());
-        Ok(wanted.iter().map(|photo| around.find(photo).or_else(|| same_date(photo))).collect())
+        let mut found: Vec<Option<PathBuf>> = wanted.iter().map(same_date).collect();
+
+        // The index only knows the dates of the folders that were opened. Pictures take longer.
+        let others: Vec<usize> = (0..files.len()).filter(|index| found[*index].is_none()).collect();
+        let looks = parallel::map(&others, READERS, |index| look_of(&files[*index]));
+        for (index, look) in others.into_iter().zip(looks) {
+            let photo = &mut wanted[index];
+            photo.look = look;
+            // Two photos of one burst look the same, and each one has its date.
+            let is_another = |path: &PathBuf| {
+                photo.taken.is_some() && exact_date(path).is_some_and(|date| Some(date) != photo.taken)
+            };
+            found[index] = around.find(photo).filter(|path| !is_another(path));
+        }
+        Ok(found)
     }
 
     fn look_around(&self, wanted: &[Wanted]) -> Result<Around, String> {

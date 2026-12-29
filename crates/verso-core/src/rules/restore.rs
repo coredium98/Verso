@@ -1,14 +1,10 @@
 //! What comes back from the backup, as the interface shows it: photos, albums and settings.
 
 use super::backup::BackupReport;
-use super::find_photo::Wanted;
 use super::model::{RecordKind, RenameRecord};
 use super::{restore_settings, RuleBook};
 use crate::backup::{date_of, Lost, Restored, Stop};
-use crate::metadata::capture_date;
 use crate::naming::{classify_media, same_name, MediaKind};
-use crate::parallel;
-use crate::same_picture::{is_exact, look_of};
 use crate::sidecar;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -48,8 +44,6 @@ const UNCERTAIN: &str = "uncertain";
 /// Opening more lost photos to compare them would take too long. So many of them left together, and
 /// were not edited one by one.
 const MAX_COMPARED: usize = 500;
-
-const READERS: usize = 4;
 
 /// Enough to recognize them.
 const MAX_LISTED: usize = 200;
@@ -131,21 +125,8 @@ impl RuleBook {
         let compared = compared.filter(|(_, lost)| lost.resembles.is_none() && is_photo(&lost.copy));
         let compared: Vec<(usize, PathBuf)> =
             compared.take(MAX_COMPARED).map(|(index, lost)| (index, lost.copy.clone())).collect();
-        let read = parallel::map(&compared, READERS, |(_, copy)| {
-            let taken = capture_date(copy).filter(|date| is_exact(date));
-            // The date is enough, and much faster to read.
-            let look = if taken.is_none() { look_of(copy) } else { None };
-            (taken, look)
-        });
-        let wanted: Vec<Wanted> = compared
-            .iter()
-            .zip(read)
-            .map(|((_, copy), (taken, look))| {
-                let name = copy.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                Wanted { name, taken, look }
-            })
-            .collect();
-        for ((index, _), found) in compared.iter().zip(self.find_resembling(&wanted)?) {
+        let copies: Vec<PathBuf> = compared.iter().map(|(_, copy)| copy.clone()).collect();
+        for ((index, _), found) in compared.iter().zip(self.find_resembling(&copies)?) {
             lost[*index].resembles = found;
         }
         // What belongs to a photo stays with it.

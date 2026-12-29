@@ -24,5 +24,7 @@ pub mod souvenir_pdf;
 pub mod state_store;
 pub mod system_media;
 pub mod system_trash;
+#[cfg(test)]
+mod test_pictures;
 pub mod thumbnails;
 pub mod voice;
