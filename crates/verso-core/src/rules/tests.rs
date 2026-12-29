@@ -1011,8 +1011,8 @@ fn a_photo_that_another_program_renamed_and_changed_is_not_ticked_with_the_lost_
     }
     picture(1, 200).save(photo("Chalet.jpg")).unwrap();
     // No folder was opened: the index knows how they look, not when they were taken.
-    fs::write(photo("Dock.jpg"), dated(3, "2024:07:01 10:11:12")).unwrap();
-    fs::OpenOptions::new().append(true).open(photo("Dock.jpg")).unwrap().set_len(40_000).unwrap();
+    let changed = [dated(3, "2024:07:01 10:11:12"), b"changed".to_vec()].concat();
+    fs::write(photo("Dock.jpg"), changed).unwrap();
     // The next photo of a burst is another photo.
     fs::write(photo("Next.jpg"), dated(4, "2024:07:01 10:11:13")).unwrap();
     // The Mac or Windows analyses the new photo in the background.
