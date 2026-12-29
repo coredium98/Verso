@@ -26,6 +26,11 @@ pub enum Problem {
     BackupTooOld,
     NotRead { name: String, detail: String },
     NoContacts { name: String },
+    NotWritten { name: String, detail: String },
+    NoPhotoToAsk,
+    TooManyQuestions { most: usize },
+    NoAnswers { name: String },
+    UnknownQuestionnaire { code: String },
     Other { detail: String },
 }
 
@@ -64,6 +69,13 @@ impl Problem {
             Self::BackupTooOld => "The last backup is more than 30 days old. Connect the backup disk, and Verso does the rest.".into(),
             Self::NotRead { name, detail } => format!("Could not read {name}: {detail}"),
             Self::NoContacts { name } => format!("Verso found no names in {name}. Export your contacts as a vCard (.vcf) or CSV file."),
+            Self::NotWritten { name, detail } => format!("Could not save {name}: {detail}"),
+            Self::NoPhotoToAsk => "None of these photos can be opened on this computer.".into(),
+            Self::TooManyQuestions { most } => format!("A questionnaire can have {most} photos at most. Choose fewer photos."),
+            Self::NoAnswers { name } if name.is_empty() => "Verso found no answers in this text.".into(),
+            Self::NoAnswers { name } => format!("Verso found no answers in {name}."),
+            Self::UnknownQuestionnaire { code } if code.is_empty() => "The code of the questionnaire is missing. It is at the end of the answers, after “Code”.".into(),
+            Self::UnknownQuestionnaire { code } => format!("This copy of Verso does not know the questionnaire {code}. Open the answers on the computer that made it."),
             Self::Other { detail } => detail.clone(),
         }
     }
@@ -94,6 +106,13 @@ impl Problem {
             Self::BackupTooOld => "La dernière sauvegarde date de plus de 30 jours. Branchez le disque de sauvegarde, et Verso s'occupe du reste.".into(),
             Self::NotRead { name, detail } => format!("Impossible de lire {name} : {detail}"),
             Self::NoContacts { name } => format!("Verso n'a trouvé aucun nom dans {name}. Exportez vos contacts dans un fichier vCard (.vcf) ou CSV."),
+            Self::NotWritten { name, detail } => format!("Impossible d'enregistrer {name} : {detail}"),
+            Self::NoPhotoToAsk => "Aucune de ces photos ne peut être ouverte sur cet ordinateur.".into(),
+            Self::TooManyQuestions { most } => format!("Un questionnaire peut avoir {most} photos au maximum. Choisissez moins de photos."),
+            Self::NoAnswers { name } if name.is_empty() => "Verso n'a trouvé aucune réponse dans ce texte.".into(),
+            Self::NoAnswers { name } => format!("Verso n'a trouvé aucune réponse dans {name}."),
+            Self::UnknownQuestionnaire { code } if code.is_empty() => "Il manque le code du questionnaire. Il est à la fin des réponses, après « Code ».".into(),
+            Self::UnknownQuestionnaire { code } => format!("Ce Verso ne connaît pas le questionnaire {code}. Ouvrez les réponses sur l'ordinateur qui l'a créé."),
             Self::Other { detail } => detail.clone(),
         }
     }

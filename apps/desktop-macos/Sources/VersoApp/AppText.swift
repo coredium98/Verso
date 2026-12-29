@@ -201,6 +201,18 @@ struct AppText: Equatable, Sendable {
             "Exportez-y vos contacts, puis choisissez le fichier ici (.vcf ou .csv). Verso propose leurs noms dans vos photos. Il garde seulement les noms, sur ce Mac."
         )
     }
+    var askFamily: String { text("Ask the Family…", "Demander à la famille…") }
+    var createHere: String { text("Create", "Créer") }
+    var questionnaireFolder: String {
+        text("Choose where to save the questionnaire.", "Choisissez où enregistrer le questionnaire.")
+    }
+    var openAnswers: String { text("Open", "Ouvrir") }
+    var openAnswersMessage: String {
+        text(
+            "Choose the text file or the PDF that holds the answers.",
+            "Choisissez le fichier texte ou le PDF qui contient les réponses."
+        )
+    }
     var importContacts: String { text("Import…", "Importer…") }
     var importContactsHere: String { text("Import", "Importer") }
     var importContactsMessage: String {

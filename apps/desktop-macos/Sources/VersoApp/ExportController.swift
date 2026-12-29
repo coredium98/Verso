@@ -105,6 +105,43 @@ final class ExportController {
         }
     }
 
+    // MARK: - Questions for the family
+
+    /// The core writes the files. It gets the pictures from macOS, which opens more formats.
+    func createQuestionnaire(_ request: QuestionnaireRequest) async throws -> CoreJSON {
+        guard let destination = await folder(
+            request.folder, prompt: text.createHere, message: text.questionnaireFolder
+        ) else {
+            return CoreJSON(text: #"{"files":[],"photoCount":0,"skippedCount":0}"#)
+        }
+        return try await core.inBackground { core in
+            let pictures = FileManager.default.temporaryDirectory
+                .appendingPathComponent("verso-questionnaire-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: pictures) }
+            try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+            var request = request
+            request.folder = destination.path
+            request.pictures = QuestionnaireRequest.copies(of: request.filePaths, in: pictures)
+            return try core.callJSON("writeQuestionnaire", request)
+        }
+    }
+
+    /// Without a text, a file or a code, the person chooses the file. Nothing when they cancel.
+    func readQuestionnaire(_ source: AnswerSource) async throws -> CoreJSON {
+        var source = source
+        if source.isMissing {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.plainText, .pdf]
+            panel.prompt = text.openAnswers
+            panel.message = text.openAnswersMessage
+            guard await panel.ask(), let file = panel.url else { return CoreJSON(text: "null") }
+            source.filePath = file.path
+        }
+        return try await core.inBackground { [source] in try $0.callJSON("readQuestionnaire", source) }
+    }
+
+    // MARK: - Contacts
+
     /// Names of Contacts, then those of the files that the person imported.
     func searchContacts(_ query: String) async -> [String] {
         async let ofTheMac = AppleContactsService.search(query)

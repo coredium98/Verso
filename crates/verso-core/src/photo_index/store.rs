@@ -77,7 +77,7 @@ pub struct PhotoStamp {
 }
 
 impl PhotoStamp {
-    fn read(path: &Path) -> Self {
+    pub(crate) fn read(path: &Path) -> Self {
         let (file_size, modified_ms) = file_stat_ms(path);
         Self {
             path: path.to_string_lossy().into_owned(),

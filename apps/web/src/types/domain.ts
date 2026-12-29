@@ -85,6 +85,7 @@ export interface GPSCoordinateDTO {
 export interface FaceRegionDTO {
   id: string;
   name: string;
+  /** Center of the face, from 0 to 1, from the top left corner of the photo. */
   x: number;
   y: number;
   width: number;
@@ -115,6 +116,56 @@ export interface CreateContactResultDTO {
   displayName: string;
   contactIdentifier?: string | null;
   error?: string | null;
+}
+
+/** Questions about photos for the family, as a page to fill, a PDF, or both. */
+export interface QuestionnairePayloadDTO {
+  filePaths: string[];
+  page: boolean;
+  pdf: boolean;
+  /** Without it, the person chooses the folder. */
+  folder?: string;
+}
+
+export interface QuestionnaireResultDTO {
+  /** Empty when the person chose no folder. */
+  files: string[];
+  photoCount: number;
+  /** Photos that could not be opened, or that are only in the cloud. */
+  skippedCount: number;
+}
+
+export interface QuestionnaireSummaryDTO {
+  code: string;
+  createdAt: string;
+  photoCount: number;
+}
+
+/** Where the answers are. Without any of these, the person chooses a file. */
+export interface AnswerSourceDTO {
+  filePath?: string;
+  text?: string;
+  /** The person types what they read on paper. */
+  code?: string;
+}
+
+export interface AnsweredPhotoDTO {
+  number: number;
+  photo: MediaMetadataDTO;
+  /** All the faces of the question. Those without an answer have no name. */
+  faces: FaceRegionDTO[];
+  others: string;
+  when: string;
+  place: string;
+  story: string;
+}
+
+export interface AnsweredQuestionnaireDTO {
+  code: string;
+  from: string;
+  photos: AnsweredPhotoDTO[];
+  /** Answers about photos that are not there anymore. */
+  missingCount: number;
 }
 
 /** Names brought from another service. */
@@ -401,6 +452,8 @@ export interface MediaMetadataPatchDTO {
   rating?: number;
   people?: string[] | null;
   faceRegions?: FaceRegionDTO[] | null;
+  /** Faces to add to those of the photo. One at the same place gets the new name. */
+  addedFaceRegions?: FaceRegionDTO[];
 }
 
 export type PhotoEditErrorCode =
@@ -666,6 +719,7 @@ export interface WindowStateDTO {
 export type PhotoActionID =
   | "open"
   | "addToAlbum"
+  | "askFamily"
   | "toggleFavorite"
   | "rename"
   | "move"

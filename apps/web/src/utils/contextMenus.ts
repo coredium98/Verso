@@ -126,6 +126,8 @@ interface PhotoMenuActions {
   /** The apps that open these photos. */
   openWith: () => Promise<ContextMenuEntry[]>;
   addToAlbum: () => void;
+  /** Absent without a photo that can be shown. */
+  askFamily?: () => void;
   /** Absent on Windows. */
   sendToApplePhotos?: () => void;
   /** Absent outside an album. */
@@ -167,6 +169,9 @@ export function photoMenu(
     entries.push({ id: "favorite", label, onSelect: toggle });
   }
   entries.push({ id: "addToAlbum", label: t.albumAddAction, onSelect: actions.addToAlbum });
+  if (actions.askFamily) {
+    entries.push({ id: "askFamily", label: t.familyAction, onSelect: actions.askFamily });
+  }
   if (actions.sendToApplePhotos) {
     const onSelect = actions.sendToApplePhotos;
     entries.push({ id: "sendToApplePhotos", label: t.applePhotosAction, onSelect });

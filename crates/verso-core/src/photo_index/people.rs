@@ -259,6 +259,25 @@ fn unnamed_faces<'a>(
         })
 }
 
+/// The faces that still need a name in each photo, except those that the person set aside.
+pub fn unnamed_regions(
+    index: &PhotoIndex,
+    photos: &[MediaMetadataDTO],
+) -> Result<HashMap<String, Vec<FaceRegion>>, String> {
+    let dismissed = index.dismissed()?;
+    let mut regions = HashMap::new();
+    for photo in photos {
+        let path = photo.file_path.as_str();
+        let Some(model) = index.model_of(path)? else { continue };
+        let faces = index.faces(&model, &[path])?;
+        let unnamed = unnamed_faces(photo, &faces)
+            .filter(|face| !dismissed.contains(&face.cluster_dismiss_key()))
+            .map(|face| face.region(&model));
+        regions.insert(path.to_string(), unnamed.collect());
+    }
+    Ok(regions)
+}
+
 fn suggest(
     face: Unnamed,
     person_key: &str,

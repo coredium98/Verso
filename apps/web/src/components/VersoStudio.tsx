@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
-import { draftPlaceLabel, usePhotoDraft } from "../hooks/usePhotoDraft";
+import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
@@ -29,6 +29,7 @@ import type {
 import { openWithMenu, photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
 import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
+import { draftPlaceLabel } from "../utils/photoDraft";
 import { formatSamples, isLocalPhoto, photoPeople, uniqueNames } from "../utils/photoFields";
 import { PHOTO_FILTERS } from "../utils/photoFilters";
 import { groupByFolder, sortPhotos } from "../utils/photoSort";
@@ -36,6 +37,7 @@ import { hasAppleServices, hasNativeToolbar } from "../utils/platform";
 import { isFavorite, ratingForKey, toggledFavorite } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
+import { FamilyDialog } from "./family/FamilyDialog";
 import { FaceTagModal } from "./FaceTagModal";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
@@ -130,6 +132,7 @@ export function VersoStudio({
   );
   const [isSplitting, setIsSplitting] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isAskingFamily, setIsAskingFamily] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   // The loupe keeps the list it was opened with: saving a date under the "No date" filter
   // must not move the other photos.
@@ -424,6 +427,7 @@ export function VersoStudio({
       },
       openWith: () => loadOpenWithMenu(paths),
       addToAlbum: () => setAlbumPaths(paths),
+      askFamily: photos.some(isLocalPhoto) ? () => setIsAskingFamily(true) : undefined,
       sendToApplePhotos: hasAppleServices() ? () => setApplePhotosPaths(paths) : undefined,
       removeFromAlbum: removeFromAlbum ? () => removeFromAlbum(paths) : undefined,
       favorite: photos.some((photo) => photo.mediaKind === "photo")
@@ -453,6 +457,8 @@ export function VersoStudio({
         return openLoupe(first.filePath);
       case "addToAlbum":
         return setAlbumPaths(paths);
+      case "askFamily":
+        return setIsAskingFamily(true);
       case "toggleFavorite":
         return rate(selectedItems, toggledFavorite(selectedItems));
       case "rename":
@@ -505,6 +511,7 @@ export function VersoStudio({
     faceTagPhoto ||
     loupe ||
     isExportOpen ||
+    isAskingFamily ||
     restorePhoto ||
     menu ||
     renamedPhoto ||
@@ -636,6 +643,14 @@ export function VersoStudio({
                 </span>
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary studio-compact-btn"
+              onClick={() => setIsAskingFamily(true)}
+            >
+              <SfIcon name="person.crop.circle" size={13} />
+              <span>{t.familyTitle}</span>
+            </button>
             {visibleItems.length > 0 && (
               <button
                 type="button"
@@ -916,6 +931,27 @@ export function VersoStudio({
             setMovedPaths(null);
             void files.moveToNewFolder(movedPaths, name);
           }}
+        />
+      )}
+
+      {isAskingFamily && (
+        <FamilyDialog
+          filePaths={exportItems.map((item) => item.filePath)}
+          knownPeople={knownPeople}
+          language={language}
+          t={t}
+          onCreated={({ files: [file], photoCount, skippedCount }) => {
+            setIsAskingFamily(false);
+            const notice = skippedCount > 0 ? t.familyCreatedPartlyNotice : t.familyCreatedNotice;
+            onStatusNotice(fill(notice, { count: photoCount, skipped: skippedCount }));
+            const shown = versoBridge.invoke("revealInFinder", { path: file });
+            shown.catch((error: unknown) => onError(errorMessage(error)));
+          }}
+          onSaved={(result) => {
+            setIsAskingFamily(false);
+            void showEditOutcome(result, fill(t.familySavedNotice, { count: result.updatedCount }));
+          }}
+          onClose={() => setIsAskingFamily(false)}
         />
       )}
 

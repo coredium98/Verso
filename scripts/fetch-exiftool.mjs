@@ -48,6 +48,22 @@ function makeWritable(directory) {
   }
 }
 
+/** The site chooses a mirror each time, and one of them is sometimes unreachable. */
+async function download(url, attemptsLeft = 4) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Download failed: HTTP ${response.status} for ${url}`);
+    }
+    return Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    if (attemptsLeft <= 1) throw error;
+    console.log(`${error}. Trying again...`);
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    return download(url, attemptsLeft - 1);
+  }
+}
+
 const platform = process.argv[2] ?? (process.platform === "win32" ? "windows" : "macos");
 const build = BUILDS[platform];
 if (!build) {
@@ -66,11 +82,7 @@ if (!fs.existsSync(archive)) {
   fs.mkdirSync(CACHE, { recursive: true });
   console.log(`Downloading ${build.archive}...`);
   const url = `https://sourceforge.net/projects/exiftool/files/${build.archive}/download`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Download failed: HTTP ${response.status} for ${url}`);
-  }
-  fs.writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
+  fs.writeFileSync(archive, await download(url));
 }
 
 const actual = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");

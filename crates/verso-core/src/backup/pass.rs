@@ -542,12 +542,8 @@ impl<'a> Pass<'a> {
         self.manifest.files.insert(key.to_string(), Copy { size, modified_ns, sha256 });
     }
 
-    /// The disk can leave at any time. Its folder must not be made again somewhere else.
     fn make_parent(&self, path: &Path) -> io::Result<()> {
-        if !self.root.is_dir() {
-            return Err(ErrorKind::NotFound.into());
-        }
-        path.parent().map_or(Ok(()), fs::create_dir_all)
+        make_parent_inside(&self.root, path)
     }
 
     /// Only an empty folder can be removed this way.
@@ -640,4 +636,14 @@ fn local_time() -> Option<String> {
 
 fn cancelled() -> (Stop, String) {
     (Stop::Cancelled, String::new())
+}
+
+/// The disk can leave at any time. Its folder must not be made again somewhere else.
+pub(super) fn make_parent_inside(root: &Path, path: &Path) -> io::Result<()> {
+    let folders = path.ancestors().skip(1).take_while(|folder| *folder != root);
+    let missing: Vec<_> = folders.take_while(|folder| !folder.is_dir()).collect();
+    for folder in missing.into_iter().rev() {
+        fs::create_dir(folder)?;
+    }
+    Ok(())
 }

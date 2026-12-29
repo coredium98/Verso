@@ -184,6 +184,9 @@ impl RuleBook {
     /// Everything Verso knows about renamed files and folders moves to their new paths.
     pub(super) fn follow_renames(&self, moves: &[(PathBuf, PathBuf)]) {
         self.library.follow_renames(moves);
+        if !moves.is_empty() {
+            self.questionnaires.move_photos(|paths| follow(paths, moves));
+        }
         let knows_paths = |state: &AppState| {
             !state.apple_photos.is_empty()
                 || state.albums.iter().any(|album| !album.photos.is_empty())

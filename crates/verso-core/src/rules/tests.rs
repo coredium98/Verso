@@ -784,3 +784,50 @@ fn a_backup_is_started_followed_and_explained_from_the_interface() {
     assert_eq!(host("releaseBackupDisk", json!(archive.base)), Ok(Value::Null));
     assert!(missing["files"][0].as_str().unwrap().ends_with("Photos — dossier introuvable"));
 }
+
+#[test]
+fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
+    use crate::photo_index::{DetectedFace, PhotoAnalysis, PhotoScan, PhotoStamp};
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg"]);
+    let path = |file: &str| archive.root.join(file);
+    image::RgbImage::new(60, 40).save(path("Lac/a.jpg")).unwrap();
+    let face = |x| DetectedFace { x, y: 0.1, width: 0.1, height: 0.1, embedding: vec![1.0] };
+    let analysis = PhotoAnalysis {
+        photo: PhotoStamp::read(&path("Lac/a.jpg")),
+        scan: PhotoScan::default(),
+        faces: vec![face(0.1), face(0.6)],
+    };
+    archive.book.library.index.save("model", &[analysis]).unwrap();
+    let host = |command, payload| archive.book.call_from_host(command, &payload).unwrap();
+
+    // The second file is not a real picture.
+    let photos = json!([path("Lac/a.jpg"), path("Lac/b.jpg")]);
+    let folder = archive.base.join("Sent");
+    fs::create_dir_all(&folder).unwrap();
+    let asked = json!({ "filePaths": photos, "page": true, "pdf": true, "folder": folder });
+    let written = host("writeQuestionnaire", asked).unwrap();
+    assert_eq!((&written["photoCount"], &written["skippedCount"]), (&json!(1), &json!(1)));
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+    let made = archive.call("getQuestionnaires", json!({}));
+    let code = made[0]["code"].as_str().unwrap();
+
+    archive.call("renamePhoto", json!({ "filePath": path("Lac/a.jpg"), "name": "Été" }));
+    let text = format!("Answers from: Zoé\nPhoto 1\nFace 2: Paul\nWhen: 1962\nPhoto 9\nWhere: Rome\nCode: {code}");
+    let answers = host("readQuestionnaire", json!({ "text": text })).unwrap();
+    assert_eq!(answers["from"], "Zoé");
+    let answered = &answers["photos"][0];
+    assert_eq!(answered["photo"]["filename"], "Été.jpg");
+    assert_eq!((&answered["faces"][0]["name"], &answered["faces"][1]["name"]), (&json!(""), &json!("Paul")));
+    assert_eq!((&answered["faces"][1]["x"], &answered["when"]), (&json!(0.6), &json!("1962")));
+
+    // On paper, every photo of the questionnaire is there to type its answers.
+    let reopened = Archive::open(&archive.base);
+    let typed = reopened.call_from_host("readQuestionnaire", &json!({ "code": code })).unwrap().unwrap();
+    assert_eq!(typed["photos"].as_array().unwrap().len(), 1);
+    let empty = host("readQuestionnaire", json!({ "text": "Hello" })).unwrap_err();
+    assert_eq!(empty, "Verso found no answers in this text.");
+    let unknown = json!({ "text": "Photo 1\nWhen: 1962\nCode: ZZZ" });
+    assert!(host("readQuestionnaire", unknown).unwrap_err().contains("ZZZ"));
+    fs::remove_file(path("Lac/Été.jpg")).unwrap();
+    assert_eq!(host("readQuestionnaire", json!({ "text": text })).unwrap()["missingCount"], 1);
+}

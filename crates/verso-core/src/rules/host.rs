@@ -3,7 +3,7 @@
 use super::arrivals::DiskChange;
 use super::commands::{answer, parse, Answer};
 use super::model::Preferences;
-use super::{iso_timestamp, lock, Problem, RuleBook};
+use super::{iso_timestamp, lock, AnswerSource, NewQuestionnaire, Problem, RuleBook};
 use crate::naming::RuleTargetMode;
 use crate::photo_library::PhotoLibrary;
 use serde::{Deserialize, Serialize};
@@ -75,6 +75,13 @@ struct Recording {
 }
 
 #[derive(Deserialize)]
+struct AskFamily {
+    #[serde(flatten)]
+    questionnaire: NewQuestionnaire,
+    folder: PathBuf,
+}
+
+#[derive(Deserialize)]
 struct HostProblem {
     detail: String,
 }
@@ -116,6 +123,11 @@ impl RuleBook {
                 .and_then(|folder: PathBuf| answer(self.choose_backup_folder(&folder)?)),
             "useContactsFile" => parse(command, payload)
                 .and_then(|file: PathBuf| answer(self.import_contacts(&file)?)),
+            "writeQuestionnaire" => parse(command, payload).and_then(|request: AskFamily| {
+                answer(self.write_questionnaire(&request.questionnaire, &request.folder)?)
+            }),
+            "readQuestionnaire" => parse(command, payload)
+                .and_then(|source: AnswerSource| answer(self.read_questionnaire(&source)?)),
             "searchImportedContacts" => parse(command, payload)
                 .and_then(|text: String| answer(self.search_contacts(&text))),
             "backUpIfDue" => answer(self.back_up_if_due()),
