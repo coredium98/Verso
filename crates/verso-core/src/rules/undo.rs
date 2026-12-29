@@ -24,7 +24,7 @@ fn restore(record: &RenameRecord) -> Result<(), Problem> {
     if is_other_place && original.symlink_metadata().is_ok() {
         return Err(Problem::UndoNameTaken { name: record.original_filename.clone() });
     }
-    // In the trash, a sidecar has a record of its own.
+    // In the trash, a file that followed its photo has a record of its own.
     let rename =
         if record.kind == RecordKind::Trash { rename_without_replacing } else { rename_photo };
     rename(&current, &original)

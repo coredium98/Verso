@@ -46,10 +46,20 @@ pub fn stays_inside(relative: &str) -> bool {
 
 /// First free name in a folder: `photo.jpg`, then `photo (2).jpg`.
 pub fn free_path(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    first_path(folder, stem, extension, |path| path.symlink_metadata().is_err())
+}
+
+/// First of these names that is suitable.
+pub fn first_path(
+    folder: &Path,
+    stem: &str,
+    extension: &str,
+    is_suitable: impl Fn(&Path) -> bool,
+) -> PathBuf {
     let suffix = if extension.is_empty() { String::new() } else { format!(".{extension}") };
     let mut candidate = folder.join(format!("{stem}{suffix}"));
     let mut number = 2;
-    while candidate.symlink_metadata().is_ok() {
+    while !is_suitable(&candidate) {
         candidate = folder.join(format!("{stem} ({number}){suffix}"));
         number += 1;
     }

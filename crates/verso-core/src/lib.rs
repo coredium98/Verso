@@ -20,3 +20,4 @@ pub mod state_store;
 pub mod system_media;
 pub mod system_trash;
 pub mod thumbnails;
+pub mod voice;

@@ -11,6 +11,7 @@ use crate::naming::{
 use super::timestamp::this_year;
 use crate::photo_index::{estimate_date, DateEstimate};
 use crate::safe_file::stays_inside;
+use crate::voice;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -115,6 +116,22 @@ struct FolderNameRequest {
 #[serde(rename_all = "camelCase")]
 struct PhotoRequest {
     file_path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VoiceRequest {
+    file_path: PathBuf,
+    #[serde(default)]
+    with_sound: bool,
+}
+
+/// The recording beside a photo.
+#[derive(Serialize)]
+struct PhotoVoice {
+    path: Option<PathBuf>,
+    /// Only when the interface wants to play it.
+    sound: Option<String>,
 }
 
 /// Without a year, the birth of this person is unknown again.
@@ -290,6 +307,12 @@ impl RuleBook {
             }),
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
+            "getPhotoVoice" => parse(command, payload).and_then(|r: VoiceRequest| {
+                let path = voice::existing(&r.file_path);
+                let sound = path.as_deref().filter(|_| r.with_sound).map(voice::as_data_url);
+                answer(PhotoVoice { sound: sound.transpose().map_err(|e| e.to_string())?, path })
+            }),
+            "removePhotoVoice" => run!(|r: VoiceRequest| self.remove_voice(&r.file_path)),
             "setBirthYear" => run!(|r: BirthYear| self.set_birth_year(&r.name, r.year)),
             "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
             "renameAlbum" => run!(|r: AlbumName| self.rename_album(&r.id, &r.name)),
