@@ -71,7 +71,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))
 
         // The answer only holds a part of what changed.
-        case "setMasterFilesLocked", "addIgnoredRootPrefix", "removeIgnoredRootPrefix":
+        case "setMasterFilesLocked", "addIgnoredRootPrefix", "removeIgnoredRootPrefix", "restoreSettings":
             let answer = try await folders.forwardChange(command, payload: payload.json())
             folders.pushSnapshot()
             return encodeSuccess(answer)

@@ -111,6 +111,10 @@ fn dispatch(
                 let _ = window.set_theme(theme(daemon.appearance()));
             }
         }
+        // The answer is about the backup, and the albums changed too.
+        ("restoreSettings", _) if answer.is_ok() => {
+            push(app, "__VERSO_PUSH_SNAPSHOT__", &daemon.rules().snapshot());
+        }
         _ => {}
     }
     follow_settings(app, daemon);

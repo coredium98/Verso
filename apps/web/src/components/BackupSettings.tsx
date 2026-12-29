@@ -162,6 +162,10 @@ export function BackupSettings({ t, language }: BackupSettingsProps) {
             setIsRestoring(false);
             void backup.restore(moments);
           }}
+          onRestoreSettings={() => {
+            setIsRestoring(false);
+            void backup.restoreSettings();
+          }}
           onRestoreEverything={() => {
             setIsRestoring(false);
             void backup.restoreEverything();

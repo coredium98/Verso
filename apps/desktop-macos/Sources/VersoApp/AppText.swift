@@ -292,8 +292,8 @@ struct AppText: Equatable, Sendable {
     var restoreTitle: String { text("Restore Photos", "Restaurer des photos") }
     var restoreNote: String {
         text(
-            "Only photos that are missing come back. Nothing is replaced.",
-            "Seules les photos absentes reviennent. Rien n'est remplacé."
+            "Only photos that are missing come back. Nothing is replaced: if another photo took the place, the one that comes back gets a number.",
+            "Seules les photos absentes reviennent. Rien n'est remplacé : si une autre photo a pris la place, celle qui revient reçoit un numéro."
         )
     }
     var restoreLooking: String { text("Looking for missing photos…", "Recherche des photos absentes…") }
@@ -310,6 +310,12 @@ struct AppText: Equatable, Sendable {
             "Absentes à la sauvegarde du \(longDate(date)) : \(count)"
         )
     }
+    func restoreUncertain(_ count: Int) -> String {
+        text(
+            "Perhaps already there, edited: \(count.formatted())",
+            "Peut-être déjà là, modifiées : \(count.formatted())"
+        )
+    }
     func restoreMore(_ count: Int) -> String {
         text("And \(count.formatted()) more", "Et \(count.formatted()) de plus")
     }
@@ -318,6 +324,13 @@ struct AppText: Equatable, Sendable {
     }
     var cancel: String { text("Cancel", "Annuler") }
     var restoreEverything: String { text("Copy Everything to a Folder…", "Tout copier dans un dossier…") }
+    var restoreSettings: String { text("Bring Back Albums and Settings", "Reprendre les albums et les réglages") }
+    var restoreSettingsNote: String {
+        text(
+            "Adds the albums, birth years and folder settings that are missing. What you changed since stays.",
+            "Ajoute les albums, les années de naissance et les réglages de dossiers qui manquent. Ce que vous avez changé depuis reste."
+        )
+    }
     var openEarlierVersions: String { text("Open Earlier Versions", "Ouvrir les anciennes versions") }
     var version: String { text("Version", "Version") }
     var checksForUpdates: String { text("Check for updates automatically", "Rechercher les mises à jour automatiquement") }

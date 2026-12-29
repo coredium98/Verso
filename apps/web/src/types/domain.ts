@@ -814,6 +814,8 @@ export interface LostMomentDTO {
   id: string;
   /** The backup that noticed it, in local time. `null` since the latest backup. */
   date: string | null;
+  /** Photos that are perhaps already there, edited. The person compares them. */
+  isUncertain: boolean;
   count: number;
   /** The first ones only. */
   files: string[];

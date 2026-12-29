@@ -1,5 +1,6 @@
 use super::pass::make_parent_inside;
 use super::*;
+use crate::test_pictures::{photo, picture};
 use crate::safe_file::{canonical, temporary_sibling};
 use crate::rules::now_ms;
 use std::fs;
@@ -444,7 +445,7 @@ fn tells_once_what_went_wrong_and_when_the_backup_is_old() {
 
 impl Home {
     fn lost(&self) -> Vec<Lost> {
-        self.backup.find_lost(&self.sources(), |_| false).unwrap()
+        self.backup.find_lost(&self.sources(), |_| Vec::new()).unwrap()
     }
 
     fn lost_names(&self) -> Vec<String> {
@@ -524,8 +525,9 @@ fn a_photo_that_only_moved_is_not_lost() {
     fs::rename(home.photos.join("c.jpg"), home.photos.join("new name.jpg")).unwrap();
     fs::write(home.photos.join("new name.jpg"), "edited").unwrap();
     assert_eq!(home.lost_names(), ["Photos/b.jpg true", "Photos/c.jpg true"]);
-    let was_renamed = |path: &Path| path.ends_with("c.jpg");
-    let lost = home.backup.find_lost(&home.sources(), was_renamed).unwrap();
+    let new_name = home.photos.join("new name.jpg");
+    let renamed_to = |path: &Path| path.ends_with("c.jpg").then(|| new_name.clone()).into_iter().collect();
+    let lost = home.backup.find_lost(&home.sources(), renamed_to).unwrap();
     assert_eq!(lost.len(), 1);
 }
 
@@ -584,7 +586,7 @@ fn another_computer_copies_everything_and_can_continue() {
     other.backup.choose(&other.disk, &[]).unwrap();
     assert!(other.backup.status(&[]).has_copies);
     // The folders of the other computer are not here.
-    assert!(other.backup.find_lost(&home.sources()[..0], |_| false).unwrap().is_empty());
+    assert!(other.backup.find_lost(&home.sources()[..0], |_| Vec::new()).unwrap().is_empty());
 
     let place = new.join("Restored/Photos");
     let restored = other.copy_everything_to(&new);
@@ -626,4 +628,72 @@ fn a_list_that_points_outside_is_not_followed() {
     let out = home.base.join("Out");
     fs::create_dir(&out).unwrap();
     assert_eq!(home.copy_everything_to(&out).count, 0);
+}
+
+#[test]
+fn a_photo_whose_place_was_taken_comes_back_beside_it() {
+    let home = Home::new();
+    let write = |name: &str, content: &[u8]| fs::write(home.photos.join(name), content).unwrap();
+    let first = photo(1, "2024:07:01 10:11:12");
+    let second = photo(2, "2025:08:02 11:12:13");
+    write("IMG_1.jpg", &first);
+    write("IMG_1.m4a", b"the voice of the first");
+    write("IMG_2.jpg", &photo(3, "2024:07:01 10:20:00"));
+    home.run();
+    // The camera starts again at 1, and the person edits the other photo.
+    write("IMG_1.jpg", &second);
+    write("IMG_1.m4a", b"another voice");
+    write("IMG_2.jpg", &photo(4, "2024:07:01 10:20:00"));
+    // Before the next backup, then after it.
+    for moment in ["latest", "earlier"] {
+        let lost = home.lost();
+        let names: Vec<_> = lost.iter().map(|lost| lost.target.file_name().unwrap().to_str().unwrap()).collect();
+        assert_eq!(names, ["IMG_1 (2).jpg", "IMG_1 (2).m4a"], "{moment}");
+        assert!(lost.iter().all(|lost| lost.resembles.is_none()));
+        assert_eq!(lost[0].moment == "latest", moment == "latest");
+        home.run();
+    }
+    assert_eq!(home.put_back().count, 2);
+    let read = |name: &str| fs::read(home.photos.join(name)).unwrap();
+    assert_eq!((read("IMG_1.jpg"), read("IMG_1 (2).jpg")), (second, first));
+    assert_eq!(read("IMG_1 (2).m4a"), b"the voice of the first");
+    assert!(home.lost().is_empty());
+}
+
+#[test]
+fn a_scan_that_was_cropped_is_shown_but_not_called_lost() {
+    let home = Home::new();
+    let scan = home.photos.join("Scan.jpg");
+    picture(1).to_rgb8().save(&scan).unwrap();
+    home.run();
+    picture(1).crop_imm(40, 90, 120, 200).to_rgb8().save(&scan).unwrap();
+    let lost = home.lost();
+    assert_eq!(lost.len(), 1);
+    assert_eq!(lost[0].resembles.as_ref(), Some(&scan));
+    // Lighter, or turned, it is certainly the same one.
+    picture(1).rotate90().brighten(10).to_rgb8().save(&scan).unwrap();
+    assert!(home.lost().is_empty());
+}
+
+#[test]
+fn each_computer_keeps_its_own_settings() {
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    let run = |home: &Home, settings: &str| {
+        home.finish(Job { settings: settings.into(), ..job(home.sources(), false, false) })
+    };
+    run(&home, "one");
+    run(&home, "one again");
+    let new = home.base.join("New computer");
+    fs::create_dir_all(new.join("Photos")).unwrap();
+    let other = Home { backup: Home::open(&new), base: new.clone(), photos: new.join("Photos"), disk: home.disk.clone() };
+    other.backup.choose(&other.disk, &[]).unwrap();
+    let states = |home: &Home| -> Vec<String> {
+        let saved = home.backup.read_settings().unwrap();
+        saved.states.into_iter().map(|state| String::from_utf8(state).unwrap()).collect()
+    };
+    assert_eq!(states(&other), ["one again"]);
+    run(&other, "two");
+    assert_eq!(states(&other), ["two", "one again"]);
+    assert_eq!(states(&home), ["one again", "two"]);
 }

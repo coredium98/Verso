@@ -34,7 +34,16 @@ pub fn companions(photo: &Path) -> Vec<PathBuf> {
 /// First free name for a photo in another folder. A file that is already there never becomes its
 /// companion.
 pub fn free_path(folder: &Path, photo_name: &str) -> PathBuf {
-    let is_free = |path: &Path| path.symlink_metadata().is_err();
+    free_path_except(folder, photo_name, |_| false)
+}
+
+/// The same, without the names that `is_promised` to other files.
+pub fn free_path_except(
+    folder: &Path,
+    photo_name: &str,
+    is_promised: impl Fn(&Path) -> bool,
+) -> PathBuf {
+    let is_free = |path: &Path| path.symlink_metadata().is_err() && !is_promised(path);
     let (stem, extension) = split_extension(photo_name);
     first_path(folder, stem, extension, |path| {
         let companions = [path_of(path), voice::path_of(path)];

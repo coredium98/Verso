@@ -6,6 +6,8 @@ struct LostPhotos: Decodable, Equatable {
         let id: String
         /// The backup that noticed it, in local time. Nothing since the latest backup.
         let date: String?
+        /// Photos that are perhaps already there, edited. The person compares them.
+        let isUncertain: Bool
         let count: Int
         /// The first ones only.
         let files: [String]
@@ -39,7 +41,7 @@ struct RestoreSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(text.restoreTitle).font(.headline)
-            Text(text.restoreNote).foregroundStyle(.secondary)
+            Text(text.restoreNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             found.frame(maxWidth: .infinity, minHeight: 60, maxHeight: 260, alignment: .topLeading)
             HStack {
                 Button(text.restoreEverything) {
@@ -50,6 +52,11 @@ struct RestoreSheet: View {
                     Button(text.openEarlierVersions) { model.show(folder: folder) }
                 }
             }
+            Button(text.restoreSettings) {
+                dismiss()
+                Task { await model.restoreSettings() }
+            }
+            .help(text.restoreSettingsNote)
             Divider()
             HStack {
                 Spacer()
@@ -90,7 +97,9 @@ struct RestoreSheet: View {
     }
 
     private func row(_ moment: LostPhotos.Moment) -> some View {
-        let title = text.restoreMoment(moment.noticed, count: moment.count)
+        let title = moment.isUncertain
+            ? text.restoreUncertain(moment.count)
+            : text.restoreMoment(moment.noticed, count: moment.count)
         let isChosen = Binding { chosen.contains(moment.id) } set: { isOn in
             if isOn { chosen.insert(moment.id) } else { chosen.remove(moment.id) }
         }
@@ -112,7 +121,7 @@ struct RestoreSheet: View {
     private func look() async {
         do {
             let lost = try await model.findLostPhotos()
-            chosen = Set(lost.moments.prefix(1).map(\.id))
+            chosen = Set(lost.moments.prefix(1).filter { !$0.isUncertain }.map(\.id))
             self.lost = lost
         } catch {
             problem = error.localizedDescription

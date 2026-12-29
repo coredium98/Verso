@@ -84,6 +84,7 @@
     "setBackupOptions",
     "findLostPhotos",
     "restorePhotos",
+    "restoreSettings",
     "restoreEverything",
     "createQuestionnaire",
     "getQuestionnaires",

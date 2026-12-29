@@ -20,6 +20,8 @@ mod photos;
 mod previews;
 mod problem;
 mod questionnaire;
+mod restore;
+mod restore_settings;
 mod snapshot;
 mod timestamp;
 mod undo;

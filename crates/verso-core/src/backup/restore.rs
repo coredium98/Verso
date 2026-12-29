@@ -1,7 +1,7 @@
 //! Brings photos back from the backup. Nothing is replaced or deleted, here or there.
 
 use super::manifest::{self, Copy, Manifest};
-use super::pass::make_parent_inside;
+use super::pass::{self, make_parent_inside, Look};
 use super::{
     disk, is_inside, lock, root_in, Backup, Missing, Progress, Reason, Source, Stop, MAX_LISTED,
 };
@@ -11,7 +11,10 @@ use crate::rules::{is_skipped_folder, Problem};
 use crate::safe_file::{
     canonical, first_path, rename_without_replacing, stays_inside, TemporaryFile,
 };
+use crate::same_picture::{compare, Likeness};
+use crate::sidecar;
 use crate::state_store::StateStore;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
@@ -32,8 +35,11 @@ pub struct Lost {
     pub moment: String,
     /// Its place in the backup.
     pub key: String,
+    /// Its place in the watched folder, under another name when another photo has its place.
     pub target: PathBuf,
-    copy: PathBuf,
+    /// The photo that this one could be an earlier version of, when nothing proves it.
+    pub resembles: Option<PathBuf>,
+    pub copy: PathBuf,
     /// The watched folder. It is never made again: its disk could simply be away.
     inside: PathBuf,
     size: u64,
@@ -52,6 +58,108 @@ pub struct Restored {
     pub missing: Vec<Missing>,
     pub stop: Option<Stop>,
     pub stop_detail: String,
+    /// Present when the albums and the settings came back, instead of photos.
+    pub settings: Option<RestoredSettings>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RestoredSettings {
+    pub album_count: usize,
+    pub folder_count: usize,
+    pub birth_year_count: usize,
+    /// Folders that Verso does not watch yet. Their albums and settings wait for them.
+    pub missing_folders: Vec<String>,
+}
+
+/// What the backup knows about the albums and the settings of its computers.
+pub struct Saved {
+    manifest: Manifest,
+    /// The state of each computer. This one is the first.
+    pub states: Vec<Vec<u8>>,
+}
+
+/// Enough files to recognize a folder.
+const COMPARED_FILES: usize = 500;
+
+impl Saved {
+    /// The name that a watched folder has in the backup.
+    pub fn name_of(&self, id: &str) -> Option<&str> {
+        self.manifest.folders.iter().find(|kept| kept.id == id).map(|kept| kept.name.as_str())
+    }
+
+    /// True for a folder that holds the files that the backup has under this name.
+    pub fn is_copied_in(&self, name: &str, folder: &Path) -> bool {
+        let start = format!("{name}/");
+        let keys = self.manifest.files.range(start.clone()..).map(|(key, _)| key);
+        let files = keys.map_while(|key| key.strip_prefix(&start)).filter(|file| stays_inside(file));
+        let files: Vec<&str> = files.take(COMPARED_FILES).collect();
+        let found = files.iter().filter(|file| folder.join(file).is_file()).count();
+        found * 2 > files.len()
+    }
+}
+
+/// One version of a file in the backup.
+struct Version<'a> {
+    moment: &'a str,
+    key: String,
+    copy: PathBuf,
+    known: Option<&'a Copy>,
+}
+
+/// Where a file was in a watched folder, and what became of it.
+struct Place {
+    inside: PathBuf,
+    target: PathBuf,
+    is_free: bool,
+    /// The files that were there and still exist, then the versions that can come back. Another
+    /// version of one of them is not lost.
+    shown: Vec<PathBuf>,
+}
+
+impl Place {
+    /// `None` when something that is not a file has the place.
+    fn new(inside: PathBuf, relative: &str, renamed_to: impl Fn(&Path) -> Vec<PathBuf>) -> Option<Self> {
+        let target = inside.join(relative);
+        let is_free = is_free(&target);
+        if !is_free && !target.is_file() {
+            return None;
+        }
+        let current = (!is_free).then(|| target.clone());
+        let shown = current.into_iter().chain(renamed_to(&target)).collect();
+        Some(Self { inside, target, is_free, shown })
+    }
+
+    /// The lost photo that this version is. `None` when the person still has it.
+    fn find(&mut self, version: Version) -> Option<(Lost, Metadata)> {
+        let look: Option<Look> = version.known.map(|known| (known.size, known.modified_ns));
+        let mut resembles = None;
+        for shown in &self.shown {
+            // Reading everything again would take hours.
+            if look.is_some() && pass::look_of(shown) == look {
+                return None;
+            }
+            match compare(&version.copy, shown) {
+                Likeness::Same | Likeness::Unknown => return None,
+                Likeness::Unclear => {
+                    resembles.get_or_insert_with(|| shown.clone());
+                }
+                Likeness::Other => {}
+            }
+        }
+        let metadata = fs::metadata(&version.copy).ok()?;
+        self.shown.push(version.copy.clone());
+        let lost = Lost {
+            moment: version.moment.to_string(),
+            key: version.key,
+            target: self.target.clone(),
+            resembles,
+            copy: version.copy,
+            inside: self.inside.clone(),
+            size: metadata.len(),
+            sha256: version.known.map(|known| known.sha256.clone()),
+        };
+        Some((lost, metadata))
+    }
 }
 
 /// Files of the watched folders, by size, to recognize a photo that only moved.
@@ -102,6 +210,46 @@ pub fn date_of(moment: &str) -> Option<String> {
     is_date.then(|| format!("{day}T{}", time.replace('-', ":")))
 }
 
+/// Gives another name to the photos whose place is not free. What belongs to them follows.
+fn give_places(
+    lost: &mut Vec<Lost>,
+    is_place_free: impl Fn(&str) -> bool,
+    content_of: impl Fn(&Path) -> Option<String>,
+) {
+    let path_key = |path: &Path| name_key(&path.to_string_lossy());
+    let mut promised = HashSet::new();
+    let mut moving = Vec::new();
+    for (index, lost) in lost.iter().enumerate() {
+        if !is_place_free(&lost.key) || !promised.insert(path_key(&lost.target)) {
+            moving.push(index);
+        }
+    }
+    let mut followers: HashMap<PathBuf, Lost> = HashMap::new();
+    for index in moving {
+        let photo = &mut lost[index];
+        let folder = photo.target.parent().unwrap_or(&photo.inside);
+        let name = photo.target.file_name().unwrap_or_default().to_string_lossy();
+        let target = sidecar::free_path_except(folder, &name, |path| promised.contains(&path_key(path)));
+        promised.insert(path_key(&target));
+        photo.target = target;
+        for copy in sidecar::companions(&photo.copy) {
+            let extension = copy.extension().unwrap_or_default();
+            let target = photo.target.with_extension(extension);
+            promised.insert(path_key(&target));
+            let key = photo.key.rsplit_once('.').map_or(photo.key.as_str(), |(stem, _)| stem);
+            let key = format!("{key}.{}", extension.to_string_lossy());
+            let size = fs::metadata(&copy).map_or(0, |metadata| metadata.len());
+            let sha256 = content_of(&copy);
+            let follower = Lost { key, target, size, copy: copy.clone(), sha256, ..photo.clone() };
+            followers.insert(copy, follower);
+        }
+    }
+    lost.retain(|lost| !followers.contains_key(&lost.copy));
+    lost.extend(followers.into_values());
+    // The latest first: `SINCE_LATEST` comes after every date.
+    lost.sort_by(|a, b| b.moment.cmp(&a.moment).then_with(|| a.key.cmp(&b.key)));
+}
+
 impl Backup {
     /// The folder of the backup and its list, when the disk is there and nothing uses it.
     fn read_copies(&self) -> Result<(PathBuf, Manifest), Problem> {
@@ -122,12 +270,28 @@ impl Backup {
         (!manifest.archive_name.is_empty() && folder.is_dir()).then_some(folder)
     }
 
+    /// The albums and the settings that this computer, and others, kept with their photos.
+    pub fn read_settings(&self) -> Result<Saved, Problem> {
+        let (root, mut manifest) = self.read_copies()?;
+        let owner = lock(&self.settings).owner.clone();
+        let own = manifest.settings.contains_key(&owner).then(|| manifest.settings_file(&owner, &root));
+        let mut files = manifest::settings_files(&root);
+        files.sort_by_key(|file| Some(file) != own.as_ref());
+        let states = files.iter().filter_map(|file| fs::read(file).ok()).collect();
+        Ok(Saved { manifest, states })
+    }
+
+    pub fn tell_restored(&self, settings: RestoredSettings) {
+        let restored = Restored { settings: Some(settings), ..Restored::default() };
+        *lock(&self.restored) = Some(restored);
+    }
+
     /// The photos of the backup that are not in the watched folders anymore, each one once, in its
-    /// latest version. `was_renamed` knows where Verso put a photo that changed its name.
+    /// latest version. `renamed_to` knows where Verso put the photos that had a name.
     pub fn find_lost(
         &self,
         sources: &[Source],
-        was_renamed: impl Fn(&Path) -> bool,
+        renamed_to: impl Fn(&Path) -> Vec<PathBuf>,
     ) -> Result<Vec<Lost>, Problem> {
         let (root, manifest) = self.read_copies()?;
         let owner = lock(&self.settings).owner.clone();
@@ -140,38 +304,28 @@ impl Backup {
             }
         }
 
-        let mut seen = HashSet::new();
+        let mut places: HashMap<String, Option<Place>> = HashMap::new();
         let mut lost = Vec::new();
-        let mut look = |moment: &str, key: &str, copy: PathBuf, known: Option<&Copy>| {
+        let mut look = |version: Version| {
             // macOS keeps details in hidden files, such as `._a.jpg`, on disks of other systems.
-            if key.split('/').any(|part| part.starts_with('.')) {
+            if version.key.split('/').any(|part| part.starts_with('.')) {
                 return;
             }
             // The list is on a disk that others can change.
-            let Some((name, relative)) = key.split_once('/').filter(|_| stays_inside(key)) else {
-                return;
-            };
+            let parts = version.key.split_once('/').filter(|_| stays_inside(&version.key));
+            let Some((name, relative)) = parts else { return };
             let Some(inside) = folders.get(name) else { return };
-            let target = inside.join(relative);
-            if !seen.insert(name_key(key)) || !is_free(&target) || was_renamed(&target) {
-                return;
-            }
-            let Ok(metadata) = fs::metadata(&copy) else { return };
-            lost.push((
-                Lost {
-                    moment: moment.to_string(),
-                    key: key.to_string(),
-                    target,
-                    copy,
-                    inside: inside.clone(),
-                    size: metadata.len(),
-                    sha256: known.map(|known| known.sha256.clone()),
-                },
-                metadata,
-            ));
+            let place = match places.entry(name_key(&version.key)) {
+                Entry::Occupied(place) => place.into_mut(),
+                Entry::Vacant(place) => {
+                    place.insert(Place::new(inside.clone(), relative, &renamed_to))
+                }
+            };
+            lost.extend(place.as_mut().and_then(|place| place.find(version)));
         };
         for (key, copy) in &manifest.files {
-            look(SINCE_LATEST, key, root.join(key), Some(copy));
+            let key = key.clone();
+            look(Version { moment: SINCE_LATEST, copy: root.join(&key), key, known: Some(copy) });
         }
         let archive = root.join(&manifest.archive_name);
         let dates = if manifest.archive_name.is_empty() { Vec::new() } else { earlier_dates(&archive) };
@@ -182,7 +336,8 @@ impl Backup {
                 let Some(key) = file.path().strip_prefix(&folder).ok().and_then(Path::to_str) else {
                     continue;
                 };
-                look(&date, &key.replace('\\', "/"), file.path().to_path_buf(), None);
+                let key = key.replace('\\', "/");
+                look(Version { moment: &date, key, copy: file.path().to_path_buf(), known: None });
             }
         }
         if lost.is_empty() {
@@ -191,7 +346,15 @@ impl Backup {
         let folders: Vec<PathBuf> = folders.into_values().collect();
         let present = present_files(&folders);
         let is_lost = |(lost, metadata): &(Lost, Metadata)| !self.is_elsewhere(lost, metadata, &present);
-        Ok(lost.into_iter().filter(is_lost).map(|(lost, _)| lost).collect())
+        let mut lost: Vec<Lost> = lost.into_iter().filter(is_lost).map(|(lost, _)| lost).collect();
+        let is_place_free =
+            |key: &str| places.get(&name_key(key)).and_then(Option::as_ref).is_some_and(|place| place.is_free);
+        let content_of = |copy: &Path| {
+            let key = copy.strip_prefix(&root).ok()?.to_str()?.replace('\\', "/");
+            manifest.files.get(&key).map(|known| known.sha256.clone())
+        };
+        give_places(&mut lost, is_place_free, content_of);
+        Ok(lost)
     }
 
     /// True for a photo that is in the watched folders at another place.

@@ -2,12 +2,15 @@
 
 use super::Source;
 use crate::naming::name_key;
+use crate::safe_file::free_path;
 use crate::state_store::StateStore;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const FILE_NAME: &str = "Verso-Backup.json";
+const SETTINGS_NAME: &str = "Verso-Settings";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -15,6 +18,8 @@ pub struct Manifest {
     /// The folder for earlier versions, named in the language of the first run.
     pub archive_name: String,
     pub folders: Vec<KeptFolder>,
+    /// The file with the settings of each computer, by owner.
+    pub settings: BTreeMap<String, String>,
     /// By path in the backup, with `/` on every system.
     pub files: BTreeMap<String, Copy>,
 }
@@ -44,7 +49,39 @@ pub fn belongs_to(root: &Path, owner: &str) -> bool {
     manifest.is_some_and(|manifest| manifest.folders.iter().any(|kept| kept.owner == owner))
 }
 
+/// The list is on a disk that others can change: it never leads to another file.
+fn is_settings_name(name: &str) -> bool {
+    name.starts_with(SETTINGS_NAME) && name.ends_with(".json") && !name.contains(['/', '\\'])
+}
+
+/// The files with settings, whoever wrote them.
+pub fn settings_files(root: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(root).into_iter().flatten().flatten().map(|entry| entry.path());
+    let name = |path: &PathBuf| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut files: Vec<PathBuf> = entries.filter(|path| is_settings_name(&name(path))).collect();
+    files.sort_unstable();
+    files
+}
+
 impl Manifest {
+    /// Where the settings of this computer go. Those of another one stay: a new computer that
+    /// continues the backup still needs the albums of the old one.
+    pub fn settings_file(&mut self, owner: &str, root: &Path) -> PathBuf {
+        let known = self.settings.get(owner).filter(|name| is_settings_name(name));
+        let name = known.cloned().unwrap_or_else(|| {
+            // Versions before 1.28 did not say whose file it is.
+            let is_alone = self.settings.is_empty()
+                && self.folders.iter().all(|kept| kept.owner == owner);
+            if is_alone {
+                return format!("{SETTINGS_NAME}.json");
+            }
+            let free = free_path(root, SETTINGS_NAME, "json");
+            free.file_name().unwrap_or_default().to_string_lossy().into_owned()
+        });
+        self.settings.insert(owner.to_string(), name.clone());
+        root.join(name)
+    }
+
     /// Where a watched folder goes. A folder that was removed from Verso and added again finds its
     /// copies. Two folders with the same name, or two computers, never share a place.
     pub fn name_for(&mut self, source: &Source, owner: &str, root: &Path) -> String {

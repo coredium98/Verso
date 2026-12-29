@@ -19,7 +19,7 @@ use crate::rules::{iso_now, iso_timestamp, unique_id, Problem};
 use crate::safe_file::canonical;
 use crate::state_store::StateStore;
 use pass::Pass;
-pub use restore::{date_of, Lost, Restored};
+pub use restore::{date_of, Lost, Restored, RestoredSettings, Saved};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::File;
