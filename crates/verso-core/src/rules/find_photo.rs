@@ -53,15 +53,16 @@ impl RuleBook {
             .collect();
 
         let find = |photo: &Wanted| {
-            let has_date = |path: &Path| photo.taken.is_some() && dates.get(path) == photo.taken.as_ref();
+            let taken = photo.taken.as_ref().filter(|date| is_exact(date));
+            let has_date = |path: &Path| taken.is_some() && dates.get(path) == taken;
             let distance = |look: Option<u64>| Some((look? ^ photo.look?).count_ones());
             let looks_right = |path: &Path| {
                 let look = look_in_index(path).or_else(|| look_of(path));
                 distance(look).is_some_and(|bits| bits <= NAMED_MAX_DISTANCE)
             };
-            let same_name = named.get(&name_key(&photo.name)).into_iter().flatten();
-            let mut same_name = same_name.filter(|path| has_date(path) || looks_right(path));
-            if let Some(found) = same_name.next() {
+            let same_name = || named.get(&name_key(&photo.name)).into_iter().flatten();
+            let by_look = same_name().find(|path| looks_right(path));
+            if let Some(found) = by_look.or_else(|| same_name().find(|path| has_date(path))) {
                 return Some(found.clone());
             }
             let is_close = |path: &&PathBuf| {
@@ -77,6 +78,12 @@ impl RuleBook {
         };
         Ok(wanted.iter().map(find).collect())
     }
+}
+
+/// False for a date that a person gave to a whole set of scans: Verso writes noon when it does not
+/// know the time.
+fn is_exact(date: &str) -> bool {
+    !date.ends_with("12:00:00") && !date.ends_with("00:00:00")
 }
 
 /// Opening a photo that is only in the cloud would download it.

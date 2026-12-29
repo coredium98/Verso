@@ -887,12 +887,21 @@ fn another_computer_reads_the_answers_and_recognizes_the_photos() {
     use crate::photo_index::{PhotoAnalysis, PhotoScan, PhotoStamp};
     let asking = Archive::new(&["Lac/a.jpg", "Lac/b.jpg", "Lac/c.jpg", "Lac/d.jpg"]);
     let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+    // Scans often share a date that someone gave to all of them.
+    let same_date = |archive: &Archive, files: &[PathBuf]| {
+        let mut items = archive.book.read_photos(files);
+        for item in &mut items {
+            item.capture_date_raw = Some("1962:07:01 12:00:00".into());
+        }
+        archive.book.library.index.save_metadata(&items).unwrap();
+    };
     for (seed, name) in names.iter().enumerate() {
         picture(seed as u32, 360).save(asking.root.join("Lac").join(name)).unwrap();
     }
     let folder = asking.base.join("Sent");
     fs::create_dir_all(&folder).unwrap();
     let photos = names.map(|name| asking.root.join("Lac").join(name));
+    same_date(&asking, &photos);
     let asked = json!({ "filePaths": photos, "page": true, "folder": folder });
     let written = asking.book.call_from_host("writeQuestionnaire", &asked).unwrap().unwrap();
     let page = written["files"][0].clone();
@@ -906,6 +915,7 @@ fn another_computer_reads_the_answers_and_recognizes_the_photos() {
     picture(0, 200).save(path(files[0])).unwrap();
     picture(1, 200).save(path(files[1])).unwrap();
     picture(9, 200).save(path(files[2])).unwrap();
+    same_date(&reading, &files.map(path));
     let analyses = files.map(|file| {
         let opened = image::open(path(file)).unwrap();
         let dhash = Some(crate::ai_engine::compute_dhash64_image(&opened));
