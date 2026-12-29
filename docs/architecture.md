@@ -49,7 +49,9 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 
 `photo_index/dating.rs` answers `estimatePhotoDate` with a probable period and the photos that support it, or without a period when the clues are too vague. It runs in the shared core, on this computer only, and writes nothing: the person accepts, corrects or refuses it.
 
-- Each clue gives a likelihood to each year: the same scene, people seen together, the age of a face, the folder, the look of the print. The clues are multiplied, and the answer is the shortest period that holds 80 % of the result, when it is 20 years or less.
+- Each clue gives a likelihood to each year: the same scene, people seen together, the age of a face, the folder, the look of the print. The clues are multiplied, and the answer is the shortest period that holds 85 % of the result, when it is 40 years or less.
+- `Ageing` reads the year of a face: photos where the face looks alike are close in time, and a face that looks like none of them gets a wide answer. It has one set of values for each face model. On Windows the faces say little, and the years of the other photos of the person count the most. Read `measurements.md` before changing these values.
+- A folder counts only when most of its dates are close together. A folder of a whole life says nothing about one photo.
 - Each clue keeps some doubt, so one wrong date cannot decide alone. A clue that points to other years is shown as such.
 - A birth year, which the person can enter, is a firm limit. It is saved with the settings, not in the photos.
 - The interface also gets the birth years with the state of the app. `utils/photoDates.ts` uses them to find impossible dates, and only reports what is certain. `utils/todo.ts` lists what is missing in the overview.
@@ -61,7 +63,7 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 
 - Each clue adds to the likelihood that two photos go together, or takes some away: the scene, the clothes of the same people, the paper of the print, the day, the place in the folder. A group must also hold as a whole, so a chain of small likenesses does not join two events.
 - A scene is measured against the photo itself: `SceneScale` knows how much this photo usually looks like 300 photos of the library, so a common subject is not taken for a common place.
-- The weights were chosen on 26 public events of Wikimedia Commons. The first check was too optimistic, because some photographers were on both sides. On 14 photographers who had not served, each one alone, 0.8 % of the links are wrong and 16 % are found when the photos are in order, but only 1 % when they are not. Keep the photographers of the check apart from the others, and never mix two of them in one collection. Measure again on photos sorted by event before changing them: a weight that looks right on a few pictures can be wrong on real ones.
+- The weights were chosen on 26 public events of Wikimedia Commons. On 18 other photographers, 13 % of the links are found when the photos are in order and 10 % of the links are wrong; when they are mixed, 4 % are found and 20 % are wrong. A learned model was tried and refused: `measurements.md` tells why, and how to measure the next one.
 - `photo_index/look.rs` reads the clothes and the paper from the small picture of the analysis, on both systems. A photo that was analyzed before the table `looks` existed is only looked at for this, without a new analysis.
 - A photo of an accepted or refused group is remembered as `event:<path>`, like the other refused suggestions, and is left out of the next groups.
 - `utils/sharedDetails.ts` picks the date and the place to share. An exact day wins over a month, and only the photos without a date or a place receive them.

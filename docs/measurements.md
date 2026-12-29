@@ -1,0 +1,58 @@
+# Measurements
+
+How the guesses of Verso were measured on real photos, and what came out. Read this before changing their settings.
+
+## Rules
+
+- The photos are public, from Wikimedia Commons. They are deleted after the measure, and nothing about them is kept in Verso.
+- The people are split in three parts before anything is looked at. **Training** gives the settings, **validation** chooses between them, and the **test** is opened once, after everything is frozen. A photographer or a person is in one part only.
+- The rule that decides whether to publish is written before the test.
+- A test that was opened cannot serve again to choose. The next model needs new people.
+- The real code is measured, not a copy of it.
+
+## The year of a face (1.33.0)
+
+**Question.** A photo of someone lost its date. Verso knows 10 dated photos of this person. Which period does it give?
+
+**People.** 48 public figures photographed over at least 25 years, one photo for each year, from 1855 to 2026: 16 for training, 10 for validation, 22 for the test. Some photos had no face that could be found, so 15, 7 and 21 people were left on a Mac, and 8, 4 and 6 on Windows, where the model misses more faces.
+
+**Rule.** Published only if the periods score better than those of 1.32.1 with a 95 % interval that excludes zero, and if at least 75 % of them hold the true year. The score is the length of the period, plus 10 for each year that it misses. No answer counts as the whole range of years.
+
+| Test              |        | Photos with an answer | Periods that hold the true year | Usual length | Usual error of the best year |
+| ----------------- | ------ | --------------------- | ------------------------------- | ------------ | ---------------------------- |
+| Mac, 21 people    | 1.32.1 | 50 %                  | 59 %                            | 14 years     | 4 years                      |
+|                   | 1.33.0 | 81 %                  | 85 %                            | 34 years     | 6 years                      |
+| Windows, 6 people | 1.32.1 | 49 %                  | 39 %                            | 11 years     | 9 years                      |
+|                   | 1.33.0 | 84 %                  | 77 %                            | 30 years     | 9 years                      |
+
+The score is better by 26.6 on a Mac (18.0 to 35.0) and by 46.4 on Windows (27.3 to 68.3). When 5 % of the dates are wrong, 82 % of the periods are right on a Mac and 73 % on Windows.
+
+**What was learned**
+
+- 1.32.1 said 80 % and was right 59 % of the time. It had only been checked on a simulated family, whose faces follow the years better than real ones.
+- An honest period is long. A face tells the time of life, not the year.
+- On a Mac the faces help: with the same calculation and without looking at them, the score is worse for each person of training and validation. On Windows they add almost nothing.
+- A calculation that is right with 10 photos can be too sure of itself with 150. The public figures have 24 photos at most and could not show it. The simulated family did, so each dated photo is trusted to about 4 years.
+
+**Limits.** Few people, above all on Windows. Public figures, often photographed by professionals. One known person in each photo: groups were not measured. No scanned family prints.
+
+**What the trial in the app showed.** The measure had put the photos outside any subfolder. In a folder that mixes many years, the folder counted as a proof: on validation, 65 % of the periods were right instead of 86 % (44 % with 1.32.1). A folder now counts only when three quarters of its dates are within 5 years of the middle one. The people of the test were measured again to check the final code, not to choose: the results of the table hold, in a mixed folder or not. In a mixed folder, 1.32.1 was right 49 % of the time on a Mac and 35 % on Windows.
+
+**A mistake of the measure.** The first run on the test counted one group of four people twice and left another one out, then stopped before Windows. The script was fixed and run again with the same frozen code. The first result on a Mac was almost the same: 86 % of the periods right, and a score better by 25.8.
+
+## A learned model for the same event (refused)
+
+**Question.** Which photos of a folder come from the same moment, when each photographer has a collection of real events and single photos?
+
+**People.** 40 photographers: 15 for training, 7 for validation, 18 for the test. No almost identical photos were found across the parts.
+
+**Rule.** On a Mac, more links found than 1.32.0 in mixed collections, and at most 10 % of wrong links.
+
+| Test on a Mac      | Links found, mixed | Wrong links, mixed | Links found, in order | Wrong links, in order |
+| ------------------ | ------------------ | ------------------ | --------------------- | --------------------- |
+| 1.32.0, still used | 4 %                | 20 %               | 13 %                  | 10 %                  |
+| Learned model      | 15 %               | 49 %               | 38 %                  | 31 %                  |
+
+It finds more and makes too many mistakes, so it was not published. On validation it had only 5 % of wrong links in mixed collections. Two photographers of the test make three quarters of the mistakes. One of them takes planes at the same airport on many days: the same place and the same subject are not the same day. Without these two, 26 % of the links would still be wrong. On Windows the model finds almost nothing in mixed collections.
+
+**For the next try.** New photographers, more of them in validation, and some who go back to the same places.
