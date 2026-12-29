@@ -128,9 +128,9 @@ describe("FamilyDialog", () => {
       },
     };
     let savedCount = 0;
-    render(
+    const dialog = (photoCount: number) => (
       <FamilyDialog
-        filePaths={Array.from({ length: 51 }, (_, index) => `/archive/${index}.jpg`)}
+        filePaths={Array.from({ length: photoCount }, (_, index) => `/archive/${index}.jpg`)}
         knownPeople={[]}
         language="fr"
         t={t}
@@ -139,10 +139,14 @@ describe("FamilyDialog", () => {
           savedCount = result.updatedCount;
         }}
         onClose={() => undefined}
-      />,
+      />
     );
+    const { rerender } = render(dialog(501));
     const create = screen.getByText<HTMLButtonElement>(t.familyCreate);
     expect(create.disabled).toBe(true);
+    rerender(dialog(51));
+    expect(create.disabled).toBe(false);
+    expect(screen.getByText(fill(t.familyParts, { count: 2, most: 50 }))).toBeTruthy();
     expect(await screen.findByText(/K7Q/)).toBeTruthy();
 
     const text = "Photo 1\nQuand : 1962\nCode : K7Q";

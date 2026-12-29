@@ -1,12 +1,14 @@
 //! The questionnaire as one web page, which works without a connection and sends nothing by itself.
 
-use super::{Labels, Sheet, SheetPhoto};
+use super::{Answers, Labels, Sheet, SheetPhoto};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fmt::Write;
 
 const TEMPLATE: &str = include_str!("page.html");
+/// What comes before the words of the page, in the template.
+const WORDS: &str = "<script type=\"application/json\" id=\"words\">";
 
 pub fn write(sheet: &Sheet) -> String {
     let labels = sheet.labels;
@@ -16,6 +18,8 @@ pub fn write(sheet: &Sheet) -> String {
         "title": labels.title,
         "code": sheet.code,
         "codeLabel": labels.code,
+        "key": sheet.key,
+        "keyLabel": labels.key,
         "colon": labels.colon,
         "fileName": format!("{} - {}.txt", labels.file_name, sheet.code),
         "copied": labels.copied,
@@ -37,6 +41,14 @@ pub fn write(sheet: &Sheet) -> String {
     }
     page.push_str(rest);
     page
+}
+
+/// The code and the key of a page that Verso made. The answers are not in it: a browser keeps them.
+pub fn read(text: &str) -> Option<Answers> {
+    let (_, words) = text.split_once(WORDS)?;
+    let words: Value = serde_json::from_str(words.split_once("</script>")?.0).ok()?;
+    let word = |name: &str| words[name].as_str().unwrap_or_default().to_string();
+    Some(Answers { code: word("code"), key: word("key"), ..Answers::default() })
 }
 
 fn word(labels: &Labels, name: &str) -> &'static str {

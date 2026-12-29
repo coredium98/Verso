@@ -217,8 +217,8 @@ struct AppText: Equatable, Sendable {
     var openAnswers: String { text("Open", "Ouvrir") }
     var openAnswersMessage: String {
         text(
-            "Choose the text file or the PDF that holds the answers.",
-            "Choisissez le fichier texte ou le PDF qui contient les réponses."
+            "Choose the text file or the PDF that holds the answers. The questionnaire itself also works, to type what is on paper.",
+            "Choisissez le fichier texte ou le PDF qui contient les réponses. Le questionnaire lui-même va aussi, pour écrire ce qui est sur papier."
         )
     }
     var importContacts: String { text("Import…", "Importer…") }

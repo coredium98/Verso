@@ -1,12 +1,13 @@
 //! Makes the questionnaires for the family, and finds the photos that their answers are about.
 
+use super::find_photo::Wanted;
 use super::{iso_now, now_ms, Problem, RuleBook};
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::naming::MediaKind;
 use crate::photo_index::unnamed_regions;
 use crate::questionnaire::{
-    pictures, read_answers, Answers, Labels, Question, Questionnaire, Sheet, SheetPhoto, MAX_FACES,
-    MAX_PHOTOS,
+    key_of, photos_of_key, pictures, read_answers, Answers, Labels, Question, Questionnaire, Sheet,
+    SheetPhoto, MAX_ASKED, MAX_FACES, MAX_PHOTOS,
 };
 use crate::safe_file::free_path;
 use serde::{Deserialize, Serialize};
@@ -24,9 +25,6 @@ pub struct NewQuestionnaire {
     /// A PDF to print, or to fill on screen.
     #[serde(default)]
     pub pdf: bool,
-    /// Copies that the Mac app made of the photos, since only macOS opens some formats.
-    #[serde(default)]
-    pub pictures: HashMap<PathBuf, PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -70,7 +68,7 @@ pub struct AnsweredQuestionnaire {
     pub code: String,
     pub from: String,
     pub photos: Vec<AnsweredPhoto>,
-    /// Answers about photos that are not there anymore.
+    /// Answers about photos that are not in the watched folders.
     pub missing_count: usize,
 }
 
@@ -108,36 +106,62 @@ impl RuleBook {
         folder: &Path,
     ) -> Result<WrittenQuestionnaire, String> {
         let asked = request.file_paths.len();
-        if asked > MAX_PHOTOS {
-            return Err(self.in_language(&Problem::TooManyQuestions { most: MAX_PHOTOS }));
+        if asked > MAX_ASKED {
+            return Err(self.in_language(&Problem::TooManyQuestions { most: MAX_ASKED }));
         }
         let mut items = self.read_photos(&request.file_paths);
         items.retain(|item| item.media_kind == MediaKind::Photo && !item.is_cloud_evicted);
-        let picture_of = |item: &MediaMetadataDTO| {
-            let path = PathBuf::from(&item.file_path);
-            request.pictures.get(&path).cloned().unwrap_or(path)
-        };
-        let pictures = pictures(&items.iter().map(picture_of).collect::<Vec<_>>());
-        let mut unnamed = unnamed_regions(&self.library.index, &items)?;
+        let mut written = WrittenQuestionnaire::default();
+        let parts = items.chunks(MAX_PHOTOS);
+        let count = parts.len();
+        for (index, part) in parts.enumerate() {
+            let part_of = (count > 1).then_some((index + 1, count));
+            written.photo_count += self.write_part(request, part, part_of, folder, &mut written.files)?;
+        }
+        if written.photo_count == 0 {
+            return Err(self.in_language(&Problem::NoPhotoToAsk));
+        }
+        written.skipped_count = asked - written.photo_count;
+        Ok(written)
+    }
+
+    /// Writes one questionnaire. Returns how many of its photos could be opened.
+    fn write_part(
+        &self,
+        request: &NewQuestionnaire,
+        items: &[MediaMetadataDTO],
+        part_of: Option<(usize, usize)>,
+        folder: &Path,
+        files: &mut Vec<PathBuf>,
+    ) -> Result<usize, String> {
+        let paths: Vec<PathBuf> = items.iter().map(|item| PathBuf::from(&item.file_path)).collect();
+        let pictures = pictures(&paths);
+        let mut unnamed = unnamed_regions(&self.library.index, items)?;
         let mut questions = Vec::new();
         let mut photos = Vec::new();
         for (item, picture) in items.iter().zip(pictures) {
             let Some(picture) = picture else { continue };
             let mut faces = unnamed.remove(&item.file_path).unwrap_or_default();
             faces.truncate(MAX_FACES);
-            questions.push(Question { path: item.file_path.clone().into(), faces: faces.clone() });
+            questions.push(Question {
+                path: item.file_path.clone().into(),
+                taken: item.capture_date_raw.clone(),
+                look: picture.look,
+                faces: faces.clone(),
+            });
             photos.push(SheetPhoto { picture, faces, known_people: people_of(item) });
         }
         if photos.is_empty() {
-            return Err(self.in_language(&Problem::NoPhotoToAsk));
+            return Ok(0);
         }
 
         let labels = Labels::of(&self.read(|state| state.ui_language.clone()));
         let code = self.questionnaires.new_code(now_ms());
-        let sheet = Sheet { labels, code: code.clone(), photos };
+        let sheet = Sheet { labels, code: code.clone(), key: key_of(&questions), photos };
         // No question mark: Windows refuses it in a name.
-        let stem = format!("{} - {code}", labels.title.trim_end_matches([' ', '?']));
-        let mut files = Vec::new();
+        let title = labels.title.trim_end_matches([' ', '?']);
+        let part = part_of.map(|(number, count)| format!(" {number}-{count}")).unwrap_or_default();
+        let stem = format!("{title}{part} - {code}");
         let mut save = |extension: &str, content: &[u8]| {
             let file = free_path(folder, &stem, extension);
             let problem = |detail| Problem::NotWritten { name: name_of(&file), detail };
@@ -157,11 +181,11 @@ impl RuleBook {
         self.questionnaires
             .add(made)
             .map_err(|detail| self.in_language(&Problem::NotSaved { detail }))?;
-        Ok(WrittenQuestionnaire { files, photo_count, skipped_count: asked - photo_count })
+        Ok(photo_count)
     }
 
     pub fn read_questionnaire(&self, source: &AnswerSource) -> Result<AnsweredQuestionnaire, String> {
-        let is_typed = source.code.is_some();
+        let mut is_typed = source.code.is_some();
         let mut name = String::new();
         let answers = if let Some(code) = &source.code {
             Answers { code: code.clone(), ..Answers::default() }
@@ -172,12 +196,24 @@ impl RuleBook {
         } else {
             Answers::from_text(source.text.as_deref().unwrap_or_default())
         };
-        if !is_typed && answers.is_empty() {
-            return Err(self.in_language(&Problem::NoAnswers { name }));
-        }
-        let Some(questionnaire) = self.questionnaires.find(&answers.code) else {
-            return Err(self.in_language(&Problem::UnknownQuestionnaire { code: answers.code }));
+        let is_empty = !is_typed && answers.is_empty();
+        let mut questionnaire = match self.questionnaires.find(&answers.code) {
+            Some(_) if is_empty => return Err(self.in_language(&Problem::NoAnswers { name })),
+            Some(known) => known,
+            None => match self.learn_questionnaire(&answers)? {
+                Some(learned) => {
+                    // An empty one is now known here, to type or to paste its answers.
+                    is_typed |= is_empty;
+                    learned
+                }
+                None if is_empty => return Err(self.in_language(&Problem::NoAnswers { name })),
+                None => {
+                    return Err(self.in_language(&Problem::UnknownQuestionnaire { code: answers.code }));
+                }
+            },
         };
+        let is_answered = |index: usize| is_typed || answers.photos.contains_key(&(index + 1));
+        self.find_questions(&mut questionnaire, is_answered)?;
 
         let questions = questionnaire.photos.into_iter().enumerate();
         let answered: Vec<_> = questions
@@ -189,7 +225,8 @@ impl RuleBook {
             })
             .collect();
         let paths = answered.iter().map(|(_, question, _)| question.path.clone());
-        let paths: Vec<PathBuf> = paths.filter(|path| path.exists()).collect();
+        let paths: Vec<PathBuf> =
+            paths.filter(|path| path.is_absolute() && path.exists()).collect();
         let items = self.read_photos(&paths).into_iter();
         let mut items: HashMap<_, _> =
             items.map(|item| (PathBuf::from(&item.file_path), item)).collect();
@@ -221,7 +258,52 @@ impl RuleBook {
         })
     }
 
-    fn read_photos(&self, paths: &[PathBuf]) -> Vec<MediaMetadataDTO> {
+    /// Another computer made this questionnaire. Its key says what the photos look like.
+    fn learn_questionnaire(&self, answers: &Answers) -> Result<Option<Questionnaire>, String> {
+        let code = &answers.code;
+        let is_code = (1..=16).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric());
+        let Some(photos) = photos_of_key(&answers.key).filter(|_| is_code) else {
+            return Ok(None);
+        };
+        let learned = Questionnaire { code: code.clone(), created_at: iso_now(), photos };
+        self.questionnaires
+            .add(learned.clone())
+            .map_err(|detail| self.in_language(&Problem::NotSaved { detail }))?;
+        Ok(Some(learned))
+    }
+
+    /// Looks for the photos that are not at their place, and remembers where they are.
+    fn find_questions(
+        &self,
+        questionnaire: &mut Questionnaire,
+        is_answered: impl Fn(usize) -> bool,
+    ) -> Result<(), String> {
+        let photos = questionnaire.photos.iter_mut().enumerate();
+        let lost = photos.filter(|(index, photo)| is_answered(*index) && !photo.is_found());
+        let mut lost: Vec<&mut Question> = lost.map(|(_, photo)| photo).collect();
+        let wanted: Vec<Wanted> = lost
+            .iter()
+            .map(|photo| Wanted {
+                name: name_of(&photo.path),
+                taken: photo.taken.clone(),
+                look: photo.look,
+            })
+            .collect();
+        let found = self.find_photos(&wanted)?;
+        if found.iter().all(Option::is_none) {
+            return Ok(());
+        }
+        for (photo, path) in lost.iter_mut().zip(found) {
+            if let Some(path) = path {
+                photo.path = path;
+            }
+        }
+        // Without it, Verso only looks for them again the next time.
+        let _ = self.questionnaires.place(&questionnaire.code, &questionnaire.photos);
+        Ok(())
+    }
+
+    pub(super) fn read_photos(&self, paths: &[PathBuf]) -> Vec<MediaMetadataDTO> {
         self.library.read(paths.iter().map(|path| (path.clone(), String::new())).collect())
     }
 }

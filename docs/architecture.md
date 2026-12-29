@@ -89,9 +89,12 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 
 `crates/verso-core/src/questionnaire/` writes the page and the PDF, and reads the answers. `rules/questionnaire.rs` connects them to the photos.
 
-- `questionnaires.json`, beside the state file, keeps the path and the faces of the photos behind each code. The files only hold numbers, so the answers must be read on the computer that asked.
+- `questionnaires.json`, beside the state file, keeps the path and the faces of the photos behind each code.
+- A questionnaire has 50 photos at most, so that it goes through email. A larger choice, up to 500, becomes several questionnaires, each with its own code.
+- The page, the PDF and the saved answers also carry a key (`questionnaire/key.rs`): for each photo, its name, its date, its perceptual hash and the place of its faces, but never its folder. Another computer that has the same photos learns the questionnaire from it. A pasted message only has the code: opening the page or the PDF once is then enough.
+- `rules/find_photo.rs` finds these photos, and those that another program moved: the same name with the same date or a similar picture, else the only photo that looks the same. When several photos can be the right one, it answers with none. Photos that Verso never analyzed are only recognized by their name.
 - The page is one file without any network access. Its answers are plain text (`Photo 1`, `Face 2: Paul`, `Code: …`), which also survives an email. The PDF has form fields with the same names.
-- On the Mac, macOS makes the JPEG copies of the photos, because the core does not open HEIC.
+- `system_media.rs` opens HEIC and camera RAW photos with ImageIO on the Mac and with Windows Imaging elsewhere, so the core opens the same photos on both.
 - `utils/familyAnswers.ts` turns an answer into a patch. It fills empty fields only, and keeps in the story a date that Verso does not understand. Places are looked up offline.
 
 ## Contacts

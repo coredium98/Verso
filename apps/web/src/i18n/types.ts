@@ -488,6 +488,7 @@ export interface TranslationCatalog {
   familyPdf: string;
   familyPdfNote: string;
   familyTooMany: string;
+  familyParts: string;
   familyCreate: string;
   familyCreating: string;
   familyReadHeading: string;

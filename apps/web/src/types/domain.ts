@@ -164,7 +164,7 @@ export interface AnsweredQuestionnaireDTO {
   code: string;
   from: string;
   photos: AnsweredPhotoDTO[];
-  /** Answers about photos that are not there anymore. */
+  /** Answers about photos that are not in the watched folders. */
   missingCount: number;
 }
 

@@ -71,7 +71,8 @@ try {
   fields.forEach((field, index) => { field.value = values[index] ?? ""; });
 } catch {}
 
-function answers() {
+/** Only a file has the key: in a message, it would be a long line that nobody understands. */
+function answers(isFile) {
   const lines = [];
   let photo = "";
   for (const field of fields) {
@@ -85,9 +86,11 @@ function answers() {
     // Verso takes an indented line as the rest of the one above.
     lines.push(`${field.dataset.label}${words.colon} ${text.split(/\r?\n/).join("\n    ")}`);
   }
-  return [words.title, ...lines, "", `${words.codeLabel}${words.colon} ${words.code}`, ""].join("\n");
+  const ending = [`${words.codeLabel}${words.colon} ${words.code}`, ""];
+  if (isFile) ending.unshift(`${words.keyLabel}${words.colon} ${words.key}`);
+  return [words.title, ...lines, "", ...ending].join("\n");
 }
-const answerFile = () => new File([answers()], words.fileName, { type: "text/plain" });
+const answerFile = () => new File([answers(true)], words.fileName, { type: "text/plain" });
 
 document.getElementById("save").addEventListener("click", () => {
   const link = document.createElement("a");
@@ -99,10 +102,10 @@ document.getElementById("save").addEventListener("click", () => {
 });
 document.getElementById("copy").addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(answers());
+    await navigator.clipboard.writeText(answers(false));
   } catch {
     const area = document.createElement("textarea");
-    area.value = answers();
+    area.value = answers(false);
     document.body.append(area);
     area.select();
     document.execCommand("copy");

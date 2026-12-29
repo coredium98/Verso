@@ -16,8 +16,9 @@ import { DialogError } from "../DialogError";
 import { SfIcon } from "../SfIcons";
 import { AnswerReviewDialog } from "./AnswerReviewDialog";
 
-/** Same limit as the core: a larger file does not go through email. */
-const MAX_PHOTOS = 50;
+/** Same limits as the core. A larger questionnaire does not go through email. */
+const PHOTOS_EACH = 50;
+const MAX_PHOTOS = 500;
 
 interface FamilyDialogProps {
   filePaths: string[];
@@ -47,6 +48,7 @@ export function FamilyDialog({
   const { running, error, run } = useAction<"create" | "read">();
   const isBusy = running !== null;
   const isTooMany = filePaths.length > MAX_PHOTOS;
+  const partCount = Math.ceil(filePaths.length / PHOTOS_EACH);
 
   useEffect(() => {
     let isClosed = false;
@@ -126,6 +128,11 @@ export function FamilyDialog({
         {form(t.familyPdf, t.familyPdfNote, pdf, setPdf)}
         {isTooMany && (
           <p className="studio-date-invalid">{fill(t.familyTooMany, { most: MAX_PHOTOS })}</p>
+        )}
+        {partCount > 1 && !isTooMany && (
+          <p className="meta-muted">
+            {fill(t.familyParts, { count: partCount, most: PHOTOS_EACH })}
+          </p>
         )}
         <button
           type="button"

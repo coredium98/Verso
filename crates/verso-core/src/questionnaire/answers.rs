@@ -1,7 +1,7 @@
 //! What someone answered, read from a filled PDF or from the text that the page writes.
 
 use super::labels::Labels;
-use super::pdf;
+use super::{page, pdf};
 use crate::contacts::decode;
 use crate::naming::search_key;
 use std::collections::BTreeMap;
@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Answers {
     pub code: String,
+    /// What another computer needs to recognize the photos. Empty in a message.
+    pub key: String,
     pub from: String,
     /// By number, as printed: the first photo is 1.
     pub photos: BTreeMap<usize, PhotoAnswer>,
@@ -27,6 +29,7 @@ pub struct PhotoAnswer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     Code,
+    Key,
     From,
     Face(usize, usize),
     Others(usize),
@@ -44,10 +47,10 @@ impl PhotoAnswer {
 impl Answers {
     pub fn read(bytes: &[u8]) -> Self {
         if bytes.starts_with(b"%PDF") {
-            pdf::read(bytes)
-        } else {
-            Self::from_text(&decode(bytes))
+            return pdf::read(bytes);
         }
+        let text = decode(bytes);
+        page::read(&text).unwrap_or_else(|| Self::from_text(&text))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -60,6 +63,8 @@ impl Answers {
             let text = text.trim().to_string();
             match field {
                 Field::Code => answers.code = text.to_uppercase(),
+                // An email can cut a long line.
+                Field::Key => answers.key = text.split_whitespace().collect(),
                 Field::From => answers.from = text,
                 Field::Face(photo, face) => {
                     if !text.is_empty() {
@@ -131,6 +136,8 @@ fn labelled(line: &str, photo: usize) -> Option<(Field, &str)> {
     };
     let field = if is(|l| l.code) {
         Field::Code
+    } else if is(|l| l.key) {
+        Field::Key
     } else if is(|l| l.from) {
         Field::From
     } else if photo == 0 {

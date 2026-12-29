@@ -2,16 +2,20 @@
 //! answers.
 //!
 //! Verso remembers which photo and which face each number means, so the answers still find their
-//! photos after these were renamed or moved.
+//! photos after these were renamed or moved. The files also carry a key, for another computer that
+//! has the same photos.
 
 mod answers;
+mod key;
 mod labels;
 mod page;
 mod pdf;
 
 pub use answers::{Answers, PhotoAnswer};
+pub use key::{read as photos_of_key, write as key_of};
 pub use labels::Labels;
 
+use crate::ai_engine::compute_dhash64_image;
 use crate::metadata::FaceRegion;
 use crate::souvenir_pdf::load_jpeg;
 use crate::state_store::StateStore;
@@ -20,11 +24,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-/// More would make a file that most mail services refuse.
+/// Photos in one questionnaire. More would make a file that most mail services refuse, so a larger
+/// choice becomes several questionnaires.
 pub const MAX_PHOTOS: usize = 50;
+/// Photos in one request: ten questionnaires. Nobody would answer more.
+pub const MAX_ASKED: usize = 500;
 /// More would not leave space for the photo on its printed page.
 pub const MAX_FACES: usize = 32;
-const MAX_KEPT: usize = 100;
+const MAX_KEPT: usize = 200;
 const PICTURE_SIDE: u32 = 1400;
 const DECODERS: usize = 4;
 
@@ -40,7 +47,14 @@ pub struct Questionnaire {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Question {
+    /// Only a name for a photo that this computer has not found yet.
     pub path: PathBuf,
+    /// The date in the photo, when it was asked about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<String>,
+    /// The perceptual hash of the picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<u64>,
     /// Those without a name, in the order of their numbers.
     pub faces: Vec<FaceRegion>,
 }
@@ -49,7 +63,14 @@ pub struct Question {
 pub struct Sheet {
     pub labels: &'static Labels,
     pub code: String,
+    pub key: String,
     pub photos: Vec<SheetPhoto>,
+}
+
+impl Question {
+    pub fn is_found(&self) -> bool {
+        self.path.is_absolute() && self.path.is_file()
+    }
 }
 
 pub struct SheetPhoto {
@@ -62,6 +83,7 @@ pub struct Picture {
     pub jpeg: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    pub look: Option<u64>,
 }
 
 impl Sheet {
@@ -78,7 +100,8 @@ impl Sheet {
 pub fn pictures(files: &[PathBuf]) -> Vec<Option<Picture>> {
     let open = |file: &PathBuf| {
         let (jpeg, width, height) = load_jpeg(file, PICTURE_SIDE)?;
-        Some(Picture { jpeg, width, height })
+        let look = image::load_from_memory(&jpeg).ok().as_ref().map(compute_dhash64_image);
+        Some(Picture { jpeg, width, height, look })
     };
     thread::scope(|scope| {
         let parts = files.chunks(files.len().div_ceil(DECODERS).max(1));
@@ -123,6 +146,15 @@ impl Questionnaires {
         self.change(|all| {
             all.insert(0, questionnaire);
             all.truncate(MAX_KEPT);
+        })
+    }
+
+    /// Remembers where the photos of a questionnaire were found.
+    pub fn place(&self, code: &str, photos: &[Question]) -> Result<(), String> {
+        self.change(|all| {
+            if let Some(known) = all.iter_mut().find(|questionnaire| questionnaire.code == code) {
+                known.photos = photos.to_vec();
+            }
         })
     }
 

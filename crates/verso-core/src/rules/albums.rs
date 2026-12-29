@@ -90,7 +90,7 @@ fn follow(paths: &mut [PathBuf], moves: &[(PathBuf, PathBuf)]) {
 }
 
 /// Every photo of the watched folders, once each. The folder starts with the name of the watched one.
-fn everything(rules: &[FolderRule]) -> Vec<(PathBuf, String)> {
+pub(super) fn everything(rules: &[FolderRule]) -> Vec<(PathBuf, String)> {
     let mut seen = HashSet::new();
     let files = rules.iter().flat_map(|rule| {
         let files = list_media(rule.root(), rule.root(), true).into_iter();
