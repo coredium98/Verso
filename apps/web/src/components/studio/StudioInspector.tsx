@@ -17,9 +17,10 @@ import { CurrentDetailsCard } from "./CurrentDetailsCard";
 import { describeSelection } from "./currentDetails";
 import { DateCard } from "./DateCard";
 import { PeopleStoryCard } from "./PeopleStoryCard";
-import { DictationButton, PhotoTools } from "./PhotoTools";
+import { PhotoTools } from "./PhotoTools";
 import { PlaceCard } from "./PlaceCard";
 import { SuggestionRow } from "./SuggestionRow";
+import { VoiceStory } from "./VoiceStory";
 
 interface StudioInspectorProps {
   selection: PhotoSelection;
@@ -29,6 +30,8 @@ interface StudioInspectorProps {
   knownPeople: string[];
   isSaving: boolean;
   isSplitting: boolean;
+  /** Changes with the files of the folder. */
+  filesVersion: unknown;
   language: UILanguage;
   t: TranslationCatalog;
   onOpen: (filePath: string) => void;
@@ -40,6 +43,7 @@ interface StudioInspectorProps {
   onRotate: (degreesClockwise: number) => void;
   onRate: (rating: number) => void;
   onApply: (thenNext: boolean) => void;
+  onRemoveVoice: (filePath: string, voicePath: string) => void;
   onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
   onStatusNotice: (message: string) => void;
@@ -55,6 +59,7 @@ export function StudioInspector({
   knownPeople,
   isSaving,
   isSplitting,
+  filesVersion,
   language,
   t,
   onOpen,
@@ -65,6 +70,7 @@ export function StudioInspector({
   onRotate,
   onRate,
   onApply,
+  onRemoveVoice,
   onDismissScan,
   onDismiss,
   onStatusNotice,
@@ -152,7 +158,18 @@ export function StudioInspector({
             onRestore={onRestore}
             onSplit={onSplit}
           />
-          <DictationButton language={language} t={t} onDone={fillFromSpeech} onError={onError} />
+          <VoiceStory
+            // Another photo stops the recording, which stays with the photo it is about.
+            key={single?.filePath ?? "several photos"}
+            filePath={single?.mediaKind === "photo" ? single.filePath : null}
+            version={filesVersion}
+            language={language}
+            t={t}
+            onStory={fillFromSpeech}
+            onStatusNotice={onStatusNotice}
+            onRemove={onRemoveVoice}
+            onError={onError}
+          />
         </>
       )}
 

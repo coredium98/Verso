@@ -2,6 +2,17 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.20.0] - 2026-12-28
+
+### Added
+
+- When a person tells the story of a photo on the Mac, their voice stays beside the photo as an ordinary sound file (`Chalet-1.jpg` and `Chalet-1.m4a`). It follows the photo when Verso renames it, moves it, puts it in the trash or restores it.
+- The side panel plays the voice and can put it in the trash, on the Mac and on Windows. The photo does not change.
+
+### Changed
+
+- Choosing another photo while telling a story stops the recording, which stays with the photo it is about.
+
 ## [1.19.1] - 2026-12-28
 
 ### Fixed

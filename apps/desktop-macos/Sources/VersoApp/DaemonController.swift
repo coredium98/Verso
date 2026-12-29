@@ -80,6 +80,32 @@ final class DaemonController {
         }
     }
 
+    // MARK: - Voice
+
+    /// Listens to the story of a photo. Returns whether the voice will stay beside it.
+    func startStory(language: String, photo: String?) async throws -> Bool {
+        _ = await finishStory()
+        // Nothing can be added beside protected originals.
+        let recorded = folders.state.masterFilesLocked ? nil : photo
+        return try await VoiceStoryController.shared.startDictation(language: language, recordingFor: recorded)
+    }
+
+    /// Stops listening, then keeps the voice.
+    func finishStory() async -> VoiceDictationStopResultDTO {
+        let story = VoiceStoryController.shared.stopDictation()
+        var isVoiceKept = false
+        if let photo = story.photo {
+            do {
+                if let recording = try await story.recording() {
+                    isVoiceKept = await folders.keepVoice(recording, beside: photo)
+                }
+            } catch {
+                await folders.change("reportProblem", ["detail": error.localizedDescription])
+            }
+        }
+        return VoiceDictationStopResultDTO(transcript: story.transcript, isVoiceKept: isVoiceKept)
+    }
+
     // MARK: - Folders
 
     /// Asks for folders to watch. Returns the last one.

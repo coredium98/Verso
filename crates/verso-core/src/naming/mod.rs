@@ -76,7 +76,7 @@ pub enum MediaKind {
     Other,
 }
 
-const PHOTO_EXTENSIONS: &[&str] = &[
+pub const PHOTO_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp", "gif", "bmp", "dng", "raw", "cr2",
     "cr3", "nef", "arw", "orf", "raf", "rw2", "pef", "avif", "jxl", "psd",
 ];

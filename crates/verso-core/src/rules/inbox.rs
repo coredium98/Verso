@@ -5,11 +5,11 @@ use super::model::FolderRule;
 use super::problem::Problem;
 use super::RuleBook;
 use crate::naming::{
-    is_hidden_or_temp, new_folder_name, same_name, split_extension, suggest_ignored_prefix,
+    is_hidden_or_temp, new_folder_name, same_name, suggest_ignored_prefix,
     InboxGroup, RuleTargetMode,
 };
-use crate::safe_file::{free_path, stays_inside};
-use crate::sidecar::rename_photo;
+use crate::safe_file::stays_inside;
+use crate::sidecar::{free_path, rename_photo};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
@@ -151,8 +151,7 @@ impl RuleBook {
             if !is_direct || !from.is_file() {
                 continue;
             }
-            let (stem, extension) = split_extension(name);
-            let to = free_path(&folder, stem, extension);
+            let to = free_path(&folder, name);
             match rename_photo(&from, &to) {
                 Ok(()) => moves.push((from, to)),
                 Err(error) => {

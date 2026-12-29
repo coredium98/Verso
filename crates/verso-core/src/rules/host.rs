@@ -69,6 +69,12 @@ struct ApplePhoto {
 }
 
 #[derive(Deserialize)]
+struct Recording {
+    photo: PathBuf,
+    recording: PathBuf,
+}
+
+#[derive(Deserialize)]
 struct HostProblem {
     detail: String,
 }
@@ -106,6 +112,8 @@ impl RuleBook {
                 self.remember_apple_photo(photo.path, photo.id);
                 answer(())
             }),
+            "keepVoice" => parse(command, payload)
+                .and_then(|r: Recording| answer(self.keep_voice(&r.photo, &r.recording))),
             "lookAgain" => answer(milliseconds(self.look_again())),
             "latestActionKind" => answer(self.latest_action_kind()),
             "reportProblem" => parse(command, payload).and_then(|problem: HostProblem| {

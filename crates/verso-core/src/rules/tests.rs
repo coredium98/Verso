@@ -669,3 +669,74 @@ fn a_raw_photo_and_its_sidecar_come_back_from_the_trash_together() {
     assert!(snapshot["lastError"].is_null(), "{snapshot}");
     assert!(path.is_file() && path.with_extension("xmp").is_file());
 }
+
+#[test]
+fn the_voice_of_a_photo_follows_it_everywhere() {
+    let archive = Archive::new(&["Lac/IMG_1.jpg", "Lac/IMG_2.jpg", "Été/IMG_1.heic", "Été/IMG_1.m4a"]);
+    let exists = |file: &str| archive.root.join(file).is_file();
+    let recording = archive.root.with_extension("recording.m4a");
+    fs::write(&recording, "Mamie raconte").unwrap();
+    let photo = archive.root.join("Lac/IMG_1.jpg");
+    assert!(archive.book.keep_voice(&photo, &recording));
+    assert_eq!(archive.names("Lac"), ["IMG_1.jpg", "IMG_2.jpg"], "a voice is not a photo");
+
+    let voice = archive.call("getPhotoVoice", json!({ "filePath": photo }));
+    assert_eq!(voice, json!({ "path": photo.with_extension("m4a"), "sound": null }));
+    let voice = archive.call("getPhotoVoice", json!({ "filePath": photo, "withSound": true }));
+    assert_eq!(voice["sound"], "data:audio/mp4;base64,TWFtaWUgcmFjb250ZQ==");
+    let silent = archive.root.join("Lac/IMG_2.jpg");
+    let voice = archive.call("getPhotoVoice", json!({ "filePath": silent, "withSound": true }));
+    assert_eq!(voice, json!({ "path": null, "sound": null }));
+
+    archive.call("renamePhoto", json!({ "filePath": photo, "name": "Quai" }));
+    assert!(exists("Lac/Quai.jpg") && exists("Lac/Quai.m4a") && !exists("Lac/IMG_1.m4a"));
+    let snapshot = archive.call("renamePhoto", json!({ "filePath": silent, "name": "Quai" }));
+    assert!(!snapshot["lastError"].is_null());
+    archive.call("undoLatestBatch", json!({}));
+    assert!(exists("Lac/IMG_1.jpg") && exists("Lac/IMG_1.m4a"));
+
+    // The other photo named IMG_1 keeps its own voice.
+    archive.call("movePhotos", json!({ "filePaths": [photo], "relativePath": "Été" }));
+    let names = archive.names("Été");
+    let moved = names.iter().find(|name| name.ends_with(".jpg")).unwrap();
+    let moved = archive.root.join("Été").join(moved).with_extension("m4a");
+    assert_eq!(fs::read(moved).unwrap(), b"Mamie raconte", "{names:?}");
+    assert!(exists("Été/IMG_1.m4a"));
+    fs::remove_file(recording).unwrap();
+}
+
+#[test]
+fn a_voice_is_refused_outside_the_watched_folders_and_when_originals_are_protected() {
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/b.mov"]);
+    let recording = archive.root.with_extension("refused.m4a");
+    fs::write(&recording, "voice").unwrap();
+    let keep = |photo: &Path| {
+        let is_kept = archive.book.keep_voice(photo, &recording);
+        let error = archive.call("getSnapshot", json!({}))["lastError"].to_string();
+        assert!(is_kept || error.contains("refused.m4a"), "{error}");
+        is_kept
+    };
+    assert!(!keep(&archive.root.with_extension("jpg")));
+    assert!(!keep(&archive.root.join("Lac/b.mov")));
+    archive.call("setMasterFilesLocked", json!({ "locked": true }));
+    assert!(!keep(&archive.root.join("Lac/a.jpg")));
+    assert_eq!(fs::read_dir(archive.root.join("Lac")).unwrap().count(), 2);
+    fs::remove_file(recording).unwrap();
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn a_voice_in_the_trash_comes_back_alone_or_with_its_photo() {
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/a.m4a"]);
+    let photo = archive.root.join("Lac/a.jpg");
+    let voice = photo.with_extension("m4a");
+    for command in ["removePhotoVoice", "trashPhotos"] {
+        let payload = json!({ "filePath": photo, "filePaths": [photo] });
+        let snapshot = archive.call(command, payload);
+        assert!(snapshot["lastError"].is_null() && !voice.exists(), "{snapshot}");
+        assert_eq!(photo.exists(), command == "removePhotoVoice");
+        let snapshot = archive.call("undoLatestBatch", json!({}));
+        assert!(snapshot["lastError"].is_null(), "{snapshot}");
+        assert!(photo.is_file() && voice.is_file());
+    }
+}

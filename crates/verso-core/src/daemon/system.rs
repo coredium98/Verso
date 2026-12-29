@@ -57,9 +57,10 @@ impl VersoDaemon {
             "createContact" => Ok(refuse_contact(request)),
             "startVoiceDictation" => Ok(json!({
                 "started": false,
+                "keepsVoice": false,
                 "error": "Native offline voice dictation requires macOS Speech framework or Windows Speech Recognition."
             })),
-            "stopVoiceDictation" => Ok(json!({ "transcript": "" })),
+            "stopVoiceDictation" => Ok(json!({ "transcript": "", "isVoiceKept": false })),
             _ => return None,
         })
     }

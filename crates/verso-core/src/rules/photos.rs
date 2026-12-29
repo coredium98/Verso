@@ -6,14 +6,30 @@ use super::model::{rule_for_folder, FolderRule, RecordKind};
 use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::{new_folder_name, same_name, split_extension, text::with_extension};
-use crate::safe_file::free_path;
-use crate::sidecar::{self, rename_photo};
+use crate::sidecar::{companions, free_path, rename_photo};
 use crate::system_trash;
+use crate::voice;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().to_string()
+}
+
+fn put_in_trash(file: &Path) -> Result<Option<PathBuf>, Problem> {
+    system_trash::put(file).map_err(|detail| Problem::NotTrashed { name: name_of(file), detail })
+}
+
+/// Without its place in the trash, only the system can bring a file back.
+fn remember_trashed(
+    batch: &mut RenameBatch,
+    rule: &FolderRule,
+    file: &Path,
+    trashed: Option<PathBuf>,
+) {
+    if let Some(trashed) = trashed {
+        batch.remember(rule, file, &trashed, RecordKind::Trash);
+    }
 }
 
 impl RuleBook {
@@ -63,6 +79,11 @@ impl RuleBook {
             if !same_name(&new_name, &name) && target.symlink_metadata().is_ok() {
                 return Err(Problem::NameTaken { name: new_name });
             }
+            // The photo must not take the voice of another one.
+            let voice = voice::existing(&target).filter(|_| !same_name(&new_name, &name));
+            if let Some(voice) = voice {
+                return Err(Problem::NameTaken { name: name_of(&voice) });
+            }
             rename_photo(path, &target)
                 .map_err(|error| Problem::NotRenamed { name, detail: error.to_string() })?;
             batch.remember(rule, path, &target, RecordKind::Rename);
@@ -93,8 +114,7 @@ impl RuleBook {
                 return Ok(());
             }
             let name = name_of(path);
-            let (stem, extension) = split_extension(&name);
-            let to = free_path(&folder, stem, extension);
+            let to = free_path(&folder, &name);
             rename_photo(path, &to)
                 .map_err(|error| Problem::NotMoved { name, detail: error.to_string() })?;
             arrived.insert(name_of(&to));
@@ -116,22 +136,54 @@ impl RuleBook {
     pub fn trash_photos(&self, paths: &[PathBuf]) {
         let _action = lock(&self.actions);
         let batch = self.act_on_photos(paths, |batch, rule, path| {
-            let put = |file: &Path| {
-                system_trash::put(file)
-                    .map_err(|detail| Problem::NotTrashed { name: name_of(file), detail })
-            };
-            let sidecar = sidecar::existing(path);
-            let trashed = put(path)?;
-            let sidecar = sidecar.map(|file| put(&file).map(|trashed| (file, trashed))).transpose();
+            let companions = companions(path);
+            let trashed = put_in_trash(path)?;
+            let mut result = Ok(());
+            for file in companions {
+                match put_in_trash(&file) {
+                    Ok(trashed) => remember_trashed(batch, rule, &file, trashed),
+                    Err(problem) => result = Err(problem),
+                }
+            }
             // The photo comes last: the latest record is the one that the person sees first.
-            // Without its place in the trash, only the system can bring a file back.
-            if let Ok(Some((file, Some(trashed)))) = &sidecar {
-                batch.remember(rule, file, trashed, RecordKind::Trash);
+            remember_trashed(batch, rule, path, trashed);
+            result
+        });
+        if let Some(batch) = batch {
+            self.commit(batch, |_, _| {});
+        }
+    }
+
+    /// Keeps what a person just said beside the photo. An older recording goes to the trash.
+    pub fn keep_voice(&self, photo: &Path, recording: &Path) -> bool {
+        let _action = lock(&self.actions);
+        let batch = self.act_on_photos(&[photo.to_path_buf()], |_, _, photo| {
+            if let Some(older) = voice::existing(photo) {
+                put_in_trash(&older)?;
             }
-            if let Some(trashed) = trashed {
-                batch.remember(rule, path, &trashed, RecordKind::Trash);
+            voice::keep(photo, recording)
+                .map_err(|error| Problem::Other { detail: error.to_string() })
+        });
+        let refusal = batch.map_or(Some(Problem::MasterFilesLocked), |batch| batch.problem);
+        let Some(refusal) = refusal else { return true };
+        // Nobody can say the same thing twice: the person must know where the recording is.
+        self.report(Some(Problem::VoiceNotKept {
+            name: name_of(photo),
+            recording: recording.display().to_string(),
+            detail: self.read(|state| refusal.message(&state.ui_language)),
+        }));
+        false
+    }
+
+    /// Puts the voice of a photo in the trash. The photo stays.
+    pub fn remove_voice(&self, photo: &Path) {
+        let _action = lock(&self.actions);
+        let batch = self.act_on_photos(&[photo.to_path_buf()], |batch, rule, photo| {
+            if let Some(voice) = voice::existing(photo) {
+                let trashed = put_in_trash(&voice)?;
+                remember_trashed(batch, rule, &voice, trashed);
             }
-            sidecar.map(drop)
+            Ok(())
         });
         if let Some(batch) = batch {
             self.commit(batch, |_, _| {});

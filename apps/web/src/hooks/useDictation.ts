@@ -5,14 +5,24 @@ import { useLatest } from "./useLatest";
 
 interface DictationOptions {
   language: UILanguage;
+  /** The photo that the voice stays with. */
+  filePath: string | null;
   unavailableMessage: string;
-  onDone: (transcript: string) => void;
+  /** Without words, the voice can still be kept. */
+  onDone: (transcript: string, isVoiceKept: boolean) => void;
   onError: (error: unknown) => void;
 }
 
 /** Writes what the person says. The Mac recognizes the voice itself. */
-export function useDictation({ language, unavailableMessage, onDone, onError }: DictationOptions) {
+export function useDictation({
+  language,
+  filePath,
+  unavailableMessage,
+  onDone,
+  onError,
+}: DictationOptions) {
   const [isListening, setIsListening] = useState(false);
+  const [keepsVoice, setKeepsVoice] = useState(false);
   const [transcript, setTranscript] = useState("");
 
   useEffect(() => versoBridge.onVoiceTranscript((event) => setTranscript(event.transcript)), []);
@@ -28,9 +38,10 @@ export function useDictation({ language, unavailableMessage, onDone, onError }: 
 
   const start = async () => {
     setTranscript("");
-    const { started, error } = await versoBridge.invoke("startVoiceDictation", { language });
-    if (started) setIsListening(true);
-    else onError(error ?? unavailableMessage);
+    const answer = await versoBridge.invoke("startVoiceDictation", { language, filePath });
+    setKeepsVoice(answer.keepsVoice);
+    if (answer.started) setIsListening(true);
+    else onError(answer.error ?? unavailableMessage);
   };
 
   const stop = async () => {
@@ -38,11 +49,12 @@ export function useDictation({ language, unavailableMessage, onDone, onError }: 
     const result = await versoBridge.invoke("stopVoiceDictation");
     const text = result.transcript.trim() || transcript.trim();
     setTranscript("");
-    if (text) onDone(text);
+    onDone(text, result.isVoiceKept);
   };
 
   return {
     isListening,
+    keepsVoice,
     transcript,
     toggle: () => void (isListening ? stop() : start()).catch(onError),
   };

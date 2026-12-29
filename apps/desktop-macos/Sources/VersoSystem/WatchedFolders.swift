@@ -155,6 +155,18 @@ public final class WatchedFolders {
         await refresh()
     }
 
+    /// Puts a recording beside its photo. When it fails, the interface says why.
+    public func keepVoice(_ recording: URL, beside photo: String) async -> Bool {
+        let request = ["photo": photo, "recording": recording.path]
+        let isKept: Bool? = try? await core.inBackground { try $0.call("keepVoice", request) }
+        guard isKept == true else {
+            pushSnapshot()
+            return false
+        }
+        try? FileManager.default.removeItem(at: recording)
+        return true
+    }
+
     private func send(_ command: String, _ payload: some Encodable & Sendable) async {
         _ = try? await core.inBackground { try $0.callJSON(command, payload) }
     }

@@ -766,6 +766,7 @@ export function VersoStudio({
             knownPeople={knownPeople}
             isSaving={isSaving}
             isSplitting={isSplitting}
+            filesVersion={rule}
             language={language}
             t={t}
             onOpen={openLoupe}
@@ -776,6 +777,7 @@ export function VersoStudio({
             onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
             onRate={(rating) => rate(selectedItems, rating)}
             onApply={(thenNext) => void applyDraft(thenNext)}
+            onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
             onDismissScan={dismissScanSuggestion}
             onDismiss={dismiss}
             onStatusNotice={onStatusNotice}

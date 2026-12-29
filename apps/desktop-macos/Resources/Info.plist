@@ -24,9 +24,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.19.1</string>
+    <string>1.20.0</string>
     <key>CFBundleVersion</key>
-    <string>46</string>
+    <string>47</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.photography</string>
     <key>LSMinimumSystemVersion</key>
@@ -44,7 +44,7 @@
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Verso adds the photos that you choose to Apple Photos, and finds those that you already sent.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Verso uses your microphone locally on your Mac so you can dictate the story, date, place, and people of your photos completely offline.</string>
+    <string>Verso listens only while you tell the story of a photo. The recording stays on your Mac, beside the photo.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Verso transcribes your spoken photo stories 100% locally on your Mac (on-device recognition only, zero audio sent to external servers).</string>
 </dict>

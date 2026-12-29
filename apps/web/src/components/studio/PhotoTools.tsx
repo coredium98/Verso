@@ -1,7 +1,5 @@
-import { useDictation } from "../../hooks/useDictation";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
-import { hasAppleServices } from "../../utils/platform";
+import type { MediaMetadataDTO } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
 
 interface PhotoToolsProps {
@@ -85,38 +83,5 @@ export function PhotoTools({
         </div>
       )}
     </>
-  );
-}
-
-interface DictationButtonProps {
-  language: UILanguage;
-  t: TranslationCatalog;
-  onDone: (transcript: string) => void;
-  onError: (error: unknown) => void;
-}
-
-/** Tells the story of the photo aloud. Only the Mac can listen. */
-export function DictationButton({ language, t, onDone, onError }: DictationButtonProps) {
-  const { isListening, transcript, toggle } = useDictation({
-    language,
-    unavailableMessage: t.voiceDictateUnavailable,
-    onDone,
-    onError,
-  });
-  if (!hasAppleServices()) return null;
-  return (
-    <div className="studio-voice-box">
-      <button
-        type="button"
-        className={`studio-voice-btn ${isListening ? "is-recording" : ""}`}
-        onClick={toggle}
-      >
-        <SfIcon name="mic" size={15} />
-        <span>{isListening ? t.voiceDictateStopButton : t.voiceDictateButton}</span>
-      </button>
-      {isListening && (
-        <span className="studio-voice-live">{transcript || t.voiceDictateListeningHint}</span>
-      )}
-    </div>
   );
 }

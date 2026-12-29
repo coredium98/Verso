@@ -22,65 +22,69 @@ When `mtime` is supplied, responses carry `Cache-Control: public, max-age=315360
 
 Main commands. `shared/schema/commands.json` holds the complete list.
 
-| Command                    | Payload                                                                                                  | Result                        |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `getSnapshot`              | `{}`                                                                                                     | `AppSnapshot`                 |
-| `pickAndAddFolder`         | `{ targetMode?: "subfolders" \| "directFolder" }`                                                        | `AppSnapshot`                 |
-| `updateRule`               | `UpdateRulePayload`                                                                                      | `AppSnapshot`                 |
-| `removeRule`               | `{ ruleID: string }`                                                                                     | `AppSnapshot`                 |
-| `setSubfolderOverride`     | `SetSubfolderOverridePayload`                                                                            | `AppSnapshot`                 |
-| `removeSubfolderOverride`  | `{ ruleID: string, relativePath: string }`                                                               | `AppSnapshot`                 |
-| `scanRuleNow`              | `{ ruleID: string }`                                                                                     | `AppSnapshot`                 |
-| `setGlobalPause`           | `{ paused: boolean }`                                                                                    | `AppSnapshot`                 |
-| `setShowMenuBarExtra`      | `{ visible: boolean }`                                                                                   | `AppSnapshot`                 |
-| `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                   | `AppSnapshot`                 |
-| `setLanguage`              | `{ language: "fr" \| "en" }`                                                                             | `AppSnapshot`                 |
-| `setPreferences`           | `Partial<PreferencesDTO>`: only what the person changed                                                  | `AppSnapshot`                 |
-| `updateWindow`             | `WindowStateDTO`: title, subtitle, tab, selection and folders. A field that is left out keeps its value. | `{ ok: boolean }`             |
-| `inspectMedia`             | `{ filePath: string }`                                                                                   | `MediaMetadataDTO \| null`    |
-| `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }`    | `MediaMetadataDTO[]`          |
-| `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO, undoGroupID?: string }`                            | `ApplyMetadataBatchResultDTO` |
-| `undoMetadataBatch`        | `{}`                                                                                                     | `ApplyMetadataBatchResultDTO` |
-| `quickLookMedia`           | `{ filePath: string }`                                                                                   | `{ ok: boolean }`             |
-| `revealInFinder`           | `{ path: string }`                                                                                       | `{ ok: boolean }`             |
-| `listPhotoApps`            | `{ filePaths: string[] }`                                                                                | `PhotoAppDTO[]`               |
-| `openPhotosWith`           | `{ filePaths: string[], appID?: string }`                                                                | `{ ok: boolean }`             |
-| `copyToClipboard`          | `{ text: string }`                                                                                       | `{ ok: boolean }`             |
-| `clearActivity`            | `{}`                                                                                                     | `AppSnapshot`                 |
-| `dismissError`             | `{}`                                                                                                     | `AppSnapshot`                 |
-| `reauthorizeFolder`        | `{ ruleID: string }`                                                                                     | `AppSnapshot`                 |
-| `openPrivacySettings`      | `{}`                                                                                                     | `{ ok: boolean }`             |
-| `previewWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`              | `WhitespaceCleanupPreviewDTO` |
-| `executeWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`              | `AppSnapshot`                 |
-| `previewSeriesAction`      | `SeriesActionPayload`                                                                                    | `SeriesActionPreviewDTO`      |
-| `executeSeriesAction`      | `SeriesActionPayload`                                                                                    | `AppSnapshot`                 |
-| `previewCapitalizeFolders` | `{ ruleID: string }`                                                                                     | `CapitalizationPreviewDTO`    |
-| `executeCapitalizeFolders` | `{ ruleID: string, syncFilenames: boolean }`                                                             | `AppSnapshot`                 |
-| `previewNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `NumberExistingPreviewDTO`    |
-| `executeNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `AppSnapshot`                 |
-| `previewRootInbox`         | `{ ruleID: string }`                                                                                     | `RootInboxPreviewDTO`         |
-| `createSubfolder`          | `{ ruleID: string, folderName: string }`                                                                 | `AppSnapshot`                 |
-| `applyRootInboxRouting`    | `ApplyInboxRoutingPayload`                                                                               | `AppSnapshot`                 |
-| `addIgnoredRootPrefix`     | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`         |
-| `removeIgnoredRootPrefix`  | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`         |
-| `renamePhoto`              | `{ filePath: string, name: string }`                                                                     | `AppSnapshot`                 |
-| `movePhotos`               | `{ ruleID: string, filePaths: string[], relativePath: string }`                                          | `AppSnapshot`                 |
-| `trashPhotos`              | `{ filePaths: string[] }`                                                                                | `AppSnapshot`                 |
-| `undoRename`               | `{ recordID?: string \| null }`                                                                          | `AppSnapshot`                 |
-| `undoLatestBatch`          | `{}`                                                                                                     | `AppSnapshot`                 |
-| `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`   |
-| `estimatePhotoDate`        | `{ filePath: string }`                                                                                   | `DateEstimateDTO \| null`     |
-| `setBirthYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                 |
-| `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                        | `AppSnapshot`                 |
-| `renameAlbum`              | `{ albumID: string, name: string }`                                                                      | `AppSnapshot`                 |
-| `removeAlbum`              | `{ albumID: string }`                                                                                    | `AppSnapshot`                 |
-| `addPhotosToAlbum`         | `{ albumID: string, filePaths: string[] }`                                                               | `AppSnapshot`                 |
-| `removePhotosFromAlbum`    | `{ albumID: string, filePaths: string[] }`                                                               | `AppSnapshot`                 |
-| `sendToApplePhotos`        | `{ filePaths: string[], album: string \| null }`                                                         | `ApplePhotosResultDTO`        |
-| `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`        |
-| `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`             |
-| `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                    |
-| `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`            | `ApplyMetadataBatchResultDTO` |
+| Command                    | Payload                                                                                                  | Result                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `getSnapshot`              | `{}`                                                                                                     | `AppSnapshot`                  |
+| `pickAndAddFolder`         | `{ targetMode?: "subfolders" \| "directFolder" }`                                                        | `AppSnapshot`                  |
+| `updateRule`               | `UpdateRulePayload`                                                                                      | `AppSnapshot`                  |
+| `removeRule`               | `{ ruleID: string }`                                                                                     | `AppSnapshot`                  |
+| `setSubfolderOverride`     | `SetSubfolderOverridePayload`                                                                            | `AppSnapshot`                  |
+| `removeSubfolderOverride`  | `{ ruleID: string, relativePath: string }`                                                               | `AppSnapshot`                  |
+| `scanRuleNow`              | `{ ruleID: string }`                                                                                     | `AppSnapshot`                  |
+| `setGlobalPause`           | `{ paused: boolean }`                                                                                    | `AppSnapshot`                  |
+| `setShowMenuBarExtra`      | `{ visible: boolean }`                                                                                   | `AppSnapshot`                  |
+| `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                   | `AppSnapshot`                  |
+| `setLanguage`              | `{ language: "fr" \| "en" }`                                                                             | `AppSnapshot`                  |
+| `setPreferences`           | `Partial<PreferencesDTO>`: only what the person changed                                                  | `AppSnapshot`                  |
+| `updateWindow`             | `WindowStateDTO`: title, subtitle, tab, selection and folders. A field that is left out keeps its value. | `{ ok: boolean }`              |
+| `inspectMedia`             | `{ filePath: string }`                                                                                   | `MediaMetadataDTO \| null`     |
+| `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }`    | `MediaMetadataDTO[]`           |
+| `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO, undoGroupID?: string }`                            | `ApplyMetadataBatchResultDTO`  |
+| `undoMetadataBatch`        | `{}`                                                                                                     | `ApplyMetadataBatchResultDTO`  |
+| `quickLookMedia`           | `{ filePath: string }`                                                                                   | `{ ok: boolean }`              |
+| `revealInFinder`           | `{ path: string }`                                                                                       | `{ ok: boolean }`              |
+| `listPhotoApps`            | `{ filePaths: string[] }`                                                                                | `PhotoAppDTO[]`                |
+| `openPhotosWith`           | `{ filePaths: string[], appID?: string }`                                                                | `{ ok: boolean }`              |
+| `copyToClipboard`          | `{ text: string }`                                                                                       | `{ ok: boolean }`              |
+| `clearActivity`            | `{}`                                                                                                     | `AppSnapshot`                  |
+| `dismissError`             | `{}`                                                                                                     | `AppSnapshot`                  |
+| `reauthorizeFolder`        | `{ ruleID: string }`                                                                                     | `AppSnapshot`                  |
+| `openPrivacySettings`      | `{}`                                                                                                     | `{ ok: boolean }`              |
+| `previewWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`              | `WhitespaceCleanupPreviewDTO`  |
+| `executeWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`              | `AppSnapshot`                  |
+| `previewSeriesAction`      | `SeriesActionPayload`                                                                                    | `SeriesActionPreviewDTO`       |
+| `executeSeriesAction`      | `SeriesActionPayload`                                                                                    | `AppSnapshot`                  |
+| `previewCapitalizeFolders` | `{ ruleID: string }`                                                                                     | `CapitalizationPreviewDTO`     |
+| `executeCapitalizeFolders` | `{ ruleID: string, syncFilenames: boolean }`                                                             | `AppSnapshot`                  |
+| `previewNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `NumberExistingPreviewDTO`     |
+| `executeNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `AppSnapshot`                  |
+| `previewRootInbox`         | `{ ruleID: string }`                                                                                     | `RootInboxPreviewDTO`          |
+| `createSubfolder`          | `{ ruleID: string, folderName: string }`                                                                 | `AppSnapshot`                  |
+| `applyRootInboxRouting`    | `ApplyInboxRoutingPayload`                                                                               | `AppSnapshot`                  |
+| `addIgnoredRootPrefix`     | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`          |
+| `removeIgnoredRootPrefix`  | `{ ruleID: string, prefix: string }`                                                                     | `RootInboxPreviewDTO`          |
+| `renamePhoto`              | `{ filePath: string, name: string }`                                                                     | `AppSnapshot`                  |
+| `movePhotos`               | `{ ruleID: string, filePaths: string[], relativePath: string }`                                          | `AppSnapshot`                  |
+| `trashPhotos`              | `{ filePaths: string[] }`                                                                                | `AppSnapshot`                  |
+| `undoRename`               | `{ recordID?: string \| null }`                                                                          | `AppSnapshot`                  |
+| `undoLatestBatch`          | `{}`                                                                                                     | `AppSnapshot`                  |
+| `undoLatestAction`         | `{}`                                                                                                     | `UndoLatestActionResultDTO`    |
+| `estimatePhotoDate`        | `{ filePath: string }`                                                                                   | `DateEstimateDTO \| null`      |
+| `setBirthYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                  |
+| `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                        | `AppSnapshot`                  |
+| `renameAlbum`              | `{ albumID: string, name: string }`                                                                      | `AppSnapshot`                  |
+| `removeAlbum`              | `{ albumID: string }`                                                                                    | `AppSnapshot`                  |
+| `addPhotosToAlbum`         | `{ albumID: string, filePaths: string[] }`                                                               | `AppSnapshot`                  |
+| `removePhotosFromAlbum`    | `{ albumID: string, filePaths: string[] }`                                                               | `AppSnapshot`                  |
+| `sendToApplePhotos`        | `{ filePaths: string[], album: string \| null }`                                                         | `ApplePhotosResultDTO`         |
+| `getPhotoVoice`            | `{ filePath: string, withSound?: boolean }`                                                              | `PhotoVoiceDTO`                |
+| `removePhotoVoice`         | `{ filePath: string }`                                                                                   | `AppSnapshot`                  |
+| `startVoiceDictation`      | `{ language: "fr" \| "en", filePath: string \| null }`                                                   | `VoiceDictationStartResultDTO` |
+| `stopVoiceDictation`       | `{}`                                                                                                     | `VoiceDictationStopResultDTO`  |
+| `searchPlaces`             | `{ query: string, language: "fr" \| "en" }`                                                              | `PlaceSuggestionDTO[]`         |
+| `detectFaces`              | `{ filePath: string }`                                                                                   | `FaceRegionDTO[]`              |
+| `searchContacts`           | `{ query: string }`                                                                                      | `string[]`                     |
+| `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`            | `ApplyMetadataBatchResultDTO`  |
 
 ## Push events (7)
 

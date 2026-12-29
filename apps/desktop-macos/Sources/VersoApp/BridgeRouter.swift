@@ -56,7 +56,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         // The core answers these without changing anything.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
-             "estimatePhotoDate":
+             "estimatePhotoDate", "getPhotoVoice":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 
         // The answer is the new state of the app, which the interface then shows.
@@ -65,7 +65,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "renamePhoto", "movePhotos", "trashPhotos", "undoRename", "undoLatestBatch", "clearActivity",
              "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear",
-             "createAlbum", "renameAlbum", "removeAlbum", "addPhotosToAlbum", "removePhotosFromAlbum":
+             "createAlbum", "renameAlbum", "removeAlbum", "addPhotosToAlbum", "removePhotosFromAlbum",
+             "removePhotoVoice":
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))
 
         // The answer only holds a part of what changed.
@@ -272,14 +273,14 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "startVoiceDictation":
             let language: String = try payload.required("language")
             do {
-                try await VoiceStoryController.shared.startDictation(language: language)
-                return try encodeSuccess(VoiceDictationStartResultDTO(started: true))
+                let keepsVoice = try await daemon.startStory(language: language, photo: payload.optional("filePath"))
+                return try encodeSuccess(VoiceDictationStartResultDTO(started: true, keepsVoice: keepsVoice))
             } catch {
                 return try encodeSuccess(VoiceDictationStartResultDTO(started: false, error: explain(error)))
             }
 
         case "stopVoiceDictation":
-            return try encodeSuccess(VoiceStoryController.shared.stopDictation())
+            return try encodeSuccess(await daemon.finishStory())
 
         case "sendToApplePhotos":
             return try encodeSuccess(
