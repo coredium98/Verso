@@ -69,4 +69,4 @@ Verso shares what it knows through the files, so it needs no plug-in.
 
 ## Releases
 
-`auto-release.yml` publishes a release for each change of `main`, then calls `release.yml`, which builds the files of both systems and adds them together. To complete an older release or to try the build, start `release.yml` by hand, with or without a tag.
+When `main` has a new version in `package.json`, `auto-release.yml` publishes it, then calls `release.yml`, which builds the files of both systems and adds them together. To complete an older release or to try the build, start `release.yml` by hand, with or without a tag.

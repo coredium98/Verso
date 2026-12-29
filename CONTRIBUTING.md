@@ -37,7 +37,7 @@ Verso follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** driven automatically
   npm run version:bump -- minor   # or patch / major / auto
   ```
 
-- On every merge into `main`, `.github/workflows/auto-release.yml` computes the next SemVer tag, publishes a GitHub Release, and immediately triggers in-app update notifications for existing Verso users.
+- On every merge into `main`, `.github/workflows/auto-release.yml` reads the version in `package.json`. When it has no GitHub Release yet, the workflow publishes it, which notifies the people who use Verso. A merge without a new version publishes nothing.
 
 ## Privacy and Repository Hygiene
 
