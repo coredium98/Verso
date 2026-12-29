@@ -4596,7 +4596,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "verso-core"
-version = "1.29.0"
+version = "1.30.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -4622,7 +4622,7 @@ dependencies = [
 
 [[package]]
 name = "verso-desktop"
-version = "1.29.0"
+version = "1.30.0"
 dependencies = [
  "notify",
  "serde",
@@ -4636,7 +4636,7 @@ dependencies = [
 
 [[package]]
 name = "verso-ffi"
-version = "1.29.0"
+version = "1.30.0"
 dependencies = [
  "serde",
  "serde_json",

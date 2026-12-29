@@ -115,6 +115,7 @@ struct AppText: Equatable, Sendable {
     var movePhotos: String { text("Move to…", "Déplacer vers…") }
     var rotateLeft: String { text("Rotate Left", "Pivoter à gauche") }
     var rotateRight: String { text("Rotate Right", "Pivoter à droite") }
+    var cropPhoto: String { text("Crop and Straighten…", "Recadrer et redresser…") }
     var trashPhotos: String { text("Move to Trash", "Mettre à la corbeille") }
 
     // Folder menu

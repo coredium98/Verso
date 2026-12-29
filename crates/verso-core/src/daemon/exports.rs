@@ -3,6 +3,7 @@
 
 use super::request::Request;
 use super::VersoDaemon;
+use crate::crop::save_cropped_copy;
 use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::rules::{answer, Answer, AnswerSource, NewQuestionnaire, WrittenQuestionnaire};
 use crate::safe_file::free_path;
@@ -36,6 +37,9 @@ impl VersoDaemon {
                 save_restored_photo_copy_rust(&file_path(), strength(), &self.library)
                     .and_then(answer)
             }
+            "saveCroppedCopy" => serde_json::from_value(request.0.clone())
+                .map_err(|error| error.to_string())
+                .and_then(|asked| answer(save_cropped_copy(&self.library, &asked)?)),
             "exportSouvenirBookPdf" => self.export_souvenir_book(request),
             "exportArchivalInventory" => self.export_inventory(request),
             "exportPhotosNormalized" => self.export_photos(request),

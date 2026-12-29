@@ -139,6 +139,8 @@ interface PhotoMenuActions {
   move?: () => void;
   /** Absent without a photo that can turn. */
   rotate?: (degreesClockwise: number) => void;
+  /** Absent without a photo that can be cropped. */
+  crop?: () => void;
   exportCopies?: () => void;
   trash: () => void;
 }
@@ -189,6 +191,9 @@ export function photoMenu(
       { id: "rotateLeft", label: t.rotateLeftTooltip, onSelect: () => rotate(270) },
       { id: "rotateRight", label: t.rotateRightTooltip, onSelect: () => rotate(90) },
     );
+  }
+  if (count === 1 && actions.crop) {
+    entries.push({ id: "crop", label: t.cropAction, onSelect: actions.crop });
   }
   if (actions.exportCopies) {
     entries.push({ id: "export", label: t.exportPhotosAction, onSelect: actions.exportCopies });

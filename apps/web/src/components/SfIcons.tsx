@@ -29,7 +29,8 @@ export type SfIconName =
   | "play.fill"
   | "pause.fill"
   | "heart.fill"
-  | "star.fill";
+  | "star.fill"
+  | "crop";
 
 export function SfIcon({
   name,
@@ -283,6 +284,13 @@ export function SfIcon({
           <path d="M4.8 9.2a5.2 5.2 0 0 0 10.4 0" />
           <line x1="10" y1="14.5" x2="10" y2="17.5" />
           <line x1="7.2" y1="17.5" x2="12.8" y2="17.5" />
+        </svg>
+      );
+    case "crop":
+      return (
+        <svg {...common}>
+          <path d="M5.5 2v12.5H18" />
+          <path d="M2 5.5h12.5V18" />
         </svg>
       );
     case "trash":

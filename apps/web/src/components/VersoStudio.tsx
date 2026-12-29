@@ -44,6 +44,7 @@ import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { PhotoLoupeModal } from "./PhotoLoupeModal";
+import { CropPhotoDialog } from "./CropPhotoDialog";
 import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
@@ -125,6 +126,7 @@ export function VersoStudio({
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>(openSearch?.tokens ?? []);
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
+  const [croppedPhoto, setCroppedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [movedPaths, setMovedPaths] = useState<string[] | null>(null);
   const [albumPaths, setAlbumPaths] = useState<string[] | null>(null);
@@ -342,6 +344,12 @@ export function VersoStudio({
     }
   };
 
+  const noteSavedCopy = (notice: string, outputPath: string) => {
+    const name = outputPath.split(/[\\/]/).pop() ?? outputPath;
+    onStatusNotice(fill(notice, { name }));
+    void reload(true);
+  };
+
   // Photos as files
 
   const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
@@ -444,6 +452,7 @@ export function VersoStudio({
       rotate: photos.some((photo) => photo.mediaKind === "photo")
         ? (degrees) => rotatePhotos(photos, degrees)
         : undefined,
+      crop: isLocalPhoto(clicked) ? () => setCroppedPhoto(clicked) : undefined,
       exportCopies: photos.some(isLocalPhoto) ? () => setIsExportOpen(true) : undefined,
       trash: () => void trashPhotos(paths),
     });
@@ -472,6 +481,10 @@ export function VersoStudio({
         return rotatePhotos(selectedItems, 270);
       case "rotateRight":
         return rotatePhotos(selectedItems, 90);
+      case "crop":
+        return selectedItems.length === 1 && isLocalPhoto(first)
+          ? setCroppedPhoto(first)
+          : undefined;
       case "trash":
         return void trashPhotos(paths);
     }
@@ -516,6 +529,7 @@ export function VersoStudio({
     isExportOpen ||
     isAskingFamily ||
     restorePhoto ||
+    croppedPhoto ||
     menu ||
     renamedPhoto ||
     movedPaths ||
@@ -791,6 +805,7 @@ export function VersoStudio({
             onOpen={openLoupe}
             onOpenProof={onQuickLook}
             onTagFaces={setFaceTagPhoto}
+            onCrop={setCroppedPhoto}
             onRestore={setRestorePhoto}
             onSplit={(filePath) => void splitScan(filePath)}
             onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
@@ -841,16 +856,23 @@ export function VersoStudio({
         />
       )}
 
+      {croppedPhoto && (
+        <CropPhotoDialog
+          photo={croppedPhoto}
+          language={language}
+          t={t}
+          onClose={() => setCroppedPhoto(null)}
+          onSavedCopy={(outputPath) => noteSavedCopy(t.croppedCopyNotice, outputPath)}
+          onError={onError}
+        />
+      )}
+
       {restorePhoto && (
         <PhotoRestorationModal
           photo={restorePhoto}
           t={t}
           onClose={() => setRestorePhoto(null)}
-          onSavedCopy={({ outputPath }) => {
-            const name = outputPath.split(/[\\/]/).pop() ?? outputPath;
-            onStatusNotice(fill(t.restoredCopyNotice, { name }));
-            void reload(true);
-          }}
+          onSavedCopy={({ outputPath }) => noteSavedCopy(t.restoredCopyNotice, outputPath)}
           onError={onError}
         />
       )}

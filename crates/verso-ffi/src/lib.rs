@@ -10,6 +10,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::Arc;
+use verso_core::crop::save_cropped_copy;
 use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::naming::{classify_media, MediaKind};
@@ -173,6 +174,7 @@ impl VersoCore {
                 let request: CarryRequest = parse(payload)?;
                 answer(self.library.carry_sidecar(&request.source, &request.exported)?)
             }
+            "saveCroppedCopy" => answer(save_cropped_copy(&self.library, &parse(payload)?)?),
             "outdatedPhotos" => {
                 let request: OutdatedPhotosRequest = parse(payload)?;
                 answer(index.outdated(&request.model, &request.photos)?)

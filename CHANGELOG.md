@@ -2,6 +2,16 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.30.0] - 2026-12-29
+
+### Added
+
+- **Crop and Straighten**: choose what to keep of a photo and level its horizon, with free or usual proportions. Open it from the inspector, the menu of a photo or, on a Mac, with Command-K. Verso always saves a copy: the original does not change. The copy keeps the date, the place, the caption and the colors. The names stay on the right faces, and a person whose face was cut off is not named in the copy.
+
+### Fixed
+
+- On Windows, copies of photos with wide colors keep these colors, instead of looking dull in other programs.
+
 ## [1.29.0] - 2026-12-29
 
 ### Changed

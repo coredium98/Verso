@@ -128,6 +128,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             .separator(),
             photoItem(.rotateLeft, "r", [.command, .shift]),
             photoItem(.rotateRight, "r", [.command, .option]),
+            photoItem(.crop, "k"),
             .separator(),
             photoItem(.trash, "\u{8}"),
         ])
@@ -272,6 +273,7 @@ extension PhotoAction {
         case .move: text.movePhotos
         case .rotateLeft: text.rotateLeft
         case .rotateRight: text.rotateRight
+        case .crop: text.cropPhoto
         case .trash: text.trashPhotos
         }
     }

@@ -57,7 +57,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
              "estimatePhotoDate", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
-             "setBackupOptions", "findLostPhotos", "restorePhotos", "getContactList", "clearContacts", "getQuestionnaires":
+             "saveCroppedCopy", "setBackupOptions", "findLostPhotos", "restorePhotos", "getContactList", "clearContacts", "getQuestionnaires":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 
         // The answer is the new state of the app, which the interface then shows.

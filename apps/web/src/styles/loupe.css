@@ -483,6 +483,167 @@
   color: var(--color-text-primary);
 }
 
+.crop-stage {
+  --stage-height: min(440px, calc(var(--window-height) * 0.5));
+  position: relative;
+  flex: none;
+  height: var(--stage-height);
+  padding: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d0e11;
+  border: 1px solid var(--color-hairline-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crop-photo {
+  position: relative;
+  width: min(100%, calc((var(--stage-height) - 30px) * var(--photo-ratio)));
+  aspect-ratio: var(--photo-ratio);
+}
+
+.crop-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Everything around the frame is darker, as it will not be in the copy. */
+.crop-frame {
+  position: absolute;
+  box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.62);
+  outline: 1px solid #ffffff;
+  touch-action: none;
+}
+
+.crop-frame button {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: transparent;
+  touch-action: none;
+}
+
+.crop-frame button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* The thirds help to place a face or a horizon. */
+.crop-frame .crop-frame-middle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: move;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.45) 0 0) 33.33% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.45) 0 0) 66.67% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.45) 0 0) 0 33.33% / 100% 1px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.45) 0 0) 0 66.67% / 100% 1px no-repeat;
+}
+
+.crop-frame .crop-handle {
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+}
+
+.crop-handle::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+
+.crop-handle.is-nw,
+.crop-handle.is-w,
+.crop-handle.is-sw {
+  left: 0;
+}
+
+.crop-handle.is-n,
+.crop-handle.is-s {
+  left: 50%;
+}
+
+.crop-handle.is-ne,
+.crop-handle.is-e,
+.crop-handle.is-se {
+  left: 100%;
+}
+
+.crop-handle.is-nw,
+.crop-handle.is-n,
+.crop-handle.is-ne {
+  top: 0;
+}
+
+.crop-handle.is-w,
+.crop-handle.is-e {
+  top: 50%;
+}
+
+.crop-handle.is-sw,
+.crop-handle.is-s,
+.crop-handle.is-se {
+  top: 100%;
+}
+
+.crop-handle.is-nw,
+.crop-handle.is-se {
+  cursor: nwse-resize;
+}
+
+.crop-handle.is-ne,
+.crop-handle.is-sw {
+  cursor: nesw-resize;
+}
+
+.crop-handle.is-n,
+.crop-handle.is-s {
+  cursor: ns-resize;
+}
+
+.crop-handle.is-w,
+.crop-handle.is-e {
+  cursor: ew-resize;
+}
+
+.crop-angle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.crop-angle input {
+  flex: 1;
+}
+
+.crop-angle output {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.crop-proportions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.crop-reset {
+  margin-right: auto;
+}
+
 .overview-decade-strip {
   display: flex;
   align-items: flex-end;

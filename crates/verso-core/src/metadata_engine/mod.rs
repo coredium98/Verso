@@ -12,6 +12,7 @@ mod tags;
 pub use error::{EditError, ErrorCode};
 pub use session::ExifToolCommand;
 
+use crate::crop::Framing;
 use crate::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use crate::safe_file::{self, TemporaryFile};
 use crate::sidecar;
@@ -207,6 +208,13 @@ impl MetadataEngine {
                 "-IFD0:Orientation=1".into(),
                 "-XMP-tiff:Orientation=".into(),
                 "-IFD1:all=".into(),
+                // The exported picture can be turned or smaller. Its real size is in its header.
+                "-ExifIFD:ExifImageWidth=".into(),
+                "-ExifIFD:ExifImageHeight=".into(),
+                "-XMP-exif:ExifImageWidth=".into(),
+                "-XMP-exif:ExifImageHeight=".into(),
+                "-XMP-tiff:ImageWidth=".into(),
+                "-XMP-tiff:ImageHeight=".into(),
                 path_argument(exported)?,
             ];
             let output = session.execute(&args)?;
@@ -218,6 +226,21 @@ impl MetadataEngine {
                 ));
             }
             write_sidecar_into(session, source, exported)
+        })
+        .remove(0)
+    }
+
+    /// Follows a crop in the details of the cropped copy.
+    pub fn follow_framing(&self, copy: &Path, framing: &Framing) -> Result<(), EditError> {
+        self.run_parallel(&[copy], 1, |session, copy| {
+            let support = support_for(copy);
+            let before = read_tags(session, copy, &tags::tags_for_framing(support))?;
+            let mut plan = tags::plan_framing(framing, &before, support)?;
+            plan.retain(|tag, value| before.get(tag).unwrap_or(&TagValue::Absent) != value);
+            if plan.is_empty() {
+                return Ok(());
+            }
+            replace_verified(session, copy, &plan, || Ok(()))
         })
         .remove(0)
     }
