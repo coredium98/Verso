@@ -76,6 +76,12 @@ fn follow_settings(app: &AppHandle, daemon: &VersoDaemon) {
     }
 }
 
+fn follow_theme(app: &AppHandle, daemon: &VersoDaemon) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.set_theme(theme(daemon.appearance()));
+    }
+}
+
 /// Registers Verso with Windows, or removes it. The setting goes back when Windows refuses.
 fn set_launch_at_login(app: &AppHandle, daemon: &VersoDaemon, is_enabled: bool) {
     let login = app.autolaunch();
@@ -106,13 +112,10 @@ fn dispatch(
             set_launch_at_login(app, daemon, is_enabled);
             return serde_json::to_value(daemon.rules().snapshot()).map_err(|e| e.to_string());
         }
-        ("setPreferences", _) => {
-            if let Some(window) = app.get_webview_window(WINDOW) {
-                let _ = window.set_theme(theme(daemon.appearance()));
-            }
-        }
+        ("setPreferences", _) => follow_theme(app, daemon),
         // The answer is about the backup, and the albums changed too.
         ("restoreSettings", _) if answer.is_ok() => {
+            follow_theme(app, daemon);
             push(app, "__VERSO_PUSH_SNAPSHOT__", &daemon.rules().snapshot());
         }
         _ => {}

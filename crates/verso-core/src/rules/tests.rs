@@ -1043,6 +1043,41 @@ fn a_photo_that_another_program_renamed_and_changed_is_not_ticked_with_the_lost_
 }
 
 #[test]
+fn only_lost_photos_that_one_could_be_are_opened() {
+    use crate::photo_index::{PhotoAnalysis, PhotoScan, PhotoStamp};
+    let archive = Archive::new(&["Lake/note.txt"]);
+    let photo = |name: &str| archive.root.join("Lake").join(name);
+    let analyze = |name: &str| {
+        let dhash = Some(crate::ai_engine::compute_dhash64_image(&image::open(photo(name)).unwrap()));
+        let scan = PhotoScan { dhash, ..PhotoScan::default() };
+        let analysis = PhotoAnalysis { photo: PhotoStamp::read(&photo(name)), scan, faces: Vec::new() };
+        archive.book.library.index.save("model", &[analysis]).unwrap();
+    };
+    let mut lost: Vec<PathBuf> = (0..600).map(|index| archive.base.join(format!("{index}.jpg"))).collect();
+    lost.iter().for_each(|path| write(path));
+    let photo_of = |seed, date| crate::test_pictures::photo(seed, date);
+    fs::write(&lost[599], photo_of(1, "2024:07:01 10:11:12")).unwrap();
+
+    // Every photo of the folder has another date.
+    fs::write(photo("Dated.jpg"), photo_of(2, "2023:01:02 03:04:05")).unwrap();
+    analyze("Dated.jpg");
+    archive.book.read_photos(&[photo("Dated.jpg")]);
+    assert_eq!(archive.book.find_resembling(&lost[599..]).unwrap(), [None]);
+    assert_eq!(archive.book.looks.count(), 0);
+
+    // The last one is compared like the first ones.
+    picture(1, 200).save(photo("Undated.jpg")).unwrap();
+    analyze("Undated.jpg");
+    let found = archive.book.find_resembling(&lost).unwrap();
+    assert_eq!((&found[0], &found[599]), (&None, &Some(photo("Undated.jpg"))));
+    assert_eq!(archive.book.looks.count(), 600);
+    // What was opened is known, until the file changes.
+    fs::write(&lost[599], photo_of(3, "2024:07:01 10:11:12")).unwrap();
+    lost.drain(..599);
+    assert_eq!(archive.book.find_resembling(&lost).unwrap(), [None]);
+}
+
+#[test]
 fn history_knows_every_photo_that_had_a_name() {
     let archive = Archive::new(&["Lake/IMG_1.jpg", "Lake/a.jpg", "Lake/b.jpg"]);
     let path = |name: &str| archive.root.join("Lake").join(name);
@@ -1061,6 +1096,59 @@ fn history_knows_every_photo_that_had_a_name() {
     first.sort();
     assert_eq!(first, [path("Oldest.jpg"), path("Second.jpg")]);
     assert_eq!((&renamed[&path("a.jpg")], &renamed[&path("b.jpg")]), (&vec![path("b.jpg")], &vec![path("a.jpg")]));
+}
+
+#[test]
+fn preferences_and_history_come_back_on_another_computer() {
+    let old = Archive::new(&["Lake/a.jpg", "Lake/b.jpg", "Lake/c.jpg", "Lake/d.jpg", "Lake/e.jpg"]);
+    let rename = |archive: &Archive, path: PathBuf, name: &str| {
+        archive.call("renamePhoto", json!({ "filePath": path, "name": name }));
+    };
+    let lake = old.root.join("Lake");
+    rename(&old, lake.join("a.jpg"), "First");
+    rename(&old, lake.join("First.jpg"), "Dock");
+    rename(&old, lake.join("b.jpg"), "Boat");
+    rename(&old, lake.join("c.jpg"), "Undone");
+    old.call("setPreferences", json!({ "appearance": "dark", "textScale": "large" }));
+    old.call("setMasterFilesLocked", json!({ "locked": true }));
+    let disk = old.base.join("Disk");
+    fs::create_dir_all(&disk).unwrap();
+    old.book.choose_backup_folder(&disk).unwrap();
+    old.back_up();
+
+    let new = Archive::new(&["Mine/z.jpg"]);
+    let everything = new.base.join("Restored Photos");
+    // The person deleted one photo and gave its first name back to another one.
+    for name in ["Dock.jpg", "c.jpg", "d.jpg", "e.jpg"] {
+        write(&everything.join("Photos").join("Lake").join(name));
+    }
+    new.book.add_folder(&everything, RuleTargetMode::Subfolders).unwrap();
+    new.book.choose_backup_folder(&disk).unwrap();
+    rename(&new, new.root.join("Mine/z.jpg"), "Newest");
+    new.call("setPreferences", json!({ "appearance": "light" }));
+
+    let restored = || new.call("restoreSettings", json!({}))["restored"].clone();
+    let text = restored();
+    let text = text.as_str().unwrap();
+    assert!(text.contains("renamed photos in the history: 2, your preferences."), "{text}");
+    let state = new.book.read(Clone::clone);
+    let expected = Preferences {
+        appearance: Appearance::Light,
+        text_scale: super::model::TextScale::Large,
+        ..Preferences::default()
+    };
+    assert_eq!((&state.preferences, state.master_files_locked), (&expected, true));
+    let names: Vec<_> = state.recent_activity.iter().map(|record| record.new_filename.as_str()).collect();
+    assert_eq!(names, ["Newest.jpg", "Dock.jpg", "First.jpg"]);
+    assert_eq!(restored(), "Verso already has these albums and settings.");
+
+    // The history of the other computer can be undone here.
+    new.call("setMasterFilesLocked", json!({ "locked": false }));
+    for _ in 0..3 {
+        new.book.undo_latest_action();
+    }
+    assert!(everything.join("Photos/Lake/a.jpg").is_file() && new.root.join("Mine/z.jpg").is_file());
+    assert!(new.book.read(|state| state.recent_activity.is_empty()));
 }
 
 #[test]

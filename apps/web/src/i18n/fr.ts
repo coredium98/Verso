@@ -602,7 +602,7 @@ export const frCatalog: TranslationCatalog = {
   restoreHere: "Remettre {count}",
   restoreSettings: "Reprendre les albums et les réglages",
   restoreSettingsNote:
-    "Ajoute les albums, les années de naissance et les réglages de dossiers qui manquent. Ce que tu as changé depuis reste.",
+    "Ajoute ce qui manque : albums, années de naissance, réglages des dossiers, préférences et historique des noms. Ce que tu as changé depuis reste.",
   restoreEverything: "Tout copier dans un dossier…",
   restoreEarlier: "Ouvrir les anciennes versions",
   suggestionEventDateLabel: "Date suggérée (IA locale) :",

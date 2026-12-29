@@ -1,10 +1,12 @@
-//! Brings the albums and the settings of the folders back from the backup, even on another computer.
+//! Brings the albums, the settings and the history back from the backup, even on another computer.
 //!
 //! Only what is missing is added. What the person changed since the backup stays as it is.
 
 use super::albums::Album;
 use super::backup::BackupReport;
-use super::model::{AppState, FolderRule, SubfolderOverride};
+use super::model::{
+    sort_latest_first, AppState, FolderRule, RecordKind, RenameRecord, SubfolderOverride,
+};
 use super::{lock, Problem, RuleBook};
 use crate::backup::{RestoredSettings, Saved};
 use crate::naming::same_name;
@@ -81,7 +83,11 @@ impl RuleBook {
             }
             // When folders contain each other, the deepest one knows best.
             places.sort_by_key(|place| std::cmp::Reverse(place.saved.folder_path.len()));
+            let known = self.read(|state| state.recent_activity.clone());
+            let history = missing_history(&known, std::mem::take(&mut state.recent_activity), &places);
             self.update(|current| {
+                restored.has_preferences |= complete_preferences(current, &state);
+                restored.rename_count += current.remember_earlier(history);
                 for place in &places {
                     if current.rule_mut(&place.rule_id).is_some_and(|rule| complete(rule, place)) {
                         completed.insert(place.rule_id.clone());
@@ -110,6 +116,73 @@ impl RuleBook {
         self.backup.tell_restored(restored);
         Ok(self.backup_report())
     }
+}
+
+/// Takes the choices that the person has not made here. The language and opening with the session
+/// belong to each computer.
+fn complete_preferences(current: &mut AppState, saved: &AppState) -> bool {
+    fn complete<T: PartialEq + Copy>(current: &mut T, saved: T, first: T) -> bool {
+        let is_missing = *current == first && saved != first;
+        if is_missing {
+            *current = saved;
+        }
+        is_missing
+    }
+    let first = AppState::default();
+    let (kept, chosen, usual) = (&mut current.preferences, &saved.preferences, &first.preferences);
+    [
+        complete(&mut kept.appearance, chosen.appearance, usual.appearance),
+        complete(&mut kept.text_scale, chosen.text_scale, usual.text_scale),
+        complete(&mut kept.high_contrast, chosen.high_contrast, usual.high_contrast),
+        complete(&mut kept.checks_for_updates, chosen.checks_for_updates, usual.checks_for_updates),
+        complete(&mut current.show_menu_bar_extra, saved.show_menu_bar_extra, first.show_menu_bar_extra),
+        complete(&mut current.master_files_locked, saved.master_files_locked, first.master_files_locked),
+    ]
+    .contains(&true)
+}
+
+/// The renames that are not in the history here, with the photos where they are now. Those that were
+/// undone since, or whose photo is not here, stay out: undoing them could not work.
+fn missing_history(
+    known: &[RenameRecord],
+    saved: Vec<RenameRecord>,
+    places: &[Place],
+) -> Vec<RenameRecord> {
+    let ids: HashSet<&str> = known.iter().map(|record| record.id.as_str()).collect();
+    // The trash of another computer is not here.
+    let is_missing =
+        |record: &RenameRecord| record.kind != RecordKind::Trash && !ids.contains(record.id.as_str());
+    let followed = saved.into_iter().filter(is_missing).filter_map(|record| follow_record(record, places));
+    let mut history: Vec<RenameRecord> = known.iter().cloned().chain(followed).collect();
+    sort_latest_first(&mut history);
+    // From the latest: a name that is not there anymore can have changed again since.
+    let mut names: HashSet<PathBuf> = HashSet::new();
+    history.retain(|record| {
+        let is_known = ids.contains(record.id.as_str());
+        let current = record.current_path();
+        let is_kept = is_known || names.contains(&current) || current.is_file();
+        if is_kept {
+            names.insert(record.original_path());
+        }
+        is_kept && !is_known
+    });
+    history
+}
+
+fn follow_record(mut record: RenameRecord, places: &[Place]) -> Option<RenameRecord> {
+    let follow = |folder: &str, name: &str| {
+        let path = join(folder.trim_end_matches(['/', '\\']), name);
+        let found = places.iter().find_map(|place| Some((place, place.follow(&path)?)));
+        let (place, path) = found?;
+        Some((place, Path::new(&path).parent()?.to_string_lossy().into_owned()))
+    };
+    let (place, folder) = follow(&record.directory_path, &record.new_filename)?;
+    if let Some(original) = &mut record.original_directory {
+        *original = follow(original, &record.original_filename)?.1;
+    }
+    record.rule_id.clone_from(&place.rule_id);
+    record.directory_path = folder;
+    Some(record)
 }
 
 /// The same folder, or the one that has its files now: on a new computer, everything was copied to
@@ -211,16 +284,27 @@ fn add_albums(albums: &mut Vec<Album>, saved: Vec<Album>, places: &[Place]) -> u
 }
 
 pub(super) fn describe(restored: &RestoredSettings, is_english: bool) -> String {
-    let RestoredSettings { album_count, folder_count, birth_year_count, missing_folders } = restored;
+    let RestoredSettings {
+        album_count,
+        folder_count,
+        birth_year_count,
+        rename_count,
+        has_preferences,
+        missing_folders,
+    } = restored;
     let mut parts = Vec::new();
     for (count, english, french) in [
         (album_count, "albums", "albums"),
         (folder_count, "folders with their settings", "dossiers avec leurs réglages"),
         (birth_year_count, "birth years", "années de naissance"),
+        (rename_count, "renamed photos in the history", "photos renommées dans l'historique"),
     ] {
         if *count > 0 {
             parts.push(if is_english { format!("{english}: {count}") } else { format!("{french} : {count}") });
         }
+    }
+    if *has_preferences {
+        parts.push(if is_english { "your preferences" } else { "vos préférences" }.to_string());
     }
     let mut text = match (parts.is_empty(), is_english) {
         (true, true) => "Verso already has these albums and settings.".to_string(),

@@ -2,14 +2,15 @@
 //! renamed them.
 
 use super::albums::everything;
-use super::RuleBook;
+use super::{lock, RuleBook};
 use crate::metadata::{capture_date, is_only_in_cloud};
 use crate::naming::name_key;
 use crate::parallel;
-use crate::photo_index::DUPLICATE_MAX_DISTANCE;
+use crate::photo_index::{PhotoStamp, DUPLICATE_MAX_DISTANCE};
 use crate::same_picture::{is_exact, look_of, MAX_DISTANCE};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const READERS: usize = 4;
 
@@ -19,6 +20,28 @@ pub struct Wanted {
     pub name: String,
     pub taken: Option<String>,
     pub look: Option<u64>,
+}
+
+/// How photos outside the watched folders look, by path. The person searches, then restores: the same
+/// photos are not opened twice.
+#[derive(Default)]
+pub(super) struct KnownLooks(Mutex<HashMap<PathBuf, (PhotoStamp, Option<u64>)>>);
+
+impl KnownLooks {
+    fn look_of(&self, path: &Path) -> Option<u64> {
+        let stamp = PhotoStamp::read(path);
+        let known = lock(&self.0).get(path).filter(|(known, _)| *known == stamp).map(|(_, look)| *look);
+        known.unwrap_or_else(|| {
+            let look = look_of(path);
+            lock(&self.0).insert(path.to_path_buf(), (stamp, look));
+            look
+        })
+    }
+
+    #[cfg(test)]
+    pub fn count(&self) -> usize {
+        lock(&self.0).len()
+    }
 }
 
 /// The photos of the watched folders, ready to be compared.
@@ -44,6 +67,19 @@ impl Around {
     fn has_date(&self, photo: &Wanted, path: &Path) -> bool {
         let taken = photo.taken.as_ref().filter(|date| is_exact(date));
         taken.is_some() && self.dates.get(path) == taken
+    }
+
+    /// The photos that can be a wanted one, whatever they look like: one that was certainly taken at
+    /// another time cannot.
+    fn candidates(&self) -> Candidates {
+        let is_undated = |path: &Path| self.dates.get(path).is_none_or(|date| !is_exact(date));
+        let seen = || self.files.iter().filter(|(_, look)| look.is_some());
+        let names = self.named.iter().filter(|(_, paths)| paths.iter().any(|path| is_undated(path)));
+        Candidates {
+            has_any: seen().next().is_some(),
+            has_undated: seen().any(|(path, _)| is_undated(path)),
+            undated_names: names.map(|(name, _)| name.clone()).collect(),
+        }
     }
 
     /// `None` when none, or more than one, can be the right one.
@@ -72,6 +108,21 @@ impl Around {
             ([only], _) | (_, [only]) => Some(only.to_path_buf()),
             _ => None,
         }
+    }
+}
+
+struct Candidates {
+    has_any: bool,
+    has_undated: bool,
+    undated_names: HashSet<String>,
+}
+
+impl Candidates {
+    /// False when opening this photo, which has the date of no other, would teach nothing.
+    fn can_include(&self, photo: &Wanted) -> bool {
+        let is_dated = photo.taken.is_some();
+        (if is_dated { self.has_undated } else { self.has_any })
+            || self.undated_names.contains(&name_key(&photo.name))
     }
 }
 
@@ -109,8 +160,10 @@ impl RuleBook {
         let mut found: Vec<Option<PathBuf>> = wanted.iter().map(same_date).collect();
 
         // The index only knows the dates of the folders that were opened. Pictures take longer.
-        let others: Vec<usize> = (0..files.len()).filter(|index| found[*index].is_none()).collect();
-        let looks = parallel::map(&others, READERS, |index| look_of(&files[*index]));
+        let candidates = around.candidates();
+        let is_open = |index: &usize| found[*index].is_none() && candidates.can_include(&wanted[*index]);
+        let others: Vec<usize> = (0..files.len()).filter(is_open).collect();
+        let looks = parallel::map(&others, READERS, |index| self.looks.look_of(&files[*index]));
         for (index, look) in others.into_iter().zip(looks) {
             let photo = &mut wanted[index];
             photo.look = look;

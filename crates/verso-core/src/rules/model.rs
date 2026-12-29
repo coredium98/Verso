@@ -412,6 +412,11 @@ impl RenameRecord {
     }
 }
 
+/// The files of one action have the same date, so they stay together and in order.
+pub fn sort_latest_first(records: &mut [RenameRecord]) {
+    records.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Appearance {
@@ -525,6 +530,17 @@ impl AppState {
         let kept = MAX_RECORDS.max(records.len());
         self.recent_activity.splice(0..0, records.into_iter().rev());
         self.recent_activity.truncate(kept);
+    }
+
+    /// Adds actions of another time, each one at its date.
+    pub fn remember_earlier(&mut self, records: Vec<RenameRecord>) -> usize {
+        let before = self.recent_activity.len();
+        if !records.is_empty() {
+            self.recent_activity.extend(records);
+            sort_latest_first(&mut self.recent_activity);
+            self.recent_activity.truncate(MAX_RECORDS.max(before));
+        }
+        self.recent_activity.len() - before
     }
 
     /// Protects a file that has its previous name again.

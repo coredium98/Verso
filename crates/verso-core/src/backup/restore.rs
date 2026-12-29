@@ -67,6 +67,8 @@ pub struct RestoredSettings {
     pub album_count: usize,
     pub folder_count: usize,
     pub birth_year_count: usize,
+    pub rename_count: usize,
+    pub has_preferences: bool,
     /// Folders that Verso does not watch yet. Their albums and settings wait for them.
     pub missing_folders: Vec<String>,
 }
