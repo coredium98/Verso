@@ -203,6 +203,8 @@
 .restore-photos {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  text-align: left;
   gap: 8px;
 }
 
