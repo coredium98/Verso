@@ -21,6 +21,7 @@ pub struct GPSCoordinate {
 pub struct FaceRegion {
     pub id: String,
     pub name: String,
+    /// Center of the face, from 0 to 1, from the top left corner of the photo.
     pub x: f64,
     pub y: f64,
     pub width: f64,

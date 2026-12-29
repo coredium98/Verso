@@ -3,7 +3,7 @@ import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../typ
 import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
 import { photoPeople, photoPlaceParts } from "../utils/photoFields";
 import type { PlaceSuggestion } from "../utils/placeSearch";
-import { splitNames } from "./usePhotoDraft";
+import { splitNames } from "../utils/photoDraft";
 
 export interface StoredFields {
   date: string;

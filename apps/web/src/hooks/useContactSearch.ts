@@ -7,7 +7,7 @@ interface ContactSearchOptions {
   pauseMs?: number;
 }
 
-/** Names of Contacts for what the person types. Windows has no Contacts and finds nothing. */
+/** Names for what the person types, from Apple Contacts and from the contacts they imported. */
 export function useContactSearch(
   text: string,
   { minLength = 2, pauseMs = 180 }: ContactSearchOptions = {},

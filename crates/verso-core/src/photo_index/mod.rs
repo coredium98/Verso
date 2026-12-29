@@ -11,7 +11,7 @@ mod store;
 mod testing;
 
 pub use dating::{estimate_date, BirthYears, DateEstimate};
-pub use people::{analyze_people, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
+pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
 pub use scans::{
     analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,
     SimilarPhoto, SimilarPhotos,

@@ -81,6 +81,15 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 - When the Finder ejects the disk, the run stops, and continues when the disk comes back.
 - Verso says in its window when an automatic run could not finish, when photos may be damaged, and when the last backup is more than 30 days old.
 
+## Questions for the family
+
+`crates/verso-core/src/questionnaire/` writes the page and the PDF, and reads the answers. `rules/questionnaire.rs` connects them to the photos.
+
+- `questionnaires.json`, beside the state file, keeps the path and the faces of the photos behind each code. The files only hold numbers, so the answers must be read on the computer that asked.
+- The page is one file without any network access. Its answers are plain text (`Photo 1`, `Face 2: Paul`, `Code: …`), which also survives an email. The PDF has form fields with the same names.
+- On the Mac, macOS makes the JPEG copies of the photos, because the core does not open HEIC.
+- `utils/familyAnswers.ts` turns an answer into a patch. It fills empty fields only, and keeps in the story a date that Verso does not understand. Places are looked up offline.
+
 ## Contacts
 
 `crates/verso-core/src/contacts/` reads the file that another service exports: vCard 2.1 to 4.0, or a table (CSV). No account and no password are involved. Only names and nicknames are kept, in `contacts.json` beside the state file.

@@ -9,7 +9,12 @@ import type {
   ArchivalInventoryResultDTO,
   BackupOptionsDTO,
   BackupStatusDTO,
+  AnswerSourceDTO,
+  AnsweredQuestionnaireDTO,
   ContactListDTO,
+  QuestionnairePayloadDTO,
+  QuestionnaireResultDTO,
+  QuestionnaireSummaryDTO,
   CapitalizationPreviewDTO,
   CreateContactPayloadDTO,
   CreateContactResultDTO,
@@ -341,6 +346,19 @@ export type BridgeCommandMap = {
   clearContacts: {
     payload?: Record<string, never>;
     result: ContactListDTO;
+  };
+  createQuestionnaire: {
+    payload: QuestionnairePayloadDTO;
+    result: QuestionnaireResultDTO;
+  };
+  getQuestionnaires: {
+    payload?: Record<string, never>;
+    result: QuestionnaireSummaryDTO[];
+  };
+  readQuestionnaire: {
+    payload: AnswerSourceDTO;
+    /** Nothing when the person chose no file. */
+    result: AnsweredQuestionnaireDTO | null;
   };
   setBackupOptions: {
     payload: BackupOptionsDTO;
@@ -761,6 +779,12 @@ class NativeOrPreviewTransport implements BridgeTransport {
           photoCount: 0,
           cancelled: true,
         } as BridgeCommandMap[K]["result"];
+      case "createQuestionnaire":
+        return { files: [], photoCount: 0, skippedCount: 0 } as BridgeCommandMap[K]["result"];
+      case "getQuestionnaires":
+        return [] as BridgeCommandMap[K]["result"];
+      case "readQuestionnaire":
+        return null as BridgeCommandMap[K]["result"];
       case "getContactList":
       case "importContacts":
       case "clearContacts":

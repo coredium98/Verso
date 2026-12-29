@@ -1,3 +1,4 @@
+use super::pass::make_parent_inside;
 use super::*;
 use crate::safe_file::{canonical, temporary_sibling};
 use crate::rules::now_ms;
@@ -326,6 +327,31 @@ fn a_stopped_backup_continues_where_it_was() {
     assert!((3..300).contains(&stopped.copied_count), "{}", stopped.copied_count);
     let next = home.run();
     assert_eq!((next.copied_count + stopped.copied_count, next.safe_count), (300, 300));
+}
+
+#[test]
+fn the_folder_of_a_disk_that_just_left_is_not_made_again() {
+    let home = Home::new();
+    let root = home.base.join("Backup");
+    let away = home.base.join("Away");
+    let photo = root.join("Photos").join("1978/".repeat(40)).join("a.jpg");
+    for round in 0..100 {
+        fs::create_dir(&root).unwrap();
+        let leaves = thread::spawn({
+            let (root, away) = (root.clone(), away.clone());
+            move || {
+                thread::sleep(Duration::from_micros(97 * round));
+                while fs::rename(&root, &away).is_err() {}
+            }
+        });
+        while !leaves.is_finished() {
+            let _ = make_parent_inside(&root, &photo);
+            let _ = fs::remove_dir_all(root.join("Photos"));
+        }
+        leaves.join().unwrap();
+        assert!(!root.exists());
+        fs::remove_dir_all(&away).unwrap();
+    }
 }
 
 /// Windows does not rename a folder while one of its files is open.

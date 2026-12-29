@@ -120,7 +120,7 @@ impl Contacts {
 }
 
 /// UTF-8, UTF-16 with its mark, or the older encoding of Windows that Excel still writes.
-fn decode(bytes: &[u8]) -> String {
+pub(crate) fn decode(bytes: &[u8]) -> String {
     let utf16 = |bytes: &[u8], unit: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes.chunks_exact(2).map(|pair| unit([pair[0], pair[1]])).collect();
         String::from_utf16_lossy(&units)

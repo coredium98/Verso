@@ -2,6 +2,18 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.24.0] - 2026-12-28
+
+### Added
+
+- **Who is it?**: ask your family about photos. Verso makes a page to fill in a browser, on a computer or a phone, and a PDF to print or to fill on screen, with a number on every face without a name.
+- Verso reads the answers back from the file, the PDF or a pasted message. You check them, then they go into the photos: faces, people, date, place and story. One undo reverts all of them.
+- Nothing that a photo already says is replaced without asking. A renamed or moved photo still gets its answers.
+
+### Fixed
+
+- A backup whose disk left while Verso was making a folder could make the backup folder again at the same place, then report photos as not copied.
+
 ## [1.23.0] - 2026-12-28
 
 ### Added

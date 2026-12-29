@@ -4,7 +4,7 @@
 use super::request::Request;
 use super::VersoDaemon;
 use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
-use crate::rules::{answer, Answer};
+use crate::rules::{answer, Answer, AnswerSource, NewQuestionnaire, WrittenQuestionnaire};
 use crate::safe_file::free_path;
 use crate::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
@@ -40,6 +40,8 @@ impl VersoDaemon {
             "exportArchivalInventory" => self.export_inventory(request),
             "exportPhotosNormalized" => self.export_photos(request),
             "importContacts" => self.import_contacts(request),
+            "createQuestionnaire" => self.create_questionnaire(request),
+            "readQuestionnaire" => self.read_questionnaire(request),
             "chooseBackupFolder" => self.choose_backup_folder(request),
             _ => return None,
         })
@@ -102,6 +104,29 @@ impl VersoDaemon {
             Some(file) => answer(self.rules.import_contacts(&file)?),
             None => answer(self.rules.contact_list()),
         }
+    }
+
+    fn create_questionnaire(&self, request: Request) -> Answer {
+        let asked: NewQuestionnaire =
+            serde_json::from_value(request.0.clone()).map_err(|error| error.to_string())?;
+        match requested_folder(request, "folder") {
+            Some(folder) => answer(self.rules.write_questionnaire(&asked, &folder)?),
+            None => answer(WrittenQuestionnaire::default()),
+        }
+    }
+
+    /// Without a text, a file or a code, the person chooses the file. Nothing when they cancel.
+    fn read_questionnaire(&self, request: Request) -> Answer {
+        let mut source: AnswerSource =
+            serde_json::from_value(request.0.clone()).map_err(|error| error.to_string())?;
+        if source.is_missing() {
+            let dialog = rfd::FileDialog::new().add_filter("TXT, PDF", &["txt", "pdf"]);
+            source.file_path = dialog.pick_file();
+            if source.is_missing() {
+                return answer(());
+            }
+        }
+        answer(self.rules.read_questionnaire(&source)?)
     }
 
     fn export_photos(&self, request: Request) -> Answer {

@@ -212,7 +212,8 @@ fn format_place(meta: Option<&MediaMetadataDTO>) -> Option<String> {
     }
 }
 
-fn load_jpeg_for_pdf(path: &Path, max_side: u32) -> Option<(Vec<u8>, u32, u32)> {
+/// A smaller upright copy as JPEG, without any metadata, with its width and height.
+pub(crate) fn load_jpeg(path: &Path, max_side: u32) -> Option<(Vec<u8>, u32, u32)> {
     let img = crate::thumbnails::open_upright(path)?;
     let (w, h) = img.dimensions();
     let resized = if w.max(h) > max_side {
@@ -238,7 +239,7 @@ fn push_framed_jpeg_ops(
     box_rect: (f64, f64, f64, f64),
     palette: BookPalette,
 ) {
-    let Some((jpeg_bytes, iw, ih)) = load_jpeg_for_pdf(path, 1400) else {
+    let Some((jpeg_bytes, iw, ih)) = load_jpeg(path, 1400) else {
         return;
     };
     let mut img_obj = format!(

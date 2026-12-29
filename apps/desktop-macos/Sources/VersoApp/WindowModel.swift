@@ -33,6 +33,7 @@ enum WindowTab: String, CaseIterable, Decodable {
 enum PhotoAction: String, CaseIterable {
     case open
     case addToAlbum
+    case askFamily
     case toggleFavorite
     case rename
     case move
