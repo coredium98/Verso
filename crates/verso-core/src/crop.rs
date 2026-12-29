@@ -241,6 +241,8 @@ mod tests {
         let mut encoder = JpegEncoder::new(fs::File::create(&source).unwrap());
         encoder.set_icc_profile(profile.clone()).unwrap();
         encoder.encode_image(&RgbImage::from_pixel(200, 100, Rgb([200, 40, 40]))).unwrap();
+        // Windows does not let ExifTool read a file that is still open.
+        drop(encoder);
         let patch = MediaMetadataPatch {
             exif_date_string: Some("1974:07:12 12:00:00".into()),
             caption: Some("Au chalet".into()),
