@@ -6,7 +6,7 @@
 
 **Hypothesis.** Without any date, a model trained on other people finds more photos of the same event than Verso does today, with at most 10 % of wrong links. The [rule](#rule-to-publish) says when it is confirmed. If it is not, that is published too.
 
-**State on 2026-12-29: stopped on training.** Everything below was measured on training, with cross-validation by photographer. Validation and test were never analyzed, and nothing here is in the app. The work starts again in [study 5](../5-same-event-paper/PROTOCOL.md), with one plan written first. That plan also says which results below cannot be trusted yet, and why. The first study, refused on its test, is in [study 1](../1-same-event-refused/README.md).
+**State on 2026-12-29: stopped on training.** Everything below was measured on training, with cross-validation by photographer. This study never analyzed validation and test, and nothing here is in the app. They were opened once on 2026-12-30, as the exam of study 5. The work starts again in [study 5](../5-same-event-paper/PROTOCOL.md), with one plan written first. That plan also says which results below cannot be trusted yet, and why. The first study, refused on its test, is in [study 1](../1-same-event-refused/README.md).
 
 ## People
 
@@ -132,7 +132,7 @@ A leak is when the model gets a piece of the answer that it will not have in rea
 
 | Type of leak                              | Here                                                                                                                                                                                                                 |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No test set                               | No. 32 photographers, still closed.                                                                                                                                                                                  |
+| No test set                               | Not in this study. Opened once, in study 5.                                                                                                                                                                          |
 | Preparation computed on training and test | No. Scales and projection are fitted without the scored photographers. What makes a photo unusual in its own collection uses that collection, without any answer: the app has the whole folder too.                  |
 | Clues chosen on training and test         | Partly, inside training. Clues and settings were chosen on the photographers they are reported on. Choosing them again without one fifth gives the same score (0.477), but only the test will settle it.             |
 | Duplicates                                | No, see above. No author and no title is in two parts. The pictures of validation and test will be compared at the freeze.                                                                                           |

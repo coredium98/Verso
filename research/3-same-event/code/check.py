@@ -152,12 +152,12 @@ def tell_groups(name, J, old=None):
     print(line, flush=True)
 
 
-def app():
+def app(people="g71.pkl", out="app71.pkl"):
     import sqlite3
 
     import core
 
-    L = pickle.load(open("g71.pkl", "rb"))
+    L = pickle.load(open(people, "rb"))
     libs = []
     for l in L:
         part, n = l["name"][:-2], l["name"][-2:]
@@ -179,7 +179,7 @@ def app():
         for q, m in enumerate(groups):
             lab[m] = q
         old[c][where[l["name"]]] = judge(L[where[l["name"]]], lab)
-    pickle.dump(old, open("app71.pkl", "wb"))
+    pickle.dump(old, open(out, "wb"))
     print("Released app, 1.32.0")
     for c in old:
         tell_groups(c, np.array(old[c]))

@@ -5,9 +5,9 @@ Run check.py first: it writes g71.pkl, check.pkl and app71.pkl.
 """
 
 from check import *
+from rule import *
 
 SPLITS = range(6)
-WRONG = 10
 r = np.random.default_rng(1)
 
 
@@ -29,35 +29,9 @@ def counts(l, lab):
     ]
 
 
-def found(s):
-    return 100 * s[..., 0] / s[..., 2]
-
-
-def wrong(s):
-    return 100 * s[..., 1] / np.maximum(s[..., 0] + s[..., 1], 1)
-
-
-def draw(times, people):
-    """How many times each photographer is drawn."""
-    return r.multinomial(people, np.ones(n) / n, size=times).astype(float)
-
-
-def total(W, X):
-    return np.einsum("dn,...nk->d...k", W, X)
-
-
-def gain(W, new, old):
-    """95 % interval of the gain in links found, for each draw."""
-    wanted, d = new[:, 2], new[:, 0] - old[:, 0]
-    t = W @ wanted
-    g = (W @ d) / t
-    e = np.sqrt((W * (d[None] - g[:, None] * wanted[None]) ** 2).sum(1)) / t
-    return 100 * (g - 1.96 * e), 100 * (g + 1.96 * e)
-
-
 def choose(how, limit, people, times=1000):
     """Index of the threshold chosen on so many photographers, for each draw. -1 when there is none."""
-    W = draw(times, people)
+    W = draw(r, times, people, n)
     if how == "learn then test":
         # A version with the central limit theorem: is wrong - 10 % of the proposed links below zero?
         x = J[..., 1] - WRONG / 100 * (J[..., 0] + J[..., 1])
@@ -83,9 +57,7 @@ def choose(how, limit, people, times=1000):
             k = ok.argmax(1)[ok.any(1)]
             out.append(int(np.median(k)) if len(k) else -1)
         return np.array(out)
-    few = np.einsum("dn,oqn->doq", W, (J[..., 0] + J[..., 1] > 0).astype(float)) < 10
-    ok = ((w <= limit) | few).all(1) & ~few[:, 2]
-    return np.where(ok.any(1), ok.argmax(1), -1)
+    return lowest(W, J, limit)
 
 
 L = pickle.load(open("g71.pkl", "rb"))
@@ -152,7 +124,7 @@ print("\n5. CHANCE TO PASS, if new people are like those of training and the mod
 TESTS = (45, 64, 100)
 Q = {}
 for m in TESTS:
-    W = draw(3000, m)
+    W = draw(r, 3000, m, n)
     w, wa = wrong(total(W, J)), wrong(total(W, APP))
     for k in range(len(CUTS)):
         low = (w[:, :, k] <= WRONG).all(1)
@@ -187,7 +159,7 @@ for how, limit, people in (
     )
 
 print("\n6. THE GATE OF VALIDATION, 19 people: how often it stops a model")
-W = draw(4000, 19)
+W = draw(r, 4000, 19, n)
 w = wrong(total(W, J))
 for q in (0.6, 0.66, 0.74, 0.82):
     k = at[q]
