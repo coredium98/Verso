@@ -41,3 +41,9 @@
    - The 8-bit picture file reads a photo in 29 ms with 4 threads and takes 287 MB of memory. AuraFace reads a face in 50 ms. YuNet looks at a photo in 7 ms.
    - The 8-bit text part takes 1.1 GB of memory once loaded, the 16-bit one 1.7 GB. **It has no place in an app that stays open**: load it for one search, then let it go. The 92 fixed texts take 0.3 MB.
    - The 8-bit text part finds 92 to 94 % of the same first 20 photos as the 16-bit one. French and English agree for 66 %. In French, "cat", "church", "fireworks" and "sunset" look right to the eye. "Birthday cake" and "bride and groom" are mixed with other things, but these collections hold few of them.
+
+8. 2026-12-30. No exam opened, no face compared. **Gathering, the rest.**
+   - **People for the faces**: 87 were found, not 90. The exam has its 60 (30 recent, 30 long life). Training has 27 (12 recent, 15 long life) instead of 30, because the planned birth years, with at most 8 people each, gave no more.
+   - **Pauses**: the image server asked for more pauses of 10 minutes, even with one image at a time. It accepts about 450 images an hour. The program now waits 6 seconds between two images.
+   - **Order**: the faces of training come first, then the photographers of the exam, then the faces of the exam. The last ones are of no use if training says that Windows would not gain.
+   - **Labels of Vision for the signs of the exam** are read by the program of study 3, as they were for training. The list of labels is the same.
