@@ -2,8 +2,8 @@
 //! that look like the same unknown person.
 
 use super::{local_photos, originals_first, DetectedFace, PhotoIndex, DUPLICATE_MAX_DISTANCE};
-use crate::ai_engine::LOCAL_AI_MODEL_ID;
 use crate::grouping::{centroid, cluster_faces, group_similar_hashes, similarity, FaceThresholds};
+use crate::local_faces::{ARCFACE_ID, AURAFACE_ID};
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use serde::Serialize;
 use std::cmp::Reverse;
@@ -12,12 +12,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// Model of the macOS builds without the biometric one. It compares pictures, not identities.
 const PICTURE_MODEL: &str = "vision-featureprint-v2";
 
-/// Similarity of two faces of one person, for the models that compare faces.
-pub(super) const SAME_PERSON: f32 = 0.48;
-
 /// False for the models that only compare pictures: two people can look the same to them.
 pub(super) fn tells_people_apart(model: &str) -> bool {
-    model != PICTURE_MODEL && model != LOCAL_AI_MODEL_ID
+    model != PICTURE_MODEL
 }
 
 /// Named faces compared one by one with an unknown face, on top of their average.
@@ -79,17 +76,20 @@ pub struct PeopleAnalysis {
 }
 
 /// Similarity needed to say that two faces are the same person.
-struct Limits {
-    known_person: f32,
+pub(super) struct Limits {
+    pub(super) known_person: f32,
     cluster: FaceThresholds,
 }
 
 impl Limits {
-    fn of(model: &str) -> Self {
-        let (known_person, average, minimum) = if model == PICTURE_MODEL {
-            (0.68, 0.72, 0.64)
-        } else {
-            (SAME_PERSON, 0.50, 0.40)
+    /// The two last models are as strict as the one of macOS: see `results/group-limits.txt` in
+    /// `research/7-open-models`.
+    pub(super) fn of(model: &str) -> Self {
+        let (known_person, average, minimum) = match model {
+            PICTURE_MODEL => (0.68, 0.72, 0.64),
+            AURAFACE_ID => (0.44, 0.45, 0.37),
+            ARCFACE_ID => (0.47, 0.49, 0.39),
+            _ => (0.48, 0.50, 0.40),
         };
         Self {
             known_person,

@@ -1,0 +1,8 @@
+141 faces of the study, 141 found again by the app
+likeness of the two readings: 0.9937
+  all the pairs      433 pairs, above 0.306: study 76.2 %, app 76.7 %
+  20 years or more    76 pairs, above 0.306: study 39.5 %, app 42.1 %
+  30 years or more    58 pairs, above 0.306: study 36.2 %, app 39.7 %
+  black and white    114 pairs, above 0.306: study 53.5 %, app 54.4 %
+  study: 1.0 wrong pairs in 1,000
+  app: 1.0 wrong pairs in 1,000

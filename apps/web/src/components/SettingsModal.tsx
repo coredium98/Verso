@@ -20,13 +20,23 @@ function formatFaceModelName(activeFaceModel: string | undefined, t: Translation
   if (activeFaceModel.startsWith("vision")) {
     return t.settingsAIModelVisionFallback;
   }
-  if (activeFaceModel.startsWith("sface")) {
-    return t.settingsAIModelSFace;
+  if (activeFaceModel.startsWith("yunet-auraface")) {
+    return "AuraFace";
   }
-  if (activeFaceModel.startsWith("verso-local-vision")) {
-    return "Verso Local Vision (128-D)";
+  if (activeFaceModel.startsWith("yunet-arcface")) {
+    return t.settingsAIModelOwnArcFace;
+  }
+  if (activeFaceModel.startsWith("no-face-model")) {
+    return t.settingsAIModelNone;
   }
   return activeFaceModel;
+}
+
+/** What the person must know about the model of faces, when something is wrong with it. */
+function findFaceModelProblem(stats: VersoIndexStatsDTO | null, t: TranslationCatalog) {
+  if (stats?.activeFaceModel?.startsWith("no-face-model")) return t.settingsAIModelNoneHint;
+  if (stats?.ownFaceModel === "refused") return t.settingsAIOwnModelRefused;
+  return null;
 }
 
 interface SettingsModalProps {
@@ -61,6 +71,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [aiStats, setAiStats] = useState<VersoIndexStatsDTO | null>(null);
+  const faceModelProblem = findFaceModelProblem(aiStats, t);
   const { running, error, run } = useAction<"resetIndex" | "lock" | "inventory">();
   const [masterFilesLocked, setMasterFilesLocked] = useState(false);
   const [inventoryExportMessage, setInventoryExportMessage] = useState<string | null>(null);
@@ -260,6 +271,11 @@ export function SettingsModal({
               <div className="settings-version-block">
                 <span className="settings-row-label">{t.settingsAIEngineLabel}</span>
                 <span className="meta-muted">{t.settingsAIPrivacyNote}</span>
+                {faceModelProblem && (
+                  <span className="meta-muted" role="status" data-testid="ai-engine-problem">
+                    {faceModelProblem}
+                  </span>
+                )}
               </div>
               <div className="settings-ai-badges">
                 <span className="settings-ai-engine-badge" data-testid="ai-engine-name">

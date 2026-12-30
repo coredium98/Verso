@@ -222,6 +222,8 @@ export interface VersoIndexStatsDTO {
   dismissedSuggestionCount: number;
   databaseSizeBytes: number;
   activeFaceModel: string;
+  /** Windows only: what Verso did with the model that the person added. */
+  ownFaceModel?: "absent" | "used" | "refused";
 }
 
 export interface AIIndexProgressDTO {

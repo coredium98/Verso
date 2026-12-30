@@ -6,7 +6,7 @@
 
 use super::event_model;
 use super::look::Look;
-use super::people::{region_of, tells_people_apart, SAME_PERSON};
+use super::people::{region_of, tells_people_apart, Limits};
 use super::setting::Setting;
 use super::{local_photos, originals_first, DetectedFace, PhotoIndex, PhotoScan};
 use super::DUPLICATE_MAX_DISTANCE;
@@ -196,6 +196,8 @@ struct Comparer<'a> {
     candidates: Vec<Candidate<'a>>,
     /// False when the model that found the faces cannot tell that two of them are one person.
     knows_people: bool,
+    /// Similarity of two faces of one person.
+    same_person: f32,
 }
 
 impl Comparer<'_> {
@@ -262,7 +264,7 @@ impl Comparer<'_> {
                     _ => false,
                 };
                 let is_same_person = have_same_name
-                    || similarity(&face.embedding, &other_face.embedding) >= SAME_PERSON;
+                    || similarity(&face.embedding, &other_face.embedding) >= self.same_person;
                 match score >= SAME {
                     true if is_same_person => {
                         found.same += 1;
@@ -398,7 +400,11 @@ fn group_events(
             was_answered: was_answered(photo),
         });
     }
-    let comparer = Comparer { candidates, knows_people: tells_people_apart(&model) };
+    let comparer = Comparer {
+        candidates,
+        knows_people: tells_people_apart(&model),
+        same_person: Limits::of(&model).known_person,
+    };
 
     let mut found = Found::default();
     let mut others = Vec::new();

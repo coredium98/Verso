@@ -1,6 +1,7 @@
 //! Background analysis of the photos of every watched folder, one at a time.
 
-use crate::ai_engine::{analyze_photo, LOCAL_AI_MODEL_ID};
+use crate::ai_engine::analyze_photo;
+use crate::local_faces::face_model;
 use crate::metadata::{list_media, fast_media_summary, MediaMetadataDTO};
 use crate::naming::MediaKind;
 use crate::photo_index::{PhotoIndex, PhotoStamp};
@@ -182,7 +183,7 @@ impl PhotoIndexer {
             .filter(|photo| photo.media_kind == MediaKind::Photo && !photo.is_cloud_evicted)
             .collect();
         let stamps: Vec<PhotoStamp> = local.iter().map(|photo| PhotoStamp::from(*photo)).collect();
-        let outdated = self.index.outdated(LOCAL_AI_MODEL_ID, &stamps)?;
+        let outdated = self.index.outdated(face_model().id, &stamps)?;
         let outdated: HashSet<String> = outdated.into_iter().collect();
         let paths: Vec<&str> = local.iter().map(|photo| photo.file_path.as_str()).collect();
         let without_look: HashSet<String> = self.index.without_look(&paths)?.into_iter().collect();
@@ -199,6 +200,7 @@ impl PhotoIndexer {
             return self.index.study_look(&photo.file_path);
         }
         let photo = PhotoStamp::from(photo);
+        let model = face_model().id;
         let resets_before = *lock(&self.resets);
         // One unusual picture must not stop the analysis of all the others.
         let Ok(Some(analysis)) = catch_unwind(|| analyze_photo(photo)) else {
@@ -208,7 +210,7 @@ impl PhotoIndexer {
         if *resets != resets_before {
             return Ok(());
         }
-        self.index.save(LOCAL_AI_MODEL_ID, &[analysis])
+        self.index.save(model, &[analysis])
     }
 
     fn report(&self, change: impl FnOnce(&mut IndexingProgress)) -> IndexingProgress {
@@ -269,7 +271,7 @@ mod tests {
     }
 
     fn indexed_photos(indexer: &PhotoIndexer) -> usize {
-        indexer.index.stats(LOCAL_AI_MODEL_ID).unwrap().indexed_photo_count
+        indexer.index.stats(face_model().id).unwrap().indexed_photo_count
     }
 
     fn wait_for_photos(indexer: &PhotoIndexer, count: usize) {

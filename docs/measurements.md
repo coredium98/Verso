@@ -12,7 +12,7 @@ The trials that are still going on, failures included, are in [`research/`](../r
 - A test that was opened cannot serve again to choose. The next model needs new people.
 - The real code is measured, not a copy of it.
 
-## Open models for Windows and the Mac (measured, not in the app)
+## Open models for Windows and the Mac
 
 **Question.** Can models with an open license give Windows what it lacks, and could they replace those of Apple on a Mac?
 
@@ -31,14 +31,15 @@ The trials that are still going on, failures included, are in [`research/`](../r
 | Windows with YuNet and the 8-bit ArcFace                     | 88.0 % | 92.2 %                 |
 | Mac, 1.35.0                                                  | 84.1 % | 81.2 %                 |
 
-**What it says.** Windows would gain a lot in both roles. A Mac keeps Apple Vision for the events, where SigLIP 2 finds 7.5 points fewer links, and ArcFace for the faces.
+**What it says.** Windows gains a lot in both roles. YuNet and AuraFace are in the app since 1.36.0, SigLIP 2 is not yet. A Mac keeps Apple Vision for the events, where SigLIP 2 finds 7.5 points fewer links, and ArcFace for the faces.
 
 **Limits.**
 
-- The file of ArcFace is under Apache 2.0, but the photos it learned from were for non-commercial research only. It is in the Mac app today. What to do about it is not decided.
+- The file of ArcFace is under Apache 2.0, but the photos it learned from were for non-commercial research only. So Windows does not come with it. It is still in the Mac app, and will leave it: see [the architecture](architecture.md#faces-on-windows).
 - With 20 years between two photos, there are 64 pairs from 15 famous people. ArcFace may have seen them while it learned.
 - Photos with several faces were left out, and nobody is under 18.
 - Speed and memory were measured on a Mac only, not on a PC.
+- The app was compared with the study on the faces of training: it finds as many pairs, with as many errors. The year of a photo without a date was not measured again with these faces.
 
 The plan, the changes and everything printed are in [`research/7-open-models`](../research/7-open-models/PROTOCOL.md).
 

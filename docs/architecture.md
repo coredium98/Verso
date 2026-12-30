@@ -45,12 +45,26 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
 - Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
 
+## Faces on Windows
+
+macOS finds and compares faces with its own tools. Elsewhere, `local_faces/` of the core does it with open models that ONNX Runtime runs on the processor. `scripts/fetch-face-models.mjs` fetches them with their checksums, and the installer puts them in `face-models`, beside the program.
+
+- `finder.rs` finds faces and the places of the eyes, the nose and the mouth with YuNet. The mouth also tells which way is up, for the photos that were scanned on their side.
+- `straighten.rs` puts each face upright in a square of 112 pixels, and AuraFace turns it into 512 numbers that are close for the same person.
+- The models are closed after a minute without use, because they take several hundred megabytes. The telemetry of ONNX Runtime is turned off.
+- Each model has its own name in the index and its own limits in `Limits::of`. When the model changes, the photos are analyzed again. The names that the person gave are in the photos, so they stay.
+- Without these files, Verso finds no face and says so in the settings. The Rust tests need them: run `node scripts/fetch-face-models.mjs` once.
+
+**A model that the person adds.** When `arcfaceresnet100-11-int8.onnx` is in `%APPDATA%\io.github.coredium98.Verso\models`, Verso uses it in place of AuraFace, if its SHA-256 is the one of the file that was measured. The license of its training photos is not clear enough, so Verso never shares or downloads this file, and `verify-hygiene.mjs` checks it.
+
+**Still to do on macOS.** The Mac app still installs an ArcFace model with the same question about its license. Before the repository is presented to the public, the Mac must get the same rule: AuraFace by default, and ArcFace only as a file that the person adds.
+
 ## Photos without a date
 
 `photo_index/dating.rs` answers `estimatePhotoDate` with a probable period and the photos that support it, or without a period when the clues are too vague. It runs in the shared core, on this computer only, and writes nothing: the person accepts, corrects or refuses it.
 
 - Each clue gives a likelihood to each year: the other photos of the same event, the same scene, people seen together, the age of a face, the folder, the look of the print. The clues are multiplied, and the answer is the shortest period that holds 85 % of the result, when it is 40 years or less.
-- `Ageing` reads the year of a face: photos where the face looks alike are close in time, and a face that looks like none of them gets a wide answer. It has one set of values for each face model. On Windows the faces say little, and the years of the other photos of the person count the most. Read `measurements.md` before changing these values.
+- `Ageing` reads the year of a face: photos where the face looks alike are close in time, and a face that looks like none of them gets a wide answer. It has one set of values for each face model. With AuraFace, on Windows, how the faces look says little and the years of the other photos of the person count the most: how this model sees people get older was not measured. Read `measurements.md` before changing these values.
 - A folder counts only when most of its dates are close together. A folder of a whole life says nothing about one photo.
 - Each clue keeps some doubt, so one wrong date cannot decide alone. A clue that points to other years is shown as such.
 - The event of a photo is the group that `find_events` would propose in its folder. A photo for which the person already answered has no event.

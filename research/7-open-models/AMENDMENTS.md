@@ -160,3 +160,11 @@
     | ArcFace on a PC | 0.47                | 0.49               | 0.39             | 51.5 %                | 0 %   |
     - Both meet the rule. With 25 people only, 0 % does not promise 0 % in a family.
     - **A weakness of ArcFace, on the Mac too.** Two faces of one photo are two people, and training has 2,209 such pairs. ArcFace puts 14 of them above its limit, AuraFace none. They are faces that are very blurred, or printed with the dots of a newspaper: ArcFace sees the blur and the dots. The lead of ArcFace was measured on clear faces only.
+
+18. 2026-12-30. **The code of the app against the study, on training.** The app does everything again in Rust. Compared on the 141 faces that serve in the pairs: [AuraFace](results/app-faces.txt) finds 76.7 % of the pairs against 76.2 %, with the same 1.0 wrong pair in 1,000. The 8-bit ArcFace finds 86.8 % against 87.1 %, with 0.7 wrong against 1.0. What is left comes from colors rounded by one unit.
+    - A first version gave less alike vectors. When half of a side falls between two whole numbers, Python rounds to the even one and Rust rounded up: the photo was one line taller. The app now rounds like the study.
+    - Both were run on a Mac. The 8-bit ArcFace may answer differently on the processor of a PC.
+
+19. 2026-12-30. **Which way is up, on training.** [Everything printed](results/turned.txt). The app offers to turn a photo that was scanned on its side. Before, it looked for a face in the turned photo. YuNet also finds faces that lie on their side, so this was wrong for 7 upright photos of 95. Now the mouth has to be under the eyes.
+    - With a face that is at least 0.8 sure: 1 upright photo of 95 is turned for nothing among the photos of public figures, and 2 of 334 among other photos. Of the photos turned on purpose, 86 of 95 and 54 of 334 are put right, none is put wrong. Most of the 334 show no face.
+    - 0.8 was chosen on these photos, so the real share of errors may be a little higher.

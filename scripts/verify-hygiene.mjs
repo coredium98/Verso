@@ -3,7 +3,7 @@
  * Repository hygiene & Zero-Mock enforcement script for Verso.
  *
  * Mechanically forbids test mocks, spies, stubs, route interceptors, fake drivers,
- * committed `.DS_Store` files, and SemVer version drift across all 5 package manifests.
+ * committed `.DS_Store` files, committed AI models, and SemVer version drift across all 5 package manifests.
  */
 
 import fs from "node:fs";
@@ -62,7 +62,21 @@ for (const file of allFiles) {
     continue;
   }
 
+  if (/\.(onnx|mlmodel|mlpackage|safetensors|pt|pth)$/.test(base)) {
+    violations.push(`${rel}: AI models are fetched by a script, never committed`);
+    continue;
+  }
+
   if (rel === path.join("scripts", "verify-hygiene.mjs")) continue;
+
+  // The person may add this model on their own computer, but its license is not clear enough for
+  // Verso to share it. Nothing that builds or releases the app may name it.
+  if (
+    /^(scripts|\.github|third-party)\b|tauri[^/\\]*\.json$/.test(rel) &&
+    /arcfaceresnet100/i.test(fs.readFileSync(file, "utf8"))
+  ) {
+    violations.push(`${rel}: this model must not be shared or downloaded by Verso`);
+  }
 
   const ext = path.extname(file);
   if (!CODE_EXTS.has(ext)) continue;

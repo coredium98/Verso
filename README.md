@@ -72,8 +72,9 @@ Verso/
 │   └── verso-ffi/                     # C interface that links the engine into the Swift app
 ├── shared/schema/commands.json        # Shared 64-command / 7-event IPC contract
 ├── research/                          # Studies behind the suggestions: protocols, trials, failures, scripts
+├── third-party/                       # Notices of the models bundled on Windows
 ├── docs/                              # Architecture, IPC protocol, ADRs & measurements
-└── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
+└── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-face-models.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```
 
 ## Download
@@ -84,6 +85,7 @@ Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-m
 
 - Verso stays near the clock when its window is closed, and can open with the session.
 - **Open with** leads with the default program, like Explorer, and its **Choose another app** takes one photo at a time.
+- Faces are found by YuNet and compared by AuraFace, two open models that come with the installer. On public photos of 60 people, they find 79 % of the pairs of photos of one person, but 48 % when 20 years or more separate them: a Mac finds more. See [what is known about these models](third-party/face-models/README.md).
 - HEIC and camera RAW photos open with the formats installed in Windows, and printed dates are read by the text recognition of Windows.
 - Contacts, voice dictation and HEIC export need macOS: they are not offered. A voice recorded on a Mac plays on Windows and follows its photo there too.
 
@@ -121,3 +123,5 @@ make install           # Atomically build, bundle ANE model, and install /Applic
 MIT
 
 Verso bundles [ExifTool](https://exiftool.org) by Phil Harvey to write photo metadata. ExifTool is free software distributed under the same terms as Perl itself; its own notice is included with the app.
+
+On Windows, Verso bundles [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [YuNet](https://github.com/opencv/opencv_zoo) (MIT) and [AuraFace](https://huggingface.co/fal/AuraFace-v1) (Apache 2.0). Their notices, and what is not known about the photos they learned from, are in [`third-party/face-models`](third-party/face-models/README.md).

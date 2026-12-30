@@ -2,6 +2,22 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.36.0] - 2026-12-30
+
+### Added
+
+- **Windows now recognizes people.** Verso finds faces with YuNet and compares them with AuraFace, two open models that come with the installer and run on the computer. Before, it compared colors, and two photos of one person were almost never matched. On public photos of 60 people, with 1 wrong pair in 1,000, it finds 79 % of the pairs of photos of one person instead of 1.5 %. With 20 years or more between two photos, it finds 48 %: Verso proposes, and you decide.
+- On Windows, a photo scanned on its side is noticed by the place of the eyes and the mouth. Of 429 upright photos, 3 would be turned for nothing.
+- On Windows, you can add a face model of your own. The settings show which model is used, and say when a file is not the expected one.
+
+### Changed
+
+- On Windows, the photos are analyzed once more, in the background. The names that you gave stay. The installer is larger, because the models come with it.
+
+### Not measured
+
+- Speed and memory on a PC, and the year of photos without a date with these faces.
+
 ## [1.35.0] - 2026-12-30
 
 ### Added

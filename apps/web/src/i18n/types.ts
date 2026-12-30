@@ -418,7 +418,10 @@ export interface TranslationCatalog {
   settingsAIEngineLabel: string;
   settingsAIModelArcFace: string;
   settingsAIModelVisionFallback: string;
-  settingsAIModelSFace: string;
+  settingsAIModelOwnArcFace: string;
+  settingsAIModelNone: string;
+  settingsAIModelNoneHint: string;
+  settingsAIOwnModelRefused: string;
   settingsAIPrivacyNote: string;
   settingsAIIndexedPhotosLabel: string;
   settingsAIIndexedFacesLabel: string;

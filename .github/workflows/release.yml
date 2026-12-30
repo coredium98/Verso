@@ -87,6 +87,9 @@ jobs:
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs windows
 
+      - name: Fetch the bundled face models
+        run: node scripts/fetch-face-models.mjs windows
+
       - name: Build the Windows installers
         run: npx tauri build
         working-directory: apps/desktop-tauri

@@ -7,6 +7,7 @@ use super::events::same_event;
 use super::people::{analyze_people, people_in, region_of, tells_people_apart};
 use super::season::{season_signs, SeasonSign};
 use super::PhotoIndex;
+use crate::local_faces::AURAFACE_ID;
 use crate::grouping::similarity;
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::naming::MediaKind;
@@ -531,11 +532,12 @@ struct Ageing {
 
 impl Ageing {
     const VISION: Self = Self { reach: 15.19, likeness: 1.588, noise: 4.08, doubt: 0.146 };
-    /// This model hardly tells an age: the years of the other photos count the most.
-    const LOCAL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
+    /// Hardly uses how alike two faces look: the years of the other photos count the most. How
+    /// AuraFace sees people get older was not measured, so it promises as little as possible.
+    const CAREFUL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
 
     fn of(model: &str) -> &'static Self {
-        if tells_people_apart(model) { &Self::VISION } else { &Self::LOCAL }
+        if tells_people_apart(model) && model != AURAFACE_ID { &Self::VISION } else { &Self::CAREFUL }
     }
 
     fn shared_years(&self, likeness: f64) -> f64 {

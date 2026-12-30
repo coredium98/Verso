@@ -6,6 +6,7 @@ pub mod questionnaire;
 pub mod daemon;
 pub mod grouping;
 pub mod inventory_export;
+pub mod local_faces;
 pub mod metadata;
 pub mod metadata_engine;
 pub mod naming;
