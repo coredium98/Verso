@@ -24,8 +24,22 @@ SYSTEMS = {
     "Windows today": "Verso",
     "Candidate": "YuNet + AuraFace",
     "YuNet + ArcFace": "to understand",
+    "Candidate 2": "YuNet + ArcFace, the 8-bit file for a PC",
 }
 SPACING = 1 / 1000
+
+
+class ArcFace:
+    """The 8-bit file of the ONNX Model Zoo. It wants red, green, blue from 0 to 255."""
+
+    def __init__(self):
+        self.model = session("arcface/int8")
+
+    def read(self, faces):
+        x = np.stack([np.asarray(f.convert("RGB"), np.float32) for f in faces])
+        return np.concatenate(
+            [self.model.run(None, {"data": f.transpose(2, 0, 1)[None]})[0] for f in x]
+        )
 
 
 def people(part):
@@ -103,6 +117,15 @@ def candidate(paths, out, longest=640):
     )
 
 
+def second(part):
+    """ArcFace on a PC reads the faces that YuNet straightened."""
+    d = f"{HOME}{part}.open.straight/"
+    model, a = ArcFace(), time.time()
+    x = np.concatenate([model.read([Image.open(d + f)]) for f in sorted(os.listdir(d))])
+    print(f"ArcFace 8-bit {1000*(time.time()-a)/len(x):.0f} ms a face, {len(x)} faces")
+    x.astype(np.float32).tofile(f"{HOME}{part}.second")
+
+
 def read(part):
     from concurrent.futures import ThreadPoolExecutor
 
@@ -117,6 +140,7 @@ def read(part):
         [j.result() for j in jobs]
     d = f"{HOME}{part}.open.straight"
     mac([f"{d}/{f}" for f in sorted(os.listdir(d))], f"{HOME}{part}.straight", ready=True)
+    second(part)
 
 
 def best(box, rows):
@@ -136,7 +160,7 @@ def gather(part):
     m[:, 1:5] *= np.maximum(1, size[m[:, 0].astype(int)] / 1280)[:, None]
     w, o = table(f"{HOME}{part}.windows", 5 + 128), table(f"{HOME}{part}.open", 6 + 512)
     z = table(f"{HOME}{part}.straight", 1 + 512)
-    o = np.c_[o[:, :6], o[:, 6:], z[:, 1:]]
+    o = np.c_[o[:, :6], o[:, 6:], z[:, 1:], table(f"{HOME}{part}.second", 512)]
     big = lambda t, n: t[(t[:, 0] == n) & (t[:, 3:5].min(1) >= SMALLEST)]
     kept, V = [], {s: [] for s in SYSTEMS}
     seen = dict(both=0, vision_only=0, yunet_only=0, none=0, several=0, windows=0)
@@ -175,7 +199,8 @@ def gather(part):
         V["Mac without ArcFace"].append(a[0, 517:])
         V["Windows today"].append(c[5:] if c is not None else np.zeros(128, np.float32))
         V["Candidate"].append(b[0, 6:518])
-        V["YuNet + ArcFace"].append(b[0, 518:])
+        V["YuNet + ArcFace"].append(b[0, 518:1030])
+        V["Candidate 2"].append(b[0, 1030:])
     return kept, {s: unit(np.array(v)) for s, v in V.items()}, seen
 
 
@@ -198,6 +223,7 @@ class Pairs:
         self.gap = np.abs(year[a] - year[b])[same]
         self.gray = (gray[a] | gray[b])[same]
         self.first, self.second = who[a[~same]], who[b[~same]]
+        self.other_gap = np.abs(year[a] - year[b])[~same]
         self.same, self.other = {}, {}
         for s, v in V.items():
             x = v[k]
@@ -220,21 +246,49 @@ class Pairs:
         return np.array(out)
 
     def found(self, s, limit, D=None, only=True):
-        hit = (self.same[s] > limit) if D is None else None
+        only = np.broadcast_to(only, self.owner.shape)
         if D is None:
-            only = np.broadcast_to(only, hit.shape)
-            return 100 * hit[only].mean() if only.any() else float("nan")
-        n = len(self.names)
-        total = np.bincount(self.owner, minlength=n)
-        hits = np.stack([np.bincount(self.owner, self.same[s] > t, n) for t in limit])
-        return 100 * (D * hits).sum(1) / (D @ total)
+            return 100 * (self.same[s] > limit)[only].mean() if only.any() else float("nan")
+        n, who, x = len(self.names), self.owner[only], self.same[s][only]
+        total = D @ np.bincount(who, minlength=n)
+        hits = np.stack([np.bincount(who, x > t, n) for t in limit])
+        # A draw without any pair of this kind says nothing.
+        return 100 * (D * hits).sum(1) / np.where(total > 0, total, np.nan)
 
 
 RULES = (
     ("Windows would gain with the candidate", "Candidate", "Windows today", 0),
+    ("Windows would gain with ArcFace", "Candidate 2", "Windows today", 0),
+    ("On a PC, ArcFace is better than AuraFace", "Candidate 2", "Candidate", 0),
     ("The same engine is possible on a Mac", "Candidate", "Mac today", -3),
     ("ArcFace gains with the five points of YuNet", "YuNet + ArcFace", "Mac today", 0),
 )
+
+
+GAPS = ((0, 10), (10, 20), (20, 30), (30, 99), (20, 99))
+
+
+def far_apart(p, D):
+    """The case of family albums: many years between two photos. Same limit as for all the pairs."""
+    print("  By years between the two photos, with the interval:")
+    for low, high in GAPS:
+        k = (p.gap >= low) & (p.gap < high)
+        name = f"{low} or more" if high == 99 else f"{low} to {high - 1}"
+        print(f"    {name} years: {k.sum()} pairs of {len(set(p.owner[k]))} people")
+        if len(set(p.owner[k])) < 3:
+            continue
+        drawn = {s: p.found(s, p.limit(s, D=D), D, k) for s in SYSTEMS}
+        others = (p.other_gap >= low) & (p.other_gap < high)
+        for s in SYSTEMS:
+            t, ends = p.limit(s), np.nanpercentile(drawn[s], [2.5, 97.5])
+            wrong = 1000 * (p.other[s] > t)[others].mean()
+            print(
+                f"      {s:20s} {p.found(s, t, only=k):5.1f} % found ({ends[0]:.1f} to {ends[1]:.1f}), {wrong:.1f} wrong in 1,000"
+            )
+        for new, old in (("Candidate 2", "Candidate"), ("Candidate", "Mac today")):
+            a, b = np.nanpercentile(drawn[new] - drawn[old], [2.5, 97.5])
+            gain = p.found(new, p.limit(new), only=k) - p.found(old, p.limit(old), only=k)
+            print(f"      {new} against {old}: {gain:+.1f} points ({a:+.1f} to {b:+.1f})")
 
 
 def report(part):
@@ -276,6 +330,7 @@ def report(part):
                 )
             elif group is None:
                 before[s] = float(t)
+        far_apart(p, D)
         for text, new, old, least in RULES:
             low, high = np.percentile(drawn[new] - drawn[old], [2.5, 97.5])
             print(
@@ -289,4 +344,4 @@ def report(part):
 
 
 if __name__ == "__main__":
-    dict(fetch=fetch, read=read, report=report)[sys.argv[1]](sys.argv[2])
+    dict(fetch=fetch, read=read, second=second, report=report)[sys.argv[1]](sys.argv[2])

@@ -66,3 +66,30 @@
    - **Settings**: the published ones are kept. Reading the face and its mirror gives 82.0 %, but the interval goes from -1.6 to +9.0. YuNet reads the photo at 640 pixels: at 1280 it finds no more faces.
    - **One more hypothesis, written before the exam**: on a Mac, ArcFace does better when the face is straightened with the five points of YuNet than with the two eyes of Vision. Confirmed if the whole interval is above zero on the recent people, and if the long lives do not say the opposite. It would call for a study of its own, not for a change in the app.
    - **Fixed for the exam**: the programs and the limits have their [fingerprints](results/faces-frozen.txt). The limits of training are applied to the exam too, to see if they hold.
+
+10. 2026-12-30. No photo of the exam read. **ArcFace on a PC, its license, and the years between two photos.** Asked by the person who asked for Verso, before the exam of the faces.
+    - **The license of ArcFace: section 2 was incomplete.** Only the page of the file had been read. Two more pages change the picture. This is not legal advice.
+
+      | Page                                                                                                                                             | What it says                                                                                                              |
+      | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+      | [ONNX Model Zoo](https://huggingface.co/onnxmodelzoo/arcfaceresnet100-11-int8), the file                                                         | Apache 2.0. Trained on a refined MS-Celeb-1M, 3.8 million photos of 85,000 people. Nothing about the terms of the photos. |
+      | [InsightFace](https://github.com/deepinsight/insightface#license), whose list has a set of that exact size                                       | The training data "and the models trained with these data" are for "non-commercial research purposes only".               |
+      | [Peng and others, 2021](https://arxiv.org/abs/2108.02922), who read the first license of MS-Celeb-1M                                             | Only for "non-commercial research". They call its effect on trained models ambiguous.                                     |
+      | [Irish Times, 2019](https://www.irishtimes.com/business/technology/microsoft-quietly-deletes-largest-public-face-recognition-data-set-1.3916825) | Microsoft took the photos off the web in June 2019.                                                                       |
+
+      So the file carries an open license, but the photos behind it did not. It does not meet the wish for open data. Whether the ONNX file was trained by InsightFace or by someone else is not written.
+
+    - **One more system**: YuNet and the 8-bit file of ArcFace (66 MB) for a PC, called "Candidate 2" in the results. It is measured like the others. Its license is a separate decision.
+    - **On training**, 25 people, 1 wrong pair in 1,000:
+
+      | System                      | All the pairs | 20 years apart or more (76 pairs, 9 people) | 30 or more (58 pairs, 8 people) |
+      | --------------------------- | ------------- | ------------------------------------------- | ------------------------------- |
+      | Windows today               | 2.8 %         | 0.0 %                                       | 0.0 %                           |
+      | YuNet and AuraFace          | 76.2 %        | 39.5 % (24.4 to 73.5)                       | 36.2 % (24.4 to 70.0)           |
+      | YuNet and ArcFace, on a PC  | 87.1 %        | 69.7 % (49.5 to 94.7)                       | 69.0 % (47.1 to 96.2)           |
+      | Mac today                   | 82.9 %        | 64.5 % (49.5 to 88.9)                       | 60.3 % (46.9 to 94.4)           |
+      | YuNet and ArcFace, on a Mac | 88.7 %        | 75.0 % (54.7 to 95.1)                       | 74.1 % (51.7 to 97.1)           |
+
+    - ArcFace takes 29 ms a face on this Mac, AuraFace 58.
+    - **Written before the exam**: the exam prints the pairs with 0 to 9, 10 to 19, 20 to 29, 30 or more, and 20 or more years, with intervals and with the share of wrong pairs. ArcFace is said to be better for family albums if the whole interval of its gain over AuraFace is above zero with 20 years or more, among everybody.
+    - **What this cannot settle**: only the long lives have photos 20 years apart, and they are famous people. ArcFace learned from famous people and may have seen them. Its lead there may be too good. The recent people have no such pairs. Only a family can tell.

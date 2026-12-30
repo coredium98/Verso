@@ -21,7 +21,7 @@ def get(url, f):
             "--proto",
             "=https",
             "-A",
-            "photo-grouping-evaluation/1.0",
+            "photo-grouping-evaluation/1.0 (https://github.com/coredium98/Verso)",
             "-D",
             f + ".head",
             "-o",
