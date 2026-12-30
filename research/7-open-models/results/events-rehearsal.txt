@@ -1,0 +1,14 @@
+19 photographers, 1333 photos. Silent by date: 0
+  mixed  Candidate  found   0.0 (0.0 to 0.0)  wrong   0.0 (0.0 to 0.0)
+  mixed  Mac        found   0.0 (0.0 to 0.0)  wrong   0.0 (0.0 to 0.0)
+  mixed  Windows    found   0.2 (0.0 to 0.5)  wrong  72.7 (0.0 to 93.3)
+  mostly Candidate  found   5.5 (2.9 to 8.7)  wrong   0.0 (0.0 to 0.0)
+  mostly Mac        found   6.0 (3.2 to 9.4)  wrong   0.0 (0.0 to 0.0)
+  mostly Windows    found   1.1 (0.1 to 2.3)  wrong  31.1 (0.0 to 75.7)
+  date   Candidate  found  19.2 (11.5 to 28.8)  wrong   5.7 (0.8 to 11.5)
+  date   Mac        found  25.6 (16.3 to 36.1)  wrong   4.1 (1.1 to 7.7)
+  date   Windows    found   1.2 (0.2 to 2.7)  wrong  40.4 (0.0 to 75.6)
+  by date, candidate against Mac: -6.4 (-10.1 to -3.1)
+  by date, candidate against Windows: +18.0 (+10.6 to +27.4)
+1. At most 10 % of wrong links in the three orders: YES
+2. More links than Windows today, whole interval: YES

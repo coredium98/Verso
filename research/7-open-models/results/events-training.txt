@@ -1,0 +1,18 @@
+TRAINING, 81 photographers. Links found / wrong, in %
+  released, Mac      mixed 0.2 / 0.0 | mostly 13.0 / 3.4 | date 34.0 / 5.3
+  released, Windows  mixed 0.9 / 31.0 | mostly 2.1 / 18.8 | date 2.7 / 20.8
+  Vision            limit 8 %, 0.82: mixed 0.3 / 0.0 | mostly 15.7 / 5.1 | date 37.9 / 7.9 | chance 50 
+  Vision            limit 7 %, 0.86: mixed 0.2 / 0.0 | mostly 13.4 / 4.2 | date 33.8 / 6.5 | chance 31 
+  Vision            limit 6 %, 0.88: mixed 0.2 / 0.0 | mostly 12.5 / 3.9 | date 31.2 / 5.6 | chance 11 
+  SigLIP 8-bit      limit 8 %, 0.88: mixed 0.0 / 0.0 | mostly 14.0 / 3.8 | date 33.4 / 7.2 | chance 24 
+  SigLIP 8-bit      limit 7 %, 0.90: mixed 0.0 / 0.0 | mostly 12.7 / 3.5 | date 29.9 / 6.9 | chance 14 | by date, against Vision -3.9 (-5.3 to -2.5)
+  SigLIP 8-bit      limit 6 %, 0.94: mixed 0.0 / 0.0 | mostly 9.3 / 2.4 | date 21.8 / 4.6 | chance 5 
+  SigLIP 16-bit     limit 8 %, 0.86: mixed 0.0 / 0.0 | mostly 15.7 / 3.5 | date 36.1 / 7.8 | chance 31 
+  SigLIP 16-bit     limit 7 %, 0.90: mixed 0.0 / 0.0 | mostly 12.6 / 3.0 | date 29.6 / 6.9 | chance 18 | by date, against Vision -4.2 (-5.7 to -2.7)
+  SigLIP 16-bit     limit 6 %, 0.94: mixed 0.0 / 0.0 | mostly 9.4 / 2.6 | date 21.4 / 4.9 | chance 8 
+  SigLIP 8-bit, PC  limit 8 %, 0.88: mixed 0.0 / 0.0 | mostly 14.0 / 3.6 | date 32.9 / 7.6 | chance 77 
+  SigLIP 8-bit, PC  limit 7 %, 0.90: mixed 0.0 / 0.0 | mostly 12.7 / 3.1 | date 29.6 / 6.6 | chance 86 | by date, against Vision -4.2 (-5.7 to -2.8)
+  SigLIP 8-bit, PC  limit 6 %, 0.92: mixed 0.0 / 0.0 | mostly 10.9 / 2.8 | date 25.8 / 5.9 | chance 92 
+  Vision + SigLIP   limit 8 %, 0.84: mixed 0.1 / 0.0 | mostly 16.4 / 3.9 | date 38.2 / 7.7 | chance 44 
+  Vision + SigLIP   limit 7 %, 0.88: mixed 0.1 / 0.0 | mostly 13.9 / 3.3 | date 33.0 / 6.3 | chance 31 | by date, against Vision -0.8 (-1.7 to +0.2)
+  Vision + SigLIP   limit 6 %, 0.90: mixed 0.0 / 0.0 | mostly 12.4 / 3.0 | date 30.0 / 5.5 | chance 17 
