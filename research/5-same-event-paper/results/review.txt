@@ -1,0 +1,40 @@
+1. BLACK AND WHITE. What the copies made by the computer say about the event
+  both in gray: same event 15.8 %, other events 7.4 %
+  only one:     same event 22.0 %, other events 41.1 %
+
+2. WHERE THE PHOTOGRAPHERS COME FROM. Found / wrong at 0.74, mean of six splits
+  dev    40 | mixed 5.9 / 10.7 (app 5.0 / 14.0) | mostly 16.9 / 6.0 (app 10.7 / 8.2) | date 36.8 / 11.2 (app 15.9 / 10.5)
+  train  19 | mixed 1.8 / 5.8 (app 1.6 / 24.1) | mostly 8.6 / 1.0 (app 5.0 / 2.8) | date 24.5 / 9.6 (app 9.5 / 11.9)
+  people 12 | mixed 4.5 / 0.0 (app 6.2 / 29.3) | mostly 15.8 / 2.4 (app 13.3 / 19.5) | date 34.2 / 5.1 (app 16.7 / 19.3)
+
+3. WHAT THE WRONG LINKS HIDE, at 0.74
+  mixed  wrong 8.4 %, 11.2 % if the next day counts as wrong | photos in the wrong group 5.5 % | the 3 worst photographers make 83 % of the wrong links
+  mostly wrong 4.5 %, 6.2 % if the next day counts as wrong | photos in the wrong group 3.2 % | the 3 worst photographers make 64 % of the wrong links
+  date   wrong 9.8 %, 12.5 % if the next day counts as wrong | photos in the wrong group 8.7 % | the 3 worst photographers make 35 % of the wrong links
+
+4. THE JUMP TO 0.96, split 1, mixed: threshold, wrong links, photographers with a group
+  0.96  0.0 %   2
+  0.94 11.1 %   5
+  0.92  8.3 %   9
+  0.90  9.4 %  12
+  0.86  4.8 %  18
+  0.82  9.8 %  25
+  0.78  9.7 %  32
+
+5. CHANCE TO PASS, if new people are like those of training and the model stays as it is
+  Verso today, mixed: found 4.3, wrong 19.6
+  Test people: (45, 64, 100). A: wrong links under 10 %. B: the three conditions.
+  C: the same, without 'no clear loss of links when mixed'
+  draft           limit  8 % on 19 people: none  0 %, threshold 0.68 to 0.96, found by date 25.2, mixed 3.0 | A 67 / 68 / 70 | B 21 / 19 / 16 | C 43 / 44 / 47
+  learn then test limit 10 % on 19 people: none 25 %, threshold 0.70 to 0.92, found by date 25.3, mixed 2.7 | A 54 / 56 / 58 | B 15 / 12 / 10 | C 40 / 43 / 47
+  learn then test limit 10 % on 79 people: none  2 %, threshold 0.74 to 0.96, found by date 22.1, mixed 2.1 | A 78 / 80 / 82 | B 17 / 15 / 12 | C 44 / 48 / 55
+  draft           limit  8 % on 79 people: none  0 %, threshold 0.74 to 0.94, found by date 24.2, mixed 2.4 | A 75 / 77 / 80 | B 22 / 19 / 17 | C 54 / 58 / 64
+  ten people      limit  6 % on 79 people: none  0 %, threshold 0.82 to 0.94, found by date 18.5, mixed 1.2 | A 88 / 91 / 94 | B 8 / 5 / 4 | C 43 / 48 / 56
+  ten people      limit  7 % on 79 people: none  0 %, threshold 0.78 to 0.94, found by date 21.8, mixed 1.8 | A 82 / 85 / 89 | B 15 / 12 / 10 | C 55 / 60 / 68
+  ten people      limit  8 % on 79 people: none  0 %, threshold 0.74 to 0.90, found by date 25.0, mixed 2.5 | A 74 / 77 / 80 | B 23 / 20 / 17 | C 59 / 64 / 70
+
+6. THE GATE OF VALIDATION, 19 people: how often it stops a model
+  21.1 % wrong in the worst order: stopped above 10 % 94 times in 100, above 20 % 36
+  13.8 % wrong in the worst order: stopped above 10 % 75 times in 100, above 20 % 23
+   9.8 % wrong in the worst order: stopped above 10 % 49 times in 100, above 20 % 5
+   7.9 % wrong in the worst order: stopped above 10 % 28 times in 100, above 20 % 2

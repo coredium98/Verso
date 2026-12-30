@@ -4,19 +4,19 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 
 **The PDF files are not here.** They belong to their publishers, and this repository is public. The ACM papers say that posting them on a server needs a permission, and a free copy of one of them on Zenodo was removed after a request. Git ignores everything else in this folder, so a reader can keep their own copies next to these notes.
 
-| Paper                                                                                                                                                                                                 | Read                | Used for                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------- |
-| Becker, Naaman, Gravano. [Learning similarity metrics for event identification in social media](https://doi.org/10.1145/1718487.1718524). WSDM 2010                                                   | In full             | The method                                                  |
-| Petkos, Papadopoulos, Kompatsiaris. [Social event detection using multimodal clustering and integrating supervisory signals](https://doi.org/10.1145/2324796.2324825). ICMR 2012                      | In full             | The method                                                  |
-| Petkos, Papadopoulos, Schinas, Kompatsiaris. [Graph-based multimodal clustering for social event detection in large collections of images](https://doi.org/10.1007/978-3-319-04114-8_13). MMM 2014    | In full             | Graph clustering (SCAN), blocking, missing clues            |
-| Cooper, Foote, Girgensohn, Wilcox. [Temporal event clustering for digital photo collections](https://doi.org/10.1145/1083314.1083317). ACM TOMM 1(3), 2005                                            | In full             | The comparison                                              |
-| Cao, Luo, Huang. [Annotating photo collections by label propagation according to multiple similarity cues](https://doi.org/10.1145/1459359.1459376). ACM MM 2008                                      | In full             | Future study: learning from user-identified photos          |
-| Cao, Luo, Kautz, Huang. [Image annotation within the context of personal photo collections using hierarchical event and scene models](https://doi.org/10.1109/tmm.2008.2009693). IEEE TMM 11(2), 2009 | In full             | Related work; asymmetric merging cost per photo             |
-| Kapoor, Narayanan. [Leakage and the reproducibility crisis in machine-learning-based science](https://doi.org/10.1016/j.patter.2023.100804). Patterns 2023                                            | Parts               | The checks for a leak                                       |
-| Kapoor and others. [REFORMS](https://doi.org/10.1126/sciadv.adk3452). Science Advances 2024. Read in its [free 2023 version](https://arxiv.org/abs/2308.07832)                                        | Checklist and parts | What to report                                              |
-| Witsenboer. [Master's thesis](https://cs.ru.nl/masters-theses/2021/M_Witsenboer___Image_based_time_synergy.pdf), Radboud 2021                                                                         | Parts               | The closest work: photos in order, no times                 |
-| Bossard, Guillaumin, Van Gool. [Event recognition in photo collections with a stopwatch HMM](https://doi.org/10.1109/ICCV.2013.151). ICCV 2013                                                        | In full             | Related work, and a set of family albums that we cannot use |
-| Miao, Xue, Hong. [Multimodal semantics-based supervised latent Dirichlet allocation for event classification](https://doi.org/10.1109/MMUL.2021.3077915). IEEE MultiMedia 28(4), 2021                 | Parts               | Related work only                                           |
+| Paper                                                                                                                                                                                                 | Read                                      | Used for                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
+| Becker, Naaman, Gravano. [Learning similarity metrics for event identification in social media](https://doi.org/10.1145/1718487.1718524). WSDM 2010                                                   | In full                                   | The method                                                  |
+| Petkos, Papadopoulos, Kompatsiaris. [Social event detection using multimodal clustering and integrating supervisory signals](https://doi.org/10.1145/2324796.2324825). ICMR 2012                      | In full                                   | The method                                                  |
+| Petkos, Papadopoulos, Schinas, Kompatsiaris. [Graph-based multimodal clustering for social event detection in large collections of images](https://doi.org/10.1007/978-3-319-04114-8_13). MMM 2014    | In full by the reviewer, slides here      | Another way to make the groups                              |
+| Cooper, Foote, Girgensohn, Wilcox. [Temporal event clustering for digital photo collections](https://doi.org/10.1145/1083314.1083317). ACM TOMM 1(3), 2005                                            | In full                                   | The comparison                                              |
+| Cao, Luo, Huang. [Annotating photo collections by label propagation according to multiple similarity cues](https://doi.org/10.1145/1459359.1459376). ACM MM 2008                                      | In full by the reviewer, not checked here | Future study: learning from user-identified photos          |
+| Cao, Luo, Kautz, Huang. [Image annotation within the context of personal photo collections using hierarchical event and scene models](https://doi.org/10.1109/tmm.2008.2009693). IEEE TMM 11(2), 2009 | In full by the reviewer, parts here       | Related work, and counting errors by photo                  |
+| Kapoor, Narayanan. [Leakage and the reproducibility crisis in machine-learning-based science](https://doi.org/10.1016/j.patter.2023.100804). Patterns 2023                                            | Parts                                     | The checks for a leak                                       |
+| Kapoor and others. [REFORMS](https://doi.org/10.1126/sciadv.adk3452). Science Advances 2024. Read in its [free 2023 version](https://arxiv.org/abs/2308.07832)                                        | Checklist and parts                       | What to report                                              |
+| Witsenboer. [Master's thesis](https://cs.ru.nl/masters-theses/2021/M_Witsenboer___Image_based_time_synergy.pdf), Radboud 2021                                                                         | Parts                                     | The closest work: photos in order, no times                 |
+| Bossard, Guillaumin, Van Gool. [Event recognition in photo collections with a stopwatch HMM](https://doi.org/10.1109/ICCV.2013.151). ICCV 2013                                                        | In full                                   | Related work, and a set of family albums that we cannot use |
+| Miao, Xue, Hong. [Multimodal semantics-based supervised latent Dirichlet allocation for event classification](https://doi.org/10.1109/MMUL.2021.3077915). IEEE MultiMedia 28(4), 2021                 | Parts                                     | Related work only                                           |
 
 ## Becker, Naaman and Gravano, 2010
 
@@ -31,11 +31,11 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 - Clues alone are a comparison.
 - Their two measures, NMI and B-Cubed, are reported next to ours.
 
-**What is different.** They have words and times, and we have neither. They do not use the picture at all. They split by date of upload, and do not say whether one author can be on both sides. Every photo in their data belongs to an event. Ours also has photos that belong to none.
+**What is different.** They make their groups in one pass, by comparing each new document with the center of each group. They set aside the kind of grouping that we use, because it is too slow for their amount of data. They train on as many "yes" as "no" pairs. They have words and times, and we have neither. They do not use the picture at all. They split by date of upload, and do not say whether one author can be on both sides. Every photo in their data belongs to an event. Ours also has photos that belong to none.
 
 ## Petkos, Papadopoulos and Kompatsiaris, 2012
 
-**What they did.** A classifier learns "same group, yes or no" from pairs of photos of known events. Its answers then group new events. Clues: time, place, tags and picture. Data: 2,074 photos of 36 events, split in two at random, ten times.
+**What they did.** A classifier learns "same group, yes or no" from pairs of photos of known events. For each photo, its answers against all the others make a list, and photos with similar lists are grouped. Clues: time, place, tags and picture. Data: 2,074 photos of 36 events, split in two at random, ten times.
 
 **What they found.** NMI is 0.95 at best, against 0.86 for a method that does not learn from known events.
 
@@ -49,17 +49,18 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 
 ## Petkos, Papadopoulos, Schinas and Kompatsiaris, 2014
 
-**What they did.** Follow-up to Petkos 2012 on the MediaEval 2012 dataset (7,779 event photos across 149 events inside 167,000 Flickr photos). Instead of scoring all pairs and building N-dimensional vectors, they first retrieve only the top candidate neighbors per modality (blocking, section 3, p. 150), score candidate pairs with a same-event SVM, build a graph of positive edges, and cluster it with either batch community detection (SCAN, which isolates hubs and outliers, pp. 151-152) or incremental community detection (QCA, parameter-free, p. 152). When location is missing, they train a separate model without location rather than imputing a placeholder (p. 151).
+Read in full by the second outside reviewer. Here, only [the authors' slides](https://www.slideshare.net/slideshow/mmm2014-presentation/29729292) were read, and the figures below come from them.
 
-**What they found.** On the 149 events alone, graph clustering beats the item-cluster centroid approach of Becker 2010: NMI 0.924 (batch SCAN) and 0.934 (incremental QCA) against 0.898 (Table 1, p. 153). When non-event noise photos are mixed in (15,352 and 22,876 photos), NMI drops sharply for every method, yet the pairwise graph still beats item-cluster centroids (0.516 vs 0.395, and 0.368 vs 0.290, Table 2, p. 153) because one misplaced photo does not corrupt a cluster prototype (section 5, p. 155). Training on one event type transfers unevenly to another (for example technical events to soccer drops to 0.766-0.797 NMI, Table 4, p. 155).
+**What they did.** The next step after 2012. Only the photos that are the most alike are compared, which is called blocking. Each "same event" answer becomes a line between two photos, and the groups are the places with many lines. Two ways: SCAN, which works on everything at once, and QCA, which adds photos one after the other.
+
+**What they found.** On events alone, NMI is 0.924 with SCAN and 0.934 with QCA, against 0.898 for the comparison with the center of each group. With 5 % of photos that belong to no event, everything falls: 0.482, 0.516 and 0.395. With 10 %: 0.342, 0.368 and 0.290.
 
 **What we take.**
 
-- SCAN directly targets our failure mode: it detects bridge nodes (hubs) and isolated photos (outliers) so a single false pairwise link does not merge two events (pp. 151-152).
-- Blocking avoids O(N^2) blow-up on folders of thousands of photos, provided candidate retrieval never uses metadata withheld from the model (in their Table 3, p. 154, visual-only NMI jumped from 0.030 without blocking to 0.802 only because blocking still used time and text).
-- Training separate models when a modality is missing (such as faces or color in black-and-white photos) is a clean alternative to median imputation (p. 151).
+- SCAN leaves out the photos that touch two groups and those that touch none. One photo that looks like two events then joins them less easily. Study 5 tries it once.
+- Blocking is for folders of thousands of photos, later. It must never use what the model is not allowed to see: with pictures alone, they go from 0.030 to 0.802 because the photos to compare were chosen with times and words.
 
-**What is different.** Their events are public multi-user social events with timestamps, text tags and uploader IDs; without time/text blocking, their 2014 visual descriptors alone scored 0.030 NMI (p. 154).
+**What is different.** Public events seen by many people, with times, words and authors.
 
 ## Cooper, Foote, Girgensohn and Wilcox, 2005
 
@@ -69,7 +70,7 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 
 **What it changes for us.** This is the most important lesson. When photos are in order, the order may do almost all the work. Study 3 saw a sign of it: by date, the place in the folder is worth 0.254 on pairs, and the colors 0.007. So the new plan compares our model with **the place in the folder alone**. This was missing. If the pictures add nothing to it, we have to say so.
 
-**What is different.** They have the exact times. With two collections, they cannot say how much results change from one person to another. Four of the methods they compare were tuned by hand on the photos that are scored.
+**What is different.** They have the exact times, in minutes, and we only have the place in the folder. They score the borders between events, not the links. Their pictures are described with a method of 2005. Their way to find a border can be used on pictures alone, so study 5 compares with it. With two collections, they cannot say how much results change from one person to another. Four of the methods they compare were tuned by hand on the photos that are scored.
 
 ## Bossard, Guillaumin and Van Gool, 2013
 
@@ -81,9 +82,8 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 
 - One event holds moments that look very different, and two birthdays of two families look alike. So the picture alone can miss a true link and propose a false one. Study 3 saw the second case: the same kind of thing, somewhere else.
 - The time and the order bring something that the picture does not have. This goes in the same direction as Cooper 2005.
-- Order alone already helps without time gaps: their HMM without time gaps reaches 53.6 % against 51.4 % for unordered sub-events (Table 2, p. 6).
-- Real personal events are often much longer than 4 to 12 photos: averages are 54 photos for a birthday, 144 for a wedding and 190 for a road trip (Table 1, p. 3), across visually distinct sub-events (section 4.1, p. 3). A fixed short distance decay in the folder does not fit long, changing events well.
-- Portraits, group photos and landscapes recur across many event types (section 1, p. 2), consistent with what study 3 observed for faces.
+- The order alone already helps a little: 53.6 % without the times, against 51.4 % without the order. That is again 3 albums out of 140.
+- Real events are often longer than ours: 54 photos on average for a birthday, 144 for a wedding. Our clue for the place in the folder fades after a few photos, so study 5 tries another one for long events.
 
 **What it does not change.** The method needs to know where each event starts and ends, which is what we are looking for. It stays in the related work.
 
@@ -91,33 +91,41 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 
 ## Cao, Luo and Huang, 2008
 
-**What they did.** Using 103 real personal photo collections (4 to 249 photos, gathered by handing out cameras for 8 months), they annotate 12 event classes (including a Null class) and 12 scene classes by propagating high-confidence seed labels (or manual labels given by a user) across each collection using a Bayesian pair-correlation model over color histograms, SIFT matches, time and sparse GPS (sections 3-5, pp. 123-125).
+Read in full by the second outside reviewer. No free copy was found, so **the content was not checked here**.
 
-**What they found.** Probabilistic propagation beats both single-photo SVMs (event precision 0.411 vs 0.381, recall 0.506 vs 0.331) and linear graph propagation, without tuning a damping parameter alpha and without overwriting initial seed labels (Tables 2-3, pp. 126, 128). Among individual cues, color histograms beat SIFT and even time for event propagation (Table 2, p. 126).
+**What it is about, as reported.** 103 personal collections. Some photos get a label that is almost certain, or given by a person, and the labels spread to the photos that are alike. "Not this event" spreads too, and what a person said is never changed.
 
-**What we take.**
-
-- Relevant to our follow-up study on photos already identified by the user (study 3 trials 3-27 to 3-30): their update rules propagate both positive and negative evidence ("not this event") while keeping user-confirmed labels fixed (sections 4-5, pp. 124-125; section 7, p. 128).
-- Missing modalities (such as GPS) are dropped cleanly from the conditional product instead of filled in with constants (section 4.2, p. 125).
-- They document the exact domain gap we face: standard public scene datasets rarely contain people and are shot at long distance, whereas personal photos are full of people shot at 5 to 7 feet (section 6, p. 126).
-
-**What is different.** They classify photos into 12 fixed event classes using time and GPS alongside 2008 features (LAB histograms and SIFT).
+**What it is for.** The study that will come after this one: learning from the photos that a person already identified. It changes nothing in study 5.
 
 ## Cao, Luo, Kautz and Huang, 2009
 
-**What they did.** Extension of Cao 2008 on the same 103 personal collections: they first partition each collection into event sub-collections with Mean-Shift on timestamps plus sparse GPS, then run a hierarchical Conditional Random Field (CRF) that links collection-level event classes (12 classes, including Null) with photo-level scene classes (sections V-VII, pp. 210-214).
+Read in full by the second outside reviewer. The points below were checked in [the paper](https://www.cs.virginia.edu/~rmw7my/papers/personal-image.pdf).
 
-**What they found.** Combining time and sparse GPS reduces clustering error over time-only methods (including Cooper 2005) on 17 hand-labeled collections (Table II, p. 213). Adding the Null event class drops event classification accuracy from 74.8 % to 61.4 % (Figs. 8-9, p. 215).
+**What they did.** On 103 personal collections, they cut each one into events with the times and the GPS positions, then guess the kind of each event among 12.
 
 **What we take.**
 
-- Their Partitioning Error Cost (section VI-B, p. 212) explicitly penalizes false merges (under-partition, weight 0.2) twice as much as split events (over-partition, weight 0.1) and normalizes linearly by the number of photos N rather than quadratically by pairs. This supports both our strict ceiling on wrong merges and reporting photo-level / group-level metrics alongside pair links.
+- They do not use the picture to cut the events, because it changes too much inside one event. This is a third paper, with Cooper and Bossard, where time does the work.
+- Two events joined by mistake cost twice as much as one event cut in two, and the cost is counted by photo, not by pair. Study 5 also shows the share of photos in the wrong group.
 
-**What is different.** For event clustering they explicitly ignore visual features (arguing appearance varies too much within one event, section VI-A, p. 212) and rely entirely on timestamps and GPS, which Verso does not have. It stays in related work.
+**What is different.** They have times and positions, and we do not.
 
 ## Miao, Xue and Hong, 2021
 
 It sorts posts into 10 large events that are known in advance, from words and pictures. Verso does not know the events in advance and has no words. It is another question, so the plan does not use its method.
+
+## Read in part, or by their summary only
+
+| Paper                                                                                                                                                                                     | Read    | For us                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| Angelopoulos, Bates, Candès, Jordan, Lei. [Learn then Test](https://doi.org/10.1214/24-AOAS1998). Annals of Applied Statistics 19, 2025. [Free version](https://arxiv.org/abs/2110.01052) | Parts   | A threshold with a guarantee. Tried in section 7 of the plan: no better here, with so few people |
+| Angelopoulos and others. [Conformal risk control](https://arxiv.org/abs/2208.02814). 2022                                                                                                 | Summary | Needs an error that only goes down when the threshold goes up. Ours does not                     |
+| Sarfraz, Sharma, Stiefelhagen. [FINCH](https://arxiv.org/abs/1902.11266). CVPR 2019                                                                                                       | Summary | Groups without a threshold. Not used: we need one to keep the wrong links low                    |
+| Garcia del Molino, Lim, Tan. [Predicting visual context](https://arxiv.org/abs/1808.02289). ACM Multimedia 2018                                                                           | Summary | Finds where an event ends in photos in order, from pictures alone. For a camera worn all day     |
+| Dimiccoli and others. [SR-clustering](https://arxiv.org/abs/1512.07143). Computer Vision and Image Understanding, 2017                                                                    | Summary | Same question, same kind of camera                                                               |
+| Wan and others. [Bringing old photos back to life](https://arxiv.org/abs/2004.09484). CVPR 2020                                                                                           | Summary | Photos aged by a computer are not real old photos                                                |
+| Molina and others. [Date estimation in the wild](https://arxiv.org/abs/2106.05618). ICDAR 2021                                                                                            | Summary | Guessing the years of an old print. For later                                                    |
+| Oquab and others. [DINOv2](https://arxiv.org/abs/2304.07193). 2023                                                                                                                        | Summary | The picture model tried in studies 3 and 5                                                       |
 
 ## The eight types of leak, and REFORMS
 

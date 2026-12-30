@@ -8,7 +8,7 @@ How Verso learned to recognize an event and a year: the questions, the methods, 
 | [2. Year of a face](2-year-of-a-face/README.md)            | Which period does a photo without a date come from?                           | Test opened. **Published** in 1.33.0.                                           |
 | [3. Same event, again](3-same-event/README.md)             | Same as 1, with new people and one clue at a time.                            | **Stopped on training.** Validation and test never analyzed. Study 5 uses them. |
 | [4. Season](4-season/README.md)                            | Does the picture tell the time of year?                                       | First look, on training only.                                                   |
-| [5. Same event, the paper](5-same-event-paper/PROTOCOL.md) | Same as 3, with one plan written first and a hypothesis to confirm or refuse. | **Draft of the plan.** Nothing measured.                                        |
+| [5. Same event, the paper](5-same-event-paper/PROTOCOL.md) | Same as 3, with one plan written first and a hypothesis to confirm or refuse. | **Draft of the plan**, reviewed once. No model trained.                         |
 
 **What the models are asked.** Studies 1, 3 and 5: "do these two photos come from the same moment, yes or no?" Study 2: "between which years was this photo of someone taken?" Nothing else. No model names a person, a place or an event.
 
@@ -20,6 +20,8 @@ Read in this order: this page, the [plan of study 5](5-same-event-paper/PROTOCOL
 
 A first outside review, on 2026-12-29, made 25 remarks. Two were serious: the photos "in order" were in an order that was too easy, and the model was told which photos were gray. Both were measured again, and the figures went down.
 
+A second one, on 2026-12-30, read the plan of study 5. It found one more leak, in the black-and-white copies of study 3. [What it said and what was done](5-same-event-paper/REVIEW.md).
+
 **Do not analyze the photos marked `validation` or `test` in study 3.** They are listed so that the split can be checked. Study 5 needs them, and looking at them would use them up.
 
 Weak points that we know about, and where another opinion helps the most:
@@ -28,7 +30,7 @@ Weak points that we know about, and where another opinion helps the most:
 2. Many trials used the same 59 photographers. Some of the small gains may be luck.
 3. Public photographers are not a family. They show fewer people and more places.
 4. A collection here has about 65 photos. A real one has thousands, and more chances to be wrong.
-5. Aged and black-and-white photos are simulated.
+5. Aged and black-and-white photos are simulated. In study 3, the black-and-white ones also gave a part of the answer away.
 6. The interval on a gain covers the choice of the photographers, not the choice of the model.
 7. The code was written to answer questions fast. It was formatted for reading, and its paths were made general. Nothing else changed, but the hashes in `frozen.txt` are those of the files before this. The protocols as they were frozen are kept in `results/*-as-frozen.txt`.
 

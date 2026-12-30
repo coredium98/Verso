@@ -8,7 +8,7 @@ To measure how Verso groups and dates photos without using anybody's private pho
 
 ## What is in it
 
-A row is one photo. For studies 1 and 3, a **photographer** is one collection: up to 8 events of 4 to 12 photos, and up to 24 photos of other days that belong to no event. The photographers of people that were found last have up to 16 events and 48 such photos.
+A row is one photo. For studies 1 and 3, a **photographer** is one collection: up to 8 events of 4 to 12 photos, and up to 24 photos of other days that belong to no event. The photographers of people that were found last have up to 16 events of 4 to 20 photos, and 48 such photos.
 
 | Study               | Part       | People | Photos | Events |
 | ------------------- | ---------- | ------ | ------ | ------ |

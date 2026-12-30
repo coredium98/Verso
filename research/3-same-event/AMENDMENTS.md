@@ -180,3 +180,8 @@ ran the study.
 31. 2026-12-29. The trial of 30 was NOT run. The user decided to start again with one plan, as a paper would, with a
     hypothesis to confirm or refuse. This study stops here, on training. Its validation and test photos were
     never analyzed. They serve for the new study.
+32. 2026-12-30, after a second outside review. Validation and test not read, nothing trained. The gray copies of 26 and
+    28 were made with the answer: 15 % of the events were turned whole. "Both are gray" is then seen in 15.8 % of the
+    pairs of one event and 7.4 % of the others, and "only one is gray" in 22.0 % and 41.1 %. The model gets both. The
+    gain of 27 and 29 on gray photos cannot be trusted. The shuffled answers did not show it, because audit.py only
+    reads the photos in color. Not corrected here: this study is stopped. Study 5 corrects it.

@@ -33,6 +33,7 @@ See the [README](README.md). They come from training with cross-validation. The 
 - Not measured: Windows, scanned prints, collections of thousands of photos, and differences between groups of people.
 - The clues come from Apple Vision. Another version of macOS can change them.
 - It does not use faces. They did not help.
+- The gray copies it learned from follow the events, so it may join two gray photos too easily. In a folder where everything is black and white, this is a risk. Found on 2026-12-30, after the study stopped.
 
 ## What will be explained to the person
 
