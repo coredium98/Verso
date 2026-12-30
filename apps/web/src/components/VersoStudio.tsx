@@ -17,7 +17,7 @@ import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   AlbumDTO,
-  BirthYears,
+  Lives,
   FaceRegionDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
@@ -75,7 +75,7 @@ interface VersoStudioProps {
   /** The watched folder, or the album. */
   rule: PhotoSourceDTO;
   albums: AlbumDTO[];
-  birthYears: BirthYears;
+  lives: Lives;
   album?: AlbumDTO | null;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath: (path: string | null) => void;
@@ -100,7 +100,7 @@ interface VersoStudioProps {
 export function VersoStudio({
   rule,
   albums,
-  birthYears,
+  lives,
   album = null,
   selectedSubfolderPath,
   onSelectSubfolderPath,
@@ -795,7 +795,7 @@ export function VersoStudio({
             draft={draft}
             suggestions={suggestions}
             dateEstimate={dateEstimate}
-            birthYears={birthYears}
+            lives={lives}
             knownPeople={knownPeople}
             isSaving={isSaving}
             isSplitting={isSplitting}

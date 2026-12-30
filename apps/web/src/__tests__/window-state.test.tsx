@@ -83,7 +83,7 @@ describe("What the window around the interface shows", () => {
       <RuleWorkbench
         rule={rule}
         albums={[]}
-        birthYears={{}}
+        lives={{ birthYears: {}, deathYears: {} }}
         album={null}
         activeTab="overview"
         onChangeTab={noop}

@@ -22,7 +22,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -824,6 +824,11 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     }
     if version < 7 {
         transaction.execute_batch(SETTINGS_TABLE)?;
+    }
+    if version < 8 {
+        // It was not kept how sure the snow is: these few photos are analyzed again.
+        let snow = r#"UPDATE photos SET modified_ms = -1 WHERE scene_tags LIKE '%"snow"%'"#;
+        transaction.execute(snow, [])?;
     }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;

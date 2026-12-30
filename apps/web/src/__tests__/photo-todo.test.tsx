@@ -31,8 +31,9 @@ function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetada
 
 describe("dateProblem", () => {
   const now = new Date(2026, 11, 28);
+  const lives = { birthYears: { rose: 1983 }, deathYears: { paul: 2001 } };
   const problem = (captureDateRaw: string | null, people: string[] = []) =>
-    dateProblem(photo("a.jpg", { captureDateRaw, people }), { rose: 1983 }, now)?.kind;
+    dateProblem(photo("a.jpg", { captureDateRaw, people }), lives, now)?.kind;
 
   it("only reports a date that is certainly wrong", () => {
     expect(problem(null)).toBeUndefined();
@@ -44,6 +45,8 @@ describe("dateProblem", () => {
     expect(problem("0000:00:00 00:00:00")).toBe("unreadable");
     expect(problem("1999:02:31 10:00:00")).toBe("unreadable");
     expect(problem("1982:12:31 10:00:00", ["Paul", "Rose"])).toBe("beforeBirth");
+    expect(problem("2001:12:31 10:00:00", ["Paul"])).toBeUndefined();
+    expect(problem("2002:01:01 10:00:00", ["Rose", "Paul"])).toBe("afterDeath");
   });
 
   it("lists what is missing, with impossible dates first", () => {
@@ -52,7 +55,7 @@ describe("dateProblem", () => {
       photo("a.jpg", { ...complete, captureDateRaw: "1970:01:01 12:00:00" }),
       photo("b.jpg", { ...complete, caption: " " }),
     ];
-    expect(listTodo(photos, { rose: 1983 })).toEqual([
+    expect(listTodo(photos, lives)).toEqual([
       { id: "impossibleDate", count: 1 },
       { id: "missingDate", count: 1 },
       { id: "missingStory", count: 1 },
@@ -91,7 +94,7 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
     <FolderOverview
       rule={rule}
       albums={[]}
-      birthYears={{ rose: 1983 }}
+      lives={{ birthYears: { rose: 1983 }, deathYears: {} }}
       selectedSubfolderPath={null}
       viewMode="gallery"
       language="fr"

@@ -583,6 +583,7 @@ export interface TranslationCatalog {
   estimateBetween: string;
   estimateYear: string;
   estimateUnknown: string;
+  clueEvent: string;
   clueScene: string;
   cluePeopleTogether: string;
   cluePerson: string;
@@ -590,6 +591,12 @@ export interface TranslationCatalog {
   clueFolder: string;
   cluePrint: string;
   clueBirth: string;
+  clueDeath: string;
+  clueEventBirth: string;
+  clueEventDeath: string;
+  signSnow: string;
+  signChristmas: string;
+  signHalloween: string;
   clueDisagrees: string;
   clueProofLabel: string;
   todoHeading: string;
@@ -603,8 +610,12 @@ export interface TranslationCatalog {
   dateTooOld: string;
   dateUnreadable: string;
   dateBeforeBirth: string;
-  birthYearsHeading: string;
+  dateAfterDeath: string;
+  lifeYearsHeading: string;
   birthYearLabel: string;
+  birthYearPlaceholder: string;
+  deathYearLabel: string;
+  deathYearPlaceholder: string;
   suggestionCaptionLabel: string;
   similarSceneBannerTitle: string;
   similarSceneApplyButton: string;

@@ -1,10 +1,10 @@
-import { estimateDismissKey } from "../../hooks/useDateEstimate";
+import { estimateDismissKey, type SaveLifeYear } from "../../hooks/useDateEstimate";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { DateClueDTO, DateEstimateDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { buildThumbUrl } from "../../utils/thumbUrl";
-import { BirthYearField } from "./BirthYearField";
+import { LifeYearsField } from "./LifeYearsField";
 import { SuggestionRow } from "./SuggestionRow";
 
 const MAX_PEOPLE = 4;
@@ -16,22 +16,22 @@ interface DateEstimateCardProps {
   onAccept: (date: string) => void;
   onDismiss: (keys: string[]) => void;
   onOpen: (filePath: string) => void;
-  onBirthYear: (name: string, year: number | null) => Promise<void>;
+  onLifeYear: SaveLifeYear;
   onError: (error: unknown) => void;
 }
 
 /** The probable years of a photo, and the photos that prove it. The person decides. */
 export function DateEstimateCard({
-  estimate: { filePath, period, clues, people },
+  estimate: { filePath, period, clues, people, signs },
   language,
   t,
   onAccept,
   onDismiss,
   onOpen,
-  onBirthYear,
+  onLifeYear,
   onError,
 }: DateEstimateCardProps) {
-  if (!period && people.length === 0) return null;
+  if (!period && people.length === 0 && signs.length === 0) return null;
   const { eventDateISO, bestYear } = period ?? {};
   const circa = fill(t.dateCircaLabel, { year: bestYear ?? 0 });
 
@@ -58,7 +58,7 @@ export function DateEstimateCard({
         <span className="form-row-hint">{t.estimateUnknown}</span>
       )}
 
-      {clues.length > 0 && (
+      {clues.length + signs.length > 0 && (
         <ul className="date-clues">
           {clues.map((clue) => (
             <li key={`${clue.kind}:${clue.names.join()}`} className="date-clue">
@@ -89,18 +89,24 @@ export function DateEstimateCard({
               )}
             </li>
           ))}
+          {signs.map((sign) => (
+            <li key={sign} className="date-clue">
+              {{ snow: t.signSnow, christmas: t.signChristmas, halloween: t.signHalloween }[sign]}
+            </li>
+          ))}
         </ul>
       )}
 
       {people.length > 0 && (
-        <details className="birth-years">
-          <summary>{t.birthYearsHeading}</summary>
+        <details className="life-years">
+          <summary>{t.lifeYearsHeading}</summary>
           {people.slice(0, MAX_PEOPLE).map((person) => (
-            <BirthYearField
-              key={`${person.name}:${person.birthYear ?? ""}`}
+            <LifeYearsField
+              key={person.name}
               person={person}
               t={t}
-              onSave={(year) => onBirthYear(person.name, year).catch(onError)}
+              onSave={onLifeYear}
+              onError={onError}
             />
           ))}
         </details>
@@ -121,12 +127,16 @@ function clueText(
   t: TranslationCatalog,
 ): string {
   const text = {
+    event: t.clueEvent,
     scene: t.clueScene,
     people: names.length > 1 ? t.cluePeopleTogether : t.cluePerson,
     face: t.clueFace,
     folder: t.clueFolder,
     print: t.cluePrint,
     birth: t.clueBirth,
+    death: t.clueDeath,
+    eventBirth: t.clueEventBirth,
+    eventDeath: t.clueEventDeath,
   }[kind];
   return fill(text, {
     names: new Intl.ListFormat(language).format(names),

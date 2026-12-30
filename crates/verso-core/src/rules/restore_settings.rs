@@ -10,6 +10,7 @@ use super::model::{
 use super::{lock, Problem, RuleBook};
 use crate::backup::{RestoredSettings, Saved};
 use crate::naming::same_name;
+use crate::photo_index::LifeYears;
 use crate::safe_file::stays_inside;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -94,12 +95,8 @@ impl RuleBook {
                     }
                 }
                 restored.album_count += add_albums(&mut current.albums, state.albums, &places);
-                for (name, year) in state.birth_years {
-                    if !current.birth_years.contains_key(&name) {
-                        current.birth_years.insert(name, year);
-                        restored.birth_year_count += 1;
-                    }
-                }
+                restored.birth_year_count += add_years(&mut current.birth_years, state.birth_years);
+                restored.death_year_count += add_years(&mut current.death_years, state.death_years);
                 // Photos of another computer are not in the Apple Photos of this one.
                 let is_here = |path: &Path| {
                     let mut kept = places.iter().filter(|place| !place.has_moved());
@@ -283,11 +280,21 @@ fn add_albums(albums: &mut Vec<Album>, saved: Vec<Album>, places: &[Place]) -> u
     count
 }
 
+/// Adds the years that are not known yet, and tells how many.
+fn add_years(known: &mut LifeYears, saved: LifeYears) -> usize {
+    let before = known.len();
+    for (name, year) in saved {
+        known.entry(name).or_insert(year);
+    }
+    known.len() - before
+}
+
 pub(super) fn describe(restored: &RestoredSettings, is_english: bool) -> String {
     let RestoredSettings {
         album_count,
         folder_count,
         birth_year_count,
+        death_year_count,
         rename_count,
         has_preferences,
         missing_folders,
@@ -297,6 +304,7 @@ pub(super) fn describe(restored: &RestoredSettings, is_english: bool) -> String 
         (album_count, "albums", "albums"),
         (folder_count, "folders with their settings", "dossiers avec leurs réglages"),
         (birth_year_count, "birth years", "années de naissance"),
+        (death_year_count, "death years", "années de décès"),
         (rename_count, "renamed photos in the history", "photos renommées dans l'historique"),
     ] {
         if *count > 0 {

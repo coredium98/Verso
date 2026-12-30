@@ -374,18 +374,21 @@
   object-fit: cover;
 }
 
-.birth-years {
+.life-years {
   font-size: 12px;
 }
 
-.birth-year-row {
+.life-years-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 6px;
 }
 
-.birth-year-row .input-field {
-  width: 72px;
+.life-years-name {
+  flex: 1;
+}
+
+.life-years-row .input-field {
+  width: 76px;
 }

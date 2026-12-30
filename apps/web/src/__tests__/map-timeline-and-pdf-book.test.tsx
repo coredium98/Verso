@@ -146,7 +146,7 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
       <FolderOverview
         rule={rule}
         albums={[]}
-        birthYears={{}}
+        lives={{ birthYears: {}, deathYears: {} }}
         selectedSubfolderPath={null}
         viewMode="gallery"
         language="fr"
