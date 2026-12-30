@@ -27,12 +27,22 @@ ln -s /Applications "${STAGE_DIR}/Applications"
 rm -f "${DMG_PATH}" "${ZIP_PATH}" "${CHECKSUM_PATH}"
 
 echo "Creating drag-and-drop disk image ${DMG_PATH}..."
-hdiutil create \
-  -volname "Verso" \
-  -srcfolder "${STAGE_DIR}" \
-  -ov \
-  -format UDZO \
-  "${DMG_PATH}" >/dev/null
+# GitHub's Macs sometimes answer "Resource busy", so try again after a pause.
+for attempt in 1 2 3; do
+  if hdiutil create \
+    -volname "Verso" \
+    -srcfolder "${STAGE_DIR}" \
+    -ov \
+    -format UDZO \
+    "${DMG_PATH}" >/dev/null; then
+    break
+  fi
+  if [[ "${attempt}" == 3 ]]; then
+    echo "The disk image could not be created after ${attempt} attempts." >&2
+    exit 1
+  fi
+  sleep $((attempt * 10))
+done
 
 echo "Creating zip archive ${ZIP_PATH}..."
 ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "${ZIP_PATH}"
