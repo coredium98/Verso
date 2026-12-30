@@ -231,21 +231,6 @@ fn an_older_analysis_only_misses_the_paper_and_the_clothes() {
 }
 
 #[test]
-fn only_the_photos_with_snow_are_analyzed_again() {
-    let mut test = TestIndex::new();
-    let labels = |tag: &str| PhotoScan { scene_tags: vec![tag.into(), "outdoor".into()], ..scan("kept") };
-    test.save("/snow.jpg", labels("snow"), vec![face(0.2, &[1.0, 0.0])]);
-    test.save("/snowman.jpg", labels("snowman"), Vec::new());
-    let photos = ["/snow.jpg", "/snowman.jpg"].map(|path| PhotoStamp::from(&photo(path)));
-    assert!(test.index.outdated(MODEL, &photos).unwrap().is_empty());
-    Connection::open(&test.index.file).and_then(|c| c.execute_batch("PRAGMA user_version = 7;")).unwrap();
-    test.reopen();
-    assert_eq!(test.index.outdated(MODEL, &photos).unwrap(), ["/snow.jpg"]);
-    // Until then, nothing is lost.
-    assert_eq!(test.index.faces(MODEL, &["/snow.jpg"]).unwrap()["/snow.jpg"].len(), 1);
-}
-
-#[test]
 fn a_setting_is_kept_until_the_photo_changes() {
     let test = TestIndex::new();
     test.save("/a.jpg", scan("kept"), Vec::new());

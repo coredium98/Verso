@@ -91,7 +91,7 @@ export function DateEstimateCard({
           ))}
           {signs.map((sign) => (
             <li key={sign} className="date-clue">
-              {{ snow: t.signSnow, christmas: t.signChristmas, halloween: t.signHalloween }[sign]}
+              {{ christmas: t.signChristmas, halloween: t.signHalloween }[sign]}
             </li>
           ))}
         </ul>

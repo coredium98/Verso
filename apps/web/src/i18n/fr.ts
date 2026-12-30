@@ -646,7 +646,6 @@ export const frCatalog: TranslationCatalog = {
   clueDeath: "Décès de {names} : {year}",
   clueEventBirth: "Naissance de {names}, sur une autre photo du même événement : {year}",
   clueEventDeath: "Décès de {names}, sur une autre photo du même événement : {year}",
-  signSnow: "Neige bien visible : probablement en hiver",
   signChristmas: "Sapin ou décor de Noël visible : probablement pendant les Fêtes",
   signHalloween: "Citrouille sculptée visible : probablement autour de l'Halloween",
   clueDisagrees: "Indice contraire :",

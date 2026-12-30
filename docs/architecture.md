@@ -55,7 +55,7 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Each clue keeps some doubt, so one wrong date cannot decide alone. A clue that points to other years is shown as such.
 - The event of a photo is the group that `find_events` would propose in its folder. A photo for which the person already answered has no event.
 - A birth year and a death year, which the person can enter, are firm limits for someone in the photo. For someone in another photo of the event, they only make the years outside less likely, because a group can be wrong. They are saved with the settings, not in the photos.
-- `photo_index/season.rs` names snow, Christmas or Halloween when the sign is clear in the photo itself. It never changes the years. The host decides that snow is clear, with the label `clear_snow`; Windows gives none, because it only sees white pixels.
+- `photo_index/season.rs` names Christmas or Halloween when the sign is clear in the photo itself, from the labels of Apple Vision. It never changes the years. Windows has no such labels, so it names none.
 - The interface also gets the birth and death years with the state of the app. `utils/photoDates.ts` uses them to find impossible dates, and only reports what is certain. `utils/todo.ts` lists what is missing in the overview.
 - Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
 

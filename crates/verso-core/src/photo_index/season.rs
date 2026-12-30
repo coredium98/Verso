@@ -1,7 +1,7 @@
 //! Signs of a time of the year that are clear in a photo. Without one, Verso says nothing.
 //!
 //! A sign never changes the years of an estimate. `research/6-date-from-the-event` tells how often
-//! each one is right, and why a beach, a costume or a plain pumpkin is not here.
+//! each one is right, and why snow, a beach, a costume or a plain pumpkin is not here.
 
 use super::PhotoScan;
 use serde::Serialize;
@@ -9,15 +9,12 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SeasonSign {
-    Snow,
     Christmas,
     Halloween,
 }
 
-/// The labels of each sign. `clear_snow` is given by a host that is sure of the snow: white pixels
-/// are not enough.
-const LABELS: [(SeasonSign, &[&str]); 3] = [
-    (SeasonSign::Snow, &["clear_snow"]),
+/// The labels that Apple Vision gives to each sign. The shared code of Windows gives none of them.
+const LABELS: [(SeasonSign, &[&str]); 2] = [
     (SeasonSign::Christmas, &["christmas_tree", "christmas_decoration", "santa_claus"]),
     (SeasonSign::Halloween, &["jack_o_lantern"]),
 ];
@@ -38,7 +35,6 @@ mod tests {
             season_signs(&PhotoScan { scene_tags, ..Default::default() })
         };
         assert_eq!(signs(&["snow", "winter", "beach", "pumpkin", "costume"]), []);
-        assert_eq!(signs(&["snow", "clear_snow"]), [SeasonSign::Snow]);
         assert_eq!(signs(&["santa_claus", "christmas_tree"]), [SeasonSign::Christmas]);
         assert_eq!(signs(&["jack_o_lantern", "pumpkin"]), [SeasonSign::Halloween]);
     }

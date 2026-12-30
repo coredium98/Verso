@@ -594,7 +594,6 @@ export interface TranslationCatalog {
   clueDeath: string;
   clueEventBirth: string;
   clueEventDeath: string;
-  signSnow: string;
   signChristmas: string;
   signHalloween: string;
   clueDisagrees: string;

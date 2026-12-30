@@ -160,7 +160,7 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
             },
           ],
           people: [{ name: "Jeanne", birthYear: null, deathYear: null }],
-          signs: ["snow"],
+          signs: ["christmas"],
         };
       case "setBirthYear":
         return newState();
@@ -439,7 +439,7 @@ describe("photos as files", () => {
     fireEvent.blur(death);
     await waitFor(() => expect(host.sent("setDeathYear").length).toBe(1));
     expect(host.sent("setDeathYear")[0].payload).toEqual({ name: "Jeanne", year: 2004 });
-    expect(card.getByText(t.signSnow)).toBeTruthy();
+    expect(card.getByText(t.signChristmas)).toBeTruthy();
 
     fireEvent.click(card.getByTestId("accept-date-estimate-btn"));
     expect(host.sent("applyMetadataBatch")).toEqual([]);

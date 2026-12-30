@@ -346,7 +346,7 @@ export interface PersonLifeDTO {
 }
 
 /** Something clear in the photo that belongs to a time of the year. */
-export type SeasonSign = "snow" | "christmas" | "halloween";
+export type SeasonSign = "christmas" | "halloween";
 
 export interface DateEstimateDTO {
   filePath: string;

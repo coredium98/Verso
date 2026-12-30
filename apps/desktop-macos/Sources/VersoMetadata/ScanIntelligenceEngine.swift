@@ -35,12 +35,10 @@ public enum ScanIntelligenceEngine {
             fallbackRotationDeg: faceRotationDeg
         )
 
-        let labels = classifyReq.results ?? []
-        var sceneTags: [String] = labels.filter { $0.confidence >= 0.22 }.prefix(14).map(\.identifier)
-        // White sand and fog look like snow, so the season is only told when Vision is sure.
-        if labels.contains(where: { $0.identifier == "snow" && $0.confidence >= 0.7 }) {
-            sceneTags.append("clear_snow")
-        }
+        let sceneTags: [String] = (classifyReq.results ?? [])
+            .filter { $0.confidence >= 0.22 }
+            .prefix(14)
+            .map(\.identifier)
 
         var allTextLines: [String] = (ocrReq.results ?? []).compactMap {
             $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines)

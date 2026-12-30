@@ -638,7 +638,6 @@ export const enCatalog: TranslationCatalog = {
   clueDeath: "Death of {names}: {year}",
   clueEventBirth: "Birth of {names}, in another photo of the same event: {year}",
   clueEventDeath: "Death of {names}, in another photo of the same event: {year}",
-  signSnow: "Snow is clearly visible: probably in winter",
   signChristmas: "A Christmas tree or decoration is visible: probably during the holidays",
   signHalloween: "A carved pumpkin is visible: probably around Halloween",
   clueDisagrees: "Points elsewhere:",
