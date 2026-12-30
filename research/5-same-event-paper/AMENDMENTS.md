@@ -65,3 +65,18 @@
    - The chance to pass is computed again as in 4, with the limits of 8, 7 and 6 %.
    - It is also computed with people drawn only from the 19 of study 3 (`train`), with the threshold still chosen on the 81. The 44 of the exam were gathered like these 19, and none like the 40 of study 1, who are easier.
    - **The exam is opened if the chance reaches 80 in 100 on the 81 and on the 19.** If only one of them reaches it, the exam stays closed and the question goes back to the person who asked for Verso, because an exam cannot be opened twice.
+
+7. 2026-12-30, before the photos of the exam are read. **Result of 6, and the freeze.**
+
+   | Limit on training | Threshold | By date: found / wrong | Chance to pass, 81 people | Chance, only the 19 of study 3 |
+   | ----------------- | --------- | ---------------------- | ------------------------- | ------------------------------ |
+   | 8 %               | 0.82      | 37.9 / 7.9             | 82 in 100                 | 89 in 100                      |
+   | **7 %**           | **0.86**  | **33.8 / 6.5**         | **90 in 100**             | **95 in 100**                  |
+   | 6 %               | 0.88      | 31.2 / 5.6             | 88 in 100                 | 97 in 100                      |
+   - Both are above 80, so the exam is opened. As written in 4, the limit with the best chance on the 81 is taken: 7 %, threshold 0.86.
+   - These figures are a little flattering: the silence was decided after seeing the trials.
+   - For the 19, the model finds 25.5 % of the links by date, not 33.8 %. This is what to expect from the exam.
+   - The model is fitted once on the 81 and saved: ``. The program of the exam: `61c38e3f8097ed30e2c2c4d2b4d894bda6e9f3fc15758f44f50c489a0a96553d`. [Rehearsal on the 19](results/frozen.txt), with a model fitted on the others.
+   - Photos of the exam that are almost the same as one of training are not judged, and counted. The test is the one of study 3: above 0.9 for the whole picture and for its colors.
+   - "Verso today" is the grouping of 1.33.0, unchanged since 1.32.0.
+   - If a program stops before it prints a result, it may be corrected and run again. Once a result is printed, nothing changes any more.

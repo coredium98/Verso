@@ -84,10 +84,8 @@ def folds(seed, f):
     ]
 
 
-def learn(a):
-    """All the copies of a photographer stay together, in the folds and in the two halves."""
-    trial, seed, f = a
-    train, test = folds(seed, f)
+def fit(train, trial):
+    """All the copies of a photographer stay together, in the two halves too."""
     W = {
         k: within([s[i] for i in part for s in (L, G)], GET["apple"], 0.3)
         for k, part in (("a", train[::2]), ("b", train[1::2]), ("all", train))
@@ -98,16 +96,25 @@ def learn(a):
         for s in (L, G)
         for c in ORDERS
     ]
-    k = list(range(D[0]["X"].shape[-1]))
-    m = fitw("logistic", D, k, 1, 0.01)
-    out = {}
-    for i in test:
-        for name, s in (("color", L), ("gray", G)):
-            if name == "color" or seed == 0:
-                for c in ORDERS:
-                    x = dict(s[i], X=clues_of(s[i], W["all"], c, trial))
-                    out[trial, seed, name, c, i] = prob(m, x, k).astype(np.float32)
-    return out
+    return W["all"], fitw("logistic", D, list(range(D[0]["X"].shape[-1])), 1, 0.01)
+
+
+def predict(W, m, l, c, trial):
+    x = clues_of(l, W, c, trial)
+    return prob(m, dict(l, X=x), list(range(x.shape[-1]))).astype(np.float32)
+
+
+def learn(a):
+    trial, seed, f = a
+    train, test = folds(seed, f)
+    W, m = fit(train, trial)
+    return {
+        (trial, seed, name, c, i): predict(W, m, s[i], c, trial)
+        for i in test
+        for name, s in (("color", L), ("gray", G))
+        if name == "color" or seed == 0
+        for c in ORDERS
+    }
 
 
 def scan(p, q, alike=0.7, fewest=3):

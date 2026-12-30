@@ -1,0 +1,3 @@
+THE MODEL
+
+REHEARSAL on the 19 of training, with a model that never saw them
