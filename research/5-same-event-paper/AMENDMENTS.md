@@ -76,7 +76,7 @@
    - Both are above 80, so the exam is opened. As written in 4, the limit with the best chance on the 81 is taken: 7 %, threshold 0.86.
    - These figures are a little flattering: the silence was decided after seeing the trials.
    - For the 19, the model finds 25.5 % of the links by date, not 33.8 %. This is what to expect from the exam.
-   - The model is fitted once on the 81 and saved: ``. The program of the exam: `61c38e3f8097ed30e2c2c4d2b4d894bda6e9f3fc15758f44f50c489a0a96553d`. [Rehearsal on the 19](results/frozen.txt), with a model fitted on the others.
+   - The model is fitted once on the 81 and saved: `1e4847d5e4205b42d38e0ecb7d03a5ebb011f43d3f244c226a400b515fa7f4fd`. The program of the exam: `61c38e3f8097ed30e2c2c4d2b4d894bda6e9f3fc15758f44f50c489a0a96553d`. [Rehearsal on the 19](results/frozen.txt), with a model fitted on the others.
    - Photos of the exam that are almost the same as one of training are not judged, and counted. The test is the one of study 3: above 0.9 for the whole picture and for its colors.
    - "Verso today" is the grouping of 1.33.0, unchanged since 1.32.0.
    - If a program stops before it prints a result, it may be corrected and run again. Once a result is printed, nothing changes any more.
