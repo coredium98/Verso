@@ -201,6 +201,7 @@ H2 is confirmed when, by date, the final model finds more links than the place i
 
 - Nothing on Windows, whose picture prints are different.
 - Nothing certain on scanned prints or on folders of thousands of photos.
+- Nothing certain on long multi-scene events: our events have 4 to 20 photos, whereas personal albums in Bossard 2013 average 54 to 190 photos across several sub-events.
 - Nothing on differences between groups of people. Skin tone, age and gender are not recorded.
 - A photo turned to gray by a computer is not an old print.
 

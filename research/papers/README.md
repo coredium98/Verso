@@ -64,10 +64,14 @@ What the study of [the same event](../5-same-event-paper/PROTOCOL.md) is built o
 
 - One event holds moments that look very different, and two birthdays of two families look alike. So the picture alone can miss a true link and propose a false one. Study 3 saw the second case: the same kind of thing, somewhere else.
 - The time and the order bring something that the picture does not have. This goes in the same direction as Cooper 2005.
+- Order alone already helps without time gaps: their HMM without time gaps reaches 53.6 % against 51.4 % for unordered sub-events (Table 2, p. 6).
+- Real personal events are often much longer than 4 to 12 photos: averages are 54 photos for a birthday, 144 for a wedding and 190 for a road trip (Table 1, p. 3), across visually distinct sub-events (section 4.1, p. 3). A fixed short distance decay in the folder does not fit long, changing events well.
+- Portraits, group photos and landscapes recur across many event types (section 1, p. 2), consistent with what study 3 observed for faces.
+- Two references cited in their section 2 (p. 2) are noted for later reading (originals not yet opened): Cao, Luo, Kautz and Huang (IEEE TMM 2009) on splitting personal collections into hierarchical event and scene sub-sequences, and Cao, Luo and Huang (ACM MM 2008) on propagating labels inside a collection from multiple similarity cues.
 
 **What it does not change.** The method needs to know where each event starts and ends, which is what we are looking for. It stays in the related work.
 
-**About their photos.** They are much closer to a family than ours. But [their license](https://data.vision.ee.ethz.ch/cvl/datasets_extra/pec/license_agreement.txt) only allows non-commercial research, and forbids commercial use of the images and of anything derived from them. A model shipped in Verso could be seen as derived from them, so they are not used.
+**About their photos.** They are much closer to a family than ours. But [their license](https://data.vision.ee.ethz.ch/cvl/datasets_extra/pec/license_agreement.txt) only allows non-commercial research, and forbids commercial use of the images and of anything derived from them. A model shipped in Verso could be seen as derived from them, so they are not used. Each PEC album is also a single event collected by keyword search across many Flickr users rather than a multi-event library from one photographer.
 
 ## Miao, Xue and Hong, 2021
 
