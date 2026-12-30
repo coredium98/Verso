@@ -1,0 +1,4 @@
+5929 photos, 20 things. Share of the first 20 photos that two searches have in common:
+  English, 16-bit against 8-bit: 94 %
+  French, 16-bit against 8-bit: 92 %
+  English against French, 8-bit: 66 %. By thing: Christmas tree 75, snow 75, birthday cake 25, beach 60, dog 60, cat 85, horse 70, church 30, bride and groom 60, old car 80, boat on a lake 80, waterfall 75, bicycle 75, children playing 75, flowers 70, train 35, fireworks 65, musicians 75, market 70, sunset 70

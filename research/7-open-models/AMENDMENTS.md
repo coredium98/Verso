@@ -30,3 +30,14 @@
 3. 2026-12-30. No photo read. **Babies and children** will be judged by looking at the photos that are found, not with new photos of children taken from categories. It avoids gathering such photos.
 
 4. 2026-12-30. **The candidate for events is frozen**: [fingerprints](results/events-frozen.txt). On 19 people of training that it never saw, it finds 19.2 % of the links by date with 5.7 % wrong ([rehearsal](results/events-rehearsal.txt)). This is what to expect from the exam. In that rehearsal the Mac is flattered: its model learned from these 19.
+
+5. 2026-12-30. No new photo read. **Babies and children, on training**, judged by eye on the photos that are found.
+   - "Baby" finds 13 photos and none is clearly a baby: young children, two monkeys, adults in white. **Refused.** These collections hold almost no babies, so this says little about a family.
+   - "Child" finds 96 photos. The first 6 are children, from 4 people. Below a score of 0.043 it also finds crowds, empty playgrounds and small adults. **Refused**, because 6 photos are too few to choose a limit. Neither one is tried on the exam.
+
+6. 2026-12-30. No new photo read. **Gathering, as it happened.** Commons and its image server both asked to slow down, because two searches and two downloads were running at the same time. Since then there is one search and one download at a time, and the pauses that are asked for are respected. Two changes were made to the search for people, before any face was compared: photos are drawn at random among the years of a person, because the first ones all came from the same year, and a person needs photos of at least 4 different years.
+
+7. 2026-12-30. No new photo read. **Speed and free search, described only**: [speed](results/speed.txt), on a Mac with an M4, and [search](results/search.txt).
+   - The 8-bit picture file reads a photo in 29 ms with 4 threads and takes 287 MB of memory. AuraFace reads a face in 50 ms. YuNet looks at a photo in 7 ms.
+   - The 8-bit text part takes 1.1 GB of memory once loaded, the 16-bit one 1.7 GB. **It has no place in an app that stays open**: load it for one search, then let it go. The 92 fixed texts take 0.3 MB.
+   - The 8-bit text part finds 92 to 94 % of the same first 20 photos as the 16-bit one. French and English agree for 66 %. In French, "cat", "church", "fireworks" and "sunset" look right to the eye. "Birthday cake" and "bride and groom" are mixed with other things, but these collections hold few of them.
