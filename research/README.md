@@ -2,24 +2,25 @@
 
 How Verso learned to recognize an event and a year: the questions, the methods, the trials and the failures. Someone who never saw this work should be able to check it, repeat it, and disagree with it.
 
-| Study                                           | Question                                            | State on 2026-12-29                                  |
-| ----------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------- |
-| [1. Same event](1-same-event-refused/README.md) | Which photos come from the same moment?             | Test opened. **Refused**: too many wrong links.      |
-| [2. Year of a face](2-year-of-a-face/README.md) | Which period does a photo without a date come from? | Test opened. **Published** in 1.33.0.                |
-| [3. Same event, again](3-same-event/README.md)  | Same as 1, with new people and one clue at a time.  | Training done. **Validation and test still closed.** |
-| [4. Season](4-season/README.md)                 | Does the picture tell the time of year?             | First look, on training only.                        |
+| Study                                                      | Question                                                                      | State on 2026-12-29                                                             |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [1. Same event](1-same-event-refused/README.md)            | Which photos come from the same moment?                                       | Test opened. **Refused**: too many wrong links.                                 |
+| [2. Year of a face](2-year-of-a-face/README.md)            | Which period does a photo without a date come from?                           | Test opened. **Published** in 1.33.0.                                           |
+| [3. Same event, again](3-same-event/README.md)             | Same as 1, with new people and one clue at a time.                            | **Stopped on training.** Validation and test never analyzed. Study 5 uses them. |
+| [4. Season](4-season/README.md)                            | Does the picture tell the time of year?                                       | First look, on training only.                                                   |
+| [5. Same event, the paper](5-same-event-paper/PROTOCOL.md) | Same as 3, with one plan written first and a hypothesis to confirm or refuse. | **Draft of the plan.** Nothing measured.                                        |
 
-**What the models are asked.** Studies 1 and 3: "do these two photos come from the same moment, yes or no?" Study 2: "between which years was this photo of someone taken?" Nothing else. No model names a person, a place or an event.
+**What the models are asked.** Studies 1, 3 and 5: "do these two photos come from the same moment, yes or no?" Study 2: "between which years was this photo of someone taken?" Nothing else. No model names a person, a place or an event.
 
 Results that were confirmed on a test are also in [`docs/measurements.md`](../docs/measurements.md), for the people who change the code.
 
 ## If you review this work
 
-Read in this order: this page, the `README.md` of study 3, its [protocol](3-same-event/PROTOCOL.md) and [amendments](3-same-event/AMENDMENTS.md), its [deviations](3-same-event/DEVIATIONS.md), then [the trials](experiments.csv).
+Read in this order: this page, the [plan of study 5](5-same-event-paper/PROTOCOL.md), the `README.md` of study 3, its [protocol](3-same-event/PROTOCOL.md) and [amendments](3-same-event/AMENDMENTS.md), its [deviations](3-same-event/DEVIATIONS.md), then [the trials](experiments.csv).
 
 A first outside review, on 2026-12-29, made 25 remarks. Two were serious: the photos "in order" were in an order that was too easy, and the model was told which photos were gray. Both were measured again, and the figures went down.
 
-**Do not analyze the photos marked `validation` or `test` in study 3.** They are listed so that the split can be checked. Looking at them would use them up.
+**Do not analyze the photos marked `validation` or `test` in study 3.** They are listed so that the split can be checked. Study 5 needs them, and looking at them would use them up.
 
 Weak points that we know about, and where another opinion helps the most:
 
@@ -87,7 +88,7 @@ These come from the person who asked for Verso, and they weigh on the choice of 
 
 ## Planned
 
-1. Study 3: larger collections with people, then validation, freeze, test.
+1. Study 5, as its [protocol](5-same-event-paper/PROTOCOL.md) says: larger collections with people, training, validation, freeze, test.
 2. A last exam on one private collection of scanned prints, on its owner's computer. It never serves to train or to choose.
 3. If the rule is met: the model in the app, with its explanations.
 4. The age that a face shows, with the birth date of a contact when the person allows it.
@@ -118,6 +119,8 @@ Study 3 then gives its own commands. The scripts of studies 1 and 2 are here to 
 - Private photos are never described here: no names, folders, places or counts. Four notes of study 3 are shortened or left out for this reason.
 
 ## References
+
+The papers behind study 5, and what each one changed, are in [papers](papers/README.md).
 
 - [REFORMS](https://doi.org/10.1126/sciadv.adk3452), what to report in science that uses machine learning
 - [Leakage and the reproducibility crisis](https://doi.org/10.1016/j.patter.2023.100804), the eight types of leak

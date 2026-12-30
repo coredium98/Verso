@@ -6,7 +6,7 @@
 
 **Hypothesis.** Without any date, a model trained on other people finds more photos of the same event than Verso does today, with at most 10 % of wrong links. The [rule](#rule-to-publish) says when it is confirmed. If it is not, that is published too.
 
-**State on 2026-12-29.** Everything below was measured on training, with cross-validation by photographer. Validation and test are not opened yet, and nothing here is in the app. The first study, refused on its test, is in [study 1](../1-same-event-refused/README.md).
+**State on 2026-12-29: stopped on training.** Everything below was measured on training, with cross-validation by photographer. Validation and test were never analyzed, and nothing here is in the app. The work starts again in [study 5](../5-same-event-paper/PROTOCOL.md), with one plan written first. That plan also says which results below cannot be trusted yet, and why. The first study, refused on its test, is in [study 1](../1-same-event-refused/README.md).
 
 ## People
 
@@ -157,6 +157,8 @@ Adding the picture and the shape of the photo (its length and width) together to
 
 ## Still to try
 
+The first two are in the plan of study 5.
+
 - A steadier way to choose the threshold, before validation.
 - Larger collections, with up to 16 events for each person.
 - The same people in the same year.
@@ -165,13 +167,13 @@ Adding the picture and the shape of the photo (its length and width) together to
 
 | Work                                                                                                                          | What it does                                                               | What is different here                    | Read        |
 | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- | ----------- |
-| [Becker, Naaman, Gravano, WSDM 2010](https://doi.org/10.1145/1718487.1718524)                                                 | Learns how to compare two documents, then groups photos of Flickr by event | It has titles, tags and times             | Abstract    |
-| [Petkos, Papadopoulos, Kompatsiaris, ICMR 2012](https://doi.org/10.1145/2324796.2324825)                                      | Uses events that are already known to learn how to group new photos        | It has the data that goes with the photos | Abstract    |
-| [Cooper, Foote, Girgensohn, Wilcox, ACM TOMM 2005](https://doi.org/10.1145/1083314.1083317)                                   | Groups a personal collection by time, or by time and picture               | It has times                              | Abstract    |
+| [Becker, Naaman, Gravano, WSDM 2010](https://doi.org/10.1145/1718487.1718524)                                                 | Learns how to compare two documents, then groups photos of Flickr by event | It has titles, tags and times             | In full     |
+| [Petkos, Papadopoulos, Kompatsiaris, ICMR 2012](https://doi.org/10.1145/2324796.2324825)                                      | Uses events that are already known to learn how to group new photos        | It has the data that goes with the photos | In full     |
+| [Cooper, Foote, Girgensohn, Wilcox, ACM TOMM 2005](https://doi.org/10.1145/1083314.1083317)                                   | Groups a personal collection by time, or by time and picture               | It has times                              | In full     |
 | [Witsenboer, master's thesis, Radboud 2021](https://cs.ru.nl/masters-theses/2021/M_Witsenboer___Image_based_time_synergy.pdf) | Groups photos by what they show, without times, when their order is known  | Mixed photos are left for later           | Parts of it |
 | [Kapoor, Narayanan, Patterns 2023](https://doi.org/10.1016/j.patter.2023.100804)                                              | Eight types of leak, found in 17 fields                                    | Used as the list of checks above          | Parts of it |
 
-The full text of the first three has to be read before a paper is written from this study.
+What was learned from each one is in [the papers](../papers/README.md).
 
 ## Files
 
