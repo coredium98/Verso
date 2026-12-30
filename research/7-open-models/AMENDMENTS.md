@@ -47,3 +47,22 @@
    - **Pauses**: the image server asked for more pauses of 10 minutes, even with one image at a time. It accepts about 450 images an hour. The program now waits 6 seconds between two images.
    - **Order**: the faces of training come first, then the photographers of the exam, then the faces of the exam. The last ones are of no use if training says that Windows would not gain.
    - **Labels of Vision for the signs of the exam** are read by the program of study 3, as they were for training. The list of labels is the same.
+
+9. 2026-12-30. No photo of the exam read. **Faces, on training.** [Everything printed](results/faces-training.txt), [settings](results/faces-settings.txt).
+   - **A mistake of the measuring program, fixed.** The Mac reads a photo at 1280 pixels at most, and its boxes were not brought back to the size of the file. On tall photos, the same face seemed to be at two places and the photo was left out. 141 photos count now, instead of 93. Nothing in the app is concerned.
+   - Pairs of the same person found, with 1 wrong pair in 1,000, on 25 people:
+
+     | System                         | Found  | Against the Mac      |
+     | ------------------------------ | ------ | -------------------- |
+     | Mac today                      | 82.9 % |                      |
+     | Mac without ArcFace            | 10.9 % | -72.1 (-80.7, -47.5) |
+     | Windows today                  | 2.8 %  | -80.1 (-87.5, -69.7) |
+     | **Candidate: YuNet, AuraFace** | 76.2 % | -6.7 (-13.0, +9.9)   |
+     | To understand: YuNet, ArcFace  | 88.7 % | +5.8 (-0.7, +13.8)   |
+
+   - Against Windows today the candidate gains 73.4 points (66.6 to 88.1). **The exam of the faces will be opened.**
+   - Verso on Windows finds the face on only 45 of the 141 photos.
+   - AuraFace is weaker with many years between two photos: 36 % with 30 years or more, against 60 % for the Mac. In black and white, 54 % against 79 %. Family prints are like this.
+   - **Settings**: the published ones are kept. Reading the face and its mirror gives 82.0 %, but the interval goes from -1.6 to +9.0. YuNet reads the photo at 640 pixels: at 1280 it finds no more faces.
+   - **One more hypothesis, written before the exam**: on a Mac, ArcFace does better when the face is straightened with the five points of YuNet than with the two eyes of Vision. Confirmed if the whole interval is above zero on the recent people, and if the long lives do not say the opposite. It would call for a study of its own, not for a change in the app.
+   - **Fixed for the exam**: the programs and the limits have their [fingerprints](results/faces-frozen.txt). The limits of training are applied to the exam too, to see if they hold.

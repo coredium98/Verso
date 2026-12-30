@@ -1,0 +1,32 @@
+TRAIN: 378 photos of 27 people
+  a face of 40 pixels found by {'both': 315, 'vision_only': 4, 'yunet_only': 23, 'none': 36, 'several': 183, 'windows': 45}
+
+everybody: 25 people, 141 photos, 433 pairs of one person, 9435 of two
+  Mac today             82.9 % found | against the Mac today +0.0 (+0.0 to +0.0) | 1 in 10,000: 61.9 | years apart 0-4, 5-14, 15-29, 30+: 88 81 85 60 | gray 79 | limit 0.270
+  Mac without ArcFace   10.9 % found | against the Mac today -72.1 (-80.7 to -47.5) | 1 in 10,000: 5.1 | years apart 0-4, 5-14, 15-29, 30+: 16 2 0 0 | gray 4 | limit 0.874
+  Windows today          2.8 % found | against the Mac today -80.1 (-87.5 to -69.7) | 1 in 10,000: 2.1 | years apart 0-4, 5-14, 15-29, 30+: 4 0 3 0 | gray 0 | limit 0.695
+  Candidate             76.2 % found | against the Mac today -6.7 (-13.0 to +9.9) | 1 in 10,000: 71.4 | years apart 0-4, 5-14, 15-29, 30+: 85 75 68 36 | gray 54 | limit 0.306
+  YuNet + ArcFace       88.7 % found | against the Mac today +5.8 (-0.7 to +13.8) | 1 in 10,000: 79.7 | years apart 0-4, 5-14, 15-29, 30+: 92 89 82 74 | gray 83 | limit 0.258
+  Windows would gain with the candidate: +73.4 points (+66.6 to +88.1), whole interval above 0: YES
+  The same engine is possible on a Mac: -6.7 points (-13.0 to +9.9), whole interval above -3: NO
+  ArcFace gains with the five points of YuNet: +5.8 points (-0.7 to +13.8), whole interval above 0: NO
+
+recent: 12 people, 70 photos, 247 pairs of one person, 2167 of two
+  Mac today             83.8 % found | against the Mac today +0.0 (+0.0 to +0.0) | 1 in 10,000: 81.0 | years apart 0-4, 5-14, 15-29, 30+: 85 69 nan nan | gray 100 | limit 0.285
+  Mac without ArcFace    9.3 % found | against the Mac today -74.5 (-84.7 to -40.1) | 1 in 10,000: 5.7 | years apart 0-4, 5-14, 15-29, 30+: 10 0 nan nan | gray 0 | limit 0.894
+  Windows today          3.6 % found | against the Mac today -80.2 (-89.0 to -68.7) | 1 in 10,000: 3.6 | years apart 0-4, 5-14, 15-29, 30+: 4 0 nan nan | gray 0 | limit 0.617
+  Candidate             79.8 % found | against the Mac today -4.0 (-17.7 to +16.7) | 1 in 10,000: 76.5 | years apart 0-4, 5-14, 15-29, 30+: 82 31 nan nan | gray 25 | limit 0.318
+  YuNet + ArcFace       92.3 % found | against the Mac today +8.5 (+0.0 to +19.3) | 1 in 10,000: 92.3 | years apart 0-4, 5-14, 15-29, 30+: 93 85 nan nan | gray 92 | limit 0.259
+  Windows would gain with the candidate: +76.1 points (+64.3 to +92.9), whole interval above 0: YES
+  The same engine is possible on a Mac: -4.0 points (-17.7 to +16.7), whole interval above -3: NO
+  ArcFace gains with the five points of YuNet: +8.5 points (+0.0 to +19.3), whole interval above 0: NO
+
+long life: 13 people, 71 photos, 186 pairs of one person, 2298 of two
+  Mac today             80.6 % found | against the Mac today +0.0 (+0.0 to +0.0) | 1 in 10,000: 72.6 | years apart 0-4, 5-14, 15-29, 30+: 91 85 85 66 | gray 78 | limit 0.248
+  Mac without ArcFace   15.6 % found | against the Mac today -65.1 (-83.6 to -40.5) | 1 in 10,000: 10.2 | years apart 0-4, 5-14, 15-29, 30+: 41 12 3 2 | gray 9 | limit 0.827
+  Windows today          1.1 % found | against the Mac today -79.6 (-92.5 to -64.0) | 1 in 10,000: 1.1 | years apart 0-4, 5-14, 15-29, 30+: 4 0 0 0 | gray 0 | limit 0.722
+  Candidate             71.0 % found | against the Mac today -9.7 (-17.5 to +4.7) | 1 in 10,000: 69.4 | years apart 0-4, 5-14, 15-29, 30+: 93 85 68 43 | gray 59 | limit 0.296
+  YuNet + ArcFace       85.5 % found | against the Mac today +4.8 (-3.8 to +14.3) | 1 in 10,000: 80.1 | years apart 0-4, 5-14, 15-29, 30+: 93 92 82 76 | gray 85 | limit 0.234
+  Windows would gain with the candidate: +69.9 points (+58.9 to +89.2), whole interval above 0: YES
+  The same engine is possible on a Mac: -9.7 points (-17.5 to +4.7), whole interval above -3: NO
+  ArcFace gains with the five points of YuNet: +4.8 points (-3.8 to +14.3), whole interval above 0: NO

@@ -2,7 +2,9 @@
 
 python3 faces.py fetch train|exam     downloads the photos, one at a time
 python3 faces.py read train|exam      finds and reads the faces with every system
-python3 faces.py report train|exam    pairs of the same person that are found"""
+python3 faces.py report train|exam    pairs of the same person that are found
+
+The report of training keeps its limits in limits.json. The one of the exam also applies them."""
 
 import json
 import os
@@ -129,6 +131,9 @@ def gather(part):
     about = {p["path"]: p for p in photos(part)}
     m = np.fromfile(f"{HOME}{part}.mac", np.float32)
     m = m.reshape(-1, next(s for s in (5 + 512 + 768, 5 + 512 + 2048) if len(m) % s == 0))
+    # The Mac reads a photo at 1280 pixels at most. Its boxes go back to the size of the file.
+    size = np.array([max(Image.open(p).size) for p in paths])
+    m[:, 1:5] *= np.maximum(1, size[m[:, 0].astype(int)] / 1280)[:, None]
     w, o = table(f"{HOME}{part}.windows", 5 + 128), table(f"{HOME}{part}.open", 6 + 512)
     z = table(f"{HOME}{part}.straight", 1 + 512)
     o = np.c_[o[:, :6], o[:, 6:], z[:, 1:]]
@@ -225,25 +230,34 @@ class Pairs:
         return 100 * (D * hits).sum(1) / (D @ total)
 
 
+RULES = (
+    ("Windows would gain with the candidate", "Candidate", "Windows today", 0),
+    ("The same engine is possible on a Mac", "Candidate", "Mac today", -3),
+    ("ArcFace gains with the five points of YuNet", "YuNet + ArcFace", "Mac today", 0),
+)
+
+
 def report(part):
+    done = f"{HOME}{part}.opened"
+    if part == "exam" and os.path.exists(done):
+        sys.exit("The exam was already opened.")
     kept, V, seen = gather(part)
     n = sum(seen[k] for k in ("both", "vision_only", "yunet_only", "none"))
     print(f"{part.upper()}: {n} photos of {len(people(part))} people")
     print("  a face of 40 pixels found by", {k: v for k, v in seen.items()})
-    results = {}
+    results, held = {}, HOME + "limits.json"
+    before = json.load(open(held)) if part == "exam" else {}
     for name, group in (("everybody", None), ("recent", "recent"), ("long life", "long")):
         p = Pairs(kept, V, group)
         m = len(p.names)
-        D = np.random.default_rng(0).multinomial(m, np.ones(m) / m, size=2000).astype(float)
+        D = np.random.default_rng(0).multinomial(m, np.ones(m) / m, size=10000).astype(float)
         print(
             f"\n{name}: {m} people, {p.photos} photos, {len(p.owner)} pairs of one person, {len(p.first)} of two"
         )
-        base = None
+        drawn = {s: p.found(s, p.limit(s, D=D), D) for s in SYSTEMS}
         for s in SYSTEMS:
             t = p.limit(s)
-            drawn = p.found(s, p.limit(s, D=D), D)
-            base = drawn if base is None else base
-            gain = drawn - base
+            gain = drawn[s] - drawn["Mac today"]
             ends = lambda v: "%+.1f to %+.1f" % tuple(np.percentile(v, [2.5, 97.5]))
             rest = [
                 f"{p.found(s, t, only=(p.gap >= a) & (p.gap < b)):.0f}"
@@ -255,6 +269,22 @@ def report(part):
                 f" | gray {p.found(s, t, only=p.gray):.0f} | limit {t:.3f}"
             )
             results[name, s] = p.found(s, t)
+            if part == "exam":
+                wrong = 1000 * (p.other[s] > before[s]).mean()
+                print(
+                    f"    with the limit of training, {before[s]:.3f}: {p.found(s, before[s]):.1f} % found, {wrong:.1f} wrong in 1,000"
+                )
+            elif group is None:
+                before[s] = float(t)
+        for text, new, old, least in RULES:
+            low, high = np.percentile(drawn[new] - drawn[old], [2.5, 97.5])
+            print(
+                f"  {text}: {p.found(new, p.limit(new)) - p.found(old, p.limit(old)):+.1f} points ({low:+.1f} to {high:+.1f}), whole interval above {least}: {'YES' if low > least else 'NO'}"
+            )
+    if part == "train":
+        json.dump(before, open(held, "w"))
+    else:
+        open(done, "w").close()
     return kept, V
 
 
