@@ -1,0 +1,8 @@
+71 photographers, each one once. Chance: 0.069
+mixed   right answers 0.475 | wrong answers 0.072 0.071 0.071 0.073 0.073 | photographer also in training 0.510
+mostly  right answers 0.567 | wrong answers 0.072 0.071 0.072 0.073 0.073 | photographer also in training 0.600
+date    right answers 0.726 | wrong answers 0.072 0.071 0.071 0.074 0.073 | photographer also in training 0.754
+almost identical photos of two photographers: 3
+  0.910 people04 people06 24_00.jpg 19_00.jpg
+  0.910 people04 people06 06_06.jpg 19_00.jpg
+  0.908 dev03 dev25 02_05.jpg 03_03.jpg

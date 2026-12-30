@@ -1,0 +1,66 @@
+# The photos
+
+What was gathered for the studies, how, and what it cannot tell. The lists are in the `photos.csv` of each study.
+
+## Why
+
+To measure how Verso groups and dates photos without using anybody's private photos. No public set was found that has whole collections, true times and a license that allows this use.
+
+## What is in it
+
+A row is one photo. For studies 1 and 3, a **photographer** is one collection: up to 8 events of 4 to 12 photos, and up to 24 photos of other days that belong to no event. The photographers of people that were found last have up to 16 events and 48 such photos.
+
+| Study               | Part       | People | Photos | Events |
+| ------------------- | ---------- | ------ | ------ | ------ |
+| 1. Same event       | training   | 15     | 990    | 120    |
+|                     | validation | 7      | 449    | 55     |
+|                     | test       | 18     | 1,199  | 138    |
+| 2. Year of a face   | training   | 16     | 290    |        |
+|                     | validation | 10     | 161    |        |
+|                     | test       | 22     | 413    |        |
+| 3. Same event again | train      | 19     | 1,333  | 152    |
+|                     | people     | 16     | 1,127  | 125    |
+|                     | validation | 12     | 838    | 93     |
+|                     | test       | 32     | 2,195  | 249    |
+
+Study 3 also trains on the 40 photographers of study 1, called `dev` in the scripts. The part `people` serves only for training, and more photographers are still being added to it. The results of today use its first 12.
+
+Some photos could not be downloaded, so a script can count a few less.
+
+## Where it comes from
+
+- [Wikimedia Commons](https://commons.wikimedia.org), free licenses only. Images are reduced to 1,280 pixels.
+- Study 1 and 3: accounts found with search words, then kept when the photos have a camera date and make enough events. A photographer is the author named on the page, not only the account.
+- Study 2: public figures who have one category for each year, taken in the order of a hash of their name.
+- The part of each person is a hash of the name, fixed before looking at the photos. The part `people` is the exception: all its photographers go to training.
+- In study 3, up to half of the events of a new photographer are returns to a place already photographed on another day. Study 1 failed on those.
+
+## What is true
+
+- **Same event**: photos of one author with less than 3 hours between two of them. Days that differ by 2 or more are other events. The rest is not judged, because nobody can say.
+- **Year of a face**: the year of the category. A photo whose own date disagrees is left out.
+- The camera can be wrong. Its date was not checked by hand.
+
+## Columns
+
+| Column                     | Meaning                                                  |
+| -------------------------- | -------------------------------------------------------- |
+| `part`                     | `train`, `people` (training only), `validation`, `test`  |
+| `photographer`, `person`   | A number inside the study                                |
+| `event`, `photo`           | Place in the collection. They give the name of the file. |
+| `kind`                     | `event`, or `alone` when the photo belongs to no event   |
+| `taken_at`, `year`         | The answer. Models never see it.                         |
+| `commons_title`, `licence` | The page on Wikimedia Commons, and its license           |
+
+## What it cannot tell
+
+- Family life: at the time of the first look, only 7 % and 11 % of the photos of the first two groups of study 3 show a face that Verso reads, and 44 % for the photographers of people.
+- Old prints: the photos of studies 1 and 3 are digital, mostly from 2010 or later.
+- The world: the people come from search words and from who publishes on Wikimedia Commons.
+- Skin tone, age and gender were not recorded, so a difference between groups of people would not be seen.
+
+## Do not
+
+- Use it to recognize or follow the people in the photos.
+- Publish face prints made from it.
+- Use the parts `validation` and `test` of study 3 before its model is frozen.

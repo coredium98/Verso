@@ -1,0 +1,7 @@
+# Versions used on 2026-12-29 with Python 3.13.9
+numpy==2.1.3
+scipy==1.15.3
+scikit-learn==1.6.1
+pillow==11.3.0
+# To read DINOv2. It is not in the model, but the loader still asks for it.
+onnxruntime==1.32.0

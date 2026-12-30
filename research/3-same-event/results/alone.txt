@@ -1,0 +1,15 @@
+40 photographers 2638 photos, chance 0.068
+everything  0.487   trees 0.481   only the picture 0.395
+picture        alone 0.431   lost without it +0.001  (helps 22 of 40)
+background     alone 0.420   lost without it -0.001  (helps 16 of 40)
+details        alone 0.433   lost without it +0.004  (helps 27 of 40)
+objects        alone 0.361   lost without it -0.001  (helps 22 of 40)
+people         alone 0.105   lost without it -0.000  (helps 21 of 40)
+colors         alone 0.295   lost without it +0.014  (helps 29 of 40)
+people_colors  alone 0.093   lost without it -0.000  (helps 20 of 40)
+light          alone 0.160   lost without it -0.000  (helps 18 of 40)
+shape          alone 0.095   lost without it +0.003  (helps 27 of 40)
+dino           alone 0.456   lost without it +0.009  (helps 28 of 40)
+dino_details   alone 0.434   lost without it +0.001  (helps 21 of 40)
+faces          alone 0.083   lost without it -0.001  (helps 14 of 40)
+outfits        alone 0.082   lost without it -0.000  (helps 20 of 40)

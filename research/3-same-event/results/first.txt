@@ -1,0 +1,6 @@
+40 photographers, chance 0.068
+Apple picture                                0.431   +0.000 (+0.000 to +0.000) helps 0 of 40
+DINOv2 picture                               0.456   +0.026 (+0.009 to +0.042) helps 25 of 40
+both pictures                                0.460   +0.029 (+0.018 to +0.041) helps 29 of 40
+all the clues without DINOv2                 0.474   +0.044 (+0.028 to +0.059) helps 33 of 40
+all the clues with DINOv2                    0.487   +0.012 (+0.005 to +0.020) helps 30 of 40

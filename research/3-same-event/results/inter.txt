@@ -1,0 +1,7 @@
+('products', 0.1)                          mixed 0.456 +0.0000 (+0.0000 to +0.0000) groups 4.5 | mostly 0.554 +0.0000 (+0.0000 to +0.0000) groups 20.4 | order 0.718 +0.0000 (+0.0000 to +0.0000) groups 40.9
+('products', 0.01)                         mixed 0.456 +0.0002 (-0.0006 to +0.0010) groups 4.3 | mostly 0.554 -0.0001 (-0.0009 to +0.0007) groups 20.1 | order 0.719 +0.0009 (-0.0001 to +0.0020) groups 42.1
+('products', 1)                            mixed 0.456 -0.0005 (-0.0010 to -0.0000) groups 4.5 | mostly 0.554 -0.0000 (-0.0004 to +0.0004) groups 19.6 | order 0.718 -0.0005 (-0.0009 to -0.0000) groups 41.2
+('products + people', 0.1)                 mixed 0.454 -0.0025 (-0.0061 to +0.0010) groups 2.1 | mostly 0.552 -0.0024 (-0.0062 to +0.0009) groups 20.1 | order 0.716 -0.0027 (-0.0068 to +0.0004) groups 41.0
+('products of three', 0.01)                mixed 0.455 -0.0010 (-0.0027 to +0.0006) groups 3.0 | mostly 0.557 +0.0026 (+0.0006 to +0.0045) groups 18.9 | order 0.721 +0.0023 (-0.0013 to +0.0058) groups 43.4
+('trees', 0)                               mixed 0.448 -0.0078 (-0.0102 to -0.0055) groups 1.2 | mostly 0.563 +0.0086 (-0.0003 to +0.0174) groups 16.8 | order 0.735 +0.0171 (+0.0064 to +0.0298) groups 40.4
+('average of products and trees', 0)       mixed 0.454 -0.0024 (-0.0037 to -0.0012) groups 1.7 | mostly 0.564 +0.0099 (+0.0053 to +0.0146) groups 17.7 | order 0.731 +0.0130 (+0.0075 to +0.0194) groups 41.5

@@ -1,0 +1,11 @@
+59 others, no people             mixed 0.552 -0.004 (-0.007 to -0.001) groups 2 | order 0.812 -0.002 (-0.003 to +0.000) groups 59
+59 others + 6 of people          mixed 0.554 -0.002 (-0.005 to +0.000) groups 5 | order 0.814 -0.000 (-0.002 to +0.001) groups 58
+59 others + 11 of people         mixed 0.556 +0.000 (+0.000 to +0.000) groups 5 | order 0.814 +0.000 (+0.000 to +0.000) groups 59
+only 4 of people                 mixed 0.529 -0.027 (-0.053 to -0.006) groups 1 | order 0.786 -0.028 (-0.047 to -0.012) groups 42
+only 8 of people                 mixed 0.548 -0.007 (-0.024 to +0.007) groups 8 | order 0.795 -0.018 (-0.030 to -0.007) groups 55
+only 11 of people                mixed 0.552 -0.003 (-0.018 to +0.009) groups 7 | order 0.798 -0.016 (-0.029 to -0.006) groups 55
+59 + 11, half of the photos      mixed 0.550 -0.006 (-0.011 to -0.001) groups 5 | order 0.798 -0.016 (-0.029 to -0.006) groups 61
+59 + 11, quarter of the photos   mixed 0.541 -0.014 (-0.025 to -0.005) groups 5 | order 0.763 -0.051 (-0.072 to -0.030) groups 39
+only 4 of people, faces          mixed 0.517 -0.038 (-0.071 to -0.011) groups 1 | order 0.784 -0.030 (-0.049 to -0.014) groups 42
+only 8 of people, faces          mixed 0.543 -0.013 (-0.034 to +0.005) groups 7 | order 0.795 -0.019 (-0.030 to -0.007) groups 55
+only 11 of people, faces         mixed 0.542 -0.014 (-0.042 to +0.007) groups 7 | order 0.797 -0.017 (-0.030 to -0.007) groups 57

@@ -1,0 +1,7 @@
+71 collections; 1323 of 4735 photos in gray
+model of 22                      mixed  color: pairs 0.474 +0.0000 (+0.0000 to +0.0000) groups 3.5 | gray: pairs 0.427 +0.0000 (+0.0000 to +0.0000) groups 3.4 | links found color-color 4%, color-gray 0%, gray-gray 5%; wrong [25  0  7]
+model of 22                      order  color: pairs 0.734 +0.0000 (+0.0000 to +0.0000) groups 43.3 | gray: pairs 0.705 +0.0000 (+0.0000 to +0.0000) groups 34.4 | links found color-color 37%, color-gray 15%, gray-gray 50%; wrong [207  36  98]
+trained with gray copies         mixed  color: pairs 0.440 -0.0337 (-0.0435 to -0.0250) groups 0.0 | gray: pairs 0.427 -0.0002 (-0.0102 to +0.0098) groups 0.0 | links found color-color 0%, color-gray 0%, gray-gray 0%; wrong [0 0 0]
+trained with gray copies         order  color: pairs 0.692 -0.0421 (-0.0507 to -0.0341) groups 29.2 | gray: pairs 0.688 -0.0173 (-0.0265 to -0.0087) groups 31.0 | links found color-color 33%, color-gray 23%, gray-gray 34%; wrong [172 103  26]
+and gray known, colors neutral   mixed  color: pairs 0.442 -0.0326 (-0.0423 to -0.0237) groups 0.0 | gray: pairs 0.432 +0.0048 (-0.0049 to +0.0144) groups 0.1 | links found color-color 0%, color-gray 0%, gray-gray 0%; wrong [0 0 0]
+and gray known, colors neutral   order  color: pairs 0.693 -0.0414 (-0.0500 to -0.0335) groups 28.1 | gray: pairs 0.692 -0.0127 (-0.0222 to -0.0038) groups 33.6 | links found color-color 36%, color-gray 23%, gray-gray 38%; wrong [212  75  35]

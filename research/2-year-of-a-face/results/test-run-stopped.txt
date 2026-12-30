@@ -1,0 +1,33 @@
+Tue Dec 29 17:02:55 EST 2026
+
+ test mac 21 people 233 photos kept {'no_face': 120, 'several': 40, 'other': 9}
+1.32.1 10 dated                    answers   46 %  right   58 %  length   15  error  5.0  score  85.8  (n=703)
+new 10 dated                       answers   79 %  right   86 %  length   35  error  7.0  score  58.3  (n=703)
+    new - 1.32.1: -25.8 (-34.9 to -16.8), better for 18 of 21
+1.32.1 5 dated                     answers   58 %  right   49 %  length   13  error  6.0  score  83.1  (n=703)
+new 5 dated                        answers   71 %  right   82 %  length   36  error  8.0  score  67.6  (n=703)
+    new - 1.32.1: -15.7 (-23.8 to -7.7), better for 16 of 21
+1.32.1 all dated                   answers   50 %  right   54 %  length   14  error  6.0  score  86.9  (n=241)
+new all dated                      answers   79 %  right   83 %  length   35  error  6.0  score  60.1  (n=241)
+    new - 1.32.1: -26.5 (-36.4 to -16.2), better for 15 of 17
+1.32.1 10 dated, birth known       answers   47 %  right   57 %  length   14  error  5.0  score  85.9  (n=703)
+new 10 dated, birth known          answers   86 %  right   84 %  length   34  error  7.0  score  52.0  (n=703)
+    new - 1.32.1: -32.1 (-42.7 to -22.1), better for 20 of 21
+1.32.1 10 dated, 5 % wrong         answers   42 %  right   58 %  length   15  error  5.0  score  91.0  (n=703)
+new 10 dated, 5 % wrong            answers   79 %  right   81 %  length   35  error  7.0  score  61.4  (n=703)
+    new - 1.32.1: -29.6 (-39.7 to -19.9), better for 19 of 21
+
+ test win 6 people 64 photos kept {'no_face': 294, 'several': 12, 'other': 9}
+Traceback (most recent call last):
+  File "faces/core.py", line 19, in <module>
+    if __name__=='__main__': r=run(sys.argv[1]); json.dump(r,open(f'core-{sys.argv[1]}.json','w'))
+                               ~~~^^^^^^^^^^^^^
+  File "faces/core.py", line 15, in run
+    cs=[c for s in (0,1,2) for c in make(L,s,**a)] if name!='all dated' else make(L,**a); m={c:measure(cs,ask(L,cs,c)) for c in('old','dev')}; out[f'{k}|{name}']=m
+                                    ~~~~^^^^^^^^^
+  File "faces/core.py", line 5, in make
+    cs=cases(L,seed=seed,**a); r=random.Random(f'wrong|{seed}')
+  File "faces/facelib.py", line 45, in cases
+    if len(groups)>1 and len(groups[-1])<3: groups[-2]+=groups.pop()
+                                            ~~~~~~^^^^
+IndexError: list assignment index out of range

@@ -1,0 +1,35 @@
+Tue Dec 29 17:03:11 EST 2026
+
+ test mac 21 people 233 photos kept {'no_face': 120, 'several': 40, 'other': 9}
+1.32.1 10 dated                    answers   50 %  right   59 %  length   14  error  4.0  score  81.2  (n=699)
+new 10 dated                       answers   81 %  right   85 %  length   34  error  6.0  score  55.4  (n=699)
+    new - 1.32.1: -26.6 (-35.0 to -18.0), better for 19 of 21
+1.32.1 5 dated                     answers   60 %  right   49 %  length   13  error  6.0  score  80.0  (n=699)
+new 5 dated                        answers   73 %  right   83 %  length   35  error  8.0  score  63.8  (n=699)
+    new - 1.32.1: -17.4 (-24.5 to -10.4), better for 17 of 21
+1.32.1 all dated                   answers   52 %  right   56 %  length   14  error  5.0  score  82.1  (n=233)
+new all dated                      answers   82 %  right   83 %  length   34  error  6.0  score  55.6  (n=233)
+    new - 1.32.1: -27.1 (-35.5 to -18.3), better for 19 of 21
+1.32.1 10 dated, birth known       answers   52 %  right   58 %  length   14  error  5.0  score  80.4  (n=699)
+new 10 dated, birth known          answers   87 %  right   84 %  length   33  error  6.0  score  50.4  (n=699)
+    new - 1.32.1: -31.6 (-41.5 to -22.1), better for 20 of 21
+1.32.1 10 dated, 5 % wrong         answers   46 %  right   58 %  length   14  error  4.0  score  84.4  (n=699)
+new 10 dated, 5 % wrong            answers   81 %  right   82 %  length   34  error  7.0  score  58.7  (n=699)
+    new - 1.32.1: -26.0 (-33.2 to -18.5), better for 19 of 21
+
+ test win 6 people 64 photos kept {'no_face': 294, 'several': 12, 'other': 9}
+1.32.1 10 dated                    answers   49 %  right   39 %  length   11  error  9.0  score 106.4  (n=192)
+new 10 dated                       answers   84 %  right   77 %  length   30  error  9.0  score  59.1  (n=192)
+    new - 1.32.1: -46.4 (-68.3 to -27.3), better for 6 of 6
+1.32.1 5 dated                     answers   57 %  right   37 %  length   11  error  8.5  score  99.2  (n=192)
+new 5 dated                        answers   83 %  right   77 %  length   32  error  8.0  score  57.8  (n=192)
+    new - 1.32.1: -42.4 (-56.9 to -26.4), better for 6 of 6
+1.32.1 all dated                   answers   55 %  right   40 %  length   11  error  8.0  score 105.1  (n=64)
+new all dated                      answers   89 %  right   74 %  length   29  error  9.0  score  50.9  (n=64)
+    new - 1.32.1: -59.0 (-84.3 to -33.3), better for 6 of 6
+1.32.1 10 dated, birth known       answers   61 %  right   42 %  length   11  error  8.0  score 106.9  (n=192)
+new 10 dated, birth known          answers   89 %  right   75 %  length   28  error  9.0  score  58.1  (n=192)
+    new - 1.32.1: -53.1 (-77.4 to -30.4), better for 6 of 6
+1.32.1 10 dated, 5 % wrong         answers   49 %  right   38 %  length   12  error  9.0  score 104.5  (n=192)
+new 10 dated, 5 % wrong            answers   84 %  right   73 %  length   30  error  9.0  score  61.1  (n=192)
+    new - 1.32.1: -40.5 (-64.6 to -17.0), better for 5 of 6

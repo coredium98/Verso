@@ -1,0 +1,14 @@
+none               mixed  pairs 0.457 +0.0000 (+0.0000 to +0.0000)  groups, at most 10 % wrong: 4.4
+none               order  pairs 0.688 +0.0000 (+0.0000 to +0.0000)  groups, at most 10 % wrong: 32.7
+people only        mixed  pairs 0.457 +0.0006 (-0.0012 to +0.0029)  groups, at most 10 % wrong: 1.1
+people only        order  pairs 0.688 +0.0001 (-0.0018 to +0.0017)  groups, at most 10 % wrong: 32.9
+place x person     mixed  pairs 0.457 +0.0001 (-0.0019 to +0.0026)  groups, at most 10 % wrong: 2.1
+place x person     order  pairs 0.688 -0.0005 (-0.0026 to +0.0015)  groups, at most 10 % wrong: 31.2
+place x colors     mixed  pairs 0.457 -0.0001 (-0.0010 to +0.0009)  groups, at most 10 % wrong: 3.2
+place x colors     order  pairs 0.687 -0.0009 (-0.0016 to -0.0002)  groups, at most 10 % wrong: 32.5
+place x neighbors  mixed  pairs 0.457 +0.0001 (-0.0003 to +0.0006)  groups, at most 10 % wrong: 4.5
+place x neighbors  order  pairs 0.695 +0.0074 (+0.0050 to +0.0100)  groups, at most 10 % wrong: 39.2
+all products       mixed  pairs 0.456 -0.0009 (-0.0044 to +0.0025)  groups, at most 10 % wrong: 4.5
+all products       order  pairs 0.719 +0.0306 (+0.0219 to +0.0391)  groups, at most 10 % wrong: 41.1
+PERSONAL mixed general 0.457 | pulled a little +0.0014 (+0.0005 to +0.0024) | pulled -0.0001 (-0.0047 to +0.0045) | pulled hard -0.0253 (-0.0383 to -0.0134) | leans on identified photos +0.0088 (+0.0055 to +0.0125)
+PERSONAL order general 0.687 | pulled a little +0.0143 (+0.0097 to +0.0192) | pulled +0.0320 (+0.0180 to +0.0476) | pulled hard +0.0188 (+0.0011 to +0.0385) | leans on identified photos +0.0185 (+0.0152 to +0.0217)
