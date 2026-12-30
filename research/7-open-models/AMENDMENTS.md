@@ -130,3 +130,33 @@
     - AuraFace depends more on its limit. Set on the long lives alone, it finds 68.8 % of the pairs with 20 years or more, against 92.2 % for ArcFace.
     - Photos with several faces were left out, 374 of 815. So nothing is known about groups, which are common in a family.
     - **What is left to decide is the license** (entry 10), not the figures.
+
+14. 2026-12-30. **An 8-bit file of AuraFace: the rule, written before the first try.** Asked by the person who asked for Verso. The normal file weighs 261 MB in the installer. Everything is measured on the faces of training. The exam is not opened again.
+    - **Kept only if the loss is under 1 point** against the normal file in each of these groups, each file with its own limit of 1 wrong pair in 1,000: all the pairs, 20 years apart or more, 30 or more, black and white.
+    - The groups are small: 58 pairs with 30 years or more. One lost pair is already 1.7 points. So the rule really says: no pair lost in the hard groups.
+    - The scales of the 8-bit numbers are set on faces that serve in no pair: those of the photos with several faces.
+    - If it fails, the normal file goes in the installer.
+
+15. 2026-12-30. **The lighter files of AuraFace, on training.** [Everything printed](results/auraface-lighter.txt). Three files were tried. Points lost or won against the normal file:
+
+    | File                        | Size   | All the pairs | 20 years or more | 30 or more | Black and white | Rule    |
+    | --------------------------- | ------ | ------------- | ---------------- | ---------- | --------------- | ------- |
+    | 8-bit, widest scales        | 66 MB  | -0.9          | -1.3             | 0.0        | -2.6            | not met |
+    | 8-bit, without the extremes | 66 MB  | -0.2          | -2.6             | -3.4       | -3.5            | not met |
+    | **Stored on 16 bits**       | 130 MB | 0.0           | 0.0              | 0.0        | 0.0             | met     |
+    - **The 8-bit files are refused.** The average hid the loss in black and white.
+    - **The third file is taken.** Its numbers are only stored on 16 bits, and the calculation stays the one of the normal file. Every vector is the same to four decimals. It takes no less memory once loaded.
+
+16. 2026-12-30. **How strict to be when a whole folder is grouped, written before looking.** The limits of the exams (0.306 and 0.271) compare two photos, with 1 wrong pair in 1,000. A folder with 2,000 faces has 2 million pairs, so the app has to be stricter. The Mac uses 0.48 to recognize someone who has a name, and 0.50 on average with 0.40 at least inside a group.
+    - **Rule**: AuraFace and the 8-bit ArcFace get the values that are as far from the likeness of two different people as those of the Mac, counted in standard deviations, on the faces of training.
+    - Then the faces of training are grouped the way the app does it. The values are kept if the share of wrong pairs inside the groups is at most that of the Mac plus 1 point. If not, they go up by steps of 0.02.
+
+17. 2026-12-30. **The limits for a whole folder, on training.** [Everything printed](results/group-limits.txt).
+
+    | Model           | Someone with a name | Average of a group | Least in a group | Pairs found in groups | Wrong |
+    | --------------- | ------------------- | ------------------ | ---------------- | --------------------- | ----- |
+    | Mac today       | 0.48                | 0.50               | 0.40             | 52.6 %                | 0 %   |
+    | **AuraFace**    | 0.44                | 0.45               | 0.37             | 36.3 %                | 0 %   |
+    | ArcFace on a PC | 0.47                | 0.49               | 0.39             | 51.5 %                | 0 %   |
+    - Both meet the rule. With 25 people only, 0 % does not promise 0 % in a family.
+    - **A weakness of ArcFace, on the Mac too.** Two faces of one photo are two people, and training has 2,209 such pairs. ArcFace puts 14 of them above its limit, AuraFace none. They are faces that are very blurred, or printed with the dots of a newspaper: ArcFace sees the blur and the dots. The lead of ArcFace was measured on clear faces only.
