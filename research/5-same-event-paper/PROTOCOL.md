@@ -1,6 +1,8 @@
 # Protocol: photos of the same event, without dates
 
-**Draft of 2026-12-30, after a second outside review. No model of this study has been trained.** [REVIEW.md](REVIEW.md) says what the review found, what was checked, and what changed. The study starts when the person who asked for Verso agrees with the hypothesis and with the rule of section 10. After that, every change is written in `AMENDMENTS.md` with its date and what was known at that moment.
+**Paused on 2026-12-30.** The goal changed: a shorter plan, on the way to real family prints, is in [AMENDMENTS.md](AMENDMENTS.md). This page stays as it was, except for the rule of section 10.
+
+**Draft of 2026-12-30, after a second outside review. No model of this study has been trained.** [REVIEW.md](REVIEW.md) says what the review found, what was checked, and what changed. Every later change is written in `AMENDMENTS.md` with its date and what was known at that moment.
 
 It replaces [study 3](../3-same-event/README.md), which stopped on training. The validation and test photos of study 3 were never analyzed, so they serve here. What each paper brought is in [the papers](../papers/README.md).
 
@@ -153,12 +155,12 @@ The clues that help are added together, then each one is removed in turn. One wh
 
 **Where we are.** This was done with the predictions that study 3 had saved ([script](code/review.py), [result](results/review.txt)):
 
-| Threshold chosen with      | Wrong links under 10 % on the test | All of section 10 |
-| -------------------------- | ---------------------------------- | ----------------- |
-| The first draft, 19 people | 67 times in 100                    | 21 times in 100   |
-| Learn then Test, 19 people | 54, and no threshold in 25         | 15                |
-| Learn then Test, 79 people | 78                                 | 17                |
-| This section, 79 people    | 74                                 | 23                |
+| Threshold chosen with      | Wrong links under 10 % on the test | The rule before the change |
+| -------------------------- | ---------------------------------- | -------------------------- |
+| The first draft, 19 people | 67 times in 100                    | 21 times in 100            |
+| Learn then Test, 19 people | 54, and no threshold in 25         | 15                         |
+| Learn then Test, 79 people | 78                                 | 17                         |
+| This section, 79 people    | 74                                 | 23                         |
 
 So the model of study 3 is not ready, whatever the way to choose. Learn then Test (Angelopoulos and others) gives a guarantee that ours does not give. But here it does not do better overall, and it is harder to explain. We used its version for large groups, not the exact one.
 
@@ -200,15 +202,15 @@ The photos "by date" are sorted with their true time. This is the situation that
 
 ## 10. The decision, on the test
 
-H1 is confirmed when the three conditions are met. The person who asked for Verso accepted this rule on 2026-12-29, before validation and test were opened.
+H1 is confirmed when the three conditions are met. The person who asked for Verso accepted this rule on 2026-12-29 and changed its third condition on 2026-12-30, before validation and test were opened.
 
 1. At most 10 % of wrong links by date, mostly in order, and mixed.
 2. By date, more links than Verso today: the whole 95 % interval of the gain is above zero.
-3. Mixed, not more wrong links than Verso today, and no clear loss of links.
+3. Mixed, not more wrong links than Verso today.
 
 If one is missing, H1 is **not confirmed**, the app does not change, and the paper says so.
 
-**One point is still open.** Condition 3 asks for two things that pull in opposite directions. To make fewer mistakes in a mixed folder, the model has to stay silent more often. Then it finds fewer links than Verso today, which finds 4.3 % of them with 19.6 % wrong, and it fails. This alone explains about half of the failures in section 7: without "no clear loss of links", the same model passes 59 times in 100 instead of 23. The rule was accepted by the person who asked for Verso, so only that person can change it, and only before validation is opened.
+**What changed.** Condition 3 also asked for "no clear loss of links". The two pull in opposite directions. To make fewer mistakes in a mixed folder, the model has to stay silent more often. Then it finds fewer links than Verso today, which finds 4.3 % of them with 19.6 % wrong, and it fails. This alone explains about half of the failures in section 7: without "no clear loss of links", the same model passes 59 times in 100 instead of 23. The person who asked for Verso chose fewer mistakes: in a mixed folder, silence is better than two events joined.
 
 H2 is confirmed when, by date, the final model finds more links than each of the two versions of the place alone, with the whole interval above zero. If H1 is confirmed and H2 is not, the simpler model with the place alone becomes the candidate for the app. It has to meet the same three conditions.
 

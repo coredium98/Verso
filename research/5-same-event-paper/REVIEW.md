@@ -50,4 +50,4 @@ With the model of study 3, the rule to publish passes only about **23 times in 1
 Two things follow:
 
 1. The model has to get better on training before validation is opened. Section 7 asks for a chance of 80 in 100.
-2. The person who asked for Verso has to say what matters in a mixed folder: making fewer mistakes, or not losing any link.
+2. The person who asked for Verso had to say what matters in a mixed folder: making fewer mistakes, or not losing any link. The answer, the same day: fewer mistakes. See [the decisions](AMENDMENTS.md).

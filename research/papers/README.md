@@ -53,7 +53,7 @@ Read in full by the second outside reviewer. Here, only [the authors' slides](ht
 
 **What they did.** The next step after 2012. Only the photos that are the most alike are compared, which is called blocking. Each "same event" answer becomes a line between two photos, and the groups are the places with many lines. Two ways: SCAN, which works on everything at once, and QCA, which adds photos one after the other.
 
-**What they found.** On events alone, NMI is 0.924 with SCAN and 0.934 with QCA, against 0.898 for the comparison with the center of each group. With 5 % of photos that belong to no event, everything falls: 0.482, 0.516 and 0.395. With 10 %: 0.342, 0.368 and 0.290.
+**What they found.** On events alone, NMI is 0.924 with SCAN and 0.934 with QCA, against 0.898 for the comparison with the center of each group. When photos that belong to no event are added, everything falls. With 5 % of all those they had, which makes about half of the set: 0.482, 0.516 and 0.395. With 10 %, about two thirds of the set: 0.342, 0.368 and 0.290.
 
 **What we take.**
 
