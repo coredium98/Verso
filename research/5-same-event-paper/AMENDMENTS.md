@@ -34,3 +34,27 @@
    **Leaks.** Shuffled answers, in color and in gray, must fall back to chance within 0.02. Whether both photos are gray, alone, must be at chance within 0.02.
 
    **Going on.** People of training are drawn at random, 44 at a time. If the rule is met less than 80 times in 100, the exam stays closed, Verso does not change, and the result is written.
+
+5. 2026-12-30. **Result of 4.** Training only, 81 people. The 44 of the exam stay closed. [Everything printed](results/part1.txt), [script](code/part1.py).
+
+   |                                           | Mixed: found / wrong                   | Mostly in order | By date        | Chance to pass |
+   | ----------------------------------------- | -------------------------------------- | --------------- | -------------- | -------------- |
+   | Verso today                               | 5.3 / 21.0                             | 11.7 / 14.1     | 16.9 / 12.5    |                |
+   | Starting point, black and white corrected | 3.3 / 5.8                              | 15.2 / 4.0      | 30.3 / 7.6     | 72 in 100      |
+   | With the breaks between neighbors         | 5.3 / 7.2                              | 15.7 / 5.1      | **37.9 / 7.9** | 70 in 100      |
+   | With the same face in other clothes       | 3.3 / 4.2                              | 13.9 / 3.6      | 28.5 / 7.3     | 78 in 100      |
+   | Breaks, with SCAN                         | 4.0 / 7.1                              | 15.9 / 4.9      | 38.2 / 7.7     | 57 in 100      |
+   | Place alone, two versions                 | no threshold keeps the wrong links low |                 |                |                |
+
+   The thresholds are chosen on the people they are shown on, so the figures are a little flattering. The chance to pass takes the choice of the threshold into account, and is the best of the three limits.
+
+   - **Breaks between neighbors: kept.** By date, +0.047 on pairs (0.038 to 0.056), and 6 to 10 points more links. But only when the order is good: nothing is clear when it is only mostly good, and photographers of people lose 0.015 on pairs there.
+   - **An exception to the rule of 4.** When mixed, the breaks lose 0.0011 on pairs, and the whole interval is just below zero (-0.0022 to -0.00002). By the letter, this refuses the clue. It is kept: this is less than the 0.002 that the protocol treats as nothing, and more links are found when mixed. The rule should have given a size to "clear loss".
+   - **Same face, other clothes: not kept.** Nothing on pairs, even for the 22 photographers of people, and 1 to 2.5 points fewer links by date. Its better chance to pass comes from saying less.
+   - **SCAN: not kept.** Worse alone, and the same as average linkage with the breaks.
+   - **Place alone: not enough.** The pictures are needed. This was the main doubt after Cooper 2005.
+   - **Black and white, corrected.** "Both are gray" is now at chance: 12.1 % of the pairs of one event, 11.6 % of the others. Shuffled answers: 0.072 to 0.073 in color and in gray, chance is 0.069.
+
+   **The chance is below 80 in 100, so the exam stays closed and Verso does not change.**
+
+   **What stops it.** Mostly the mixed folder: with few groups, a few people decide everything. Without it, the model with the breaks passes 82 times in 100. And a mixed folder is easy to recognize: the check of the order gives exactly zero for 80 of the 81 mixed folders, and for none of those by date. It also gives zero for 7 of the 81 that are only mostly in order. So saying nothing in a folder that does not look in order is a possible next step. It is a new decision, not taken here, and 82 is a flattering figure because it was seen after the trials.
