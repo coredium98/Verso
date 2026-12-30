@@ -666,6 +666,10 @@ export const frCatalog: TranslationCatalog = {
   sameEventsHeading: "Même événement ({count})",
   sameEventsSubtitle:
     "Ces photos semblent venir du même moment. Vérifie-les, puis donne-leur un album, une date et un lieu.",
+  sameEventsUnclear:
+    "Aucun groupe proposé pour : {folders}. L'ordre des photos n'aide pas ici : elles sont mélangées, ou elles viennent toutes d'un seul événement. Verso préfère se taire plutôt que se tromper.",
+  sameEventsThisFolder: "ce dossier",
+  sameEventsOtherFolders: "{count} autre(s) dossier(s)",
   sameEventOpen: "Voir et regrouper…",
   sameEventTitle: "Ces photos viennent du même événement ?",
   sameEventHint: "Clique sur une photo pour la retirer du groupe. Les fichiers ne bougent pas.",

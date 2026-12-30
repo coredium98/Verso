@@ -4,8 +4,10 @@
 //! Each clue adds to the likelihood that two photos were taken at the same event, or takes some
 //! away. The person always confirms: a wrong group costs a click, never a date.
 
+use super::event_model;
 use super::look::Look;
 use super::people::{region_of, tells_people_apart, SAME_PERSON};
+use super::setting::Setting;
 use super::{local_photos, originals_first, DetectedFace, PhotoIndex, PhotoScan};
 use super::DUPLICATE_MAX_DISTANCE;
 use crate::ai_engine::extract_front_stem_from_verso_filename;
@@ -14,7 +16,7 @@ use crate::metadata::MediaMetadataDTO;
 use crate::naming::natural_key;
 use serde::Serialize;
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Two photos are better compared by hand.
 const FEWEST_PHOTOS: usize = 3;
@@ -54,6 +56,15 @@ pub struct EventGroup {
     pub file_paths: Vec<String>,
     /// What most of the photos have in common.
     pub clues: Vec<EventClue>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Events {
+    pub groups: Vec<EventGroup>,
+    /// Folders where nothing is proposed because the order of the photos does not help: they were
+    /// mixed, or they all come from one event.
+    pub unclear_folders: Vec<String>,
 }
 
 /// The days when a photo can have been taken, counted from a fixed day.
@@ -120,6 +131,7 @@ struct Candidate<'a> {
     scene_scale: SceneScale,
     scan: &'a PhotoScan,
     look: &'a Look,
+    setting: Option<&'a Setting>,
     faces: &'a [DetectedFace],
     /// Lowercase name of each face, when it has one.
     names: Vec<Option<String>>,
@@ -128,6 +140,8 @@ struct Candidate<'a> {
     when: Option<When>,
     /// Place in its folder.
     rank: usize,
+    /// The person already answered for this photo.
+    was_answered: bool,
 }
 
 /// From when another photo counts as the same scene as this one. A flower looks like every other
@@ -300,11 +314,14 @@ impl Group {
 pub fn find_events(
     index: &PhotoIndex,
     photos: &[MediaMetadataDTO],
-) -> Result<Vec<EventGroup>, String> {
+) -> Result<Events, String> {
+    let dismissed = index.dismissed()?;
+    let was_answered =
+        |photo: &MediaMetadataDTO| dismissed.contains(&format!("event:{}", photo.file_path));
     let photos = without_copies(index, photos)?;
     let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
     let (prints, scans) = (index.feature_prints(&paths)?, index.scans(&paths)?);
-    let looks = index.looks(&paths)?;
+    let (looks, settings) = (index.looks(&paths)?, index.settings(&paths)?);
     let models = paths.iter().map(|path| index.model_of(path));
     let model = models.filter_map(Result::transpose).next().transpose()?.unwrap_or_default();
     let faces = index.faces(&model, &paths)?;
@@ -314,7 +331,7 @@ pub fn find_events(
     let mut candidates = Vec::new();
     for photo in &photos {
         let rank = ranks.entry(&photo.relative_folder).or_default();
-        *rank += 1;
+        *rank += usize::from(!was_answered(photo));
         let path = &photo.file_path;
         // A photo that was not analyzed yet waits for the next time.
         let (Some(print), Some(scan), Some(look)) =
@@ -332,21 +349,36 @@ pub fn find_events(
             scene_scale: SceneScale::of(print, &examples),
             scan,
             look,
+            setting: settings.get(path),
             faces,
             names: faces.iter().map(name_of).collect(),
             shape: width.max(height) / width.min(height),
             when: When::read(photo),
             rank: *rank,
+            was_answered: was_answered(photo),
         });
     }
     let comparer = Comparer { candidates, knows_people: tells_people_apart(&model) };
 
-    let mut events: Vec<EventGroup> = group(&comparer)
-        .into_iter()
-        .filter(|members| members.len() >= FEWEST_PHOTOS && is_sure(&comparer, members))
-        .filter(|members| !is_settled(&comparer, members, &ranks))
-        .map(|members| describe(&comparer, &members))
-        .collect();
+    let mut found = Found::default();
+    let mut others = Vec::new();
+    for members in folders_of(&comparer.candidates) {
+        if !group_in_order(&comparer.candidates, &members, &mut found) {
+            others.extend(members.into_iter().filter(|&photo| !comparer.candidates[photo].was_answered));
+        }
+    }
+    others.sort_unstable();
+    let compared = group(&comparer, &others).into_iter();
+    let compared: Vec<_> = compared.filter(|members| is_sure(&comparer, members)).collect();
+
+    let is_useful = |members: &Vec<usize>| {
+        members.len() >= FEWEST_PHOTOS && !is_settled(&comparer, members, &ranks)
+    };
+    let learned = found.groups.iter().filter(|members| is_useful(members));
+    let learned = learned.map(|members| event_of(&comparer, members, clues_in_order(members)));
+    let compared = compared.iter().filter(|members| is_useful(members));
+    let compared = compared.map(|members| event_of(&comparer, members, clues_of(&comparer, members)));
+    let mut events: Vec<EventGroup> = learned.chain(compared).collect();
     // First what saves the most work.
     let by_path: HashMap<&str, &MediaMetadataDTO> =
         photos.iter().map(|photo| (photo.file_path.as_str(), *photo)).collect();
@@ -354,16 +386,67 @@ pub fn find_events(
         let members = event.file_paths.iter().filter_map(|path| by_path.get(path.as_str()).copied());
         Reverse((missing_details(members), event.file_paths.len()))
     });
-    Ok(events)
+    Ok(Events { groups: events, unclear_folders: found.unclear_folders })
+}
+
+#[derive(Default)]
+struct Found {
+    groups: Vec<Vec<usize>>,
+    unclear_folders: Vec<String>,
+}
+
+/// The candidates of each folder, in its order.
+fn folders_of(candidates: &[Candidate]) -> Vec<Vec<usize>> {
+    let mut folders: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (number, candidate) in candidates.iter().enumerate() {
+        folders.entry(&candidate.photo.relative_folder).or_default().push(number);
+    }
+    folders.into_values().collect()
+}
+
+/// Groups the photos of a folder with the learned model. False when it cannot serve: it only knows
+/// the vectors of Apple Vision, and it was learned for photos that have no date.
+fn group_in_order(candidates: &[Candidate], members: &[usize], found: &mut Found) -> bool {
+    let dated = members.iter().filter(|&&photo| candidates[photo].when.is_some()).count();
+    if dated * 2 > members.len() {
+        return false;
+    }
+    let read = |&photo: &usize| {
+        let Candidate { look, setting, .. } = &candidates[photo];
+        let photo =
+            event_model::Photo { setting: (*setting)?, is_monochrome: look.is_monochrome };
+        photo.is_readable().then_some(photo)
+    };
+    let Some(photos) = members.iter().map(read).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    let when = |group: &[usize]| {
+        let mut dates = group.iter().map(|&place| candidates[members[place]].when);
+        dates.try_fold(None, agree)
+    };
+    let can_join = |a: &[usize], b: &[usize]| {
+        when(a).zip(when(b)).is_some_and(|(a, b)| agree(a, b).is_some())
+    };
+    // The photos that already have an answer still help to see the order of the folder.
+    let is_waiting = |photo: &usize| !candidates[*photo].was_answered;
+    match event_model::group(&photos, &can_join) {
+        Some(groups) => found.groups.extend(groups.into_iter().map(|group| {
+            group.into_iter().map(|place| members[place]).filter(is_waiting).collect()
+        })),
+        None if members.iter().filter(|photo| is_waiting(photo)).count() >= FEWEST_PHOTOS => {
+            found.unclear_folders.push(candidates[members[0]].photo.relative_folder.clone());
+        }
+        None => {}
+    }
+    true
 }
 
 /// The photos to compare, in the order of their folder: the best copy of each one, without the
-/// back of the prints and without what was already refused or accepted.
+/// back of the prints.
 fn without_copies<'a>(
     index: &PhotoIndex,
     photos: &'a [MediaMetadataDTO],
 ) -> Result<Vec<&'a MediaMetadataDTO>, String> {
-    let dismissed = index.dismissed()?;
     let is_front = |photo: &&MediaMetadataDTO| {
         extract_front_stem_from_verso_filename(&photo.filename, &photo.relative_folder).is_none()
     };
@@ -383,25 +466,24 @@ fn without_copies<'a>(
         members.sort_by(|a, b| originals_first(a, b));
         copies.extend(members[1..].iter().map(|photo| photo.file_path.as_str()));
     }
-    photos.retain(|photo| {
-        !copies.contains(photo.file_path.as_str())
-            && !dismissed.contains(&format!("event:{}", photo.file_path))
-    });
+    photos.retain(|photo| !copies.contains(photo.file_path.as_str()));
     Ok(photos)
 }
 
 /// Joins the most likely pairs first. Two groups become one when they suit each other as a whole,
 /// so a chain of photos that only look like the next one never becomes an event.
-fn group(comparer: &Comparer) -> Vec<Vec<usize>> {
-    let count = comparer.candidates.len();
-    let likelihood = |a, b| comparer.compare(a, b).map(|found| found.likelihood);
+fn group(comparer: &Comparer, photos: &[usize]) -> Vec<Vec<usize>> {
+    let count = photos.len();
+    let likelihood =
+        |a: usize, b: usize| Some(comparer.compare(photos[a], photos[b])?.likelihood);
     let mut links: Vec<(usize, usize, f32)> = pairs_above(count, LINK, likelihood)
         .into_iter()
         .enumerate()
-        .flat_map(|(a, others)| others.into_iter().map(move |(b, score)| (a, b, score)))
+        .flat_map(|(a, others)| others.into_iter().map(move |(b, score)| (photos[a], photos[b], score)))
         .collect();
     links.sort_by(|a, b| b.2.total_cmp(&a.2).then((a.0, a.1).cmp(&(b.0, b.1))));
 
+    let count = comparer.candidates.len();
     let mut group_of: Vec<usize> = (0..count).collect();
     let mut groups: Vec<Group> = (0..count)
         .map(|photo| Group { members: vec![photo], when: comparer.candidates[photo].when })
@@ -475,7 +557,21 @@ fn missing_details<'a>(photos: impl Iterator<Item = &'a MediaMetadataDTO>) -> us
     [dates, places].into_iter().filter(|known| *known > 0).map(|known| count - known).sum()
 }
 
-fn describe(comparer: &Comparer, members: &[usize]) -> EventGroup {
+/// What the learned model looks at: the pictures, and the place of the photos in their folder.
+fn clues_in_order(members: &[usize]) -> Vec<EventClue> {
+    let places = members.iter().max().zip(members.iter().min()).map_or(0, |(last, first)| last - first);
+    let are_neighbors = places < members.len() * 2;
+    [EventClue::Scene].into_iter().chain(are_neighbors.then_some(EventClue::Neighbors)).collect()
+}
+
+fn event_of(comparer: &Comparer, members: &[usize], clues: Vec<EventClue>) -> EventGroup {
+    let paths = members.iter().map(|&member| comparer.candidates[member].photo.file_path.clone());
+    let file_paths: Vec<String> = paths.collect();
+    EventGroup { group_id: format!("event-{}", file_paths[0]), file_paths, clues }
+}
+
+/// The clues that most photos of the group share.
+fn clues_of(comparer: &Comparer, members: &[usize]) -> Vec<EventClue> {
     let mut shown: HashMap<usize, HashSet<usize>> = HashMap::new();
     let sample = || members.iter().copied().step_by(members.len().div_ceil(COMPARED * 4));
     for a in sample() {
@@ -494,20 +590,14 @@ fn describe(comparer: &Comparer, members: &[usize]) -> EventGroup {
         let photos = shown.get(&(*clue as usize)).map_or(0, HashSet::len);
         photos * 5 >= sample().count() * 3 && (*clue != EventClue::Print || have_same_colors)
     };
-    let paths = members.iter().map(|&member| comparer.candidates[member].photo.file_path.clone());
-    let file_paths: Vec<String> = paths.collect();
     use EventClue::{Clothes, Date, Neighbors, Print, Scene};
-    EventGroup {
-        group_id: format!("event-{}", file_paths[0]),
-        file_paths,
-        clues: [Scene, Clothes, Print, Date, Neighbors].into_iter().filter(is_common).collect(),
-    }
+    [Scene, Clothes, Print, Date, Neighbors].into_iter().filter(is_common).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::testing::{face, photo, TestIndex, MODEL};
-    use super::super::{PhotoAnalysis, PhotoStamp};
+    use super::super::{PhotoAnalysis, PhotoStamp, SettingReading};
     use super::*;
 
     const RED: usize = 4;
@@ -564,7 +654,7 @@ mod tests {
         }).collect();
         test.index.save(MODEL, &analyses).unwrap();
         let photos: Vec<MediaMetadataDTO> = shots.iter().map(|shot| shot.photo.clone()).collect();
-        find_events(&test.index, &photos).unwrap()
+        find_events(&test.index, &photos).unwrap().groups
     }
 
     fn names(group: &EventGroup) -> Vec<&str> {
@@ -618,6 +708,86 @@ mod tests {
         assert_eq!(found, [["1.jpg", "2.jpg", "3.jpg"], ["4.jpg", "5.jpg", "6.jpg"]]);
         assert!(events[0].clues.contains(&EventClue::Clothes));
         assert!(!events[0].clues.contains(&EventClue::Scene));
+    }
+
+    /// Six events of five photos, read as Apple Vision would. `place` gives the photo at each
+    /// place of the folder.
+    fn read_box(test: &TestIndex, place: impl Fn(usize) -> usize) -> Vec<MediaMetadataDTO> {
+        use super::super::event_model::VECTOR_SIZE;
+        // Always the same noise, from -0.5 to 0.5.
+        let noise = |seed: usize| {
+            let mut state = seed as u64 + 1;
+            std::iter::repeat_with(move || {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (state >> 40) as f32 / (1u64 << 24) as f32 - 0.5
+            })
+        };
+        let near = |scene: usize, photo: usize, size: usize| -> Vec<f32> {
+            noise(scene * 7919).zip(noise(100_000 + photo)).take(size).map(|(a, b)| a + b * 0.4).collect()
+        };
+        let mut photos = Vec::new();
+        for number in 0..30 {
+            let (shown, path) = (place(number), format!("/album/Box/{number:02}.jpg"));
+            let scan = PhotoScan {
+                dhash: Some((number as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+                feature_print: vec![1.0],
+                ..Default::default()
+            };
+            let look = Some(Look::default());
+            let stamp = PhotoStamp::from(&photo(&path));
+            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look };
+            test.index.save(MODEL, &[analysis]).unwrap();
+            let paints = [[200, 40, 40], [40, 200, 40], [40, 40, 200]];
+            let colors = |pixel: usize| paints[(shown / 5 + pixel % 2) % 3];
+            let reading = SettingReading {
+                whole: near(shown / 5, shown, VECTOR_SIZE),
+                parts: near(shown / 5, shown, VECTOR_SIZE * 9),
+                picture: (0..128 * 128).flat_map(colors).collect(),
+                people: vec![0; 64 * 64],
+            };
+            test.index.save_setting(&path, &Setting::of(reading)).unwrap();
+            photos.push(photo(&path));
+        }
+        photos
+    }
+
+    #[test]
+    fn a_folder_in_order_is_cut_where_the_place_changes() {
+        let test = TestIndex::new();
+        let mut photos = read_box(&test, |number| number);
+        let events = find_events(&test.index, &photos).unwrap();
+        assert!(events.unclear_folders.is_empty());
+        let mut sizes: Vec<(String, usize)> = events
+            .groups
+            .iter()
+            .map(|group| (names(group)[0].to_string(), group.file_paths.len()))
+            .collect();
+        sizes.sort();
+        let expected = ["00.jpg", "05.jpg", "10.jpg", "15.jpg", "20.jpg", "25.jpg"];
+        assert_eq!(sizes, expected.map(|first| (first.to_string(), 5)));
+        let clues = [EventClue::Scene, EventClue::Neighbors];
+        assert!(events.groups.iter().all(|group| group.clues == clues));
+
+        // An answer takes a group away, and leaves the others as they were.
+        let answered: Vec<String> = (0..5).map(|n| format!("event:/album/Box/{n:02}.jpg")).collect();
+        test.index.dismiss(&answered).unwrap();
+        assert_eq!(find_events(&test.index, &photos).unwrap().groups.len(), 5);
+
+        // Two dates that exclude each other are never in one group.
+        photos[10].capture_date_raw = Some("1974:07:12 15:00:00".into());
+        photos[12].capture_date_raw = Some("1981:07:12 15:00:00".into());
+        let groups = find_events(&test.index, &photos).unwrap().groups;
+        let has = |group: &EventGroup, name| names(group).contains(&name);
+        assert!(!groups.iter().any(|group| has(group, "10.jpg") && has(group, "12.jpg")));
+    }
+
+    #[test]
+    fn nothing_is_proposed_when_the_order_does_not_help() {
+        let test = TestIndex::new();
+        // Each photo is followed by one of another event.
+        let mixed = read_box(&test, |number| number * 7 % 30);
+        let events = find_events(&test.index, &mixed).unwrap();
+        assert_eq!(events, Events { groups: Vec::new(), unclear_folders: vec!["Box".into()] });
     }
 
     #[test]

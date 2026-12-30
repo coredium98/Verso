@@ -5,6 +5,7 @@
 //! suggestions a person refused cannot be guessed. All of it follows the photos when Verso moves them.
 
 use super::look::{Look, CLOTHES_SIZE};
+use super::setting::Setting;
 use super::IndexStats;
 use crate::metadata::{file_stat_ms, FaceRegion, MediaMetadataDTO};
 use crate::sidecar;
@@ -21,7 +22,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -77,6 +78,17 @@ const LOOKS_TABLE: &str = "
         border REAL NOT NULL,
         is_monochrome INTEGER NOT NULL,
         clothes BLOB NOT NULL
+    );
+";
+
+/// `parts` holds whole numbers of 8 bits, to multiply by `step`.
+const SETTINGS_TABLE: &str = "
+    CREATE TABLE settings (
+        photo_id INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        whole BLOB NOT NULL,
+        step REAL NOT NULL,
+        parts BLOB NOT NULL,
+        colors BLOB NOT NULL
     );
 ";
 
@@ -317,6 +329,8 @@ impl PhotoIndex {
                     transaction.prepare("DELETE FROM faces WHERE photo_id = ?1")?;
                 let mut remove_look =
                     transaction.prepare("DELETE FROM looks WHERE photo_id = ?1")?;
+                let mut remove_setting =
+                    transaction.prepare("DELETE FROM settings WHERE photo_id = ?1")?;
                 let mut save_face = transaction.prepare(
                     "INSERT INTO faces (photo_id, position, x, y, width, height, embedding)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -340,6 +354,7 @@ impl PhotoIndex {
                     let id: i64 = save_photo.query_row(values, |row| row.get(0))?;
                     remove_faces.execute([id])?;
                     remove_look.execute([id])?;
+                    remove_setting.execute([id])?;
                     for (position, face) in faces.iter().enumerate() {
                         save_face.execute(params![
                             id,
@@ -392,6 +407,18 @@ impl PhotoIndex {
     pub fn without_look(&self, paths: &[&str]) -> Result<Vec<String>, String> {
         let sql = "SELECT EXISTS (SELECT 1 FROM looks WHERE photo_id = id) FROM photos
                    WHERE path = ?1";
+        self.missing(paths, sql)
+    }
+
+    /// The analyzed photos whose setting was never read.
+    pub fn without_setting(&self, paths: &[&str]) -> Result<Vec<String>, String> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM settings WHERE photo_id = id) FROM photos
+                   WHERE path = ?1";
+        self.missing(paths, sql)
+    }
+
+    /// The paths of analyzed photos for which `sql` says no.
+    fn missing(&self, paths: &[&str], sql: &str) -> Result<Vec<String>, String> {
         let known = self.find_each(paths, sql, |row| row.get::<_, bool>(0))?;
         let is_missing = |path: &&&str| known.get(**path) == Some(&false);
         Ok(paths.iter().filter(is_missing).map(|path| path.to_string()).collect())
@@ -416,6 +443,39 @@ impl PhotoIndex {
                 border: row.get(0)?,
                 is_monochrome: row.get(1)?,
                 clothes: floats(row, 2)?.chunks(CLOTHES_SIZE).map(<[f32]>::to_vec).collect(),
+            })
+        })
+    }
+
+    /// Without effect when the photo is not in the index anymore.
+    pub fn save_setting(&self, path: &str, setting: &Setting) -> Result<(), String> {
+        let parts: Vec<u8> = setting.parts.iter().map(|part| part.cast_unsigned()).collect();
+        self.run(|connection| {
+            connection.execute(
+                "INSERT OR REPLACE INTO settings (photo_id, whole, step, parts, colors)
+                 SELECT id, ?2, ?3, ?4, ?5 FROM photos WHERE path = ?1",
+                params![
+                    path,
+                    bytes_of(&setting.whole),
+                    setting.step,
+                    parts,
+                    bytes_of(&setting.colors)
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn settings(&self, paths: &[&str]) -> Result<HashMap<String, Setting>, String> {
+        let sql = "SELECT whole, step, parts, colors FROM settings
+                   JOIN photos ON photos.id = photo_id WHERE path = ?1";
+        self.find_each(paths, sql, |row| {
+            let parts = row.get_ref(2)?.as_blob()?;
+            Ok(Setting {
+                whole: floats(row, 0)?,
+                step: row.get(1)?,
+                parts: parts.iter().map(|part| part.cast_signed()).collect(),
+                colors: floats(row, 3)?,
             })
         })
     }
@@ -762,6 +822,9 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     if version < 6 {
         transaction.execute_batch(LOOKS_TABLE)?;
     }
+    if version < 7 {
+        transaction.execute_batch(SETTINGS_TABLE)?;
+    }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
     if has_first_version {
@@ -885,10 +948,17 @@ fn floats(row: &Row, column: usize) -> rusqlite::Result<Vec<f32>> {
 }
 
 /// Vectors cross the C interface as base64, which is much shorter than JSON numbers.
-fn floats_from_base64<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<f32>, D::Error> {
+pub(super) fn floats_from_base64<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<f32>, D::Error> {
+    Ok(floats_of(&bytes_from_base64(deserializer)?))
+}
+
+pub(super) fn bytes_from_base64<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<u8>, D::Error> {
     let text = String::deserialize(deserializer)?;
-    let bytes = BASE64_STANDARD.decode(text).map_err(serde::de::Error::custom)?;
-    Ok(floats_of(&bytes))
+    BASE64_STANDARD.decode(text).map_err(serde::de::Error::custom)
 }
 
 #[cfg(test)]

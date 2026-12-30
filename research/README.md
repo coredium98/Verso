@@ -2,13 +2,13 @@
 
 How Verso learned to recognize an event and a year: the questions, the methods, the trials and the failures. Someone who never saw this work should be able to check it, repeat it, and disagree with it.
 
-| Study                                                      | Question                                                                      | State on 2026-12-30                                                                                                                                                  |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [1. Same event](1-same-event-refused/README.md)            | Which photos come from the same moment?                                       | Test opened. **Refused**: too many wrong links.                                                                                                                      |
-| [2. Year of a face](2-year-of-a-face/README.md)            | Which period does a photo without a date come from?                           | Test opened. **Published** in 1.33.0.                                                                                                                                |
-| [3. Same event, again](3-same-event/README.md)             | Same as 1, with new people and one clue at a time.                            | **Stopped on training.** Its validation and test served as the exam of study 5.                                                                                      |
-| [4. Season](4-season/README.md)                            | Does the picture tell the time of year?                                       | First look, on training only.                                                                                                                                        |
-| [5. Same event, the paper](5-same-event-paper/PROTOCOL.md) | Same as 3, with one plan written first and a hypothesis to confirm or refuse. | The paper is paused. A shorter plan replaces it, for real family prints. **Exam opened, rule met**, not yet in the app: [results](5-same-event-paper/AMENDMENTS.md). |
+| Study                                                      | Question                                                                      | State on 2026-12-30                                                                                                                                                             |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [1. Same event](1-same-event-refused/README.md)            | Which photos come from the same moment?                                       | Test opened. **Refused**: too many wrong links.                                                                                                                                 |
+| [2. Year of a face](2-year-of-a-face/README.md)            | Which period does a photo without a date come from?                           | Test opened. **Published** in 1.33.0.                                                                                                                                           |
+| [3. Same event, again](3-same-event/README.md)             | Same as 1, with new people and one clue at a time.                            | **Stopped on training.** Its validation and test served as the exam of study 5.                                                                                                 |
+| [4. Season](4-season/README.md)                            | Does the picture tell the time of year?                                       | First look, on training only.                                                                                                                                                   |
+| [5. Same event, the paper](5-same-event-paper/PROTOCOL.md) | Same as 3, with one plan written first and a hypothesis to confirm or refuse. | The paper is paused. A shorter plan replaces it, for real family prints. **Exam opened, rule met**, in the app since 1.34.0 (Mac): [results](5-same-event-paper/AMENDMENTS.md). |
 
 **What the models are asked.** Studies 1, 3 and 5: "do these two photos come from the same moment, yes or no?" Study 2: "between which years was this photo of someone taken?" Nothing else. No model names a person, a place or an event.
 
@@ -22,7 +22,7 @@ A first outside review, on 2026-12-29, made 25 remarks. Two were serious: the ph
 
 A second one, on 2026-12-30, read the plan of study 5. It found one more leak, in the black-and-white copies of study 3. [What it said and what was done](5-same-event-paper/REVIEW.md).
 
-**Do not analyze the photos marked `validation` or `test` in study 3.** They are listed so that the split can be checked. Study 5 needs them, and looking at them would use them up.
+**The photos marked `validation` and `test` in study 3 were the exam of study 5, opened on 2026-12-30.** They cannot serve as an exam again. The next one needs new people.
 
 Weak points that we know about, and where another opinion helps the most:
 
@@ -90,12 +90,10 @@ These come from the person who asked for Verso, and they weigh on the choice of 
 
 ## Planned
 
-1. Study 5, as its [protocol](5-same-event-paper/PROTOCOL.md) says: larger collections with people, training, validation, freeze, test.
-2. A last exam on one private collection of scanned prints, on its owner's computer. It never serves to train or to choose.
-3. If the rule is met: the model in the app, with its explanations.
-4. The age that a face shows, with the birth date of a contact when the person allows it.
-5. A season or a holiday, only when a clear sign is seen.
-6. Later: things of a period (cars, clothes, televisions), and a calendar that can be read in the picture.
+1. A last exam on one private collection of scanned prints, on its owner's computer. It never serves to train or to choose.
+2. A shorter period for a photo without a date: dated photos of the same person, the event group, and the age that a face shows, with the birth date of a contact when the person allows it.
+3. A season or a holiday, only when a clear sign is seen.
+4. Later: things of a period (cars, clothes, televisions), and a calendar that can be read in the picture.
 
 ## Repeat it
 

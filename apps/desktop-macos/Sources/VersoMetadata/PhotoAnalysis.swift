@@ -41,6 +41,16 @@ public struct PhotoAnalysis: Encodable, Sendable {
     let faces: [DetectedFace]
 }
 
+/// What helps to recognize where a photo was taken. See `SettingReading` in the shared core.
+struct SettingReading: Encodable, Sendable {
+    let whole: Data
+    let parts: Data
+    /// Red, green and blue, in a square of 128 pixels.
+    let picture: Data
+    /// 255 where someone is, in a square of 64 pixels.
+    let people: Data
+}
+
 extension Data {
     init(vector: [Float]) {
         self = vector.withUnsafeBufferPointer { Data(buffer: $0) }
@@ -74,6 +84,20 @@ extension SharedCore {
     /// Looks at the paper of an analyzed photo and at what the people wear.
     public func studyLook(of path: String) throws {
         let _: Int? = try call("studyLook", path)
+    }
+
+    /// Analyzed photos whose setting was never read.
+    public func photosWithoutSetting(_ paths: [String]) throws -> [String] {
+        try call("photosWithoutSetting", paths)
+    }
+
+    /// `nil` when the photo cannot be read: it is not tried again.
+    func saveSetting(_ reading: SettingReading?, of path: String) throws {
+        struct Request: Encodable {
+            let path: String
+            let reading: SettingReading?
+        }
+        let _: Int? = try call("saveSetting", Request(path: path, reading: reading))
     }
 
     /// Forgets the photos that are no longer in `folder`. `existing` lists all of its photos.

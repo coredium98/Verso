@@ -15,7 +15,8 @@ use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::naming::{classify_media, MediaKind};
 use verso_core::photo_index::{
-    analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp,
+    analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp, Setting,
+    SettingReading,
 };
 use verso_core::photo_library::PhotoLibrary;
 use verso_core::places::search_places;
@@ -63,6 +64,13 @@ struct RotateRequest {
 struct OutdatedPhotosRequest {
     model: String,
     photos: Vec<PhotoStamp>,
+}
+
+#[derive(Deserialize)]
+struct SaveSettingRequest {
+    path: String,
+    /// `None` when the photo could not be read.
+    reading: Option<SettingReading>,
 }
 
 #[derive(Deserialize)]
@@ -187,6 +195,16 @@ impl VersoCore {
                 let paths: Vec<String> = parse(payload)?;
                 let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
                 answer(index.without_look(&paths)?)
+            }
+            "photosWithoutSetting" => {
+                let paths: Vec<String> = parse(payload)?;
+                let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+                answer(index.without_setting(&paths)?)
+            }
+            "saveSetting" => {
+                let request: SaveSettingRequest = parse(payload)?;
+                let setting = request.reading.map(Setting::of).unwrap_or_default();
+                answer(index.save_setting(&request.path, &setting)?)
             }
             "studyLook" => answer(index.study_look(&parse::<String>(payload)?)?),
             "forgetMissingPhotos" => {

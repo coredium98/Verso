@@ -101,3 +101,10 @@
    - These people did not mostly photograph people, and the photos are not scans of prints. Family prints remain to be tried.
 
    These 44 people have now been seen. They cannot serve as an exam again.
+
+9. 2026-12-30, after the exam. **The model in the app (1.34.0, Mac only).** Nothing was trained or chosen again.
+
+   - The weights are the frozen ones, written by [`export.py`](code/export.py). The groups are the same after the export, on the 12 people that were checked.
+   - The app reads the photos itself, then groups them. On the 44 people of the exam: 12.5 / 3.9 mostly in order, 34.2 / 9.2 by date, silent when mixed. The same groups as the study in 110 cases of 132. The others differ because the app takes the copies away first, and follows the color profile of each file.
+   - **Found while putting it in the app: a folder with a single event is often silent too.** All its photos look alike, so no neighbor stands out. The rule of the exam is kept as it is, and the interface names the two reasons: the photos are mixed, or they all come from one event.
+   - Choices that the study did not measure: the model serves only where at most half of the photos have a date, a folder of more than 300 photos is read in several parts, and two dates that exclude each other are never joined.

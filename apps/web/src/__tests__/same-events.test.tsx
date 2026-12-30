@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SameEvents } from "../components/SameEvents";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
+import type { AppSnapshot, EventsDTO, MediaMetadataDTO } from "../types/domain";
 import { eventName, sharedDetails } from "../utils/sharedDetails";
 
 const t = getCatalog("fr");
@@ -55,7 +55,7 @@ describe("what the photos of an event share", () => {
   });
 });
 
-function open(photos: MediaMetadataDTO[]) {
+function open(photos: MediaMetadataDTO[], found: Partial<EventsDTO> = {}) {
   const sent: Array<[string, unknown]> = [];
   window.webkit = {
     messageHandlers: {
@@ -64,13 +64,17 @@ function open(photos: MediaMetadataDTO[]) {
           const { command, payload } = raw as { command: string; payload: unknown };
           if (command !== "findEvents") sent.push([command, payload]);
           const answers: Record<string, unknown> = {
-            findEvents: [
-              {
-                groupID: "event-1",
-                filePaths: photos.map(({ filePath }) => filePath),
-                clues: ["scene", "clothes"],
-              },
-            ],
+            findEvents: {
+              groups: [
+                {
+                  groupID: "event-1",
+                  filePaths: photos.map(({ filePath }) => filePath),
+                  clues: ["scene", "clothes"],
+                },
+              ],
+              unclearFolders: [],
+              ...found,
+            },
             applyMetadataBatch: { updatedCount: 1, failedCount: 0, canUndoMetadata: true },
             dismissAISuggestions: { dismissedCount: 3 },
           };
@@ -148,4 +152,20 @@ it("never proposes again what the person refused", async () => {
       ["dismissAISuggestions", { keys: album.map(({ filePath }) => `event:${filePath}`) }],
     ]);
   expect(screen.queryByTestId("same-events-section")).toBeNull();
+});
+
+it("says why nothing is proposed when the order of the photos does not help", async () => {
+  open(album, { groups: [], unclearFolders: ["Boîte", ""] });
+  await screen.findByText(
+    fill(t.sameEventsUnclear, { folders: `Boîte, ${t.sameEventsThisFolder}` }),
+  );
+  expect(screen.queryByText(t.sameEventsSubtitle)).toBeNull();
+  expect(screen.queryByText(t.sameEventOpen)).toBeNull();
+});
+
+it("names a few folders and counts the others", async () => {
+  open(album, { unclearFolders: ["A", "B", "C", "D", "E"] });
+  const others = fill(t.sameEventsOtherFolders, { count: 2 });
+  await screen.findByText(fill(t.sameEventsUnclear, { folders: `A, B, C, ${others}` }));
+  screen.getByText(t.sameEventsSubtitle);
 });

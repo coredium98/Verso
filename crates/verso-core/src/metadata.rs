@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+use unicode_normalization::UnicodeNormalization;
 use walkdir::{DirEntry, WalkDir};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -254,6 +255,15 @@ fn name_in_cloud(filename: &str) -> Option<&str> {
     filename.strip_prefix('.')?.strip_suffix(".icloud").filter(|name| !name.is_empty())
 }
 
+/// The path as the Mac app writes it: an accent is apart from its letter. A name that came from
+/// elsewhere can have them in one piece, and what is known about a photo is found by its path.
+fn as_the_host_writes(path: &Path) -> PathBuf {
+    match path.to_str() {
+        Some(text) if cfg!(target_os = "macos") => text.nfd().collect::<String>().into(),
+        _ => path.to_path_buf(),
+    }
+}
+
 /// The photos and videos of `folder`, sorted like Finder and Explorer do. Each one comes with its
 /// folder, relative to `root`.
 pub fn list_media(root: &Path, folder: &Path, recursive: bool) -> Vec<(PathBuf, String)> {
@@ -275,7 +285,7 @@ pub fn list_media(root: &Path, folder: &Path, recursive: bool) -> Vec<(PathBuf, 
         let parent = entry.path().parent().and_then(|parent| parent.strip_prefix(root).ok());
         let relative = parent.map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
         let order = (natural_key(&relative), natural_key(name));
-        found.push((order, entry.path().to_path_buf(), relative));
+        found.push((order, as_the_host_writes(entry.path()), relative));
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
     found.into_iter().map(|(_, path, relative)| (path, relative)).collect()
@@ -312,6 +322,20 @@ mod tests {
         assert_eq!(full.pixel_height, Some(48));
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn an_accent_is_always_written_the_same_way() {
+        let root = crate::safe_file::temporary_sibling(&std::env::temp_dir().join("accents"));
+        let (together, apart) = ("Bo\u{ee}te", "Boi\u{302}te");
+        fs::create_dir_all(root.join(together)).unwrap();
+        fs::write(root.join(together).join("No\u{eb}l.jpg"), "photo").unwrap();
+        let found = list_media(&root, &root, true);
+        let path = root.join(apart).join("Noe\u{308}l.jpg");
+        assert!(path.is_file());
+        assert_eq!(found, [(path, together.to_string())]);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

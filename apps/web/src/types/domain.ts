@@ -294,6 +294,15 @@ export interface EventGroupDTO {
   clues: EventClueID[];
 }
 
+export interface EventsDTO {
+  groups: EventGroupDTO[];
+  /**
+   * Folders where nothing is proposed because the order of the photos does not help. Empty text
+   * for the folder of the rule itself.
+   */
+  unclearFolders: string[];
+}
+
 export interface DateProofDTO {
   filePath: string;
   modifiedAtUnixMs: number;

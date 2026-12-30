@@ -612,6 +612,9 @@ export interface TranslationCatalog {
   similarSceneAppliedNotice: string;
   sameEventsHeading: string;
   sameEventsSubtitle: string;
+  sameEventsUnclear: string;
+  sameEventsThisFolder: string;
+  sameEventsOtherFolders: string;
   sameEventOpen: string;
   sameEventTitle: string;
   sameEventHint: string;
