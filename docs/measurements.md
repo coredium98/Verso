@@ -2,6 +2,8 @@
 
 How the guesses of Verso were measured on real photos, and what came out. Read this before changing their settings.
 
+The trials that are still going on, failures included, are in [`research/`](research/README.md).
+
 ## Rules
 
 - The photos are public, from Wikimedia Commons. They are deleted after the measure, and nothing about them is kept in Verso.
