@@ -5,13 +5,7 @@ import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type {
-  AlbumDTO,
-  BirthYears,
-  FolderRuleDTO,
-  MediaMetadataDTO,
-  UILanguage,
-} from "../types/domain";
+import type { AlbumDTO, Lives, FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { computeFolderStats, isInSlice, sliceTitle, type FolderSlice } from "../utils/folderStats";
 import { listTodo, todoLabel } from "../utils/todo";
 import { AIReviewQueue } from "./AIReviewQueue";
@@ -33,7 +27,7 @@ const MAX_PLACES = 12;
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
   albums: AlbumDTO[];
-  birthYears: BirthYears;
+  lives: Lives;
   selectedSubfolderPath: string | null;
   onSelectSubfolderPath?: (path: string | null) => void;
   viewMode?: FinderViewMode;
@@ -52,7 +46,7 @@ interface FolderOverviewProps {
 export function FolderOverview({
   rule,
   albums,
-  birthYears,
+  lives,
   selectedSubfolderPath,
   onSelectSubfolderPath = () => {},
   viewMode,
@@ -91,12 +85,12 @@ export function FolderOverview({
     streamingMetadata,
   });
   const stats = useMemo(() => computeFolderStats(items), [items]);
-  const todo = useMemo(() => listTodo(items, birthYears), [birthYears, items]);
+  const todo = useMemo(() => listTodo(items, lives), [lives, items]);
   const knownPeople = useMemo(() => stats.people.map(({ name }) => name), [stats]);
 
   const isInOpenSlice = useCallback(
-    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, birthYears),
-    [birthYears, slice],
+    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, lives),
+    [lives, slice],
   );
   const sliceItems = useMemo(() => items.filter(isInOpenSlice), [isInOpenSlice, items]);
 
@@ -147,7 +141,7 @@ export function FolderOverview({
           <VersoStudio
             rule={rule}
             albums={albums}
-            birthYears={birthYears}
+            lives={lives}
             selectedSubfolderPath={selectedSubfolderPath}
             onSelectSubfolderPath={onSelectSubfolderPath}
             viewMode={viewMode ?? ownViewMode}

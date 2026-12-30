@@ -2,6 +2,19 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.35.0] - 2026-12-30
+
+### Added
+
+- **One dated photo now helps its whole event.** For a photo without a date, Verso looks at the group that **Same event** would propose. When another photo of this group has a date, its year counts, and Verso shows that photo.
+- **Births and deaths.** You can also enter the year when someone died, if you know it. For someone in the photo, both years are firm limits. For someone in another photo of the same event, they only make the other years less likely, because a group can be wrong. A date after the death of someone in the photo is listed with the impossible dates.
+- On a Mac, Verso points out a Christmas tree or decoration, or a carved pumpkin, and says which time of the year it suggests. It never changes the years. There were too few of these photos to confirm how often this is right: 13 of 13 for Christmas, 2 of 2 for Halloween.
+
+### Measured
+
+- On public photos of 44 people who did not serve to choose the settings, spread over 45 years, with 10 % or 30 % of the photos dated: a Mac gives a period of 10 years or less that holds the true year for 19 % of the photos instead of 13 %, and 9 % of its answers are wrong instead of 12 %. On Windows, 8.9 % instead of 8.3 %, and 19 % wrong instead of 20 %. The gain comes from folders that kept their order. Nobody was named in these photos, so births and deaths were not measured.
+- Snow is not used as a sign of winter: it was right each time, but on photos of only two people, which is too few to trust.
+
 ## [1.34.0] - 2026-12-30
 
 ### Changed

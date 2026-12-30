@@ -9,6 +9,12 @@ import { useScopedState } from "./useScopedState";
 /** Moving quickly from photo to photo asks for nothing. */
 const PAUSE_BEFORE_ESTIMATE_MS = 200;
 
+export type SaveLifeYear = (
+  command: "setBirthYear" | "setDeathYear",
+  name: string,
+  year: number | null,
+) => Promise<void>;
+
 /** When an undated photo was probably taken, with the photos that say so. Nothing is written. */
 export function useDateEstimate(
   photo: MediaMetadataDTO | null,
@@ -19,9 +25,9 @@ export function useDateEstimate(
   const isRefused = filePath !== null && dismissedKeys.has(estimateDismissKey(filePath));
   const revision = useAIIndexRevision();
   const [estimate, setEstimate] = useScopedState<DateEstimateDTO | null>(filePath, null);
-  const [birthChanges, setBirthChanges] = useState(0);
+  const [lifeChanges, setLifeChanges] = useState(0);
   // Naming someone in the photo adds a clue.
-  const version = `${revision}::${birthChanges}::${photo?.modifiedAtUnixMs ?? 0}`;
+  const version = `${revision}::${lifeChanges}::${photo?.modifiedAtUnixMs ?? 0}`;
 
   useEffect(() => {
     if (!filePath || isRefused) return;
@@ -41,15 +47,15 @@ export function useDateEstimate(
     };
   }, [filePath, isRefused, setEstimate, version]);
 
-  const setBirthYear = useCallback(
-    async (name: string, year: number | null) => {
-      await runCommand("setBirthYear", { name, year });
-      setBirthChanges((count) => count + 1);
+  const setLifeYear: SaveLifeYear = useCallback(
+    async (command, name, year) => {
+      await runCommand(command, { name, year });
+      setLifeChanges((count) => count + 1);
     },
     [runCommand],
   );
 
-  return { estimate: isRefused ? null : estimate, setBirthYear };
+  return { estimate: isRefused ? null : estimate, setLifeYear };
 }
 
 export type PhotoDateEstimate = ReturnType<typeof useDateEstimate>;

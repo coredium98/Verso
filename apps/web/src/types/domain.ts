@@ -310,7 +310,18 @@ export interface DateProofDTO {
 }
 
 export interface DateClueDTO {
-  kind: "scene" | "people" | "face" | "folder" | "print" | "birth";
+  kind:
+    | "event"
+    | "scene"
+    | "people"
+    | "face"
+    | "folder"
+    | "print"
+    | "birth"
+    | "death"
+    /** Someone in another photo of the event. */
+    | "eventBirth"
+    | "eventDeath";
   names: string[];
   firstYear: number;
   lastYear: number;
@@ -328,17 +339,23 @@ export interface EstimatedPeriodDTO {
   eventDateISO: string | null;
 }
 
-export interface PersonBirthDTO {
+export interface PersonLifeDTO {
   name: string;
   birthYear: number | null;
+  deathYear: number | null;
 }
+
+/** Something clear in the photo that belongs to a time of the year. */
+export type SeasonSign = "christmas" | "halloween";
 
 export interface DateEstimateDTO {
   filePath: string;
   /** `null` when the clues are missing or too vague. */
   period: EstimatedPeriodDTO | null;
   clues: DateClueDTO[];
-  people: PersonBirthDTO[];
+  /** The people of the photo, then the others of its event. */
+  people: PersonLifeDTO[];
+  signs: SeasonSign[];
 }
 
 export interface VoiceDictationStartResultDTO {
@@ -555,8 +572,11 @@ export type PhotoSourceDTO = Pick<
   "id" | "folderName" | "targetMode" | "discoveredSubfolders"
 >;
 
-/** Birth years, by lowercase name. */
-export type BirthYears = Partial<Record<string, number>>;
+/** Years by lowercase name. */
+export type LifeYears = Partial<Record<string, number>>;
+
+/** When people were born and died. */
+export type Lives = Pick<AppSnapshot, "birthYears" | "deathYears">;
 
 export interface AppSnapshot {
   version: string;
@@ -568,7 +588,8 @@ export interface AppSnapshot {
   lastError?: string | null;
   rules: FolderRuleDTO[];
   albums: AlbumDTO[];
-  birthYears: BirthYears;
+  birthYears: LifeYears;
+  deathYears: LifeYears;
   recentActivity: RenameRecordDTO[];
 }
 

@@ -57,6 +57,7 @@
     "estimatePhotoDate",
     "findEvents",
     "setBirthYear",
+    "setDeathYear",
     "createAlbum",
     "renameAlbum",
     "removeAlbum",

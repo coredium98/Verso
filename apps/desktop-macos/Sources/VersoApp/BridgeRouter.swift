@@ -65,7 +65,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "renamePhoto", "movePhotos", "trashPhotos", "undoRename", "undoLatestBatch", "clearActivity",
-             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear",
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear", "setDeathYear",
              "createAlbum", "renameAlbum", "removeAlbum", "addPhotosToAlbum", "removePhotosFromAlbum",
              "removePhotoVoice":
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))

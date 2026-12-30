@@ -272,6 +272,7 @@ export type BridgeCommandMap = {
     result: ApplePhotosResultDTO;
   };
   setBirthYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
+  setDeathYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
   rotateMediaLossless: {
     payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
@@ -498,6 +499,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
     ],
     albums: [],
     birthYears: {},
+    deathYears: {},
     recentActivity: [
       {
         id: "act-1",

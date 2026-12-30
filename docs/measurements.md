@@ -12,6 +12,32 @@ The trials that are still going on, failures included, are in [`research/`](../r
 - A test that was opened cannot serve again to choose. The next model needs new people.
 - The real code is measured, not a copy of it.
 
+## The year of an event (1.35.0)
+
+**Question.** Some photos of a box have a date. Does the event of a photo give it a shorter and still honest period?
+
+**Rule.** Published on a system only if more photos get a useful answer, with a 95 % interval that excludes zero, and if the wrong answers do not grow by more than 1 point. A useful answer is a period of 10 years or less that holds the true year.
+
+**Data.** 81 people for training, and an exam of 44 people opened once. These 44 had already served for the grouping of 1.34.0, but never for a year. Their photos cover few years, so the days of each person are spread from 1965 to 2010, in the same order. 10 % or 30 % of the photos have a date, by date or mixed.
+
+| Exam, average of the four cases |        | Useful answers | Wrong answers |
+| ------------------------------- | ------ | -------------- | ------------- |
+| Mac                             | 1.34.0 | 13.0 %         | 11.8 %        |
+|                                 | 1.35.0 | **18.9 %**     | 9.4 %         |
+| Windows                         | 1.34.0 | 8.3 %          | 20.3 %        |
+|                                 | 1.35.0 | **8.9 %**      | 19.3 %        |
+
+The gain is +5.0 to +6.9 points on a Mac and +0.3 to +1.0 on Windows.
+
+**Limits.**
+
+- The years are spread by calculation, so the look of an era plays no part, and the photos are not scans of prints.
+- Mixed folders gain nothing on a Mac, where Verso proposes no group for them.
+- Nobody is named in these photos. The limits given by births and deaths are checked by tests of the code only.
+- The signs of Christmas and Halloween are too rare here to be confirmed. Snow was refused by the rule: 11 photos of 11 are right, but from 2 people.
+
+The plan, the changes and everything printed are in [`research/6-date-from-the-event`](../research/6-date-from-the-event/PROTOCOL.md).
+
 ## The year of a face (1.33.0)
 
 **Question.** A photo of someone lost its date. Verso knows 10 dated photos of this person. Which period does it give?

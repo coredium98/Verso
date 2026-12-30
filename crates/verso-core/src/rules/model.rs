@@ -6,7 +6,7 @@ use crate::naming::{
     MediaFilterMode, Numbering, RuleTargetMode,
 };
 use super::albums::Album;
-use crate::photo_index::BirthYears;
+use crate::photo_index::LifeYears;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -469,7 +469,10 @@ pub struct AppState {
     pub rules: Vec<FolderRule>,
     /// Birth years given by the person, by lowercase name. They help to date photos.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub birth_years: BirthYears,
+    pub birth_years: LifeYears,
+    /// Death years, given the same way.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub death_years: LifeYears,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub albums: Vec<Album>,
     /// The identifier in Apple Photos of each photo that was sent there, by path.
@@ -496,7 +499,8 @@ impl AppState {
             ui_language: if language == "en" { "en" } else { "fr" }.to_string(),
             preferences: Preferences::default(),
             rules: Vec::new(),
-            birth_years: BirthYears::new(),
+            birth_years: LifeYears::new(),
+            death_years: LifeYears::new(),
             albums: Vec::new(),
             apple_photos: BTreeMap::new(),
             recent_activity: Vec::new(),

@@ -9,12 +9,13 @@ mod events;
 mod look;
 mod people;
 mod scans;
+mod season;
 mod setting;
 mod store;
 #[cfg(test)]
 mod testing;
 
-pub use dating::{estimate_date, BirthYears, DateEstimate};
+pub use dating::{estimate_date, DateEstimate, LifeYears, Lives};
 pub use events::{find_events, EventClue, EventGroup, Events};
 pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
@@ -22,6 +23,7 @@ pub use scans::{
     analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,
     SimilarPhoto, SimilarPhotos,
 };
+pub use season::SeasonSign;
 pub use setting::{Setting, SettingReading};
 pub use store::{DetectedFace, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
 

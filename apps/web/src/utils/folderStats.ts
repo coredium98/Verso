@@ -1,5 +1,5 @@
 import type { TranslationCatalog } from "../i18n/types";
-import type { BirthYears, MediaMetadataDTO } from "../types/domain";
+import type { Lives, MediaMetadataDTO } from "../types/domain";
 import { photoPeople } from "./photoFields";
 import { buildThumbUrl, faceThumbUrl } from "./thumbUrl";
 import { isTodo, todoLabel, type TodoID } from "./todo";
@@ -52,11 +52,7 @@ export function sliceTitle(slice: FolderSlice, t: TranslationCatalog): string {
   }
 }
 
-export function isInSlice(
-  item: MediaMetadataDTO,
-  slice: FolderSlice,
-  birthYears: BirthYears,
-): boolean {
+export function isInSlice(item: MediaMetadataDTO, slice: FolderSlice, lives: Lives): boolean {
   switch (slice.kind) {
     case "person": {
       const wanted = slice.name.toLowerCase();
@@ -71,7 +67,7 @@ export function isInSlice(
     case "place":
       return placeLabel(item) === slice.place;
     case "todo":
-      return isTodo(slice.id, item, birthYears);
+      return isTodo(slice.id, item, lives);
     case "geo":
       return slice.filePaths.has(item.filePath);
   }

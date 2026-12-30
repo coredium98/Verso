@@ -7,7 +7,7 @@ use super::{lock, RuleBook};
 use crate::naming::{
     natural_key, CounterScope, DetectedSeries, MediaFilterMode, RuleTargetMode,
 };
-use crate::photo_index::BirthYears;
+use crate::photo_index::LifeYears;
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -86,7 +86,8 @@ pub struct AppSnapshot {
     pub last_error: Option<String>,
     pub rules: Vec<FolderRuleSnapshot>,
     pub albums: Vec<AlbumSnapshot>,
-    pub birth_years: BirthYears,
+    pub birth_years: LifeYears,
+    pub death_years: LifeYears,
     pub recent_activity: Vec<Activity>,
 }
 
@@ -170,6 +171,7 @@ impl RuleBook {
                 rules: Vec::new(),
                 albums: state.albums.iter().map(|album| album.describe(&state.rules)).collect(),
                 birth_years: state.birth_years.clone(),
+                death_years: state.death_years.clone(),
                 recent_activity: activity
                     .map(|record| Activity {
                         destination_path: record.current_path().to_string_lossy().to_string(),

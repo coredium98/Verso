@@ -628,13 +628,17 @@ fn an_undated_photo_gets_a_period_that_births_make_shorter() {
     let ask = || archive.call("estimatePhotoDate", json!({ "filePath": paths[3] }));
     let found = ask();
     assert!(found["period"]["earliestYear"].as_i64().unwrap() < 1983, "{found}");
-    assert_eq!(found["people"], json!([{ "name": "Rose", "birthYear": null }]));
+    assert_eq!(found["people"], json!([{ "name": "Rose", "birthYear": null, "deathYear": null }]));
     let snapshot = archive.call("setBirthYear", json!({ "name": " Rose ", "year": 1983 }));
     assert_eq!(snapshot["birthYears"], json!({ "rose": 1983 }));
     let found = ask();
     assert!(found["period"]["earliestYear"].as_i64().unwrap() >= 1983, "{found}");
     archive.call("setBirthYear", json!({ "name": "rose", "year": null }));
     assert_eq!(ask()["people"][0]["birthYear"], json!(null));
+    let snapshot = archive.call("setDeathYear", json!({ "name": "Rose", "year": 1981 }));
+    assert_eq!((&snapshot["birthYears"], &snapshot["deathYears"]), (&json!({}), &json!({ "rose": 1981 })));
+    let found = ask();
+    assert!(found["period"]["latestYear"].as_i64().unwrap() <= 1981, "{found}");
 }
 
 #[test]
@@ -1162,6 +1166,7 @@ fn albums_and_settings_come_back_on_another_computer() {
     let search = json!({ "text": "lake", "tokens": [], "filter": "all" });
     old.call("createAlbum", json!({ "name": "Lakes", "filePaths": [], "search": search }));
     old.call("setBirthYear", json!({ "name": "Rose", "year": 1931 }));
+    old.call("setDeathYear", json!({ "name": "Rose", "year": 2004 }));
     old.book.update_rule(&old.rule_id, |rule| {
         rule.override_mut("Lake").custom_prefix = "Holidays".into();
         rule.override_mut("Gone").custom_prefix = "Gone".into();
@@ -1177,7 +1182,7 @@ fn albums_and_settings_come_back_on_another_computer() {
     new.call("createAlbum", json!({ "name": "Mine", "filePaths": [new.root.join("Other/z.jpg")] }));
     let restored = |archive: &Archive| archive.call("restoreSettings", json!({}))["restored"].clone();
     let waiting = "Some are waiting for these folders: Photos. Add them to Verso, then start again.";
-    assert_eq!(restored(&new), format!("Brought back — albums: 1, birth years: 1. {waiting}"));
+    assert_eq!(restored(&new), format!("Brought back — albums: 1, birth years: 1, death years: 1. {waiting}"));
 
     let everything = new.base.join("Restored Photos");
     for name in ["Lake/a.jpg", "Lake/b.jpg", "Trip/c.jpg"] {
@@ -1194,7 +1199,7 @@ fn albums_and_settings_come_back_on_another_computer() {
     let rule = state.rules.iter().find(|rule| rule.id == id).unwrap();
     assert_eq!(rule.override_for("Photos/Lake").unwrap().custom_prefix, "Holidays");
     assert!(rule.override_for("Photos/Gone").is_none());
-    assert_eq!(state.birth_years.len(), 1);
+    assert_eq!((state.birth_years.len(), state.death_years.len()), (1, 1));
 
     // What the person changes afterwards stays.
     new.call("removePhotosFromAlbum", json!({ "albumID": state.albums[2].id, "filePaths": [expected[0]] }));

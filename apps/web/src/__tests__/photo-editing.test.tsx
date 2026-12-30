@@ -159,7 +159,8 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
               proofs: [{ filePath: "/archive/1977/p.jpg", modifiedAtUnixMs: 1, year: 1977 }],
             },
           ],
-          people: [{ name: "Jeanne", birthYear: null }],
+          people: [{ name: "Jeanne", birthYear: null, deathYear: null }],
+          signs: ["christmas"],
         };
       case "setBirthYear":
         return newState();
@@ -213,7 +214,7 @@ function renderStudio(
     <VersoStudio
       rule={album ? albumSource(album) : rule}
       albums={albums}
-      birthYears={{}}
+      lives={{ birthYears: {}, deathYears: {} }}
       album={album}
       selectedSubfolderPath={album ? null : "1978"}
       onSelectSubfolderPath={() => {}}
@@ -433,6 +434,12 @@ describe("photos as files", () => {
     fireEvent.blur(birth);
     await waitFor(() => expect(host.sent("estimatePhotoDate").length).toBe(2));
     expect(host.sent("setBirthYear")[0].payload).toEqual({ name: "Jeanne", year: 1952 });
+    const death = card.getByLabelText(fill(t.deathYearLabel, { name: "Jeanne" }));
+    fireEvent.change(death, { target: { value: "2004" } });
+    fireEvent.blur(death);
+    await waitFor(() => expect(host.sent("setDeathYear").length).toBe(1));
+    expect(host.sent("setDeathYear")[0].payload).toEqual({ name: "Jeanne", year: 2004 });
+    expect(card.getByText(t.signChristmas)).toBeTruthy();
 
     fireEvent.click(card.getByTestId("accept-date-estimate-btn"));
     expect(host.sent("applyMetadataBatch")).toEqual([]);

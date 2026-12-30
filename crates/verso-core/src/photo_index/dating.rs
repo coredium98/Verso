@@ -3,7 +3,9 @@
 //! Each clue says how likely every year is, and is never fully trusted: a scan can carry a wrong
 //! date. The answer is the shortest period that holds most of the likelihood, or nothing.
 
+use super::events::same_event;
 use super::people::{analyze_people, people_in, region_of, tells_people_apart};
+use super::season::{season_signs, SeasonSign};
 use super::PhotoIndex;
 use crate::grouping::similarity;
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
@@ -14,8 +16,15 @@ use std::f64::consts::PI;
 use std::ops::RangeInclusive;
 use std::path::Path;
 
-/// Birth years, by lowercase name.
-pub type BirthYears = BTreeMap<String, i32>;
+/// Birth or death years, by lowercase name.
+pub type LifeYears = BTreeMap<String, i32>;
+
+/// When people were born and died, as far as the person who uses Verso knows.
+#[derive(Debug, Clone, Default)]
+pub struct Lives {
+    pub births: LifeYears,
+    pub deaths: LifeYears,
+}
 
 /// The first photo of all was taken in this decade.
 const FIRST_YEAR: i32 = 1820;
@@ -26,10 +35,14 @@ const CONFIDENCE: f64 = 0.85;
 const LONGEST_PERIOD: i32 = 40;
 const MAX_PROOFS: usize = 4;
 const MAX_SCENES: usize = 8;
+/// How often the group of a photo says nothing about its year.
+const EVENT_DOUBT: f64 = 0.15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClueKind {
+    /// Photos of the same event.
+    Event,
     /// Photos of the same scene.
     Scene,
     /// Photos with the same people.
@@ -42,6 +55,12 @@ pub enum ClueKind {
     Print,
     /// The birth of someone in the photo.
     Birth,
+    /// The death of someone in the photo.
+    Death,
+    /// The birth of someone in another photo of the event.
+    EventBirth,
+    /// The death of someone in another photo of the event.
+    EventDeath,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -78,9 +97,10 @@ pub struct EstimatedPeriod {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PersonBirth {
+pub struct PersonLife {
     pub name: String,
     pub birth_year: Option<i32>,
+    pub death_year: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -90,8 +110,11 @@ pub struct DateEstimate {
     /// `None` when the clues are missing or too vague.
     pub period: Option<EstimatedPeriod>,
     pub clues: Vec<DateClue>,
-    /// The people of the photo. Each known birth makes the answer better.
-    pub people: Vec<PersonBirth>,
+    /// The people of the photo, then the others of its event. Each known year makes the answer
+    /// better.
+    pub people: Vec<PersonLife>,
+    /// What is clear in the photo itself. It never changes the period.
+    pub signs: Vec<SeasonSign>,
 }
 
 /// A photo with a date.
@@ -142,9 +165,10 @@ struct Trust {
 struct Years(RangeInclusive<i32>);
 
 impl Years {
-    /// A little before the oldest dated photo, until now.
-    fn around(dated: &[Dated], this_year: i32) -> Self {
-        let oldest = dated.iter().map(|d| d.year).min().unwrap_or(this_year);
+    /// A little before the oldest dated photo, until now. Someone can have died long before it.
+    fn around(dated: &[Dated], death: Option<&(i32, String)>, this_year: i32) -> Self {
+        let oldest = dated.iter().map(|d| d.year).chain(death.map(|(year, _)| *year));
+        let oldest = oldest.min().unwrap_or(this_year);
         Self((oldest - 10).max(FIRST_YEAR)..=this_year)
     }
 
@@ -175,7 +199,7 @@ pub fn estimate_date(
     index: &PhotoIndex,
     path: &str,
     photos: &[MediaMetadataDTO],
-    births: &BirthYears,
+    lives: &Lives,
     this_year: i32,
 ) -> Result<Option<DateEstimate>, String> {
     let Some(target) = photos.iter().find(|photo| photo.file_path == path) else {
@@ -183,12 +207,18 @@ pub fn estimate_date(
     };
     let others = photos.iter().filter(|p| p.media_kind == MediaKind::Photo && p.file_path != path);
     let dated: Vec<Dated> = others.filter_map(|photo| Dated::read(photo, this_year)).collect();
-    let years = Years::around(&dated, this_year);
+    let recognized = Recognized::find(index, target, photos)?;
+    let event = same_event(index, target, photos)?;
+    let own = LifeLimits::of(&recognized.names, lives);
+    let mut names_of_event: BTreeMap<String, String> = event.iter().flat_map(|p| people_in(p)).collect();
+    names_of_event.retain(|key, _| !recognized.names.contains_key(key));
+    let others = LifeLimits::of(&names_of_event, lives);
+
+    let years = Years::around(&dated, own.death.as_ref(), this_year);
     let first_year = *years.0.start();
 
-    let recognized = Recognized::find(index, target, photos)?;
     let scenes = scene_clue(index, target, &dated, &years)?;
-    let mut clues: Vec<Clue> = scenes.into_iter().collect();
+    let mut clues: Vec<Clue> = event_clue(&event, &dated, &years).into_iter().chain(scenes).collect();
     let faces = face_clues(index, &recognized, &dated, &years)?;
     // The faces of a person already tell when this person was photographed.
     let has_faces_of = |name: &String| faces.iter().any(|clue| clue.names.contains(name));
@@ -201,17 +231,12 @@ pub fn estimate_date(
     let has_solid_clue = !clues.is_empty();
     clues.extend(print_clue(index, target, &dated, &years)?);
 
-    let people: Vec<PersonBirth> = recognized.names.iter().map(|(key, name)| PersonBirth {
-        name: name.clone(),
-        birth_year: births.get(key).copied(),
-    }).collect();
-    let youngest = people.iter().filter(|p| p.birth_year.is_some()).max_by_key(|p| p.birth_year);
-    let first_possible = youngest.and_then(|person| person.birth_year).unwrap_or(first_year);
-
     let likelihood = years.likelihood(|year| {
         let position = (year - first_year) as usize;
         let agreed: f64 = clues.iter().map(|clue| clue.likelihood[position]).product();
-        if year < first_possible { 0.0 } else { agreed }
+        // The group can be wrong, so its people only make a year less likely.
+        let agreed = if others.allow(year) { agreed } else { agreed * EVENT_DOUBT };
+        if own.allow(year) { agreed } else { 0.0 }
     });
     let period = shortest_period(&likelihood).filter(|_| has_solid_clue).map(|(first, last, best)| {
         let (earliest_year, latest_year) = (first_year + first as i32, first_year + last as i32);
@@ -227,19 +252,74 @@ pub fn estimate_date(
         Some(period) => clues.iter().map(|clue| describe(clue, period)).collect(),
         None => Vec::new(),
     };
-    if let (Some(person), Some(_)) = (youngest, &period) {
-        described.push(DateClue {
-            kind: ClueKind::Birth,
-            names: vec![person.name.clone()],
-            first_year: first_possible,
-            last_year: first_possible,
-            photo_count: 0,
-            agrees: true,
-            proofs: Vec::new(),
-        });
+    if period.is_some() {
+        // Only what says more than the people of the photo itself.
+        let closer = others.within(&own);
+        described.extend(own.describe(ClueKind::Birth, ClueKind::Death));
+        described.extend(closer.describe(ClueKind::EventBirth, ClueKind::EventDeath));
     }
     described.sort_by_key(|clue| !clue.agrees);
-    Ok(Some(DateEstimate { file_path: path.to_string(), period, clues: described, people }))
+    let named = recognized.names.iter().chain(&names_of_event);
+    let people = named.map(|(key, name)| PersonLife {
+        name: name.clone(),
+        birth_year: lives.births.get(key).copied(),
+        death_year: lives.deaths.get(key).copied(),
+    });
+    let people = people.collect();
+    let signs = index.scans(&[path])?.get(path).map(season_signs).unwrap_or_default();
+    Ok(Some(DateEstimate { file_path: path.to_string(), period, clues: described, people, signs }))
+}
+
+/// The last birth and the first death of some people, with their names. All of them were alive
+/// in between.
+#[derive(Clone, Default)]
+struct LifeLimits {
+    birth: Option<(i32, String)>,
+    death: Option<(i32, String)>,
+}
+
+impl LifeLimits {
+    /// `names` gives the name to show, by lowercase name.
+    fn of(names: &BTreeMap<String, String>, lives: &Lives) -> Self {
+        let known = |years: &LifeYears| -> Vec<(i32, String)> {
+            names.iter().filter_map(|(key, name)| Some((*years.get(key)?, name.clone()))).collect()
+        };
+        Self {
+            birth: known(&lives.births).into_iter().max_by_key(|(year, _)| *year),
+            death: known(&lives.deaths).into_iter().min_by_key(|(year, _)| *year),
+        }
+    }
+
+    fn allow(&self, year: i32) -> bool {
+        self.birth.as_ref().is_none_or(|(birth, _)| year >= *birth)
+            && self.death.as_ref().is_none_or(|(death, _)| year <= *death)
+    }
+
+    /// Without the limits that are no closer than the ones of `other`.
+    fn within(&self, other: &Self) -> Self {
+        let birth = other.birth.as_ref().map_or(i32::MIN, |(year, _)| *year);
+        let death = other.death.as_ref().map_or(i32::MAX, |(year, _)| *year);
+        Self {
+            birth: self.birth.clone().filter(|(year, _)| *year > birth),
+            death: self.death.clone().filter(|(year, _)| *year < death),
+        }
+    }
+
+    fn describe(self, birth: ClueKind, death: ClueKind) -> impl Iterator<Item = DateClue> {
+        let limits = [(birth, self.birth), (death, self.death)];
+        limits.into_iter().filter_map(|(kind, limit)| {
+            let (year, name) = limit?;
+            Some(DateClue {
+                kind,
+                names: vec![name],
+                first_year: year,
+                last_year: year,
+                photo_count: 0,
+                agrees: true,
+                proofs: Vec::new(),
+            })
+        })
+    }
 }
 
 /// The shortest run of years that holds most of the likelihood, with the best year inside.
@@ -308,6 +388,19 @@ fn event_day(clues: &[Clue], period: RangeInclusive<i32>) -> Option<String> {
     let day = scene.votes.first()?.dated.day.clone()?;
     let same = |vote: &Vote| vote.dated.day.as_deref() == Some(day.as_str());
     (scene.votes.iter().all(same) && period.contains(&scene.votes[0].dated.year)).then_some(day)
+}
+
+/// The dated photos of the event. Their dates never exclude each other.
+fn event_clue<'a>(
+    event: &[&MediaMetadataDTO],
+    dated: &'a [Dated<'a>],
+    years: &Years,
+) -> Option<Clue<'a>> {
+    let members: HashSet<&str> = event.iter().map(|photo| photo.file_path.as_str()).collect();
+    let votes = dated.iter().filter(|d| members.contains(d.photo.file_path.as_str()));
+    let votes = votes.map(|dated| Vote { dated, weight: 1.0 }).collect();
+    let trust = Trust { years: 1.0, doubt: EVENT_DOUBT, strength: 1.0 };
+    clue(ClueKind::Event, Vec::new(), votes, years, &trust)
 }
 
 fn scene_clue<'a>(
@@ -668,8 +761,8 @@ fn clue<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{face, named, photo, TestIndex};
-    use super::super::PhotoScan;
+    use super::super::testing::{face, named, photo, TestIndex, MODEL};
+    use super::super::{Look, PhotoAnalysis, PhotoScan, PhotoStamp};
     use super::*;
 
     const NOW: i32 = 2026;
@@ -684,7 +777,11 @@ mod tests {
 
     fn estimate(test: &TestIndex, path: &str, photos: &[MediaMetadataDTO], births: &[(&str, i32)]) -> DateEstimate {
         let births = births.iter().map(|(name, year)| (name.to_string(), *year)).collect();
-        estimate_date(&test.index, path, photos, &births, NOW).unwrap().unwrap()
+        estimate_with(test, path, photos, Lives { births, ..Default::default() })
+    }
+
+    fn estimate_with(test: &TestIndex, path: &str, photos: &[MediaMetadataDTO], lives: Lives) -> DateEstimate {
+        estimate_date(&test.index, path, photos, &lives, NOW).unwrap().unwrap()
     }
 
     fn people(path: &str, names: &[&str]) -> MediaMetadataDTO {
@@ -714,6 +811,88 @@ mod tests {
         // The interface reads these exact names.
         let json = serde_json::to_value(&period).unwrap();
         assert_eq!(json["eventDateISO"], "1978-08-14");
+    }
+
+    /// A box where three photos show one party and three others a lake. The party is on `party`.
+    fn a_box(test: &TestIndex, party: &str) -> Vec<MediaMetadataDTO> {
+        let mut photos: Vec<MediaMetadataDTO> =
+            (1..=6).map(|number| photo(&format!("/album/Box/{number}.jpg"))).collect();
+        for (number, photo) in photos.iter().enumerate() {
+            let scene: &[f32] = if number < 3 { &[1.0, 0.1] } else { &[0.1, 1.0] };
+            let dhash = Some((number as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let scan = PhotoScan { dhash, ..print(&crate::grouping::l2_normalize(scene)) };
+            let stamp = PhotoStamp::from(photo);
+            let look = Some(Look::default());
+            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look };
+            test.index.save(MODEL, &[analysis]).unwrap();
+        }
+        photos[0].capture_date_raw = Some(format!("{party} 14:30:00"));
+        // The lake was photographed over many years, so the box itself says nothing.
+        photos.extend([1950, 1962, 2004, 2011].map(|year| {
+            dated(photo(&format!("/album/Box/lake {year}.jpg")), &format!("{year}:07:01"))
+        }));
+        photos
+    }
+
+    fn clue_of(found: &DateEstimate, kind: ClueKind) -> Option<&DateClue> {
+        found.clues.iter().find(|clue| clue.kind == kind)
+    }
+
+    #[test]
+    fn the_dated_photo_of_an_event_gives_its_year_to_the_others() {
+        let test = TestIndex::new();
+        let photos = a_box(&test, "1984:12:24");
+        let found = estimate(&test, "/album/Box/3.jpg", &photos, &[]);
+        let period = found.period.as_ref().unwrap();
+        assert!(period.earliest_year >= 1981 && period.latest_year <= 1987, "{period:?}");
+        assert_eq!(clue_of(&found, ClueKind::Event).unwrap().photo_count, 1);
+        // The photos of the lake have no date, so their group says nothing.
+        let found = estimate(&test, "/album/Box/5.jpg", &photos, &[]);
+        assert_eq!(clue_of(&found, ClueKind::Event), None);
+        // The person already answered for this photo.
+        test.index.dismiss(&["event:/album/Box/3.jpg".into()]).unwrap();
+        let found = estimate(&test, "/album/Box/3.jpg", &photos, &[]);
+        assert_eq!(clue_of(&found, ClueKind::Event), None);
+    }
+
+    #[test]
+    fn the_lives_of_an_event_make_years_less_likely_but_never_impossible() {
+        let test = TestIndex::new();
+        let mut photos = a_box(&test, "1984:12:24");
+        photos[2].people = vec!["Paul".into()];
+        photos[1].people = vec!["Rose".into(), "Paul".into()];
+        let lives = |births: &[(&str, i32)], deaths: &[(&str, i32)]| {
+            let years = |known: &[(&str, i32)]| known.iter().map(|(n, y)| (n.to_string(), *y)).collect();
+            Lives { births: years(births), deaths: years(deaths) }
+        };
+        let ask = |lives| estimate_with(&test, "/album/Box/3.jpg", &photos, lives);
+        let without = ask(lives(&[], &[])).period.unwrap();
+        let names: Vec<String> = ask(lives(&[], &[])).people.into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["Paul", "Rose"]);
+
+        let found = ask(lives(&[("rose", 1984)], &[]));
+        let period = found.period.as_ref().unwrap();
+        assert!(period.earliest_year > without.earliest_year, "{period:?} {without:?}");
+        assert_eq!(clue_of(&found, ClueKind::EventBirth).unwrap().names, ["Rose"]);
+
+        // Rose died before the date of the party: one of the two is wrong, and nothing is hidden.
+        let found = ask(lives(&[], &[("rose", 1960)]));
+        assert!(found.period.is_some());
+        assert_eq!(clue_of(&found, ClueKind::EventDeath).unwrap().first_year, 1960);
+
+        // Paul is on the photo itself, so his death is a limit. Rose's says nothing more.
+        let found = ask(lives(&[], &[("paul", 1983), ("rose", 1999)]));
+        assert!(found.period.as_ref().is_none_or(|period| period.latest_year <= 1983));
+        assert_eq!(clue_of(&found, ClueKind::EventDeath), None);
+    }
+
+    #[test]
+    fn a_sign_of_a_season_is_told_even_without_a_period() {
+        let test = TestIndex::new();
+        let scene_tags = vec!["christmas_tree".into(), "indoor".into()];
+        test.save("/album/x.jpg", PhotoScan { scene_tags, ..Default::default() }, Vec::new());
+        let found = estimate(&test, "/album/x.jpg", &[photo("/album/x.jpg")], &[]);
+        assert_eq!((found.period, found.signs), (None, vec![SeasonSign::Christmas]));
     }
 
     #[test]
@@ -814,8 +993,8 @@ mod tests {
             photos.push(dated(people(&path, &["Jeanne"]), &format!("{year}:05:03")));
         }
         assert_eq!(estimate(&test, "/album/x.jpg", &photos, &[]).period, None);
-        let births = BirthYears::new();
-        assert_eq!(estimate_date(&test.index, "/album/gone.jpg", &photos, &births, NOW), Ok(None));
+        let lives = Lives::default();
+        assert_eq!(estimate_date(&test.index, "/album/gone.jpg", &photos, &lives, NOW), Ok(None));
     }
 
     /// One photo every three years. The face turns slowly, from one side to the other.

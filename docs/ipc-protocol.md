@@ -73,6 +73,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `estimatePhotoDate`        | `{ filePath: string }`                                                                                   | `DateEstimateDTO \| null`          |
 | `findEvents`               | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                             | `EventsDTO`                        |
 | `setBirthYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                      |
+| `setDeathYear`             | `{ name: string, year: number \| null }`                                                                 | `AppSnapshot`                      |
 | `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                        | `AppSnapshot`                      |
 | `renameAlbum`              | `{ albumID: string, name: string }`                                                                      | `AppSnapshot`                      |
 | `removeAlbum`              | `{ albumID: string }`                                                                                    | `AppSnapshot`                      |

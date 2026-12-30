@@ -8,8 +8,8 @@ import type { TranslationCatalog } from "../../i18n/types";
 import type { UILanguage } from "../../types/domain";
 import type { DateProblem } from "../../utils/photoDates";
 import { SfIcon } from "../SfIcons";
-import { BirthYearField } from "./BirthYearField";
 import { DateEstimateCard } from "./DateEstimateCard";
+import { LifeYearsField } from "./LifeYearsField";
 import { SuggestionRow } from "./SuggestionRow";
 
 interface DateCardProps {
@@ -32,7 +32,7 @@ interface DateCardProps {
 export function DateCard({
   draft,
   suggestions,
-  dateEstimate: { estimate, setBirthYear },
+  dateEstimate: { estimate, setLifeYear },
   problem,
   isMissing,
   language,
@@ -63,12 +63,13 @@ export function DateCard({
       {problem && (
         <div role="note">
           <p className="studio-date-invalid">{problemText(problem, t)}</p>
-          {problem.kind === "beforeBirth" && (
-            <BirthYearField
-              key={`${problem.name}:${problem.birthYear}`}
-              person={problem}
+          {"person" in problem && (
+            <LifeYearsField
+              key={problem.person.name}
+              person={problem.person}
               t={t}
-              onSave={(year) => setBirthYear(problem.name, year).catch(onError)}
+              onSave={setLifeYear}
+              onError={onError}
             />
           )}
         </div>
@@ -134,7 +135,7 @@ export function DateCard({
           onAccept={setDate}
           onDismiss={onDismiss}
           onOpen={onOpen}
-          onBirthYear={setBirthYear}
+          onLifeYear={setLifeYear}
           onError={onError}
         />
       )}
@@ -151,7 +152,15 @@ function problemText(problem: DateProblem, t: TranslationCatalog): string {
     case "unreadable":
       return t.dateUnreadable;
     case "beforeBirth":
-      return fill(t.dateBeforeBirth, { name: problem.name, year: problem.birthYear });
+      return fill(t.dateBeforeBirth, {
+        name: problem.person.name,
+        year: problem.person.birthYear ?? "",
+      });
+    case "afterDeath":
+      return fill(t.dateAfterDeath, {
+        name: problem.person.name,
+        year: problem.person.deathYear ?? "",
+      });
   }
 }
 

@@ -1,0 +1,14 @@
+windows, a whole life, 44 photographers 
+  by date  10% dated | before useful   9.7  wrong  23.0  answered  34.5  years 10.0 | after useful  10.1  wrong  23.3  answered  34.9  years  9.9
+  by date  30% dated | before useful   7.3  wrong  21.3  answered  26.6  years  8.9 | after useful   8.9  wrong  16.2  answered  28.1  years  8.5
+  mixed    10% dated | before useful  12.6  wrong  20.1  answered  44.1  years  9.7 | after useful  12.7  wrong  20.8  answered  44.2  years  9.7
+  mixed    30% dated | before useful   3.7  wrong  16.9  answered  35.0  years 10.8 | after useful   4.0  wrong  16.9  answered  35.0  years 10.7
+  all four, useful: 8.3 -> 8.9, gain +0.6 (+0.3 to +1.0)
+  all four, wrong: 20.3 -> 19.3, gain -1.0 (-2.3 to -0.0)
+windows, true years, 44 photographers 
+  by date  10% dated | before useful  80.7  wrong   2.4  answered  89.1  years  6.9 | after useful  80.7  wrong   2.4  answered  89.1  years  6.9
+  by date  30% dated | before useful  87.0  wrong   2.1  answered  93.3  years  7.1 | after useful  87.2  wrong   2.1  answered  93.3  years  7.0
+  mixed    10% dated | before useful  86.8  wrong   4.6  answered  93.2  years  6.4 | after useful  86.8  wrong   4.6  answered  93.2  years  6.4
+  mixed    30% dated | before useful  86.7  wrong   2.4  answered  95.5  years  7.4 | after useful  86.7  wrong   2.4  answered  95.5  years  7.4
+  all four, useful: 85.3 -> 85.3, gain +0.0 (-0.0 to +0.1)
+  all four, wrong: 2.9 -> 2.9, gain +0.0 (+0.0 to +0.0)

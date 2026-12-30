@@ -17,6 +17,7 @@ use crate::naming::natural_key;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 /// Two photos are better compared by hand.
 const FEWEST_PHOTOS: usize = 3;
@@ -315,6 +316,45 @@ pub fn find_events(
     index: &PhotoIndex,
     photos: &[MediaMetadataDTO],
 ) -> Result<Events, String> {
+    group_events(index, photos, Shown::Unsettled)
+}
+
+/// The other photos of the event of `target`, among the ones of its folder. Empty when there is no
+/// group, or when the person already answered for this photo.
+pub(super) fn same_event<'a>(
+    index: &PhotoIndex,
+    target: &MediaMetadataDTO,
+    photos: &'a [MediaMetadataDTO],
+) -> Result<Vec<&'a MediaMetadataDTO>, String> {
+    let folder = Path::new(&target.file_path).parent();
+    let is_beside = |photo: &&MediaMetadataDTO| Path::new(&photo.file_path).parent() == folder;
+    let beside: Vec<MediaMetadataDTO> = photos.iter().filter(is_beside).cloned().collect();
+    if beside.len() < FEWEST_PHOTOS {
+        return Ok(Vec::new());
+    }
+    let groups = group_events(index, &beside, Shown::All)?.groups;
+    let Some(group) = groups.iter().find(|group| group.file_paths.contains(&target.file_path)) else {
+        return Ok(Vec::new());
+    };
+    let members: HashSet<&String> = group.file_paths.iter().collect();
+    let is_other = |photo: &&MediaMetadataDTO| {
+        photo.file_path != target.file_path && members.contains(&photo.file_path)
+    };
+    Ok(photos.iter().filter(is_other).collect())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shown {
+    All,
+    /// Without the groups where nothing is left to do.
+    Unsettled,
+}
+
+fn group_events(
+    index: &PhotoIndex,
+    photos: &[MediaMetadataDTO],
+    shown: Shown,
+) -> Result<Events, String> {
     let dismissed = index.dismissed()?;
     let was_answered =
         |photo: &MediaMetadataDTO| dismissed.contains(&format!("event:{}", photo.file_path));
@@ -372,7 +412,8 @@ pub fn find_events(
     let compared: Vec<_> = compared.filter(|members| is_sure(&comparer, members)).collect();
 
     let is_useful = |members: &Vec<usize>| {
-        members.len() >= FEWEST_PHOTOS && !is_settled(&comparer, members, &ranks)
+        members.len() >= FEWEST_PHOTOS
+            && (shown == Shown::All || !is_settled(&comparer, members, &ranks))
     };
     let learned = found.groups.iter().filter(|members| is_useful(members));
     let learned = learned.map(|members| event_of(&comparer, members, clues_in_order(members)));

@@ -1,0 +1,14 @@
+mac, a whole life, 81 photographers 
+  by date  10% dated | before useful  14.3  wrong  16.7  answered  34.4  years  6.8 | after useful  22.6  wrong  12.8  answered  40.9  years  6.5
+  by date  30% dated | before useful  16.6  wrong   8.4  answered  40.7  years  8.6 | after useful  34.2  wrong   5.7  answered  53.2  years  7.7
+  mixed    10% dated | before useful  15.6  wrong  14.1  answered  42.7  years  8.9 | after useful  15.6  wrong  14.1  answered  42.7  years  8.9
+  mixed    30% dated | before useful  18.0  wrong  11.9  answered  44.5  years  8.8 | after useful  18.0  wrong  11.9  answered  44.5  years  8.8
+  all four, useful: 16.1 -> 22.6, gain +6.5 (+5.5 to +7.6)
+  all four, wrong: 12.8 -> 11.1, gain -1.7 (-2.5 to -1.0)
+mac, true years, 81 photographers 
+  by date  10% dated | before useful  82.7  wrong   2.5  answered  96.4  years  7.1 | after useful  84.1  wrong   2.4  answered  96.7  years  6.7
+  by date  30% dated | before useful  85.6  wrong   2.3  answered  97.8  years  7.0 | after useful  87.6  wrong   2.2  answered  98.2  years  6.1
+  mixed    10% dated | before useful  85.1  wrong   3.9  answered  98.8  years  7.1 | after useful  85.1  wrong   3.9  answered  98.8  years  7.1
+  mixed    30% dated | before useful  85.7  wrong   2.6  answered  98.8  years  7.0 | after useful  85.7  wrong   2.6  answered  98.8  years  7.0
+  all four, useful: 84.8 -> 85.6, gain +0.9 (+0.4 to +1.3)
+  all four, wrong: 2.8 -> 2.8, gain -0.0 (-0.1 to -0.0)

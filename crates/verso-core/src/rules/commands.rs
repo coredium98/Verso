@@ -11,7 +11,7 @@ use crate::naming::{
     SpaceIssue, SpaceIssues,
 };
 use super::timestamp::this_year;
-use crate::photo_index::{estimate_date, find_events, DateEstimate};
+use crate::photo_index::{estimate_date, find_events, DateEstimate, LifeYears, Lives};
 use crate::safe_file::stays_inside;
 use crate::voice;
 use serde::de::DeserializeOwned;
@@ -152,11 +152,21 @@ struct PhotoVoice {
     sound: Option<String>,
 }
 
-/// Without a year, the birth of this person is unknown again.
+/// Without a year, the birth or the death of this person is unknown again.
 #[derive(Deserialize)]
-struct BirthYear {
+struct LifeYear {
     name: String,
     year: Option<i32>,
+}
+
+impl LifeYear {
+    fn save(&self, years: &mut LifeYears) {
+        let key = self.name.trim().to_lowercase();
+        match self.year {
+            Some(year) => drop(years.insert(key, year)),
+            None => drop(years.remove(&key)),
+        }
+    }
 }
 
 /// The photos of an album, or what a smart album looks for.
@@ -335,7 +345,8 @@ impl RuleBook {
                 answer(PhotoVoice { sound: sound.transpose().map_err(|e| e.to_string())?, path })
             }),
             "removePhotoVoice" => run!(|r: VoiceRequest| self.remove_voice(&r.file_path)),
-            "setBirthYear" => run!(|r: BirthYear| self.set_birth_year(&r.name, r.year)),
+            "setBirthYear" => run!(|r: LifeYear| self.update(|state| r.save(&mut state.birth_years))),
+            "setDeathYear" => run!(|r: LifeYear| self.update(|state| r.save(&mut state.death_years))),
             "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
             "renameAlbum" => run!(|r: AlbumName| self.rename_album(&r.id, &r.name)),
             "removeAlbum" => run!(|r: AlbumRequest| self.remove_album(&r.id)),
@@ -423,22 +434,15 @@ impl RuleBook {
 
     /// Looks at the photos of every watched folder: the same people can be in several of them.
     fn estimate_date(&self, path: &str) -> Result<Option<DateEstimate>, String> {
-        let (roots, births) = self.read(|state| {
+        let (roots, lives) = self.read(|state| {
             let roots = state.rules.iter().map(|rule| rule.root().to_path_buf());
-            (roots.collect::<Vec<PathBuf>>(), state.birth_years.clone())
+            let (births, deaths) = (state.birth_years.clone(), state.death_years.clone());
+            (roots.collect::<Vec<PathBuf>>(), Lives { births, deaths })
         });
         let folders: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
         let index = &self.library.index;
         let photos = index.known_metadata(&folders)?;
-        estimate_date(index, path, &photos, &births, this_year())
-    }
-
-    fn set_birth_year(&self, name: &str, year: Option<i32>) {
-        let key = name.trim().to_lowercase();
-        self.update(|state| match year {
-            Some(year) => drop(state.birth_years.insert(key, year)),
-            None => drop(state.birth_years.remove(&key)),
-        });
+        estimate_date(index, path, &photos, &lives, this_year())
     }
 
     fn master_lock(&self) -> Answer {
