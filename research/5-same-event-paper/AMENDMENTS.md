@@ -58,3 +58,10 @@
    **The chance is below 80 in 100, so the exam stays closed and Verso does not change.**
 
    **What stops it.** Mostly the mixed folder: with few groups, a few people decide everything. Without it, the model with the breaks passes 82 times in 100. And a mixed folder is easy to recognize: the check of the order gives exactly zero for 80 of the 81 mixed folders, and for none of those by date. It also gives zero for 7 of the 81 that are only mostly in order. So saying nothing in a folder that does not look in order is a possible next step. It is a new decision, not taken here, and 82 is a flattering figure because it was seen after the trials.
+
+6. 2026-12-30, before the computation. Exam closed. **Verso says nothing in a folder that does not look in order.** Decided by the person who asked for Verso, after seeing the result of 5: finding 5 links out of 100 with one in five wrong does not help anybody.
+
+   - "Does not look in order" means that the check of the order gives exactly zero. The same check is used for the three orders, so a folder that is mostly in order can also be left silent. Nothing is trained again, and no other setting changes. The model is the one with the breaks.
+   - The chance to pass is computed again as in 4, with the limits of 8, 7 and 6 %.
+   - It is also computed with people drawn only from the 19 of study 3 (`train`), with the threshold still chosen on the 81. The 44 of the exam were gathered like these 19, and none like the 40 of study 1, who are easier.
+   - **The exam is opened if the chance reaches 80 in 100 on the 81 and on the 19.** If only one of them reaches it, the exam stays closed and the question goes back to the person who asked for Verso, because an exam cannot be opened twice.

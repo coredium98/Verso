@@ -5,6 +5,7 @@ python3 part1.py run      the starting point and the trials. Saves the predictio
 python3 part1.py final "breaks + clothes"    the clues that were kept, together
 python3 part1.py report   the verdicts, and the chance to pass
 python3 part1.py why      which part of the rule stops the models
+python3 part1.py silent   the same model, silent when the folder does not look in order
 python3 part1.py audit    the checks for a leak
 """
 
@@ -134,6 +135,10 @@ def scan(p, q, alike=0.7, fewest=3):
     return lab
 
 
+def in_order(l, c):
+    return orderly(sig(l), shuffled(l, c)) > 0
+
+
 def tables(a):
     """Links at each threshold, for one order, mean of the splits."""
     how, P = a
@@ -172,11 +177,17 @@ def says(d):
     return f"{d.mean():+.4f} ({a:+.4f} to {b:+.4f})"
 
 
-def chance(J, old, limits=(8, 7, 6), people=44, times=3000):
-    """How often the rule is met by new people like these ones, for each limit used on training."""
+def chance(J, old, limits=(8, 7, 6), people=44, times=3000, like=None):
+    """How often the rule is met by new people like these ones, for each limit used on training.
+
+    `like` keeps some of the photographers for the new people. The threshold still comes from all.
+    """
     r = np.random.default_rng(1)
     n = J.shape[2]
     W = draw(r, times, people, n)
+    if like is not None:
+        W = np.zeros_like(W)
+        W[:, like] = draw(r, times, people, like.sum())
     w, today = wrong(total(W, J)), wrong(total(W, old))
     met = np.stack(
         [
@@ -294,6 +305,32 @@ def why():
         )
 
 
+def silent():
+    """The model with the breaks, which says nothing when the folder does not look in order."""
+    J, old, _ = pickle.load(open("part1-links.pkl", "rb"))
+    L, _ = pickle.load(open("part1-people.pkl", "rb"))
+    n = len(L)
+    speaks = np.array([[in_order(l, c) for l in L] for c in ORDERS])
+    J = J["breaks", "groups"].copy()
+    J[..., :2] *= speaks[:, None, :, None]
+    print("SAYS NOTHING when the folder does not look in order. Folders where it speaks:")
+    print("  ", *[f"{c} {speaks[k].sum()} of {n}" for k, c in enumerate(ORDERS)])
+    train = np.array([l["name"].startswith("train") for l in L])
+    for name, who in (("all", train | True), ("train", train)):
+        for limit, met in chance(J, old, like=who).items():
+            k = lowest(np.ones((1, n)), J, limit)[0]
+            x = [J[o, k][who].sum(0) for o in range(3)]
+            z = [old[o][who].sum(0) for o in range(3)]
+            print(
+                f"  {name:5s} {who.sum()} limit {limit} %, threshold {CUTS[k]:.2f}:",
+                " | ".join(
+                    f"{c} {found(x[o]):.1f} / {wrong(x[o]):.1f} (today {found(z[o]):.1f} / {wrong(z[o]):.1f})"
+                    for o, c in enumerate(ORDERS)
+                ),
+                f"| chance to pass {met:.0f}",
+            )
+
+
 def gain_of(new, old):
     a, b = gain(np.ones((1, len(new))), new, old)
     return a[0], b[0]
@@ -376,6 +413,8 @@ if __name__ == "__main__":
         audit()
     elif what == "why":
         why()
+    elif what == "silent":
+        silent()
     elif what == "report":
         P = pickle.load(open("part1-trials.pkl", "rb"))
         if os.path.exists("part1-final.pkl"):
