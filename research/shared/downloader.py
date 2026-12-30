@@ -2,13 +2,14 @@
 
 import subprocess, os, time, sys, re
 
+PACE = float(os.environ.get("PACE", 1.2))
 row = 0
 got = 0
 
 
 def get(url, f):
     global row, got
-    time.sleep(1.2 if row < 8 else 60)
+    time.sleep(PACE if row < 8 else 60)
     if row >= 40:
         sys.exit("STOPPED server busy")
     r = subprocess.run(
@@ -20,7 +21,7 @@ def get(url, f):
             "--proto",
             "=https",
             "-A",
-            "photo-grouping-evaluation/1.0",
+            "photo-grouping-evaluation/1.0 (https://github.com/coredium98/Verso)",
             "-D",
             f + ".head",
             "-o",

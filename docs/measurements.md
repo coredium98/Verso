@@ -12,6 +12,36 @@ The trials that are still going on, failures included, are in [`research/`](../r
 - A test that was opened cannot serve again to choose. The next model needs new people.
 - The real code is measured, not a copy of it.
 
+## Open models for Windows and the Mac (measured, not in the app)
+
+**Question.** Can models with an open license give Windows what it lacks, and could they replace those of Apple on a Mac?
+
+**Data.** Two exams opened once: 40 new photographers (2,773 photos) for the events, and 60 new public figures (815 photos) for the faces.
+
+| Events, photos in order | Links found | Wrong links |
+| ----------------------- | ----------- | ----------- |
+| Windows, 1.35.0         | 1.0 %       | 11.4 %      |
+| Windows with SigLIP 2   | **22.3 %**  | 5.0 %       |
+| Mac, 1.35.0             | 29.8 %      | 4.3 %       |
+
+| Faces: pairs of one person found, with 1 wrong pair in 1,000 | All    | 20 years apart or more |
+| ------------------------------------------------------------ | ------ | ---------------------- |
+| Windows, 1.35.0                                              | 1.5 %  | 0.0 %                  |
+| Windows with YuNet and AuraFace                              | 79.3 % | 48.4 %                 |
+| Windows with YuNet and the 8-bit ArcFace                     | 88.0 % | 92.2 %                 |
+| Mac, 1.35.0                                                  | 84.1 % | 81.2 %                 |
+
+**What it says.** Windows would gain a lot in both roles. A Mac keeps Apple Vision for the events, where SigLIP 2 finds 7.5 points fewer links, and ArcFace for the faces.
+
+**Limits.**
+
+- The file of ArcFace is under Apache 2.0, but the photos it learned from were for non-commercial research only. It is in the Mac app today. What to do about it is not decided.
+- With 20 years between two photos, there are 64 pairs from 15 famous people. ArcFace may have seen them while it learned.
+- Photos with several faces were left out, and nobody is under 18.
+- Speed and memory were measured on a Mac only, not on a PC.
+
+The plan, the changes and everything printed are in [`research/7-open-models`](../research/7-open-models/PROTOCOL.md).
+
 ## The year of an event (1.35.0)
 
 **Question.** Some photos of a box have a date. Does the event of a photo give it a shorter and still honest period?

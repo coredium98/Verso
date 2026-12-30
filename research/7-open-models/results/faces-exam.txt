@@ -1,0 +1,165 @@
+EXAM: 815 photos of 60 people
+  a face of 40 pixels found by {'both': 631, 'vision_only': 12, 'yunet_only': 52, 'none': 120, 'several': 374, 'windows': 75}
+
+everybody: 58 people, 283 photos, 816 pairs of one person, 39082 of two
+  Mac today             84.1 % found | against the Mac today +0.0 (+0.0 to +0.0) | 1 in 10,000: 77.9 | years apart 0-4, 5-14, 15-29, 30+: 87 81 75 81 | gray 71 | limit 0.269
+    with the limit of training, 0.270: 84.1 % found, 1.0 wrong in 1,000
+  Mac without ArcFace    8.7 % found | against the Mac today -75.4 (-82.0 to -60.7) | 1 in 10,000: 4.4 | years apart 0-4, 5-14, 15-29, 30+: 13 3 3 0 | gray 1 | limit 0.868
+    with the limit of training, 0.874: 7.8 % found, 0.7 wrong in 1,000
+  Windows today          1.5 % found | against the Mac today -82.6 (-88.8 to -75.0) | 1 in 10,000: 0.6 | years apart 0-4, 5-14, 15-29, 30+: 2 0 0 0 | gray 0 | limit 0.655
+    with the limit of training, 0.695: 1.2 % found, 0.7 wrong in 1,000
+  Candidate             79.3 % found | against the Mac today -4.8 (-13.3 to +6.0) | 1 in 10,000: 70.1 | years apart 0-4, 5-14, 15-29, 30+: 84 80 66 38 | gray 59 | limit 0.308
+    with the limit of training, 0.306: 79.4 % found, 1.0 wrong in 1,000
+  YuNet + ArcFace       89.0 % found | against the Mac today +4.9 (-1.7 to +12.6) | 1 in 10,000: 84.2 | years apart 0-4, 5-14, 15-29, 30+: 91 85 85 92 | gray 87 | limit 0.258
+    with the limit of training, 0.258: 89.0 % found, 1.0 wrong in 1,000
+  Candidate 2           88.0 % found | against the Mac today +3.9 (-2.8 to +12.1) | 1 in 10,000: 84.1 | years apart 0-4, 5-14, 15-29, 30+: 91 84 75 92 | gray 82 | limit 0.260
+    with the limit of training, 0.271: 87.9 % found, 0.7 wrong in 1,000
+  By years between the two photos, with the interval:
+    0 to 9 years: 680 pairs of 49 people
+      Mac today             85.1 % found (76.7 to 91.9), 1.4 wrong in 1,000
+      Mac without ArcFace    9.9 % found (5.7 to 21.8), 1.6 wrong in 1,000
+      Windows today          1.8 % found (0.4 to 3.9), 1.2 wrong in 1,000
+      Candidate             82.8 % found (76.4 to 89.3), 1.7 wrong in 1,000
+      YuNet + ArcFace       89.1 % found (84.1 to 93.3), 1.4 wrong in 1,000
+      Candidate 2           89.1 % found (84.2 to 93.3), 1.4 wrong in 1,000
+      Candidate 2 against Candidate: +6.3 points (+0.4 to +12.3)
+      Candidate against Mac today: -2.4 points (-11.2 to +9.2)
+    10 to 19 years: 72 pairs of 14 people
+      Mac today             76.4 % found (62.5 to 85.1), 0.4 wrong in 1,000
+      Mac without ArcFace    4.2 % found (0.0 to 19.0), 0.2 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 1.0 wrong in 1,000
+      Candidate             73.6 % found (52.5 to 90.4), 0.0 wrong in 1,000
+      YuNet + ArcFace       84.7 % found (64.7 to 93.7), 0.4 wrong in 1,000
+      Candidate 2           73.6 % found (56.1 to 90.6), 0.2 wrong in 1,000
+      Candidate 2 against Candidate: +0.0 points (-8.7 to +12.2)
+      Candidate against Mac today: -2.8 points (-23.7 to +15.4)
+    20 to 29 years: 27 pairs of 10 people
+      Mac today             81.5 % found (47.1 to 96.3), 0.7 wrong in 1,000
+      Mac without ArcFace    3.7 % found (0.0 to 18.2), 0.0 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 0.0 wrong in 1,000
+      Candidate             63.0 % found (33.3 to 90.2), 0.0 wrong in 1,000
+      YuNet + ArcFace       92.6 % found (66.7 to 100.0), 0.3 wrong in 1,000
+      Candidate 2           92.6 % found (63.6 to 100.0), 1.4 wrong in 1,000
+      Candidate 2 against Candidate: +29.6 points (+0.0 to +52.9)
+      Candidate against Mac today: -18.5 points (-46.7 to +25.0)
+    30 or more years: 37 pairs of 10 people
+      Mac today             81.1 % found (61.1 to 97.1), 0.4 wrong in 1,000
+      Mac without ArcFace    0.0 % found (0.0 to 24.0), 0.1 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 0.8 wrong in 1,000
+      Candidate             37.8 % found (10.8 to 67.7), 0.0 wrong in 1,000
+      YuNet + ArcFace       91.9 % found (81.8 to 100.0), 0.4 wrong in 1,000
+      Candidate 2           91.9 % found (81.2 to 100.0), 0.4 wrong in 1,000
+      Candidate 2 against Candidate: +54.1 points (+26.9 to +80.0)
+      Candidate against Mac today: -43.2 points (-73.1 to -16.7)
+    20 or more years: 64 pairs of 15 people
+      Mac today             81.2 % found (68.3 to 91.5), 0.4 wrong in 1,000
+      Mac without ArcFace    1.6 % found (0.0 to 18.2), 0.1 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 0.6 wrong in 1,000
+      Candidate             48.4 % found (27.1 to 72.5), 0.0 wrong in 1,000
+      YuNet + ArcFace       92.2 % found (82.0 to 98.0), 0.4 wrong in 1,000
+      Candidate 2           92.2 % found (80.3 to 97.6), 0.6 wrong in 1,000
+      Candidate 2 against Candidate: +43.8 points (+19.0 to +63.2)
+      Candidate against Mac today: -32.8 points (-56.0 to -7.1)
+  Windows would gain with the candidate: +77.8 points (+71.2 to +84.7), whole interval above 0: YES
+  Windows would gain with ArcFace: +86.5 points (+81.6 to +90.8), whole interval above 0: YES
+  On a PC, ArcFace is better than AuraFace: +8.7 points (+2.7 to +14.5), whole interval above 0: YES
+  The same engine is possible on a Mac: -4.8 points (-13.3 to +6.0), whole interval above -3: NO
+  ArcFace gains with the five points of YuNet: +4.9 points (-1.7 to +12.6), whole interval above 0: NO
+
+recent: 28 people, 161 photos, 528 pairs of one person, 12350 of two
+  Mac today             84.7 % found | against the Mac today +0.0 (+0.0 to +0.0) | 1 in 10,000: 81.1 | years apart 0-4, 5-14, 15-29, 30+: 87 78 nan nan | gray nan | limit 0.293
+    with the limit of training, 0.270: 86.6 % found, 2.3 wrong in 1,000
+  Mac without ArcFace    4.9 % found | against the Mac today -79.7 (-87.5 to -57.1) | 1 in 10,000: 2.5 | years apart 0-4, 5-14, 15-29, 30+: 6 0 nan nan | gray nan | limit 0.891
+    with the limit of training, 0.874: 7.8 % found, 2.2 wrong in 1,000
+  Windows today          1.7 % found | against the Mac today -83.0 (-92.1 to -70.5) | 1 in 10,000: 0.8 | years apart 0-4, 5-14, 15-29, 30+: 2 0 nan nan | gray nan | limit 0.621
+    with the limit of training, 0.695: 1.1 % found, 0.3 wrong in 1,000
+  Candidate             78.4 % found | against the Mac today -6.2 (-20.2 to +10.9) | 1 in 10,000: 67.6 | years apart 0-4, 5-14, 15-29, 30+: 80 74 nan nan | gray nan | limit 0.335
+    with the limit of training, 0.306: 83.9 % found, 3.2 wrong in 1,000
+  YuNet + ArcFace       90.9 % found | against the Mac today +6.2 (-3.5 to +18.7) | 1 in 10,000: 85.4 | years apart 0-4, 5-14, 15-29, 30+: 92 86 nan nan | gray nan | limit 0.285
+    with the limit of training, 0.258: 91.3 % found, 2.6 wrong in 1,000
+  Candidate 2           91.1 % found | against the Mac today +6.4 (-3.5 to +18.5) | 1 in 10,000: 83.9 | years apart 0-4, 5-14, 15-29, 30+: 92 87 nan nan | gray nan | limit 0.285
+    with the limit of training, 0.271: 91.1 % found, 1.8 wrong in 1,000
+  By years between the two photos, with the interval:
+    0 to 9 years: 528 pairs of 26 people
+      Mac today             84.7 % found (72.2 to 93.6), 1.0 wrong in 1,000
+      Mac without ArcFace    4.9 % found (3.5 to 21.1), 1.0 wrong in 1,000
+      Windows today          1.7 % found (0.2 to 3.8), 1.0 wrong in 1,000
+      Candidate             78.4 % found (65.9 to 88.3), 1.0 wrong in 1,000
+      YuNet + ArcFace       90.9 % found (85.8 to 95.3), 1.0 wrong in 1,000
+      Candidate 2           91.1 % found (85.7 to 95.0), 1.0 wrong in 1,000
+      Candidate 2 against Candidate: +12.7 points (+3.2 to +23.7)
+      Candidate against Mac today: -6.2 points (-20.2 to +10.9)
+    10 to 19 years: 0 pairs of 0 people
+    20 to 29 years: 0 pairs of 0 people
+    30 or more years: 0 pairs of 0 people
+    20 or more years: 0 pairs of 0 people
+  Windows would gain with the candidate: +76.7 points (+63.9 to +87.2), whole interval above 0: YES
+  Windows would gain with ArcFace: +89.4 points (+83.9 to +93.5), whole interval above 0: YES
+  On a PC, ArcFace is better than AuraFace: +12.7 points (+3.2 to +23.7), whole interval above 0: YES
+  The same engine is possible on a Mac: -6.2 points (-20.2 to +10.9), whole interval above -3: NO
+  ArcFace gains with the five points of YuNet: +6.2 points (-3.5 to +18.7), whole interval above 0: NO
+
+long life: 30 people, 122 photos, 288 pairs of one person, 7090 of two
+  Mac today             80.6 % found | against the Mac today +0.0 (+0.0 to +0.0) | 1 in 10,000: 71.2 | years apart 0-4, 5-14, 15-29, 30+: 83 80 76 84 | gray 72 | limit 0.262
+    with the limit of training, 0.270: 79.5 % found, 0.6 wrong in 1,000
+  Mac without ArcFace    9.0 % found | against the Mac today -71.5 (-77.2 to -57.9) | 1 in 10,000: 6.9 | years apart 0-4, 5-14, 15-29, 30+: 23 4 4 0 | gray 1 | limit 0.858
+    with the limit of training, 0.874: 8.0 % found, 0.1 wrong in 1,000
+  Windows today          1.0 % found | against the Mac today -79.5 (-86.7 to -68.3) | 1 in 10,000: 0.0 | years apart 0-4, 5-14, 15-29, 30+: 2 1 0 0 | gray 0 | limit 0.716
+    with the limit of training, 0.695: 1.4 % found, 1.6 wrong in 1,000
+  Candidate             80.2 % found | against the Mac today -0.3 (-12.3 to +10.5) | 1 in 10,000: 65.6 | years apart 0-4, 5-14, 15-29, 30+: 83 85 82 57 | gray 66 | limit 0.256
+    with the limit of training, 0.306: 71.2 % found, 0.1 wrong in 1,000
+  YuNet + ArcFace       85.4 % found | against the Mac today +4.9 (-1.4 to +13.5) | 1 in 10,000: 79.2 | years apart 0-4, 5-14, 15-29, 30+: 83 84 87 92 | gray 87 | limit 0.255
+    with the limit of training, 0.258: 84.7 % found, 1.0 wrong in 1,000
+  Candidate 2           82.3 % found | against the Mac today +1.7 (-7.1 to +12.2) | 1 in 10,000: 77.1 | years apart 0-4, 5-14, 15-29, 30+: 85 82 75 92 | gray 82 | limit 0.261
+    with the limit of training, 0.271: 81.9 % found, 0.7 wrong in 1,000
+  By years between the two photos, with the interval:
+    0 to 9 years: 152 pairs of 23 people
+      Mac today             80.3 % found (66.0 to 91.2), 0.4 wrong in 1,000
+      Mac without ArcFace   13.8 % found (5.4 to 26.5), 1.7 wrong in 1,000
+      Windows today          2.0 % found (0.0 to 6.4), 1.3 wrong in 1,000
+      Candidate             83.6 % found (70.8 to 92.4), 1.3 wrong in 1,000
+      YuNet + ArcFace       82.2 % found (68.8 to 92.3), 0.9 wrong in 1,000
+      Candidate 2           82.2 % found (69.3 to 91.6), 0.9 wrong in 1,000
+      Candidate 2 against Candidate: -1.3 points (-7.7 to +5.4)
+      Candidate against Mac today: +3.3 points (-9.2 to +14.2)
+    10 to 19 years: 72 pairs of 14 people
+      Mac today             77.8 % found (64.7 to 86.0), 0.7 wrong in 1,000
+      Mac without ArcFace    5.6 % found (0.0 to 17.3), 1.4 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 1.4 wrong in 1,000
+      Candidate             83.3 % found (63.5 to 94.6), 0.7 wrong in 1,000
+      YuNet + ArcFace       86.1 % found (65.0 to 93.8), 0.7 wrong in 1,000
+      Candidate 2           73.6 % found (55.6 to 90.8), 0.7 wrong in 1,000
+      Candidate 2 against Candidate: -9.7 points (-20.5 to +3.8)
+      Candidate against Mac today: +5.6 points (-10.8 to +18.6)
+    20 to 29 years: 27 pairs of 10 people
+      Mac today             85.2 % found (46.2 to 96.7), 0.0 wrong in 1,000
+      Mac without ArcFace    3.7 % found (0.0 to 18.0), 0.0 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 0.0 wrong in 1,000
+      Candidate             85.2 % found (46.2 to 100.0), 2.1 wrong in 1,000
+      YuNet + ArcFace       92.6 % found (66.7 to 100.0), 1.1 wrong in 1,000
+      Candidate 2           92.6 % found (60.0 to 100.0), 2.1 wrong in 1,000
+      Candidate 2 against Candidate: +7.4 points (-12.5 to +37.5)
+      Candidate against Mac today: +0.0 points (-28.0 to +26.7)
+    30 or more years: 37 pairs of 10 people
+      Mac today             83.8 % found (59.6 to 97.1), 2.0 wrong in 1,000
+      Mac without ArcFace    0.0 % found (0.0 to 23.7), 0.4 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 0.8 wrong in 1,000
+      Candidate             56.8 % found (21.1 to 79.5), 0.4 wrong in 1,000
+      YuNet + ArcFace       91.9 % found (82.8 to 100.0), 1.2 wrong in 1,000
+      Candidate 2           91.9 % found (75.9 to 100.0), 0.8 wrong in 1,000
+      Candidate 2 against Candidate: +35.1 points (+11.4 to +70.0)
+      Candidate against Mac today: -27.0 points (-62.5 to +4.5)
+    20 or more years: 64 pairs of 15 people
+      Mac today             84.4 % found (67.7 to 92.2), 1.5 wrong in 1,000
+      Mac without ArcFace    1.6 % found (0.0 to 17.5), 0.3 wrong in 1,000
+      Windows today          0.0 % found (0.0 to 0.0), 0.6 wrong in 1,000
+      Candidate             68.8 % found (37.2 to 84.3), 0.9 wrong in 1,000
+      YuNet + ArcFace       92.2 % found (82.4 to 98.2), 1.2 wrong in 1,000
+      Candidate 2           92.2 % found (76.0 to 97.4), 1.2 wrong in 1,000
+      Candidate 2 against Candidate: +23.4 points (+6.2 to +52.5)
+      Candidate against Mac today: -15.6 points (-44.0 to +4.8)
+  Windows would gain with the candidate: +79.2 points (+65.2 to +87.3), whole interval above 0: YES
+  Windows would gain with ArcFace: +81.2 points (+70.1 to +89.9), whole interval above 0: YES
+  On a PC, ArcFace is better than AuraFace: +2.1 points (-4.1 to +11.7), whole interval above 0: NO
+  The same engine is possible on a Mac: -0.3 points (-12.3 to +10.5), whole interval above -3: NO
+  ArcFace gains with the five points of YuNet: +4.9 points (-1.4 to +13.5), whole interval above 0: NO

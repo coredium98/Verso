@@ -1,0 +1,14 @@
+2773 photos, 40 people
+Christmas limit 0.013578563928604126
+  SigLIP 2     6 right of    6 (100 %), 5 people. Any photo: 13 %
+  Vision       5 right of    6 (83 %), 4 people. Any photo: 13 %
+Halloween limit 0.0
+  SigLIP 2     1 right of    1 (100 %), 1 people. Any photo: 8 %
+  Vision       1 right of    1 (100 %), 1 people. Any photo: 8 %
+snow limit 0.009480185806751251
+  SigLIP 2    95 right of   97 (98 %), 11 people. Any photo: 47 %
+  Vision     126 right of  132 (95 %), 15 people. Any photo: 47 %
+winter limit None
+spring limit None
+summer limit None
+autumn limit None

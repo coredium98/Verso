@@ -4,7 +4,13 @@ U = "https://commons.wikimedia.org/w/api.php"
 
 
 def q(**k):
-    a = ["curl", "-sG", "-A", "photo-grouping-evaluation/1.0", U]
+    a = [
+        "curl",
+        "-sG",
+        "-A",
+        "photo-grouping-evaluation/1.0 (https://github.com/coredium98/Verso)",
+        U,
+    ]
     for x, y in {**k, "format": "json"}.items():
         a += ["--data-urlencode", f"{x}={y}"]
     import time

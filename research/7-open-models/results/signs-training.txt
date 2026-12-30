@@ -1,0 +1,49 @@
+5929 photos, 81 people
+Christmas limit 0.013578563928604126
+  SigLIP 2     7 right of    7 (100 %), 5 people. Any photo: 12 %
+    > 0.0      9 right of   12 (75 %), 7 people. Any photo: 12 %
+    > 0.01     9 right of   10 (90 %), 6 people. Any photo: 12 %
+    > 0.02     5 right of    5 (100 %), 3 people. Any photo: 12 %
+    > 0.03     2 right of    2 (100 %), 2 people. Any photo: 12 %
+    > 0.04     1 right of    1 (100 %), 1 people. Any photo: 12 %
+  Vision       8 right of    8 (100 %), 5 people. Any photo: 12 %
+Halloween limit None
+    > 0.0      4 right of    4 (100 %), 1 people. Any photo: 9 %
+    > 0.01     4 right of    4 (100 %), 1 people. Any photo: 9 %
+    > 0.02     4 right of    4 (100 %), 1 people. Any photo: 9 %
+    > 0.03     4 right of    4 (100 %), 1 people. Any photo: 9 %
+    > 0.04     4 right of    4 (100 %), 1 people. Any photo: 9 %
+  Vision       2 right of    2 (100 %), 1 people. Any photo: 9 %
+snow limit 0.009480185806751251
+  SigLIP 2    29 right of   30 (97 %), 13 people. Any photo: 45 %
+    > 0.0     39 right of   42 (93 %), 15 people. Any photo: 45 %
+    > 0.01    28 right of   29 (97 %), 13 people. Any photo: 45 %
+    > 0.02    21 right of   21 (100 %), 7 people. Any photo: 45 %
+    > 0.03    11 right of   11 (100 %), 7 people. Any photo: 45 %
+    > 0.04     6 right of    6 (100 %), 5 people. Any photo: 45 %
+  Vision      35 right of   38 (92 %), 17 people. Any photo: 45 %
+winter limit None
+    > 0.0     35 right of   48 (73 %), 15 people. Any photo: 20 %
+    > 0.01    15 right of   24 (62 %), 12 people. Any photo: 20 %
+    > 0.02     7 right of   10 (70 %), 8 people. Any photo: 20 %
+    > 0.03     4 right of    6 (67 %), 5 people. Any photo: 20 %
+    > 0.04     0 right of    1 (0 %), 1 people. Any photo: 20 %
+spring limit None
+    > 0.0     20 right of   31 (65 %), 18 people. Any photo: 27 %
+    > 0.01     8 right of   12 (67 %), 9 people. Any photo: 27 %
+    > 0.02     3 right of    4 (75 %), 4 people. Any photo: 27 %
+    > 0.03     3 right of    3 (100 %), 3 people. Any photo: 27 %
+    > 0.04     2 right of    2 (100 %), 2 people. Any photo: 27 %
+summer limit 0.024701595306396484
+  SigLIP 2     5 right of    5 (100 %), 2 people. Any photo: 31 %
+    > 0.0     45 right of   78 (58 %), 36 people. Any photo: 31 %
+    > 0.01    23 right of   32 (72 %), 15 people. Any photo: 31 %
+    > 0.02     7 right of    8 (88 %), 3 people. Any photo: 31 %
+    > 0.03     1 right of    1 (100 %), 1 people. Any photo: 31 %
+    > 0.04     0 right of    0 (0 %), 0 people. Any photo: 31 %
+autumn limit None
+    > 0.0      9 right of   17 (53 %), 15 people. Any photo: 21 %
+    > 0.01     3 right of    5 (60 %), 5 people. Any photo: 21 %
+    > 0.02     1 right of    1 (100 %), 1 people. Any photo: 21 %
+    > 0.03     0 right of    0 (0 %), 0 people. Any photo: 21 %
+    > 0.04     0 right of    0 (0 %), 0 people. Any photo: 21 %
