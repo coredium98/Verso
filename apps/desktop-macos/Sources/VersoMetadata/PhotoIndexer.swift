@@ -42,8 +42,9 @@ public struct PhotoIndexer: Sendable {
         let local = photos.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
         let outdated = Set(try core.outdatedPhotos(local.map(PhotoStamp.init), model: Self.model))
         // An earlier version of Verso did the rest of the analysis.
-        let withoutLook = Set(try core.photosWithoutLook(local.map(\.filePath)))
-        let pending = local.filter { outdated.contains($0.filePath) || withoutLook.contains($0.filePath) }
+        let paths = local.map(\.filePath)
+        let unfinished = Set(try core.photosWithoutLook(paths) + core.photosWithoutSetting(paths))
+        let pending = local.filter { outdated.contains($0.filePath) || unfinished.contains($0.filePath) }
         var processed = local.count - pending.count
 
         func report(_ filename: String?) async {
@@ -94,7 +95,13 @@ public struct PhotoIndexer: Sendable {
             guard let analysis = analyze(photo) else { return }
             try core.saveAnalyses([analysis], model: model)
         }
-        try core.studyLook(of: photo.filePath)
+        // Each of these steps is skipped when an earlier pass did it.
+        if try !core.photosWithoutLook([photo.filePath]).isEmpty {
+            try core.studyLook(of: photo.filePath)
+        }
+        if try !core.photosWithoutSetting([photo.filePath]).isEmpty {
+            try core.saveSetting(SettingReader.read(photo.filePath), of: photo.filePath)
+        }
     }
 
     /// Decodes the picture only once. `nil` when it cannot be read.

@@ -658,6 +658,10 @@ export const enCatalog: TranslationCatalog = {
   sameEventsHeading: "Same event ({count})",
   sameEventsSubtitle:
     "These photos seem to come from the same moment. Check them, then give them an album, a date and a place.",
+  sameEventsUnclear:
+    "No group proposed for: {folders}. The order of the photos does not help here: they are mixed, or they all come from one event. Verso prefers to stay silent rather than be wrong.",
+  sameEventsThisFolder: "this folder",
+  sameEventsOtherFolders: "{count} other folder(s)",
   sameEventOpen: "Review and group…",
   sameEventTitle: "Are these photos from the same event?",
   sameEventHint: "Click a photo to take it out of the group. The files do not move.",

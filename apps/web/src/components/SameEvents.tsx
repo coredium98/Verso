@@ -19,6 +19,7 @@ import { SfIcon } from "./SfIcons";
 
 const MAX_EVENTS = 6;
 const MAX_SAMPLES = 4;
+const MAX_FOLDERS = 3;
 
 interface SameEventsProps {
   ruleID: string;
@@ -46,6 +47,14 @@ function describeClues(clues: EventClueID[], t: TranslationCatalog): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+function nameFolders(folders: string[], t: TranslationCatalog): string {
+  const names = folders.slice(0, MAX_FOLDERS).map((folder) => folder || t.sameEventsThisFolder);
+  const others = folders.length - names.length;
+  return names
+    .concat(others > 0 ? fill(t.sameEventsOtherFolders, { count: others }) : [])
+    .join(", ");
+}
+
 /** Photos that seem to come from the same event, to put together with one date and one place. */
 export function SameEvents({
   ruleID,
@@ -60,7 +69,7 @@ export function SameEvents({
   onStatusNotice,
   onError,
 }: SameEventsProps) {
-  const { events, settle } = useSameEvents({
+  const { events, unclearFolders, settle } = useSameEvents({
     ruleID,
     relativeSubfolderPath,
     items,
@@ -70,7 +79,7 @@ export function SameEvents({
   const { running, run } = useAction(onError);
   const isBusy = running !== null;
   const open = events.find(({ groupID }) => groupID === openID);
-  if (events.length === 0) return null;
+  if (events.length === 0 && unclearFolders.length === 0) return null;
 
   const refuse = ({ groupID, photos }: SameEvent) =>
     run(groupID, async () => {
@@ -121,7 +130,12 @@ export function SameEvents({
           <SfIcon name="photo.on.rectangle" size={16} />
           <span>{fill(t.sameEventsHeading, { count: events.length })}</span>
         </h3>
-        <span className="form-row-hint">{t.sameEventsSubtitle}</span>
+        {events.length > 0 && <span className="form-row-hint">{t.sameEventsSubtitle}</span>}
+        {unclearFolders.length > 0 && (
+          <span className="form-row-hint">
+            {fill(t.sameEventsUnclear, { folders: nameFolders(unclearFolders, t) })}
+          </span>
+        )}
       </div>
       <div className="ai-queue-grid">
         {events.slice(0, MAX_EVENTS).map((event) => {

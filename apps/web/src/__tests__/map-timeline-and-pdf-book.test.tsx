@@ -73,7 +73,7 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
               });
             }
             if (msg.command === "findEvents") {
-              return JSON.stringify({ ok: true, data: [] });
+              return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
             }
             if (msg.command === "analyzeFolderScans") {
               return JSON.stringify({

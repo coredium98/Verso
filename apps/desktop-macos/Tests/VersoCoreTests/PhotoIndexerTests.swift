@@ -107,6 +107,33 @@ struct PhotoIndexerTests {
         }
     }
 
+    @Test("Reads where a photo was taken, also when an older version analyzed it")
+    func readsSettings() async throws {
+        try await withFolder { folder in
+            let core = makeSharedCore(in: folder)
+            let file = folder.appendingPathComponent("photo.jpg")
+            try TestPicture.write(TestPicture.stripes(width: 400), to: file)
+            let photo = try summary(file)
+            // The analysis of an older version, without the setting.
+            let older = PhotoIndexer(core: core, patience: .seconds(60)) { photo, _, core in
+                let scan = ScanIntelligenceEngine.scan(TestPicture.stripes(width: 400), faceRotationDeg: 0)
+                let analysis = PhotoAnalysis(photo: PhotoStamp(photo), scan: scan, faces: [])
+                try core.saveAnalyses([analysis], model: PhotoIndexer.model)
+            }
+            try await older.run([photo])
+            #expect(try core.photosWithoutSetting([file.path]) == [file.path])
+            try await PhotoIndexer(core: core).run([photo])
+            #expect(try core.photosWithoutSetting([file.path]).isEmpty)
+
+            let reading = try #require(SettingReader.read(file.path))
+            #expect(reading.whole.count == 768 * 4 && reading.parts.count == 9 * 768 * 4)
+            #expect(reading.picture.count == 128 * 128 * 3 && reading.people.count == 64 * 64)
+            // The first stripe of the first row is the darkest, so rows and columns are in place.
+            #expect(reading.picture[2] > 200 && reading.picture[0] < 40)
+            #expect(SettingReader.read(folder.appendingPathComponent("none.jpg").path) == nil)
+        }
+    }
+
     @Test("A photo whose analysis never answers does not hold the pass forever", .timeLimit(.minutes(1)))
     func stopsWaiting() async throws {
         try await withFolder { folder in

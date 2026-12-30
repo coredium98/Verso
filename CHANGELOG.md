@@ -2,6 +2,18 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.34.0] - 2026-12-30
+
+### Changed
+
+- On a Mac, **Same event** finds more of the photos that go together when a folder kept its order, even without any date. Verso now sees where the place changes from one photo to the next. On public photos of 44 people who did not serve to learn, it finds 34 % of the links instead of 20 %, and about one link in ten is wrong, as before. The photos were not scans of prints. When the folder is only mostly in order, nothing clear is gained. Folders where most photos have a date are grouped as before, and so is everything on Windows.
+- When the order of a folder does not help, Verso proposes no group and says why: the photos are mixed, or they all come from one event. It cannot tell which. Before, it proposed a few groups there, and 16 % of the links were wrong on 125 people.
+- Verso looks once more at the photos that it already analyzed. This takes a few seconds for 100 photos, in the background, and what it knew stays.
+
+### Fixed
+
+- On a Mac, a folder or a photo with an accent in its name, such as `Noël`, could get no suggestion when the name came from another system or program: an accent can be written in two ways that look the same. Verso also analyzed these photos again at each launch.
+
 ## [1.33.0] - 2026-12-29
 
 ### Changed

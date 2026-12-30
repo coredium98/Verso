@@ -56,7 +56,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
               return JSON.stringify({ ok: true, data: photos });
             }
             if (req.command === "findEvents") {
-              return JSON.stringify({ ok: true, data: [] });
+              return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
             }
             if (req.command === "analyzeFolderScans") {
               return JSON.stringify({

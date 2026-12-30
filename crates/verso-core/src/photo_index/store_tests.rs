@@ -191,7 +191,8 @@ fn upgrades_the_second_version_without_a_new_analysis() {
     let mut test = TestIndex::new();
     test.save("/a.jpg", scan("kept"), vec![face(0.2, &[1.0, 0.0])]);
     Connection::open(&test.index.file)
-        .and_then(|c| c.execute_batch("DROP TABLE metadata; DROP TABLE looks; PRAGMA user_version = 2;"))
+        .and_then(|c| c.execute_batch("DROP TABLE metadata; DROP TABLE looks; DROP TABLE settings;
+             PRAGMA user_version = 2;"))
         .unwrap();
     test.reopen();
     test.index.save_metadata(&[photo("/a.jpg")]).unwrap();
@@ -205,7 +206,7 @@ fn an_older_analysis_only_misses_the_paper_and_the_clothes() {
     test.save(&path, scan("kept"), vec![face(0.2, &[1.0]), face(0.7, &[1.0])]);
     test.save("/unreadable.jpg", scan("kept"), Vec::new());
     Connection::open(&test.index.file)
-        .and_then(|c| c.execute_batch("DROP TABLE looks; PRAGMA user_version = 5;"))
+        .and_then(|c| c.execute_batch("DROP TABLE looks; DROP TABLE settings; PRAGMA user_version = 5;"))
         .unwrap();
     test.reopen();
     let field = image::Rgb([60, 140, 70]);
@@ -227,6 +228,26 @@ fn an_older_analysis_only_misses_the_paper_and_the_clothes() {
     // The photo changed: its paper must be looked at again.
     test.save(&path, scan("changed"), Vec::new());
     assert_eq!(test.index.without_look(&paths).unwrap(), paths[..1]);
+}
+
+#[test]
+fn a_setting_is_kept_until_the_photo_changes() {
+    let test = TestIndex::new();
+    test.save("/a.jpg", scan("kept"), Vec::new());
+    let paths = ["/a.jpg", "/never-analyzed.jpg"];
+    assert_eq!(test.index.without_setting(&paths).unwrap(), paths[..1]);
+    let setting = super::Setting {
+        whole: vec![0.6, 0.8],
+        step: 0.5,
+        parts: vec![-128, 0, 127],
+        colors: vec![1.0],
+    };
+    paths.iter().for_each(|path| test.index.save_setting(path, &setting).unwrap());
+    assert!(test.index.without_setting(&paths).unwrap().is_empty());
+    assert_eq!(test.index.settings(&paths).unwrap(), [("/a.jpg".to_string(), setting)].into());
+
+    test.save("/a.jpg", scan("changed"), Vec::new());
+    assert_eq!(test.index.without_setting(&paths).unwrap(), paths[..1]);
 }
 
 #[test]

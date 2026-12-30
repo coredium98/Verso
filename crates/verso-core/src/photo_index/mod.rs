@@ -4,22 +4,25 @@
 //! Everything that follows is the same on every system: storage, suggestions and grouping.
 
 mod dating;
+mod event_model;
 mod events;
 mod look;
 mod people;
 mod scans;
+mod setting;
 mod store;
 #[cfg(test)]
 mod testing;
 
 pub use dating::{estimate_date, BirthYears, DateEstimate};
-pub use events::{find_events, EventClue, EventGroup};
+pub use events::{find_events, EventClue, EventGroup, Events};
 pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
 pub use scans::{
     analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,
     SimilarPhoto, SimilarPhotos,
 };
+pub use setting::{Setting, SettingReading};
 pub use store::{DetectedFace, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
 
 use crate::metadata::MediaMetadataDTO;

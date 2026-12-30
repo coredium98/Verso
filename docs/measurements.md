@@ -42,6 +42,31 @@ The score is better by 26.6 on a Mac (18.0 to 35.0) and by 46.4 on Windows (27.3
 
 **A mistake of the measure.** The first run on the test counted one group of four people twice and left another one out, then stopped before Windows. The script was fixed and run again with the same frozen code. The first result on a Mac was almost the same: 86 % of the periods right, and a score better by 25.8.
 
+## A learned model for the same event (1.34.0, on a Mac)
+
+**Question.** The same as below, with other people, and for folders that kept their order. The plan, the trials and the exam are in [study 5](../research/5-same-event-paper/AMENDMENTS.md).
+
+**People.** 81 photographers to learn and to choose, 44 others for the exam (3,033 photos), opened once.
+
+**Rule.** At most 10 % of wrong links, more links found than 1.33.0 when the photos are in order, and not more wrong links when they are mixed.
+
+| Exam, 44 people                | Mixed: found / wrong | Mostly in order | In order     |
+| ------------------------------ | -------------------- | --------------- | ------------ |
+| 1.33.0                         | 5.8 / 4.7 %          | 14.5 / 4.9 %    | 20.3 / 9.3 % |
+| The model, in the study        | silent               | 12.8 / 3.9 %    | 34.7 / 9.6 % |
+| The model, in the app (1.34.0) | silent               | 12.5 / 3.9 %    | 34.2 / 9.2 % |
+
+The last line was measured after the exam, to check the code and not to choose. The app differs a little because it takes the copies away first, and because it follows the color profile of each file.
+
+**What it does not do.**
+
+- 9.6 % is just under the limit: the interval goes from 4.2 to 15.6 %. Other people could be above.
+- **A folder that holds a single event is often silent too**, because all its photos look alike and no neighbor stands out. This is why the interface names both reasons.
+- These are public photos, not scans of family prints.
+- A folder of more than 300 photos is read in several parts. The study had about 65 photos for each person.
+
+**Time.** 32 ms more for each photo at the analysis, and half a second to group 1,500 photos.
+
 ## A learned model for the same event (refused)
 
 **Question.** Which photos of a folder come from the same moment, when each photographer has a collection of real events and single photos?
