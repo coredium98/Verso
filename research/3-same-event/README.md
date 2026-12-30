@@ -6,7 +6,7 @@
 
 **Hypothesis.** Without any date, a model trained on other people finds more photos of the same event than Verso does today, with at most 10 % of wrong links. The [rule](#rule-to-publish) says when it is confirmed. If it is not, that is published too.
 
-**State on 2026-12-29.** Everything below was measured on training, with cross-validation by photographer. Validation and test are not opened yet, and nothing here is in the app. The first study, refused on its test, is in [study 1](../1-same-event-refused/README.md).
+**State on 2026-12-29: stopped on training.** Everything below was measured on training, with cross-validation by photographer. Validation and test were never analyzed, and nothing here is in the app. The work starts again in [study 5](../5-same-event-paper/PROTOCOL.md), with one plan written first. That plan also says which results below cannot be trusted yet, and why. The first study, refused on its test, is in [study 1](../1-same-event-refused/README.md).
 
 ## People
 
@@ -25,7 +25,7 @@ Up to half of the events of the new photographers are returns to the same place 
 - **Event**: photos of one author with less than 3 hours between two of them.
 - **Link**: two photos of the same event. **Links found**: the share of the true links that the groups contain. **Wrong links**: the share of the links proposed that are false.
 - **Pairs**: the average precision on pairs of photos, one value for each photographer, then the mean. A model that answers at random gets 0.069.
-- **Mixed**: the photos are shuffled. **Mostly in order**: whole events are moved around. **By date**: the photos follow their true date. The model sees the place in the folder, never the date.
+- **Mixed**: the photos are shuffled. **Mostly in order**: whole events are moved around, then one photo out of five is put somewhere else at random. **By date**: the photos follow their true date. The model sees the place in the folder, never the date.
 - **In order**, in the first trials: the photos of an event follow each other, but the events are not in their true sequence. This was too easy, so **by date** replaces it.
 
 ## Rule to publish
@@ -64,7 +64,7 @@ Each part of the model of today is removed in turn. This is what the pairs lose,
 | Small details of the place                                   | -0.011 | -0.001  | -0.005                       |
 | Learned projection: what changes inside an event counts less | -0.008 | -0.004  | -0.005                       |
 | Products of two clues                                        | -0.003 | -0.025  | -0.028                       |
-| Black and white: training with gray copies, and a clue       | 0.000  | +0.001  | -0.034                       |
+| Black and white: training with gray copies, and a clue       | 0.000  | +0.001  | -0.034, not to be trusted    |
 | Place in the folder                                          | -0.001 | -0.254  | -0.273                       |
 
 Almost all of the gain by date comes from the place in the folder. In a folder with no order, only the picture is left.
@@ -114,6 +114,8 @@ One event can hold both color and black-and-white photos, so black and white is 
 | Without the part for black and white | 0.689 | 24.8 % / 8.8 %      |
 | With it                              | 0.723 | 28.6 % / 9.8 %      |
 
+**Do not trust this gain (found on 2026-12-30).** Whole events were turned to gray by the computer. So being both gray is twice as common for two photos of one event: 15.8 % of these pairs, against 7.4 % of the others. The model knows when both are gray, and could learn this trick. How much of the gain comes from it is not known. The scores on photos in color do not use these copies, but the model learned from them. [Study 5](../5-same-event-paper/REVIEW.md) turns each photo on its own.
+
 Verso sees by itself which photos are gray: all the 1,323 that were turned, and 151 others that have almost no color. In the first trial the model was told, which was too easy. Photos in color lose nothing.
 
 A photo turned to gray by a computer is not a print from black-and-white film. This has to be checked on real ones.
@@ -128,16 +130,16 @@ A leak is when the model gets a piece of the answer that it will not have in rea
 | The scored photographer is also put in training          | Better, this is a leak | +0.03. This is what remembering somebody would be worth here. |
 | Almost identical photos of two training photographers    | None                   | 3 pairs above the limit. Looked at: different photos.         |
 
-| Type of leak                              | Here                                                                                                                                                                                                     |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No test set                               | No. 32 photographers, still closed.                                                                                                                                                                      |
-| Preparation computed on training and test | No. Scales and projection are fitted without the scored photographers. What makes a photo unusual in its own collection uses that collection, without any answer: the app has the whole folder too.      |
-| Clues chosen on training and test         | Partly, inside training. Clues and settings were chosen on the photographers they are reported on. Choosing them again without one fifth gives the same score (0.477), but only the test will settle it. |
-| Duplicates                                | No, see above. No author and no title is in two parts. The pictures of validation and test will be compared at the freeze.                                                                               |
-| A clue that gives the answer away         | **Found twice, corrected.** The model was told which photos are gray. The old order put each event together.                                                                                             |
-| Future used to predict the past           | Does not apply.                                                                                                                                                                                          |
-| Training and test not independent         | **Found once, corrected.** See below.                                                                                                                                                                    |
-| Test people unlike the real ones          | Yes. Public photographers are not a family. The final exam is for this.                                                                                                                                  |
+| Type of leak                              | Here                                                                                                                                                                                                                 |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No test set                               | No. 32 photographers, still closed.                                                                                                                                                                                  |
+| Preparation computed on training and test | No. Scales and projection are fitted without the scored photographers. What makes a photo unusual in its own collection uses that collection, without any answer: the app has the whole folder too.                  |
+| Clues chosen on training and test         | Partly, inside training. Clues and settings were chosen on the photographers they are reported on. Choosing them again without one fifth gives the same score (0.477), but only the test will settle it.             |
+| Duplicates                                | No, see above. No author and no title is in two parts. The pictures of validation and test will be compared at the freeze.                                                                                           |
+| A clue that gives the answer away         | **Found three times.** The model was told which photos are gray, and the old order put each event together: both corrected. The gray copies follow the events: found after this study stopped, corrected in study 5. |
+| Future used to predict the past           | Does not apply.                                                                                                                                                                                                      |
+| Training and test not independent         | **Found once, corrected.** See below.                                                                                                                                                                                |
+| Test people unlike the real ones          | Yes. Public photographers are not a family. The final exam is for this.                                                                                                                                              |
 
 ### A mistake worth knowing
 
@@ -157,6 +159,8 @@ Adding the picture and the shape of the photo (its length and width) together to
 
 ## Still to try
 
+The first two are in the plan of study 5.
+
 - A steadier way to choose the threshold, before validation.
 - Larger collections, with up to 16 events for each person.
 - The same people in the same year.
@@ -165,13 +169,13 @@ Adding the picture and the shape of the photo (its length and width) together to
 
 | Work                                                                                                                          | What it does                                                               | What is different here                    | Read        |
 | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- | ----------- |
-| [Becker, Naaman, Gravano, WSDM 2010](https://doi.org/10.1145/1718487.1718524)                                                 | Learns how to compare two documents, then groups photos of Flickr by event | It has titles, tags and times             | Abstract    |
-| [Petkos, Papadopoulos, Kompatsiaris, ICMR 2012](https://doi.org/10.1145/2324796.2324825)                                      | Uses events that are already known to learn how to group new photos        | It has the data that goes with the photos | Abstract    |
-| [Cooper, Foote, Girgensohn, Wilcox, ACM TOMM 2005](https://doi.org/10.1145/1083314.1083317)                                   | Groups a personal collection by time, or by time and picture               | It has times                              | Abstract    |
+| [Becker, Naaman, Gravano, WSDM 2010](https://doi.org/10.1145/1718487.1718524)                                                 | Learns how to compare two documents, then groups photos of Flickr by event | It has titles, tags and times             | In full     |
+| [Petkos, Papadopoulos, Kompatsiaris, ICMR 2012](https://doi.org/10.1145/2324796.2324825)                                      | Uses events that are already known to learn how to group new photos        | It has the data that goes with the photos | In full     |
+| [Cooper, Foote, Girgensohn, Wilcox, ACM TOMM 2005](https://doi.org/10.1145/1083314.1083317)                                   | Groups a personal collection by time, or by time and picture               | It has times                              | In full     |
 | [Witsenboer, master's thesis, Radboud 2021](https://cs.ru.nl/masters-theses/2021/M_Witsenboer___Image_based_time_synergy.pdf) | Groups photos by what they show, without times, when their order is known  | Mixed photos are left for later           | Parts of it |
 | [Kapoor, Narayanan, Patterns 2023](https://doi.org/10.1016/j.patter.2023.100804)                                              | Eight types of leak, found in 17 fields                                    | Used as the list of checks above          | Parts of it |
 
-The full text of the first three has to be read before a paper is written from this study.
+What was learned from each one is in [the papers](../papers/README.md).
 
 ## Files
 

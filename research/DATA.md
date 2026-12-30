@@ -8,7 +8,7 @@ To measure how Verso groups and dates photos without using anybody's private pho
 
 ## What is in it
 
-A row is one photo. For studies 1 and 3, a **photographer** is one collection: up to 8 events of 4 to 12 photos, and up to 24 photos of other days that belong to no event. The photographers of people that were found last have up to 16 events and 48 such photos.
+A row is one photo. For studies 1 and 3, a **photographer** is one collection: up to 8 events of 4 to 12 photos, and up to 24 photos of other days that belong to no event. The photographers of people that were found last have up to 16 events of 4 to 20 photos, and 48 such photos.
 
 | Study               | Part       | People | Photos | Events |
 | ------------------- | ---------- | ------ | ------ | ------ |
@@ -23,7 +23,7 @@ A row is one photo. For studies 1 and 3, a **photographer** is one collection: u
 |                     | validation | 12     | 838    | 93     |
 |                     | test       | 32     | 2,195  | 249    |
 
-Study 3 also trains on the 40 photographers of study 1, called `dev` in the scripts. The part `people` serves only for training, and more photographers are still being added to it. The results of today use its first 12.
+Study 3 also trains on the 40 photographers of study 1, called `dev` in the scripts. In study 3, the part `people` served only for training, and its results use the first 12. [Study 5](5-same-event-paper/PROTOCOL.md) keeps these 12 in training. It splits the others, and those still to be found, between training, validation and test.
 
 Some photos could not be downloaded, so a script can count a few less.
 
@@ -32,7 +32,7 @@ Some photos could not be downloaded, so a script can count a few less.
 - [Wikimedia Commons](https://commons.wikimedia.org), free licenses only. Images are reduced to 1,280 pixels.
 - Study 1 and 3: accounts found with search words, then kept when the photos have a camera date and make enough events. A photographer is the author named on the page, not only the account.
 - Study 2: public figures who have one category for each year, taken in the order of a hash of their name.
-- The part of each person is a hash of the name, fixed before looking at the photos. The part `people` is the exception: all its photographers go to training.
+- The part of each person is a hash of the name, fixed before looking at the photos. The part `people` was the exception in study 3: all its photographers went to training. Study 5 corrects this.
 - In study 3, up to half of the events of a new photographer are returns to a place already photographed on another day. Study 1 failed on those.
 
 ## What is true
@@ -63,4 +63,4 @@ Some photos could not be downloaded, so a script can count a few less.
 
 - Use it to recognize or follow the people in the photos.
 - Publish face prints made from it.
-- Use the parts `validation` and `test` of study 3 before its model is frozen.
+- Use the parts `validation` and `test` of study 3 before the model of study 5 is frozen.

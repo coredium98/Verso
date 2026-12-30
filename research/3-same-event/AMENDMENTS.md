@@ -167,3 +167,21 @@ ran the study.
   0.96 and almost nothing is found. The way to choose the threshold is fragile. To be looked at before the freeze.
 - Leak checks (audit.py): with shuffled answers the score is 0.071 to 0.074, chance is 0.069. A photographer
   who is also in training scores 0.03 higher, which is what a leak would be worth here.
+
+30. 2026-12-29, before the run. Question of the user: how do we know that what failed was tested well, on the right
+    photos? The clues were refused on top of DINOv2, in the old order, or on 12 photographers of people. So each
+    refused clue is added again to the current model, alone and multiplied by the place and the neighbors, on
+    TRAINING with every photographer of people that is ready. Measured: all the pairs, the photographers of people
+    only, and the pairs where both photos show a face.
+    Controls: a clue made of noise must not help. Clues invented with the true answer inside, weak on purpose,
+    must be found, or the method cannot see a useful clue.
+    Verdict, on the mixed order and by date. HELPS: gain of 0.005 or more, 95 % interval above 0. USELESS HERE: the
+    whole interval is below +0.005. NOT SETTLED: anything else. Nothing enters the model from this run alone.
+31. 2026-12-29. The trial of 30 was NOT run. The user decided to start again with one plan, as a paper would, with a
+    hypothesis to confirm or refuse. This study stops here, on training. Its validation and test photos were
+    never analyzed. They serve for the new study.
+32. 2026-12-30, after a second outside review. Validation and test not read, nothing trained. The gray copies of 26 and
+    28 were made with the answer: 15 % of the events were turned whole. "Both are gray" is then seen in 15.8 % of the
+    pairs of one event and 7.4 % of the others, and "only one is gray" in 22.0 % and 41.1 %. The model gets both. The
+    gain of 27 and 29 on gray photos cannot be trusted. The shuffled answers did not show it, because audit.py only
+    reads the photos in color. Not corrected here: this study is stopped. Study 5 corrects it.

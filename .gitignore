@@ -15,3 +15,7 @@ apps/web/dist/
 /target/
 .cache/
 apps/desktop-tauri/gen/
+
+# The papers belong to their publishers: kept on the computer, never published.
+/research/papers/*
+!/research/papers/README.md
