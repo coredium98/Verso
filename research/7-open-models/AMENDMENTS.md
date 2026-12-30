@@ -93,3 +93,21 @@
     - ArcFace takes 29 ms a face on this Mac, AuraFace 58.
     - **Written before the exam**: the exam prints the pairs with 0 to 9, 10 to 19, 20 to 29, 30 or more, and 20 or more years, with intervals and with the share of wrong pairs. ArcFace is said to be better for family albums if the whole interval of its gain over AuraFace is above zero with 20 years or more, among everybody.
     - **What this cannot settle**: only the long lives have photos 20 years apart, and they are famous people. ArcFace learned from famous people and may have seen them. Its lead there may be too good. The recent people have no such pairs. Only a family can tell.
+
+11. 2026-12-30. **The exam of the events stopped before any result, and was started again.** The program printed no score and saved none: it stopped while asking the released app for its groups. Two readings were wrong.
+    - The index of Windows was empty for the 40 collections. The reader went through a link to the folder, recognized no photo, and said nothing. It now refuses a collection that is not complete.
+    - On the Mac, collection 07 had 2 photos in its index out of 76. It was read again, and all 76 are there.
+    - All 40 collections were then checked: as many photos in both indexes as in the folder. The candidate, its threshold and the program of the exam did not change.
+
+12. 2026-12-30. **The exam of the events and of the signs, opened once.** 40 new photographers, 2,773 photos. [Events](results/events-exam.txt), [signs](results/signs-exam.txt).
+
+    | By date       | Links found           | Wrong links          |
+    | ------------- | --------------------- | -------------------- |
+    | Windows today | 1.0 % (0.4 to 1.6)    | 11.4 % (0.0 to 29.6) |
+    | **SigLIP 2**  | 22.3 % (16.4 to 28.4) | 5.0 % (2.0 to 9.2)   |
+    | Mac today     | 29.8 % (22.5 to 37.3) | 4.3 % (1.7 to 8.0)   |
+    - **Windows: SigLIP 2 is confirmed** for events. It finds 21.3 points more (15.7 to 27.1), with at most 10 % wrong links in the three orders.
+    - **Mac: Apple Vision stays.** SigLIP 2 finds 7.5 points fewer (-10.0 to -5.2), and the whole interval is below zero.
+    - In a mixed folder, both say nothing, as decided in study 5.
+    - **Snow, as November to April: confirmed.** 95 right of 97, from 11 photographers. These months hold 47 % of the photos.
+    - **Christmas: not confirmed.** 6 right of 6, but 10 photos were needed. **Halloween: not confirmed.** Only one photo.

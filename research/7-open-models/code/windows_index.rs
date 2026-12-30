@@ -16,6 +16,9 @@ fn index() {
         if file.exists() { continue; }
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         let photos = mac.known_metadata(&[work.join("Album").as_path() as &Path]).unwrap();
+        // An album reached through a link has other paths than the index, and would look empty.
+        let files = std::fs::read_dir(work.join("Album/Photos")).unwrap().count();
+        assert_eq!(photos.len(), files, "{} is not read completely", work.display());
         let (next, done) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
         std::thread::scope(|s| for _ in 0..5 { s.spawn(|| while let Some(p) = photos.get(next.fetch_add(1, Ordering::Relaxed)) {
             let stat = std::fs::metadata(&p.file_path).unwrap();
