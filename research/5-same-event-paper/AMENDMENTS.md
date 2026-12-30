@@ -95,7 +95,7 @@
 
    - **9.6 % is just under the limit.** The interval goes from 4.2 to 15.6. With other people like these, the wrong links would stay under 10 % by date 59 times in 100. Three people make 60 % of them. If the next day counted as wrong, it would be 12.4 %.
    - By date, the share of wrong links is the same as today, not lower (the difference is between -4.5 and +4.7 points).
-   - **When mixed, Verso today is much better here than on training**: 4.7 % of wrong links (0.6 to 9.9), not 21.0 %. The silence was decided with the 21.0 %. It still removes 18 wrong links, but also 361 right ones.
+   - **When mixed, Verso today is much better here than on training**: 4.7 % of wrong links (0.6 to 9.9), not 21.0 %. The silence was decided with the 21.0 %. It still removes 18 wrong links, but also 361 right ones. With the 81 of training and these 44 together, today's app has 16.4 % of wrong links when mixed (9.9 to 22.9), so the reason for the silence holds.
    - When only mostly in order, nothing clear is gained: 1.7 points fewer links than today (-4.5 to +1.7).
    - 10 photos looked almost the same as one of training and were not judged.
    - These people did not mostly photograph people, and the photos are not scans of prints. Family prints remain to be tried.
