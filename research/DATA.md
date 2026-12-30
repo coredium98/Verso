@@ -63,4 +63,4 @@ Some photos could not be downloaded, so a script can count a few less.
 
 - Use it to recognize or follow the people in the photos.
 - Publish face prints made from it.
-- Use the parts `validation` and `test` of study 3 before the model of study 5 is frozen.
+- Use the parts `validation` and `test` of study 3 as an exam. They were opened on 2026-12-30, for study 5.

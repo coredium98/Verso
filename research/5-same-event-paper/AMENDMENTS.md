@@ -80,3 +80,24 @@
    - Photos of the exam that are almost the same as one of training are not judged, and counted. The test is the one of study 3: above 0.9 for the whole picture and for its colors.
    - "Verso today" is the grouping of 1.33.0, unchanged since 1.32.0.
    - If a program stops before it prints a result, it may be corrected and run again. Once a result is printed, nothing changes any more.
+
+8. 2026-12-30. **The exam was opened, once. The rule is met.** 44 people, 3,033 photos. The fingerprints were the ones of 7. [Everything printed](results/exam.txt).
+
+   |             | Mixed: found / wrong | Mostly in order | By date        |
+   | ----------- | -------------------- | --------------- | -------------- |
+   | Verso today | 5.8 / 4.7            | 14.5 / 4.9      | 20.3 / 9.3     |
+   | New model   | silent               | 12.8 / 3.9      | **34.7 / 9.6** |
+   1. At most 10 % of wrong links in the three orders: **yes**.
+   2. By date, more links than today: **yes**, 14.4 points more (10.1 to 19.1). More right links for 39 people of 44, fewer for 4.
+   3. Mixed, not more wrong links than today: **yes**, since it says nothing.
+
+   **What must be said with it.**
+
+   - **9.6 % is just under the limit.** The interval goes from 4.2 to 15.6. With other people like these, the wrong links would stay under 10 % by date 59 times in 100. Three people make 60 % of them. If the next day counted as wrong, it would be 12.4 %.
+   - By date, the share of wrong links is the same as today, not lower (the difference is between -4.5 and +4.7 points).
+   - **When mixed, Verso today is much better here than on training**: 4.7 % of wrong links (0.6 to 9.9), not 21.0 %. The silence was decided with the 21.0 %. It still removes 18 wrong links, but also 361 right ones.
+   - When only mostly in order, nothing clear is gained: 1.7 points fewer links than today (-4.5 to +1.7).
+   - 10 photos looked almost the same as one of training and were not judged.
+   - These people did not mostly photograph people, and the photos are not scans of prints. Family prints remain to be tried.
+
+   These 44 people have now been seen. They cannot serve as an exam again.

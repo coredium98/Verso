@@ -1,6 +1,6 @@
 # Protocol: photos of the same event, without dates
 
-**Paused on 2026-12-30.** The goal changed: a shorter plan, on the way to real family prints, is in [AMENDMENTS.md](AMENDMENTS.md). This page stays as it was, except for the rule of section 10.
+**Paused on 2026-12-30.** The goal changed: a shorter plan, on the way to real family prints, is in [AMENDMENTS.md](AMENDMENTS.md). Its exam used the validation and test photos of study 3, so they can no longer serve for this protocol. This page stays as it was, except for the rule of section 10.
 
 **Draft of 2026-12-30, after a second outside review. No model of this study has been trained.** [REVIEW.md](REVIEW.md) says what the review found, what was checked, and what changed. Every later change is written in `AMENDMENTS.md` with its date and what was known at that moment.
 
