@@ -1,0 +1,9 @@
+mixed   app now: found 3.9 %, wrong 15.5 % (each photographer the same 15.0 %)
+        new, mixed                   most found with 8 % wrong: 2.6 % (wrong 6.7 %, each photographer the same 3.9 %, threshold 0.82) | at .5 .7 .9: 12/32 6/19 1/0
+        new, no more wrong than the app now: (np.float64(5.141328370361754), np.float64(0.72), np.float64(12.301587301587302))
+mostly  app now: found 8.8 %, wrong 7.2 % (each photographer the same 7.7 %)
+        new, mostly                  most found with 8 % wrong: 12.8 % (wrong 5.2 %, each photographer the same 6.5 %, threshold 0.72) | at .5 .7 .9: 23/25 13/9 5/1
+        new, no more wrong than the app now: (np.float64(12.806793067349075), np.float64(0.72), np.float64(5.167958656330749))
+order   app now: found 13.8 %, wrong 5.9 % (each photographer the same 5.3 %)
+        new, order                   most found with 8 % wrong: 29.3 % (wrong 7.9 %, each photographer the same 6.4 %, threshold 0.74) | at .5 .7 .9: 48/22 33/10 17/2
+        new, no more wrong than the app now: (np.float64(25.206467372339187), np.float64(0.8), np.float64(5.65955594253374))

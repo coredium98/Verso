@@ -1,0 +1,10 @@
+71 photographers
+plain average              0.467  against one single model -0.010 (-0.016 to -0.003); by split [0.467 0.466 0.467]
+stacked, learned weights   0.480  against one single model +0.003 (-0.000 to +0.007); by split [0.48  0.479 0.48 ]
+one single model           0.477  against one single model +0.000 (+0.000 to +0.000); by split [0.477 0.476 0.477]
+one single model, trees    0.481  against one single model +0.004 (-0.002 to +0.010); by split [0.481 0.48  0.481]
+expert place               0.460  against one single model -0.017 (-0.026 to -0.007); by split [0.46  0.459 0.46 ]
+expert content             0.351  against one single model -0.126 (-0.143 to -0.109); by split [0.351 0.351 0.351]
+expert people              0.135  against one single model -0.341 (-0.377 to -0.308); by split [0.135 0.136 0.134]
+expert moment              0.299  against one single model -0.177 (-0.202 to -0.154); by split [0.299 0.299 0.299]
+weights ['place', 'content', 'people', 'moment', 'both have people', 'people expert when both have'] [ 1.07 -0.14  0.08  0.48  0.12  0.05]

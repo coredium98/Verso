@@ -1,0 +1,28 @@
+
+ validation mac 7 people 64 photos kept {'no_face': 52, 'several': 27, 'other': 3}
+1.32.1 10 dated                    answers   47 %  right   42 %  length   16  error 10.0  score  94.3  (n=192)
+new 10 dated                       answers   87 %  right   85 %  length   35  error  9.0  score  52.8  (n=192)
+    new - 1.32.1: -43.6 (-54.1 to -30.9), better for 7 of 7
+1.32.1 5 dated                     answers   58 %  right   32 %  length   14  error 12.0  score  98.3  (n=192)
+new 5 dated                        answers   79 %  right   85 %  length   35  error  8.0  score  58.0  (n=192)
+    new - 1.32.1: -41.8 (-48.9 to -34.1), better for 7 of 7
+1.32.1 all dated                   answers   45 %  right   41 %  length   17  error 11.0  score  95.8  (n=64)
+new all dated                      answers   88 %  right   86 %  length   35  error  9.0  score  52.3  (n=64)
+    new - 1.32.1: -46.0 (-58.5 to -31.5), better for 7 of 7
+1.32.1 10 dated, birth known       answers   51 %  right   38 %  length   14  error 10.5  score  92.7  (n=192)
+new 10 dated, birth known          answers   90 %  right   84 %  length   33  error  9.0  score  49.3  (n=192)
+    new - 1.32.1: -45.8 (-58.4 to -32.6), better for 7 of 7
+
+ validation win 4 people 43 photos kept {'no_face': 94, 'several': 5, 'other': 2}
+1.32.1 10 dated                    answers   63 %  right   44 %  length   14  error  9.0  score  59.4  (n=129)
+new 10 dated                       answers  100 %  right   73 %  length   25  error  7.0  score  37.3  (n=129)
+    new - 1.32.1: -22.7 (-42.7 to -10.1), better for 4 of 4
+1.32.1 5 dated                     answers   70 %  right   34 %  length   13  error  9.5  score  64.8  (n=129)
+new 5 dated                        answers  100 %  right   74 %  length   25  error  7.0  score  37.8  (n=129)
+    new - 1.32.1: -28.1 (-45.6 to -16.7), better for 4 of 4
+1.32.1 all dated                   answers   65 %  right   46 %  length   14  error  9.0  score  55.1  (n=43)
+new all dated                      answers  100 %  right   74 %  length   26  error  7.0  score  36.3  (n=43)
+    new - 1.32.1: -19.4 (-39.5 to -7.7), better for 4 of 4
+1.32.1 10 dated, birth known       answers   63 %  right   44 %  length   14  error  9.0  score  59.4  (n=129)
+new 10 dated, birth known          answers  100 %  right   73 %  length   25  error  7.0  score  37.3  (n=129)
+    new - 1.32.1: -22.7 (-42.7 to -10.1), better for 4 of 4

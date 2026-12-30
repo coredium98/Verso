@@ -1,0 +1,127 @@
+Tue Dec 29 16:36:50 EST 2026
+
+mac 30 % dated, neither dated — 18 photographers
+  1.31.0   found  13.4 % (9–18)   wrong  40.8 % (24–57)
+  1.32.0   found   4.0 % (2–6)   wrong  22.6 % (4–43)
+  learned  found  15.1 % (9–20)   wrong  45.0 % (17–58)
+  learned − 1.32.0: found +11.1 points (+5.9 to +15.8); better for 15, worse for 1
+  learned − 1.32.0: wrong +22.3 points (+1.5 to +45.8)
+
+mac 30 % dated, one or none dated — 18 photographers
+  1.31.0   found  13.6 % (9–18)   wrong  37.0 % (23–52)
+  1.32.0   found   5.9 % (3–8)   wrong  18.7 % (5–35)
+  learned  found  18.9 % (12–24)   wrong  38.2 % (15–51)
+  learned − 1.32.0: found +13.1 points (+8.0 to +17.5); better for 16, worse for 0
+  learned − 1.32.0: wrong +19.5 points (+3.8 to +38.8)
+
+mac aged, mixed — 18 photographers
+  1.31.0   found   2.1 % (1–3)   wrong  41.8 % (24–59)
+  1.32.0   found   0.5 % (0–1)   wrong   0.0 % (0–0)
+  learned  found   2.1 % (1–4)   wrong  31.3 % (0–62)
+  learned − 1.32.0: found +1.6 points (+0.0 to +3.8); better for 7, worse for 2
+  learned − 1.32.0: wrong +31.3 points (+0.0 to +61.5)
+
+mac mixed — 18 photographers
+  1.31.0   found  13.1 % (9–17)   wrong  42.7 % (28–58)
+  1.32.0   found   4.0 % (2–6)   wrong  20.1 % (1–40)
+  learned  found  14.7 % (9–20)   wrong  48.9 % (18–62)
+  learned − 1.32.0: found +10.7 points (+5.8 to +16.1); better for 14, worse for 1
+  learned − 1.32.0: wrong +28.7 points (+1.7 to +50.8)
+
+mac mixed [people] — 3 photographers
+  1.31.0   found  21.3 % (11–28)   wrong  37.1 % (16–73)
+  1.32.0   found   6.8 % (2–9)   wrong  13.2 % (0–15)
+  learned  found  16.3 % (5–25)   wrong  14.1 % (0–36)
+  learned − 1.32.0: found +9.5 points (-1.1 to +15.7); better for 2, worse for 1
+  learned − 1.32.0: wrong +1.0 points (-8.3 to +36.4)
+
+mac mostly — 18 photographers
+  1.31.0   found  17.1 % (13–21)   wrong  34.7 % (24–46)
+  1.32.0   found  10.4 % (6–14)   wrong  12.8 % (5–20)
+  learned  found  21.4 % (14–28)   wrong  41.7 % (16–58)
+  learned − 1.32.0: found +11.1 points (+5.8 to +16.0); better for 13, worse for 3
+  learned − 1.32.0: wrong +28.9 points (+5.1 to +46.7)
+
+mac nothing dated, neither dated — 18 photographers
+  1.31.0   found  14.1 % (9–19)   wrong  42.0 % (24–59)
+  1.32.0   found   3.9 % (2–6)   wrong  21.0 % (1–45)
+  learned  found  14.4 % (9–20)   wrong  48.6 % (17–61)
+  learned − 1.32.0: found +10.5 points (+5.4 to +15.7); better for 14, worse for 1
+  learned − 1.32.0: wrong +27.6 points (+0.3 to +50.9)
+
+mac nothing dated, one or none dated — 18 photographers
+  1.31.0   found  13.3 % (9–17)   wrong  42.4 % (27–57)
+  1.32.0   found   4.1 % (2–6)   wrong  20.3 % (1–41)
+  learned  found  14.6 % (9–20)   wrong  48.6 % (18–61)
+  learned − 1.32.0: found +10.5 points (+5.6 to +15.7); better for 14, worse for 1
+  learned − 1.32.0: wrong +28.3 points (+1.4 to +50.3)
+
+mac order — 18 photographers
+  1.31.0   found  19.7 % (15–25)   wrong  24.4 % (15–35)
+  1.32.0   found  12.8 % (8–18)   wrong   9.9 % (0–17)
+  learned  found  38.0 % (27–47)   wrong  30.7 % (9–47)
+  learned − 1.32.0: found +25.2 points (+17.9 to +31.5); better for 16, worse for 0
+  learned − 1.32.0: wrong +20.7 points (-0.1 to +42.3)
+
+win 30 % dated, neither dated — 18 photographers
+  1.31.0   found   2.9 % (1–5)   wrong  26.1 % (12–43)
+  1.32.0   found   1.0 % (0–2)   wrong  24.5 % (0–52)
+  learned  found   0.0 % (0–0)   wrong  60.0 % (0–60)
+  learned − 1.32.0: found -0.9 points (-2.3 to -0.1); better for 0, worse for 4
+  learned − 1.32.0: wrong +35.5 points (-52.2 to +46.5)
+
+win 30 % dated, one or none dated — 18 photographers
+  1.31.0   found   3.5 % (2–6)   wrong  21.7 % (9–37)
+  1.32.0   found   1.3 % (0–3)   wrong  25.6 % (3–58)
+  learned  found   0.1 % (0–0)   wrong  82.8 % (0–83)
+  learned − 1.32.0: found -1.2 points (-2.9 to -0.1); better for 0, worse for 5
+  learned − 1.32.0: wrong +57.2 points (-58.1 to +69.2)
+
+win aged, mixed — 18 photographers
+  1.31.0   found   0.1 % (0–0)   wrong  82.9 % (67–97)
+  1.32.0   found   0.1 % (0–0)   wrong  78.0 % (0–100)
+  learned  found   0.0 % (0–0)   wrong   0.0 % (0–0)
+  learned − 1.32.0: found -0.1 points (-0.4 to +0.0); better for 0, worse for 1
+  learned − 1.32.0: wrong -78.0 points (-100.0 to +0.0)
+
+win mixed — 18 photographers
+  1.31.0   found   3.5 % (2–6)   wrong  25.1 % (13–41)
+  1.32.0   found   1.0 % (0–3)   wrong  22.2 % (0–67)
+  learned  found   0.0 % (0–0)   wrong  66.7 % (0–67)
+  learned − 1.32.0: found -1.0 points (-2.8 to -0.0); better for 0, worse for 4
+  learned − 1.32.0: wrong +44.4 points (-66.7 to +56.3)
+
+win mixed [people] — 3 photographers
+  1.31.0   found   0.0 % (0–0)   wrong   0.0 % (0–0)
+  1.32.0   found   0.0 % (0–0)   wrong   0.0 % (0–0)
+  learned  found   0.0 % (0–0)   wrong   0.0 % (0–0)
+  learned − 1.32.0: found +0.0 points (+0.0 to +0.0); better for 0, worse for 0
+  learned − 1.32.0: wrong +0.0 points (+0.0 to +0.0)
+
+win mostly — 18 photographers
+  1.31.0   found   5.5 % (3–9)   wrong  14.4 % (5–26)
+  1.32.0   found   2.1 % (1–4)   wrong  24.9 % (3–44)
+  learned  found   1.2 % (0–3)   wrong  25.0 % (0–42)
+  learned − 1.32.0: found -0.9 points (-3.3 to +1.4); better for 1, worse for 8
+  learned − 1.32.0: wrong +0.1 points (-26.8 to +19.9)
+
+win nothing dated, neither dated — 18 photographers
+  1.31.0   found   3.0 % (1–5)   wrong  27.4 % (17–42)
+  1.32.0   found   0.9 % (0–2)   wrong  22.4 % (0–50)
+  learned  found   0.0 % (0–0)   wrong  33.3 % (0–33)
+  learned − 1.32.0: found -0.9 points (-2.2 to -0.0); better for 0, worse for 4
+  learned − 1.32.0: wrong +10.9 points (-50.0 to +20.6)
+
+win nothing dated, one or none dated — 18 photographers
+  1.31.0   found   3.4 % (1–5)   wrong  25.6 % (13–40)
+  1.32.0   found   1.0 % (0–3)   wrong  24.2 % (0–67)
+  learned  found   0.0 % (0–0)   wrong  66.7 % (0–67)
+  learned − 1.32.0: found -0.9 points (-2.7 to -0.0); better for 0, worse for 4
+  learned − 1.32.0: wrong +42.4 points (-66.7 to +53.7)
+
+win order — 18 photographers
+  1.31.0   found   6.2 % (3–9)   wrong  11.8 % (2–25)
+  1.32.0   found   3.1 % (1–6)   wrong  13.0 % (0–23)
+  learned  found   4.7 % (1–9)   wrong   1.5 % (0–3)
+  learned − 1.32.0: found +1.6 points (-2.7 to +6.3); better for 2, worse for 5
+  learned − 1.32.0: wrong -11.5 points (-22.8 to +2.3)

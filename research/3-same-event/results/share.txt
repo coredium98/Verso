@@ -1,0 +1,3 @@
+dev 40 photographers 2638 photos: person 17%, face read by Verso 7%, both faces in pairs of one event 4%, photographers with 10 such photos or more 7
+train 19 photographers 1333 photos: person 20%, face read by Verso 11%, both faces in pairs of one event 8%, photographers with 10 such photos or more 4
+people 12 photographers 764 photos: person 58%, face read by Verso 44%, both faces in pairs of one event 34%, photographers with 10 such photos or more 11

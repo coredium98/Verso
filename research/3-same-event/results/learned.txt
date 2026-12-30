@@ -1,0 +1,18 @@
+kept so far                          most found with 8 % wrong: 2.7 % (wrong 5.2 %, each photographer the same 3.8 %, threshold 0.86) | at .5 .7 .9: 18/32 9/19 1/0
+      pairs 0.462  +0.0000 (+0.0000 to +0.0000) helps 0 of 59
++ same thing                         most found with 8 % wrong: 0.1 % (wrong 0.0 %, each photographer the same 0.0 %, threshold 0.92) | at .5 .7 .9: 18/32 8/19 0/7
+      pairs 0.465  +0.0027 (-0.0014 to +0.0065) helps 36 of 59
++ learned DINOv2, 0.1                most found with 8 % wrong: 3.4 % (wrong 7.9 %, each photographer the same 5.8 %, threshold 0.84) | at .5 .7 .9: 17/32 9/19 2/4
+      pairs 0.463  +0.0008 (+0.0003 to +0.0015) helps 43 of 59
++ learned DINOv2, 0.3                most found with 8 % wrong: 3.4 % (wrong 7.8 %, each photographer the same 5.8 %, threshold 0.84) | at .5 .7 .9: 18/33 9/19 2/4
+      pairs 0.463  +0.0011 (+0.0004 to +0.0019) helps 45 of 59
++ learned DINOv2, 0.6                most found with 8 % wrong: 3.2 % (wrong 6.6 %, each photographer the same 3.5 %, threshold 0.86) | at .5 .7 .9: 18/33 9/20 2/4
+      pairs 0.463  +0.0013 (+0.0004 to +0.0022) helps 40 of 59
++ learned DINOv2 patches, 0.3        most found with 8 % wrong: 3.0 % (wrong 5.8 %, each photographer the same 3.8 %, threshold 0.88) | at .5 .7 .9: 18/34 9/27 2/7
+      pairs 0.471  +0.0094 (+0.0060 to +0.0128) helps 49 of 59
++ learned Apple, 0.3                 most found with 8 % wrong: 2.5 % (wrong 4.0 %, each photographer the same 3.7 %, threshold 0.88) | at .5 .7 .9: 18/34 9/20 2/1
+      pairs 0.466  +0.0044 (+0.0013 to +0.0076) helps 39 of 59
++ learned all three                  most found with 8 % wrong: 2.9 % (wrong 7.5 %, each photographer the same 4.3 %, threshold 0.88) | at .5 .7 .9: 18/35 10/28 2/3
+      pairs 0.473  +0.0108 (+0.0064 to +0.0151) helps 48 of 59
++ learned all three + same thing     most found with 8 % wrong: 0.1 % (wrong 0.0 %, each photographer the same 0.0 %, threshold 0.94) | at .5 .7 .9: 19/35 9/25 1/10
+      pairs 0.473  +0.0108 (+0.0043 to +0.0172) helps 41 of 59

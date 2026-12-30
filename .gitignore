@@ -5,6 +5,7 @@ xcuserdata/
 DerivedData/
 .swiftpm/
 node_modules/
+__pycache__/
 dist/
 dist.noindex/
 apps/web/dist/

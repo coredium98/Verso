@@ -1,0 +1,25 @@
+71 photographers, 12 of people
+PHOTOGRAPHERS OF PEOPLE
+  without people                         mixed 0.556 +0.0000 (+0.0000 to +0.0000) helps 0/12 groups 5.6 | order 0.816 +0.0000 (+0.0000 to +0.0000) helps 0/12 groups 58.5
+  faces                                  mixed 0.532 -0.0236 (-0.0566 to -0.0030) helps 1/12 groups 6.7 | order 0.806 -0.0095 (-0.0227 to -0.0014) helps 3/12 groups 49.6
+  faces x place, neighbors               mixed 0.529 -0.0268 (-0.0620 to -0.0048) helps 2/12 groups 7.0 | order 0.803 -0.0133 (-0.0285 to -0.0037) helps 2/12 groups 49.2
+  outfits                                mixed 0.546 -0.0101 (-0.0201 to +0.0002) helps 3/12 groups 7.7 | order 0.810 -0.0057 (-0.0096 to -0.0020) helps 3/12 groups 59.9
+  outfits x place, neighbors             mixed 0.540 -0.0162 (-0.0335 to -0.0017) helps 3/12 groups 7.2 | order 0.803 -0.0128 (-0.0188 to -0.0069) helps 2/12 groups 52.1
+  number and size                        mixed 0.554 -0.0020 (-0.0065 to +0.0025) helps 4/12 groups 6.6 | order 0.815 -0.0012 (-0.0036 to +0.0010) helps 6/12 groups 58.7
+  number and size x place, neighbors     mixed 0.551 -0.0051 (-0.0143 to +0.0047) helps 5/12 groups 6.8 | order 0.811 -0.0051 (-0.0096 to -0.0006) helps 3/12 groups 55.7
+  colors on people                       mixed 0.557 +0.0005 (-0.0046 to +0.0047) helps 8/12 groups 6.1 | order 0.817 +0.0016 (-0.0004 to +0.0034) helps 8/12 groups 58.4
+  colors on people x place, neighbors    mixed 0.559 +0.0026 (-0.0035 to +0.0083) helps 8/12 groups 3.7 | order 0.819 +0.0027 (-0.0007 to +0.0069) helps 7/12 groups 59.2
+  same age                               mixed 0.540 -0.0163 (-0.0550 to +0.0043) helps 8/12 groups 3.3 | order 0.808 -0.0080 (-0.0275 to +0.0026) helps 8/12 groups 42.4
+  same age x place, neighbors            mixed 0.539 -0.0170 (-0.0549 to +0.0036) helps 7/12 groups 4.3 | order 0.803 -0.0124 (-0.0386 to +0.0017) helps 6/12 groups 42.4
+EVERYONE
+  without people                         mixed 0.474 +0.0000 (+0.0000 to +0.0000) helps 0/71 groups 3.5 | order 0.734 +0.0000 (+0.0000 to +0.0000) helps 0/71 groups 43.3
+  faces                                  mixed 0.471 -0.0031 (-0.0094 to +0.0012) helps 30/71 groups 3.8 | order 0.733 -0.0015 (-0.0041 to +0.0002) helps 39/71 groups 42.4
+  faces x place, neighbors               mixed 0.470 -0.0037 (-0.0107 to +0.0011) helps 29/71 groups 3.8 | order 0.732 -0.0020 (-0.0052 to +0.0001) helps 43/71 groups 42.4
+  outfits                                mixed 0.474 -0.0003 (-0.0028 to +0.0023) helps 34/71 groups 5.1 | order 0.734 -0.0007 (-0.0018 to +0.0003) helps 43/71 groups 43.8
+  outfits x place, neighbors             mixed 0.472 -0.0020 (-0.0058 to +0.0013) helps 30/71 groups 3.5 | order 0.733 -0.0014 (-0.0034 to +0.0003) helps 46/71 groups 43.3
+  number and size                        mixed 0.474 -0.0003 (-0.0016 to +0.0010) helps 34/71 groups 2.9 | order 0.734 -0.0003 (-0.0012 to +0.0006) helps 37/71 groups 42.4
+  number and size x place, neighbors     mixed 0.470 -0.0039 (-0.0075 to -0.0005) helps 32/71 groups 4.1 | order 0.733 -0.0011 (-0.0039 to +0.0013) helps 39/71 groups 42.6
+  colors on people                       mixed 0.474 +0.0001 (-0.0009 to +0.0010) helps 37/71 groups 2.6 | order 0.735 +0.0004 (-0.0004 to +0.0011) helps 49/71 groups 42.2
+  colors on people x place, neighbors    mixed 0.474 -0.0005 (-0.0018 to +0.0008) helps 30/71 groups 1.8 | order 0.734 -0.0005 (-0.0018 to +0.0007) helps 24/71 groups 42.5
+  same age                               mixed 0.471 -0.0028 (-0.0095 to +0.0009) helps 43/71 groups 3.7 | order 0.733 -0.0012 (-0.0046 to +0.0007) helps 53/71 groups 42.0
+  same age x place, neighbors            mixed 0.471 -0.0030 (-0.0096 to +0.0006) helps 37/71 groups 3.7 | order 0.732 -0.0021 (-0.0067 to +0.0004) helps 41/71 groups 41.0
