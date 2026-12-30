@@ -1,6 +1,6 @@
 """Speed and memory of one model, alone in its own process.
 
-python3 speed.py <vision_int8|vision_fp16|text_int8|text_fp16|faces|finder> [threads]"""
+python3 speed.py <vision_int8|vision_fp16|text_int8|text_fp16|faces|arcface|finder> [threads]"""
 
 import glob
 import resource
@@ -8,6 +8,7 @@ import sys
 import time
 
 import models
+from faces import ArcFace
 from models import *
 
 what, threads = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "4"
@@ -22,8 +23,8 @@ if what.startswith("vision"):
 elif what.startswith("text"):
     m = Words(what[5:])
     run = lambda k: m.read(["une photo de famille au bord d'un lac"])
-elif what == "faces":
-    m = Faces()
+elif what in ("faces", "arcface"):
+    m = Faces() if what == "faces" else ArcFace()
     run = lambda k: m.read([Image.new("RGB", (112, 112))])
 else:
     m = Finder()

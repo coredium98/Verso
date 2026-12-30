@@ -111,3 +111,22 @@
     - In a mixed folder, both say nothing, as decided in study 5.
     - **Snow, as November to April: confirmed.** 95 right of 97, from 11 photographers. These months hold 47 % of the photos.
     - **Christmas: not confirmed.** 6 right of 6, but 10 photos were needed. **Halloween: not confirmed.** Only one photo.
+
+13. 2026-12-30. **The exam of the faces, opened once.** 60 new people, 815 photos, 283 of them with one clear face for both finders. [Everything printed](results/faces-exam.txt). Every system had read every photo before the opening. Pairs of the same person found, with 1 wrong pair in 1,000:
+
+    | System                         | All the pairs | Recent people | 20 years apart or more | 30 or more            |
+    | ------------------------------ | ------------- | ------------- | ---------------------- | --------------------- |
+    | Pairs, people                  | 816, 58       | 528, 28       | 64, 15                 | 37, 10                |
+    | Windows today                  | 1.5 %         | 1.7 %         | 0.0 %                  | 0.0 %                 |
+    | YuNet and AuraFace             | 79.3 %        | 78.4 %        | 48.4 % (27.1 to 72.5)  | 37.8 % (10.8 to 67.7) |
+    | **YuNet and ArcFace, on a PC** | **88.0 %**    | **91.1 %**    | 92.2 % (80.3 to 97.6)  | 91.9 % (81.2 to 100)  |
+    | Mac today                      | 84.1 %        | 84.7 %        | 81.2 % (68.3 to 91.5)  | 81.1 % (61.1 to 97.1) |
+    | YuNet and ArcFace, on a Mac    | 89.0 %        | 90.9 %        | 92.2 % (82.0 to 98.0)  | 91.9 % (81.8 to 100)  |
+    - **Windows: both candidates are confirmed.** On the recent people, AuraFace gains 76.7 points (63.9 to 87.2) and ArcFace 89.4 (83.9 to 93.5).
+    - **ArcFace is better than AuraFace.** By 12.7 points on the recent people (3.2 to 23.7), whom it has most likely never seen. By 43.8 points with 20 years or more (19.0 to 63.2), which meets the rule for family albums. Those are famous people, so this second lead may be too good.
+    - **Mac: ArcFace stays.** AuraFace is at -6.2 points on the recent people (-20.2 to +10.9). It is not settled, so nothing changes.
+    - **The five points of YuNet on a Mac: not confirmed.** +6.2 points on the recent people (-3.5 to +18.7).
+    - **The limits of training hold**: 0.306 for AuraFace gives 1.0 wrong pair in 1,000, 0.271 for ArcFace on a PC gives 0.7.
+    - AuraFace depends more on its limit. Set on the long lives alone, it finds 68.8 % of the pairs with 20 years or more, against 92.2 % for ArcFace.
+    - Photos with several faces were left out, 374 of 815. So nothing is known about groups, which are common in a family.
+    - **What is left to decide is the license** (entry 10), not the figures.
