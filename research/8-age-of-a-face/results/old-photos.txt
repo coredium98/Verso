@@ -1,0 +1,64 @@
+With people under 18 in the old photos:
+siglip 0.01 adults 
+    surprise 3.496  error 5.1 (+2 +0 +4 +0 -2) | right 85 %, length 19 | 10 years: 4.9, order 80 % | under 40, before 1990 +9.0 (n=162, error 9.5), after 2010 +0.5
+siglip 0.01 adults+old 
+    surprise 3.436  error 4.7 (+2 -0 +0 -2 -4) | right 89 %, length 22 | 10 years: 6.8, order 83 % | under 40, before 1990 +4.5 (n=162, error 5.5), after 2010 +0.5
+vision 0.01 adults 
+    surprise 3.842  error 5.9 (+2 +0 +2 +1 -8) | right 79 %, length 19 | 10 years: 4.8, order 76 % | under 40, before 1990 +10.5 (n=162, error 11.5), after 2010 +1.5
+vision 0.01 adults+old 
+    surprise 3.671  error 5.6 (+2 -0 -0 -2 -6) | right 85 %, length 21 | 10 years: 6.2, order 82 % | under 40, before 1990 +6.5 (n=162, error 8.5), after 2010 +0.5
+siglip 0.01 adults+old+fairface 10 
+    surprise 3.442  error 4.9 (+2 -2 -0 +1 +0) | right 91 %, length 25 | 10 years: 7.1, order 86 % | under 40, before 1990 +4.5 (n=162, error 5.5), after 2010 +0.5
+vision 0.01 adults+old+fairface 10 
+    surprise 3.615  error 6.4 (+2 -2 +0 +4 -3) | right 89 %, length 28 | 10 years: 5.8, order 75 % | under 40, before 1990 +5.5 (n=162, error 6.5), after 2010 +0.5
+siglip 0.01 adults+old+fairface 40 
+    surprise 3.416  error 5.0 (+2 -2 -2 -0 -0) | right 90 %, length 23 | 10 years: 7.6, order 84 % | under 40, before 1990 +4.5 (n=162, error 5.5), after 2010 +0.5
+vision 0.01 adults+old+fairface 40 
+    surprise 3.577  error 5.5 (+2 -2 -0 +3 -2) | right 88 %, length 24 | 10 years: 6.5, order 78 % | under 40, before 1990 +4.5 (n=162, error 5.5), after 2010 +0.5
+siglip 0.01 adults+fairface 10 
+    surprise 3.530  error 5.9 (+2 -2 +4 +4 -0) | right 90 %, length 26 | 10 years: 6.2, order 83 % | under 40, before 1990 +5.5 (n=162, error 6.5), after 2010 +0.5
+vision 0.01 adults+fairface 10 
+    surprise 3.710  error 6.8 (+2 -2 +6 +5 -2) | right 88 %, length 28 | 10 years: 5.0, order 75 % | under 40, before 1990 +8.5 (n=162, error 9.5), after 2010 +0.5
+
+18 and older, as kept:
+siglip 0.01 adults 
+    surprise 3.505  error 5.1 (+2 +0 +2 +0 -2) | right 85 %, length 20 | 10 years: 5.9, order 81 % | under 40, before 1990 +7.5 (n=144, error 8.0), after 2010 +0.5
+siglip 0.01 adults+old 
+    surprise 3.404  error 4.9 (+2 +0 +0 -0 -4) | right 86 %, length 20 | 10 years: 6.7, order 83 % | under 40, before 1990 +5.5 (n=144, error 5.5), after 2010 +0.5
+siglip 0.01 adults+old+fairface 40 
+    surprise 3.394  error 4.6 (+2 -2 -0 +0 -1) | right 90 %, length 22 | 10 years: 7.9, order 84 % | under 40, before 1990 +3.5 (n=144, error 4.5), after 2010 +0.5
+vision 0.01 adults 
+    surprise 3.812  error 5.7 (+2 +0 +2 +3 -6) | right 78 %, length 19 | 10 years: 5.2, order 78 % | under 40, before 1990 +8.5 (n=144, error 9.5), after 2010 +0.5
+vision 0.01 adults+old 
+    surprise 3.634  error 5.3 (+2 +0 -0 +1 -6) | right 81 %, length 19 | 10 years: 6.3, order 82 % | under 40, before 1990 +4.5 (n=144, error 5.5), after 2010 +0.5
+vision 0.01 adults+old+fairface 40 
+    surprise 3.548  error 5.5 (+2 -2 -2 +2 -4) | right 89 %, length 24 | 10 years: 7.0, order 79 % | under 40, before 1990 +3.5 (n=144, error 4.5), after 2010 +0.5
+
+siglip: old photos, against adults only
+   surprise                     -0.10 (-0.15 to -0.06)
+   error in years               -0.71 (-1.12 to -0.32)
+   error, under 40 before 1990  -2.19 (-2.96 to -1.45)
+siglip: old photos and FairFace, against old photos
+   surprise                     -0.01 (-0.08 to +0.07)
+   error in years               -0.18 (-0.70 to +0.36)
+   error, under 40 before 1990  -1.06 (-1.82 to -0.25)
+siglip: all, against adults only
+   surprise                     -0.11 (-0.19 to -0.03)
+   error in years               -0.90 (-1.45 to -0.37)
+   error, under 40 before 1990  -3.25 (-4.05 to -2.45)
+vision: old photos, against adults only
+   surprise                     -0.18 (-0.26 to -0.11)
+   error in years               -0.99 (-1.52 to -0.48)
+   error, under 40 before 1990  -3.10 (-4.01 to -2.23)
+vision: old photos and FairFace, against old photos
+   surprise                     -0.09 (-0.18 to -0.00)
+   error in years               -0.04 (-0.82 to +0.79)
+   error, under 40 before 1990  -1.22 (-2.34 to -0.18)
+vision: all, against adults only
+   surprise                     -0.26 (-0.39 to -0.15)
+   error in years               -1.03 (-1.87 to -0.18)
+   error, under 40 before 1990  -4.33 (-5.73 to -3.04)
+SigLIP 2 against Vision, all
+   surprise                     -0.15 (-0.22 to -0.09)
+   error in years               -1.52 (-2.29 to -0.79)
+   error, under 40 before 1990  -1.18 (-2.17 to -0.25)

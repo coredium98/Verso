@@ -1,0 +1,26 @@
+arcface 0.003                            surprise 4.568  error  7.5  |  4.5  5.5 12.5 12.5 18.5 | right  62 %, length 18
+arcface 0.03                             surprise 3.852  error  9.5  |  8.5  6.5 10.5  7.0 17.5 | right  85 %, length 45
+auraface 0.003                           surprise 3.762  error  4.5  |  2.5  3.5 13.5  8.5 12.5 | right  77 %, length 16
+auraface 0.03                            surprise 3.496  error  5.5  |  4.5  2.5  9.5  7.5 11.0 | right  94 %, length 40
+siglip_near 0.003 + FairFace             surprise 3.296  error  3.5  |  2.5  3.5 12.5  6.5  5.0 | right  91 %, length 22
+siglip_near 0.003                        surprise 3.170  error  3.5  |  2.5  2.5  7.5  6.5  6.5 | right  82 %, length 12
+siglip_wide 0.003                        surprise 3.126  error  3.5  |  2.5  3.5  6.5  5.5  5.5 | right  85 %, length 12
+siglip_wide 0.03                         surprise 3.095  error  3.5  |  2.5  3.5  5.5  4.0  5.5 | right  95 %, length 22
+vision_near 0.003 + FairFace             surprise 3.504  error  4.5  |  2.5  4.5 15.5  9.5  7.5 | right  90 %, length 26
+vision_near 0.003                        surprise 3.539  error  3.5  |  2.5  2.5  7.5  7.5  8.5 | right  75 %, length 11
+vision_wide 0.003                        surprise 3.435  error  3.5  |  2.5  3.5  9.5  7.5  6.5 | right  73 %, length 10
+vision_wide 0.03                         surprise 3.128  error  3.5  |  2.5  3.5  7.5  5.5  5.5 | right  90 %, length 17
+faces, people for each range [(172, 46), (87, 36), (35, 20), (56, 27), (74, 30)]
+under 40: before 1990 36 after 2010 231
+arcface-0.003-0          even surprise 5.164 lean  +4.5  +0.5  +0.5  -3.5 -18.5 | same person: right order  54 %,  0.7 for 10 years | under 40, old photos  +8.5, new  +2.5
+arcface-0.03-0           even surprise 4.145 lean  +8.5  +6.5  +5.5  -3.0 -17.5 | same person: right order  57 %,  0.9 for 10 years | under 40, old photos +13.0, new  +7.5
+auraface-0.003-0         even surprise 4.267 lean  +2.5  -2.5  +7.5  -3.0 -12.5 | same person: right order  61 %,  0.8 for 10 years | under 40, old photos +10.0, new  +0.5
+auraface-0.03-0          even surprise 3.786 lean  +4.5  +0.5  +8.5  -4.5 -11.0 | same person: right order  67 %,  2.0 for 10 years | under 40, old photos +12.5, new  +3.5
+siglip_near-0.003-0      even surprise 3.439 lean  +2.0  -0.5  +3.5  -0.5  -1.0 | same person: right order  87 %,  7.7 for 10 years | under 40, old photos  +9.0, new  +0.5
+siglip_near-0.003-1      even surprise 3.564 lean  +1.5  -2.5  +7.5  +4.0  +0.5 | same person: right order  89 %,  6.2 for 10 years | under 40, old photos  +4.5, new  +0.5
+siglip_wide-0.003-0      even surprise 3.411 lean  +1.5  -1.5  +4.5  -0.5  -3.0 | same person: right order  87 %,  7.2 for 10 years | under 40, old photos  +8.0, new  +0.5
+siglip_wide-0.03-0       even surprise 3.299 lean  +2.5  -0.5  +2.5  +0.5  -2.5 | same person: right order  90 %,  6.8 for 10 years | under 40, old photos  +9.0, new  +1.5
+vision_near-0.003-0      even surprise 3.945 lean  +1.5  -1.5  +0.5  +2.5  -5.5 | same person: right order  82 %,  6.9 for 10 years | under 40, old photos  +7.0, new  +0.5
+vision_near-0.003-1      even surprise 3.811 lean  +1.5  -2.5  +7.5  +5.5  -1.5 | same person: right order  80 %,  5.9 for 10 years | under 40, old photos  +2.5, new  +0.5
+vision_wide-0.003-0      even surprise 3.800 lean  +1.5  -1.5  +4.5  +1.5  -3.5 | same person: right order  82 %,  6.5 for 10 years | under 40, old photos +10.5, new  +0.5
+vision_wide-0.03-0       even surprise 3.349 lean  +1.5  -1.5  +4.5  +1.0  -3.5 | same person: right order  87 %,  6.5 for 10 years | under 40, old photos +10.0, new  +0.5

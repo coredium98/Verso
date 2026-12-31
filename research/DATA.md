@@ -25,6 +25,12 @@ A row is one photo. For studies 1 and 3, a **photographer** is one collection: u
 | 7. Open models      | exam, events    | 40     | 2,773  | 313    |
 |                     | training, faces | 27     | 378    |        |
 |                     | exam, faces     | 60     | 815    |        |
+| 8. Age of a face    | training        | 60     | 336    |        |
+|                     | validation      | 18     | 214    |        |
+|                     | exam            | 100    | 851    |        |
+|                     | children        | 81     | 162    |        |
+
+Study 8 also trains on the people of study 7 and on 18,351 faces of [FairFace](https://github.com/joojs/fairface) (CC BY 4.0), whose ages were judged by people. Its children are 40 for training, 9 for validation and 32 for the exam, under 18 on the photo and adults today. Many photos were left out later, because no face or not the right one was found.
 
 Study 3 also trains on the 40 photographers of study 1, called `dev` in the scripts. In study 3, the part `people` served only for training, and its results use the first 12. [Study 5](5-same-event-paper/PROTOCOL.md) keeps these 12 in training. It splits the others, and those still to be found, between training, validation and test.
 
@@ -68,4 +74,4 @@ Some photos could not be downloaded, so a script can count a few less.
 - Use it to recognize or follow the people in the photos.
 - Publish face prints made from it.
 - Use the parts `validation` and `test` of study 3 as an exam. They were opened on 2026-12-30, for study 5.
-- Use the exam of study 7 as an exam again. It was opened on the same day.
+- Use the exam of study 7 as an exam again. It was opened on the same day. That of study 8 was opened on 2026-12-31.

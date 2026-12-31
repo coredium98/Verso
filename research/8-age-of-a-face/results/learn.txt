@@ -1,0 +1,24 @@
+siglip near 0.01 adults 
+    even surprise 3.322  error  4.8 (+2 -0 +4 +0 -2) | right 89 %, length 19 | 10 years: 7.2, order 88 % | under 40, before 1990 +9.0, after 2010 +0.5 | gray 2.0, blurred 1.0, faded 1.0
+siglip near 0.01 fairface 
+    even surprise 4.659  error  8.9 (+6 +2 +14 +2 -4) | right 79 %, length 34 | 10 years: 4.0, order 80 % | under 40, before 1990 +14.5, after 2010 +4.5 | gray 1.0, blurred 2.0, faded 1.0
+siglip near 0.01 adults+fairface 10 
+    even surprise 3.464  error  6.1 (+2 -2 +4 +4 +0) | right 89 %, length 24 | 10 years: 7.3, order 88 % | under 40, before 1990 +5.5, after 2010 +0.5 | gray 1.0, blurred 1.0, faded 1.0
+siglip near 0.01 adults+fairface+aged 10 
+    even surprise 3.511  error  6.1 (+2 -2 +8 +4 +0) | right 89 %, length 25 | 10 years: 6.5, order 88 % | under 40, before 1990 +5.5, after 2010 +0.5 | gray 1.0, blurred 1.0, faded 1.0
+siglip wide 0.01 adults 
+    even surprise 3.283  error  4.3 (+2 -2 +4 +0 -2) | right 90 %, length 18 | 10 years: 6.8, order 88 % | under 40, before 1990 +9.0, after 2010 +0.5 | gray 1.0, blurred 1.0, faded 1.0, hidden 2.0 (error 8.6)
+siglip wide 0.01 adults+fairface+aged 10 
+    even surprise 3.472  error  5.9 (+2 -2 +8 +6 -0) | right 89 %, length 25 | 10 years: 6.5, order 88 % | under 40, before 1990 +7.0, after 2010 +0.5 | gray 1.0, blurred 2.0, faded 1.0, hidden 2.0 (error 10.2)
+vision near 0.01 adults 
+    even surprise 3.605  error  5.3 (+2 -0 +0 +3 -5) | right 82 %, length 19 | 10 years: 6.7, order 83 % | under 40, before 1990 +8.0, after 2010 +1.5 | gray 3.0, blurred 2.5, faded 1.0
+vision near 0.01 fairface 
+    even surprise 4.714  error  9.7 (+4 -0 +8 +2 -5) | right 83 %, length 36 | 10 years: 5.2, order 78 % | under 40, before 1990 +5.0, after 2010 +1.5 | gray 2.0, blurred 4.0, faded 1.0
+vision near 0.01 adults+fairface 10 
+    even surprise 3.658  error  7.7 (+2 -2 +6 +6 -1) | right 87 %, length 26 | 10 years: 6.2, order 81 % | under 40, before 1990 +2.5, after 2010 +0.5 | gray 2.0, blurred 2.0, faded 1.0
+vision near 0.01 adults+fairface+aged 10 
+    even surprise 3.710  error  7.5 (+2 -2 +8 +5 -0) | right 87 %, length 26 | 10 years: 6.1, order 80 % | under 40, before 1990 +2.5, after 2010 +0.5 | gray 1.0, blurred 3.0, faded 1.0
+vision wide 0.01 adults 
+    even surprise 3.458  error  5.5 (+2 -2 +4 +2 -4) | right 81 %, length 17 | 10 years: 7.0, order 85 % | under 40, before 1990 +9.5, after 2010 +0.5 | gray 2.0, blurred 2.0, faded 1.0, hidden 2.0 (error 9.7)
+vision wide 0.01 adults+fairface+aged 10 
+    even surprise 3.502  error  6.5 (+2 -4 +4 +4 -1) | right 87 %, length 23 | 10 years: 7.4, order 85 % | under 40, before 1990 +6.0, after 2010 -0.5 | gray 1.0, blurred 2.0, faded 1.0, hidden 2.0 (error 10.1)

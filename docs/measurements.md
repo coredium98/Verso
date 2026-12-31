@@ -98,6 +98,8 @@ The score is better by 26.6 on a Mac (18.0 to 35.0) and by 46.4 on Windows (27.3
 
 **What the trial in the app showed.** The measure had put the photos outside any subfolder. In a folder that mixes many years, the folder counted as a proof: on validation, 65 % of the periods were right instead of 86 % (44 % with 1.32.1). A folder now counts only when three quarters of its dates are within 5 years of the middle one. The people of the test were measured again to check the final code, not to choose: the results of the table hold, in a mixed folder or not. In a mixed folder, 1.32.1 was right 49 % of the time on a Mac and 35 % on Windows.
 
+**Measured again on new people (1.37.0).** The exam of [study 8](../research/8-age-of-a-face/README.md) used the same calculation, with 10 dated photos and the year of birth. The periods of adults were right for 83 % on a Mac (49 people) and 74 % on Windows (55 people), with a usual length of 31 years. Windows is just under the 75 % that this rule asked for.
+
 **A mistake of the measure.** The first run on the test counted one group of four people twice and left another one out, then stopped before Windows. The script was fixed and run again with the same frozen code. The first result on a Mac was almost the same: 86 % of the periods right, and a score better by 25.8.
 
 ## A learned model for the same event (1.34.0, on a Mac)

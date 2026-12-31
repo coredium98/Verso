@@ -1,0 +1,80 @@
+win, exam: no dated photo of the person
+   18 and older               607 photos,  96 people | answers  86 % | right 75 % (69 to 80)      | length  23 | middle age off by  6.5, shift -1.5
+   under 18                    51 photos,  31 people | answers  98 % | right 80 % (68 to 90)      | length  13 | middle age off by  5.5, shift +5.5
+      under 13                 15 photos,  11 people | answers  93 % | right 71 % (45 to 93)      | length  26 | middle age off by  5.5, shift +5.5
+      13 to 17                 36 photos,  25 people | answers 100 % | right 83 % (71 to 94)      | length  12 | middle age off by  5.5, shift +5.5
+   everyone                   658 photos, 121 people | answers  87 % | right 75 % (70 to 80)      | length  23 | middle age off by  6.5, shift -1.0
+      18 to 34                111 photos,  45 people | answers  96 % | right 79 % (71 to 86)      | length  20 | middle age off by  5.5, shift +1.5
+      35 to 59                249 photos,  77 people | answers  82 % | right 71 % (62 to 79)      | length  22 | middle age off by  7.5, shift -3.5
+      60 to 100               247 photos,  63 people | answers  85 % | right 77 % (68 to 84)      | length  26 | middle age off by  6.5, shift -3.5
+   18+, black and white       148 photos,  41 people | answers  91 % | right 73 % (63 to 82)      | length  21 | middle age off by  6.5, shift -0.5
+   18+, color                 459 photos,  89 people | answers  84 % | right 75 % (69 to 81)      | length  24 | middle age off by  6.5, shift -2.5
+   18+, before 1980           139 photos,  36 people | answers  90 % | right 74 % (65 to 83)      | length  21 | middle age off by  5.5, shift +1.5
+   18+, 1980 and later        468 photos,  89 people | answers  84 % | right 75 % (68 to 81)      | length  24 | middle age off by  7.5, shift -3.5
+   18 to 39, before 1990       80 photos,  30 people | answers 100 % | right 86 % (79 to 94)      | length  21 | middle age off by  5.5, shift +5.5
+   18 to 39, 1990 and later    81 photos,  26 people | answers  91 % | right 69 % (55 to 81)      | length  17 | middle age off by  5.5, shift -4.5
+mac, exam: no dated photo of the person
+   18 and older               607 photos,  96 people | answers  55 % | right 74 % (67 to 81)      | length  26 | middle age off by  8.5, shift -2.5
+   under 18                    51 photos,  31 people | answers  84 % | right 81 % (70 to 92)      | length  14 | middle age off by  6.5, shift +6.5
+      under 13                 15 photos,  11 people | answers  73 % | right 73 % (44 to 93)      | length  32 | middle age off by 12.5, shift +12.5
+      13 to 17                 36 photos,  25 people | answers  89 % | right 84 % (73 to 95)      | length  13 | middle age off by  6.5, shift +6.5
+   everyone                   658 photos, 121 people | answers  57 % | right 75 % (68 to 81)      | length  26 | middle age off by  8.5, shift -1.5
+      18 to 34                111 photos,  45 people | answers  75 % | right 84 % (75 to 92)      | length  25 | middle age off by  6.5, shift +2.5
+      35 to 59                249 photos,  77 people | answers  48 % | right 59 % (47 to 72)      | length  28 | middle age off by 10.5, shift -4.5
+      60 to 100               247 photos,  63 people | answers  53 % | right 81 % (72 to 88)      | length  26 | middle age off by  7.5, shift -2.5
+   18+, black and white       148 photos,  41 people | answers  57 % | right 78 % (66 to 89)      | length  30 | middle age off by  8.5, shift -0.5
+   18+, color                 459 photos,  89 people | answers  54 % | right 73 % (64 to 81)      | length  25 | middle age off by  7.5, shift -2.5
+   18+, before 1980           139 photos,  36 people | answers  58 % | right 80 % (68 to 91)      | length  30 | middle age off by  8.5, shift +1.5
+   18+, 1980 and later        468 photos,  89 people | answers  54 % | right 72 % (63 to 80)      | length  25 | middle age off by  8.5, shift -3.5
+   18 to 39, before 1990       80 photos,  30 people | answers  68 % | right 93 % (86 to 98)      | length  30 | middle age off by  7.0, shift +5.5
+   18 to 39, 1990 and later    81 photos,  26 people | answers  77 % | right 71 % (58 to 83)      | length  17 | middle age off by  5.5, shift -3.5
+win, exam: 55 people, 482 photos, left out {'no_face': 97, 'several': 125, 'other': 12}, age read on 99 %
+   18 and older (475 photos)
+      today: answers 100 %, right  74 %, length  31, score 54.5
+      age:   answers  97 %, right  71 %, length  21, score 40.0
+      length, both answer: -8.5 (-9.6 to -7.3) | score: -14.6 (-20.7 to -8.6) | right, both answer: -4.9 (-10.1 to +0.4) points
+   under 18 (7 photos)
+      today: answers 100 %, right  57 %, length  33, score 126.6
+      age:   answers  86 %, right  22 %, length  20, score 99.1
+      length, both answer: -11.5 (-14.5 to -0.3) | score: -27.4 (-128.3 to +12.9) | right, both answer: -44.4 (-66.7 to +33.3) points
+   everyone (482 photos)
+      today: answers 100 %, right  74 %, length  31, score 55.6
+      age:   answers  96 %, right  71 %, length  21, score 40.8
+      length, both answer: -8.5 (-9.7 to -7.3) | score: -14.7 (-20.9 to -8.8) | right, both answer: -5.4 (-10.7 to +0.0) points
+   18+, age read (470 photos)
+      today: answers 100 %, right  74 %, length  31, score 54.2
+      age:   answers  97 %, right  71 %, length  21, score 39.5
+      length, both answer: -8.6 (-9.7 to -7.4) | score: -14.7 (-20.9 to -8.7) | right, both answer: -4.9 (-10.3 to +0.4) points
+   18+, before 1980 (123 photos)
+      today: answers 100 %, right  64 %, length  34, score 80.8
+      age:   answers  93 %, right  73 %, length  21, score 42.6
+      length, both answer: -10.1 (-12.4 to -7.1) | score: -38.2 (-60.7 to -22.9) | right, both answer: +4.1 (-5.0 to +16.3) points
+   18+, 1980 and later (352 photos)
+      today: answers 100 %, right  78 %, length  30, score 45.4
+      age:   answers  98 %, right  71 %, length  21, score 39.1
+      length, both answer: -7.9 (-9.2 to -6.7) | score: -6.3 (-11.7 to -0.8) | right, both answer: -7.8 (-13.6 to -2.3) points
+mac, exam: 49 people, 430 photos, left out {'no_face': 102, 'several': 132, 'other': 37}, age read on 90 %
+   18 and older (424 photos)
+      today: answers  97 %, right  83 %, length  31, score 41.5
+      age:   answers  97 %, right  82 %, length  27, score 38.5
+      length, both answer: -2.6 (-3.2 to -1.9) | score: -3.0 (-4.6 to -1.3) | right, both answer: -0.8 (-2.2 to +0.6) points
+   under 18 (6 photos)
+      today: answers 100 %, right  67 %, length  29, score 108.9
+      age:   answers 100 %, right  67 %, length  28, score 101.4
+      length, both answer: -2.4 (-3.8 to +0.2) | score: -7.4 (-22.2 to -1.7) | right, both answer: +0.0 (+0.0 to +0.0) points
+   everyone (430 photos)
+      today: answers  97 %, right  83 %, length  31, score 42.4
+      age:   answers  97 %, right  82 %, length  27, score 39.4
+      length, both answer: -2.6 (-3.2 to -1.9) | score: -3.0 (-4.6 to -1.4) | right, both answer: -0.8 (-2.2 to +0.6) points
+   18+, age read (384 photos)
+      today: answers  98 %, right  83 %, length  30, score 40.0
+      age:   answers  99 %, right  82 %, length  26, score 36.7
+      length, both answer: -2.8 (-3.5 to -2.1) | score: -3.3 (-5.1 to -1.5) | right, both answer: -0.9 (-2.4 to +0.6) points
+   18+, before 1980 (109 photos)
+      today: answers  94 %, right  77 %, length  33, score 53.3
+      age:   answers  95 %, right  81 %, length  29, score 49.4
+      length, both answer: -2.8 (-4.1 to -1.3) | score: -3.9 (-7.3 to +0.3) | right, both answer: +4.3 (+0.6 to +9.7) points
+   18+, 1980 and later (315 photos)
+      today: answers  97 %, right  85 %, length  29, score 37.4
+      age:   answers  98 %, right  83 %, length  26, score 34.8
+      length, both answer: -2.5 (-3.3 to -1.7) | score: -2.6 (-4.1 to -1.3) | right, both answer: -2.5 (-4.7 to -0.5) points
