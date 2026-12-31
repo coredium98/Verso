@@ -16,9 +16,12 @@ All notable changes to Verso are documented in this file.
 
 ### Not measured
 
+- **People and events on Windows were not tried on a real PC yet.** The installers were only started on a computer of GitHub. If something is slow or looks wrong, please open an issue.
 - Speed and memory on a PC. On a Mac, SigLIP 2 reads a photo in about 40 milliseconds and Verso then takes about 250 MB.
 
 ## [1.36.0] - 2026-12-30
+
+Never offered alone: these changes came out with 1.37.0.
 
 ### Added
 
