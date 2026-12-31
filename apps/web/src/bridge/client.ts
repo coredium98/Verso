@@ -11,6 +11,7 @@ import type {
   BackupStatusDTO,
   AnswerSourceDTO,
   AnsweredQuestionnaireDTO,
+  BirthYearsDTO,
   ContactListDTO,
   QuestionnairePayloadDTO,
   QuestionnaireResultDTO,
@@ -283,6 +284,20 @@ export type BridgeCommandMap = {
     result: ApplePhotosResultDTO;
   };
   setBirthYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
+  setBirthYears: {
+    payload: { people: Array<{ name: string; year: number }> };
+    result: AppSnapshot;
+  };
+  findBirthYears: {
+    /** `ask` lets macOS ask for its contacts. */
+    payload: {
+      ruleID?: string;
+      relativeSubfolderPath?: string | null;
+      names?: string[];
+      ask?: boolean;
+    };
+    result: BirthYearsDTO;
+  };
   setDeathYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
   rotateMediaLossless: {
     payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };
@@ -737,6 +752,8 @@ class NativeOrPreviewTransport implements BridgeTransport {
       }
       case "findEvents":
         return { groups: [], unclearFolders: [] } as BridgeCommandMap[K]["result"];
+      case "findBirthYears":
+        return { people: [], canAsk: false } as unknown as BridgeCommandMap[K]["result"];
       case "findPrintedDates":
         return [] as unknown as BridgeCommandMap[K]["result"];
       case "estimatePhotoDate":
@@ -836,7 +853,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
       case "getContactList":
       case "importContacts":
       case "clearContacts":
-        return { count: 0, addedCount: null } as BridgeCommandMap[K]["result"];
+        return { count: 0, birthYearCount: 0, addedCount: null } as BridgeCommandMap[K]["result"];
       case "findLostPhotos":
         return { moments: [], earlierFolder: null } as BridgeCommandMap[K]["result"];
       case "getBackupStatus":

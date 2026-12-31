@@ -82,3 +82,105 @@ fn keeps_the_names_once_suggests_them_and_forgets_them() {
     assert!(!fs::read_to_string(folder.0.join("contacts.backup.json")).unwrap().contains("Lou"));
     assert_eq!(Contacts::new(Some(store)).count(), 0);
 }
+
+fn births(found: Vec<Contact>) -> Vec<Option<i32>> {
+    found.into_iter().map(|contact| contact.birth_year).collect()
+}
+
+#[test]
+fn reads_the_birth_year_of_a_card_only_when_it_has_one() {
+    for (line, expected) in [
+        ("BDAY:1952-04-15", Some(1952)),
+        ("BDAY:19520415", Some(1952)),
+        ("BDAY;VALUE=date:1952-04-15", Some(1952)),
+        ("item1.BDAY:19520415T000000Z", Some(1952)),
+        ("BDAY:1952-04-15T10:30:00-05:00", Some(1952)),
+        ("BDAY:1952", Some(1952)),
+        ("BDAY;X-APPLE-OMIT-YEAR=1604:1604-04-15", None),
+        ("BDAY:--04-15", None),
+        ("BDAY:--0415", None),
+        ("BDAY:---15", None),
+        ("BDAY:", None),
+        ("BDAY:2999-01-01", None),
+        ("ANNIVERSARY:1975-06-21", None),
+    ] {
+        let card = format!("BEGIN:VCARD\nFN:Louise\n{line}\nEND:VCARD\n");
+        assert_eq!(births(vcard::read(&card)), [expected], "{line}");
+    }
+}
+
+#[test]
+fn reads_the_birth_year_of_a_table_in_english_and_in_french() {
+    for (header, cell, expected) in [
+        ("Birthday", "1952-04-15", Some(1952)),
+        ("Birthday", "4/15/1952", Some(1952)),
+        ("Anniversaire", "15/04/1952", Some(1952)),
+        ("Date de naissance", "15 avril 1952", Some(1952)),
+        ("Anniversaire", " --04-15", None),
+        ("Birthday", "0/0/00", None),
+        // It can be 1952 or 2052 for the next reader: nothing is invented.
+        ("Anniversaire", "15/04/52", None),
+        ("Anniversary", "1975-06-21", None),
+        ("Anniversaire de mariage", "1975-06-21", None),
+    ] {
+        let table = format!("First Name,{header}\nLouise,{cell}\n");
+        assert_eq!(births(csv::read(&table)), [expected], "{header}: {cell}");
+    }
+}
+
+#[test]
+fn a_second_import_completes_the_contacts() {
+    let folder = Folder::new();
+    let store = folder.0.join("contacts.json");
+    // The file of an earlier version has no year.
+    fs::write(&store, r#"[{"name":"Louise Tremblay","nickname":"Lou"}]"#).unwrap();
+    let contacts = Contacts::new(Some(store.clone()));
+    let table = "Name,Nickname,Birthday\nLouise Tremblay,Lou,1952-04-15\nJean Roy,,1930-01-01\n\
+        Jean Roy,,1961-01-01\nJean Roy,,\n";
+    assert_eq!(folder.import(&contacts, "a.csv", table.as_bytes()), Ok(2));
+    assert_eq!(folder.import(&contacts, "a.csv", table.as_bytes()), Ok(0));
+    let contacts = Contacts::new(Some(store.clone()));
+    assert_eq!((contacts.count(), contacts.birth_year_count()), (3, 3));
+    assert_eq!(contacts.search("jean"), ["Jean Roy"]);
+    // The day stays in the address book.
+    assert!(!fs::read_to_string(store).unwrap().contains("04-15"));
+}
+
+#[test]
+fn finds_a_birth_by_name_by_nickname_and_by_place_in_the_family() {
+    let contact = |name: &str, nickname: &str, birth_year| Contact {
+        name: name.into(),
+        nickname: nickname.into(),
+        birth_year,
+    };
+    let contacts = [
+        contact("Louise Tremblay", "Lou, Mamie Lou", Some(1952)),
+        contact("Jean Roy", "", Some(1961)),
+        contact("Jean Roy", "", Some(1930)),
+        contact("Jean Roy", "Jeannot", Some(1930)),
+        contact("Zoé Roy", "", None),
+        contact("", "Fred", Some(1604)),
+    ];
+    let relation = |words: &[&str], name: &str| Relation {
+        words: words.iter().map(|word| word.to_string()).collect(),
+        name: name.into(),
+    };
+    let relations = [
+        relation(&["Mother", "mère"], "Louise Tremblay"),
+        relation(&["Grandfather"], "Jean Roy"),
+        relation(&["parrain"], "Jeannot"),
+    ];
+    let years = |name: &str| -> Vec<i32> {
+        birth_choices(name, &contacts, &relations).iter().map(|choice| choice.year).collect()
+    };
+    for name in ["louise tremblay", "Lou", "mamie lou", "Maman", "Mom", "mère"] {
+        assert_eq!(years(name), [1952], "{name}");
+    }
+    assert_eq!(years("Jean Roy"), [1930, 1961]);
+    assert_eq!((years("Grand-papa"), years("Parrain")), (vec![1930, 1961], vec![1930]));
+    // A first name alone can be anyone.
+    for name in ["Louise", "Papa", "Zoé Roy", "Fred", ""] {
+        assert!(years(name).is_empty(), "{name}");
+    }
+    assert_eq!(birth_choices("Maman", &contacts, &relations)[0].contact, "Louise Tremblay");
+}

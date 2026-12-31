@@ -58,6 +58,9 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
             if (req.command === "findEvents") {
               return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
             }
+            if (req.command === "findBirthYears") {
+              return JSON.stringify({ ok: true, data: { people: [], canAsk: false } });
+            }
             if (req.command === "findPrintedDates") {
               return JSON.stringify({ ok: true, data: [] });
             }

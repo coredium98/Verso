@@ -1,5 +1,6 @@
 //! Business cards (`.vcf`), as phones, Google and Apple write them: RFC 6350 and older versions.
 
+use super::births::birth_year;
 use super::Contact;
 
 pub fn read(text: &str) -> Vec<Contact> {
@@ -17,6 +18,8 @@ pub fn read(text: &str) -> Vec<Contact> {
             "BEGIN" => card = Card::default(),
             "FN" => card.full = unescape(&value),
             "N" => card.parts = split_parts(&value).iter().map(|part| unescape(part)).collect(),
+            // `X-APPLE-OMIT-YEAR=1604` comes with a year that no one alive has: it is refused too.
+            "BDAY" => card.birth_year = birth_year(&unescape(&value)),
             "NICKNAME" => card.nickname = unescape(&value),
             "END" => contacts.extend(std::mem::take(&mut card).into_contact()),
             _ => {}
@@ -31,12 +34,13 @@ struct Card {
     /// Family name, given name, then additional names.
     parts: Vec<String>,
     nickname: String,
+    birth_year: Option<i32>,
 }
 
 impl Card {
     fn into_contact(self) -> Option<Contact> {
         let part = |index: usize| self.parts.get(index).map_or("", String::as_str);
-        Contact::new(&self.full, [part(1), part(2), part(0)], &self.nickname)
+        Contact::new(&self.full, [part(1), part(2), part(0)], &self.nickname, self.birth_year)
     }
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
-import type { DateEstimateDTO, MediaMetadataDTO } from "../types/domain";
+import type { BirthProposalDTO, DateEstimateDTO, MediaMetadataDTO } from "../types/domain";
 import { hasPhotoDate, isLocalPhoto } from "../utils/photoFields";
 import type { RunCommand } from "./usePhotoFiles";
 import { useAIIndexRevision } from "./useAIIndexRevision";
@@ -8,6 +8,8 @@ import { useScopedState } from "./useScopedState";
 
 /** Moving quickly from photo to photo asks for nothing. */
 const PAUSE_BEFORE_ESTIMATE_MS = 200;
+
+const NO_BIRTHS: BirthProposalDTO[] = [];
 
 export type SaveLifeYear = (
   command: "setBirthYear" | "setDeathYear",
@@ -25,6 +27,7 @@ export function useDateEstimate(
   const isRefused = filePath !== null && dismissedKeys.has(estimateDismissKey(filePath));
   const revision = useAIIndexRevision();
   const [estimate, setEstimate] = useScopedState<DateEstimateDTO | null>(filePath, null);
+  const [births, setBirths] = useScopedState<BirthProposalDTO[]>(filePath, NO_BIRTHS);
   const [lifeChanges, setLifeChanges] = useState(0);
   // Naming someone in the photo adds a clue.
   const version = `${revision}::${lifeChanges}::${photo?.modifiedAtUnixMs ?? 0}`;
@@ -35,8 +38,15 @@ export function useDateEstimate(
     const timer = window.setTimeout(() => {
       versoBridge
         .invoke("estimatePhotoDate", { filePath })
-        .then((found) => {
-          if (isWanted) setEstimate(found);
+        .then(async (found) => {
+          if (!isWanted) return;
+          setEstimate(found);
+          const names = (found?.people ?? [])
+            .filter(({ birthYear }) => birthYear === null)
+            .map(({ name }) => name);
+          if (names.length === 0) return;
+          const { people } = await versoBridge.invoke("findBirthYears", { names });
+          if (isWanted) setBirths(people);
         })
         // The person can still write a date.
         .catch(() => {});
@@ -45,7 +55,7 @@ export function useDateEstimate(
       isWanted = false;
       window.clearTimeout(timer);
     };
-  }, [filePath, isRefused, setEstimate, version]);
+  }, [filePath, isRefused, setBirths, setEstimate, version]);
 
   const setLifeYear: SaveLifeYear = useCallback(
     async (command, name, year) => {
@@ -55,7 +65,7 @@ export function useDateEstimate(
     [runCommand],
   );
 
-  return { estimate: isRefused ? null : estimate, setLifeYear };
+  return { estimate: isRefused ? null : estimate, births, setLifeYear };
 }
 
 export type PhotoDateEstimate = ReturnType<typeof useDateEstimate>;

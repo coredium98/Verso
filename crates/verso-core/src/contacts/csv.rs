@@ -1,5 +1,6 @@
 //! A table of contacts, such as those of Google Contacts and Outlook.
 
+use super::births::birth_year;
 use super::Contact;
 use crate::naming::search_key;
 
@@ -10,6 +11,17 @@ const GIVEN: &[&str] = &["firstname", "givenname", "prenom"];
 const MIDDLE: &[&str] = &["middlename", "additionalname", "deuxiemeprenom"];
 const FAMILY: &[&str] = &["lastname", "familyname", "surname", "nom", "nomdefamille"];
 const NICKNAME: &[&str] = &["nickname", "surnom"];
+/// In English, "Anniversary" is the day of a wedding: it is not here.
+const BIRTH: &[&str] = &[
+    "birthday",
+    "birthdate",
+    "dateofbirth",
+    "birthyear",
+    "anniversaire",
+    "naissance",
+    "datedenaissance",
+    "anneedenaissance",
+];
 
 pub fn read(text: &str) -> Vec<Contact> {
     let first_line = text.lines().next().unwrap_or_default();
@@ -19,15 +31,16 @@ pub fn read(text: &str) -> Vec<Contact> {
     let mut rows = rows(text, separator.unwrap_or(',')).into_iter();
     let headers: Vec<String> = rows.next().unwrap_or_default().iter().map(|h| simple(h)).collect();
     let column = |names: &[&str]| headers.iter().position(|header| names.contains(&header.as_str()));
-    let [full, given, middle, family, nickname] =
-        [FULL, GIVEN, MIDDLE, FAMILY, NICKNAME].map(column);
+    let [full, given, middle, family, nickname, birth] =
+        [FULL, GIVEN, MIDDLE, FAMILY, NICKNAME, BIRTH].map(column);
     // "Nom" alone is the whole name.
     let (full, family) = if given.is_none() { (full.or(family), None) } else { (full, family) };
     let read_row = |row: Vec<String>| {
         let cell = |column: Option<usize>| {
             column.and_then(|column| row.get(column)).map_or("", String::as_str)
         };
-        Contact::new(cell(full), [given, middle, family].map(cell), cell(nickname))
+        let names = [given, middle, family].map(cell);
+        Contact::new(cell(full), names, cell(nickname), birth_year(cell(birth)))
     };
     rows.filter_map(read_row).collect()
 }

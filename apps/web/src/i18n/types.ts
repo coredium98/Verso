@@ -546,6 +546,7 @@ export interface TranslationCatalog {
   contactsImport: string;
   contactsCount: string;
   contactsAdded: string;
+  contactsBirthYears: string;
   contactsForget: string;
   backupLabel: string;
   backupNote: string;
@@ -621,6 +622,19 @@ export interface TranslationCatalog {
   birthYearPlaceholder: string;
   deathYearLabel: string;
   deathYearPlaceholder: string;
+  birthFromContact: string;
+  birthConfirmOne: string;
+  birthsHeading: string;
+  birthsSubtitle: string;
+  birthsFound: string;
+  birthsOpen: string;
+  birthsHint: string;
+  birthsSeveral: string;
+  birthsOlderPhoto: string;
+  birthsConfirm: string;
+  birthsDoneNotice: string;
+  birthsAskMac: string;
+  birthsAskMacAction: string;
   suggestionCaptionLabel: string;
   similarSceneBannerTitle: string;
   similarSceneApplyButton: string;

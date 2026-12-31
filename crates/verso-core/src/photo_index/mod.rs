@@ -20,6 +20,7 @@ pub use dating::{estimate_date, DateEstimate, LifeYears, Lives};
 pub use events::{find_events, EventClue, EventGroup, Events};
 pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
+pub(crate) use people::people_in;
 pub use printed_dates::{
     find_printed_dates, DateDoubt, FolderOrder, PrintedDatesChoice, PrintedDatesChoices, PrintedDatesFolder,
     PrintedDatesTrust, PrintedDay,

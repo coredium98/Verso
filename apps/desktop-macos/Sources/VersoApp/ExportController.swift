@@ -3,6 +3,29 @@ import UniformTypeIdentifiers
 import VersoMetadata
 import VersoSystem
 
+/// Everyone in a folder or an album, or only some people. The contacts are added here.
+struct BirthYearsRequest: Codable, Sendable {
+    let ruleID: String?
+    let relativeSubfolderPath: String?
+    let names: [String]?
+    let ask: Bool?
+    var contacts: [AppleContactsService.Card] = []
+    var relations: [AppleContactsService.Relation] = []
+    var canAsk = false
+
+    private enum CodingKeys: String, CodingKey {
+        case ruleID, relativeSubfolderPath, names, ask, contacts, relations, canAsk
+    }
+
+    init(from decoder: any Decoder) throws {
+        let sent = try decoder.container(keyedBy: CodingKeys.self)
+        ruleID = try sent.decodeIfPresent(String.self, forKey: .ruleID)
+        relativeSubfolderPath = try sent.decodeIfPresent(String.self, forKey: .relativeSubfolderPath)
+        names = try sent.decodeIfPresent([String].self, forKey: .names)
+        ask = try sent.decodeIfPresent(Bool.self, forKey: .ask)
+    }
+}
+
 /// Opens the panels of macOS to save albums, inventories and copies, or to read contacts.
 @MainActor
 final class ExportController {
@@ -146,6 +169,16 @@ final class ExportController {
 
     func importedContacts(matching query: String) async throws -> [String] {
         try await core.inBackground { try $0.call("searchImportedContacts", query) }
+    }
+
+    /// The birth years that Contacts and the imported files give to the people of the photos.
+    func findBirthYears(_ request: BirthYearsRequest) async throws -> CoreJSON {
+        var request = request
+        // Only a click opens the question of macOS.
+        if request.ask == true { await PrivacyAccess.contacts.ask() }
+        (request.contacts, request.relations) = await AppleContactsService.birthCards()
+        request.canAsk = PrivacyAccess.contacts.status == .notAsked
+        return try await core.inBackground { [request] in try $0.callJSON("findBirthYears", request) }
     }
 
     /// Asks where to keep the second copy of the watched folders.

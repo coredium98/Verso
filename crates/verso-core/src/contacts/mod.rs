@@ -1,16 +1,20 @@
 //! Names from the contacts of Google, Outlook or another service, read in the file it exports.
 //!
-//! Only the names are kept, on this computer. They are suggested when the person says who is in a
-//! photo, beside those that the system itself offers.
+//! Only the names and the birth years are kept, on this computer. The names are suggested when the
+//! person says who is in a photo, beside those that the system itself offers. The years are proposed
+//! to date photos.
 
+mod births;
 mod csv;
 mod vcard;
+
+pub use births::{birth_choices, BirthChoice, Relation};
 
 use crate::naming::search_key;
 use crate::rules::Problem;
 use crate::state_store::StateStore;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -23,18 +27,27 @@ const MAX_SUGGESTIONS: usize = 12;
 pub struct Contact {
     pub name: String,
     pub nickname: String,
+    /// The day is not kept: only the year helps to date photos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub birth_year: Option<i32>,
 }
 
 impl Contact {
     /// None without any name: a card can only hold an address.
-    fn new(full: &str, parts: [&str; 3], nickname: &str) -> Option<Self> {
+    fn new(full: &str, parts: [&str; 3], nickname: &str, birth_year: Option<i32>) -> Option<Self> {
         let clean = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
         let name = match clean(full) {
             name if name.is_empty() => clean(&parts.join(" ")),
             name => name,
         };
         let nickname = clean(nickname);
-        (!name.is_empty() || !nickname.is_empty()).then_some(Self { name, nickname })
+        (!name.is_empty() || !nickname.is_empty()).then_some(Self { name, nickname, birth_year })
+    }
+
+    /// `name` is a search key.
+    fn is_called(&self, name: &str) -> bool {
+        let mut names = std::iter::once(self.name.as_str()).chain(self.nickname.split(','));
+        names.any(|known| search_key(known.trim()) == name) || search_key(&self.nickname) == name
     }
 
     fn key(&self) -> String {
@@ -58,6 +71,14 @@ impl Contacts {
         self.lock().len()
     }
 
+    pub fn birth_year_count(&self) -> usize {
+        self.lock().iter().filter(|contact| contact.birth_year.is_some()).count()
+    }
+
+    pub fn all(&self) -> Vec<Contact> {
+        self.lock().clone()
+    }
+
     /// Adds the names of a file to those already there. Returns how many were new.
     pub fn import(&self, file: &Path) -> Result<usize, Problem> {
         let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -77,10 +98,9 @@ impl Contacts {
             return Err(Problem::NoContacts { name });
         }
         let mut all = self.lock();
-        let mut known: HashSet<String> = all.iter().map(Contact::key).collect();
         let before = all.len();
         let mut next = all.clone();
-        next.extend(found.into_iter().filter(|contact| known.insert(contact.key())));
+        add(&mut next, found);
         self.save(&next)?;
         *all = next;
         Ok(all.len() - before)
@@ -116,6 +136,31 @@ impl Contacts {
     fn save(&self, all: &Vec<Contact>) -> Result<(), Problem> {
         let saved = self.store.as_ref().map_or(Ok(()), |store| store.save(all));
         saved.map_err(|detail| Problem::NotSaved { detail })
+    }
+}
+
+/// A contact that is already there only receives the birth year that it misses. With another year, it
+/// is someone else who has the same name.
+fn add(all: &mut Vec<Contact>, found: Vec<Contact>) {
+    let mut places: HashMap<String, Vec<usize>> = HashMap::new();
+    for (place, contact) in all.iter().enumerate() {
+        places.entry(contact.key()).or_default().push(place);
+    }
+    for contact in found {
+        let same = places.entry(contact.key()).or_default();
+        let is_known = !same.is_empty()
+            && (contact.birth_year.is_none()
+                || same.iter().any(|&place| all[place].birth_year == contact.birth_year));
+        if is_known {
+            continue;
+        }
+        match same.iter().find(|&&place| all[place].birth_year.is_none()) {
+            Some(&place) => all[place].birth_year = contact.birth_year,
+            None => {
+                same.push(all.len());
+                all.push(contact);
+            }
+        }
     }
 }
 

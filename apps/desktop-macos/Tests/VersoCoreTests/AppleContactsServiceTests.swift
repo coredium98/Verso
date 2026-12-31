@@ -79,6 +79,20 @@ struct AppleContactsServiceTests {
         #expect(decodedImg.height == 400)
     }
 
+    @Test("Gives the core the birth years and the family words of Contacts")
+    func readsBirthYearsAndFamilyWords() {
+        let cards = AppleContactsService.cards(of: [
+            .init(given: "Louise ", family: "Tremblay", nickname: "Lou", birthYear: 1932),
+            // Contacts can keep a birthday without its year.
+            .init(given: "Marc", family: "Roy"),
+        ])
+        #expect(cards == [.init(name: "Louise Tremblay", nickname: "Lou", birthYear: 1932)])
+        let mother = AppleContactsService.relation(label: CNLabelContactRelationMother, name: " Louise Tremblay")
+        #expect(mother.words.first == "Mother")
+        #expect(mother.name == "Louise Tremblay")
+        #expect(AppleContactsService.relation(label: "Maman", name: "Lou").words.contains("Maman"))
+    }
+
     @Test("Offers names found by name, nickname, relation or organization, once each")
     func offersNamesOfMatchingContacts() {
         let contacts: [AppleContactsService.ContactNames] = [

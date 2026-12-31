@@ -21,6 +21,55 @@ extension AppleContactsService {
         var organization = ""
         /// "mère Louise", in the language of the Mac.
         var relations: [String] = []
+        var birthYear: Int?
+    }
+
+    /// What the core needs to find when someone was born.
+    public struct Card: Encodable, Sendable, Equatable {
+        public let name: String
+        public let nickname: String
+        public let birthYear: Int
+    }
+
+    /// Someone of the family of the person who uses the Mac.
+    public struct Relation: Encodable, Sendable, Equatable {
+        /// "Mother" and "mère": the word of Contacts, and the one it shows.
+        public let words: [String]
+        public let name: String
+    }
+
+    /// The contacts that say in which year someone was born. Never asks for the access.
+    public static func birthCards() async -> (cards: [Card], relations: [Relation]) {
+        guard PrivacyAccess.contacts.status == .allowed else { return ([], []) }
+        return await Task.detached(priority: .userInitiated) {
+            (cards(of: contactNames()), familyOfTheOwner())
+        }.value
+    }
+
+    static func cards(of contacts: [ContactNames]) -> [Card] {
+        contacts.compactMap { contact in
+            guard let year = contact.birthYear else { return nil }
+            return Card(name: fullName(contact), nickname: trimmed(contact.nickname), birthYear: year)
+        }
+    }
+
+    /// Contacts writes its own words as `_$!<Mother>!$_`, and those of the person as they are.
+    static func relation(label: String?, name: String) -> Relation {
+        let label = label ?? ""
+        let word = label.replacing("_$!<", with: "").replacing(">!$_", with: "")
+        let shown = CNLabeledValue<NSString>.localizedString(forLabel: label)
+        return Relation(words: [word, shown], name: trimmed(name))
+    }
+
+    /// Only the card of the owner tells who "Mom" is.
+    private static func familyOfTheOwner() -> [Relation] {
+        let keys = [CNContactRelationsKey as CNKeyDescriptor]
+        let owner = try? CNContactStore().unifiedMeContactWithKeys(toFetch: keys)
+        return (owner?.contactRelations ?? []).map { relation(label: $0.label, name: $0.value.name) }
+    }
+
+    private static func fullName(_ contact: ContactNames) -> String {
+        [contact.given, contact.family].map(trimmed).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The names to offer, without repeats.
@@ -29,7 +78,7 @@ extension AppleContactsService {
         var seen = Set<String>()
         var names: [String] = []
         for contact in contacts where names.count < maxNames {
-            let full = [contact.given, contact.family].map(trimmed).filter { !$0.isEmpty }.joined(separator: " ")
+            let full = fullName(contact)
             let nickname = trimmed(contact.nickname)
             let organization = trimmed(contact.organization)
             let searched = [full, nickname, organization] + contact.relations
@@ -47,7 +96,7 @@ extension AppleContactsService {
     private static func contactNames() -> [ContactNames] {
         let keys = [
             CNContactGivenNameKey, CNContactFamilyNameKey, CNContactNicknameKey,
-            CNContactOrganizationNameKey, CNContactRelationsKey,
+            CNContactOrganizationNameKey, CNContactRelationsKey, CNContactBirthdayKey,
         ]
         let request = CNContactFetchRequest(keysToFetch: keys.map { $0 as CNKeyDescriptor })
         var contacts: [ContactNames] = []
@@ -61,7 +110,8 @@ extension AppleContactsService {
                     relations: contact.contactRelations.map { relation in
                         let label = CNLabeledValue<NSString>.localizedString(forLabel: relation.label ?? "")
                         return "\(label) \(relation.value.name)"
-                    }
+                    },
+                    birthYear: contact.birthday?.year
                 )
             )
         }

@@ -59,6 +59,8 @@
     "findPrintedDates",
     "setPrintedDatesChoice",
     "setBirthYear",
+    "setBirthYears",
+    "findBirthYears",
     "setDeathYear",
     "createAlbum",
     "renameAlbum",

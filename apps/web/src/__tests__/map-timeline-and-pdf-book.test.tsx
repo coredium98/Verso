@@ -75,6 +75,9 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
             if (msg.command === "findEvents") {
               return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
             }
+            if (msg.command === "findBirthYears") {
+              return JSON.stringify({ ok: true, data: { people: [], canAsk: false } });
+            }
             if (msg.command === "findPrintedDates") {
               return JSON.stringify({ ok: true, data: [] });
             }
