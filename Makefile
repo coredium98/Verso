@@ -1,4 +1,4 @@
-.PHONY: dev core face-models build check test lint format app dmg install setup-signing clean
+.PHONY: dev core local-models build check test lint format app dmg install setup-signing clean
 
 dev:
 	npm run dev
@@ -8,8 +8,8 @@ core:
 	./scripts/build-core.sh
 
 # The models of faces of the Windows app. The Rust tests read faces with them.
-face-models:
-	node scripts/fetch-face-models.mjs
+local-models:
+	node scripts/fetch-local-models.mjs
 
 build: core
 	npm run build
@@ -19,12 +19,12 @@ lint:
 	npm run lint
 	npm run typecheck
 
-test: core face-models
+test: core local-models
 	npm test
 	cargo test --workspace --locked
 	swift test
 
-check: core face-models
+check: core local-models
 	npm run hygiene
 	npm run format:check
 	npm run lint

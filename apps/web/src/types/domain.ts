@@ -348,7 +348,13 @@ export interface PersonLifeDTO {
 }
 
 /** Something clear in the photo that belongs to a time of the year. */
-export type SeasonSign = "christmas" | "halloween";
+export type SeasonSign =
+  | "christmas"
+  | "halloween"
+  /** The months are only given when the photo has a place. */
+  | "snow"
+  | "snowNovemberToApril"
+  | "snowMayToOctober";
 
 export interface DateEstimateDTO {
   filePath: string;

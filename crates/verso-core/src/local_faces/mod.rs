@@ -1,26 +1,25 @@
 //! Finds the faces of a photo and tells people apart, for the systems that cannot do it themselves.
 //!
 //! YuNet finds the faces, then AuraFace turns each one into numbers that are close for the same
-//! person. ONNX Runtime runs both. The three come with the app, see `scripts/fetch-face-models.mjs`.
+//! person. ONNX Runtime runs both. The three come with the app, see `scripts/fetch-local-models.mjs`.
 //! `research/7-open-models` tells how they were chosen and where every value below comes from.
 
 mod finder;
 mod straighten;
 
 use crate::grouping::l2_normalize;
+use crate::local_models::{lock, open_model, run, start_runtime, text, Runtime, Slot};
 use crate::photo_index::DetectedFace;
 use finder::{find, FoundFace, LONGEST};
 use image::imageops::{rotate270, rotate90, FilterType};
 use image::{DynamicImage, RgbImage};
-use ort::environment::Environment;
 use ort::session::Session;
-use ort::value::TensorRef;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::Mutex;
+use std::time::SystemTime;
 use straighten::{straighten, SIDE};
 
 /// Change it with every change of the results, so that the photos are analyzed again.
@@ -40,9 +39,6 @@ const SMALLEST_FACE: f64 = 40.0;
 
 /// With less, a detail that looks like a face would turn photos that are fine.
 const SURE_OF_THE_ROTATION: f32 = 0.8;
-
-/// The models take several hundred megabytes. They are closed when nobody needs them.
-const KEPT_OPEN: Duration = Duration::from_secs(60);
 
 /// What Verso did with the model that the person added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -121,7 +117,6 @@ struct Engine {
     model: &'static str,
     finder: Session,
     describer: Session,
-    last_use: Instant,
 }
 
 impl Engine {
@@ -135,7 +130,6 @@ impl Engine {
             model,
             finder: open_model(&folder.join("yunet.onnx"))?,
             describer: open_model(&describer)?,
-            last_use: Instant::now(),
         })
     }
 
@@ -161,110 +155,11 @@ impl Engine {
     }
 }
 
-/// Runs a model with one input.
-fn run<T>(
-    session: &mut Session,
-    input: &str,
-    shape: [i64; 4],
-    values: &[f32],
-    read: impl FnOnce(&ort::session::SessionOutputs) -> Result<T, String>,
-) -> Result<T, String> {
-    let values = TensorRef::from_array_view((shape, values)).map_err(text)?;
-    let answer = session.run(ort::inputs![input => values]).map_err(text)?;
-    read(&answer)
-}
-
-fn open_model(file: &Path) -> Result<Session, String> {
-    // Half of the processor stays free for the person.
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let builder = Session::builder(&start_runtime()?.environment).map_err(text)?;
-    let mut builder = builder.with_intra_threads((cores / 2).clamp(1, 4)).map_err(text)?;
-    builder.commit_from_file(file).map_err(|error| format!("{}: {error}", file.display()))
-}
-
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
-}
-
-static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
+static ENGINE: Slot<Engine> = Slot::new();
 
 fn with_engine<T>(work: impl FnOnce(&mut Engine) -> Result<T, String>) -> Result<T, String> {
     let model = face_model().id;
-    let mut slot = lock(&ENGINE);
-    if slot.as_ref().is_none_or(|engine| engine.model != model) {
-        let was_empty = slot.is_none();
-        *slot = Some(Engine::open(model)?);
-        if was_empty {
-            std::thread::spawn(close_when_idle);
-        }
-    }
-    let Some(engine) = slot.as_mut() else { return Err("no engine".into()) };
-    let result = work(engine);
-    engine.last_use = Instant::now();
-    result
-}
-
-fn close_when_idle() {
-    loop {
-        std::thread::sleep(KEPT_OPEN / 2);
-        let mut slot = lock(&ENGINE);
-        if slot.as_ref().is_none_or(|engine| engine.last_use.elapsed() >= KEPT_OPEN) {
-            *slot = None;
-            return;
-        }
-    }
-}
-
-struct Runtime {
-    /// The files that come with the app.
-    folder: PathBuf,
-    environment: Environment,
-}
-
-/// Loads ONNX Runtime once.
-fn start_runtime() -> Result<&'static Runtime, String> {
-    static STARTED: OnceLock<Result<Runtime, String>> = OnceLock::new();
-    let started = STARTED.get_or_init(|| {
-        let folder = bundled_folders().into_iter().find(|folder| folder.join(RUNTIME).is_file());
-        let folder = folder.ok_or("the models of faces did not come with this copy of Verso")?;
-        // ONNX Runtime needs these files of Microsoft. A new computer does not have them, and an
-        // old copy makes it crash.
-        #[cfg(windows)]
-        for name in ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"] {
-            let file = folder.join(name);
-            if file.is_file() {
-                ort::util::preload_dylib(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-            }
-        }
-        // Nothing is sent to anyone. The official files of Microsoft can send a first message before
-        // `with_telemetry` refuses it: only this variable, set before they start, prevents it.
-        std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
-        // The whole path, because Windows has an older copy of its own.
-        let builder = ort::init_from(folder.join(RUNTIME)).map_err(text)?;
-        let environment = builder.with_telemetry(false).build().map_err(text)?;
-        Ok(Runtime { folder, environment })
-    });
-    if let Err(error) = started {
-        static TOLD: OnceLock<()> = OnceLock::new();
-        TOLD.get_or_init(|| eprintln!("ONNX Runtime did not start: {error}"));
-    }
-    started.as_ref().map_err(Clone::clone)
-}
-
-const RUNTIME: &str = if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.dylib" };
-
-fn bundled_folders() -> Vec<PathBuf> {
-    let program = std::env::current_exe().ok();
-    let mut folders: Vec<PathBuf> =
-        program.as_deref().and_then(Path::parent).map(|f| f.join("face-models")).into_iter().collect();
-    #[cfg(debug_assertions)]
-    {
-        let platform = if cfg!(windows) { "windows" } else { "macos" };
-        let cache = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/face-models");
-        folders.push(cache.join(platform));
-    }
-    folders.retain(|folder| folder.is_dir());
-    folders
+    ENGINE.with(model, || Engine::open(model), work)
 }
 
 /// The folder where the person may add a model of their own.
@@ -301,9 +196,6 @@ fn sha256(file: &Path) -> std::io::Result<String> {
     Ok(sum.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 #[cfg(test)]
 mod tests;

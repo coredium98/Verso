@@ -2,9 +2,10 @@
 
 use crate::ai_engine::analyze_photo;
 use crate::local_faces::face_model;
+use crate::local_scenes::can_read_settings;
 use crate::metadata::{list_media, fast_media_summary, MediaMetadataDTO};
 use crate::naming::MediaKind;
-use crate::photo_index::{PhotoIndex, PhotoStamp};
+use crate::photo_index::{PhotoIndex, PhotoStamp, SettingModel};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::panic::catch_unwind;
@@ -34,6 +35,7 @@ enum Missing {
     Everything,
     /// An earlier version of Verso did the rest.
     Look,
+    Setting,
 }
 
 pub struct PhotoIndexer {
@@ -187,17 +189,24 @@ impl PhotoIndexer {
         let outdated: HashSet<String> = outdated.into_iter().collect();
         let paths: Vec<&str> = local.iter().map(|photo| photo.file_path.as_str()).collect();
         let without_look: HashSet<String> = self.index.without_look(&paths)?.into_iter().collect();
+        let without_setting: HashSet<String> = match can_read_settings() {
+            true => self.index.without_setting(SettingModel::Siglip2, &paths)?.into_iter().collect(),
+            false => HashSet::new(),
+        };
         let missing = |photo: &MediaMetadataDTO| match &photo.file_path {
             path if outdated.contains(path) => Some(Missing::Everything),
             path if without_look.contains(path) => Some(Missing::Look),
+            path if without_setting.contains(path) => Some(Missing::Setting),
             _ => None,
         };
         Ok(local.into_iter().filter_map(|photo| Some((photo, missing(photo)?))).collect())
     }
 
     fn analyze_one(&self, photo: &MediaMetadataDTO, missing: Missing) -> Result<(), String> {
-        if let Missing::Look = missing {
-            return self.index.study_look(&photo.file_path);
+        match missing {
+            Missing::Look => return self.index.study_look(&photo.file_path),
+            Missing::Setting => return self.index.study_setting(&photo.file_path),
+            Missing::Everything => {}
         }
         let photo = PhotoStamp::from(photo);
         let model = face_model().id;

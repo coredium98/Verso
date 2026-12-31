@@ -267,7 +267,9 @@ pub fn estimate_date(
         death_year: lives.deaths.get(key).copied(),
     });
     let people = people.collect();
-    let signs = index.scans(&[path])?.get(path).map(season_signs).unwrap_or_default();
+    let (scans, settings) = (index.scans(&[path])?, index.settings(&[path])?);
+    let signs = scans.get(path).map(|scan| season_signs(scan, settings.get(path), target.gps.as_ref()));
+    let signs = signs.unwrap_or_default();
     Ok(Some(DateEstimate { file_path: path.to_string(), period, clues: described, people, signs }))
 }
 
@@ -825,7 +827,7 @@ mod tests {
             let scan = PhotoScan { dhash, ..print(&crate::grouping::l2_normalize(scene)) };
             let stamp = PhotoStamp::from(photo);
             let look = Some(Look::default());
-            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look };
+            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look, setting: None };
             test.index.save(MODEL, &[analysis]).unwrap();
         }
         photos[0].capture_date_raw = Some(format!("{party} 14:30:00"));
@@ -895,6 +897,22 @@ mod tests {
         test.save("/album/x.jpg", PhotoScan { scene_tags, ..Default::default() }, Vec::new());
         let found = estimate(&test, "/album/x.jpg", &[photo("/album/x.jpg")], &[]);
         assert_eq!((found.period, found.signs), (None, vec![SeasonSign::Christmas]));
+    }
+
+    #[test]
+    fn snow_gets_its_months_from_the_place_of_the_photo() {
+        let test = TestIndex::new();
+        test.save("/album/x.jpg", PhotoScan::default(), Vec::new());
+        let snow = crate::photo_index::season::setting_that_shows(0);
+        test.index.save_setting("/album/x.jpg", &snow).unwrap();
+        let mut shot = photo("/album/x.jpg");
+        let without_place = estimate(&test, "/album/x.jpg", &[shot.clone()], &[]);
+        let expected = (None, vec![SeasonSign::Snow]);
+        assert_eq!((without_place.period, without_place.signs), expected);
+        shot.gps = Some(crate::metadata::GPSCoordinate { latitude: 46.8, longitude: -71.2, altitude: None });
+        let with_place = estimate(&test, "/album/x.jpg", &[shot], &[]);
+        let expected = (None, vec![SeasonSign::SnowNovemberToApril]);
+        assert_eq!((with_place.period, with_place.signs), expected);
     }
 
     #[test]

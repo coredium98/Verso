@@ -451,8 +451,8 @@ fn folders_of(candidates: &[Candidate]) -> Vec<Vec<usize>> {
     folders.into_values().collect()
 }
 
-/// Groups the photos of a folder with the learned model. False when it cannot serve: it only knows
-/// the vectors of Apple Vision, and it was learned for photos that have no date.
+/// Groups the photos of a folder with the learned model. False when it cannot serve: every photo
+/// must have been read by the same model, and it was learned for photos that have no date.
 fn group_in_order(candidates: &[Candidate], members: &[usize], found: &mut Found) -> bool {
     let dated = members.iter().filter(|&&photo| candidates[photo].when.is_some()).count();
     if dated * 2 > members.len() {
@@ -467,6 +467,9 @@ fn group_in_order(candidates: &[Candidate], members: &[usize], found: &mut Found
     let Some(photos) = members.iter().map(read).collect::<Option<Vec<_>>>() else {
         return false;
     };
+    if photos.iter().any(|photo| photo.setting.model != photos[0].setting.model) {
+        return false;
+    }
     let when = |group: &[usize]| {
         let mut dates = group.iter().map(|&place| candidates[members[place]].when);
         dates.try_fold(None, agree)
@@ -692,6 +695,7 @@ mod tests {
                     ..Default::default()
                 },
                 faces: shot.people.iter().map(person).collect(),
+                setting: None,
                 look: Some(Look {
                     border: shot.border,
                     is_monochrome: false,
@@ -782,7 +786,7 @@ mod tests {
             };
             let look = Some(Look::default());
             let stamp = PhotoStamp::from(&photo(&path));
-            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look };
+            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look, setting: None };
             test.index.save(MODEL, &[analysis]).unwrap();
             let paints = [[200, 40, 40], [40, 200, 40], [40, 40, 200]];
             let colors = |pixel: usize| paints[(shown / 5 + pixel % 2) % 3];

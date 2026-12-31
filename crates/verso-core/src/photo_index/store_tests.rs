@@ -107,7 +107,7 @@ fn an_edit_that_keeps_the_picture_does_not_need_a_new_analysis() {
     let mut stamps = files.each_ref().map(|file| PhotoStamp::read(file));
     stamps[1].file_size += 1;
     for photo in stamps.clone() {
-        let analysis = PhotoAnalysis { photo, scan: scan("x"), faces: Vec::new(), look: None };
+        let analysis = PhotoAnalysis { photo, scan: scan("x"), faces: Vec::new(), look: None, setting: None };
         test.index.save(MODEL, &[analysis]).unwrap();
     }
     test.index.keep_through_edit(&files, || {
@@ -235,19 +235,37 @@ fn a_setting_is_kept_until_the_photo_changes() {
     let test = TestIndex::new();
     test.save("/a.jpg", scan("kept"), Vec::new());
     let paths = ["/a.jpg", "/never-analyzed.jpg"];
-    assert_eq!(test.index.without_setting(&paths).unwrap(), paths[..1]);
+    let missing = |model| test.index.without_setting(model, &paths).unwrap();
+    assert_eq!(missing(SettingModel::Vision), paths[..1]);
     let setting = super::Setting {
+        model: SettingModel::Vision,
         whole: vec![0.6, 0.8],
         step: 0.5,
         parts: vec![-128, 0, 127],
         colors: vec![1.0],
     };
     paths.iter().for_each(|path| test.index.save_setting(path, &setting).unwrap());
-    assert!(test.index.without_setting(&paths).unwrap().is_empty());
+    assert!(missing(SettingModel::Vision).is_empty());
+    // What another model saw does not help this one.
+    assert_eq!(missing(SettingModel::Siglip2), paths[..1]);
     assert_eq!(test.index.settings(&paths).unwrap(), [("/a.jpg".to_string(), setting)].into());
 
     test.save("/a.jpg", scan("changed"), Vec::new());
-    assert_eq!(test.index.without_setting(&paths).unwrap(), paths[..1]);
+    assert_eq!(missing(SettingModel::Vision), paths[..1]);
+}
+
+#[test]
+fn the_settings_read_on_a_mac_stay_when_the_model_gets_a_name() {
+    let test = TestIndex::new();
+    test.save("/a.jpg", scan("kept"), Vec::new());
+    let setting = super::Setting { whole: vec![0.6, 0.8], ..Default::default() };
+    test.index.save_setting("/a.jpg", &setting).unwrap();
+    let before = "ALTER TABLE settings DROP COLUMN model; PRAGMA user_version = 7;";
+    Connection::open(&test.index.file).unwrap().execute_batch(before).unwrap();
+
+    let index = PhotoIndex::new(test.index.file.clone());
+    assert_eq!(index.settings(&["/a.jpg"]).unwrap()["/a.jpg"], setting);
+    assert!(index.without_setting(SettingModel::Vision, &["/a.jpg"]).unwrap().is_empty());
 }
 
 #[test]

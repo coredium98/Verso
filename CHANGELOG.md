@@ -2,7 +2,26 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.37.0] - 2026-12-30
+
+### Added
+
+- **Windows now groups the photos of one event much better.** Verso compares places with SigLIP 2, an open model that comes with the installer and runs on the computer. On public photos of 40 photographers, kept in order, it finds 22 % of the links between photos of one event instead of 1 %, and 5 % of the links are wrong instead of 11 %. A Mac finds 30 %. When the photos of a folder are not in order, Verso says so and proposes nothing.
+- On Windows, Verso points out snow in a photo without a date: "Snow is visible (cold season)". The months are added only when the photo has a place, because they are not the same in the two halves of the world. It never changes the years. Of 97 photos where it saw snow, 95 were taken in these months.
+
+### Changed
+
+- On Windows, the photos are read once more, in the background. The faces, the names and your answers stay. The installer is about 75 MB larger.
+- Each Windows installer is now installed and started on a computer of GitHub before it is offered: Verso has to read a photo there with its own files.
+
+### Not measured
+
+- **People and events on Windows were not tried on a real PC yet.** The installers were only started on a computer of GitHub. If something is slow or looks wrong, please open an issue.
+- Speed and memory on a PC. On a Mac, SigLIP 2 reads a photo in about 40 milliseconds and Verso then takes about 250 MB.
+
 ## [1.36.0] - 2026-12-30
+
+Never offered alone: these changes came out with 1.37.0.
 
 ### Added
 

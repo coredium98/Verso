@@ -599,6 +599,9 @@ export interface TranslationCatalog {
   clueEventDeath: string;
   signChristmas: string;
   signHalloween: string;
+  signSnow: string;
+  signSnowNovemberToApril: string;
+  signSnowMayToOctober: string;
   clueDisagrees: string;
   clueProofLabel: string;
   todoHeading: string;

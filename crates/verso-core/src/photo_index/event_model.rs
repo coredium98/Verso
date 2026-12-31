@@ -1,17 +1,16 @@
 //! Tells which photos of a folder come from the same event, when the folder kept its order but
 //! the photos have no date.
 //!
-//! The weights were learned on other people, and checked once on 44 photographers they never saw:
-//! see `research/5-same-event-paper`. They only suit the vectors of Apple Vision.
+//! The weights were learned on other people, and checked once on photographers they never saw. Each
+//! model that reads the photos has its own: see `research/5-same-event-paper` for Apple Vision, and
+//! `research/7-open-models` for SigLIP 2.
 
-use super::setting::{Setting, COLORS_SIZE, PARTS};
+use super::setting::{Setting, SettingModel, COLORS_SIZE, PARTS};
 use crate::parallel;
 use std::sync::OnceLock;
 
 /// Size of the vectors that the weights were learned with.
 pub(super) const VECTOR_SIZE: usize = 768;
-/// Average score of a group. With less, too many photos of other events come in.
-const WHOLE_GROUP: f32 = 0.86;
 /// The model never saw longer folders, so these are read in several times.
 const LONGEST: usize = 300;
 /// A long folder is cut where two neighbors look the least alike, close to equal parts.
@@ -34,6 +33,8 @@ impl Photo<'_> {
 }
 
 struct Weights {
+    /// Average score of a group. With less, too many photos of other events come in.
+    whole_group: f32,
     constant: f32,
     clues: [f32; CLUES],
     products: [f32; PRODUCTS],
@@ -42,21 +43,30 @@ struct Weights {
 }
 
 impl Weights {
-    fn get() -> &'static Self {
-        static WEIGHTS: OnceLock<Weights> = OnceLock::new();
-        WEIGHTS.get_or_init(|| {
-            const FILE: &[u8] = include_bytes!("../../models/same-event.bin");
-            let (numbers, projection) = FILE.split_at((2 + CLUES + PRODUCTS) * 4);
-            let number = |at: usize| f32::from_le_bytes(numbers.as_chunks().0[at]);
-            let step = number(0);
-            let rows = projection.as_chunks().0.iter();
-            Self {
-                constant: number(1),
-                clues: std::array::from_fn(|clue| number(2 + clue)),
-                products: std::array::from_fn(|product| number(2 + CLUES + product)),
-                projection: rows.map(|&value| f32::from(i16::from_le_bytes(value)) * step).collect(),
-            }
-        })
+    fn of(model: SettingModel) -> &'static Self {
+        static VISION: OnceLock<Weights> = OnceLock::new();
+        static SIGLIP2: OnceLock<Weights> = OnceLock::new();
+        match model {
+            SettingModel::Vision => VISION
+                .get_or_init(|| Self::read(include_bytes!("../../models/same-event.bin"), 0.86)),
+            SettingModel::Siglip2 => SIGLIP2.get_or_init(|| {
+                Self::read(include_bytes!("../../models/same-event-siglip2.bin"), 0.92)
+            }),
+        }
+    }
+
+    fn read(file: &[u8], whole_group: f32) -> Self {
+        let (numbers, projection) = file.split_at((2 + CLUES + PRODUCTS) * 4);
+        let number = |at: usize| f32::from_le_bytes(numbers.as_chunks().0[at]);
+        let step = number(0);
+        let rows = projection.as_chunks().0.iter();
+        Self {
+            whole_group,
+            constant: number(1),
+            clues: std::array::from_fn(|clue| number(2 + clue)),
+            products: std::array::from_fn(|product| number(2 + CLUES + product)),
+            projection: rows.map(|&value| f32::from(i16::from_le_bytes(value)) * step).collect(),
+        }
     }
 
     fn score(&self, clues: [f32; CLUES]) -> f32 {
@@ -136,6 +146,15 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 fn to_unit(vector: &mut [f32]) {
     let length = dot(vector, vector).sqrt().max(1e-9);
     vector.iter_mut().for_each(|value| *value /= length);
+}
+
+fn units(photos: &[Photo]) -> Vec<Vec<f32>> {
+    let mut vectors: Vec<Vec<f32>> = photos.iter().map(|photo| photo.setting.whole.clone()).collect();
+    // The vectors of Vision already have this length.
+    if photos.iter().any(|photo| photo.setting.model != SettingModel::Vision) {
+        vectors.iter_mut().for_each(|vector| to_unit(vector));
+    }
+    vectors
 }
 
 fn without_mean(vectors: &[Vec<f32>]) -> Vec<Vec<f32>> {
@@ -236,9 +255,8 @@ fn forget_missing_colors(colors: &mut Table, photos: &[Photo]) {
 
 /// How sure the model is that two photos come from one event. `None` when the folder does not
 /// look in order.
-fn scores(photos: &[Photo]) -> Option<Table> {
-    let weights = Weights::get();
-    let prints: Vec<Vec<f32>> = photos.iter().map(|photo| photo.setting.whole.clone()).collect();
+fn scores(photos: &[Photo], weights: &Weights) -> Option<Table> {
+    let prints = units(photos);
     let alike = Table::alike(&prints);
     let order = order_of(&alike);
     if order == 0.0 {
@@ -253,7 +271,8 @@ fn scores(photos: &[Photo]) -> Option<Table> {
         turned
     };
     let turned = Table::alike(&parallel::map(&without_mean(&prints), THREADS, project));
-    let own_print = Table::alike(&own(&prints));
+    let as_read: Vec<Vec<f32>> = photos.iter().map(|photo| photo.setting.whole.clone()).collect();
+    let own_print = Table::alike(&own(&as_read));
     let colors: Vec<Vec<f32>> = photos.iter().map(|photo| photo.setting.colors.clone()).collect();
     let mut own_colors = Table::alike(&own(&colors));
     let mut colors = Table::alike(&colors);
@@ -277,9 +296,13 @@ fn scores(photos: &[Photo]) -> Option<Table> {
     }))
 }
 
-/// Joins the two groups with the best average score, until none is good enough. `agree` tells
+/// Joins the two groups with the best average score, until none reaches `whole_group`. `agree` tells
 /// whether two groups can be from one event: their dates can exclude it.
-fn join(mut scores: Table, agree: &dyn Fn(&[usize], &[usize]) -> bool) -> Vec<Vec<usize>> {
+fn join(
+    mut scores: Table,
+    whole_group: f32,
+    agree: &dyn Fn(&[usize], &[usize]) -> bool,
+) -> Vec<Vec<usize>> {
     let mut groups: Vec<Vec<usize>> = (0..scores.count).map(|photo| vec![photo]).collect();
     loop {
         let is_open = |&(a, b): &(usize, usize)| !groups[a].is_empty() && !groups[b].is_empty();
@@ -287,7 +310,7 @@ fn join(mut scores: Table, agree: &dyn Fn(&[usize], &[usize]) -> bool) -> Vec<Ve
             .pairs()
             .filter(is_open)
             .map(|(a, b)| (a, b, scores.get(a, b)))
-            .filter(|(_, _, score)| *score >= WHOLE_GROUP)
+            .filter(|(_, _, score)| *score >= whole_group)
             .reduce(|best, other| if other.2 > best.2 { other } else { best });
         let Some((a, b, _)) = best else {
             return groups.into_iter().filter(|group| !group.is_empty()).collect();
@@ -315,7 +338,8 @@ fn parts_of(photos: &[Photo]) -> Vec<std::ops::Range<usize>> {
     } else {
         1
     };
-    let alike = |at: usize| dot(&photos[at - 1].setting.whole, &photos[at].setting.whole);
+    let prints = units(if count > 1 { photos } else { &[] });
+    let alike = |at: usize| dot(&prints[at - 1], &prints[at]);
     let cut = |part: usize| {
         let around = photos.len() * part / count;
         let places = around - CUT_AROUND..=around + CUT_AROUND;
@@ -327,12 +351,13 @@ fn parts_of(photos: &[Photo]) -> Vec<std::ops::Range<usize>> {
     cuts.windows(2).map(|ends| ends[0]..ends[1]).collect()
 }
 
-/// Groups of places in `photos`, which follow the order of their folder. `None` when the order
-/// does not help: then nothing is proposed.
+/// Groups of places in `photos`, which follow the order of their folder and were all read by the
+/// same model. `None` when the order does not help: then nothing is proposed.
 pub(super) fn group(
     photos: &[Photo],
     agree: &dyn Fn(&[usize], &[usize]) -> bool,
 ) -> Option<Vec<Vec<usize>>> {
+    let weights = Weights::of(photos.first()?.setting.model);
     let mut found = None;
     for part in parts_of(photos) {
         let first = part.start;
@@ -340,8 +365,8 @@ pub(super) fn group(
         if part.len() < 2 {
             continue;
         }
-        let Some(scores) = scores(&photos[part]) else { continue };
-        let groups = join(scores, &|a, b| agree(&place(a), &place(b)));
+        let Some(scores) = scores(&photos[part], weights) else { continue };
+        let groups = join(scores, weights.whole_group, &|a, b| agree(&place(a), &place(b)));
         found.get_or_insert_with(Vec::new).extend(groups.iter().map(|group| {
             let mut group = place(group);
             group.sort_unstable();
@@ -372,7 +397,7 @@ mod tests {
         let mut colors: Vec<f32> = near(COLORS_SIZE).iter().map(|share| share.abs()).collect();
         to_unit(&mut colors);
         let parts = near(PARTS * VECTOR_SIZE).iter().map(|value| (value * 180.0) as i8).collect();
-        Setting { whole, step: 1.0 / 180.0, parts, colors }
+        Setting { model: SettingModel::Vision, whole, step: 1.0 / 180.0, parts, colors }
     }
 
     #[test]
