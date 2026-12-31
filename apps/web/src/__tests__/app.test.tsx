@@ -2,12 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
-import { enCatalog as t } from "../i18n/en";
+import { getCatalog } from "../i18n";
 import type { NativeMenuActionEvent } from "../types/domain";
 import { forgetAllDrafts } from "../utils/draftStorage";
 import { saveLayout } from "../utils/layoutStorage";
 import { openArchive, type Archive } from "./archive";
 
+// Windows has its own words for some things.
+const t = getCatalog("en");
 const two = ["1978/a.jpg", "1978/b.jpg"];
 
 let archive: Archive;

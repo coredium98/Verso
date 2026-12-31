@@ -176,8 +176,10 @@ describe("Editing photos", () => {
     await open(["1978/a.jpg"]);
     await renderStudio();
     await selectPhoto("a.jpg");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     const count = (command: string) => archive.asked.filter((asked) => asked === command).length;
+    await waitFor(() => expect(count("analyzeFolderScans")).toBe(1), { timeout: 5_000 });
+    // Long enough for a second question, if there was one.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     expect(count("analyzeFolderScans")).toBe(1);
     expect(count("analyzeFolderPeople")).toBeLessThanOrEqual(1);
   });
