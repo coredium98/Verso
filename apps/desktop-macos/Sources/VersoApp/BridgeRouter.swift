@@ -131,7 +131,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "quickLookMedia":
             let path: String = try payload.required("filePath")
-            QuickLookController.shared.togglePreview(forFilePath: path)
+            QuickLookController.shared.toggle([path])
             return try encodeSuccess(["ok": true])
 
         case "revealInFinder":

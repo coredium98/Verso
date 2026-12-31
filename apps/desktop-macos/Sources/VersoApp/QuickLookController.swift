@@ -1,42 +1,60 @@
 import AppKit
-import Foundation
 import Quartz
 
-/// Presents native macOS Quick Look (`QLPreviewPanel`) previews for stamped media files.
+/// Shows photos in Quick Look, like the Finder.
 @MainActor
-final class QuickLookController: NSObject, @preconcurrency QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+final class QuickLookController: NSObject, @preconcurrency QLPreviewPanelDataSource,
+    @preconcurrency QLPreviewPanelDelegate {
     static let shared = QuickLookController()
-    private var previewURL: URL?
 
-    func togglePreview(forFilePath path: String) {
-        let url = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            NSSound.beep()
-            return
-        }
+    private var urls: [URL] = []
+    private weak var keys: NSView?
+    private var frame: (String) -> NSRect? = { _ in nil }
 
-        previewURL = url
+    private var panel: QLPreviewPanel? {
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+              panel.isVisible else { return nil }
+        return panel
+    }
+
+    /// Closes the panel when it already shows these photos. `keys` receives the arrows, so that they go
+    /// from photo to photo, and `frame` says where a photo is on the screen.
+    func toggle(_ paths: [String], keys: NSView? = nil, frame: @escaping (String) -> NSRect? = { _ in nil }) {
+        let next = paths.filter(FileManager.default.fileExists(atPath:)).map { URL(fileURLWithPath: $0) }
+        guard !next.isEmpty else { return NSSound.beep() }
+        self.keys = keys
+        self.frame = frame
+        if let panel, urls == next { return panel.orderOut(nil) }
+        urls = next
         guard let panel = QLPreviewPanel.shared() else { return }
-
-        if QLPreviewPanel.sharedPreviewPanelExists() && panel.isVisible {
-            if (panel.currentPreviewItem as? URL) == url {
-                panel.orderOut(nil)
-                return
-            }
-            panel.reloadData()
-        } else {
-            panel.dataSource = self
-            panel.delegate = self
-            panel.makeKeyAndOrderFront(nil)
-            panel.reloadData()
-        }
+        panel.dataSource = self
+        panel.delegate = self
+        panel.reloadData()
+        panel.makeKeyAndOrderFront(nil)
     }
 
-    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        previewURL == nil ? 0 : 1
+    /// Shows what is chosen now, while the panel is open.
+    func follow(_ paths: [String]) {
+        guard keys != nil, let panel, !paths.isEmpty else { return }
+        urls = paths.map { URL(fileURLWithPath: $0) }
+        panel.reloadData()
     }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { urls.count }
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
-        previewURL as NSURL?
+        urls.indices.contains(index) ? urls[index] as NSURL : nil
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard event.type == .keyDown, let keys, urls.count == 1,
+              event.specialKey.map([.upArrow, .downArrow, .leftArrow, .rightArrow].contains) == true
+        else { return false }
+        keys.keyDown(with: event)
+        return true
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: (any QLPreviewItem)!) -> NSRect {
+        item.previewItemURL.flatMap { frame($0.path) } ?? .zero
     }
 }

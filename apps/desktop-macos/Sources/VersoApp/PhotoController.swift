@@ -7,6 +7,8 @@ import VersoSystem
 final class PhotoController {
     /// What is read in the background after a list was shown.
     let batches = Observers<MediaMetadataBatchEventDTO>()
+    /// The photos after each change made inside them.
+    let edits = Observers<[MediaMetadataSummary]>()
     /// Last known answer of the core, so menus never wait for a running edit.
     private(set) var canUndo: Bool
 
@@ -161,6 +163,7 @@ final class PhotoController {
             folders.pushSnapshot()
         }
         canUndo = result.canUndoMetadata
+        if !result.updatedItems.isEmpty { edits.send(result.updatedItems) }
         return result
     }
 

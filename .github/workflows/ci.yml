@@ -59,6 +59,10 @@ jobs:
       - name: Build the shared Rust core
         run: ./scripts/build-core.sh
 
+      # The tests open the window of the app with its real page.
+      - name: Build the web interface
+        run: npm ci && npm run build
+
       - name: Build and test native Swift macOS host
         run: |
           ./scripts/build-mac.sh

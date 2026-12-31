@@ -329,6 +329,17 @@
   border-left: 1px solid var(--color-hairline);
 }
 
+/* Beside the native photos of the Mac app, the page is only this panel. */
+.studio-side-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 14px 16px 0;
+  overflow-y: auto;
+}
+
 .studio-editor-form,
 .studio-editor-stack {
   display: flex;

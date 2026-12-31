@@ -104,7 +104,7 @@ pub struct PhotoView {
 }
 
 impl PhotoViewRequest {
-    /// `photos` come in the order of their names.
+    /// `photos` come folder by folder, in the order of their names.
     pub fn view(
         &self,
         photos: &[MediaMetadataDTO],
@@ -155,6 +155,10 @@ impl PhotoViewRequest {
         let is_descending = self.is_descending;
         let text = |text: String| (!text.is_empty()).then(|| natural_key(&text));
         match self.sort {
+            // Without the folders, only the name of the photo counts.
+            PhotoSort::Name if !self.groups_folders => {
+                by(photos, is_descending, |photo| text(photo.filename.clone()))
+            }
             PhotoSort::Name if is_descending => photos.reverse(),
             PhotoSort::Name => {}
             // `1978:07:21 10:00:00` sorts as text.

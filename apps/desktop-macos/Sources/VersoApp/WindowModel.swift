@@ -29,11 +29,16 @@ enum WindowTab: String, CaseIterable, Decodable {
     case organize
 }
 
-/// What the Photo menu does with the photos chosen in the interface.
+/// What a person can do with the chosen photos.
 enum PhotoAction: String, CaseIterable {
     case open
+    case quickLook
+    case reveal
     case addToAlbum
+    case removeFromAlbum
+    case sendToApplePhotos
     case askFamily
+    case export
     case toggleFavorite
     case rename
     case move
@@ -57,6 +62,18 @@ struct WindowUpdate: Decodable {
     var selectionRequest: Int?
     var folders: [SidebarFolder]?
     var albums: [SidebarFolder]?
+    /// The web interface starts or stops describing the photos chosen in the native screen.
+    var followsPhotos: Bool?
+    /// Photos that the web interface chose, such as the one after a saved date.
+    var selectedPhotos: [String]?
+    /// Photos with a text that is not saved.
+    var unsavedPhotos: [String]?
+    /// A photo fills the window.
+    var isPhotoOpen: Bool?
+    /// What just happened.
+    var notice: String?
+    /// What went wrong.
+    var error: String?
 }
 
 /// The state of the window. The interface owns it: the toolbar, the sidebar and the menus only show it
@@ -71,6 +88,9 @@ final class WindowModel {
     private(set) var isEditingText = false
     private(set) var selectedPhotoCount = 0
     private(set) var selectedFormatSamples: [String] = []
+    private(set) var isPhotoOpen = false
+    /// What just happened, for a few seconds.
+    var notice: String?
     private(set) var folders: [SidebarFolder] = []
     private(set) var albums: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
@@ -97,14 +117,24 @@ final class WindowModel {
     /// What the actions of the toolbar and of the menu bar apply to.
     var openItem: SidebarFolder? { selectedAlbum ?? selectedRule }
 
+    /// The photos of an album, or the Photos tab of a folder.
+    var showsPhotos: Bool { selectedAlbum != nil || (selectedRule != nil && activeTab == .studio) }
+
+    /// What the Photos screen shows.
+    var photoSource: PhotoBrowser.Source? {
+        guard showsPhotos, let open = openItem, let id = selectedFolderID else { return nil }
+        let subfolder = Self.find(id, in: folders + albums)?.relativePath
+        return .init(ruleID: open.ruleID, relativePath: subfolder, name: open.name, isAlbum: selectedAlbum != nil)
+    }
+
     func apply(_ update: WindowUpdate) {
         if let title = update.title { self.title = title }
         if let subtitle = update.subtitle { self.subtitle = subtitle }
         if let activeTab = update.activeTab { self.activeTab = activeTab }
         if let isVisible = update.isInspectorVisible { isInspectorVisible = isVisible }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
-        if let count = update.selectedPhotoCount { selectedPhotoCount = count }
-        if let samples = update.selectedFormatSamples { selectedFormatSamples = samples }
+        if let isPhotoOpen = update.isPhotoOpen { self.isPhotoOpen = isPhotoOpen }
+        if let count = update.selectedPhotoCount { choosePhotos(count, update.selectedFormatSamples ?? []) }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
         if let albums = update.albums, albums != self.albums { self.albums = albums }
         // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.
@@ -114,10 +144,15 @@ final class WindowModel {
         revealSelection()
     }
 
-    /// Whether the chosen photos allow this. Command-Delete belongs to the text while a person types.
+    /// `samples` holds one photo of each file format.
+    func choosePhotos(_ count: Int, _ samples: [String]) {
+        selectedPhotoCount = count
+        selectedFormatSamples = samples
+    }
+
+    /// Whether this many photos allow it.
     func canRun(_ action: PhotoAction) -> Bool {
-        guard !isEditingText else { return false }
-        return [.rename, .crop].contains(action) ? selectedPhotoCount == 1 : selectedPhotoCount > 0
+        [.rename, .crop].contains(action) ? selectedPhotoCount == 1 : selectedPhotoCount > 0
     }
 
     /// Shows a choice of the person right away. Returns what the interface must open.

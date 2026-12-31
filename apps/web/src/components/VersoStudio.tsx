@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
+import { useNativePhotos, useNativeSelection } from "../hooks/useNativePhotos";
 import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
@@ -105,7 +106,10 @@ interface VersoStudioProps {
   onError: (message: string) => void;
 }
 
-/** The contact sheet of a folder, with the form that dates, places and tells its photos. */
+/**
+ * The contact sheet of a folder, with the form that dates, places and tells its photos. The Mac app
+ * shows the photos itself: only the form and the dialogs are left here.
+ */
 export function VersoStudio({
   rule,
   albums,
@@ -127,6 +131,7 @@ export function VersoStudio({
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
+  const isBesideNativePhotos = hasNativeToolbar() && !compactDrilldownMode;
   const openSearch = album?.search;
   const [filter, setFilter] = useState<PhotoFilterID>(openSearch?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
@@ -177,25 +182,24 @@ export function VersoStudio({
     [items, subsetFilter],
   );
   const view = usePhotoView();
-  const {
-    sections,
-    visibleItems,
-    counts,
-    suggestions: foundDetails,
-    isReady,
-  } = useShownPhotos(
+  const shown = useShownPhotos(
     folderItems,
-    {
-      ruleID: rule.id,
-      relativeSubfolderPath: subfolderPath,
-      among: subsetFilter ? folderItems.map((item) => item.filePath) : null,
-      search: { text: searchQuery.trim(), tokens: searchTokens, filter },
-      ...PHOTO_SORTS[view.sort],
-      // The photos of an album come from many folders, and are shown together.
-      groupsFolders: viewMode === "icons" && !album,
-    },
+    isBesideNativePhotos
+      ? null
+      : {
+          ruleID: rule.id,
+          relativeSubfolderPath: subfolderPath,
+          among: subsetFilter ? folderItems.map((item) => item.filePath) : null,
+          search: { text: searchQuery.trim(), tokens: searchTokens, filter },
+          ...PHOTO_SORTS[view.sort],
+          // The photos of an album come from many folders, and are shown together.
+          groupsFolders: viewMode === "icons" && !album,
+        },
     (error) => onError(errorMessage(error)),
   );
+  const { sections, counts, suggestions: foundDetails, isReady } = shown;
+  const nativeItems = useNativePhotos(isBesideNativePhotos, items);
+  const visibleItems = isBesideNativePhotos ? nativeItems : shown.visibleItems;
   const filters = [
     { id: "all" as const, label: t.studioFilterAll },
     { id: "missingDate" as const, label: t.studioFilterMissingDate },
@@ -212,8 +216,9 @@ export function VersoStudio({
     [items],
   );
 
-  const selection = usePhotoSelection(items, visibleItems, scopeKey);
+  const selection = usePhotoSelection(items, visibleItems, scopeKey, isBesideNativePhotos);
   const { selectedItems, selectedPaths } = selection;
+  useNativeSelection(isBesideNativePhotos, selectedPaths, selection.selectPaths);
   const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
   const draft = usePhotoDraft(language, draftPaths);
   const typedDrafts = useTypedDrafts();
@@ -255,6 +260,14 @@ export function VersoStudio({
     return loupe.paths.flatMap((path) => byPath.get(path) ?? []);
   }, [folderItems, loupe]);
   const loupeIndex = loupeItems.findIndex((item) => item.filePath === loupe?.filePath);
+  const isPhotoOpen = loupeIndex !== -1;
+  useEffect(() => {
+    if (isBesideNativePhotos) void versoBridge.invoke("updateWindow", { isPhotoOpen });
+  }, [isBesideNativePhotos, isPhotoOpen]);
+  useEffect(() => {
+    if (!isBesideNativePhotos) return;
+    void versoBridge.invoke("updateWindow", { unsavedPhotos: Array.from(unsavedPaths) });
+  }, [isBesideNativePhotos, unsavedPaths]);
 
   // Edits
 
@@ -501,8 +514,14 @@ export function VersoStudio({
         return openLoupe(first.filePath);
       case "addToAlbum":
         return setAlbumPaths(paths);
+      case "removeFromAlbum":
+        return removeFromAlbum?.(paths);
+      case "sendToApplePhotos":
+        return setApplePhotosPaths(paths);
       case "askFamily":
         return setIsAskingFamily(true);
+      case "export":
+        return setIsExportOpen(true);
       case "toggleFavorite":
         return rate(selectedItems, toggledFavorite(selectedItems));
       case "rename":
@@ -522,6 +541,7 @@ export function VersoStudio({
     }
   };
   const runPhotoActionRef = useLatest(runPhotoAction);
+  const rateSelectionRef = useLatest((stars: string) => rate(selectedItems, Number(stars)));
   const openSelectionWithRef = useLatest((appID?: string) => {
     if (selectedItems.length === 0) return;
     const paths = selectedItems.map((item) => item.filePath);
@@ -531,26 +551,29 @@ export function VersoStudio({
     () =>
       versoBridge.onMenuAction((event) => {
         if (event.action === "photoAction") runPhotoActionRef.current(event.value);
+        if (event.action === "ratePhotos") rateSelectionRef.current(event.value);
         if (event.action === "openPhotosWith") openSelectionWithRef.current(event.value);
       }),
-    [runPhotoActionRef, openSelectionWithRef],
+    [runPhotoActionRef, rateSelectionRef, openSelectionWithRef],
   );
 
   const selectedPhotoCount = selectedItems.length;
   const selectedFormatSamples = useMemo(() => formatSamples(selectedItems), [selectedItems]);
+  // In its own screen, the Mac app counts them itself.
+  const countsForWindow = hasNativeToolbar() && !isBesideNativePhotos;
   useEffect(() => {
-    if (!hasNativeToolbar()) return;
+    if (!countsForWindow) return;
     void versoBridge.invoke("updateWindow", { selectedPhotoCount, selectedFormatSamples });
-  }, [selectedPhotoCount, selectedFormatSamples]);
+  }, [countsForWindow, selectedPhotoCount, selectedFormatSamples]);
   useEffect(
     () => () => {
-      if (hasNativeToolbar())
+      if (countsForWindow)
         void versoBridge.invoke("updateWindow", {
           selectedPhotoCount: 0,
           selectedFormatSamples: [],
         });
     },
-    [],
+    [countsForWindow],
   );
 
   // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return, Delete, F2.
@@ -624,7 +647,72 @@ export function VersoStudio({
     );
   };
 
-  return (
+  const banners = (
+    <>
+      {similar.scenes && (
+        <SimilarScenesBanner
+          scenes={similar.scenes}
+          isApplying={isSaving}
+          t={t}
+          onApply={() => void applyToSimilarScenes()}
+          onDismiss={similar.dismiss}
+        />
+      )}
+
+      {!hidePeopleBanner && !album && folderItems.length > 0 && (
+        <PeopleClusterBanner
+          ruleID={rule.id}
+          relativeSubfolderPath={subfolderPath}
+          items={folderItems}
+          streamingMetadata={streamingMetadata}
+          knownPeopleNames={knownPeople}
+          t={t}
+          onQuickLook={onQuickLook}
+          onBatchApplied={(result, notice) => void showEditOutcome(result, notice)}
+          onError={onError}
+        />
+      )}
+    </>
+  );
+  const inspector = (
+    <StudioInspector
+      selection={selection}
+      draft={draft}
+      groupDraft={groupDraft}
+      onOpenGroupDraft={openGroupDraft}
+      suggestions={suggestions}
+      dateEstimate={dateEstimate}
+      eventPlace={eventPlace}
+      lives={lives}
+      knownPeople={knownPeople}
+      isSaving={isSaving}
+      isSplitting={isSplitting}
+      filesVersion={rule}
+      language={language}
+      t={t}
+      onOpen={openLoupe}
+      onOpenProof={onQuickLook}
+      onTagFaces={setFaceTagPhoto}
+      onCrop={setCroppedPhoto}
+      onRestore={setRestorePhoto}
+      onSplit={(filePath) => void splitScan(filePath)}
+      onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
+      onRate={(rating) => rate(selectedItems, rating)}
+      onApply={(thenNext) => void applyDraft(thenNext)}
+      onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
+      onDismissScan={dismissScanSuggestion}
+      onDismiss={dismiss}
+      onStatusNotice={onStatusNotice}
+      onError={(error) => onError(errorMessage(error))}
+    />
+  );
+
+  const layout = isBesideNativePhotos ? (
+    <aside className="studio-side-panel">
+      {selectedPhotoCount === 0 && banners}
+      {inspector}
+    </aside>
+  ) : (
     <div className={`studio-layout ${isEditorVisible ? "" : "is-single"}`}>
       <div className="studio-grid-pane">
         <SmartSearchBar
@@ -728,29 +816,7 @@ export function VersoStudio({
           </div>
         )}
 
-        {similar.scenes && (
-          <SimilarScenesBanner
-            scenes={similar.scenes}
-            isApplying={isSaving}
-            t={t}
-            onApply={() => void applyToSimilarScenes()}
-            onDismiss={similar.dismiss}
-          />
-        )}
-
-        {!hidePeopleBanner && !album && folderItems.length > 0 && (
-          <PeopleClusterBanner
-            ruleID={rule.id}
-            relativeSubfolderPath={subfolderPath}
-            items={folderItems}
-            streamingMetadata={streamingMetadata}
-            knownPeopleNames={knownPeople}
-            t={t}
-            onQuickLook={onQuickLook}
-            onBatchApplied={(result, notice) => void showEditOutcome(result, notice)}
-            onError={onError}
-          />
-        )}
+        {banners}
 
         {(loading && items.length === 0) || (!isReady && folderItems.length > 0) ? (
           <div className="studio-empty">{t.loadingLabel}</div>
@@ -822,40 +888,13 @@ export function VersoStudio({
         )}
       </div>
 
-      {isEditorVisible && (
-        <aside className="studio-editor-pane">
-          <StudioInspector
-            selection={selection}
-            draft={draft}
-            groupDraft={groupDraft}
-            onOpenGroupDraft={openGroupDraft}
-            suggestions={suggestions}
-            dateEstimate={dateEstimate}
-            eventPlace={eventPlace}
-            lives={lives}
-            knownPeople={knownPeople}
-            isSaving={isSaving}
-            isSplitting={isSplitting}
-            filesVersion={rule}
-            language={language}
-            t={t}
-            onOpen={openLoupe}
-            onOpenProof={onQuickLook}
-            onTagFaces={setFaceTagPhoto}
-            onCrop={setCroppedPhoto}
-            onRestore={setRestorePhoto}
-            onSplit={(filePath) => void splitScan(filePath)}
-            onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
-            onRate={(rating) => rate(selectedItems, rating)}
-            onApply={(thenNext) => void applyDraft(thenNext)}
-            onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
-            onDismissScan={dismissScanSuggestion}
-            onDismiss={dismiss}
-            onStatusNotice={onStatusNotice}
-            onError={(error) => onError(errorMessage(error))}
-          />
-        </aside>
-      )}
+      {isEditorVisible && <aside className="studio-editor-pane">{inspector}</aside>}
+    </div>
+  );
+
+  return (
+    <>
+      {layout}
 
       {faceTagPhoto && (
         <FaceTagModal
@@ -1027,6 +1066,6 @@ export function VersoStudio({
           onClose={() => setIsExportOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -884,12 +884,26 @@ export interface WindowStateDTO {
   selectionRequest?: number;
   folders?: SidebarFolderDTO[];
   albums?: SidebarFolderDTO[];
+  /** The interface starts or stops describing the photos chosen in the native screen. */
+  followsPhotos?: boolean;
+  /** Photos that the interface chose, such as the one after a saved date. */
+  selectedPhotos?: string[];
+  /** Photos with a text that is not saved. */
+  unsavedPhotos?: string[];
+  /** A photo fills the window. */
+  isPhotoOpen?: boolean;
+  /** What just happened, and what went wrong. */
+  notice?: string;
+  error?: string;
 }
 
 export type PhotoActionID =
   | "open"
   | "addToAlbum"
+  | "removeFromAlbum"
+  | "sendToApplePhotos"
   | "askFamily"
+  | "export"
   | "toggleFavorite"
   | "rename"
   | "move"
@@ -903,6 +917,11 @@ export type NativeMenuActionEvent =
   | { action: "toggleInspector" }
   | { action: "quickLookSelected" }
   | { action: "photoAction"; value: PhotoActionID }
+  /** From "0" to "5" stars. */
+  | { action: "ratePhotos"; value: string }
+  /** The photos of the native screen in their order, and the chosen ones. */
+  | { action: "showPhotos"; paths: string[] }
+  | { action: "selectPhotos"; paths: string[] }
   /** Without a value, the person chooses the app. */
   | { action: "openPhotosWith"; value?: string }
   | { action: "focusSubfolderSearch" }

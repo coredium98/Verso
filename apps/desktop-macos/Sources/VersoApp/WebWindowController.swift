@@ -3,7 +3,8 @@ import SwiftUI
 import VersoSystem
 import WebKit
 
-/// The window of Verso: a native toolbar and sidebar around the interface, which runs in a web view.
+/// The window of Verso: its toolbar, its sidebar and its photos are native. The screens that are not
+/// native yet run in a web view.
 ///
 /// Closing the window frees the web view and its processes.
 @MainActor
@@ -14,6 +15,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private(set) var model = WindowModel()
     private(set) var window: NSWindow?
     private var split: NSSplitViewController?
+    private var content: MainContentController?
+    private(set) lazy var browser = PhotoBrowser(daemon: daemon)
+    private(set) lazy var photoMenu = PhotoMenu(windowController: self)
+    /// What the web interface knows about the photos of the native screen.
+    private var page = (follows: false, photos: [String](), selection: Set<String>())
+    private var isPageUpdatePlanned = false
+    private var noticeEnd: Task<Void, Never>?
     private lazy var toolbar = WindowToolbar(windowController: self)
     private(set) var webView: VersoWebView?
     private var bridgeRouter: BridgeRouter?
@@ -117,7 +125,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             self?.callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: progress)
         }
         let states = daemon.stateChanges.add { [weak self] in self?.showState() }
-        stopObserving = [snapshots.cancel, batches.cancel, progress.cancel, states.cancel]
+        let photos = browser.changes.add { [weak self] in self?.follow($0) }
+        stopObserving = [snapshots.cancel, batches.cancel, progress.cancel, states.cancel, photos.cancel]
         lookTokens = SystemLook.observe { [weak self] in
             self?.webView?.evaluateJavaScript(SystemLook.script)
         }
@@ -135,6 +144,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             },
             addFolder: { [weak self] in self?.addFolder() },
             addFolders: { [weak self] in self?.addFolders($0) },
+            dropPhotos: { [weak self] in self?.dropPhotos($0, on: $1) ?? false },
             toggleWatching: { [weak self] in
                 Task { await self?.daemon.togglePause() }
             },
@@ -149,17 +159,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         sidebar.minimumThickness = 190
         sidebar.maximumThickness = 360
 
-        let content = NSViewController()
-        content.view = NSView()
-        page.translatesAutoresizingMaskIntoConstraints = false
-        content.view.addSubview(page)
-        let area = content.view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            page.topAnchor.constraint(equalTo: area.topAnchor),
-            page.bottomAnchor.constraint(equalTo: area.bottomAnchor),
-            page.leadingAnchor.constraint(equalTo: area.leadingAnchor),
-            page.trailingAnchor.constraint(equalTo: area.trailingAnchor),
-        ])
+        let photos = PhotosViewController(windowController: self, browser: browser)
+        let content = MainContentController(photos: photos, page: page)
+        self.content = content
         let interface = NSSplitViewItem(viewController: content)
         interface.minimumThickness = 560
 
@@ -173,10 +175,181 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     /// Shows what the interface published about itself.
     func apply(_ update: WindowUpdate) {
+        let wasPhotoOpen = model.isPhotoOpen
         model.apply(update)
         window?.title = model.title.isEmpty ? "Verso" : model.title
         window?.subtitle = model.subtitle
+        if let source = model.photoSource { browser.open(source) }
+        if let follows = update.followsPhotos {
+            // It starts without any photo.
+            page = (follows, [], [])
+            planPageUpdate()
+        }
+        if let chosen = update.selectedPhotos {
+            page.selection = Set(chosen)
+            browser.select(page.selection, reveals: true)
+            planPageUpdate()
+        }
+        if let unsaved = update.unsavedPhotos { browser.markUnsaved(Set(unsaved)) }
+        if let notice = update.notice { show(notice) }
+        if let error = update.error { showError(error) }
+        showContent()
+        if model.isPhotoOpen != wasPhotoOpen {
+            window?.makeFirstResponder(model.isPhotoOpen ? webView : content?.photos.photosView)
+        }
         toolbar.update(window?.toolbar)
+    }
+
+    private func showContent() {
+        let showsPhotos = model.showsPhotos && !model.isPhotoOpen
+        content?.show(photos: showsPhotos, page: !showsPhotos || model.isInspectorVisible)
+    }
+
+    /// What just happened, below the photos. VoiceOver says it too.
+    private func show(_ notice: String) {
+        noticeEnd?.cancel()
+        model.notice = notice
+        if let window {
+            NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
+                .announcement: notice, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+            ])
+        }
+        noticeEnd = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.model.notice = nil }
+        }
+    }
+
+    private func showError(_ message: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = model.text.actionFailed
+        alert.informativeText = message
+        alert.beginSheetModal(for: window)
+    }
+
+    // MARK: - Photos
+
+    private func follow(_ change: PhotoBrowser.Change) {
+        switch change {
+        case .photos: planPageUpdate()
+        case .details: break
+        case .options: toolbar.update(window?.toolbar)
+        case .selection:
+            let photos = browser.selectedPhotos
+            let formats = Dictionary(photos.map { (URL(fileURLWithPath: $0.filePath).pathExtension.lowercased(), $0) }) {
+                first, _ in first
+            }
+            model.choosePhotos(photos.count, formats.values.map(\.filePath))
+            planPageUpdate()
+        }
+    }
+
+    /// The arrows and the mouse can choose many photos in a row: the web interface hears the last ones.
+    private func planPageUpdate() {
+        guard page.follows, !isPageUpdatePlanned else { return }
+        isPageUpdatePlanned = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(20))
+            isPageUpdatePlanned = false
+            guard page.follows else { return }
+            if browser.shownPaths != page.photos {
+                page.photos = browser.shownPaths
+                send(NativeMenuAction(.showPhotos, paths: page.photos))
+            }
+            if browser.selection != page.selection {
+                page.selection = browser.selection
+                send(NativeMenuAction(.selectPhotos, paths: browser.selectedPhotos.map(\.filePath)))
+            }
+        }
+    }
+
+    /// A field of the window has the keys, or one of the web interface.
+    var isEditingText: Bool {
+        guard let focus = window?.firstResponder else { return model.isEditingText }
+        if focus is NSText { return true }
+        guard let webView, let view = focus as? NSView else { return false }
+        return view.isDescendant(of: webView) && model.isEditingText
+    }
+
+    /// Whether the chosen photos allow this. Command-Delete belongs to the text while a person types.
+    func canRun(_ action: PhotoAction) -> Bool {
+        guard isWindowOpen, !isEditingText, model.canRun(action) else { return false }
+        guard model.showsPhotos else {
+            return ![.quickLook, .reveal, .removeFromAlbum].contains(action)
+        }
+        let photos = browser.selectedPhotos
+        let hasPicture = photos.contains { $0.mediaKind == .photo }
+        return switch action {
+        case .removeFromAlbum: browser.canRemoveFromAlbum
+        case .move: browser.canMovePhotos
+        case .toggleFavorite, .rotateLeft, .rotateRight: hasPicture
+        case .askFamily, .crop, .export: photos.contains { $0.mediaKind == .photo && !$0.isCloudEvicted }
+        default: true
+        }
+    }
+
+    var areFavorites: Bool {
+        let photos = browser.selectedPhotos.filter { $0.mediaKind == .photo }
+        return !photos.isEmpty && photos.allSatisfy { $0.rating == PhotoDescription.mostStars }
+    }
+
+    func run(_ action: PhotoAction) {
+        guard canRun(action) else { return }
+        switch action {
+        case .quickLook: content?.photos.quickLook()
+        case .reveal:
+            NSWorkspace.shared.activateFileViewerSelecting(
+                browser.selectedPhotos.map { URL(fileURLWithPath: $0.filePath) }
+            )
+        default: send(NativeMenuAction(.photoAction, value: action.rawValue))
+        }
+    }
+
+    func quickLook() {
+        model.showsPhotos ? run(.quickLook) : send(NativeMenuAction(.quickLookSelected))
+    }
+
+    func find() {
+        model.showsPhotos && isWindowOpen ? toolbar.beginSearch() : send(NativeMenuAction(.focusSubfolderSearch))
+    }
+
+    func grantAccess() {
+        guard let folder = model.selectedRule else { return }
+        Task {
+            await daemon.reauthorizeFolder(folder.ruleID)
+            daemon.folders.pushSnapshot()
+        }
+    }
+
+    func dropPhotos(_ urls: [URL], on item: SidebarFolder) -> Bool {
+        let paths = urls.map(\.path)
+        guard !paths.isEmpty, item.isSmart != true else { return false }
+        if item.isSmart == false {
+            struct Addition: Encodable, Sendable {
+                let albumID: String
+                let filePaths: [String]
+            }
+            // An album only holds photos of the watched folders.
+            let watched = daemon.folders.state.folders.map { $0.path + "/" }
+            let known = paths.filter { path in watched.contains { path.hasPrefix($0) } }
+            guard !known.isEmpty else { return false }
+            let addition = Addition(albumID: item.ruleID, filePaths: known)
+            Task { await daemon.folders.change("addPhotosToAlbum", addition) }
+            return true
+        }
+        struct Move: Encodable, Sendable {
+            let ruleID: String
+            let filePaths: [String]
+            let relativePath: String
+        }
+        // A photo stays in its watched folder, where Command-Z can bring it back.
+        guard let folder = daemon.folders.folder(item.ruleID), folder.targetMode == .subfolders,
+              paths.allSatisfy({ $0.hasPrefix(folder.path + "/") }) else { return false }
+        let move = Move(ruleID: item.ruleID, filePaths: paths, relativePath: item.relativePath ?? "")
+        Task { await daemon.folders.change("movePhotos", move) }
+        return true
     }
 
     /// Shows what the shared core and the photo analysis say.
@@ -186,7 +359,11 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let text = AppText(language: daemon.language)
         if model.text != text {
             model.text = text
-            if window != nil { window?.toolbar = toolbar.make() }
+            if window != nil {
+                window?.toolbar = toolbar.make()
+                toolbar.update(window?.toolbar)
+                content?.photos.showOptions()
+            }
         }
     }
 
@@ -209,15 +386,17 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func addFolders(_ urls: [URL]) {
+    func addFolders(_ urls: [URL]) {
         Task {
             guard let id = await daemon.addFolders(urls) else { return }
             send(NativeMenuAction(.folderAdded, ruleID: id))
         }
     }
 
-    private func selectFolder(_ id: String) {
+    func selectFolder(_ id: String) {
         guard let (folder, request) = model.choose(id) else { return }
+        if let source = model.photoSource { browser.open(source) }
+        showContent()
         send(NativeMenuAction(
             .selectFolder,
             ruleID: folder.ruleID,
@@ -289,6 +468,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             wv.loadHTMLString("", baseURL: nil)
         }
 
+        noticeEnd?.cancel()
+        content?.photos.close()
+        content = nil
+        browser.close()
         window?.toolbar = nil
         window?.contentViewController = nil
         split = nil
@@ -296,6 +479,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         bridgeRouter = nil
         window = nil
         model = WindowModel()
+        page = (false, [], [])
+        browser = PhotoBrowser(daemon: daemon)
+        toolbar = WindowToolbar(windowController: self)
     }
 
     private func resolveWebRootDirectory() -> URL? {
