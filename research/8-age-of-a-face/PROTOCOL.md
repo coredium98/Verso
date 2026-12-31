@@ -8,9 +8,9 @@ Someone is named in a photo without a date, and Verso knows the year of birth. C
 
 Only the models that Verso already uses are allowed. What is learned here is a small table of numbers, under 1 MB, on top of them.
 
-| System  | Print of the face, already stored | One more reading for each face                   |
-| ------- | --------------------------------- | ------------------------------------------------ |
-| Mac     | ArcFace                           | Picture print of Apple Vision, on the face       |
+| System  | Print of the face, already stored | One more reading for each face                    |
+| ------- | --------------------------------- | ------------------------------------------------- |
+| Mac     | ArcFace                           | Picture print of Apple Vision, on the face        |
 | Windows | AuraFace                          | SigLIP 2, on the face, and its words for the ages |
 
 The print of the whole photo is stored too, but it says little about one face. On a Mac, Apple Vision is tried without ArcFace first, so that the result does not depend on a model with an unclear license. Apple Vision has no words, so the words are for Windows only.
@@ -23,12 +23,12 @@ The print of the whole photo is stored too, but it says little about one face. O
 
 ## 3. Photos
 
-| Source                                                        | Age                                                   | Serves for                                  |
-| ------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------- |
-| The 87 people of study 7                                      | True                                                  | Training only. They were seen.              |
-| [FairFace](https://github.com/joojs/fairface), CC BY 4.0      | Judged by people, in ranges of about 10 years         | Training only. Nobody is identified in it.  |
-| New public figures of Wikimedia Commons, with photos by year  | True                                                  | Validation, exam                            |
-| Photos of Wikimedia Commons of people under 18, with their age | True, from the year of birth or the title of the file | Training, validation, exam                  |
+| Source                                                         | Age                                                   | Serves for                                 |
+| -------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------ |
+| The 87 people of study 7                                       | True                                                  | Training only. They were seen.             |
+| [FairFace](https://github.com/joojs/fairface), CC BY 4.0       | Judged by people, in ranges of about 10 years         | Training only. Nobody is identified in it. |
+| New public figures of Wikimedia Commons, with photos by year   | True                                                  | Validation, exam                           |
+| Photos of Wikimedia Commons of people under 18, with their age | True, from the year of birth or the title of the file | Training, validation, exam                 |
 
 - **The unit is the person.** The part is a hash of the name, fixed before looking at a photo. Nobody of studies 2 and 7 is in validation or in the exam.
 - About 25 people for validation and 100 for the exam. 60 of the exam have photos of 12 different years, over 25 years or more, for the second question of section 5.
@@ -53,7 +53,7 @@ Each one stays only if the mean log-likelihood of the true age gets better, with
 
 **Margin of error.** It is set for each range of age that is **estimated**, because the true one is unknown: child, teenager, young adult, adult, senior. On validation, a range where less than 75 % of the periods are right stays silent.
 
-**Several people.** Each named person gives years, and they are multiplied. But one blurry photo misleads on everyone at once, so *n* people count as √*n*, not as *n*. People of the other photos of the event count less, because a group can be wrong.
+**Several people.** Each named person gives years, and they are multiplied. But one blurry photo misleads on everyone at once, so _n_ people count as √*n*, not as _n_. People of the other photos of the event count less, because a group can be wrong.
 
 **The same person again.** With dated photos, Verso can see that someone looks 5 years younger, and correct a part of it. The more photos, the larger the part. The dated photos also feed the clue that Verso already has, so both are measured together, never as if they were independent.
 
@@ -61,9 +61,9 @@ Each one stays only if the mean log-likelihood of the true age gets better, with
 
 Validation chooses, then everything is frozen and its hash written down. The exam is opened once. Intervals are at 95 %, over people drawn at random 10,000 times. Mac and Windows are decided apart.
 
-| Case                                | It is kept when, on the exam                                                                                                                                                                |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No dated photo of the person        | 80 % or more of the periods hold the true year, their median length is 25 years or less, and at least half of the photos get one                                                          |
+| Case                                | It is kept when, on the exam                                                                                                                                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No dated photo of the person        | 80 % or more of the periods hold the true year, their median length is 25 years or less, and at least half of the photos get one                                                       |
 | Up to 10 dated photos of the person | The median period is at least 3 years shorter than today, the interval of the mean difference is below zero, and the share of right periods and of photos with an answer are not lower |
 
 - The words, the group and the correction for one person stay only if each one brings a clear gain by itself.
