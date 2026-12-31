@@ -2,7 +2,7 @@
 
 How Verso learned to recognize an event and a year: the questions, the methods, the trials and the failures. Someone who never saw this work should be able to check it, repeat it, and disagree with it.
 
-| Study                                                         | Question                                                                                         | State on 2026-12-30                                                                                                                                                                                                                                                                  |
+| Study                                                         | Question                                                                                         | State on 2026-12-31                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [1. Same event](1-same-event-refused/README.md)               | Which photos come from the same moment?                                                          | Test opened. **Refused**: too many wrong links.                                                                                                                                                                                                                                      |
 | [2. Year of a face](2-year-of-a-face/README.md)               | Which period does a photo without a date come from?                                              | Test opened. **Published** in 1.33.0.                                                                                                                                                                                                                                                |
@@ -11,6 +11,7 @@ How Verso learned to recognize an event and a year: the questions, the methods, 
 | [5. Same event, the paper](5-same-event-paper/PROTOCOL.md)    | Same as 3, with one plan written first and a hypothesis to confirm or refuse.                    | The paper is paused. A shorter plan replaces it, for real family prints. **Exam opened, rule met**, in the app since 1.34.0 (Mac): [results](5-same-event-paper/AMENDMENTS.md).                                                                                                      |
 | [6. A year from the event](6-date-from-the-event/PROTOCOL.md) | Does the group of an event give a year to its photos? Which signs of a season are clear?         | **Exam opened, rule met**, in the app since 1.35.0: [results](6-date-from-the-event/AMENDMENTS.md). Snow refused.                                                                                                                                                                    |
 | [7. Open models](7-open-models/PROTOCOL.md)                   | Can models with an open license replace those of Apple on a Mac, and give Windows what it lacks? | **Exams opened.** Windows gains a lot from SigLIP 2 (events, snow) and from YuNet with ArcFace or AuraFace (faces). A Mac keeps Apple Vision and ArcFace. YuNet and AuraFace are in the app for Windows since 1.36.0, SigLIP 2 since 1.37.0: [results](7-open-models/AMENDMENTS.md). |
+| [8. Age of a face](8-age-of-a-face/README.md)                 | Does the age that a face shows make a period shorter, without more mistakes?                     | **Exam opened, rule not met**: shorter periods, but right a little less often. Not in the app.                                                                                                                                                                                       |
 
 **What the models are asked.** Studies 1, 3 and 5: "do these two photos come from the same moment, yes or no?" Study 2: "between which years was this photo of someone taken?" Nothing else. No model names a person, a place or an event.
 
@@ -24,7 +25,7 @@ A first outside review, on 2026-12-29, made 25 remarks. Two were serious: the ph
 
 A second one, on 2026-12-30, read the plan of study 5. It found one more leak, in the black-and-white copies of study 3. [What it said and what was done](5-same-event-paper/REVIEW.md).
 
-**The photos marked `validation` and `test` in study 3 were the exam of studies 5 and 6, opened on 2026-12-30.** They cannot serve as an exam again. The 40 photographers and the 60 people of the exam of study 7 were opened the same day. The next one needs new people.
+**The photos marked `validation` and `test` in study 3 were the exam of studies 5 and 6, opened on 2026-12-30.** They cannot serve as an exam again. The 40 photographers and the 60 people of the exam of study 7 were opened the same day, and the 100 people of the exam of study 8 on 2026-12-31. The next one needs new people.
 
 Weak points that we know about, and where another opinion helps the most:
 
@@ -93,7 +94,7 @@ These come from the person who asked for Verso, and they weigh on the choice of 
 ## Planned
 
 1. A last exam on one private collection of scanned prints, on its owner's computer. It never serves to train or to choose.
-2. A shorter period for a photo without a date: dated photos of the same person, the event group, and the age that a face shows, with the birth date of a contact when the person allows it.
+2. A shorter period for a photo without a date. The event group is in the app since 1.35.0. The age that a face shows failed its exam in study 8. All the clues together, on real family photos, would be a study of its own.
 3. A season or a holiday, only when a clear sign is seen.
 4. Later: things of a period (cars, clothes, televisions), and a calendar that can be read in the picture.
 
@@ -117,7 +118,7 @@ Study 3 then gives its own commands. The scripts of studies 1 and 2 are here to 
 - The photos are public and free to use. The working copies are deleted at the end of a study.
 - No face print, picture or index is in the repository.
 - Photographers have a number instead of their name, and the position of the photos is left out. The page of each photo on Wikimedia Commons names its author, and some titles do too.
-- Study 2 names its people. They are public figures with their own category on Wikimedia Commons, and their birth year is public.
+- Studies 2 and 8 name their people. They are public figures with their own category on Wikimedia Commons, and their birth year is public. Study 8 leaves out the photos of people under 18.
 - Private photos are never described here: no names, folders, places or counts. Four notes of study 3 are shortened or left out for this reason.
 
 ## References

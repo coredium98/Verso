@@ -53,3 +53,27 @@ Every decision taken after the protocol, in order, with what was known at that m
     - The 33 missed photos of Windows were looked at. No fault of the calculation. Whole people look 10 to 20 years younger than they are to the model, on all their photos, so 18 people are few. In some photos of groups, the face that comes back does not seem to be the person. That is a fault of the photos, it counts as a mistake of the age, and the exam has it too.
     - **Nothing changes**, as entry 13 says. The hashes are still the same. The exam is opened now, knowing that Windows may fail it.
 16. 2026-12-31. Known: the photos of the exam are read, no estimate exists. 54 faces are under 18. Three were taken out by eye: plainly adults in the place of children of 6, 6 and 8. 51 are left, above the 30 that section 5 asks for.
+17. 2026-12-31. **The exam was opened, once: [results](results/exam.txt). The rule of section 5 is not met, on either system, in either case. The age of a face does not go into the app.** 100 people, 851 photos, and 41 photos of children.
+
+    No dated photo of the person, 607 photos of adults:
+
+    | Asked                      | Windows, SigLIP 2   | Mac, Apple Vision   |
+    | -------------------------- | ------------------- | ------------------- |
+    | 80 % or more right         | **75 %** (69 to 80) | **74 %** (67 to 81) |
+    | Median length 25 or less   | 23, met             | **26**              |
+    | Half of the photos or more | 86 %, met           | 55 %, met           |
+
+    Up to 10 dated photos of the person, birth year on both sides, 475 and 424 photos of adults, three draws of the dated photos:
+
+    | Asked                                | Windows                  | Mac                      |
+    | ------------------------------------ | ------------------------ | ------------------------ |
+    | Median 3 years shorter or more       | 31 to 21, met            | 31 to 27, met            |
+    | Mean difference of length below zero | -8.5 (-9.6 to -7.3), met | -2.6 (-3.2 to -1.9), met |
+    | Right at least as often              | **74.1 % to 71.2 %**     | **83.2 % to 82.1 %**     |
+    | An answer at least as often          | **100 % to 96.6 %**      | 96.5 % to 97.4 %, met    |
+    - The loss of right periods is not proved: -4.9 points on Windows (-10.1 to +0.4) and -0.8 on a Mac (-2.2 to +0.6), on photos that both answer. The rule does not ask for a proof of harm, and it is not softened after the fact. The score, which counts length and mistakes together, is better on both: -14.6 (-20.7 to -8.6) and -3.0 (-4.6 to -1.3).
+    - **Under 18, apart.** No dated photo: 51 photos of 31 people, right for 80 % on Windows (68 to 90) and 81 % on a Mac (70 to 92), length 13 and 14. Nearly all are teenagers: 36 are 13 to 17. Under 13 there are 15 photos of 11 people, right for 71 and 73 %, and nothing can be said. With dated photos: 7 and 6 photos, nothing can be said.
+    - **Margins set on training were too short for new people**: 89 and 92 % on training, 75 and 74 % here. Leaving each person out was right, but training holds people photographed over few years, and many of the same kind. The exam asks for whole lives. From 35 to 59, a Mac is right for 59 % only.
+    - The trap of old photos is still there, larger than on training. Between 18 and 39, people look 5.5 years too old before 1990 on both systems, and 4.5 (Windows) and 3.5 (Mac) years too young after.
+    - **What the app does today was measured on new people too**: with 10 dated photos, its periods are right for 74 % on Windows and 83 % on a Mac, for 85 % aimed at. That is a fault of the app that exists, not of the age.
+    - These 100 people can teach from now on. They can never be an exam again.
