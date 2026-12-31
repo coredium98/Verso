@@ -1,7 +1,8 @@
 //! The commands of the interface, on real photos.
 
 use super::*;
-use crate::ai_engine::LOCAL_AI_MODEL_ID;
+use crate::local_faces::face_model;
+use crate::test_pictures::save_portrait;
 use crate::naming::RuleTargetMode;
 use crate::safe_file::canonical;
 use crate::thumbnails::open_upright;
@@ -119,37 +120,10 @@ fn startup_ai_indexer_populates_sqlite_and_feeds_people_and_scan_insights() {
     let sub = root.join("1985");
     fs::create_dir_all(&sub).unwrap();
 
-    let make_portrait = |path: &Path| {
-        let mut img = image::RgbImage::from_pixel(240, 240, image::Rgb([70, 145, 225]));
-        for y in 55..165u32 {
-            for x in 76..164u32 {
-                let dx = (x as f64 - 120.0) / 38.0;
-                let dy = (y as f64 - 110.0) / 48.0;
-                if dx * dx + dy * dy <= 1.0 {
-                    img.put_pixel(x, y, image::Rgb([220, 168, 138]));
-                }
-            }
-        }
-        for y in 92..102u32 {
-            for x in 98..110u32 {
-                img.put_pixel(x, y, image::Rgb([28, 22, 18]));
-            }
-            for x in 130..142u32 {
-                img.put_pixel(x, y, image::Rgb([28, 22, 18]));
-            }
-        }
-        for y in 130..138u32 {
-            for x in 106..134u32 {
-                img.put_pixel(x, y, image::Rgb([110, 48, 42]));
-            }
-        }
-        img.save(path).unwrap();
-    };
-
     let p1 = sub.join("family_01.png");
     let p2 = sub.join("family_02.png");
-    make_portrait(&p1);
-    make_portrait(&p2);
+    save_portrait(&p1, [70, 145, 225]);
+    save_portrait(&p2, [70, 145, 225]);
 
     let daemon = Arc::new(VersoDaemon::new(
         Some(tmp.join("state.json")),
@@ -191,7 +165,7 @@ fn startup_ai_indexer_populates_sqlite_and_feeds_people_and_scan_insights() {
         )
         .unwrap();
     assert_eq!(people["isBiometricModelLoaded"], true);
-    assert_eq!(people["engineName"], LOCAL_AI_MODEL_ID);
+    assert_eq!(people["engineName"], face_model().id);
     assert_eq!(people["unknownClusters"].as_array().unwrap().len(), 1);
 
     let scans = daemon

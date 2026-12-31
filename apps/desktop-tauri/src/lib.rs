@@ -197,6 +197,10 @@ fn start(app: &AppHandle, daemon: &Arc<VersoDaemon>) {
 }
 
 pub fn run() {
+    // So that the person finds where to add a model of faces. Verso works without this folder.
+    if let Some(folder) = verso_core::local_faces::own_models_folder() {
+        let _ = std::fs::create_dir_all(folder);
+    }
     let daemon =
         Arc::new(VersoDaemon::new(RuleBook::default_state_file(), PhotoIndex::default_file()));
     let thumbnails =

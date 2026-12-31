@@ -90,6 +90,17 @@ jobs:
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs
 
+      - name: Cache the local models
+        uses: actions/cache@v6
+        with:
+          path: |
+            .cache/local-models/macos
+            .cache/local-models/windows
+          key: local-models-${{ runner.os }}-${{ hashFiles('scripts/fetch-local-models.mjs', 'third-party/local-models/**') }}
+
+      - name: Fetch the bundled local models
+        run: node scripts/fetch-local-models.mjs
+
       - name: Prepare frontend dist placeholder for Tauri context
         shell: bash
         run: mkdir -p apps/web/dist

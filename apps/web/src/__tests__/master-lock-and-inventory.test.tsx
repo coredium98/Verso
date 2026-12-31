@@ -27,7 +27,7 @@ describe("SettingsModal Master Lock & CSV/JSON Archival Inventory (zero mocks)",
                   indexedFaceCount: 5,
                   dismissedSuggestionCount: 0,
                   databaseSizeBytes: 65536,
-                  activeFaceModel: "verso-local-vision-128d",
+                  activeFaceModel: "yunet-auraface-1",
                 },
               });
             }
@@ -86,7 +86,7 @@ describe("SettingsModal Master Lock & CSV/JSON Archival Inventory (zero mocks)",
     expect(lockSwitch.getAttribute("aria-checked")).toBe("false");
 
     await waitFor(() => {
-      expect(screen.getByTestId("ai-engine-name").textContent).toContain("Verso Local Vision");
+      expect(screen.getByTestId("ai-engine-name").textContent).toContain("AuraFace");
     });
 
     fireEvent.click(lockSwitch);

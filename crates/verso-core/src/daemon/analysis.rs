@@ -2,7 +2,8 @@
 
 use super::request::Request;
 use super::VersoDaemon;
-use crate::ai_engine::{detect_faces_in_file_rust, LOCAL_AI_MODEL_ID};
+use crate::ai_engine::detect_faces_in_file;
+use crate::local_faces::face_model;
 use crate::metadata::{fast_media_summary, MediaMetadataDTO};
 use crate::photo_index::{analyze_people, analyze_scans, find_similar_photos};
 use crate::rules::{answer, Answer};
@@ -17,7 +18,7 @@ impl VersoDaemon {
         request: Request,
     ) -> Option<Answer> {
         Some(match command {
-            "detectFaces" => answer(detect_faces_in_file_rust(&request.text("filePath"))),
+            "detectFaces" => answer(detect_faces_in_file(&request.text("filePath"))),
             "analyzeFolderPeople" => self.analyze_folder_people(request),
             "analyzeFolderScans" => self.analyze_folder_scans(request),
             "findVisuallySimilarPhotos" => self.find_similar(request),
@@ -25,7 +26,7 @@ impl VersoDaemon {
                 let count = self.index().dismiss(&request.list::<String>("keys"));
                 count.map(|count| json!({ "dismissedCount": count }))
             }
-            "getAIIndexStats" => self.index().stats(LOCAL_AI_MODEL_ID).and_then(answer),
+            "getAIIndexStats" => self.index_stats(),
             "clearAIIndex" => self.clear_index(),
             "getAIIndexProgress" => answer(self.photo_indexer.progress()),
             "setAIIndexPaused" => {
@@ -56,7 +57,7 @@ impl VersoDaemon {
             Some(_) => self.inspect_rule(&request.text("ruleID"), None),
             None => Vec::new(),
         };
-        answer(analyze_people(self.index(), &photos, &gallery, LOCAL_AI_MODEL_ID)?)
+        answer(analyze_people(self.index(), &photos, &gallery, face_model().id)?)
     }
 
     fn analyze_folder_scans(&self, request: Request) -> Answer {
@@ -79,8 +80,15 @@ impl VersoDaemon {
 
     fn clear_index(self: &Arc<Self>) -> Answer {
         self.photo_indexer.clear()?;
-        let stats = self.index().stats(LOCAL_AI_MODEL_ID)?;
+        let stats = self.index_stats();
         self.start_photo_indexing_if_shown();
-        answer(stats)
+        stats
+    }
+
+    fn index_stats(&self) -> Answer {
+        let model = face_model();
+        let mut stats = answer(self.index().stats(model.id)?)?;
+        stats["ownFaceModel"] = json!(model.own_file);
+        Ok(stats)
     }
 }

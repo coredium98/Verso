@@ -1,0 +1,22 @@
+
+people.txt: 95 photos
+  at least 0.6, ahead by 0: upright photos turned for nothing 1, turned photos put right 88 and 88, put wrong 0
+  at least 0.6, ahead by 0.1: upright photos turned for nothing 1, turned photos put right 82 and 88, put wrong 0
+  at least 0.6, ahead by 0.2: upright photos turned for nothing 1, turned photos put right 67 and 68, put wrong 0
+  at least 0.7, ahead by 0: upright photos turned for nothing 1, turned photos put right 87 and 87, put wrong 0
+  at least 0.7, ahead by 0.1: upright photos turned for nothing 1, turned photos put right 81 and 87, put wrong 0
+  at least 0.7, ahead by 0.2: upright photos turned for nothing 1, turned photos put right 66 and 67, put wrong 0
+  at least 0.8, ahead by 0: upright photos turned for nothing 1, turned photos put right 86 and 86, put wrong 0
+  at least 0.8, ahead by 0.1: upright photos turned for nothing 1, turned photos put right 80 and 86, put wrong 0
+  at least 0.8, ahead by 0.2: upright photos turned for nothing 1, turned photos put right 65 and 66, put wrong 0
+
+scenes.txt: 334 photos
+  at least 0.6, ahead by 0: upright photos turned for nothing 14, turned photos put right 73 and 75, put wrong 8
+  at least 0.6, ahead by 0.1: upright photos turned for nothing 12, turned photos put right 70 and 71, put wrong 8
+  at least 0.6, ahead by 0.2: upright photos turned for nothing 12, turned photos put right 68 and 69, put wrong 8
+  at least 0.7, ahead by 0: upright photos turned for nothing 7, turned photos put right 59 and 60, put wrong 0
+  at least 0.7, ahead by 0.1: upright photos turned for nothing 5, turned photos put right 58 and 58, put wrong 0
+  at least 0.7, ahead by 0.2: upright photos turned for nothing 5, turned photos put right 56 and 56, put wrong 0
+  at least 0.8, ahead by 0: upright photos turned for nothing 2, turned photos put right 54 and 54, put wrong 0
+  at least 0.8, ahead by 0.1: upright photos turned for nothing 1, turned photos put right 54 and 52, put wrong 0
+  at least 0.8, ahead by 0.2: upright photos turned for nothing 1, turned photos put right 52 and 51, put wrong 0

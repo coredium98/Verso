@@ -2,6 +2,8 @@
 
 from place import WORK
 import sys, os, glob, numpy as np
+
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # Before the import, or a message is sent.
 import onnxruntime as o
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor

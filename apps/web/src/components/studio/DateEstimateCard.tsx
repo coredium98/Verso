@@ -1,7 +1,7 @@
 import { estimateDismissKey, type SaveLifeYear } from "../../hooks/useDateEstimate";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { DateClueDTO, DateEstimateDTO, UILanguage } from "../../types/domain";
+import type { DateClueDTO, DateEstimateDTO, SeasonSign, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { LifeYearsField } from "./LifeYearsField";
@@ -91,7 +91,7 @@ export function DateEstimateCard({
           ))}
           {signs.map((sign) => (
             <li key={sign} className="date-clue">
-              {{ christmas: t.signChristmas, halloween: t.signHalloween }[sign]}
+              {signText(sign, t)}
             </li>
           ))}
         </ul>
@@ -119,6 +119,17 @@ function yearsText(first: number, last: number, t: TranslationCatalog): string {
   return first === last
     ? fill(t.estimateYear, { year: first })
     : fill(t.estimateBetween, { first, last });
+}
+
+function signText(sign: SeasonSign, t: TranslationCatalog): string {
+  const texts: Record<SeasonSign, string> = {
+    christmas: t.signChristmas,
+    halloween: t.signHalloween,
+    snow: t.signSnow,
+    snowNovemberToApril: t.signSnowNovemberToApril,
+    snowMayToOctober: t.signSnowMayToOctober,
+  };
+  return texts[sign];
 }
 
 function clueText(

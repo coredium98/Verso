@@ -100,6 +100,63 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
     expect(invokedCommands).toContain("clearAIIndex");
   });
 
+  it("names the face model of Windows and says what is wrong with it", async () => {
+    let stats: VersoIndexStatsDTO = {
+      indexedPhotoCount: 0,
+      indexedFaceCount: 0,
+      dismissedSuggestionCount: 0,
+      databaseSizeBytes: 0,
+      activeFaceModel: "yunet-auraface-1",
+      ownFaceModel: "absent",
+    };
+    window.webkit = {
+      messageHandlers: {
+        verso: {
+          postMessage: async (raw: unknown) =>
+            (raw as { command: string }).command === "getAIIndexStats"
+              ? { ok: true, data: stats }
+              : { ok: false, error: "Not in this test" },
+        },
+      },
+    };
+    const t = getCatalog("en");
+    const show = async (change: Partial<VersoIndexStatsDTO>, name: string) => {
+      cleanup();
+      stats = { ...stats, ...change };
+      render(
+        <SettingsModal
+          t={t}
+          language="en"
+          preferences={{
+            appearance: "system",
+            textScale: "normal",
+            highContrast: false,
+            checksForUpdates: true,
+          }}
+          showMenuBarExtra={true}
+          launchAtLogin={false}
+          updateState={null}
+          checkingUpdate={false}
+          onChangeLanguage={() => {}}
+          onChangePreferences={() => {}}
+          onToggleShowMenuBarExtra={() => {}}
+          onToggleLaunchAtLogin={() => {}}
+          onCheckUpdatesNow={() => {}}
+          onClose={() => {}}
+        />,
+      );
+      await waitFor(() => expect(screen.getByTestId("ai-engine-name").textContent).toBe(name));
+      return screen.queryByTestId("ai-engine-problem")?.textContent;
+    };
+
+    expect(await show({}, "AuraFace")).toBeUndefined();
+    expect(await show({ ownFaceModel: "refused" }, "AuraFace")).toBe(t.settingsAIOwnModelRefused);
+    const own = { activeFaceModel: "yunet-arcface-r100-int8-1", ownFaceModel: "used" } as const;
+    expect(await show(own, t.settingsAIModelOwnArcFace)).toBeUndefined();
+    const none = { activeFaceModel: "no-face-model-1", ownFaceModel: "absent" } as const;
+    expect(await show(none, t.settingsAIModelNone)).toBe(t.settingsAIModelNoneHint);
+  });
+
   it("says why the original files could not be protected", async () => {
     window.webkit = {
       messageHandlers: {

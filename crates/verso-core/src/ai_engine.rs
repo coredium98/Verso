@@ -1,16 +1,14 @@
 use crate::grouping::l2_normalize;
+use crate::local_faces::{face_model, read_faces, rotation_to_upright};
+use crate::local_scenes::{can_read_settings, read_setting};
 use crate::metadata::FaceRegion;
-use crate::photo_index::{DetectedFace, Look, PhotoAnalysis, PhotoScan, PhotoStamp};
+use crate::photo_index::{Look, PhotoAnalysis, PhotoScan, PhotoStamp};
 use crate::scan_restoration::classify_color_cast_image;
 use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
 use image::imageops::FilterType;
-use image::{DynamicImage, GenericImageView, RgbImage};
-use std::collections::VecDeque;
+use image::DynamicImage;
 use std::path::Path;
-
-/// Change it with every change of the results, so that the photos are analyzed again.
-pub const LOCAL_AI_MODEL_ID: &str = "verso-local-vision-128d-2";
 
 /// Computes a 64-bit horizontal gradient perceptual hash (`dHash`) directly from an already decoded image.
 pub fn compute_dhash64_image(img: &DynamicImage) -> u64 {
@@ -143,36 +141,6 @@ pub fn extract_scene_feature_print(img: &DynamicImage) -> Vec<f32> {
     }
 
     l2_normalize(&features)
-}
-
-/// Checks if a portrait photo with 0 upright faces yields a valid upright face when rotated 90 CW or 270 CW.
-fn detect_suggested_rotation_deg(img: &DynamicImage, upright_faces: &[DetectedFace]) -> i32 {
-    if !upright_faces.is_empty() {
-        return 0;
-    }
-    let small = img.resize(200, 200, FilterType::Triangle);
-    let rot90 = small.rotate90();
-    let f90 = detect_and_embed_faces(&rot90);
-    let rot270 = small.rotate270();
-    let f270 = detect_and_embed_faces(&rot270);
-
-    if f90.is_empty() && f270.is_empty() {
-        return 0;
-    }
-    if !f90.is_empty() && f270.is_empty() {
-        return 90;
-    }
-    if f90.is_empty() && !f270.is_empty() {
-        return 270;
-    }
-    // Prefer orientation where the detected face sits in the upper half of the frame
-    let y90 = f90.first().map(|f| f.y).unwrap_or(1.0);
-    let y270 = f270.first().map(|f| f.y).unwrap_or(1.0);
-    if y90 <= y270 {
-        90
-    } else {
-        270
-    }
 }
 
 // MARK: - 35mm / APS Quartz Film Date Stamp Parser
@@ -471,357 +439,18 @@ pub fn classify_scene_tags(img: &DynamicImage) -> Vec<String> {
     tags
 }
 
-// MARK: - 100% Local Pure-Rust Face Region Detector & 128-D Descriptor Extractor
-
-#[derive(Debug, Clone)]
-struct CandidateBox {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    score: f64,
-}
-
-fn is_skin_pixel_ycbcr(r: u8, g: u8, b: u8) -> bool {
-    let rf = r as f64;
-    let gf = g as f64;
-    let bf = b as f64;
-    let y = 0.299 * rf + 0.587 * gf + 0.114 * bf;
-    let cb = 128.0 - 0.168_736 * rf - 0.331_264 * gf + 0.5 * bf;
-    let cr = 128.0 + 0.5 * rf - 0.418_688 * gf - 0.081_312 * bf;
-    y > 42.0 && (77.0..=127.0).contains(&cb) && (133.0..=173.0).contains(&cr) && r > b
-}
-
-fn box_iou(a: &CandidateBox, b: &CandidateBox) -> f64 {
-    let ax2 = a.x + a.width;
-    let ay2 = a.y + a.height;
-    let bx2 = b.x + b.width;
-    let by2 = b.y + b.height;
-    let ix1 = a.x.max(b.x);
-    let iy1 = a.y.max(b.y);
-    let ix2 = ax2.min(bx2);
-    let iy2 = ay2.min(by2);
-    if ix2 <= ix1 || iy2 <= iy1 {
-        return 0.0;
-    }
-    let inter = (ix2 - ix1) * (iy2 - iy1);
-    let union = (a.width * a.height) + (b.width * b.height) - inter;
-    if union <= 1e-9 {
-        0.0
-    } else {
-        inter / union
-    }
-}
-
-/// Extracts a 128-D L2-normalized local facial appearance descriptor from a normalized top-left region.
-/// Combines illumination-normalized 8x8 luminance layout (64 dims), 4x4 Sobel edge energy (32 dims),
-/// and 4x4 Cb/Cr chroma distribution (32 dims) so cosine similarity clusters recurring faces locally.
-pub fn extract_face_embedding_for_region(rgb: &RgbImage, x: f64, y: f64, width: f64, height: f64) -> Vec<f32> {
-    let (img_w, img_h) = rgb.dimensions();
-    if img_w < 8 || img_h < 8 || width <= 0.005 || height <= 0.005 {
-        return Vec::new();
-    }
-
-    let px0 = ((x.clamp(0.0, 0.99)) * (img_w as f64)).floor() as u32;
-    let py0 = ((y.clamp(0.0, 0.99)) * (img_h as f64)).floor() as u32;
-    let pw = ((width * (img_w as f64)).round() as u32).clamp(4, img_w.saturating_sub(px0).max(1));
-    let ph = ((height * (img_h as f64)).round() as u32).clamp(4, img_h.saturating_sub(py0).max(1));
-
-    let cropped = DynamicImage::ImageRgb8(rgb.clone()).crop_imm(px0, py0, pw, ph);
-    let patch16 = cropped.resize_exact(16, 16, FilterType::Triangle).to_rgb8();
-
-    let mut lum16 = [[0.0f32; 16]; 16];
-    let mut cb16 = [[0.0f32; 16]; 16];
-    let mut cr16 = [[0.0f32; 16]; 16];
-    let mut mean_lum = 0.0f32;
-
-    for py in 0..16usize {
-        for px in 0..16usize {
-            let p = patch16.get_pixel(px as u32, py as u32);
-            let r = p[0] as f32;
-            let g = p[1] as f32;
-            let b = p[2] as f32;
-            let l = 0.299 * r + 0.587 * g + 0.114 * b;
-            let cb = (-0.168_736 * r - 0.331_264 * g + 0.5 * b) / 128.0;
-            let cr = (0.5 * r - 0.418_688 * g - 0.081_312 * b) / 128.0;
-            lum16[py][px] = l;
-            cb16[py][px] = cb;
-            cr16[py][px] = cr;
-            mean_lum += l;
-        }
-    }
-    mean_lum /= 256.0;
-
-    let mut var_lum = 0.0f32;
-    for row in &lum16 {
-        for &v in row {
-            let d = v - mean_lum;
-            var_lum += d * d;
-        }
-    }
-    let std_lum = (var_lum / 256.0).sqrt().max(8.0);
-
-    let mut features: Vec<f32> = Vec::with_capacity(128);
-
-    // 1) 8x8 illumination-normalized facial luminance grid (64 dims)
-    for by in 0..8usize {
-        for bx in 0..8usize {
-            let mut sum = 0.0f32;
-            for dy in 0..2 {
-                for dx in 0..2 {
-                    sum += (lum16[by * 2 + dy][bx * 2 + dx] - mean_lum) / std_lum;
-                }
-            }
-            // Center oval weight emphasizes eyes/nose/mouth over corner background
-            let cx = (bx as f32 - 3.5) / 3.5;
-            let cy = (by as f32 - 3.5) / 3.5;
-            let weight = (1.15 - 0.35 * (cx * cx + cy * cy)).clamp(0.45, 1.15);
-            features.push((sum * 0.25) * weight);
-        }
-    }
-
-    // 2) 4x4 signed horizontal & vertical facial gradient structure (32 dims)
-    for by in 0..4usize {
-        for bx in 0..4usize {
-            let mut gx_sum = 0.0f32;
-            let mut gy_sum = 0.0f32;
-            for dy in 0..4 {
-                for dx in 0..4 {
-                    let y0 = by * 4 + dy;
-                    let x0 = bx * 4 + dx;
-                    let lx = lum16[y0][x0.saturating_sub(1)];
-                    let rx = lum16[y0][(x0 + 1).min(15)];
-                    let uy = lum16[y0.saturating_sub(1)][x0];
-                    let dy_v = lum16[(y0 + 1).min(15)][x0];
-                    gx_sum += (rx - lx) / std_lum;
-                    gy_sum += (dy_v - uy) / std_lum;
-                }
-            }
-            features.push(gx_sum / 16.0);
-            features.push(gy_sum / 16.0);
-        }
-    }
-
-    // 3) 4x4 normalized chroma layout (32 dims)
-    for by in 0..4usize {
-        for bx in 0..4usize {
-            let mut cb_sum = 0.0f32;
-            let mut cr_sum = 0.0f32;
-            for dy in 0..4 {
-                for dx in 0..4 {
-                    cb_sum += cb16[by * 4 + dy][bx * 4 + dx];
-                    cr_sum += cr16[by * 4 + dy][bx * 4 + dx];
-                }
-            }
-            features.push(cb_sum / 16.0);
-            features.push(cr_sum / 16.0);
-        }
-    }
-
-    l2_normalize(&features)
-}
-
-/// Detects face candidate regions locally in pure Rust using YCbCr skin-chroma connected components
-/// + internal facial feature contrast validation, then extracts 128-D L2-normalized descriptors.
-fn detect_and_embed_faces(img: &DynamicImage) -> Vec<DetectedFace> {
-    let (orig_w, orig_h) = img.dimensions();
-    if orig_w < 32 || orig_h < 32 {
-        return Vec::new();
-    }
-
-    let work = if orig_w.max(orig_h) > 320 {
-        img.resize(320, 320, FilterType::Triangle).to_rgb8()
-    } else {
-        img.to_rgb8()
-    };
-
-    let grid_w: usize = 64;
-    let grid_h: usize = 64;
-    let grid_img = DynamicImage::ImageRgb8(work.clone())
-        .resize_exact(grid_w as u32, grid_h as u32, FilterType::Triangle)
-        .to_rgb8();
-
-    let mut mask = vec![false; grid_w * grid_h];
-    for y in 0..grid_h {
-        for x in 0..grid_w {
-            let p = grid_img.get_pixel(x as u32, y as u32);
-            mask[y * grid_w + x] = is_skin_pixel_ycbcr(p[0], p[1], p[2]);
-        }
-    }
-
-    // 4-connected component extraction over skin-chroma mask
-    let mut visited = vec![false; grid_w * grid_h];
-    let mut candidates: Vec<CandidateBox> = Vec::new();
-
-    for start_y in 0..grid_h {
-        for start_x in 0..grid_w {
-            let start_idx = start_y * grid_w + start_x;
-            if !mask[start_idx] || visited[start_idx] {
-                continue;
-            }
-            let mut queue = VecDeque::new();
-            queue.push_back((start_x, start_y));
-            visited[start_idx] = true;
-
-            let mut min_x = start_x;
-            let mut max_x = start_x;
-            let mut min_y = start_y;
-            let mut max_y = start_y;
-            let mut pixel_count = 0usize;
-
-            while let Some((cx, cy)) = queue.pop_front() {
-                pixel_count += 1;
-                min_x = min_x.min(cx);
-                max_x = max_x.max(cx);
-                min_y = min_y.min(cy);
-                max_y = max_y.max(cy);
-
-                let neighbors = [
-                    (cx.wrapping_sub(1), cy),
-                    (cx + 1, cy),
-                    (cx, cy.wrapping_sub(1)),
-                    (cx, cy + 1),
-                ];
-                for (nx, ny) in neighbors {
-                    if nx < grid_w && ny < grid_h {
-                        let nidx = ny * grid_w + nx;
-                        if mask[nidx] && !visited[nidx] {
-                            visited[nidx] = true;
-                            queue.push_back((nx, ny));
-                        }
-                    }
-                }
-            }
-
-            let bw = (max_x - min_x + 1) as f64;
-            let bh = (max_y - min_y + 1) as f64;
-            let norm_w = bw / (grid_w as f64);
-            let norm_h = bh / (grid_h as f64);
-            let area_ratio = norm_w * norm_h;
-
-            // Convert grid aspect into original image aspect ratio
-            let real_aspect = (norm_w * (orig_w as f64)) / (norm_h * (orig_h as f64)).max(1.0);
-            let fill_ratio = (pixel_count as f64) / (bw * bh).max(1.0);
-
-            if !(0.012..=0.48).contains(&area_ratio)
-                || !(0.50..=1.60).contains(&real_aspect)
-                || fill_ratio < 0.36
-            {
-                continue;
-            }
-
-            // Validate internal facial feature contrast (eyes/brow/mouth luminance variance inside box)
-            // so uniform beige walls, wood benches, or sand patches are rejected.
-            let (ww, wh) = work.dimensions();
-            let wx0 = ((min_x as f64 / grid_w as f64) * ww as f64).floor() as u32;
-            let wy0 = ((min_y as f64 / grid_h as f64) * wh as f64).floor() as u32;
-            let wx1 = (((max_x + 1) as f64 / grid_w as f64) * ww as f64)
-                .ceil()
-                .min(ww as f64) as u32;
-            let wy1 = (((max_y + 1) as f64 / grid_h as f64) * wh as f64)
-                .ceil()
-                .min(wh as f64) as u32;
-
-            let mut lum_vals: Vec<f64> = Vec::new();
-            let mut dark_feature_count = 0usize;
-            for py in wy0..wy1 {
-                for px in wx0..wx1 {
-                    let p = work.get_pixel(px, py);
-                    let lum = 0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64;
-                    lum_vals.push(lum);
-                }
-            }
-            if lum_vals.len() < 16 {
-                continue;
-            }
-            let mean = lum_vals.iter().sum::<f64>() / (lum_vals.len() as f64);
-            let std = (lum_vals
-                .iter()
-                .map(|v| (v - mean) * (v - mean))
-                .sum::<f64>()
-                / (lum_vals.len() as f64))
-                .sqrt();
-            for &v in &lum_vals {
-                if v < mean - 18.0 {
-                    dark_feature_count += 1;
-                }
-            }
-            let dark_ratio = (dark_feature_count as f64) / (lum_vals.len() as f64);
-
-            // Real faces contain internal dark features (eyes, eyebrows, nostrils, mouth) and tonal contrast
-            if std < 12.0 || dark_ratio < 0.03 {
-                continue;
-            }
-
-            // Expand slightly for head framing matching Apple Vision normalized top-left coordinates
-            let pad_x = norm_w * 0.08;
-            let pad_y = norm_h * 0.08;
-            let nx = ((min_x as f64 / grid_w as f64) - pad_x).clamp(0.0, 0.95);
-            let ny = ((min_y as f64 / grid_h as f64) - pad_y).clamp(0.0, 0.95);
-            let nw = (norm_w + pad_x * 2.0).min(1.0 - nx);
-            let nh = (norm_h + pad_y * 2.0).min(1.0 - ny);
-
-            let aspect_penalty = 1.0 - (real_aspect - 0.85).abs().min(0.8);
-            let score = area_ratio * fill_ratio * (std / 40.0).min(1.5) * aspect_penalty;
-            candidates.push(CandidateBox {
-                x: nx,
-                y: ny,
-                width: nw,
-                height: nh,
-                score,
-            });
-        }
-    }
-
-    candidates.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    // Non-maximum suppression (IoU > 0.35), max 8 faces per photo
-    let mut kept: Vec<CandidateBox> = Vec::new();
-    for cand in candidates {
-        if kept.iter().any(|existing| box_iou(existing, &cand) > 0.35) {
-            continue;
-        }
-        kept.push(cand);
-        if kept.len() >= 8 {
-            break;
-        }
-    }
-
-    kept.sort_by(|a, b| {
-        a.x.partial_cmp(&b.x)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    kept.into_iter()
-        .map(|b| DetectedFace {
-            embedding: extract_face_embedding_for_region(&work, b.x, b.y, b.width, b.height),
-            x: b.x,
-            y: b.y,
-            width: b.width,
-            height: b.height,
-        })
-        .filter(|face| !face.embedding.is_empty())
-        .collect()
-}
-
-/// On-demand single-photo face detector for the `detectFaces` IPC command on Windows/cross-platform.
-pub fn detect_faces_in_file_rust(file_path: &str) -> Vec<FaceRegion> {
-    let faces = open_upright(Path::new(file_path)).map(|img| detect_and_embed_faces(&img));
+/// The faces of one photo, for the `detectFaces` command.
+pub fn detect_faces_in_file(file_path: &str) -> Vec<FaceRegion> {
+    let faces = open_upright(Path::new(file_path)).map(|img| read_faces(&img));
     let faces = faces.iter().flatten().enumerate();
-    faces
-        .map(|(position, face)| face.region(file_path, position, LOCAL_AI_MODEL_ID))
-        .collect()
+    faces.map(|(position, face)| face.region(file_path, position, face_model().id)).collect()
 }
 
 /// Complete local analysis of one photo. `None` when the picture cannot be read.
 pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
     let path = Path::new(&photo.path);
     let img = open_upright(path)?;
-    let faces = detect_and_embed_faces(&img);
+    let faces = read_faces(&img);
     let mut scene_tags = classify_scene_tags(&img);
     if !faces.is_empty() && !scene_tags.iter().any(|t| t == "people") {
         scene_tags.push("people".to_string());
@@ -836,7 +465,7 @@ pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
 
     let scan = PhotoScan {
         dhash: Some(compute_dhash64_image(&img)),
-        rotation_deg: detect_suggested_rotation_deg(&img, &faces),
+        rotation_deg: rotation_to_upright(&img),
         ocr_date_iso,
         ocr_date_raw,
         ocr_text: (!narrative_lines.is_empty()).then(|| narrative_lines.join(" ")),
@@ -846,7 +475,10 @@ pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
         feature_print: extract_scene_feature_print(&img),
     };
     let look = Some(Look::of(&img, scan.rotation_deg, &faces));
-    Some(PhotoAnalysis { photo, scan, faces, look })
+    let setting = can_read_settings().then(|| read_setting(&img)).and_then(|read| {
+        read.inspect_err(|error| eprintln!("The setting could not be read: {error}")).ok()
+    });
+    Some(PhotoAnalysis { photo, scan, faces, look, setting })
 }
 
 #[cfg(test)]
@@ -855,36 +487,8 @@ mod tests {
     use crate::grouping::similarity;
     use crate::metadata::fast_media_summary;
     use crate::photo_index::{analyze_people, analyze_scans, PhotoIndex};
-    use image::Rgb;
-
-    fn create_synthetic_portrait(path: &Path, bg: [u8; 3], skin: [u8; 3], eye_shift: i32) {
-        let mut img = RgbImage::from_pixel(240, 240, Rgb(bg));
-        // Oval warm skin-tone face centered at (120, 110) with rx=38, ry=48
-        for y in 55..165u32 {
-            for x in 76..164u32 {
-                let dx = (x as f64 - 120.0) / 38.0;
-                let dy = (y as f64 - 110.0) / 48.0;
-                if dx * dx + dy * dy <= 1.0 {
-                    img.put_pixel(x, y, Rgb(skin));
-                }
-            }
-        }
-        // Distinct dark eyes, eyebrows, nose shadow, and mouth for real facial contrast
-        for y in 92..102u32 {
-            for x in (98 + eye_shift).max(0) as u32..(110 + eye_shift).max(1) as u32 {
-                img.put_pixel(x, y, Rgb([28, 22, 18]));
-            }
-            for x in (130 + eye_shift).max(0) as u32..(142 + eye_shift).max(1) as u32 {
-                img.put_pixel(x, y, Rgb([28, 22, 18]));
-            }
-        }
-        for y in 130..138u32 {
-            for x in 106..134u32 {
-                img.put_pixel(x, y, Rgb([110, 48, 42]));
-            }
-        }
-        img.save(path).unwrap();
-    }
+    use crate::test_pictures::save_portrait;
+    use image::{Rgb, RgbImage};
 
     #[test]
     fn parses_analog_quartz_film_date_stamps_and_rejects_invalid_dates() {
@@ -946,22 +550,22 @@ mod tests {
 
         let p1 = tmp.join("portrait_1.png");
         let p2 = tmp.join("portrait_2.png");
-        create_synthetic_portrait(&p1, [70, 145, 225], [220, 168, 138], 0);
-        create_synthetic_portrait(&p2, [65, 140, 220], [218, 166, 136], 0);
+        save_portrait(&p1, [70, 145, 225]);
+        save_portrait(&p2, [65, 140, 220]);
 
         let photos = [&p1, &p2].map(|path| fast_media_summary(path, String::new()).unwrap());
         let analyses = photos.each_ref().map(|photo| analyze_photo(photo.into()).unwrap());
         for analysis in &analyses {
             assert_eq!(analysis.faces.len(), 1);
-            assert_eq!(analysis.faces[0].embedding.len(), 128);
+            assert_eq!(analysis.faces[0].embedding.len(), 512);
             assert_eq!(analysis.scan.feature_print.len(), 96);
         }
         let [first, second] = analyses.each_ref().map(|a| a.faces[0].embedding.as_slice());
         assert!(similarity(first, second) > 0.90);
 
         let index = PhotoIndex::new(tmp.join("index.sqlite"));
-        index.save(LOCAL_AI_MODEL_ID, &analyses).unwrap();
-        let people = analyze_people(&index, &photos, &[], LOCAL_AI_MODEL_ID).unwrap();
+        index.save(face_model().id, &analyses).unwrap();
+        let people = analyze_people(&index, &photos, &[], face_model().id).unwrap();
         assert_eq!(people.unknown_clusters.len(), 1);
         assert_eq!(people.unknown_clusters[0].distinct_photo_count, 2);
 

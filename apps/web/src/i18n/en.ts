@@ -449,7 +449,12 @@ export const enCatalog: TranslationCatalog = {
   settingsAIEngineLabel: "Active biometric engine",
   settingsAIModelArcFace: "ArcFace-R100 Neural Engine",
   settingsAIModelVisionFallback: "On-device Apple Vision",
-  settingsAIModelSFace: "On-device SFace (Windows / CPU)",
+  settingsAIModelOwnArcFace: "ArcFace (your file)",
+  settingsAIModelNone: "Not available",
+  settingsAIModelNoneHint:
+    "Verso cannot find faces because a part of the app is missing. Install Verso again.",
+  settingsAIOwnModelRefused:
+    "The ArcFace file in your models folder is not the expected one, or it is incomplete. Verso uses AuraFace.",
   settingsAIPrivacyNote:
     "Faces, OCR, scene tags, and voice dictation run strictly on-device with zero cloud calls.",
   settingsAIIndexedPhotosLabel: "Indexed photos",
@@ -640,6 +645,9 @@ export const enCatalog: TranslationCatalog = {
   clueEventDeath: "Death of {names}, in another photo of the same event: {year}",
   signChristmas: "A Christmas tree or decoration is visible: probably during the holidays",
   signHalloween: "A carved pumpkin is visible: probably around Halloween",
+  signSnow: "Snow is visible (cold season)",
+  signSnowNovemberToApril: "Snow is visible (cold season, November to April)",
+  signSnowMayToOctober: "Snow is visible (cold season, May to October)",
   clueDisagrees: "Points elsewhere:",
   clueProofLabel: "Open the photo of {year}",
   todoHeading: "To complete",

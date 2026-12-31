@@ -1,0 +1,29 @@
+
+Mac today: two people 0.002, deviation 0.077, highest 0.455 of 9435 pairs
+  as strict as the Mac: {'known': 0.48, 'average': 0.5, 'minimum': 0.4}
+  pairs of one person above the first value: 58.0 %, of two: 0
+  groups with +0.00: 52.6 % of the pairs found, 0.0 % wrong, 62 groups of 25 people <- kept
+
+YuNet, AuraFace: two people 0.063, deviation 0.060, highest 0.335 of 9435 pairs
+  as strict as the Mac: {'known': 0.437, 'average': 0.453, 'minimum': 0.374}
+  pairs of one person above the first value: 49.0 %, of two: 0
+  two faces of one photo: 2209 pairs, 0 above the first value, highest [0.367 0.368 0.396 0.406 0.436]
+  groups with +0.00: 36.3 % of the pairs found, 0.0 % wrong, 66 groups of 25 people <- kept
+  groups with +0.02: 35.2 % of the pairs found, 0.0 % wrong, 68 groups of 25 people <- kept
+  groups with +0.04: 32.9 % of the pairs found, 0.0 % wrong, 71 groups of 25 people <- kept
+  groups with +0.06: 29.2 % of the pairs found, 0.0 % wrong, 76 groups of 25 people <- kept
+  groups with +0.08: 25.5 % of the pairs found, 0.0 % wrong, 82 groups of 25 people <- kept
+  groups with +0.10: 22.5 % of the pairs found, 0.0 % wrong, 85 groups of 25 people <- kept
+  groups with +0.12: 20.9 % of the pairs found, 0.0 % wrong, 88 groups of 25 people <- kept
+
+YuNet, ArcFace 8-bit: two people 0.003, deviation 0.075, highest 0.344 of 9435 pairs
+  as strict as the Mac: {'known': 0.47, 'average': 0.489, 'minimum': 0.391}
+  pairs of one person above the first value: 59.6 %, of two: 0
+  two faces of one photo: 2209 pairs, 14 above the first value, highest [0.551 0.556 0.572 0.574 0.776]
+  groups with +0.00: 51.5 % of the pairs found, 0.0 % wrong, 58 groups of 25 people <- kept
+  groups with +0.02: 49.7 % of the pairs found, 0.0 % wrong, 61 groups of 25 people <- kept
+  groups with +0.04: 48.7 % of the pairs found, 0.0 % wrong, 62 groups of 25 people <- kept
+  groups with +0.06: 43.9 % of the pairs found, 0.0 % wrong, 65 groups of 25 people <- kept
+  groups with +0.08: 36.8 % of the pairs found, 0.0 % wrong, 67 groups of 25 people <- kept
+  groups with +0.10: 33.1 % of the pairs found, 0.0 % wrong, 72 groups of 25 people <- kept
+  groups with +0.12: 31.5 % of the pairs found, 0.0 % wrong, 76 groups of 25 people <- kept

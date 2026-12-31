@@ -7,6 +7,7 @@ use super::events::same_event;
 use super::people::{analyze_people, people_in, region_of, tells_people_apart};
 use super::season::{season_signs, SeasonSign};
 use super::PhotoIndex;
+use crate::local_faces::AURAFACE_ID;
 use crate::grouping::similarity;
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::naming::MediaKind;
@@ -266,7 +267,9 @@ pub fn estimate_date(
         death_year: lives.deaths.get(key).copied(),
     });
     let people = people.collect();
-    let signs = index.scans(&[path])?.get(path).map(season_signs).unwrap_or_default();
+    let (scans, settings) = (index.scans(&[path])?, index.settings(&[path])?);
+    let signs = scans.get(path).map(|scan| season_signs(scan, settings.get(path), target.gps.as_ref()));
+    let signs = signs.unwrap_or_default();
     Ok(Some(DateEstimate { file_path: path.to_string(), period, clues: described, people, signs }))
 }
 
@@ -531,11 +534,12 @@ struct Ageing {
 
 impl Ageing {
     const VISION: Self = Self { reach: 15.19, likeness: 1.588, noise: 4.08, doubt: 0.146 };
-    /// This model hardly tells an age: the years of the other photos count the most.
-    const LOCAL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
+    /// Hardly uses how alike two faces look: the years of the other photos count the most. How
+    /// AuraFace sees people get older was not measured, so it promises as little as possible.
+    const CAREFUL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
 
     fn of(model: &str) -> &'static Self {
-        if tells_people_apart(model) { &Self::VISION } else { &Self::LOCAL }
+        if tells_people_apart(model) && model != AURAFACE_ID { &Self::VISION } else { &Self::CAREFUL }
     }
 
     fn shared_years(&self, likeness: f64) -> f64 {
@@ -823,7 +827,7 @@ mod tests {
             let scan = PhotoScan { dhash, ..print(&crate::grouping::l2_normalize(scene)) };
             let stamp = PhotoStamp::from(photo);
             let look = Some(Look::default());
-            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look };
+            let analysis = PhotoAnalysis { photo: stamp, scan, faces: Vec::new(), look, setting: None };
             test.index.save(MODEL, &[analysis]).unwrap();
         }
         photos[0].capture_date_raw = Some(format!("{party} 14:30:00"));
@@ -893,6 +897,22 @@ mod tests {
         test.save("/album/x.jpg", PhotoScan { scene_tags, ..Default::default() }, Vec::new());
         let found = estimate(&test, "/album/x.jpg", &[photo("/album/x.jpg")], &[]);
         assert_eq!((found.period, found.signs), (None, vec![SeasonSign::Christmas]));
+    }
+
+    #[test]
+    fn snow_gets_its_months_from_the_place_of_the_photo() {
+        let test = TestIndex::new();
+        test.save("/album/x.jpg", PhotoScan::default(), Vec::new());
+        let snow = crate::photo_index::season::setting_that_shows(0);
+        test.index.save_setting("/album/x.jpg", &snow).unwrap();
+        let mut shot = photo("/album/x.jpg");
+        let without_place = estimate(&test, "/album/x.jpg", &[shot.clone()], &[]);
+        let expected = (None, vec![SeasonSign::Snow]);
+        assert_eq!((without_place.period, without_place.signs), expected);
+        shot.gps = Some(crate::metadata::GPSCoordinate { latitude: 46.8, longitude: -71.2, altitude: None });
+        let with_place = estimate(&test, "/album/x.jpg", &[shot], &[]);
+        let expected = (None, vec![SeasonSign::SnowNovemberToApril]);
+        assert_eq!((with_place.period, with_place.signs), expected);
     }
 
     #[test]

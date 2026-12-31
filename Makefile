@@ -1,4 +1,4 @@
-.PHONY: dev core build check test lint format app dmg install setup-signing clean
+.PHONY: dev core local-models build check test lint format app dmg install setup-signing clean
 
 dev:
 	npm run dev
@@ -6,6 +6,10 @@ dev:
 # Rust core linked by the Swift app, and the bundled ExifTool.
 core:
 	./scripts/build-core.sh
+
+# The models of faces of the Windows app. The Rust tests read faces with them.
+local-models:
+	node scripts/fetch-local-models.mjs
 
 build: core
 	npm run build
@@ -15,12 +19,12 @@ lint:
 	npm run lint
 	npm run typecheck
 
-test: core
+test: core local-models
 	npm test
 	cargo test --workspace --locked
 	swift test
 
-check: core
+check: core local-models
 	npm run hygiene
 	npm run format:check
 	npm run lint

@@ -2,6 +2,45 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.37.0] - 2026-12-30
+
+### Added
+
+- **Windows now groups the photos of one event much better.** Verso compares places with SigLIP 2, an open model that comes with the installer and runs on the computer. On public photos of 40 photographers, kept in order, it finds 22 % of the links between photos of one event instead of 1 %, and 5 % of the links are wrong instead of 11 %. A Mac finds 30 %. When the photos of a folder are not in order, Verso says so and proposes nothing.
+- On Windows, Verso points out snow in a photo without a date: "Snow is visible (cold season)". The months are added only when the photo has a place, because they are not the same in the two halves of the world. It never changes the years. Of 97 photos where it saw snow, 95 were taken in these months.
+
+### Changed
+
+- On Windows, the photos are read once more, in the background. The faces, the names and your answers stay. The installer is about 75 MB larger.
+- Each Windows installer is now installed and started on a computer of GitHub before it is offered: Verso has to read a photo there with its own files.
+
+### Not measured
+
+- **People and events on Windows were not tried on a real PC yet.** The installers were only started on a computer of GitHub. If something is slow or looks wrong, please open an issue.
+- Speed and memory on a PC. On a Mac, SigLIP 2 reads a photo in about 40 milliseconds and Verso then takes about 250 MB.
+
+## [1.36.0] - 2026-12-30
+
+Never offered alone: these changes came out with 1.37.0.
+
+### Added
+
+- **Windows now recognizes people.** Verso finds faces with YuNet and compares them with AuraFace, two open models that come with the installer and run on the computer. Before, it compared colors, and two photos of one person were almost never matched. On public photos of 60 people, with 1 wrong pair in 1,000, it finds 79 % of the pairs of photos of one person instead of 1.5 %. With 20 years or more between two photos, it finds 48 %: Verso proposes, and you decide.
+- On Windows, a photo scanned on its side is noticed by the place of the eyes and the mouth. Of 429 upright photos, 3 would be turned for nothing.
+- On Windows, you can add a face model of your own. The settings show which model is used, and say when a file is not the expected one.
+
+### Changed
+
+- On Windows, the photos are analyzed once more, in the background. The names that you gave stay. The installer is larger, because the models come with it.
+
+### Security
+
+- ONNX Runtime, which runs these models, can send a message to Microsoft when it starts. Verso prevents it before it starts.
+
+### Not measured
+
+- Speed and memory on a PC, and the year of photos without a date with these faces.
+
 ## [1.35.0] - 2026-12-30
 
 ### Added

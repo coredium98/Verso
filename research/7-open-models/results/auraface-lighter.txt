@@ -1,0 +1,30 @@
+int8-max: 66 MB, 36 ms a face, likeness to the normal file 0.9893, lowest 0.9672
+int8-share: 66 MB, 37 ms a face, likeness to the normal file 0.9842, lowest 0.9451
+half: 130 MB, 54 ms a face, likeness to the normal file 1.0000, lowest 1.0000
+
+int8-max, limit 0.309, normal 0.306
+  all the pairs      433 pairs: normal  76.2 %, lighter  75.3 %, -0.9 points (-4.3 to +3.3), -4 pairs
+  20 years or more    76 pairs: normal  39.5 %, lighter  38.2 %, -1.3 points (-9.1 to +4.7), -1 pairs
+  30 years or more    58 pairs: normal  36.2 %, lighter  36.2 %, +0.0 points (-10.3 to +6.2), +0 pairs
+  black and white    114 pairs: normal  53.5 %, lighter  50.9 %, -2.6 points (-6.7 to +8.1), -3 pairs
+  0 to 9 years       330 pairs: normal  83.6 %, lighter  83.0 %, -0.6 points (-3.5 to +3.7), -2 pairs, not in the rule
+  10 to 19 years      27 pairs: normal  88.9 %, lighter  85.2 %, -3.7 points (-11.1 to +4.6), -1 pairs, not in the rule
+  loss under 1 point in every group of the rule: NO
+
+int8-share, limit 0.302, normal 0.306
+  all the pairs      433 pairs: normal  76.2 %, lighter  76.0 %, -0.2 points (-3.6 to +3.1), -1 pairs
+  20 years or more    76 pairs: normal  39.5 %, lighter  36.8 %, -2.6 points (-11.7 to +4.9), -2 pairs
+  30 years or more    58 pairs: normal  36.2 %, lighter  32.8 %, -3.4 points (-15.2 to +6.7), -2 pairs
+  black and white    114 pairs: normal  53.5 %, lighter  50.0 %, -3.5 points (-10.1 to +4.0), -4 pairs
+  0 to 9 years       330 pairs: normal  83.6 %, lighter  83.9 %, +0.3 points (-2.7 to +3.5), +1 pairs, not in the rule
+  10 to 19 years      27 pairs: normal  88.9 %, lighter  88.9 %, +0.0 points (-9.1 to +5.3), +0 pairs, not in the rule
+  loss under 1 point in every group of the rule: NO
+
+half, limit 0.306, normal 0.306
+  all the pairs      433 pairs: normal  76.2 %, lighter  76.2 %, +0.0 points (+0.0 to +0.0), +0 pairs
+  20 years or more    76 pairs: normal  39.5 %, lighter  39.5 %, +0.0 points (+0.0 to +0.0), +0 pairs
+  30 years or more    58 pairs: normal  36.2 %, lighter  36.2 %, +0.0 points (+0.0 to +0.0), +0 pairs
+  black and white    114 pairs: normal  53.5 %, lighter  53.5 %, +0.0 points (+0.0 to +0.0), +0 pairs
+  0 to 9 years       330 pairs: normal  83.6 %, lighter  83.6 %, +0.0 points (+0.0 to +0.0), +0 pairs, not in the rule
+  10 to 19 years      27 pairs: normal  88.9 %, lighter  88.9 %, +0.0 points (+0.0 to +0.0), +0 pairs, not in the rule
+  loss under 1 point in every group of the rule: YES

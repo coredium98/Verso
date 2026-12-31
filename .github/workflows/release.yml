@@ -87,6 +87,9 @@ jobs:
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs windows
 
+      - name: Fetch the bundled local models
+        run: node scripts/fetch-local-models.mjs windows
+
       - name: Build the Windows installers
         run: npx tauri build
         working-directory: apps/desktop-tauri
@@ -103,6 +106,32 @@ jobs:
             "$((Get-FileHash -Algorithm SHA256 $_).Hash.ToLowerInvariant())  $($_.Name)"
           } | Out-File -Encoding ascii SHA256SUMS-windows.txt
           Move-Item SHA256SUMS-windows.txt installers
+
+      # A release only takes installers that passed this step.
+      - name: Install Verso and check that it reads a photo
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Test-Verso($folder) {
+            $program = Get-ChildItem $folder -Filter *.exe | Where-Object Name -NotLike "unins*"
+            node --no-warnings scripts/check-installed-app.mjs $program.FullName
+          }
+          $setup = Start-Process -Wait -PassThru installers/Verso-Windows-x64-setup.exe "/S"
+          if ($setup.ExitCode -ne 0) { throw "The installer stopped with $($setup.ExitCode)" }
+          Test-Verso "$env:LOCALAPPDATA/Verso"
+          Start-Process -Wait "$env:LOCALAPPDATA/Verso/uninstall.exe" "/S"
+          if (Test-Path "$env:LOCALAPPDATA/Verso/local-models") { throw "Verso was not removed" }
+          $msi = Resolve-Path installers/Verso-Windows-x64.msi
+          $setup = Start-Process -Wait -PassThru msiexec "/i `"$msi`" /qn"
+          if ($setup.ExitCode -ne 0) { throw "msiexec stopped with $($setup.ExitCode)" }
+          # Windows can remember the folder of the installation before.
+          $folders = "$env:ProgramFiles/Verso", "$env:LOCALAPPDATA/Verso"
+          $folder = $folders | Where-Object { Test-Path "$_/local-models" }
+          if (!$folder) { throw "The .msi installed nothing in $folders" }
+          Write-Host "The .msi installed Verso in $folder"
+          Test-Verso $folder
 
       - name: Keep the files of this run
         uses: actions/upload-artifact@v7

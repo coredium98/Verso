@@ -130,3 +130,50 @@
     - AuraFace depends more on its limit. Set on the long lives alone, it finds 68.8 % of the pairs with 20 years or more, against 92.2 % for ArcFace.
     - Photos with several faces were left out, 374 of 815. So nothing is known about groups, which are common in a family.
     - **What is left to decide is the license** (entry 10), not the figures.
+
+14. 2026-12-30. **An 8-bit file of AuraFace: the rule, written before the first try.** Asked by the person who asked for Verso. The normal file weighs 261 MB in the installer. Everything is measured on the faces of training. The exam is not opened again.
+    - **Kept only if the loss is under 1 point** against the normal file in each of these groups, each file with its own limit of 1 wrong pair in 1,000: all the pairs, 20 years apart or more, 30 or more, black and white.
+    - The groups are small: 58 pairs with 30 years or more. One lost pair is already 1.7 points. So the rule really says: no pair lost in the hard groups.
+    - The scales of the 8-bit numbers are set on faces that serve in no pair: those of the photos with several faces.
+    - If it fails, the normal file goes in the installer.
+
+15. 2026-12-30. **The lighter files of AuraFace, on training.** [Everything printed](results/auraface-lighter.txt). Three files were tried. Points lost or won against the normal file:
+
+    | File                        | Size   | All the pairs | 20 years or more | 30 or more | Black and white | Rule    |
+    | --------------------------- | ------ | ------------- | ---------------- | ---------- | --------------- | ------- |
+    | 8-bit, widest scales        | 66 MB  | -0.9          | -1.3             | 0.0        | -2.6            | not met |
+    | 8-bit, without the extremes | 66 MB  | -0.2          | -2.6             | -3.4       | -3.5            | not met |
+    | **Stored on 16 bits**       | 130 MB | 0.0           | 0.0              | 0.0        | 0.0             | met     |
+    - **The 8-bit files are refused.** The average hid the loss in black and white.
+    - **The third file is taken.** Its numbers are only stored on 16 bits, and the calculation stays the one of the normal file. Every vector is the same to four decimals. It takes no less memory once loaded.
+
+16. 2026-12-30. **How strict to be when a whole folder is grouped, written before looking.** The limits of the exams (0.306 and 0.271) compare two photos, with 1 wrong pair in 1,000. A folder with 2,000 faces has 2 million pairs, so the app has to be stricter. The Mac uses 0.48 to recognize someone who has a name, and 0.50 on average with 0.40 at least inside a group.
+    - **Rule**: AuraFace and the 8-bit ArcFace get the values that are as far from the likeness of two different people as those of the Mac, counted in standard deviations, on the faces of training.
+    - Then the faces of training are grouped the way the app does it. The values are kept if the share of wrong pairs inside the groups is at most that of the Mac plus 1 point. If not, they go up by steps of 0.02.
+
+17. 2026-12-30. **The limits for a whole folder, on training.** [Everything printed](results/group-limits.txt).
+
+    | Model           | Someone with a name | Average of a group | Least in a group | Pairs found in groups | Wrong |
+    | --------------- | ------------------- | ------------------ | ---------------- | --------------------- | ----- |
+    | Mac today       | 0.48                | 0.50               | 0.40             | 52.6 %                | 0 %   |
+    | **AuraFace**    | 0.44                | 0.45               | 0.37             | 36.3 %                | 0 %   |
+    | ArcFace on a PC | 0.47                | 0.49               | 0.39             | 51.5 %                | 0 %   |
+    - Both meet the rule. With 25 people only, 0 % does not promise 0 % in a family.
+    - **A weakness of ArcFace, on the Mac too.** Two faces of one photo are two people, and training has 2,209 such pairs. ArcFace puts 14 of them above its limit, AuraFace none. They are faces that are very blurred, or printed with the dots of a newspaper: ArcFace sees the blur and the dots. The lead of ArcFace was measured on clear faces only.
+
+18. 2026-12-30. **The code of the app against the study, on training.** The app does everything again in Rust. Compared on the 141 faces that serve in the pairs: [AuraFace](results/app-faces.txt) finds 76.7 % of the pairs against 76.2 %, with 0.8 wrong pair in 1,000 against 1.0. The 8-bit ArcFace finds 85.7 % against 87.1 %, with 0.8 wrong against 1.0. What is left comes from colors rounded by one unit.
+    - A first version gave less alike vectors. When half of a side falls between two whole numbers, Python rounds to the even one and Rust rounded up: the photo was one line taller. The app now rounds like the study.
+    - The library `ort` let the system choose the processor by itself. AuraFace then took 1.6 GB of memory instead of 0.6. The app now asks for the main processor, like the study.
+    - A folder with the 378 photos of training gives 109 groups of faces. Three join photos from the folders of two public figures, and each of them shows one person who was in both.
+    - Both were run on a Mac. The 8-bit ArcFace may answer differently on the processor of a PC.
+
+19. 2026-12-30. **Which way is up, on training.** [Everything printed](results/turned.txt). The app offers to turn a photo that was scanned on its side. Before, it looked for a face in the turned photo. YuNet also finds faces that lie on their side, so this was wrong for 7 upright photos of 95. Now the mouth has to be under the eyes.
+    - With a face that is at least 0.8 sure: 1 upright photo of 95 is turned for nothing among the photos of public figures, and 2 of 334 among other photos. Of the photos turned on purpose, 86 of 95 and 54 of 334 are put right, none is put wrong. Most of the 334 show no face.
+    - 0.8 was chosen on these photos, so the real share of errors may be a little higher.
+
+20. 2026-12-30. **The events and the snow in the code of the app, against the study, on training.** [Everything printed](results/app-events.txt). `app_events.rs` runs the app itself, with the frozen model. The same model judges the photos that taught it, so these figures only compare two programs. The exam was not opened again.
+    - By date, the app finds 25.3 % of the links with 5.1 % wrong, against 26.8 % and 4.9 %. Mostly in order, 10.9 / 2.5 against 11.2 / 2.8. Mixed, both say nothing. The two agree on 5,461 of the 6,087 links that at least one of them makes, and on which folders are silent, except one of 243.
+    - What is left comes from the photo itself: the app opens and shrinks a JPEG with other code. Changing the pixels by one shade at random gives the same distance between the vectors (0.997) as the one between the app and the study. The 8-bit file is that sensitive.
+    - Snow: 29 photos are named by both, 2 by the app only, 1 by the study only, of 5,929.
+
+21. 2026-12-30. **ONNX Runtime had its telemetry on during this study.** The official files of version 1.32.0 [have it on by default](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md). The programs here did not turn it off, so messages may have gone to Microsoft from the computer of the study: its kind of processor and system, and the name of the models and how long they ran. According to the source, they hold no picture and no result. The programs now turn it off before the start, and the app does too.

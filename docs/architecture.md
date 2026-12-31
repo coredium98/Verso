@@ -45,17 +45,33 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Renames, moves and metadata edits made by Verso keep the analysis and the refused suggestions.
 - Every change of the tables raises `SCHEMA_VERSION` and adds a step to `migrate`. A file that cannot be read is set aside as `verso-index.damaged.sqlite`, never deleted.
 
+## Open models on Windows
+
+macOS finds faces and compares pictures with its own tools. Elsewhere, the core does it with open models that ONNX Runtime runs on the processor: `local_models.rs` starts it, `local_faces/` reads the faces and `local_scenes.rs` the place. `scripts/fetch-local-models.mjs` fetches them with their checksums, and the installer puts them in `local-models`, beside the program.
+
+- `finder.rs` finds faces and the places of the eyes, the nose and the mouth with YuNet. The mouth also tells which way is up, for the photos that were scanned on their side.
+- `straighten.rs` puts each face upright in a square of 112 pixels, and AuraFace turns it into 512 numbers that are close for the same person.
+- `local_scenes.rs` gives a photo to SigLIP 2 once. Its numbers for the whole photo and for nine parts go in the table `settings`, like those of Apple Vision on a Mac.
+- The models are closed after a minute without use, because they take several hundred megabytes. The telemetry of ONNX Runtime, which its official files have on by default, is turned off before they start, with `ORT_DISABLE_TELEMETRY`: [its call to turn it off comes too late](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md) for the first message.
+- Each model has its own name in the index and its own limits in `Limits::of`. When the model changes, the photos are analyzed again. The names that the person gave are in the photos, so they stay.
+- `scripts/check-installed-app.mjs` starts the Verso that was installed and checks that it reads a photo with its own files. The release workflow runs it on both installers before it keeps them.
+- Without these files, Verso finds no face and says so in the settings. The Rust tests need them: run `node scripts/fetch-local-models.mjs` once.
+
+**A model that the person adds.** When `arcfaceresnet100-11-int8.onnx` is in `%APPDATA%\io.github.coredium98.Verso\models`, Verso uses it in place of AuraFace, if its SHA-256 is the one of the file that was measured. The license of its training photos is not clear enough, so Verso never shares or downloads this file, and `verify-hygiene.mjs` checks it.
+
+**Still to do on macOS.** The Mac app still installs an ArcFace model with the same question about its license. Before the repository is presented to the public, the Mac must get the same rule: AuraFace by default, and ArcFace only as a file that the person adds.
+
 ## Photos without a date
 
 `photo_index/dating.rs` answers `estimatePhotoDate` with a probable period and the photos that support it, or without a period when the clues are too vague. It runs in the shared core, on this computer only, and writes nothing: the person accepts, corrects or refuses it.
 
 - Each clue gives a likelihood to each year: the other photos of the same event, the same scene, people seen together, the age of a face, the folder, the look of the print. The clues are multiplied, and the answer is the shortest period that holds 85 % of the result, when it is 40 years or less.
-- `Ageing` reads the year of a face: photos where the face looks alike are close in time, and a face that looks like none of them gets a wide answer. It has one set of values for each face model. On Windows the faces say little, and the years of the other photos of the person count the most. Read `measurements.md` before changing these values.
+- `Ageing` reads the year of a face: photos where the face looks alike are close in time, and a face that looks like none of them gets a wide answer. It has one set of values for each face model. With AuraFace, on Windows, how the faces look says little and the years of the other photos of the person count the most: how this model sees people get older was not measured. Read `measurements.md` before changing these values.
 - A folder counts only when most of its dates are close together. A folder of a whole life says nothing about one photo.
 - Each clue keeps some doubt, so one wrong date cannot decide alone. A clue that points to other years is shown as such.
 - The event of a photo is the group that `find_events` would propose in its folder. A photo for which the person already answered has no event.
 - A birth year and a death year, which the person can enter, are firm limits for someone in the photo. For someone in another photo of the event, they only make the years outside less likely, because a group can be wrong. They are saved with the settings, not in the photos.
-- `photo_index/season.rs` names Christmas or Halloween when the sign is clear in the photo itself, from the labels of Apple Vision. It never changes the years. Windows has no such labels, so it names none.
+- `photo_index/season.rs` names Christmas or Halloween when the sign is clear in the photo itself, from the labels of Apple Vision. On Windows it only names snow, from SigLIP 2: the months are told when the photo has a place outside the tropics, because they depend on the half of the world. A sign never changes the years.
 - The interface also gets the birth and death years with the state of the app. `utils/photoDates.ts` uses them to find impossible dates, and only reports what is certain. `utils/todo.ts` lists what is missing in the overview.
 - Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
 
@@ -66,8 +82,8 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Each clue adds to the likelihood that two photos go together, or takes some away: the scene, the clothes of the same people, the paper of the print, the day, the place in the folder. A group must also hold as a whole, so a chain of small likenesses does not join two events.
 - A scene is measured against the photo itself: `SceneScale` knows how much this photo usually looks like 300 photos of the library, so a common subject is not taken for a common place.
 - The weights were chosen on 26 public events of Wikimedia Commons. On 18 other photographers, 13 % of the links are found when the photos are in order and 10 % of the links are wrong; when they are mixed, 4 % are found and 20 % are wrong. A first learned model was tried and refused: see `measurements.md`.
-- `photo_index/event_model.rs` holds a learned model that takes the place of these weights for a folder that Apple Vision read and where at most half of the photos have a date. It compares the pictures, their details, the colors around the people and the breaks between neighbors. It says nothing when neighbors do not look more alike than any two photos: `unclearFolders` names these folders, and the interface says why. Its clues are only the scene and the place in the folder, because nothing else decides. Two dates that exclude each other are never in one group.
-- `SettingReader.swift` and `photo_index/setting.rs` read what this model needs, in the table `settings` (about 10 KB for each photo). The size of the picture and the version of the vectors are those of the study: changing them changes the results. The weights, `crates/verso-core/models/same-event.bin`, are written by `research/5-same-event-paper/code/export.py`. Windows has no such vectors and keeps the weights above.
+- `photo_index/event_model.rs` holds a learned model that takes the place of these weights for a folder that one model read, Apple Vision or SigLIP 2, and where at most half of the photos have a date. It compares the pictures, their details, the colors around the people and the breaks between neighbors. It says nothing when neighbors do not look more alike than any two photos: `unclearFolders` names these folders, and the interface says why. Its clues are only the scene and the place in the folder, because nothing else decides. Two dates that exclude each other are never in one group.
+- `SettingReader.swift` and `photo_index/setting.rs` read what this model needs, in the table `settings` (about 10 KB for each photo). The size of the picture and the version of the vectors are those of the study: changing them changes the results. The weights, `crates/verso-core/models/same-event.bin`, are written by `research/5-same-event-paper/code/export.py`. SigLIP 2 has its own, `same-event-siglip2.bin`, and a stricter limit for a group (0.92 in place of 0.86), written by `research/7-open-models/code/export_windows.py`. The table tells which model read each photo, because the numbers of two models cannot be compared.
 - `photo_index/look.rs` reads the clothes and the paper from the small picture of the analysis, on both systems. A photo that was analyzed before the table `looks` existed is only looked at for this, without a new analysis.
 - A photo of an accepted or refused group is remembered as `event:<path>`, like the other refused suggestions, and is left out of the next groups.
 - `utils/sharedDetails.ts` picks the date and the place to share. An exact day wins over a month, and only the photos without a date or a place receive them.
