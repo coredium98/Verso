@@ -236,7 +236,10 @@ fn start_runtime() -> Result<&'static Runtime, String> {
                 ort::util::preload_dylib(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             }
         }
-        // The whole path, because Windows has an older copy of its own. Nothing is sent to anyone.
+        // Nothing is sent to anyone. The official files of Microsoft can send a first message before
+        // `with_telemetry` refuses it: only this variable, set before they start, prevents it.
+        std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
+        // The whole path, because Windows has an older copy of its own.
         let builder = ort::init_from(folder.join(RUNTIME)).map_err(text)?;
         let environment = builder.with_telemetry(false).build().map_err(text)?;
         Ok(Runtime { folder, environment })

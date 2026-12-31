@@ -51,7 +51,7 @@ macOS finds and compares faces with its own tools. Elsewhere, `local_faces/` of 
 
 - `finder.rs` finds faces and the places of the eyes, the nose and the mouth with YuNet. The mouth also tells which way is up, for the photos that were scanned on their side.
 - `straighten.rs` puts each face upright in a square of 112 pixels, and AuraFace turns it into 512 numbers that are close for the same person.
-- The models are closed after a minute without use, because they take several hundred megabytes. The telemetry of ONNX Runtime is turned off.
+- The models are closed after a minute without use, because they take several hundred megabytes. The telemetry of ONNX Runtime, which its official files have on by default, is turned off before they start, with `ORT_DISABLE_TELEMETRY`: [its call to turn it off comes too late](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md) for the first message.
 - Each model has its own name in the index and its own limits in `Limits::of`. When the model changes, the photos are analyzed again. The names that the person gave are in the photos, so they stay.
 - Without these files, Verso finds no face and says so in the settings. The Rust tests need them: run `node scripts/fetch-face-models.mjs` once.
 
