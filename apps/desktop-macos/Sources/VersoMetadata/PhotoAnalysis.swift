@@ -91,6 +91,19 @@ extension SharedCore {
         try call("photosWithoutSetting", paths)
     }
 
+    /// Analyzed photos that can still hold a printed date which an earlier version did not read.
+    public func photosWithoutText(_ paths: [String]) throws -> [String] {
+        try call("photosWithoutText", paths)
+    }
+
+    func saveTextLines(_ lines: [String], of path: String) throws {
+        struct Request: Encodable {
+            let path: String
+            let lines: [String]
+        }
+        let _: Int? = try call("saveTextLines", Request(path: path, lines: lines))
+    }
+
     /// `nil` when the photo cannot be read: it is not tried again.
     func saveSetting(_ reading: SettingReading?, of path: String) throws {
         struct Request: Encodable {

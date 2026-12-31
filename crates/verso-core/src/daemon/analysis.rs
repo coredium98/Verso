@@ -5,7 +5,7 @@ use super::VersoDaemon;
 use crate::ai_engine::detect_faces_in_file;
 use crate::local_faces::face_model;
 use crate::metadata::{fast_media_summary, MediaMetadataDTO};
-use crate::photo_index::{analyze_people, analyze_scans, find_similar_photos};
+use crate::photo_index::{analyze_people, find_similar_photos};
 use crate::rules::{answer, Answer};
 use serde_json::json;
 use std::path::Path;
@@ -65,7 +65,7 @@ impl VersoDaemon {
         if request.flag("forceIndex") {
             self.photo_indexer.analyze_now(&photos)?;
         }
-        answer(analyze_scans(self.index(), &photos)?)
+        answer(self.rules.analyze_scans(&photos)?)
     }
 
     fn find_similar(&self, request: Request) -> Answer {

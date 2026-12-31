@@ -70,16 +70,19 @@ pub struct Events {
 
 /// The days when a photo can have been taken, counted from a fixed day.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct When {
-    first: i64,
+pub(super) struct When {
+    pub(super) first: i64,
     last: i64,
     /// False when only the month or the year is known.
     is_exact: bool,
 }
 
 impl When {
-    fn read(photo: &MediaMetadataDTO) -> Option<Self> {
-        let raw = photo.capture_date_raw.as_deref()?.trim();
+    pub(super) fn read(photo: &MediaMetadataDTO) -> Option<Self> {
+        Self::parse(photo.capture_date_raw.as_deref()?.trim())
+    }
+
+    pub(super) fn parse(raw: &str) -> Option<Self> {
         let mut parts = raw.get(..10)?.split([':', '-', '/']).map(|part| part.parse::<i64>().ok());
         let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
         if year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {

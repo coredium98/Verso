@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
+import { usePrintedDates } from "../hooks/usePrintedDates";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
@@ -17,6 +18,7 @@ import { DuplicateGroups } from "./overview/DuplicateGroups";
 import { PeoplePortraits } from "./overview/PeoplePortraits";
 import { SouvenirBookButton } from "./overview/SouvenirBookButton";
 import { StatCards } from "./overview/StatCards";
+import { PrintedDates } from "./PrintedDates";
 import { SameEvents } from "./SameEvents";
 import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { VersoStudio } from "./VersoStudio";
@@ -84,6 +86,18 @@ export function FolderOverview({
     items,
     streamingMetadata,
   });
+  const printedDates = usePrintedDates({
+    ruleID: rule.id,
+    relativeSubfolderPath: selectedSubfolderPath,
+    items,
+    streamingMetadata,
+    dismissedKeys: scans.dismissedKeys,
+  });
+  const showPrintedAnswer = async () => {
+    // In this order, a hidden date never comes back for a moment in the other suggestions.
+    await scans.refresh();
+    await printedDates.refresh();
+  };
   const stats = useMemo(() => computeFolderStats(items), [items]);
   const todo = useMemo(() => listTodo(items, lives), [lives, items]);
   const knownPeople = useMemo(() => stats.people.map(({ name }) => name), [stats]);
@@ -204,12 +218,25 @@ export function FolderOverview({
         />
       )}
 
+      <PrintedDates
+        folders={printedDates.folders}
+        language={language}
+        t={t}
+        runCommand={runCommand}
+        onQuickLook={onQuickLook}
+        onEdited={(result, notice) => void showEditOutcome(result, notice)}
+        onAnswered={showPrintedAnswer}
+        onDismiss={scans.dismiss}
+        onError={onError}
+      />
+
       <AIReviewQueue
         ruleID={rule.id}
         relativeSubfolderPath={selectedSubfolderPath}
         items={items}
         scanInsights={scans.insights}
         dismissedKeys={scans.dismissedKeys}
+        printedDates={printedDates.policy}
         streamingMetadata={streamingMetadata}
         language={language}
         t={t}

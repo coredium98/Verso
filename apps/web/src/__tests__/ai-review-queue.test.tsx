@@ -58,6 +58,9 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
             if (req.command === "findEvents") {
               return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
             }
+            if (req.command === "findPrintedDates") {
+              return JSON.stringify({ ok: true, data: [] });
+            }
             if (req.command === "analyzeFolderScans") {
               return JSON.stringify({
                 ok: true,
@@ -299,6 +302,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
         items={items}
         scanInsights={{}}
         dismissedKeys={new Set(refusedKeys)}
+        printedDates={{ withFolder: new Set(), oneByOne: new Set() }}
         streamingMetadata
         language="fr"
         t={getCatalog("fr")}

@@ -6,7 +6,7 @@ use crate::naming::{
     MediaFilterMode, Numbering, RuleTargetMode,
 };
 use super::albums::Album;
-use crate::photo_index::LifeYears;
+use crate::photo_index::{LifeYears, Lives, PrintedDatesChoice, PrintedDatesChoices};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -69,6 +69,10 @@ pub struct FolderRule {
     pub subfolder_overrides: BTreeMap<String, SubfolderOverride>,
     pub saved_inbox_routes: BTreeMap<String, String>,
     pub ignored_root_prefixes: Vec<String>,
+    /// What the person said about the printed dates, by folder inside this one. Empty text for the
+    /// watched folder itself.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub printed_dates: BTreeMap<String, PrintedDatesChoice>,
     pub created_at: String,
     /// Protected files by folder, as the Windows app kept them until version 1.11.5.
     #[serde(skip_serializing)]
@@ -96,6 +100,7 @@ impl Default for FolderRule {
             subfolder_overrides: BTreeMap::new(),
             saved_inbox_routes: BTreeMap::new(),
             ignored_root_prefixes: Vec::new(),
+            printed_dates: BTreeMap::new(),
             created_at: String::new(),
             baseline_by_dir: BTreeMap::new(),
         }
@@ -313,6 +318,8 @@ impl FolderRule {
         for target in self.saved_inbox_routes.values_mut() {
             *target = relative(target);
         }
+        let choices = std::mem::take(&mut self.printed_dates).into_iter();
+        self.printed_dates = choices.map(|(path, choice)| (relative(&path), choice)).collect();
     }
 
     fn upgrade(&mut self) {
@@ -519,6 +526,19 @@ impl AppState {
 
     pub fn rule_mut(&mut self, id: &str) -> Option<&mut FolderRule> {
         self.rules.iter_mut().find(|rule| rule.id == id)
+    }
+
+    pub fn lives(&self) -> Lives {
+        Lives { births: self.birth_years.clone(), deaths: self.death_years.clone() }
+    }
+
+    /// What the person said about the printed dates of every folder, by path.
+    pub fn printed_dates(&self) -> PrintedDatesChoices {
+        let of_rule = |rule: &FolderRule| {
+            let choices = rule.printed_dates.iter();
+            choices.map(|(path, choice)| (rule.folder(path), choice.clone())).collect::<Vec<_>>()
+        };
+        self.rules.iter().flat_map(of_rule).collect()
     }
 
     pub fn latest_action(&self) -> Vec<RenameRecord> {

@@ -8,6 +8,7 @@ mod event_model;
 mod events;
 mod look;
 mod people;
+mod printed_dates;
 mod scans;
 mod season;
 mod setting;
@@ -19,6 +20,10 @@ pub use dating::{estimate_date, DateEstimate, LifeYears, Lives};
 pub use events::{find_events, EventClue, EventGroup, Events};
 pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
+pub use printed_dates::{
+    find_printed_dates, DateDoubt, FolderOrder, PrintedDatesChoice, PrintedDatesChoices, PrintedDatesFolder,
+    PrintedDatesTrust, PrintedDay,
+};
 pub use scans::{
     analyze_scans, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,
     SimilarPhoto, SimilarPhotos,

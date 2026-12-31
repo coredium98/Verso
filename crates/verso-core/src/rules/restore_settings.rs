@@ -246,6 +246,12 @@ fn complete(rule: &mut FolderRule, place: &Place) -> bool {
         let target = join(&place.inside, target);
         rule.saved_inbox_routes.entry(prefix.clone()).or_insert(target);
     }
+    for (relative, choice) in &saved.printed_dates {
+        let relative = join(&place.inside, relative);
+        if rule.folder(&relative).is_dir() {
+            rule.printed_dates.entry(relative).or_insert_with(|| choice.clone());
+        }
+    }
     *rule != before
 }
 

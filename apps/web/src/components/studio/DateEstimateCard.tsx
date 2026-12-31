@@ -83,6 +83,7 @@ export function DateEstimateCard({
                         loading="lazy"
                       />
                       <span>{proof.year}</span>
+                      {proof.isPrinted && <span>{t.clueProofPrinted}</span>}
                     </button>
                   ))}
                 </span>

@@ -31,6 +31,10 @@ interface ReviewCardProps {
   isBusy: boolean;
   onApply: () => void;
   onDismiss: () => void;
+  /** When refusing says more than "ignore". */
+  dismissLabel?: string;
+  /** A third answer. */
+  otherAction?: { label: string; run: () => void };
   children: ReactNode;
 }
 
@@ -42,6 +46,8 @@ export function ReviewCard({
   isBusy,
   onApply,
   onDismiss,
+  dismissLabel = t.suggestionDismissAction,
+  otherAction,
   children,
 }: ReviewCardProps) {
   return (
@@ -57,13 +63,23 @@ export function ReviewCard({
         >
           {applyLabel}
         </button>
+        {otherAction && (
+          <button
+            type="button"
+            className="btn btn-quiet studio-compact-btn"
+            disabled={isBusy}
+            onClick={otherAction.run}
+          >
+            {otherAction.label}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-quiet studio-compact-btn"
           disabled={isBusy}
           onClick={onDismiss}
         >
-          {t.suggestionDismissAction}
+          {dismissLabel}
         </button>
       </div>
     </div>

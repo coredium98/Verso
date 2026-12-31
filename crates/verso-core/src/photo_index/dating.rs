@@ -5,6 +5,7 @@
 
 use super::events::same_event;
 use super::people::{analyze_people, people_in, region_of, tells_people_apart};
+use super::printed_dates::printed_on;
 use super::season::{season_signs, SeasonSign};
 use super::PhotoIndex;
 use crate::local_faces::AURAFACE_ID;
@@ -70,6 +71,8 @@ pub struct Proof {
     pub file_path: String,
     pub modified_at_unix_ms: i64,
     pub year: i32,
+    /// Its date is the one that is printed on it.
+    pub is_printed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -262,6 +265,7 @@ pub fn estimate_date(
         described.extend(closer.describe(ClueKind::EventBirth, ClueKind::EventDeath));
     }
     described.sort_by_key(|clue| !clue.agrees);
+    mark_printed(index, &dated, &mut described)?;
     let named = recognized.names.iter().chain(&names_of_event);
     let people = named.map(|(key, name)| PersonLife {
         name: name.clone(),
@@ -364,6 +368,7 @@ fn describe(clue: &Clue, period: &EstimatedPeriod) -> DateClue {
         file_path: vote.dated.photo.file_path.clone(),
         modified_at_unix_ms: vote.dated.photo.modified_at_unix_ms,
         year: vote.dated.year,
+        is_printed: false,
     });
     // One wrong date must not stretch the years that the person reads.
     let mut by_year: Vec<&Vote> = clue.votes.iter().collect();
@@ -385,6 +390,23 @@ fn describe(clue: &Clue, period: &EstimatedPeriod) -> DateClue {
         agrees,
         proofs: proofs.filter(|p| Path::new(&p.file_path).exists()).take(MAX_PROOFS).collect(),
     }
+}
+
+/// Tells which proofs have the date that is printed on them. The person can then trust them more.
+fn mark_printed(index: &PhotoIndex, dated: &[Dated], clues: &mut [DateClue]) -> Result<(), String> {
+    let paths: Vec<String> =
+        clues.iter().flat_map(|clue| &clue.proofs).map(|proof| proof.file_path.clone()).collect();
+    let scans = index.scans(&paths.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let days: HashMap<&str, &str> = dated
+        .iter()
+        .filter_map(|d| Some((d.photo.file_path.as_str(), d.day.as_deref()?)))
+        .collect();
+    for proof in clues.iter_mut().flat_map(|clue| &mut clue.proofs) {
+        let printed = scans.get(&proof.file_path).and_then(printed_on);
+        let day = days.get(proof.file_path.as_str());
+        proof.is_printed = printed.zip(day).is_some_and(|(date, day)| date.readings().any(|d| d == *day));
+    }
+    Ok(())
 }
 
 /// The day shared by the photos of the same scene, when they all agree.

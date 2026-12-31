@@ -6,6 +6,7 @@ import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { UILanguage } from "../../types/domain";
+import { formatExistingExifDate } from "../../utils/dateParser";
 import type { DateProblem } from "../../utils/photoDates";
 import { SfIcon } from "../SfIcons";
 import { DateEstimateCard } from "./DateEstimateCard";
@@ -121,6 +122,7 @@ export function DateCard({
       {isEmpty && isMissing && (
         <DateSuggestion
           suggestions={suggestions}
+          language={language}
           t={t}
           onAccept={setDate}
           onDismissScan={onDismissScan}
@@ -171,7 +173,7 @@ function hasDateSuggestion({ printedDate, predictedDate, neighbor }: PhotoSugges
 
 interface DateSuggestionProps extends Pick<
   DateCardProps,
-  "suggestions" | "t" | "onDismissScan" | "onDismiss"
+  "suggestions" | "language" | "t" | "onDismissScan" | "onDismiss"
 > {
   onAccept: (date: string) => void;
 }
@@ -179,23 +181,27 @@ interface DateSuggestionProps extends Pick<
 /** The most certain date: printed on the photo, then deduced, then from the photos beside it. */
 function DateSuggestion({
   suggestions: { printedDate, predictedDate, neighbor },
+  language,
   t,
   onAccept,
   onDismissScan,
   onDismiss,
 }: DateSuggestionProps) {
   if (printedDate) {
+    const { iso, other, printed } = printedDate;
+    const label = (date: string) => formatExistingExifDate(date, language) ?? date;
     return (
       <SuggestionRow
         t={t}
         testID="ocr-date-suggestion"
-        label={t.suggestionPrintedDateLabel}
-        acceptLabel={t.suggestionVerifyAction}
-        onAccept={() => onAccept(printedDate.iso)}
+        label={other ? t.suggestionUnclearDateLabel : t.suggestionPrintedDateLabel}
+        acceptLabel={other ? label(iso) : t.suggestionVerifyAction}
+        onAccept={() => onAccept(iso)}
+        other={other ? { label: label(other), onAccept: () => onAccept(other) } : undefined}
         onDismiss={() => onDismissScan(printedDate.filePath, "ocr_date")}
       >
-        <strong>{printedDate.iso}</strong>{" "}
-        <span className="meta-muted">(« {printedDate.printed} »)</span>
+        {!other && <strong>{iso} </strong>}
+        <span className="meta-muted">(« {printed} »)</span>
       </SuggestionRow>
     );
   }

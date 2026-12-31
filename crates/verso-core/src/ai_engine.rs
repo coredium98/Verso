@@ -3,7 +3,7 @@ use crate::local_faces::{face_model, read_faces, rotation_to_upright};
 use crate::local_scenes::{can_read_settings, read_setting};
 use crate::metadata::FaceRegion;
 use crate::photo_index::{Look, PhotoAnalysis, PhotoScan, PhotoStamp};
-use crate::rules::timestamp::this_year;
+use crate::printed_date::PhotoText;
 use crate::scan_restoration::classify_color_cast_image;
 use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
@@ -142,147 +142,6 @@ pub fn extract_scene_feature_print(img: &DynamicImage) -> Vec<f32> {
     }
 
     l2_normalize(&features)
-}
-
-// MARK: - 35mm / APS Quartz Film Date Stamp Parser
-
-/// The years that a printed date can have. A later one was misread.
-fn is_possible_year(year: i32) -> bool {
-    (1880..=this_year()).contains(&year)
-}
-
-fn is_valid_calendar_date(year: i32, month: u32, day: u32) -> bool {
-    if !is_possible_year(year) || !(1..=12).contains(&month) || day == 0 {
-        return false;
-    }
-    let is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
-    let max_day = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            if is_leap {
-                29
-            } else {
-                28
-            }
-        }
-        _ => 0,
-    };
-    day <= max_day
-}
-
-fn expand_two_or_four_digit_year(token: &str) -> Option<i32> {
-    let stripped = token.strip_prefix('\'').unwrap_or(token);
-    if stripped.len() == 4 && stripped.chars().all(|c| c.is_ascii_digit()) {
-        let val = stripped.parse::<i32>().ok()?;
-        return Some(val).filter(|&year| is_possible_year(year));
-    }
-    if stripped.len() == 2 && stripped.chars().all(|c| c.is_ascii_digit()) {
-        let val = stripped.parse::<i32>().ok()?;
-        // '29 is not 1929: it stays a year to come, which is refused.
-        return Some(if val <= (this_year() - 2000).max(29) { 2000 + val } else { 1900 + val });
-    }
-    None
-}
-
-fn parse_numeric_token(raw: &str) -> Option<(String, bool)> {
-    let trimmed = raw.trim_matches(|c: char| {
-        matches!(c, '(' | ')' | '[' | ']' | ',' | ':' | ';' | '"' | '!')
-    });
-    if trimmed.is_empty() {
-        return None;
-    }
-    let has_apos = trimmed.starts_with('\'');
-    let digits = trimmed.strip_prefix('\'').unwrap_or(trimmed);
-    if (1..=4).contains(&digits.len()) && digits.chars().all(|c| c.is_ascii_digit()) {
-        Some((trimmed.to_string(), has_apos))
-    } else {
-        None
-    }
-}
-
-/// Parses classic analog camera quartz date stamps (`'95 7 30`, `30 7 '95`, `30.07.95`, `1985.08.14`)
-/// from OCR lines without confusing arbitrary numbers.
-pub fn parse_film_date_stamp(lines: &[String]) -> Option<(String, String)> {
-    if lines.is_empty() {
-        return None;
-    }
-
-    let mut candidates: Vec<String> = lines.to_vec();
-    if lines.len() >= 2 {
-        for i in 0..(lines.len() - 1) {
-            candidates.push(format!("{} {}", lines[i], lines[i + 1]));
-        }
-    }
-
-    for text in &candidates {
-        let normalized = text.replace('’', "'");
-        let raw_tokens: Vec<&str> = normalized
-            .split(|c: char| c.is_whitespace() || matches!(c, '.' | '/' | '-'))
-            .filter(|t| !t.is_empty())
-            .collect();
-        if raw_tokens.len() < 3 {
-            continue;
-        }
-
-        for win in raw_tokens.windows(3) {
-            let Some((t0, a0)) = parse_numeric_token(win[0]) else {
-                continue;
-            };
-            let Some((t1, a1)) = parse_numeric_token(win[1]) else {
-                continue;
-            };
-            let Some((t2, a2)) = parse_numeric_token(win[2]) else {
-                continue;
-            };
-            if a1 {
-                continue;
-            }
-            let snippet = format!("{} {} {}", t0, t1, t2);
-
-            // Case A: Day Month 'YY or DD Month YYYY (e.g. "30 7 '95" or "14.08.1985")
-            if !a0 && (a2 || t2.len() == 4 || t0.parse::<u32>().unwrap_or(0) > 12) {
-                if let (Ok(d), Ok(mo), Some(yr)) = (
-                    t0.parse::<u32>(),
-                    t1.parse::<u32>(),
-                    expand_two_or_four_digit_year(&t2),
-                ) {
-                    if is_valid_calendar_date(yr, mo, d) {
-                        return Some((format!("{:04}-{:02}-{:02}", yr, mo, d), snippet));
-                    }
-                }
-            }
-
-            // Case B: 'YY Month Day or YYYY Month Day (e.g. "'85 8 14" or "1985.08.14")
-            let d0_raw = t0.strip_prefix('\'').unwrap_or(&t0);
-            if !a2 && (a0 || d0_raw.len() == 4 || d0_raw.parse::<u32>().unwrap_or(0) >= 50) {
-                if let (Some(yr), Ok(mo), Ok(d)) = (
-                    expand_two_or_four_digit_year(&t0),
-                    t1.parse::<u32>(),
-                    t2.parse::<u32>(),
-                ) {
-                    if is_valid_calendar_date(yr, mo, d) {
-                        return Some((format!("{:04}-{:02}-{:02}", yr, mo, d), snippet));
-                    }
-                }
-            }
-
-            // Case C: Unmarked 2-digit year at end where year >= 1955 (e.g. "12 07 95" -> 1995-07-12)
-            if !a0 && !a2 && t2.len() == 2 {
-                if let (Ok(d), Ok(mo), Some(yr)) = (
-                    t0.parse::<u32>(),
-                    t1.parse::<u32>(),
-                    expand_two_or_four_digit_year(&t2),
-                ) {
-                    if yr >= 1955 && is_valid_calendar_date(yr, mo, d) {
-                        return Some((format!("{:04}-{:02}-{:02}", yr, mo, d), snippet));
-                    }
-                }
-            }
-        }
-    }
-
-    None
 }
 
 // MARK: - Back-of-Photo (`_verso` / `_back` / `_dos`) Stem Pairing
@@ -459,19 +318,13 @@ pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
         scene_tags.push("people".to_string());
     }
 
-    let ocr_lines = text_lines(path);
-    let (ocr_date_iso, ocr_date_raw) = parse_film_date_stamp(&ocr_lines).unzip();
-    let narrative_lines: Vec<String> = ocr_lines
-        .into_iter()
-        .filter(|line| line.chars().filter(|c| c.is_alphabetic()).count() >= 4)
-        .collect();
-
+    let text = PhotoText::of(&text_lines(path));
     let scan = PhotoScan {
         dhash: Some(compute_dhash64_image(&img)),
         rotation_deg: rotation_to_upright(&img),
-        ocr_date_iso,
-        ocr_date_raw,
-        ocr_text: (!narrative_lines.is_empty()).then(|| narrative_lines.join(" ")),
+        ocr_date_iso: text.date_iso,
+        ocr_date_raw: text.date_raw,
+        ocr_text: text.story,
         scene_tags,
         sharpness: Some(compute_sharpness_score(&img)),
         color_cast: Some(classify_color_cast_image(&img)),
@@ -492,42 +345,6 @@ mod tests {
     use crate::photo_index::{analyze_people, analyze_scans, PhotoIndex};
     use crate::test_pictures::save_portrait;
     use image::{Rgb, RgbImage};
-
-    #[test]
-    fn parses_analog_quartz_film_date_stamps_and_rejects_invalid_dates() {
-        assert_eq!(
-            parse_film_date_stamp(&["'95 7 30".to_string()]).map(|d| d.0),
-            Some("1995-07-30".to_string())
-        );
-        assert_eq!(
-            parse_film_date_stamp(&["30 7 '95".to_string()]).map(|d| d.0),
-            Some("1995-07-30".to_string())
-        );
-        assert_eq!(
-            parse_film_date_stamp(&["1985.08.14".to_string()]).map(|d| d.0),
-            Some("1985-08-14".to_string())
-        );
-        // Split across 2 OCR bounding boxes
-        assert_eq!(
-            parse_film_date_stamp(&["30".to_string(), "7 '95".to_string()]).map(|d| d.0),
-            Some("1995-07-30".to_string())
-        );
-        // Reject non-leap Feb 29 1995, accept leap Feb 29 1996
-        assert_eq!(parse_film_date_stamp(&["29 02 '95".to_string()]), None);
-        // The apostrophe marks the year, even when that number could be a day.
-        let marked = parse_film_date_stamp(&["'14 8 12".to_string()]).unwrap();
-        assert_eq!(marked.0, "2014-08-12");
-        let next = this_year() + 1;
-        for to_come in [format!("{next}.08.14"), format!("14.08.{next}"), format!("'{} 8 14", next - 2000)] {
-            assert_eq!(parse_film_date_stamp(&[to_come]), None);
-        }
-        let now = parse_film_date_stamp(&[format!("'{} 1 1", next - 2001)]).unwrap();
-        assert_eq!(now.0, format!("{}-01-01", next - 1));
-        assert_eq!(
-            parse_film_date_stamp(&["29 02 '96".to_string()]).map(|d| d.0),
-            Some("1996-02-29".to_string())
-        );
-    }
 
     #[test]
     fn pairs_verso_back_and_dos_companion_stems() {
@@ -581,7 +398,7 @@ mod tests {
         assert_eq!(people.unknown_clusters.len(), 1);
         assert_eq!(people.unknown_clusters[0].distinct_photo_count, 2);
 
-        let scans = analyze_scans(&index, &photos).unwrap();
+        let scans = analyze_scans(&index, &photos, &Default::default()).unwrap();
         let insight = &scans.insights[&photos[0].file_path];
         for tag in ["sky", "people"] {
             assert!(insight.scene_tags.iter().any(|t| t == tag), "{tag}");

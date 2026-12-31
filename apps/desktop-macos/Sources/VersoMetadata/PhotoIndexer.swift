@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Looks at the photos that changed, and stores what it sees in the shared core.
@@ -43,7 +44,11 @@ public struct PhotoIndexer: Sendable {
         let outdated = Set(try core.outdatedPhotos(local.map(PhotoStamp.init), model: Self.model))
         // An earlier version of Verso did the rest of the analysis.
         let paths = local.map(\.filePath)
-        let unfinished = Set(try core.photosWithoutLook(paths) + core.photosWithoutSetting(paths))
+        let unfinished = Set(
+            try core.photosWithoutLook(paths)
+                + core.photosWithoutSetting(paths)
+                + core.photosWithoutText(paths)
+        )
         let pending = local.filter { outdated.contains($0.filePath) || unfinished.contains($0.filePath) }
         var processed = local.count - pending.count
 
@@ -102,17 +107,21 @@ public struct PhotoIndexer: Sendable {
         if try !core.photosWithoutSetting([photo.filePath]).isEmpty {
             try core.saveSetting(SettingReader.read(photo.filePath), of: photo.filePath)
         }
+        if try !core.photosWithoutText([photo.filePath]).isEmpty {
+            // A photo that cannot be read has no text, and is not tried again.
+            let lines = autoreleasepool { decode(photo).map(ScanIntelligenceEngine.textLines) }
+            try core.saveTextLines(lines ?? [], of: photo.filePath)
+        }
+    }
+
+    private static func decode(_ photo: MediaMetadataSummary) -> CGImage? {
+        FaceDetector.decodeUprightCGImage(inFilePath: photo.filePath, maxPixelSize: 1280)
     }
 
     /// Decodes the picture only once. `nil` when it cannot be read.
     private static func analyze(_ photo: MediaMetadataSummary) -> PhotoAnalysis? {
         autoreleasepool {
-            guard let image = FaceDetector.decodeUprightCGImage(
-                inFilePath: photo.filePath,
-                maxPixelSize: 1280
-            ) else {
-                return nil
-            }
+            guard let image = decode(photo) else { return nil }
             let (faces, faceRotation) = FaceEmbeddingEngine.shared.extractFaces(in: image)
             let scan = ScanIntelligenceEngine.scan(image, faceRotationDeg: faceRotation)
             return PhotoAnalysis(photo: PhotoStamp(photo), scan: scan, faces: faces)

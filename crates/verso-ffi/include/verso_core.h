@@ -19,6 +19,10 @@ char *_Nonnull verso_core_call(const VersoCore *_Nonnull core,
 /// 1 for a photo, 2 for a video and 0 for anything else.
 int verso_media_kind(const char *_Nonnull filename);
 
+/// What the lines of text read on a photo say: {"dateIso", "dateRaw", "story"}, each one possibly
+/// null. `lines` is a JSON list of texts. Release the answer with verso_string_free.
+char *_Nonnull verso_read_photo_text(const char *_Nonnull lines);
+
 void verso_string_free(char *_Nullable text);
 
 void verso_core_destroy(VersoCore *_Nullable core);

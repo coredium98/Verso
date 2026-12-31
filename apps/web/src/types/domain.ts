@@ -237,6 +237,8 @@ export interface AIIndexProgressDTO {
 export interface PhotoScanInsightDTO {
   filePath: string;
   suggestedDateISO?: string | null;
+  /** The other way to read an unclear date: 5 7 94 is July 5 or May 7. */
+  otherDateISO?: string | null;
   suggestedDateRaw?: string | null;
   suggestedStoryText?: string | null;
   suggestedRotationDeg: number;
@@ -305,10 +307,44 @@ export interface EventsDTO {
   unclearFolders: string[];
 }
 
+export type DayOrder = "dayFirst" | "monthFirst";
+
+/** Whether the printed dates of a folder can be trusted. */
+export type PrintedDatesTrust = "yes" | "no" | "oneByOne";
+
+/** Why a printed date may be wrong. */
+export type DateDoubtDTO =
+  | { kind: "twoReadings" | "alone" }
+  | { kind: "beforeBirth" | "afterDeath"; name: string; year: number };
+
+/** The photos that have the same printed date. */
+export interface PrintedDayDTO {
+  /** One date, or two when the day and the month can be exchanged: the day first, then the month. */
+  datesISO: string[];
+  printed: string[];
+  filePaths: string[];
+  doubts: DateDoubtDTO[];
+}
+
+export interface PrintedDatesFolderDTO {
+  folderPath: string;
+  relativeFolder: string;
+  trust: PrintedDatesTrust | null;
+  /** `mixed` when two cameras print in two ways. */
+  order: DayOrder | "unknown" | "mixed";
+  /** Only the person can tell the order, now or in an earlier answer. */
+  asksOrder: boolean;
+  photoCount: number;
+  /** First those to look at, then in the order of time. Empty when the dates are hidden. */
+  days: PrintedDayDTO[];
+}
+
 export interface DateProofDTO {
   filePath: string;
   modifiedAtUnixMs: number;
   year: number;
+  /** Its date is the one that is printed on it. */
+  isPrinted: boolean;
 }
 
 export interface DateClueDTO {
