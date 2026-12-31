@@ -14,6 +14,10 @@ All notable changes to Verso are documented in this file.
 
 - On Windows, the photos are analyzed once more, in the background. The names that you gave stay. The installer is larger, because the models come with it.
 
+### Security
+
+- ONNX Runtime, which runs these models, can send a message to Microsoft when it starts. Verso prevents it before it starts.
+
 ### Not measured
 
 - Speed and memory on a PC, and the year of photos without a date with these faces.
