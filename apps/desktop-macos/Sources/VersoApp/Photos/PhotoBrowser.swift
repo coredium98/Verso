@@ -243,7 +243,9 @@ final class PhotoBrowser {
             shownPaths = known.flatMap(\.filePaths)
         }
         changes.send(isSame ? .details : .photos)
-        if !awaited.isEmpty, !isReading {
+        if !awaited.isEmpty {
+            // An answer about the photos before their last change cannot tell.
+            guard !isReading, !isOutdated else { return }
             select(awaited, reveals: true)
             // Also when none was found: whoever chose them must know.
             changes.send(.selection(reveals: false))

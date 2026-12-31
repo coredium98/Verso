@@ -252,10 +252,12 @@ struct PhotoScreenTests {
             let new = (old as NSString).deletingLastPathComponent + "/Rose.jpg"
             browser.select([old])
             await archive.daemon.folders.change("renamePhoto", ["filePath": old, "name": "Rose"])
-            // The interface knows the new name before the photos are listed again.
+            // The interface knows the new name before the photos are listed again, and while the
+            // window still waits for an answer about the old names.
+            browser.sort(by: .name, isDescending: true)
             archive.controller.apply(try update(#"{ "selectedPhotos": ["\#(new)"] }"#))
             try await until { browser.selection == [new] }
-            #expect(archive.names == ["b.jpg", "Rose.jpg"])
+            #expect(archive.names == ["Rose.jpg", "b.jpg"])
 
             archive.controller.apply(try update(#"{ "selectedPhotos": ["/gone.jpg"] }"#))
             try await until { browser.selection.isEmpty && browser.awaited.isEmpty }
