@@ -56,6 +56,9 @@ describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial P
         verso: {
           postMessage: async (raw: unknown) => {
             const msg = raw as { command: string; payload?: Record<string, unknown> };
+            if (msg.command === "findEventPlace") {
+              return JSON.stringify({ ok: true, data: null });
+            }
             if (msg.command === "listFolderMedia") {
               return JSON.stringify({ ok: true, data: photos });
             }

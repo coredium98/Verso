@@ -7,6 +7,7 @@ import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
 import { useAlbums } from "../hooks/useAlbums";
 import { useDateEstimate } from "../hooks/useDateEstimate";
+import { useEventPlace } from "../hooks/useEventPlace";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
 import { useScanInsights } from "../hooks/useScanInsights";
@@ -214,6 +215,7 @@ export function VersoStudio({
     language,
   });
   const dateEstimate = useDateEstimate(selection.single, dismissedKeys, runCommand);
+  const eventPlace = useEventPlace(selectedItems);
   const similar = useSimilarScenes(rule.id, subfolderPath);
 
   const exportItems = useMemo(
@@ -795,6 +797,7 @@ export function VersoStudio({
             draft={draft}
             suggestions={suggestions}
             dateEstimate={dateEstimate}
+            eventPlace={eventPlace}
             lives={lives}
             knownPeople={knownPeople}
             isSaving={isSaving}

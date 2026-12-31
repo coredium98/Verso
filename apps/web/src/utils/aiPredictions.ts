@@ -4,11 +4,12 @@ import type {
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   PhotoScanInsightDTO,
+  SharedPlaceDTO,
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate, isoFromExifDate, parseNaturalDate } from "./dateParser";
 import { placePatch } from "./photoEdits";
-import { hasPhotoDate, photoPlace, uniqueNames } from "./photoFields";
+import { hasPhotoDate, hasPhotoPlace, isLocalPhoto, photoPlace, uniqueNames } from "./photoFields";
 import { pad2, removeAccents, stripExtension } from "./text";
 
 export type DatePredictionSource = "ocr" | "rollSibling" | "filename" | "folder";
@@ -734,59 +735,74 @@ export function predictBatchEventGroups(
   );
 }
 
+/** The photos of one film roll, when some have a place and others miss it. */
+export interface RollWithoutPlace {
+  key: string;
+  roll: string;
+  filePaths: string[];
+  /** A photo that has a place. */
+  located: MediaMetadataDTO;
+}
+
+/** `settledPaths` are the photos that already receive the place of their event. */
+export function findRollsWithoutPlace(
+  items: MediaMetadataDTO[],
+  settledPaths: Set<string>,
+): RollWithoutPlace[] {
+  const byRoll = new Map<string, { roll: string; items: MediaMetadataDTO[] }>();
+  for (const item of items) {
+    const roll = isLocalPhoto(item) ? extractRollPrefix(item.filename) : null;
+    if (!roll || settledPaths.has(item.filePath)) continue;
+    const key = rollKey(item, roll);
+    const known = byRoll.get(key);
+    if (known) known.items.push(item);
+    else byRoll.set(key, { roll, items: [item] });
+  }
+  return Array.from(byRoll).flatMap(([key, { roll, items: photos }]) => {
+    const located = photos.find(hasPhotoPlace);
+    if (!located || photos.every(hasPhotoPlace)) return [];
+    return { key, roll, located, filePaths: photos.map(({ filePath }) => filePath) };
+  });
+}
+
 /**
- * Finds photos on the exact same film roll where at least one photo already has a verified location
- * and sibling photos are missing location metadata.
+ * Gives the place of a film roll to its other photos. `places` holds the answer of the core for
+ * each roll. A roll that went to different places gets no suggestion.
  */
-export function predictBatchRollPlaceGroups(
+export function rollPlaceGroups(
+  rolls: RollWithoutPlace[],
+  places: Array<SharedPlaceDTO | null>,
   items: MediaMetadataDTO[],
   dismissedKeys: Set<string>,
   language: UILanguage,
 ): BatchRollPlaceGroup[] {
-  const byRoll = new Map<
-    string,
-    { rollPrefix: string; folder: string; items: MediaMetadataDTO[] }
-  >();
-  for (const item of items) {
-    if (item.mediaKind !== "photo" || item.isCloudEvicted) continue;
-    const roll = extractRollPrefix(item.filename);
-    if (!roll) continue;
-    const key = `${item.relativeFolder ?? ""}::${roll.toLowerCase()}`;
-    const existing = byRoll.get(key);
-    if (!existing) {
-      byRoll.set(key, { rollPrefix: roll, folder: item.relativeFolder ?? "", items: [item] });
-    } else {
-      existing.items.push(item);
-    }
-  }
-
   const t = getCatalog(language);
-  const groups: BatchRollPlaceGroup[] = [];
-  for (const [key, bucket] of byRoll.entries()) {
-    const located = bucket.items.find((i) => Boolean(photoPlace(i)));
-    if (!located) continue;
-    const placeLabel = photoPlace(located);
-    if (!placeLabel) continue;
-
-    const targets = bucket.items.filter(
-      (i) => !photoPlace(i) && !dismissedKeys.has(`pred_place:${i.filePath}`),
-    );
-    if (targets.length === 0) continue;
-
-    groups.push({
+  const byPath = new Map(items.map((item) => [item.filePath, item]));
+  const groups = rolls.flatMap(({ key, roll, located }, number) => {
+    const place = places[number];
+    if (!place?.isSure) return [];
+    const [choice] = place.choices;
+    const filePaths = place.missing.filter((path) => !dismissedKeys.has(placeDismissKey(path)));
+    const placeLabel = photoPlace(choice);
+    if (filePaths.length === 0 || !placeLabel) return [];
+    return {
       groupID: `place:${key}`,
-      title: `${fill(t.rollLabel, { roll: bucket.rollPrefix })} · ${placeLabel}`,
+      title: `${fill(t.rollLabel, { roll })} · ${placeLabel}`,
       placeLabel,
-      patch: placePatch(located),
+      patch: placePatch(choice),
       confidence: 89,
-      reason: fill(t.reasonSameRoll, { roll: bucket.rollPrefix, filename: located.filename }),
-      filePaths: targets.map((i) => i.filePath),
-      sampleItems: targets.slice(0, 4),
-      dismissKeys: targets.map((i) => `pred_place:${i.filePath}`),
-    });
-  }
-
+      reason: fill(t.reasonSameRoll, { roll, filename: located.filename }),
+      filePaths,
+      sampleItems: filePaths.slice(0, 4).flatMap((path) => byPath.get(path) ?? []),
+      dismissKeys: filePaths.map(placeDismissKey),
+    };
+  });
   return groups.sort((a, b) => b.filePaths.length - a.filePaths.length);
+}
+
+/** No place is proposed for this photo with its folder again. */
+export function placeDismissKey(filePath: string): string {
+  return `pred_place:${filePath}`;
 }
 
 function formatPeopleClause(names: string[], t: TranslationCatalog): string {

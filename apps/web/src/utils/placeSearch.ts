@@ -8,9 +8,11 @@ export interface PlaceSuggestion {
   state: string;
   country: string;
   sublocation?: string;
-  latitude: number;
-  longitude: number;
-  source: "local" | "openstreetmap";
+  /** `null` when only the name is known. */
+  latitude: number | null;
+  longitude: number | null;
+  /** `photo`: the place of another photo. */
+  source: "local" | "openstreetmap" | "photo";
 }
 
 interface LocalPlaceSeed {

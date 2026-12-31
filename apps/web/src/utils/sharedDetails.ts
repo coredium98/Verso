@@ -1,7 +1,13 @@
-import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
+import type {
+  MediaMetadataDTO,
+  MediaMetadataPatchDTO,
+  PlaceChoiceDTO,
+  SharedPlaceDTO,
+  UILanguage,
+} from "../types/domain";
 import { isoFromExifDate, parseNaturalDate, type ParsedDateResult } from "./dateParser";
 import { placePatch } from "./photoEdits";
-import { hasPhotoDate, hasPhotoPlace, photoPlace } from "./photoFields";
+import { hasPhotoDate, photoPlace } from "./photoFields";
 
 /** What some photos of an event can give to the others. */
 export interface SharedDetail {
@@ -9,11 +15,6 @@ export interface SharedDetail {
   patch: MediaMetadataPatchDTO;
   /** The photos that miss it. */
   filePaths: string[];
-}
-
-export interface SharedDetails {
-  date: SharedDetail | null;
-  place: SharedDetail | null;
 }
 
 /** The value found the most often. The first one wins a tie. */
@@ -40,7 +41,8 @@ function readDate({ captureDateRaw }: MediaMetadataDTO, language: UILanguage) {
   return parseNaturalDate(known, language);
 }
 
-function sharedDate(photos: MediaMetadataDTO[], language: UILanguage): SharedDetail | null {
+/** The date of an event, from the photos that have one. */
+export function sharedDate(photos: MediaMetadataDTO[], language: UILanguage): SharedDetail | null {
   const dates = photos.flatMap((photo) => readDate(photo, language) ?? []);
   const exact = dates.filter(({ precision }) => precision === "exact");
   const keyOf = (date: ParsedDateResult) => date.exifDateString;
@@ -54,25 +56,19 @@ function sharedDate(photos: MediaMetadataDTO[], language: UILanguage): SharedDet
   };
 }
 
-function sharedPlace(photos: MediaMetadataDTO[]): SharedDetail | null {
-  const placeOf = (photo: MediaMetadataDTO) => photoPlace(photo) ?? "";
-  const located = mostCommon(photos.filter(hasPhotoPlace), placeOf);
-  if (!located) return null;
-  return {
-    label: placeOf(located),
-    patch: placePatch(located),
-    filePaths: photos.flatMap((photo) => (hasPhotoPlace(photo) ? [] : photo.filePath)),
-  };
-}
-
-/** The date and the place of an event, from the photos that have them. */
-export function sharedDetails(photos: MediaMetadataDTO[], language: UILanguage): SharedDetails {
-  return { date: sharedDate(photos, language), place: sharedPlace(photos) };
+/** One of the places of an event, for its photos without a place. The core found both. */
+export function placeDetail(choice: PlaceChoiceDTO, missing: string[]): SharedDetail {
+  return { label: photoPlace(choice) ?? "", patch: placePatch(choice), filePaths: missing };
 }
 
 /** A name for the album of an event: when and where, or else the name of the folder. */
-export function eventName(photos: MediaMetadataDTO[], { date, place }: SharedDetails): string {
-  const known = [place?.label.split(",")[0], date?.label].filter(Boolean).join(", ");
+export function eventName(
+  photos: MediaMetadataDTO[],
+  date: SharedDetail | null,
+  place: SharedPlaceDTO | null,
+): string {
+  const where = place?.isSure ? photoPlace(place.choices[0])?.split(",")[0] : null;
+  const known = [where, date?.label].filter(Boolean).join(", ");
   if (known) return known;
   const folders = new Set(photos.map(({ relativeFolder }) => relativeFolder ?? ""));
   const [folder] = folders;

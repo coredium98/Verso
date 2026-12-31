@@ -146,6 +146,8 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         return newState();
       case "findBirthYears":
         return { people: [], canAsk: false };
+      case "findEventPlace":
+        return null;
       case "estimatePhotoDate":
         return {
           filePath: payload.filePath,

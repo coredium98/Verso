@@ -298,6 +298,36 @@ export interface EventGroupDTO {
   filePaths: string[];
   /** What most of the photos have in common. */
   clues: EventClueID[];
+  /** The person said it is one event. It is back because some photos can receive its place. */
+  isConfirmed: boolean;
+  place: SharedPlaceDTO | null;
+}
+
+/** A place as it can be written in a photo. */
+export interface PlaceChoiceDTO {
+  gps: GPSCoordinateDTO | null;
+  sublocation: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  /** The photos that agree with it. */
+  photoCount: number;
+}
+
+/** What the photos that have a place can give to the others. */
+export interface SharedPlaceDTO {
+  /** Never empty. The first one agrees with all the others when `isSure`. */
+  choices: PlaceChoiceDTO[];
+  /** False when the photos were taken at different places: the person chooses. */
+  isSure: boolean;
+  /** The photos without any place, the only ones that can receive one. */
+  missing: string[];
+}
+
+/** The place of the event of some photos. */
+export interface EventPlaceDTO {
+  isConfirmed: boolean;
+  place: SharedPlaceDTO;
 }
 
 export interface EventsDTO {

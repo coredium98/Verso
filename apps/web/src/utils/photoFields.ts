@@ -21,7 +21,13 @@ export function photoPeople(item: MediaMetadataDTO): string[] {
   return uniqueNames([...(item.people ?? []), ...faces]);
 }
 
-export function photoPlaceParts(item: MediaMetadataDTO): string[] {
+/** The fields of a photo, or of a place that a photo can receive. */
+export type PlaceFields = Pick<
+  MediaMetadataDTO,
+  "gps" | "sublocation" | "city" | "state" | "country"
+>;
+
+export function photoPlaceParts(item: PlaceFields): string[] {
   return filled([item.sublocation, item.city, item.state, item.country]);
 }
 
@@ -31,7 +37,7 @@ export function shortPhotoPlace(item: MediaMetadataDTO): string | null {
 }
 
 /** The place, or the position when the place has no name. */
-export function photoPlace(item: MediaMetadataDTO): string | null {
+export function photoPlace(item: PlaceFields): string | null {
   const place = photoPlaceParts(item).join(", ");
   if (place) return place;
   return item.gps ? `${item.gps.latitude.toFixed(4)}, ${item.gps.longitude.toFixed(4)}` : null;

@@ -22,6 +22,7 @@ import type {
   FaceRegionDTO,
   DateEstimateDTO,
   DayOrder,
+  EventPlaceDTO,
   EventsDTO,
   PrintedDatesFolderDTO,
   PrintedDatesTrust,
@@ -59,6 +60,7 @@ import type {
   WhitespaceIssueKind,
   WindowStateDTO,
   PreferencesDTO,
+  SharedPlaceDTO,
 } from "../types/domain";
 import type { CropFrame } from "../utils/cropFrame";
 
@@ -262,6 +264,13 @@ export type BridgeCommandMap = {
   findEvents: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
     result: EventsDTO;
+  };
+  answerEvent: { payload: { filePaths: string[]; isSameEvent: boolean }; result: null };
+  findEventPlace: { payload: { filePaths: string[] }; result: EventPlaceDTO | null };
+  /** One answer for each group. */
+  findSharedPlaces: {
+    payload: { groups: string[][] };
+    result: Array<SharedPlaceDTO | null>;
   };
   findPrintedDates: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
@@ -756,6 +765,10 @@ class NativeOrPreviewTransport implements BridgeTransport {
         return { people: [], canAsk: false } as unknown as BridgeCommandMap[K]["result"];
       case "findPrintedDates":
         return [] as unknown as BridgeCommandMap[K]["result"];
+      case "findSharedPlaces":
+        return [] as unknown as BridgeCommandMap[K]["result"];
+      case "answerEvent":
+      case "findEventPlace":
       case "estimatePhotoDate":
         return null as BridgeCommandMap[K]["result"];
       case "rotateMediaLossless":

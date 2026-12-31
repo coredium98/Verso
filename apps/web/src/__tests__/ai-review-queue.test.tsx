@@ -305,6 +305,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
         items={items}
         scanInsights={{}}
         dismissedKeys={new Set(refusedKeys)}
+        eventPlacedPaths={new Set()}
         printedDates={{ withFolder: new Set(), oneByOne: new Set() }}
         streamingMetadata
         language="fr"

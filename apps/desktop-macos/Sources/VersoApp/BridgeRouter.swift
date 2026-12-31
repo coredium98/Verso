@@ -56,7 +56,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         // The core answers these without changing what the interface shows of the folders.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
-             "estimatePhotoDate", "findEvents", "findPrintedDates", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
+             "estimatePhotoDate", "findEvents", "answerEvent", "findEventPlace", "findSharedPlaces", "findPrintedDates", "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
              "saveCroppedCopy", "setBackupOptions", "findLostPhotos", "restorePhotos", "getContactList", "clearContacts", "getQuestionnaires":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
 

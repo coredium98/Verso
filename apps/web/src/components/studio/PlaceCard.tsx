@@ -2,14 +2,18 @@ import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import { usePlaceSearch } from "../../hooks/usePlaceSearch";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { UILanguage } from "../../types/domain";
+import type { EventPlaceDTO, UILanguage } from "../../types/domain";
 import type { PlaceSuggestion } from "../../utils/placeSearch";
+import { placeOfPhoto } from "../../utils/photoDraft";
 import { SfIcon } from "../SfIcons";
+import { EventPlaceSuggestion } from "./EventPlaceSuggestion";
 import { SuggestionRow } from "./SuggestionRow";
 
 interface PlaceCardProps {
   draft: PhotoDraft;
   suggestions: PhotoSuggestions;
+  /** `undefined` until it is known. */
+  eventPlace: EventPlaceDTO | null | undefined;
   /** No selected photo has a place. */
   isMissing: boolean;
   language: UILanguage;
@@ -17,13 +21,28 @@ interface PlaceCardProps {
 }
 
 /** Where: a place of the list, or any text. */
-export function PlaceCard({ draft, suggestions, isMissing, language, t }: PlaceCardProps) {
+export function PlaceCard({
+  draft,
+  suggestions,
+  eventPlace,
+  isMissing,
+  language,
+  t,
+}: PlaceCardProps) {
   const { place, setPlace } = draft;
   const { chosen, query } = place;
   const search = usePlaceSearch({ query: chosen ? "" : query, language });
   const { neighborPlace, neighborPlaceText } = suggestions.neighbor;
-  const source = ({ source }: PlaceSuggestion) =>
-    source === "local" ? t.studioSourceLocal : t.studioSourceOsm;
+  const canSuggest = !chosen && !query.trim() && isMissing;
+  const sources: Record<PlaceSuggestion["source"], string> = {
+    local: t.studioSourceLocal,
+    openstreetmap: t.studioSourceOsm,
+    photo: t.studioSourcePhoto,
+  };
+  const position = ({ latitude, longitude }: PlaceSuggestion) =>
+    latitude !== null && longitude !== null
+      ? ` · ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
+      : "";
 
   return (
     <div className="grouped-tray studio-card studio-card-places">
@@ -36,10 +55,13 @@ export function PlaceCard({ draft, suggestions, isMissing, language, t }: PlaceC
         <div className="studio-selected-place">
           <div className="studio-selected-place-copy">
             <span className="studio-place-main">
-              {chosen.sublocation ? `${chosen.sublocation}, ${chosen.city}` : chosen.label}
+              {chosen.sublocation && chosen.city
+                ? `${chosen.sublocation}, ${chosen.city}`
+                : chosen.label}
             </span>
             <span className="form-row-hint">
-              {source(chosen)} · {chosen.latitude.toFixed(4)}, {chosen.longitude.toFixed(4)}
+              {sources[chosen.source]}
+              {position(chosen)}
             </span>
           </div>
           <button
@@ -79,7 +101,7 @@ export function PlaceCard({ draft, suggestions, isMissing, language, t }: PlaceC
                       found.label
                     )}
                   </span>
-                  <span className="studio-place-source">{source(found)}</span>
+                  <span className="studio-place-source">{sources[found.source]}</span>
                 </button>
               ))}
               {search.isSearching && (
@@ -90,7 +112,18 @@ export function PlaceCard({ draft, suggestions, isMissing, language, t }: PlaceC
         </div>
       )}
 
-      {!chosen && !query.trim() && isMissing && neighborPlaceText && (
+      {canSuggest && eventPlace && (
+        <EventPlaceSuggestion
+          eventPlace={eventPlace}
+          t={t}
+          onAccept={(place) => {
+            const chosen = placeOfPhoto(place);
+            setPlace({ query: chosen.label, chosen });
+          }}
+        />
+      )}
+      {/* The name of the files only helps when the event says nothing. */}
+      {canSuggest && eventPlace === null && neighborPlaceText && (
         <SuggestionRow
           t={t}
           testID="neighbor-place-suggestion"

@@ -6,7 +6,7 @@ import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { Lives, MediaMetadataDTO, UILanguage } from "../../types/domain";
+import type { EventPlaceDTO, Lives, MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { dateProblem } from "../../utils/photoDates";
 import { formatPrimaryShortcut } from "../../utils/platform";
 import { commonRating } from "../../utils/rating";
@@ -28,6 +28,7 @@ interface StudioInspectorProps {
   draft: PhotoDraft;
   suggestions: PhotoSuggestions;
   dateEstimate: PhotoDateEstimate;
+  eventPlace: EventPlaceDTO | null | undefined;
   lives: Lives;
   knownPeople: string[];
   isSaving: boolean;
@@ -59,6 +60,7 @@ export function StudioInspector({
   draft,
   suggestions,
   dateEstimate,
+  eventPlace,
   lives,
   knownPeople,
   isSaving,
@@ -221,6 +223,7 @@ export function StudioInspector({
       <PlaceCard
         draft={draft}
         suggestions={suggestions}
+        eventPlace={eventPlace}
         isMissing={details.place.status === "missing"}
         language={language}
         t={t}

@@ -2,6 +2,29 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.40.0] - 2026-12-31
+
+### Added
+
+- **The place of an event, for each of its photos.** When photos of an event have a place, Verso proposes it to the ones that have none, in the window of the event and in the "Where" card of a single photo. You confirm before anything is written, and a place that exists is never replaced.
+- **Two different places are never decided for you.** Verso shows them all, and none is selected. Before, it took the most common one without a word.
+- **"Magog" and "Chalet, Magog" are not a conflict.** Only what they share, "Magog", is proposed, and the closer place stays one click away. Two positions within 200 m are one place. A position is given only when all the photos agree with it.
+- **A confirmed event can be completed later.** Add a place to one of its photos, and the overview of the folder proposes it to the others.
+
+### Changed
+
+- Verso now remembers if you confirmed an event or refused it. A confirmed event also helps to date its photos, as it did before your answer. For the events that you answered with an older version, both answers look the same, so Verso stays silent about them.
+- The place of the photo beside is only proposed when the event says nothing. It now fills the city, the province and the country in their own fields.
+- A film roll with two different places no longer gives the first one to all its photos.
+
+### Fixed
+
+- On a Mac, a window whose content grew after it opened could stay cut, with its buttons out of sight. It now follows its content.
+
+### Not measured
+
+- The public photos of our studies have no position, so nobody measured how often the place of a group is right. That is why it always waits for you.
+
 ## [1.39.0] - 2026-12-31
 
 ### Added

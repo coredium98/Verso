@@ -8,12 +8,14 @@ import type {
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
   PhotoScanInsightDTO,
+  SharedPlaceDTO,
 } from "../types/domain";
 import {
   composeLocalPhotoCaption,
   extractRollPrefix,
   predictBatchEventGroups,
-  predictBatchRollPlaceGroups,
+  findRollsWithoutPlace,
+  rollPlaceGroups,
   predictDateForPhoto,
 } from "../utils/aiPredictions";
 
@@ -96,7 +98,27 @@ describe("Local AI event/roll predictions, bilingual captions, and same-scene pr
     const eventGroups = predictBatchEventGroups(photos, {}, new Set(), "fr");
     expect(eventGroups.length).toBe(3);
 
-    const placeGroups = predictBatchRollPlaceGroups(photos, new Set(), "fr");
+    const rolls = findRollsWithoutPlace(photos, new Set());
+    expect(rolls.map(({ filePaths }) => filePaths)).toEqual([
+      [photos[2].filePath, photos[3].filePath],
+    ]);
+    const choice = {
+      gps: null,
+      sublocation: "Parc aquatique",
+      city: "Montréal",
+      state: null,
+      country: null,
+      photoCount: 1,
+    };
+    const place = { choices: [choice], isSure: true, missing: [photos[3].filePath] };
+    const groupsFor = (found: SharedPlaceDTO, dismissed = new Set<string>()) =>
+      rollPlaceGroups(rolls, [found], photos, dismissed, "fr");
+    // A roll that went to two places, or a photo that was refused, gets no suggestion.
+    expect(groupsFor({ ...place, isSure: false })).toEqual([]);
+    expect(groupsFor(place, new Set([`pred_place:${photos[3].filePath}`]))).toEqual([]);
+    // Their event already gives them a place.
+    expect(findRollsWithoutPlace(photos, new Set([photos[3].filePath]))).toEqual([]);
+    const placeGroups = groupsFor(place);
     expect(placeGroups.length).toBe(1);
     expect(placeGroups[0].filePaths).toEqual([photos[3].filePath]);
     expect(placeGroups[0].placeLabel).toContain("Parc aquatique");
@@ -157,6 +179,9 @@ describe("Local AI event/roll predictions, bilingual captions, and same-scene pr
         verso: {
           async postMessage(message: unknown) {
             const req = message as { command: string; payload?: Record<string, unknown> };
+            if (req.command === "findEventPlace") {
+              return JSON.stringify({ ok: true, data: null });
+            }
             if (req.command === "listFolderMedia") {
               return JSON.stringify({ ok: true, data: currentItems });
             }

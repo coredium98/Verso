@@ -72,6 +72,9 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `undoLatestAction`         | `{}`                                                                                                            | `UndoLatestActionResultDTO`        |
 | `estimatePhotoDate`        | `{ filePath: string }`                                                                                          | `DateEstimateDTO \| null`          |
 | `findEvents`               | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                                    | `EventsDTO`                        |
+| `answerEvent`              | `{ filePaths: string[], isSameEvent: boolean }`                                                                 | `null`                             |
+| `findEventPlace`           | `{ filePaths: string[] }`                                                                                       | `EventPlaceDTO \| null`            |
+| `findSharedPlaces`         | `{ groups: string[][] }`                                                                                        | `(SharedPlaceDTO \| null)[]`       |
 | `findPrintedDates`         | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                                    | `PrintedDatesFolderDTO[]`          |
 | `setPrintedDatesChoice`    | `{ folderPath: string, trust: "yes" \| "no" \| "oneByOne" \| null, order: "dayFirst" \| "monthFirst" \| null }` | `AppSnapshot`                      |
 | `setBirthYear`             | `{ name: string, year: number \| null }`                                                                        | `AppSnapshot`                      |

@@ -8,7 +8,8 @@ use super::event_model;
 use super::look::Look;
 use super::people::{region_of, tells_people_apart, Limits};
 use super::setting::Setting;
-use super::{local_photos, originals_first, DetectedFace, PhotoIndex, PhotoScan};
+use super::shared_place::{find_shared_place, has_place, SharedPlace};
+use super::{local_photos, originals_first, DetectedFace, EventAnswer, PhotoIndex, PhotoScan};
 use super::DUPLICATE_MAX_DISTANCE;
 use crate::ai_engine::extract_front_stem_from_verso_filename;
 use crate::grouping::{group_similar_hashes, pairs_above, similarity};
@@ -55,8 +56,20 @@ pub struct EventGroup {
     pub group_id: String,
     /// In the order of the folder.
     pub file_paths: Vec<String>,
-    /// What most of the photos have in common.
+    /// What most of the photos have in common. Empty when the person confirmed the group.
     pub clues: Vec<EventClue>,
+    /// The person said that it is one event. It comes back when some of its photos can receive a
+    /// place that was added since.
+    pub is_confirmed: bool,
+    pub place: Option<SharedPlace>,
+}
+
+/// The place of the event of some photos.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventPlace {
+    pub is_confirmed: bool,
+    pub place: SharedPlace,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -321,16 +334,84 @@ pub fn find_events(
     index: &PhotoIndex,
     photos: &[MediaMetadataDTO],
 ) -> Result<Events, String> {
-    group_events(index, photos, Shown::Unsettled)
+    let mut events = group_events(index, photos, Shown::Unsettled)?;
+    events.groups.extend(confirmed_events(index, photos)?);
+    // First what saves the most work.
+    let by_path: HashMap<&str, &MediaMetadataDTO> =
+        photos.iter().map(|photo| (photo.file_path.as_str(), photo)).collect();
+    events.groups.sort_by_cached_key(|event| {
+        let members = event.file_paths.iter().filter_map(|path| by_path.get(path.as_str()).copied());
+        Reverse((missing_details(members), event.file_paths.len()))
+    });
+    Ok(events)
 }
 
-/// The other photos of the event of `target`, among the ones of its folder. Empty when there is no
-/// group, or when the person already answered for this photo.
+/// The confirmed events where some photos can still receive a place.
+fn confirmed_events(
+    index: &PhotoIndex,
+    photos: &[MediaMetadataDTO],
+) -> Result<Vec<EventGroup>, String> {
+    let (answers, dismissed) = (index.event_answers()?, index.dismissed()?);
+    let mut events: BTreeMap<i64, Vec<&MediaMetadataDTO>> = BTreeMap::new();
+    for photo in local_photos(photos) {
+        if let Some(EventAnswer::Confirmed(event)) = answers.get(&photo.file_path) {
+            events.entry(*event).or_default().push(photo);
+        }
+    }
+    let events = events.into_iter().filter_map(|(event, mut members)| {
+        sort_as_in_folders(&mut members);
+        let mut place = find_shared_place(&members)?;
+        place.missing.retain(|path| !dismissed.contains(&format!("pred_place:{path}")));
+        (!place.missing.is_empty()).then(|| EventGroup {
+            group_id: format!("confirmed-{event}"),
+            file_paths: members.iter().map(|photo| photo.file_path.clone()).collect(),
+            clues: Vec::new(),
+            is_confirmed: true,
+            place: Some(place),
+        })
+    });
+    Ok(events.collect())
+}
+
+/// The place that the other photos of an event give to `paths`. `None` when these photos are not
+/// all in one event, or when it has no place. `photos` holds every known photo.
+pub fn find_event_place(
+    index: &PhotoIndex,
+    paths: &[String],
+    photos: &[MediaMetadataDTO],
+) -> Result<Option<EventPlace>, String> {
+    let target = paths.first().and_then(|path| photos.iter().find(|p| p.file_path == *path));
+    let Some(target) = target else { return Ok(None) };
+    let mut members = same_event(index, target, photos)?;
+    members.push(target);
+    sort_as_in_folders(&mut members);
+    let known: HashSet<&String> = members.iter().map(|photo| &photo.file_path).collect();
+    if !paths.iter().all(|path| known.contains(path)) {
+        return Ok(None);
+    }
+    let answers = index.event_answers()?;
+    let is_confirmed = matches!(answers.get(&target.file_path), Some(EventAnswer::Confirmed(_)));
+    Ok(find_shared_place(&members).map(|place| EventPlace { is_confirmed, place }))
+}
+
+/// The other photos of the event of `target`: the ones that the person confirmed, or else the ones
+/// of its folder that seem to go with it. Empty when there is no group, or when it was refused.
 pub(super) fn same_event<'a>(
     index: &PhotoIndex,
     target: &MediaMetadataDTO,
     photos: &'a [MediaMetadataDTO],
 ) -> Result<Vec<&'a MediaMetadataDTO>, String> {
+    let answers = index.event_answers()?;
+    match answers.get(&target.file_path) {
+        Some(EventAnswer::Refused | EventAnswer::Unknown) => return Ok(Vec::new()),
+        Some(answer @ EventAnswer::Confirmed(_)) => {
+            let is_other = |photo: &&MediaMetadataDTO| {
+                photo.file_path != target.file_path && answers.get(&photo.file_path) == Some(answer)
+            };
+            return Ok(photos.iter().filter(is_other).collect());
+        }
+        None => {}
+    }
     let folder = Path::new(&target.file_path).parent();
     let is_beside = |photo: &&MediaMetadataDTO| Path::new(&photo.file_path).parent() == folder;
     let beside: Vec<MediaMetadataDTO> = photos.iter().filter(is_beside).cloned().collect();
@@ -360,9 +441,8 @@ fn group_events(
     photos: &[MediaMetadataDTO],
     shown: Shown,
 ) -> Result<Events, String> {
-    let dismissed = index.dismissed()?;
-    let was_answered =
-        |photo: &MediaMetadataDTO| dismissed.contains(&format!("event:{}", photo.file_path));
+    let answers = index.event_answers()?;
+    let was_answered = |photo: &MediaMetadataDTO| answers.contains_key(&photo.file_path);
     let photos = without_copies(index, photos)?;
     let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
     let (prints, scans) = (index.feature_prints(&paths)?, index.scans(&paths)?);
@@ -428,15 +508,7 @@ fn group_events(
     let learned = learned.map(|members| event_of(&comparer, members, clues_in_order(members)));
     let compared = compared.iter().filter(|members| is_useful(members));
     let compared = compared.map(|members| event_of(&comparer, members, clues_of(&comparer, members)));
-    let mut events: Vec<EventGroup> = learned.chain(compared).collect();
-    // First what saves the most work.
-    let by_path: HashMap<&str, &MediaMetadataDTO> =
-        photos.iter().map(|photo| (photo.file_path.as_str(), *photo)).collect();
-    events.sort_by_cached_key(|event| {
-        let members = event.file_paths.iter().filter_map(|path| by_path.get(path.as_str()).copied());
-        Reverse((missing_details(members), event.file_paths.len()))
-    });
-    Ok(Events { groups: events, unclear_folders: found.unclear_folders })
+    Ok(Events { groups: learned.chain(compared).collect(), unclear_folders: found.unclear_folders })
 }
 
 #[derive(Default)]
@@ -494,6 +566,10 @@ fn group_in_order(candidates: &[Candidate], members: &[usize], found: &mut Found
     true
 }
 
+fn sort_as_in_folders(photos: &mut [&MediaMetadataDTO]) {
+    photos.sort_by_cached_key(|p| (natural_key(&p.relative_folder), natural_key(&p.filename)));
+}
+
 /// The photos to compare, in the order of their folder: the best copy of each one, without the
 /// back of the prints.
 fn without_copies<'a>(
@@ -505,7 +581,7 @@ fn without_copies<'a>(
     };
     let photos = local_photos(photos).into_iter().filter(is_front);
     let mut photos: Vec<&MediaMetadataDTO> = photos.collect();
-    photos.sort_by_cached_key(|p| (natural_key(&p.relative_folder), natural_key(&p.filename)));
+    sort_as_in_folders(&mut photos);
 
     let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
     let hashes = index.hashes(&paths)?;
@@ -604,8 +680,7 @@ fn missing_details<'a>(photos: impl Iterator<Item = &'a MediaMetadataDTO>) -> us
     for photo in photos {
         count += 1;
         dates += usize::from(is_filled(&photo.capture_date_raw));
-        let has_place = photo.gps.is_some() || is_filled(&photo.city) || is_filled(&photo.sublocation);
-        places += usize::from(has_place);
+        places += usize::from(has_place(photo));
     }
     [dates, places].into_iter().filter(|known| *known > 0).map(|known| count - known).sum()
 }
@@ -618,9 +693,16 @@ fn clues_in_order(members: &[usize]) -> Vec<EventClue> {
 }
 
 fn event_of(comparer: &Comparer, members: &[usize], clues: Vec<EventClue>) -> EventGroup {
-    let paths = members.iter().map(|&member| comparer.candidates[member].photo.file_path.clone());
-    let file_paths: Vec<String> = paths.collect();
-    EventGroup { group_id: format!("event-{}", file_paths[0]), file_paths, clues }
+    let photos: Vec<&MediaMetadataDTO> =
+        members.iter().map(|&member| comparer.candidates[member].photo).collect();
+    let file_paths: Vec<String> = photos.iter().map(|photo| photo.file_path.clone()).collect();
+    EventGroup {
+        group_id: format!("event-{}", file_paths[0]),
+        file_paths,
+        clues,
+        is_confirmed: false,
+        place: find_shared_place(&photos),
+    }
 }
 
 /// The clues that most photos of the group share.
@@ -740,9 +822,64 @@ mod tests {
         assert_eq!(json["groupID"], "event-/album/Box/1.jpg");
         assert_eq!(json["clues"][0], "scene");
 
-        let refused = events[0].file_paths.iter().map(|path| format!("event:{path}"));
-        test.index.dismiss(&refused.collect::<Vec<_>>()).unwrap();
+        test.index.answer_event(&events[0].file_paths, false).unwrap();
         assert!(find(&test, &shots).is_empty());
+    }
+
+    #[test]
+    fn a_confirmed_event_comes_back_when_one_of_its_photos_gets_a_place() {
+        let test = TestIndex::new();
+        let mut photos: Vec<MediaMetadataDTO> = ["Lake/1", "Lake/2", "Box/3", "Box/4"]
+            .map(|name| photo(&format!("/album/{name}.jpg")))
+            .into();
+        let path = |number: usize| format!("/album/{}/{number}.jpg", if number < 3 { "Lake" } else { "Box" });
+        test.index.answer_event(&[path(1), path(2), path(3)], true).unwrap();
+        let find = |photos: &[MediaMetadataDTO]| find_events(&test.index, photos).unwrap().groups;
+        let place_of = |numbers: &[usize], photos: &[MediaMetadataDTO]| {
+            let paths: Vec<String> = numbers.iter().map(|&number| path(number)).collect();
+            find_event_place(&test.index, &paths, photos).unwrap()
+        };
+        assert!(find(&photos).is_empty());
+        assert_eq!(place_of(&[1], &photos), None);
+
+        photos[0].city = Some("Magog".into());
+        let found = find(&photos);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].is_confirmed && found[0].clues.is_empty());
+        let place = found[0].place.as_ref().unwrap();
+        assert_eq!(place.missing, [path(3), path(2)]);
+        assert!(place.is_sure);
+        // Each photo gives the same answer as the group, also from another folder.
+        let alone = place_of(&[3], &photos).unwrap();
+        assert!(alone.is_confirmed);
+        assert_eq!(alone.place.choices, place.choices);
+        assert_eq!(place_of(&[2, 3], &photos), Some(alone));
+        // The last photo is not in this event.
+        assert_eq!(place_of(&[3, 4], &photos), None);
+        assert_eq!(place_of(&[4], &photos), None);
+
+        // A place that was refused for a photo is not proposed with the folder again.
+        test.index.dismiss(&[2, 3].map(|number| format!("pred_place:{}", path(number)))).unwrap();
+        assert!(find(&photos).is_empty());
+        // These photos are not one event after all.
+        test.index.answer_event(&[path(1), path(2), path(3)], false).unwrap();
+        assert_eq!(place_of(&[3], &photos), None);
+    }
+
+    #[test]
+    fn a_group_that_waits_for_an_answer_already_tells_its_places() {
+        let test = TestIndex::new();
+        let lake = |number: usize| shot(&format!("/album/Box/{number}.jpg"), LAKE);
+        let other = shot("/album/Box/5.jpg", KITCHEN);
+        let mut shots = [lake(1), lake(2), lake(3), lake(4), other];
+        assert_eq!(find(&test, &shots)[0].place, None);
+        shots[0].photo.city = Some("Magog".into());
+        shots[1].photo.city = Some("Percé".into());
+        let place = find(&test, &shots)[0].place.clone().unwrap();
+        assert_eq!((place.is_sure, place.choices.len(), place.missing.len()), (false, 2, 2));
+        let photos = shots.map(|shot| shot.photo);
+        let alone = find_event_place(&test.index, &["/album/Box/4.jpg".into()], &photos).unwrap();
+        assert_eq!(alone, Some(EventPlace { is_confirmed: false, place }));
     }
 
     #[test]
@@ -823,8 +960,8 @@ mod tests {
         assert!(events.groups.iter().all(|group| group.clues == clues));
 
         // An answer takes a group away, and leaves the others as they were.
-        let answered: Vec<String> = (0..5).map(|n| format!("event:/album/Box/{n:02}.jpg")).collect();
-        test.index.dismiss(&answered).unwrap();
+        let answered: Vec<String> = (0..5).map(|n| format!("/album/Box/{n:02}.jpg")).collect();
+        test.index.answer_event(&answered, false).unwrap();
         assert_eq!(find_events(&test.index, &photos).unwrap().groups.len(), 5);
 
         // Two dates that exclude each other are never in one group.

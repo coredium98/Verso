@@ -1,6 +1,7 @@
 import { isoFromExifDate } from "./dateParser";
 import { foldText } from "./text";
 import type { MediaMetadataDTO, PhotoScanInsightDTO } from "../types/domain";
+import { placeOfPhoto } from "./photoDraft";
 import type { PlaceSuggestion } from "./placeSearch";
 
 /**
@@ -332,19 +333,7 @@ export function computeRollNeighborSuggestions(
         if (labelParts.length > 0) {
           const label = labelParts.join(", ");
           neighborPlaceText = label;
-          if (cand.gps) {
-            neighborPlace = {
-              id: `neighbor-${cand.filePath}`,
-              label,
-              city: cand.city ?? "",
-              state: cand.state ?? "",
-              country: cand.country ?? "",
-              sublocation: cand.sublocation ?? undefined,
-              latitude: cand.gps.latitude,
-              longitude: cand.gps.longitude,
-              source: "local",
-            };
-          }
+          neighborPlace = placeOfPhoto(cand);
         }
       }
 

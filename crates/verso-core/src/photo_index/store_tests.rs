@@ -193,7 +193,7 @@ fn upgrades_the_second_version_without_a_new_analysis() {
     Connection::open(&test.index.file)
         .and_then(|c| c.execute_batch("DROP TABLE metadata; DROP TABLE looks; DROP TABLE settings;
              ALTER TABLE photos DROP COLUMN text_version;
-             PRAGMA user_version = 2;"))
+             DROP TABLE event_answers; PRAGMA user_version = 2;"))
         .unwrap();
     test.reopen();
     test.index.save_metadata(&[photo("/a.jpg")]).unwrap();
@@ -209,7 +209,7 @@ fn an_older_analysis_only_misses_the_paper_and_the_clothes() {
     Connection::open(&test.index.file)
         .and_then(|c| c.execute_batch("DROP TABLE looks; DROP TABLE settings;
              ALTER TABLE photos DROP COLUMN text_version;
-             PRAGMA user_version = 5;"))
+             DROP TABLE event_answers; PRAGMA user_version = 5;"))
         .unwrap();
     test.reopen();
     let field = image::Rgb([60, 140, 70]);
@@ -265,7 +265,7 @@ fn only_undated_photos_without_a_printed_date_are_read_again() {
     let paths = ["/printed.jpg", "/dated.jpg", "/old.jpg", "/never-analyzed.jpg"];
     paths[1..3].iter().for_each(|path| test.save(path, scan("Au chalet"), Vec::new()));
     assert!(test.index.without_text(&paths).unwrap().is_empty());
-    let before = "ALTER TABLE photos DROP COLUMN text_version; PRAGMA user_version = 8;";
+    let before = "ALTER TABLE photos DROP COLUMN text_version; DROP TABLE event_answers; PRAGMA user_version = 8;";
     Connection::open(&test.index.file).unwrap().execute_batch(before).unwrap();
     test.reopen();
     let dated = MediaMetadataDTO {
@@ -291,7 +291,7 @@ fn the_settings_read_on_a_mac_stay_when_the_model_gets_a_name() {
     test.index.save_setting("/a.jpg", &setting).unwrap();
     let before = "ALTER TABLE settings DROP COLUMN model;
         ALTER TABLE photos DROP COLUMN text_version;
-        PRAGMA user_version = 7;";
+        DROP TABLE event_answers; PRAGMA user_version = 7;";
     Connection::open(&test.index.file).unwrap().execute_batch(before).unwrap();
 
     let index = PhotoIndex::new(test.index.file.clone());
@@ -368,4 +368,32 @@ fn splits_refused_suggestions_around_the_path() {
     for (key, parts) in cases {
         assert_eq!(split_dismissal(key), parts);
     }
+}
+
+#[test]
+fn a_confirmed_event_is_not_a_refused_one() {
+    let mut test = TestIndex::new();
+    let paths = |names: &[&str]| -> Vec<String> { names.iter().map(|n| path_in("Lac", n)).collect() };
+    // Both answers were kept in the same way before.
+    let old: Vec<String> = paths(&["old.jpg"]).iter().map(|path| format!("event:{path}")).collect();
+    test.index.dismiss(&old).unwrap();
+    test.index.dismiss(&["ocr_date:/a.jpg".into()]).unwrap();
+    let before = "DROP TABLE event_answers; PRAGMA user_version = 9;";
+    Connection::open(&test.index.file).unwrap().execute_batch(before).unwrap();
+    test.reopen();
+    assert_eq!(test.index.dismissed().unwrap(), ["ocr_date:/a.jpg".to_string()].into());
+
+    test.index.answer_event(&paths(&["1.jpg", "2.jpg"]), true).unwrap();
+    test.index.answer_event(&paths(&["3.jpg", "4.jpg"]), true).unwrap();
+    test.index.answer_event(&paths(&["5.jpg"]), false).unwrap();
+    // The last answer counts.
+    test.index.answer_event(&paths(&["4.jpg"]), false).unwrap();
+    assert_eq!(test.index.stats(MODEL).unwrap().dismissed_suggestion_count, 4);
+
+    test.index.follow_renames(&[(PathBuf::from("Lac"), PathBuf::from("Chalet"))]).unwrap();
+    let answers = test.index.event_answers().unwrap();
+    let answer = |name: &str| answers[&path_in("Chalet", name)];
+    use EventAnswer::{Confirmed, Refused, Unknown};
+    assert_eq!([answer("1.jpg"), answer("2.jpg"), answer("3.jpg")], [Confirmed(1), Confirmed(1), Confirmed(2)]);
+    assert_eq!([answer("4.jpg"), answer("5.jpg"), answer("old.jpg")], [Refused, Refused, Unknown]);
 }
