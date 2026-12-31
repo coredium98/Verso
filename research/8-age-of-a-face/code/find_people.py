@@ -197,93 +197,37 @@ def old():
     print("FINISHED old", len(have))
 
 
-def year_in(claims, what):
-    for s in claims.get(what, []):
-        value = (s["mainsnak"].get("datavalue") or {}).get("value") or {}
-        if value.get("precision", 0) >= 9 and value.get("time", "").startswith("+"):
-            return int(value["time"][1:5])
-
-
 def children():
-    """From the structured data of Commons: who is on the photo, and when. The birth is on Wikidata."""
-    where, used = HOME + "children.jsonl", seen_before()
-    births, files, kept = {}, set(), 0
-    words = ("portrait", "child", "boy", "girl", "young", "school", "junior", "youth", "family", "prince",
-             "princess", "aged", "daughter", "son", "actor", "swimmer", "gymnast", "tennis", "skater", "chess")  # fmt: skip
-    for word in words:
-        for order in (
-            ("create_timestamp_desc", "create_timestamp_asc") if word == "portrait" else ("random",)
-        ):
-            for offset in range(0, 10000 if word == "portrait" else 3000, 500):
-                r = ask(action="query", list="search", srnamespace=6, srlimit=500, sroffset=offset,
-                        srsort=order, srprop="",
-                        srsearch=f"haswbstatement:P180 haswbstatement:P571 filemime:image/jpeg {word}")  # fmt: skip
-                hits = [x for x in r["query"]["search"] if x["title"] not in files]
-                files |= {x["title"] for x in hits}
-                hits = [x for x in hits if not re.search(NOT_A_PHOTO, x["title"])]
-                about = []
-                for k in range(0, len(hits), 50):
-                    e = ask(
-                        action="wbgetentities",
-                        ids="|".join(f"M{x['pageid']}" for x in hits[k : k + 50]),
-                    )
-                    for x in e["entities"].values():
-                        c = x.get("statements") or {}
-                        who = (
-                            [
-                                s["mainsnak"]["datavalue"]["value"]["id"]
-                                for s in c.get("P180", [])
-                                if "datavalue" in s["mainsnak"]
-                            ]
-                            if c
-                            else []
+    """People under 18 on the photo, adults today. See entry 10 of the amendments."""
+    where = HOME + "children.jsonl"
+    used = seen_before()
+    for other in ("people-frozen", "training", "children"):
+        if os.path.exists(f"{HOME}{other}.jsonl"):
+            used |= {json.loads(l)["name"] for l in open(f"{HOME}{other}.jsonl")}
+    found = sum(len(json.loads(l)["photos"]) for l in open(where)) if os.path.exists(where) else 0
+    for birth in sorted(range(1900, LAST_BIRTH + 1), key=lambda y: H(f"child|{y}")):
+        for name in with_years(birth):
+            y = (
+                [y for y in years_of(name, birth) if birth + 1 <= y < birth + 18]
+                if name not in used
+                else []
+            )
+            photos = photos_of(name, y, 4) if y else []
+            if photos:
+                h = H("children|" + name)
+                part = "train" if h < 0.4 else "validation" if h < 0.55 else "exam"
+                found += len(photos)
+                with open(where, "a") as f:
+                    f.write(
+                        json.dumps(
+                            dict(name=name, birth=birth, kind="child", part=part, photos=photos)
                         )
-                        year = year_in(c, "P571") if c else None
-                        if who and year:
-                            about.append((x["title"], who, year))
-                new = sorted({q for _, who, _ in about for q in who} - set(births))
-                for k in range(0, len(new), 50):
-                    e = ask(
-                        "www.wikidata.org",
-                        action="wbgetentities",
-                        ids="|".join(new[k : k + 50]),
-                        props="claims|labels",
-                        languages="en",
+                        + "\n"
                     )
-                    for q, x in e["entities"].items():
-                        label = (x.get("labels") or {}).get("en", {}).get("value", q)
-                        births[q] = (year_in(x.get("claims") or {}, "P569"), label)
-                young = {}
-                for title, who, year in about:
-                    known = [(q, *births[q]) for q in who if births.get(q, (None,))[0]]
-                    if (
-                        len(known) == 1
-                        and known[0][1] <= LAST_BIRTH
-                        and 0 <= year - known[0][1] < 18
-                        and year >= 1850
-                    ):
-                        young[title] = dict(
-                            who=known[0][0], name=known[0][2], birth=known[0][1], year=year
-                        )
-                for k in range(0, len(young), 50):
-                    r = ask(
-                        action="query",
-                        titles="|".join(list(young)[k : k + 50]),
-                        prop="imageinfo",
-                        **PICTURE,
-                    )
-                    for p in r["query"]["pages"].values():
-                        photo = good(p)
-                        if photo and young[p["title"]]["name"] not in used:
-                            kept += 1
-                            with open(where, "a") as f:
-                                f.write(json.dumps(young[p["title"]] | photo) + "\n")
-                print(
-                    word, offset, len(files), "files read,", kept, "photos of children", flush=True
-                )
-                if len(r["query"].get("search", [])) == 0 and not hits:
-                    break
-    print("FINISHED children", kept)
+                print(found, part, birth, [p["year"] - birth for p in photos], flush=True)
+        if found >= 260:
+            break
+    print("FINISHED children", found)
 
 
 if __name__ == "__main__":
