@@ -1,0 +1,136 @@
+training: win, birth known, usual settings
+   adults (754 photos, 80 people)
+      1.37.0  answers 100.0 % | right 65.9 % (61 to 71)      | length  33 | score  60.5 | under 10 years: 75 (3.3 %), 93 % right
+      new     answers 100.0 % | right 67.7 % (63 to 72)      | length  34 | score  59.6 | under 10 years: 79 (3.5 %), 95 % right
+     under 8 years from the middle (308 photos, 67 people)
+      1.37.0  answers 100.0 % | right 98.1 % (96 to 99)      | length  32 | score  30.3 | under 10 years: 52 (5.6 %), 94 % right
+      new     answers 100.0 % | right 98.7 % (97 to 100)     | length  33 | score  30.9 | under 10 years: 52 (5.6 %), 94 % right
+     8 to 14 (178 photos, 68 people)
+      1.37.0  answers 100.0 % | right 82.8 % (76 to 89)      | length  33 | score  36.4 | under 10 years: 5 (0.9 %), 80 % right
+      new     answers 100.0 % | right 85.6 % (79 to 92)      | length  34 | score  36.5 | under 10 years: 7 (1.3 %), 100 % right
+     15 or more (267 photos, 78 people)
+      1.37.0  answers 100.0 % | right 17.5 % (13 to 23)      | length  33 | score 111.6 | under 10 years: 18 (2.2 %), 94 % right
+      new     answers  99.9 % | right 19.8 % (14 to 25)      | length  34 | score 108.2 | under 10 years: 20 (2.5 %), 95 % right
+   under 18 (10 photos, 6 people)
+      1.37.0  answers 100.0 % | right 40.0 % (0 to 80)       | length  33 | score 125.5 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers 100.0 % | right 40.0 % (0 to 80)       | length  34 | score 125.2 | under 10 years: 0 (0.0 %), 0 % right
+   score -0.9 (-1.2 to -0.7) | right answers, 15 years or more from the middle +2.2 (+1.0 to +3.7) points
+training: win, birth not known, usual settings
+   adults (754 photos, 80 people)
+      1.37.0  answers 100.0 % | right 66.8 % (62 to 72)      | length  33 | score  60.3 | under 10 years: 75 (3.3 %), 93 % right
+      new     answers 100.0 % | right 68.1 % (63 to 73)      | length  34 | score  59.7 | under 10 years: 75 (3.3 %), 93 % right
+   score -0.6 (-0.8 to -0.4) | right answers, 15 years or more from the middle +2.0 (+0.8 to +3.4) points
+nine: win, birth known, usual settings
+   adults (410 photos, 48 people)
+      1.37.0  answers  99.8 % | right 78.6 % (72 to 85)      | length  33 | score  50.8 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers  99.8 % | right 79.0 % (72 to 85)      | length  34 | score  50.8 | under 10 years: 0 (0.0 %), 0 % right
+     under 8 years from the middle (224 photos, 46 people)
+      1.37.0  answers  99.9 % | right 100.0 % (100 to 100)   | length  31 | score  31.4 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers  99.9 % | right 100.0 % (100 to 100)   | length  32 | score  32.2 | under 10 years: 0 (0.0 %), 0 % right
+     8 to 14 (85 photos, 39 people)
+      1.37.0  answers 100.0 % | right 86.7 % (77 to 95)      | length  33 | score  37.4 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers 100.0 % | right 88.3 % (79 to 96)      | length  35 | score  37.7 | under 10 years: 0 (0.0 %), 0 % right
+     15 or more (100 photos, 35 people)
+      1.37.0  answers  99.7 % | right 23.7 % (13 to 36)      | length  34 | score 105.6 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers  99.3 % | right 23.7 % (14 to 36)      | length  35 | score 103.5 | under 10 years: 0 (0.0 %), 0 % right
+   under 18 (7 photos, 6 people)
+      1.37.0  answers 100.0 % | right 14.3 % (0 to 33)       | length  35 | score 175.0 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers 100.0 % | right 14.3 % (0 to 33)       | length  35 | score 173.8 | under 10 years: 0 (0.0 %), 0 % right
+   score -0.0 (-0.4 to +0.3) | right answers, 15 years or more from the middle +0.0 (-0.9 to +1.0) points
+nine: win, birth not known, usual settings
+   adults (410 photos, 48 people)
+      1.37.0  answers  99.8 % | right 79.6 % (73 to 86)      | length  34 | score  50.7 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers  99.8 % | right 79.8 % (73 to 86)      | length  35 | score  50.7 | under 10 years: 0 (0.0 %), 0 % right
+   score +0.1 (-0.2 to +0.3) | right answers, 15 years or more from the middle +0.7 (+0.0 to +1.7) points
+training: mac, birth known, usual settings
+   adults (713 photos, 76 people)
+      1.37.0  answers  96.9 % | right 78.7 % (75 to 82)      | length  31 | score  43.3 | under 10 years: 324 (15.6 %), 64 % right
+      new     answers  93.4 % | right 79.9 % (77 to 83)      | length  31 | score  45.0 | under 10 years: 323 (16.2 %), 64 % right
+     under 8 years from the middle (290 photos, 67 people)
+      1.37.0  answers  97.5 % | right 92.9 % (90 to 96)      | length  29 | score  29.3 | under 10 years: 176 (20.8 %), 71 % right
+      new     answers  94.7 % | right 93.1 % (90 to 96)      | length  30 | score  32.0 | under 10 years: 176 (21.4 %), 71 % right
+     8 to 14 (183 photos, 66 people)
+      1.37.0  answers  97.4 % | right 89.2 % (84 to 94)      | length  31 | score  33.5 | under 10 years: 75 (14.0 %), 59 % right
+      new     answers  93.6 % | right 89.3 % (84 to 94)      | length  31 | score  36.7 | under 10 years: 75 (14.6 %), 59 % right
+     15 or more (240 photos, 73 people)
+      1.37.0  answers  95.7 % | right 53.1 % (46 to 60)      | length  33 | score  67.7 | under 10 years: 73 (10.6 %), 51 % right
+      new     answers  91.5 % | right 56.0 % (49 to 63)      | length  34 | score  66.9 | under 10 years: 72 (10.9 %), 51 % right
+   under 18 (8 photos, 5 people)
+      1.37.0  answers 100.0 % | right 45.8 % (0 to 86)       | length  29 | score 101.0 | under 10 years: 4 (16.7 %), 0 % right
+      new     answers 100.0 % | right 45.8 % (0 to 86)       | length  30 | score  97.0 | under 10 years: 4 (16.7 %), 0 % right
+   score +1.7 (+0.5 to +3.2) | right answers, 15 years or more from the middle +0.4 (-1.7 to +2.6) points
+training: mac, birth not known, usual settings
+   adults (713 photos, 76 people)
+      1.37.0  answers  96.3 % | right 79.3 % (76 to 83)      | length  31 | score  43.4 | under 10 years: 324 (15.7 %), 64 % right
+      new     answers  93.2 % | right 80.2 % (77 to 83)      | length  32 | score  45.0 | under 10 years: 324 (16.2 %), 64 % right
+   score +1.6 (+0.5 to +3.2) | right answers, 15 years or more from the middle -0.3 (-2.5 to +2.0) points
+nine: mac, birth known, usual settings
+   adults (385 photos, 47 people)
+      1.37.0  answers  93.3 % | right 85.1 % (81 to 89)      | length  31 | score  45.4 | under 10 years: 38 (3.5 %), 29 % right
+      new     answers  88.9 % | right 85.5 % (82 to 89)      | length  31 | score  49.6 | under 10 years: 38 (3.7 %), 29 % right
+     under 8 years from the middle (202 photos, 43 people)
+      1.37.0  answers  93.8 % | right 97.9 % (96 to 100)     | length  30 | score  36.8 | under 10 years: 15 (2.6 %), 27 % right
+      new     answers  89.3 % | right 98.0 % (96 to 100)     | length  30 | score  41.8 | under 10 years: 15 (2.8 %), 27 % right
+     8 to 14 (89 photos, 42 people)
+      1.37.0  answers  92.9 % | right 90.8 % (84 to 97)      | length  31 | score  42.0 | under 10 years: 10 (4.0 %), 10 % right
+      new     answers  87.7 % | right 90.6 % (84 to 97)      | length  32 | score  47.2 | under 10 years: 10 (4.3 %), 10 % right
+     15 or more (93 photos, 37 people)
+      1.37.0  answers  92.8 % | right 51.4 % (38 to 62)      | length  31 | score  67.4 | under 10 years: 13 (5.0 %), 46 % right
+      new     answers  89.2 % | right 53.4 % (41 to 64)      | length  32 | score  69.0 | under 10 years: 13 (5.2 %), 46 % right
+   under 18 (7 photos, 6 people)
+      1.37.0  answers  95.2 % | right 30.0 % (0 to 60)       | length  36 | score 115.8 | under 10 years: 2 (10.0 %), 0 % right
+      new     answers  85.7 % | right 33.3 % (0 to 67)       | length  37 | score 115.8 | under 10 years: 2 (11.1 %), 0 % right
+   score +4.2 (+1.5 to +7.9) | right answers, 15 years or more from the middle +0.0 (-4.2 to +3.9) points
+nine: mac, birth not known, usual settings
+   adults (385 photos, 47 people)
+      1.37.0  answers  91.8 % | right 87.0 % (83 to 91)      | length  32 | score  46.8 | under 10 years: 38 (3.6 %), 29 % right
+      new     answers  88.1 % | right 87.3 % (84 to 91)      | length  33 | score  50.0 | under 10 years: 38 (3.7 %), 29 % right
+   score +3.3 (+1.2 to +6.2) | right answers, 15 years or more from the middle -1.4 (-6.1 to +2.8) points
+training: arc, birth known, usual settings
+   adults (771 photos, 81 people)
+      1.37.0  answers  98.5 % | right 84.7 % (82 to 87)      | length  31 | score  42.0 | under 10 years: 71 (3.1 %), 90 % right
+      new     answers  97.1 % | right 85.7 % (83 to 88)      | length  32 | score  42.7 | under 10 years: 71 (3.2 %), 90 % right
+     under 8 years from the middle (304 photos, 69 people)
+      1.37.0  answers  98.6 % | right 99.1 % (98 to 100)     | length  30 | score  30.2 | under 10 years: 43 (4.8 %), 91 % right
+      new     answers  97.4 % | right 99.4 % (99 to 100)     | length  31 | score  31.9 | under 10 years: 43 (4.8 %), 91 % right
+     8 to 14 (188 photos, 68 people)
+      1.37.0  answers  98.8 % | right 96.8 % (94 to 99)      | length  31 | score  31.9 | under 10 years: 10 (1.8 %), 100 % right
+      new     answers  97.3 % | right 97.8 % (96 to 100)     | length  32 | score  33.3 | under 10 years: 10 (1.8 %), 100 % right
+     15 or more (279 photos, 76 people)
+      1.37.0  answers  98.2 % | right 60.7 % (53 to 67)      | length  33 | score  61.6 | under 10 years: 18 (2.2 %), 83 % right
+      new     answers  96.8 % | right 62.3 % (55 to 69)      | length  34 | score  60.8 | under 10 years: 18 (2.2 %), 83 % right
+   under 18 (14 photos, 8 people)
+      1.37.0  answers 100.0 % | right 42.9 % (0 to 71)       | length  36 | score  87.9 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers  78.6 % | right 54.5 % (0 to 91)       | length  35 | score  85.1 | under 10 years: 0 (0.0 %), 0 % right
+   score +0.7 (+0.3 to +1.1) | right answers, 15 years or more from the middle +0.7 (-0.3 to +1.8) points
+training: arc, birth not known, usual settings
+   adults (771 photos, 81 people)
+      1.37.0  answers  97.4 % | right 85.5 % (83 to 88)      | length  32 | score  42.3 | under 10 years: 71 (3.2 %), 90 % right
+      new     answers  95.8 % | right 86.3 % (84 to 89)      | length  33 | score  43.2 | under 10 years: 71 (3.2 %), 90 % right
+   score +0.9 (+0.5 to +1.2) | right answers, 15 years or more from the middle +0.6 (-0.6 to +1.8) points
+nine: arc, birth known, usual settings
+   adults (430 photos, 50 people)
+      1.37.0  answers  95.1 % | right 88.0 % (84 to 92)      | length  31 | score  42.5 | under 10 years: 7 (0.6 %), 0 % right
+      new     answers  90.3 % | right 88.2 % (85 to 92)      | length  31 | score  47.0 | under 10 years: 7 (0.6 %), 0 % right
+     under 8 years from the middle (217 photos, 46 people)
+      1.37.0  answers  96.6 % | right 99.4 % (98 to 100)     | length  30 | score  34.1 | under 10 years: 4 (0.6 %), 0 % right
+      new     answers  90.5 % | right 99.3 % (98 to 100)     | length  30 | score  40.5 | under 10 years: 4 (0.7 %), 0 % right
+     8 to 14 (99 photos, 40 people)
+      1.37.0  answers  93.6 % | right 97.1 % (93 to 100)     | length  32 | score  38.1 | under 10 years: 2 (0.7 %), 0 % right
+      new     answers  88.9 % | right 97.0 % (93 to 100)     | length  32 | score  42.8 | under 10 years: 2 (0.8 %), 0 % right
+     15 or more (113 photos, 37 people)
+      1.37.0  answers  93.5 % | right 57.7 % (46 to 67)      | length  33 | score  62.4 | under 10 years: 1 (0.3 %), 0 % right
+      new     answers  91.2 % | right 59.8 % (48 to 69)      | length  33 | score  63.0 | under 10 years: 1 (0.3 %), 0 % right
+   under 18 (7 photos, 6 people)
+      1.37.0  answers  95.2 % | right 35.0 % (0 to 64)       | length  37 | score 104.6 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers  71.4 % | right 53.3 % (0 to 100)      | length  37 | score 105.0 | under 10 years: 0 (0.0 %), 0 % right
+   score +4.5 (+1.8 to +8.3) | right answers, 15 years or more from the middle +0.6 (-1.7 to +3.0) points
+nine: arc, birth not known, usual settings
+   adults (430 photos, 50 people)
+      1.37.0  answers  93.3 % | right 89.5 % (86 to 93)      | length  33 | score  44.4 | under 10 years: 7 (0.6 %), 0 % right
+      new     answers  89.9 % | right 89.8 % (86 to 93)      | length  33 | score  47.6 | under 10 years: 7 (0.6 %), 0 % right
+   score +3.2 (+1.5 to +5.5) | right answers, 15 years or more from the middle -1.2 (-3.0 to +0.4) points
+mac, a whole life, 125 photographers v137 {'BUILD': 'shipped'}: useful 18.9 wrong 11.6 answered 42.7 years 8.0 score 38.7
+mac, a whole life, 125 photographers next {'BUILD': 'shipped'}: useful 18.3 wrong 11.6 answered 42.4 years 8.1 score 38.8
+mac, true years, 125 photographers v137 {'BUILD': 'shipped'}: useful 85.8 wrong 2.7 answered 96.4 years 6.7 score 8.0
+mac, true years, 125 photographers next {'BUILD': 'shipped'}: useful 82.6 wrong 2.3 answered 96.4 years 7.3 score 8.4

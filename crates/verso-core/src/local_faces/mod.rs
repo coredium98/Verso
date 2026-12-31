@@ -23,8 +23,8 @@ use std::time::SystemTime;
 use straighten::{straighten, SIDE};
 
 /// Change it with every change of the results, so that the photos are analyzed again.
-pub const AURAFACE_ID: &str = "yunet-auraface-1";
-pub const ARCFACE_ID: &str = "yunet-arcface-r100-int8-1";
+pub const AURAFACE_ID: &str = "yunet-auraface-2";
+pub const ARCFACE_ID: &str = "yunet-arcface-r100-int8-2";
 /// The models could not be read. The photos are analyzed again once they can.
 pub const NO_FACE_MODEL_ID: &str = "no-face-model-1";
 
@@ -144,12 +144,14 @@ impl Engine {
             Ok(l2_normalize(numbers))
         })?;
         let (width, height) = (f64::from(picture.width()), f64::from(picture.height()));
-        let (left, top) = (face.x.clamp(0.0, width), face.y.clamp(0.0, height));
+        let (left, right) = (face.x.max(0.0), (face.x + face.width).min(width));
+        let (top, bottom) = (face.y.max(0.0), (face.y + face.height).min(height));
+        // The middle of the face, like macOS and the regions saved in the photos (MWG-RS).
         Ok(DetectedFace {
-            x: left / width,
-            y: top / height,
-            width: ((face.x + face.width).min(width) - left) / width,
-            height: ((face.y + face.height).min(height) - top) / height,
+            x: (left + right) / 2.0 / width,
+            y: (top + bottom) / 2.0 / height,
+            width: (right - left) / width,
+            height: (bottom - top) / height,
             embedding: numbers,
         })
     }

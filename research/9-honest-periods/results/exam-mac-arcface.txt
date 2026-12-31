@@ -1,0 +1,42 @@
+[('arcface-r100-ane', 684)]
+mac, birth known, usual settings
+   adults (385 photos, 47 people)
+      1.37.0  answers  93.3 % | right 85.1 % (81 to 89)      | length  31 | score  45.4 | under 10 years: 38 (3.5 %), 29 % right
+      new     answers  90.5 % | right 86.6 % (83 to 90)      | length  30 | score  46.0 | under 10 years: 34 (3.3 %), 35 % right
+     under 8 years from the middle (202 photos, 43 people)
+      1.37.0  answers  93.8 % | right 97.9 % (96 to 100)     | length  30 | score  36.8 | under 10 years: 15 (2.6 %), 27 % right
+      new     answers  91.3 % | right 97.8 % (95 to 100)     | length  29 | score  38.6 | under 10 years: 15 (2.7 %), 33 % right
+     8 to 14 (89 photos, 42 people)
+      1.37.0  answers  92.9 % | right 90.8 % (84 to 97)      | length  31 | score  42.0 | under 10 years: 10 (4.0 %), 10 % right
+      new     answers  89.9 % | right 92.5 % (87 to 97)      | length  30 | score  42.2 | under 10 years: 6 (2.5 %), 17 % right
+     15 or more (93 photos, 37 people)
+      1.37.0  answers  92.8 % | right 51.4 % (38 to 62)      | length  31 | score  67.4 | under 10 years: 13 (5.0 %), 46 % right
+      new     answers  89.2 % | right 55.8 % (44 to 66)      | length  30 | score  65.8 | under 10 years: 13 (5.2 %), 46 % right
+   under 18 (7 photos, 6 people)
+      1.37.0  answers  95.2 % | right 30.0 % (0 to 60)       | length  36 | score 115.8 | under 10 years: 2 (10.0 %), 0 % right
+      new     answers  90.5 % | right 31.6 % (0 to 64)       | length  34 | score 110.3 | under 10 years: 2 (10.5 %), 0 % right
+   score +0.6 (-1.8 to +3.9) | right answers, 15 years or more from the middle +2.2 (-3.4 to +7.4) points
+   met     at least 80 % right
+   NOT MET a better score, proved
+   met     more right answers far from the middle
+   met     an answer for at least 60 %
+   mac: keeps the settings of 1.37.0
+   1.37.0, clues of the 40 answers under 10 years: {'event': 3, 'birth': 40, 'face': 40, 'scene': 37, 'print': 2}
+   new, clues of the 36 answers under 10 years: {'event': 3, 'birth': 36, 'face': 36, 'scene': 33, 'print': 2}
+mac, birth not known, usual settings
+   adults (385 photos, 47 people)
+      1.37.0  answers  91.8 % | right 87.0 % (83 to 91)      | length  32 | score  46.8 | under 10 years: 38 (3.6 %), 29 % right
+      new     answers  90.2 % | right 87.5 % (84 to 91)      | length  30 | score  46.4 | under 10 years: 35 (3.4 %), 34 % right
+     under 8 years from the middle (202 photos, 43 people)
+      1.37.0  answers  92.8 % | right 97.9 % (96 to 100)     | length  32 | score  39.0 | under 10 years: 15 (2.7 %), 27 % right
+      new     answers  90.8 % | right 97.8 % (95 to 100)     | length  30 | score  39.7 | under 10 years: 16 (2.9 %), 31 % right
+     8 to 14 (89 photos, 42 people)
+      1.37.0  answers  89.6 % | right 93.3 % (87 to 98)      | length  32 | score  44.9 | under 10 years: 10 (4.2 %), 10 % right
+      new     answers  89.2 % | right 94.6 % (90 to 99)      | length  30 | score  42.8 | under 10 years: 6 (2.5 %), 17 % right
+     15 or more (93 photos, 37 people)
+      1.37.0  answers  91.8 % | right 57.0 % (44 to 68)      | length  33 | score  65.6 | under 10 years: 13 (5.1 %), 46 % right
+      new     answers  90.0 % | right 58.2 % (47 to 68)      | length  32 | score  64.7 | under 10 years: 13 (5.2 %), 46 % right
+   under 18 (7 photos, 6 people)
+      1.37.0  answers  85.7 % | right 33.3 % (0 to 67)       | length  37 | score 107.0 | under 10 years: 2 (11.1 %), 0 % right
+      new     answers  81.0 % | right 35.3 % (0 to 69)       | length  37 | score 111.9 | under 10 years: 2 (11.8 %), 0 % right
+   score -0.3 (-2.6 to +2.9) | right answers, 15 years or more from the middle +0.0 (-5.4 to +5.7) points

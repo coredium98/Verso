@@ -1,0 +1,4 @@
+mac, a whole life, 125 photographers v137 {'BUILD': 'final'}: useful 18.9 wrong 11.6 answered 42.7 years 8.0 score 38.7
+mac, a whole life, 125 photographers next {'BUILD': 'final'}: useful 15.8 wrong 7.8 answered 42.4 years 12.2 score 38.9
+mac, true years, 125 photographers v137 {'BUILD': 'final'}: useful 85.8 wrong 2.7 answered 96.4 years 6.7 score 8.0
+mac, true years, 125 photographers next {'BUILD': 'final'}: useful 82.5 wrong 2.3 answered 96.4 years 7.4 score 8.4

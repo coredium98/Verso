@@ -17,7 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 const PHOTO = path.resolve(import.meta.dirname, "../apps/desktop-tauri/tests/drawn-face.jpg");
 const IDENTIFIER = "io.github.coredium98.Verso";
 const LONGEST_WAIT_MS = 120_000;
-const EXPECTED = { model: "yunet-auraface-1", faces: 1, setting: "siglip2-base-int8-1" };
+const EXPECTED = { model: "yunet-auraface-2", faces: 1, setting: "siglip2-base-int8-1" };
 /** They must be the copies of Verso: a computer may have none, or older ones. */
 const LIBRARIES = [
   "onnxruntime.dll",

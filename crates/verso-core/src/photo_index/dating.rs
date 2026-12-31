@@ -166,11 +166,18 @@ struct Trust {
 struct Years(RangeInclusive<i32>);
 
 impl Years {
-    /// A little before the oldest dated photo, until now. Someone can have died long before it.
-    fn around(dated: &[Dated], death: Option<&(i32, String)>, this_year: i32) -> Self {
-        let oldest = dated.iter().map(|d| d.year).chain(death.map(|(year, _)| *year));
-        let oldest = oldest.min().unwrap_or(this_year);
-        Self((oldest - 10).max(FIRST_YEAR)..=this_year)
+    /// From the birth of the youngest person until now, when it is known. Otherwise from well before
+    /// the oldest dated photo: the oldest photos are the ones that lost their date the most often.
+    fn around(dated: &[Dated], own: &LifeLimits, this_year: i32) -> Self {
+        // More years here make every other period longer, and Verso less useful in a short folder.
+        const YEARS_BEFORE: i32 = 20;
+        let year_of = |limit: &Option<(i32, String)>| limit.as_ref().map(|(year, _)| *year);
+        // Someone can have died long before the oldest dated photo.
+        let oldest = dated.iter().map(|d| d.year).chain(year_of(&own.death)).min();
+        let oldest = oldest.unwrap_or(this_year);
+        // The dates before this birth still tell how much to trust each clue.
+        let first = year_of(&own.birth).map_or(oldest - YEARS_BEFORE, |birth| birth.min(oldest));
+        Self(first.clamp(FIRST_YEAR, this_year)..=this_year)
     }
 
     fn likelihood(&self, of: impl FnMut(i32) -> f64) -> Vec<f64> {
@@ -215,7 +222,7 @@ pub fn estimate_date(
     names_of_event.retain(|key, _| !recognized.names.contains_key(key));
     let others = LifeLimits::of(&names_of_event, lives);
 
-    let years = Years::around(&dated, own.death.as_ref(), this_year);
+    let years = Years::around(&dated, &own, this_year);
     let first_year = *years.0.start();
 
     let scenes = scene_clue(index, target, &dated, &years)?;
@@ -534,8 +541,9 @@ struct Ageing {
 
 impl Ageing {
     const VISION: Self = Self { reach: 15.19, likeness: 1.588, noise: 4.08, doubt: 0.146 };
-    /// Hardly uses how alike two faces look: the years of the other photos count the most. How
-    /// AuraFace sees people get older was not measured, so it promises as little as possible.
+    /// Hardly uses how alike two faces look: the years of the other photos count the most. Settings
+    /// learned for AuraFace were right more often, but `research/9-honest-periods` did not prove that
+    /// they are better: they also answer less often.
     const CAREFUL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
 
     fn of(model: &str) -> &'static Self {
@@ -1044,6 +1052,24 @@ mod tests {
             assert_eq!(found.clues.iter().map(|clue| clue.kind).collect::<Vec<_>>(), [ClueKind::Face]);
             photos[position].capture_date_raw = known;
         }
+    }
+
+    #[test]
+    fn the_years_go_back_to_a_birth_or_well_before_the_oldest_date() {
+        let photos = [dated(photo("/album/a.jpg"), "1980:05:03"), dated(photo("/album/b.jpg"), "2001:05:03")];
+        let known: Vec<Dated> = photos.iter().filter_map(|photo| Dated::read(photo, NOW)).collect();
+        let first_year = |birth: Option<i32>, death: Option<i32>| {
+            let limit = |year: Option<i32>| year.map(|year| (year, "Rose".to_string()));
+            let own = LifeLimits { birth: limit(birth), death: limit(death) };
+            *Years::around(&known, &own, NOW).0.start()
+        };
+        assert_eq!(first_year(Some(1925), None), 1925);
+        assert_eq!(first_year(None, None), 1960);
+        assert!(first_year(None, Some(1940)) < 1940);
+        // Nobody was born yet, but the dates of others still count.
+        assert_eq!(first_year(Some(1990), None), 1980);
+        assert_eq!(first_year(Some(1700), None), FIRST_YEAR);
+        assert_eq!(Years::around(&[], &LifeLimits::default(), NOW).0, NOW - 20..=NOW);
     }
 
     #[test]

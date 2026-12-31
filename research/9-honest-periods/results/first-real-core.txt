@@ -1,0 +1,38 @@
+mac, birth known, {'REACH': '24.4', 'LIKENESS': '3.2', 'NOISE': '0.6', 'DOUBT': '0.087'}
+   adults (713 photos, 76 people)
+      1.37.0  answers  96.9 % | right 78.7 % (75 to 82)      | length  31 | score  43.3 | under 10 years: 324 (15.6 %), 64 % right
+      new     answers  94.3 % | right 80.3 % (77 to 83)      | length  28 | score  41.0 | under 10 years: 331 (16.4 %), 65 % right
+     under 8 years from the middle (290 photos, 67 people)
+      1.37.0  answers  97.5 % | right 92.9 % (90 to 96)      | length  29 | score  29.3 | under 10 years: 176 (20.8 %), 71 % right
+      new     answers  96.4 % | right 92.8 % (90 to 96)      | length  26 | score  28.5 | under 10 years: 182 (21.7 %), 71 % right
+     8 to 14 (183 photos, 66 people)
+      1.37.0  answers  97.4 % | right 89.2 % (84 to 94)      | length  31 | score  33.5 | under 10 years: 75 (14.0 %), 59 % right
+      new     answers  95.1 % | right 90.2 % (85 to 95)      | length  28 | score  33.0 | under 10 years: 75 (14.4 %), 61 % right
+     15 or more (240 photos, 73 people)
+      1.37.0  answers  95.7 % | right 53.1 % (46 to 60)      | length  33 | score  67.7 | under 10 years: 73 (10.6 %), 51 % right
+      new     answers  91.2 % | right 56.3 % (49 to 63)      | length  31 | score  62.3 | under 10 years: 74 (11.3 %), 53 % right
+   under 18 (8 photos, 5 people)
+      1.37.0  answers 100.0 % | right 45.8 % (0 to 86)       | length  29 | score 101.0 | under 10 years: 4 (16.7 %), 0 % right
+      new     answers 100.0 % | right 37.5 % (0 to 86)       | length  29 | score  99.0 | under 10 years: 6 (25.0 %), 0 % right
+   score -2.3 (-3.2 to -1.3) | right answers, 15 years or more from the middle +0.6 (-2.5 to +3.7) points
+   1.37.0, clues of the 328 answers under 10 years: {'event': 151, 'scene': 235, 'birth': 328, 'face': 328, 'print': 44, 'eventBirth': 4}
+   new, clues of the 337 answers under 10 years: {'event': 151, 'scene': 240, 'birth': 337, 'face': 337, 'print': 45, 'eventBirth': 4}
+win, birth known, {'REACH': '24.4', 'LIKENESS': '3.2', 'NOISE': '0.6', 'DOUBT': '0.087'}
+   adults (754 photos, 80 people)
+      1.37.0  answers 100.0 % | right 65.9 % (61 to 71)      | length  33 | score  60.5 | under 10 years: 75 (3.3 %), 93 % right
+      new     answers  97.8 % | right 85.4 % (83 to 88)      | length  31 | score  40.8 | under 10 years: 88 (4.0 %), 92 % right
+     under 8 years from the middle (308 photos, 67 people)
+      1.37.0  answers 100.0 % | right 98.1 % (96 to 99)      | length  32 | score  30.3 | under 10 years: 52 (5.6 %), 94 % right
+      new     answers  99.6 % | right 98.6 % (97 to 100)     | length  29 | score  28.8 | under 10 years: 52 (5.6 %), 94 % right
+     8 to 14 (178 photos, 68 people)
+      1.37.0  answers 100.0 % | right 82.8 % (76 to 89)      | length  33 | score  36.4 | under 10 years: 5 (0.9 %), 80 % right
+      new     answers  98.9 % | right 96.2 % (93 to 99)      | length  31 | score  31.5 | under 10 years: 9 (1.7 %), 67 % right
+     15 or more (267 photos, 78 people)
+      1.37.0  answers 100.0 % | right 17.5 % (13 to 23)      | length  33 | score 111.6 | under 10 years: 18 (2.2 %), 94 % right
+      new     answers  95.0 % | right 61.9 % (55 to 68)      | length  33 | score  60.9 | under 10 years: 27 (3.5 %), 96 % right
+   under 18 (10 photos, 6 people)
+      1.37.0  answers 100.0 % | right 40.0 % (0 to 80)       | length  33 | score 125.5 | under 10 years: 0 (0.0 %), 0 % right
+      new     answers 100.0 % | right 50.0 % (0 to 83)       | length  35 | score 118.1 | under 10 years: 0 (0.0 %), 0 % right
+   score -19.7 (-24.5 to -15.2) | right answers, 15 years or more from the middle +41.3 (+36.2 to +46.3) points
+   1.37.0, clues of the 75 answers under 10 years: {'event': 41, 'face': 75, 'print': 12, 'birth': 75, 'scene': 39}
+   new, clues of the 88 answers under 10 years: {'event': 48, 'face': 88, 'print': 13, 'birth': 88, 'scene': 43}

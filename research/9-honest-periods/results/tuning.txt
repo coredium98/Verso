@@ -1,0 +1,313 @@
+win 1.37.0
+   long, birth known   answers 100 right  67.5 length  34 score  60.8 | right/found by distance from the middle:  99/ 99  87/ 87  33/ 33   4/  4
+   short, birth known  answers 100 right  99.4 length  19 score  22.9 | right/found by distance from the middle: 100/100 100/100  73/ 73 nan/nan
+   long, not known     answers 100 right  68.8 length  35 score  60.4 | right/found by distance from the middle:  99/ 99  90/ 90  37/ 37   5/  5
+   long, wrong dates   answers 100 right  67.9 length  34 score  60.9 | right/found by distance from the middle:  99/ 99  86/ 86  36/ 36   5/  5
+win refit all
+   long, birth known   answers 100 right  77.5 length  26 score  41.8 | right/found by distance from the middle:  99/ 99  90/ 90  59/ 59  31/ 31
+   short, birth known  answers 100 right  98.9 length  17 score  19.0 | right/found by distance from the middle: 100/100  99/ 99  61/ 61 nan/nan
+   long, not known     answers 100 right  78.1 length  27 score  41.6 | right/found by distance from the middle:  99/ 99  92/ 92  60/ 60  31/ 31
+   long, wrong dates   answers 100 right  75.5 length  26 score  45.2 | right/found by distance from the middle:  96/ 96  88/ 88  57/ 57  30/ 30
+   reach, likeness, noise, doubt [17.897, 3.306, 0.531, 0.119]
+win refit long
+   long, birth known   answers  86 right  91.6 length  33 score  46.1 | right/found by distance from the middle: 100/ 93  98/ 87  92/ 76  58/ 42
+   short, birth known  answers  97 right  99.8 length  20 score  25.5 | right/found by distance from the middle: 100/ 97 100/ 88  95/ 95 nan/nan
+   long, not known     answers  83 right  92.2 length  33 score  47.5 | right/found by distance from the middle: 100/ 91  99/ 84  92/ 75  59/ 40
+   long, wrong dates   answers  87 right  89.3 length  33 score  48.4 | right/found by distance from the middle:  98/ 91  97/ 85  86/ 73  57/ 42
+   reach, likeness, noise, doubt [28.166, 3.531, 0.649, 0.092]
+win life all
+   long, birth known   answers  67 right  85.9 length  26 score  58.2 | right/found by distance from the middle: 100/ 82  89/ 61  62/ 36  47/ 19
+   short, birth known  answers 100 right  88.4 length   8 score  13.6 | right/found by distance from the middle:  94/ 94  49/ 49  48/ 48 nan/nan
+   long, not known     answers  66 right  85.7 length  26 score  58.8 | right/found by distance from the middle: 100/ 80  89/ 61  62/ 35  47/ 19
+   long, wrong dates   answers  62 right  85.1 length  26 score  62.7 | right/found by distance from the middle:  99/ 74  88/ 58  64/ 34  42/ 15
+   reach, likeness, noise, doubt [1.849, 2.521, 0.376, 0.088, 2.953]
+win life long
+   long, birth known   answers  85 right  88.6 length  31 score  47.4 | right/found by distance from the middle: 100/ 92  96/ 82  81/ 69  51/ 33
+   short, birth known  answers 100 right  99.2 length  18 score  20.0 | right/found by distance from the middle: 100/100 100/100  68/ 68 nan/nan
+   long, not known     answers  83 right  88.7 length  31 score  48.2 | right/found by distance from the middle: 100/ 91  96/ 80  82/ 69  51/ 32
+   long, wrong dates   answers  82 right  87.5 length  31 score  51.4 | right/found by distance from the middle:  99/ 87  95/ 80  79/ 64  50/ 32
+   reach, likeness, noise, doubt [20.479, 3.448, 0.627, 0.103, 1.046]
+win tails long
+   long, birth known   answers  81 right  92.8 length  33 score  49.0 | right/found by distance from the middle: 100/ 89  98/ 82  91/ 70  63/ 39
+   short, birth known  answers  95 right  99.8 length  20 score  26.5 | right/found by distance from the middle: 100/ 96 100/ 80  95/ 82 nan/nan
+   long, not known     answers  75 right  92.6 length  33 score  52.0 | right/found by distance from the middle: 100/ 85  99/ 75  91/ 64  60/ 33
+   long, wrong dates   answers  81 right  90.4 length  33 score  51.2 | right/found by distance from the middle:  98/ 88  97/ 81  88/ 67  59/ 38
+   reach, likeness, noise, doubt [24.925, 3.681, 0.608, 0.08]
+mac 1.37.0
+   long, birth known   answers  94 right  84.9 length  32 score  45.8 | right/found by distance from the middle: 100/ 94  96/ 91  81/ 74  32/ 30
+   short, birth known  answers  99 right  99.5 length  20 score  22.8 | right/found by distance from the middle: 100/ 99 100/ 96  78/ 78 nan/nan
+   long, not known     answers  92 right  86.0 length  33 score  46.6 | right/found by distance from the middle: 100/ 93  97/ 90  83/ 74  33/ 29
+   long, wrong dates   answers  94 right  83.4 length  32 score  47.5 | right/found by distance from the middle:  99/ 94  95/ 89  78/ 72  31/ 29
+mac refit all
+   long, birth known   answers 100 right  79.9 length  25 score  39.5 | right/found by distance from the middle:  99/ 99  87/ 87  71/ 71  30/ 30
+   short, birth known  answers 100 right  98.0 length  17 score  18.5 | right/found by distance from the middle: 100/100  90/ 90  62/ 62 nan/nan
+   long, not known     answers 100 right  79.9 length  25 score  39.6 | right/found by distance from the middle:  99/ 99  87/ 87  71/ 71  30/ 30
+   long, wrong dates   answers 100 right  77.6 length  25 score  43.2 | right/found by distance from the middle:  97/ 97  86/ 86  66/ 66  29/ 29
+   reach, likeness, noise, doubt [19.306, 3.16, 0.487, 0.111]
+mac refit long
+   long, birth known   answers  88 right  88.9 length  31 score  44.2 | right/found by distance from the middle: 100/ 91  96/ 85  82/ 71  51/ 40
+   short, birth known  answers  98 right  99.2 length  20 score  22.9 | right/found by distance from the middle: 100/ 98  98/ 93  78/ 78 nan/nan
+   long, not known     answers  86 right  89.5 length  31 score  44.6 | right/found by distance from the middle: 100/ 91  97/ 84  82/ 69  52/ 40
+   long, wrong dates   answers  88 right  86.7 length  31 score  46.4 | right/found by distance from the middle:  99/ 91  95/ 83  80/ 70  46/ 37
+   reach, likeness, noise, doubt [28.468, 3.537, 0.512, 0.089]
+mac life all
+   long, birth known   answers  71 right  87.7 length  25 score  54.0 | right/found by distance from the middle: 100/ 82  94/ 69  72/ 46  40/ 19
+   short, birth known  answers 100 right  89.8 length   8 score  13.3 | right/found by distance from the middle:  96/ 96  46/ 46  38/ 38 nan/nan
+   long, not known     answers  70 right  87.9 length  25 score  54.3 | right/found by distance from the middle: 100/ 82  94/ 68  73/ 47  39/ 17
+   long, wrong dates   answers  66 right  86.5 length  26 score  58.5 | right/found by distance from the middle:  99/ 76  93/ 65  68/ 42  39/ 16
+   reach, likeness, noise, doubt [2.732, 2.336, 0.47, 0.092, 2.514]
+mac life long
+   long, birth known   answers  87 right  88.7 length  30 score  44.5 | right/found by distance from the middle: 100/ 92  96/ 86  80/ 71  50/ 36
+   short, birth known  answers 100 right  98.4 length  18 score  19.3 | right/found by distance from the middle: 100/ 99  95/ 95  62/ 62 nan/nan
+   long, not known     answers  86 right  88.6 length  30 score  45.1 | right/found by distance from the middle: 100/ 91  96/ 84  80/ 68  49/ 36
+   long, wrong dates   answers  84 right  87.2 length  30 score  48.4 | right/found by distance from the middle:  99/ 88  95/ 81  78/ 67  48/ 33
+   reach, likeness, noise, doubt [21.38, 3.479, 0.49, 0.095, 1.099]
+mac tails long
+   long, birth known   answers  86 right  90.0 length  31 score  45.2 | right/found by distance from the middle: 100/ 91  97/ 84  82/ 68  56/ 41
+   short, birth known  answers  97 right  99.2 length  19 score  23.4 | right/found by distance from the middle: 100/ 97  98/ 93  78/ 78 nan/nan
+   long, not known     answers  83 right  90.8 length  32 score  46.3 | right/found by distance from the middle: 100/ 89  98/ 83  84/ 67  57/ 41
+   long, wrong dates   answers  86 right  88.1 length  31 score  47.1 | right/found by distance from the middle:  99/ 91  96/ 83  80/ 67  51/ 38
+   reach, likeness, noise, doubt [25.277, 3.676, 0.48, 0.074]
+win refit middle
+   long, birth known   answers  97 right  86.5 length  31 score  41.4 | right/found by distance from the middle:  99/ 99  97/ 95  83/ 80  47/ 43
+   short, birth known  answers  99 right  99.4 length  20 score  22.9 | right/found by distance from the middle: 100/ 99 100/ 97  77/ 77 nan/nan
+   long, not known     answers  97 right  86.5 length  32 score  42.0 | right/found by distance from the middle:  99/ 98  97/ 94  81/ 78  47/ 44
+   long, wrong dates   answers  98 right  84.5 length  31 score  44.1 | right/found by distance from the middle:  98/ 97  95/ 94  77/ 75  47/ 43
+   reach, likeness, noise, doubt [24.422, 3.209, 0.666, 0.086]
+win refit half
+   long, birth known   answers 100 right  77.3 length  26 score  41.8 | right/found by distance from the middle:  99/ 99  90/ 90  58/ 58  32/ 32
+   short, birth known  answers 100 right  98.8 length  17 score  18.9 | right/found by distance from the middle: 100/100  97/ 97  61/ 61 nan/nan
+   long, not known     answers 100 right  77.6 length  26 score  41.8 | right/found by distance from the middle:  99/ 99  91/ 91  59/ 59  32/ 32
+   long, wrong dates   answers 100 right  75.2 length  26 score  45.2 | right/found by distance from the middle:  96/ 96  88/ 88  57/ 57  30/ 30
+   reach, likeness, noise, doubt [18.295, 3.318, 0.536, 0.118]
+win safe all
+   long, birth known   answers 100 right  80.4 length  30 score  43.8 | right/found by distance from the middle:  99/ 99  95/ 95  71/ 71  30/ 30
+   short, birth known  answers 100 right  99.4 length  19 score  21.3 | right/found by distance from the middle: 100/100 100/100  73/ 73 nan/nan
+   long, not known     answers 100 right  80.4 length  30 score  43.7 | right/found by distance from the middle:  99/ 99  95/ 95  70/ 70  30/ 30
+   long, wrong dates   answers 100 right  78.6 length  30 score  45.9 | right/found by distance from the middle:  98/ 98  93/ 93  67/ 67  29/ 29
+   reach, likeness, noise, doubt [17.84, 2.769, 0.305, 0.088]
+win safe middle
+   long, birth known   answers  91 right  89.0 length  33 score  45.3 | right/found by distance from the middle: 100/ 95  98/ 92  86/ 76  51/ 41
+   short, birth known  answers  97 right  99.9 length  20 score  25.4 | right/found by distance from the middle: 100/ 98 100/ 89  95/ 95 nan/nan
+   long, not known     answers  88 right  90.0 length  33 score  46.8 | right/found by distance from the middle: 100/ 93  98/ 90  89/ 75  52/ 39
+   long, wrong dates   answers  91 right  87.4 length  33 score  47.2 | right/found by distance from the middle:  98/ 93  97/ 91  81/ 73  51/ 41
+   reach, likeness, noise, doubt [23.861, 2.98, 0.373, 0.073]
+win safe half
+   long, birth known   answers 100 right  80.1 length  30 score  43.8 | right/found by distance from the middle:  99/ 99  94/ 94  70/ 70  30/ 30
+   short, birth known  answers 100 right  99.4 length  19 score  21.2 | right/found by distance from the middle: 100/100 100/100  73/ 73 nan/nan
+   long, not known     answers 100 right  80.3 length  30 score  43.8 | right/found by distance from the middle:  99/ 99  95/ 95  70/ 70  31/ 31
+   long, wrong dates   answers 100 right  78.2 length  30 score  45.9 | right/found by distance from the middle:  98/ 98  92/ 92  66/ 66  29/ 29
+   reach, likeness, noise, doubt [18.367, 2.81, 0.312, 0.088]
+win safe long
+   long, birth known   answers  74 right  92.7 length  34 score  53.4 | right/found by distance from the middle: 100/ 85  98/ 73  92/ 65  57/ 28
+   short, birth known  answers  94 right  99.9 length  21 score  28.4 | right/found by distance from the middle: 100/ 96 100/ 77  94/ 68 nan/nan
+   long, not known     answers  70 right  93.0 length  34 score  55.0 | right/found by distance from the middle: 100/ 82  99/ 71  92/ 60  57/ 27
+   long, wrong dates   answers  74 right  91.0 length  34 score  54.8 | right/found by distance from the middle:  99/ 84  98/ 74  88/ 62  54/ 29
+   reach, likeness, noise, doubt [27.802, 3.239, 0.381, 0.079]
+mac refit middle
+   long, birth known   answers  94 right  85.1 length  29 score  41.7 | right/found by distance from the middle:  99/ 95  95/ 90  80/ 74  36/ 33
+   short, birth known  answers 100 right  98.9 length  19 score  20.9 | right/found by distance from the middle: 100/ 99  98/ 98  70/ 70 nan/nan
+   long, not known     answers  93 right  85.3 length  29 score  41.9 | right/found by distance from the middle: 100/ 94  95/ 90  79/ 73  37/ 33
+   long, wrong dates   answers  94 right  82.9 length  29 score  44.4 | right/found by distance from the middle:  98/ 94  93/ 88  76/ 71  34/ 31
+   reach, likeness, noise, doubt [24.85, 3.221, 0.55, 0.089]
+mac refit half
+   long, birth known   answers 100 right  78.0 length  24 score  39.8 | right/found by distance from the middle:  98/ 98  86/ 86  64/ 64  29/ 29
+   short, birth known  answers 100 right  97.9 length  17 score  18.1 | right/found by distance from the middle: 100/100  90/ 90  60/ 60 nan/nan
+   long, not known     answers 100 right  78.7 length  25 score  39.7 | right/found by distance from the middle:  99/ 99  86/ 86  67/ 67  29/ 29
+   long, wrong dates   answers 100 right  76.2 length  24 score  43.6 | right/found by distance from the middle:  96/ 96  85/ 85  61/ 61  29/ 29
+   reach, likeness, noise, doubt [18.544, 3.123, 0.485, 0.112]
+mac safe all
+   long, birth known   answers  98 right  82.6 length  30 score  42.5 | right/found by distance from the middle:  99/ 98  92/ 90  75/ 73  32/ 31
+   short, birth known  answers 100 right  98.9 length  19 score  21.1 | right/found by distance from the middle: 100/100  98/ 98  62/ 62 nan/nan
+   long, not known     answers  98 right  82.5 length  30 score  42.6 | right/found by distance from the middle:  99/ 97  92/ 91  75/ 73  31/ 30
+   long, wrong dates   answers  98 right  80.9 length  30 score  44.8 | right/found by distance from the middle:  98/ 97  91/ 89  71/ 69  31/ 30
+   reach, likeness, noise, doubt [20.449, 2.876, 0.272, 0.078]
+mac safe middle
+   long, birth known   answers  88 right  87.6 length  32 score  46.4 | right/found by distance from the middle: 100/ 91  98/ 87  81/ 71  40/ 31
+   short, birth known  answers  98 right  99.4 length  20 score  23.5 | right/found by distance from the middle: 100/ 98 100/ 96  78/ 78 nan/nan
+   long, not known     answers  87 right  88.1 length  32 score  46.8 | right/found by distance from the middle: 100/ 91  97/ 85  82/ 69  42/ 32
+   long, wrong dates   answers  88 right  86.1 length  32 score  48.0 | right/found by distance from the middle:  99/ 92  97/ 85  79/ 69  37/ 29
+   reach, likeness, noise, doubt [25.634, 3.102, 0.311, 0.068]
+mac safe half
+   long, birth known   answers  99 right  81.6 length  29 score  42.8 | right/found by distance from the middle:  99/ 98  92/ 91  73/ 73  30/ 29
+   short, birth known  answers 100 right  99.0 length  19 score  20.7 | right/found by distance from the middle: 100/100  98/ 98  62/ 62 nan/nan
+   long, not known     answers  99 right  82.0 length  29 score  42.7 | right/found by distance from the middle:  99/ 98  92/ 91  74/ 73  30/ 29
+   long, wrong dates   answers  99 right  79.7 length  29 score  45.2 | right/found by distance from the middle:  98/ 97  90/ 89  69/ 68  29/ 28
+   reach, likeness, noise, doubt [19.652, 2.843, 0.267, 0.079]
+mac safe long
+   long, birth known   answers  78 right  92.8 length  33 score  50.3 | right/found by distance from the middle: 100/ 86  99/ 79  90/ 63  58/ 35
+   short, birth known  answers  96 right  99.7 length  21 score  25.9 | right/found by distance from the middle: 100/ 97 100/ 89  91/ 78 nan/nan
+   long, not known     answers  75 right  92.9 length  33 score  51.7 | right/found by distance from the middle: 100/ 83  99/ 76  89/ 62  59/ 34
+   long, wrong dates   answers  79 right  91.1 length  33 score  51.4 | right/found by distance from the middle:  99/ 87  98/ 79  87/ 64  52/ 32
+   reach, likeness, noise, doubt [29.273, 3.316, 0.307, 0.072]
+win safe1 middle
+   long, birth known   answers  97 right  86.6 length  32 score  42.0 | right/found by distance from the middle:  99/ 98  97/ 95  82/ 79  46/ 42
+   short, birth known  answers  99 right  99.4 length  20 score  23.0 | right/found by distance from the middle: 100/ 99 100/ 97  77/ 77 nan/nan
+   long, not known     answers  96 right  87.1 length  32 score  42.6 | right/found by distance from the middle:  99/ 97  97/ 93  83/ 79  49/ 44
+   long, wrong dates   answers  97 right  84.6 length  31 score  44.6 | right/found by distance from the middle:  98/ 97  96/ 93  76/ 73  47/ 43
+   reach, likeness, noise, doubt [24.415, 3.174, 0.516, 0.083]
+win safe2 middle
+   long, birth known   answers  96 right  87.6 length  32 score  42.6 | right/found by distance from the middle:  99/ 98  98/ 96  83/ 79  49/ 44
+   short, birth known  answers  98 right  99.5 length  20 score  23.6 | right/found by distance from the middle: 100/ 98 100/ 97  82/ 82 nan/nan
+   long, not known     answers  95 right  87.8 length  32 score  42.9 | right/found by distance from the middle:  99/ 97  98/ 93  84/ 79  50/ 43
+   long, wrong dates   answers  96 right  85.5 length  32 score  45.0 | right/found by distance from the middle:  98/ 97  96/ 94  77/ 74  49/ 43
+   reach, likeness, noise, doubt [24.329, 3.131, 0.442, 0.08]
+win safe3 middle
+   long, birth known   answers  94 right  87.7 length  33 score  43.6 | right/found by distance from the middle:  99/ 98  98/ 94  83/ 78  48/ 41
+   short, birth known  answers  98 right  99.5 length  20 score  24.3 | right/found by distance from the middle: 100/ 98 100/ 95  82/ 82 nan/nan
+   long, not known     answers  93 right  88.7 length  33 score  44.3 | right/found by distance from the middle:  99/ 96  98/ 92  85/ 80  51/ 42
+   long, wrong dates   answers  95 right  85.9 length  32 score  45.7 | right/found by distance from the middle:  98/ 96  97/ 92  77/ 74  48/ 41
+   reach, likeness, noise, doubt [24.171, 3.063, 0.403, 0.076]
+win safe2 half
+   long, birth known   answers 100 right  78.5 length  27 score  42.4 | right/found by distance from the middle:  99/ 99  92/ 92  62/ 62  32/ 32
+   short, birth known  answers 100 right  98.9 length  18 score  19.7 | right/found by distance from the middle: 100/100  99/ 99  61/ 61 nan/nan
+   long, not known     answers 100 right  78.8 length  28 score  42.4 | right/found by distance from the middle:  99/ 99  92/ 92  63/ 63  32/ 32
+   long, wrong dates   answers 100 right  76.5 length  27 score  45.3 | right/found by distance from the middle:  97/ 97  89/ 89  61/ 61  29/ 29
+   reach, likeness, noise, doubt [18.547, 3.109, 0.343, 0.103]
+win safe3 half
+   long, birth known   answers 100 right  79.3 length  28 score  43.1 | right/found by distance from the middle:  99/ 99  93/ 93  65/ 65  31/ 31
+   short, birth known  answers 100 right  99.1 length  18 score  20.4 | right/found by distance from the middle: 100/100  99/ 99  68/ 68 nan/nan
+   long, not known     answers 100 right  79.6 length  29 score  43.1 | right/found by distance from the middle:  99/ 99  93/ 93  67/ 67  31/ 31
+   long, wrong dates   answers 100 right  77.2 length  28 score  45.6 | right/found by distance from the middle:  97/ 97  91/ 91  63/ 63  29/ 29
+   reach, likeness, noise, doubt [18.5, 2.953, 0.319, 0.095]
+mac safe1 middle
+   long, birth known   answers  93 right  85.2 length  30 score  42.2 | right/found by distance from the middle:  99/ 95  95/ 89  79/ 73  38/ 34
+   short, birth known  answers  99 right  98.9 length  19 score  21.4 | right/found by distance from the middle: 100/ 99  98/ 95  70/ 70 nan/nan
+   long, not known     answers  93 right  85.4 length  30 score  42.4 | right/found by distance from the middle: 100/ 94  95/ 89  79/ 72  38/ 34
+   long, wrong dates   answers  94 right  83.1 length  29 score  44.7 | right/found by distance from the middle:  98/ 94  93/ 88  76/ 70  35/ 32
+   reach, likeness, noise, doubt [25.292, 3.268, 0.387, 0.085]
+mac safe2 middle
+   long, birth known   answers  93 right  85.6 length  30 score  42.9 | right/found by distance from the middle: 100/ 94  95/ 89  80/ 73  37/ 33
+   short, birth known  answers  99 right  99.2 length  19 score  22.0 | right/found by distance from the middle: 100/ 99  98/ 95  78/ 78 nan/nan
+   long, not known     answers  92 right  85.6 length  30 score  43.4 | right/found by distance from the middle: 100/ 93  96/ 88  81/ 73  36/ 32
+   long, wrong dates   answers  93 right  83.9 length  30 score  45.2 | right/found by distance from the middle:  98/ 94  94/ 88  77/ 71  35/ 31
+   reach, likeness, noise, doubt [25.452, 3.215, 0.352, 0.08]
+mac safe3 middle
+   long, birth known   answers  91 right  85.7 length  31 score  44.8 | right/found by distance from the middle: 100/ 93  96/ 87  81/ 72  36/ 31
+   short, birth known  answers  99 right  99.2 length  20 score  22.7 | right/found by distance from the middle: 100/ 99  98/ 95  78/ 78 nan/nan
+   long, not known     answers  90 right  86.3 length  31 score  44.9 | right/found by distance from the middle: 100/ 93  97/ 87  81/ 71  38/ 33
+   long, wrong dates   answers  91 right  84.1 length  31 score  46.8 | right/found by distance from the middle:  99/ 93  95/ 85  78/ 70  34/ 30
+   reach, likeness, noise, doubt [25.71, 3.2, 0.333, 0.072]
+mac safe2 half
+   long, birth known   answers 100 right  80.0 length  26 score  40.7 | right/found by distance from the middle:  99/ 99  88/ 87  70/ 70  29/ 29
+   short, birth known  answers 100 right  98.6 length  18 score  19.1 | right/found by distance from the middle: 100/100  96/ 96  62/ 62 nan/nan
+   long, not known     answers 100 right  79.7 length  26 score  40.7 | right/found by distance from the middle:  99/ 99  88/ 88  69/ 69  29/ 29
+   long, wrong dates   answers 100 right  77.9 length  26 score  43.8 | right/found by distance from the middle:  97/ 97  87/ 87  65/ 65  29/ 29
+   reach, likeness, noise, doubt [19.371, 3.073, 0.284, 0.095]
+mac safe3 half
+   long, birth known   answers  99 right  81.2 length  27 score  41.6 | right/found by distance from the middle:  99/ 99  90/ 89  73/ 73  29/ 29
+   short, birth known  answers 100 right  98.7 length  18 score  19.8 | right/found by distance from the middle: 100/100  96/ 96  62/ 62 nan/nan
+   long, not known     answers  99 right  81.4 length  28 score  41.6 | right/found by distance from the middle:  99/ 99  91/ 90  73/ 72  30/ 29
+   long, wrong dates   answers  99 right  79.2 length  27 score  44.4 | right/found by distance from the middle:  98/ 98  89/ 89  68/ 68  28/ 28
+   reach, likeness, noise, doubt [19.603, 2.964, 0.276, 0.086]
+win crowd.1 middle
+   long, birth known   answers  97 right  86.6 length  32 score  41.7 | right/found by distance from the middle:  99/ 98  97/ 96  83/ 80  46/ 42
+   short, birth known  answers  99 right  99.4 length  20 score  22.9 | right/found by distance from the middle: 100/ 99 100/ 97  77/ 77 nan/nan
+   long, not known     answers  96 right  86.8 length  32 score  42.2 | right/found by distance from the middle:  99/ 98  97/ 94  82/ 78  48/ 44
+   long, wrong dates   answers  97 right  84.7 length  31 score  44.3 | right/found by distance from the middle:  98/ 97  96/ 94  77/ 74  47/ 43
+   reach, likeness, noise, doubt [24.451, 3.199, 0.676, 0.085]
+win crowd.16 middle
+   long, birth known   answers  97 right  86.6 length  32 score  42.0 | right/found by distance from the middle:  99/ 98  97/ 95  82/ 79  46/ 42
+   short, birth known  answers  99 right  99.4 length  20 score  23.0 | right/found by distance from the middle: 100/ 99 100/ 97  77/ 77 nan/nan
+   long, not known     answers  96 right  86.9 length  32 score  42.4 | right/found by distance from the middle:  99/ 97  97/ 94  83/ 79  48/ 44
+   long, wrong dates   answers  97 right  84.6 length  31 score  44.5 | right/found by distance from the middle:  98/ 97  96/ 93  76/ 73  47/ 43
+   reach, likeness, noise, doubt [24.409, 3.184, 0.68, 0.084]
+win crowd.16 half
+   long, birth known   answers 100 right  77.8 length  26 score  42.0 | right/found by distance from the middle:  99/ 99  91/ 91  60/ 60  31/ 31
+   short, birth known  answers 100 right  98.9 length  17 score  19.1 | right/found by distance from the middle: 100/100  99/ 99  61/ 61 nan/nan
+   long, not known     answers 100 right  78.0 length  27 score  42.0 | right/found by distance from the middle:  99/ 99  91/ 91  61/ 61  31/ 31
+   long, wrong dates   answers 100 right  75.5 length  26 score  45.2 | right/found by distance from the middle:  96/ 96  88/ 88  58/ 58  29/ 29
+   reach, likeness, noise, doubt [18.434, 3.246, 0.561, 0.113]
+mac crowd.1 middle
+   long, birth known   answers  94 right  85.2 length  29 score  42.1 | right/found by distance from the middle:  99/ 95  95/ 89  79/ 73  37/ 33
+   short, birth known  answers  99 right  98.9 length  19 score  21.3 | right/found by distance from the middle: 100/ 99  98/ 95  70/ 70 nan/nan
+   long, not known     answers  93 right  85.3 length  30 score  42.3 | right/found by distance from the middle: 100/ 94  95/ 89  79/ 73  37/ 33
+   long, wrong dates   answers  94 right  83.0 length  29 score  44.7 | right/found by distance from the middle:  98/ 94  93/ 87  76/ 71  35/ 31
+   reach, likeness, noise, doubt [25.247, 3.277, 0.559, 0.086]
+mac crowd.16 middle
+   long, birth known   answers  93 right  85.3 length  29 score  42.2 | right/found by distance from the middle:  99/ 95  95/ 89  79/ 73  38/ 34
+   short, birth known  answers  99 right  98.9 length  19 score  21.4 | right/found by distance from the middle: 100/ 99  98/ 95  70/ 70 nan/nan
+   long, not known     answers  93 right  85.5 length  30 score  42.4 | right/found by distance from the middle: 100/ 94  95/ 89  80/ 73  37/ 33
+   long, wrong dates   answers  94 right  83.2 length  29 score  44.7 | right/found by distance from the middle:  98/ 94  93/ 88  76/ 71  35/ 32
+   reach, likeness, noise, doubt [25.378, 3.293, 0.565, 0.085]
+mac crowd.16 half
+   long, birth known   answers 100 right  79.0 length  25 score  40.0 | right/found by distance from the middle:  99/ 99  87/ 87  67/ 67  29/ 29
+   short, birth known  answers 100 right  97.9 length  17 score  18.5 | right/found by distance from the middle: 100/100  89/ 89  62/ 62 nan/nan
+   long, not known     answers 100 right  79.2 length  25 score  40.0 | right/found by distance from the middle:  99/ 99  87/ 87  68/ 68  29/ 29
+   long, wrong dates   answers 100 right  76.9 length  25 score  43.5 | right/found by distance from the middle:  97/ 97  86/ 86  62/ 62  29/ 29
+   reach, likeness, noise, doubt [19.073, 3.134, 0.499, 0.104]
+win crowd.1+2 middle
+   long, birth known   answers  96 right  87.7 length  32 score  42.8 | right/found by distance from the middle:  99/ 98  98/ 95  83/ 80  49/ 44
+   short, birth known  answers  98 right  99.5 length  20 score  23.7 | right/found by distance from the middle: 100/ 98 100/ 97  82/ 82 nan/nan
+   long, not known     answers  94 right  87.9 length  32 score  43.1 | right/found by distance from the middle:  99/ 97  98/ 93  84/ 80  50/ 43
+   long, wrong dates   answers  96 right  85.7 length  32 score  45.2 | right/found by distance from the middle:  98/ 97  97/ 93  77/ 74  49/ 44
+   reach, likeness, noise, doubt [24.314, 3.116, 0.451, 0.08]
+win crowd.16+2 middle
+   long, birth known   answers  96 right  87.6 length  32 score  42.9 | right/found by distance from the middle:  99/ 98  98/ 95  83/ 80  49/ 43
+   short, birth known  answers  98 right  99.5 length  20 score  23.9 | right/found by distance from the middle: 100/ 98 100/ 95  82/ 82 nan/nan
+   long, not known     answers  94 right  87.9 length  32 score  43.3 | right/found by distance from the middle:  99/ 97  98/ 92  84/ 80  49/ 42
+   long, wrong dates   answers  96 right  85.6 length  32 score  45.3 | right/found by distance from the middle:  98/ 97  97/ 93  77/ 74  49/ 43
+   reach, likeness, noise, doubt [24.337, 3.125, 0.449, 0.079]
+win crowd.1+3 middle
+   long, birth known   answers  94 right  88.1 length  33 score  43.9 | right/found by distance from the middle:  99/ 97  98/ 93  84/ 79  49/ 41
+   short, birth known  answers  98 right  99.5 length  20 score  24.4 | right/found by distance from the middle: 100/ 98 100/ 95  82/ 82 nan/nan
+   long, not known     answers  92 right  89.0 length  33 score  44.8 | right/found by distance from the middle: 100/ 95  98/ 91  87/ 79  51/ 42
+   long, wrong dates   answers  94 right  86.1 length  33 score  46.0 | right/found by distance from the middle:  98/ 96  97/ 92  78/ 74  49/ 41
+   reach, likeness, noise, doubt [24.14, 3.048, 0.407, 0.075]
+mac crowd.1+2 middle
+   long, birth known   answers  92 right  85.9 length  30 score  43.2 | right/found by distance from the middle: 100/ 94  96/ 89  81/ 73  37/ 33
+   short, birth known  answers  99 right  99.2 length  20 score  22.1 | right/found by distance from the middle: 100/ 99  98/ 95  78/ 78 nan/nan
+   long, not known     answers  92 right  85.9 length  31 score  43.5 | right/found by distance from the middle: 100/ 93  96/ 89  81/ 73  37/ 33
+   long, wrong dates   answers  93 right  84.1 length  30 score  45.4 | right/found by distance from the middle:  99/ 94  95/ 87  78/ 71  36/ 32
+   reach, likeness, noise, doubt [25.644, 3.251, 0.368, 0.078]
+mac crowd.16+2 middle
+   long, birth known   answers  92 right  85.9 length  30 score  43.3 | right/found by distance from the middle: 100/ 94  96/ 89  81/ 73  37/ 33
+   short, birth known  answers  99 right  99.2 length  20 score  22.2 | right/found by distance from the middle: 100/ 99  98/ 95  78/ 78 nan/nan
+   long, not known     answers  92 right  86.0 length  31 score  43.7 | right/found by distance from the middle: 100/ 93  96/ 89  81/ 73  37/ 33
+   long, wrong dates   answers  93 right  84.0 length  30 score  45.5 | right/found by distance from the middle:  99/ 94  95/ 87  78/ 71  35/ 31
+   reach, likeness, noise, doubt [25.724, 3.256, 0.374, 0.077]
+mac crowd.1+3 middle
+   long, birth known   answers  91 right  86.0 length  31 score  44.8 | right/found by distance from the middle: 100/ 93  96/ 87  81/ 72  37/ 32
+   short, birth known  answers  99 right  99.2 length  20 score  22.8 | right/found by distance from the middle: 100/ 99  98/ 95  78/ 78 nan/nan
+   long, not known     answers  90 right  86.3 length  31 score  45.1 | right/found by distance from the middle: 100/ 93  97/ 87  80/ 70  38/ 32
+   long, wrong dates   answers  91 right  84.4 length  31 score  46.8 | right/found by distance from the middle:  99/ 93  95/ 85  78/ 70  35/ 30
+   reach, likeness, noise, doubt [25.766, 3.198, 0.339, 0.072]
+win crowd.16+2 final
+   reach, likeness, noise, doubt [25.279, 3.248, 0.442, 0.076]
+win 1.37.0
+   long, birth known   answers 100 right  67.5 length  34 score  60.8 | right/found by distance from the middle:  99/ 99  87/ 87  33/ 33   4/  4
+   short, birth known  answers 100 right  99.4 length  19 score  22.9 | right/found by distance from the middle: 100/100 100/100  73/ 73 nan/nan
+   long, not known     answers 100 right  68.8 length  35 score  60.4 | right/found by distance from the middle:  99/ 99  90/ 90  37/ 37   5/  5
+   long, wrong dates   answers 100 right  67.9 length  34 score  60.9 | right/found by distance from the middle:  99/ 99  86/ 86  36/ 36   5/  5
+win crowd.16+2 middle
+   long, birth known   answers  96 right  87.6 length  32 score  42.9 | right/found by distance from the middle:  99/ 98  98/ 95  83/ 80  49/ 43
+   short, birth known  answers  98 right  99.5 length  20 score  23.9 | right/found by distance from the middle: 100/ 98 100/ 95  82/ 82 nan/nan
+   long, not known     answers  94 right  87.9 length  32 score  43.3 | right/found by distance from the middle:  99/ 97  98/ 92  84/ 80  49/ 42
+   long, wrong dates   answers  96 right  85.6 length  32 score  45.3 | right/found by distance from the middle:  98/ 97  97/ 93  77/ 74  49/ 43
+   reach, likeness, noise, doubt [24.337, 3.125, 0.449, 0.079]
+mac crowd.16+2 final
+   reach, likeness, noise, doubt [25.352, 3.212, 0.363, 0.073]
+mac 1.37.0
+   long, birth known   answers  94 right  84.9 length  32 score  45.8 | right/found by distance from the middle: 100/ 94  96/ 91  81/ 74  32/ 30
+   short, birth known  answers  99 right  99.5 length  20 score  22.8 | right/found by distance from the middle: 100/ 99 100/ 96  78/ 78 nan/nan
+   long, not known     answers  92 right  86.0 length  33 score  46.6 | right/found by distance from the middle: 100/ 93  97/ 90  83/ 74  33/ 29
+   long, wrong dates   answers  94 right  83.4 length  32 score  47.5 | right/found by distance from the middle:  99/ 94  95/ 89  78/ 72  31/ 29
+mac crowd.16+2 middle
+   long, birth known   answers  92 right  85.9 length  30 score  43.3 | right/found by distance from the middle: 100/ 94  96/ 89  81/ 73  37/ 33
+   short, birth known  answers  99 right  99.2 length  20 score  22.2 | right/found by distance from the middle: 100/ 99  98/ 95  78/ 78 nan/nan
+   long, not known     answers  92 right  86.0 length  31 score  43.7 | right/found by distance from the middle: 100/ 93  96/ 89  81/ 73  37/ 33
+   long, wrong dates   answers  93 right  84.0 length  30 score  45.5 | right/found by distance from the middle:  99/ 94  95/ 87  78/ 71  35/ 31
+   reach, likeness, noise, doubt [25.724, 3.256, 0.374, 0.077]
+arc crowd.16+2 final
+   reach, likeness, noise, doubt [24.861, 3.271, 0.379, 0.079]
+arc 1.37.0
+   long, birth known   answers  97 right  86.2 length  33 score  43.2 | right/found by distance from the middle: 100/ 98  98/ 96  79/ 77  48/ 47
+   short, birth known  answers  98 right  99.8 length  19 score  23.3 | right/found by distance from the middle: 100/ 99 100/ 94  89/ 89 nan/nan
+   long, not known     answers  95 right  87.9 length  33 score  43.9 | right/found by distance from the middle: 100/ 97  99/ 93  85/ 80  51/ 47
+   long, wrong dates   answers  98 right  84.5 length  32 score  45.5 | right/found by distance from the middle:  99/ 97  96/ 94  79/ 76  46/ 44
+arc crowd.16+2 middle
+   long, birth known   answers  97 right  86.9 length  30 score  40.8 | right/found by distance from the middle: 100/ 97  97/ 93  81/ 78  52/ 50
+   short, birth known  answers  99 right  99.4 length  19 score  22.2 | right/found by distance from the middle: 100/ 99  99/ 93  81/ 81 nan/nan
+   long, not known     answers  96 right  87.6 length  30 score  41.2 | right/found by distance from the middle: 100/ 97  97/ 92  83/ 79  53/ 50
+   long, wrong dates   answers  97 right  84.7 length  30 score  43.9 | right/found by distance from the middle:  98/ 96  94/ 92  80/ 77  49/ 47
+   reach, likeness, noise, doubt [24.305, 3.228, 0.378, 0.078]
