@@ -122,10 +122,16 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "The installer stopped with $($setup.ExitCode)" }
           Test-Verso "$env:LOCALAPPDATA/Verso"
           Start-Process -Wait "$env:LOCALAPPDATA/Verso/uninstall.exe" "/S"
+          if (Test-Path "$env:LOCALAPPDATA/Verso/local-models") { throw "Verso was not removed" }
           $msi = Resolve-Path installers/Verso-Windows-x64.msi
           $setup = Start-Process -Wait -PassThru msiexec "/i `"$msi`" /qn"
           if ($setup.ExitCode -ne 0) { throw "msiexec stopped with $($setup.ExitCode)" }
-          Test-Verso "$env:ProgramFiles/Verso"
+          # Windows can remember the folder of the installation before.
+          $folders = "$env:ProgramFiles/Verso", "$env:LOCALAPPDATA/Verso"
+          $folder = $folders | Where-Object { Test-Path "$_/local-models" }
+          if (!$folder) { throw "The .msi installed nothing in $folders" }
+          Write-Host "The .msi installed Verso in $folder"
+          Test-Verso $folder
 
       - name: Keep the files of this run
         uses: actions/upload-artifact@v7
