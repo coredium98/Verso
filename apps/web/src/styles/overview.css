@@ -40,6 +40,16 @@
   gap: 6px;
 }
 
+button.overview-kpi-card {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.overview-kpi-card:not(:disabled):hover {
+  border-color: var(--color-hairline-strong);
+}
+
 .overview-kpi-label {
   font-size: 11px;
   font-weight: 500;
@@ -54,6 +64,7 @@
 }
 
 .overview-progress {
+  display: block;
   width: 100%;
   height: 5px;
   border-radius: 999px;
@@ -62,9 +73,113 @@
 }
 
 .overview-progress-fill {
+  display: block;
   height: 100%;
   border-radius: 999px;
   background-color: var(--color-accent);
+}
+
+.overview-group-title {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.todo-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.todo-row:last-child {
+  padding-bottom: 0;
+}
+
+.todo-row-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.todo-row-image {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  background-color: var(--color-bg-control);
+}
+
+.todo-row-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.todo-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.todo-row-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background-color: var(--color-bg-control);
+}
+
+.todo-show-all {
+  align-self: flex-start;
+}
+
+.births-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.births-search .form-row-hint {
+  flex: 1 1 240px;
+}
+
+.births-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 4px 16px;
+}
+
+.births-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.births-field .life-years-row {
+  flex: 1;
 }
 
 .overview-section {

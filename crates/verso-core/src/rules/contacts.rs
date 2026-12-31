@@ -31,7 +31,7 @@ pub(super) struct BirthYearsRequest {
     /// The contacts of the Mac, with the family of the person who uses it. They are not kept.
     contacts: Vec<Contact>,
     relations: Vec<Relation>,
-    /// The Mac never asked if Verso can read its contacts.
+    /// Verso cannot read the contacts of the Mac yet.
     can_ask: bool,
 }
 
@@ -39,6 +39,8 @@ pub(super) struct BirthYearsRequest {
 #[serde(rename_all = "camelCase")]
 pub(super) struct BirthYears {
     people: Vec<BirthProposal>,
+    /// Everyone without a birth year, also when no contact tells it.
+    unknown: Vec<String>,
     /// More could be found if the person let Verso read the contacts of the system.
     can_ask: bool,
 }
@@ -87,6 +89,7 @@ impl RuleBook {
             |key: &String| request.names.is_empty() && dismissed.contains(&format!("birth:{key}"));
         wanted.retain(|key, _| !lives.births.contains_key(key) && !is_refused(key));
         let can_ask = request.can_ask && !wanted.is_empty();
+        let unknown = wanted.values().map(|(name, _)| name.clone()).collect();
         let people = wanted
             .into_iter()
             .filter_map(|(key, (name, oldest))| {
@@ -96,7 +99,7 @@ impl RuleBook {
                 (!choices.is_empty()).then_some(BirthProposal { name, choices, photo_year })
             })
             .collect();
-        Ok(BirthYears { people, can_ask })
+        Ok(BirthYears { people, unknown, can_ask })
     }
 
     pub fn contact_list(&self) -> ContactList {

@@ -174,10 +174,10 @@ final class ExportController {
     /// The birth years that Contacts and the imported files give to the people of the photos.
     func findBirthYears(_ request: BirthYearsRequest) async throws -> CoreJSON {
         var request = request
-        // Only a click opens the question of macOS.
-        if request.ask == true { await PrivacyAccess.contacts.ask() }
+        // Only a click opens the question of macOS, or tells where to change an old answer.
+        if request.ask == true { try await PrivacyAccess.contacts.require() }
         (request.contacts, request.relations) = await AppleContactsService.birthCards()
-        request.canAsk = PrivacyAccess.contacts.status == .notAsked
+        request.canAsk = PrivacyAccess.contacts.status != .allowed
         return try await core.inBackground { [request] in try $0.callJSON("findBirthYears", request) }
     }
 

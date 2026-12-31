@@ -166,7 +166,6 @@ describe("PeopleClusterBanner real WebKit bridge integration (zero mocks)", () =
         streamingMetadata={false}
         knownPeopleNames={["Paul"]}
         t={t}
-        variant="compact"
         onQuickLook={() => {}}
         onBatchApplied={(_res, summary) => notices.push(summary)}
         onError={(err) => {
@@ -382,7 +381,6 @@ describe("PeopleClusterBanner real WebKit bridge integration (zero mocks)", () =
         streamingMetadata={false}
         knownPeopleNames={[]}
         t={t}
-        variant="compact"
         onQuickLook={() => {}}
         onBatchApplied={() => {}}
         onError={(err) => {

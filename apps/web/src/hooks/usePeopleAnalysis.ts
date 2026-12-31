@@ -113,5 +113,7 @@ export function usePeopleAnalysis({
   }, [analyze, hasLocalPhotos, revision, scopeKey, streamingMetadata]);
 
   const groups = useMemo(() => groupFaces(analysis), [analysis]);
-  return { groups, isAnalyzing, hasLocalPhotos, analyze };
+  return { scope: scopeKey, groups, isAnalyzing, hasLocalPhotos, analyze };
 }
+
+export type PeopleAnalysis = ReturnType<typeof usePeopleAnalysis>;

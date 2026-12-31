@@ -1,6 +1,6 @@
 import type { TranslationCatalog } from "../i18n/types";
 import type { Lives, MediaMetadataDTO } from "../types/domain";
-import { photoPeople } from "./photoFields";
+import { hasPhotoCaption, hasPhotoDate, hasPhotoPlace, photoPeople } from "./photoFields";
 import { buildThumbUrl, faceThumbUrl } from "./thumbUrl";
 import { isTodo, todoLabel, type TodoID } from "./todo";
 
@@ -87,16 +87,18 @@ export function computeFolderStats(items: MediaMetadataDTO[]) {
   let dated = 0;
   let located = 0;
   let withPeople = 0;
+  let withStory = 0;
 
   for (const item of items) {
     const year = photoYear(item);
+    if (hasPhotoDate(item)) dated += 1;
+    if (hasPhotoPlace(item)) located += 1;
+    if (hasPhotoCaption(item)) withStory += 1;
     if (year) {
-      dated += 1;
       countInto(yearCounts, year);
       countInto(decadeCounts, decadeOf(year));
     }
     const place = placeLabel(item);
-    if (place || item.gps) located += 1;
     if (place) countInto(placeCounts, place);
 
     const names = photoPeople(item);
@@ -136,6 +138,7 @@ export function computeFolderStats(items: MediaMetadataDTO[]) {
     dated: share(dated),
     located: share(located),
     withPeople: share(withPeople),
+    withStory: share(withStory),
     years,
     decades: Array.from(decadeCounts, ([decade, count]) => ({ decade, count })).sort(
       (a, b) => a.decade - b.decade,

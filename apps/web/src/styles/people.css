@@ -10,10 +10,6 @@
   flex-shrink: 0;
 }
 
-.people-cluster-card {
-  gap: 12px;
-}
-
 .people-cluster-header {
   display: flex;
   align-items: center;

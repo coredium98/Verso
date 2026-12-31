@@ -2,6 +2,22 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.42.0] - 2026-12-31
+
+### Changed
+
+- **One list, "To do", in the overview of a folder.** Printed dates, events, faces, birth years and suggestions each had their own section, one under the other. They are now the rows of one list, with a photo, a sentence and a button. A click opens the tool under the row, one at a time.
+  - Impossible dates come first. Then come the answers that serve many photos, the one that serves the most photos first. Then the suggestions (dates, places, captions), then the touch-ups (photos to turn, faded colors).
+  - The list shows 5 rows, then "Show all". A row with nothing left disappears.
+  - Once you have opened a row, the order does not move while you work in this folder.
+- **The summary shows what is missing.** Four figures tell how many photos have a date, a place, people and a story (new). A click shows the photos that have none.
+- Portraits, years, places, decades, the map and the duplicates are together under "Explore".
+
+### Added
+
+- **Birth years stay in the list as long as someone has none**, before you let Verso read your contacts, after a refusal, and on Windows. You can look in Contacts, import a file, write the year yourself, or answer "I don't know" for one person.
+- The button that accepts all the safe suggestions tells how many faces it includes.
+
 ## [1.41.0] - 2026-12-31
 
 ### Added

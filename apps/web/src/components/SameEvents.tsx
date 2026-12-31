@@ -10,7 +10,6 @@ import { mergeEditResults } from "../utils/photoEdits";
 import { eventName, sharedDate } from "../utils/sharedDetails";
 import { PhotoSamples, ReviewCard } from "./review/ReviewCard";
 import { SameEventDialog, type EventChoice } from "./SameEventDialog";
-import { SfIcon } from "./SfIcons";
 
 const MAX_EVENTS = 6;
 const MAX_SAMPLES = 4;
@@ -58,12 +57,11 @@ export function SameEvents({
   onStatusNotice,
   onError,
 }: SameEventsProps) {
-  const { events, unclearFolders, answer, hide, leaveWithoutPlace } = found;
+  const { events, answer, hide, leaveWithoutPlace } = found;
   const [openID, setOpenID] = useState<string | null>(null);
   const { running, run } = useAction(onError);
   const isBusy = running !== null;
   const open = events.find(({ groupID }) => groupID === openID);
-  if (events.length === 0 && unclearFolders.length === 0) return null;
 
   const refuse = ({ groupID, photos }: SameEvent) =>
     run(groupID, async () => {
@@ -135,22 +133,8 @@ export function SameEvents({
   };
 
   return (
-    <section
-      className="grouped-tray overview-section ai-queue-section"
-      data-testid="same-events-section"
-    >
-      <div className="ai-queue-heading-block">
-        <h3 className="studio-card-title overview-heading-with-icon">
-          <SfIcon name="photo.on.rectangle" size={16} />
-          <span>{fill(t.sameEventsHeading, { count: events.length })}</span>
-        </h3>
-        {events.length > 0 && <span className="form-row-hint">{t.sameEventsSubtitle}</span>}
-        {unclearFolders.length > 0 && (
-          <span className="form-row-hint">
-            {fill(t.sameEventsUnclear, { folders: nameFolders(unclearFolders, t) })}
-          </span>
-        )}
-      </div>
+    <div className="ai-queue-section" data-testid="same-events-section">
+      <span className="form-row-hint">{t.sameEventsSubtitle}</span>
       <div className="ai-queue-grid">{events.slice(0, MAX_EVENTS).map(card)}</div>
       {open && (
         <SameEventDialog
@@ -165,6 +149,16 @@ export function SameEvents({
           onClose={() => setOpenID(null)}
         />
       )}
-    </section>
+    </div>
+  );
+}
+
+/** Why Verso proposes no event in some folders. */
+export function UnclearFolders({ folders, t }: { folders: string[]; t: TranslationCatalog }) {
+  if (folders.length === 0) return null;
+  return (
+    <span className="form-row-hint">
+      {fill(t.sameEventsUnclear, { folders: nameFolders(folders, t) })}
+    </span>
   );
 }

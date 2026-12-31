@@ -717,7 +717,6 @@ export function VersoStudio({
             streamingMetadata={streamingMetadata}
             knownPeopleNames={knownPeople}
             t={t}
-            variant="compact"
             onQuickLook={onQuickLook}
             onBatchApplied={(result, notice) => void showEditOutcome(result, notice)}
             onError={onError}

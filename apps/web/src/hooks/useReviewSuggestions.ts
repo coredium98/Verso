@@ -1,11 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { versoBridge } from "../bridge/client";
-import type {
-  FaceSuggestionDTO,
-  MediaMetadataDTO,
-  PhotoScanInsightDTO,
-  UILanguage,
-} from "../types/domain";
+import { useMemo } from "react";
+import type { MediaMetadataDTO, PhotoScanInsightDTO, UILanguage } from "../types/domain";
 import {
   composeLocalPhotoCaption,
   predictBatchEventGroups,
@@ -14,8 +8,8 @@ import {
   type PrintedDatesPolicy,
 } from "../utils/aiPredictions";
 import { hasPhotoCaption, isLocalPhoto } from "../utils/photoFields";
+import type { FaceGroup } from "./usePeopleAnalysis";
 import type { ScanInsights } from "./useScanInsights";
-import { useChange } from "./useScopedState";
 import { useSharedPlaces } from "./useSharedPlaces";
 
 /** From this confidence, a suggestion can be accepted with all the others in one click. */
@@ -42,15 +36,13 @@ export interface FadedPhoto {
 }
 
 interface ReviewSuggestionsOptions {
-  ruleID: string;
-  relativeSubfolderPath: string | null;
   items: MediaMetadataDTO[];
+  faceGroups: FaceGroup[];
   insights: ScanInsights;
   dismissedKeys: Set<string>;
   /** Photos that can receive the place of their event. */
   eventPlacedPaths: Set<string>;
   printedDates: PrintedDatesPolicy;
-  streamingMetadata: boolean;
   language: UILanguage;
 }
 
@@ -113,40 +105,10 @@ function findFaded(
   });
 }
 
-/** Faces that surely belong to someone who is already named. */
-function useSafeFaces({
-  ruleID,
-  relativeSubfolderPath,
-  items,
-  streamingMetadata,
-}: Pick<
-  ReviewSuggestionsOptions,
-  "ruleID" | "relativeSubfolderPath" | "items" | "streamingMetadata"
->) {
-  const [faces, setFaces] = useState<FaceSuggestionDTO[]>([]);
-  const clearFaces = useCallback(() => setFaces([]), []);
-  useChange(items, clearFaces);
-  useChange(`${ruleID}::${relativeSubfolderPath ?? ""}::${streamingMetadata}`, clearFaces);
-  useEffect(() => {
-    if (streamingMetadata || !items.some(isLocalPhoto)) return;
-    let isCurrent = true;
-    void versoBridge
-      .invoke("analyzeFolderPeople", { ruleID, relativeSubfolderPath, forceIndex: false })
-      .then(({ knownSuggestions }) => {
-        if (isCurrent) setFaces(knownSuggestions.filter(isSafe));
-      })
-      .catch(() => {});
-    return () => {
-      isCurrent = false;
-    };
-  }, [items, relativeSubfolderPath, ruleID, streamingMetadata]);
-  return { faces, clearFaces };
-}
-
 /** Everything the app found in a folder and that waits for the person. */
 export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
-  const { items, insights, dismissedKeys, eventPlacedPaths, printedDates, language } = options;
-  const { faces, clearFaces } = useSafeFaces(options);
+  const { items, faceGroups, insights, dismissedKeys, eventPlacedPaths, printedDates, language } =
+    options;
   const rolls = useMemo(
     () => findRollsWithoutPlace(items, eventPlacedPaths),
     [eventPlacedPaths, items],
@@ -170,17 +132,28 @@ export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
   }, [dismissedKeys, insights, items, language, printedDates, rollPlaces, rolls]);
 
   const safe = useMemo(() => {
+    const faces = faceGroups.flatMap(({ personName, faces: inGroup }) =>
+      personName === null
+        ? []
+        : inGroup
+            .filter(({ scorePct }) => scorePct >= SAFE_CONFIDENCE)
+            .map(({ filePath, faceRegion }) => ({
+              filePath,
+              faceRegion: { ...faceRegion, name: personName },
+            })),
+    );
     const dates = found.dates.filter((group) => isSafe(group) && !group.isOneByOne);
     const places = found.places.filter(isSafe);
     const captions = found.captions.filter((entry) => entry.isTextOnBack && isSafe(entry));
     const inGroups = [...dates, ...places].reduce((sum, group) => sum + group.filePaths.length, 0);
     return { faces, dates, places, captions, count: faces.length + inGroups + captions.length };
-  }, [faces, found]);
+  }, [faceGroups, found]);
 
   return {
     ...found,
+    /** What can be accepted in one click, with the faces of people who already have a name. */
     safe,
-    clearFaces,
-    isEmpty: faces.length === 0 && Object.values(found).every((list) => list.length === 0),
   };
 }
+
+export type ReviewSuggestions = ReturnType<typeof useReviewSuggestions>;

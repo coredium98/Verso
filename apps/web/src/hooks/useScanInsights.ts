@@ -85,3 +85,5 @@ export function useScanInsights(folder: FolderFindingsOptions) {
     forgetRotations,
   };
 }
+
+export type ScanFindings = ReturnType<typeof useScanInsights>;

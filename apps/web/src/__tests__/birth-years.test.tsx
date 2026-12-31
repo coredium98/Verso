@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { openTodoRow } from "./openTodoRow";
 import { FolderOverview } from "../components/FolderOverview";
 import { LifeYearsField } from "../components/studio/LifeYearsField";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
@@ -21,8 +22,11 @@ const photo: MediaMetadataDTO = {
   people: ["Maman", "Jean Roy", "Paul Roy"],
 };
 
+const everyone = ["Jean Roy", "Maman", "Paul Roy"];
+
 const found: BirthYearsDTO = {
   canAsk: false,
+  unknown: everyone,
   people: [
     {
       name: "Jean Roy",
@@ -44,7 +48,9 @@ afterEach(() => {
 });
 
 /** The overview of a folder. The host gives `first`, then `asked` once macOS has asked. */
-function open(first: BirthYearsDTO, asked = first) {
+function open(first: BirthYearsDTO, asked: BirthYearsDTO | null = first) {
+  const errors: string[] = [];
+  let isImported = false;
   const sent: Array<[string, unknown]> = [];
   const notices: string[] = [];
   const answers: Record<string, (payload: { ask?: boolean }) => unknown> = {
@@ -54,7 +60,11 @@ function open(first: BirthYearsDTO, asked = first) {
     analyzeFolderPeople: () => ({ knownSuggestions: [], unknownClusters: [] }),
     analyzeFolderScans: () => ({ insights: {}, duplicateGroups: [], dismissedKeys: [] }),
     dismissAISuggestions: () => ({ dismissedCount: 1 }),
-    findBirthYears: ({ ask }) => (ask ? asked : first),
+    findBirthYears: ({ ask }) => (ask || isImported ? asked : first),
+    importContacts: () => {
+      isImported = true;
+      return { count: 3, birthYearCount: 3, addedCount: 3 };
+    },
   };
   window.webkit = {
     messageHandlers: {
@@ -62,6 +72,9 @@ function open(first: BirthYearsDTO, asked = first) {
         postMessage: async (raw: unknown) => {
           const { command, payload } = raw as { command: string; payload: { ask?: boolean } };
           if (command === "dismissAISuggestions") sent.push([command, payload]);
+          if (command === "findBirthYears" && payload.ask && !asked) {
+            return JSON.stringify({ ok: false, error: "refused" });
+          }
           return JSON.stringify({ ok: true, data: answers[command]?.(payload) });
         },
       },
@@ -84,15 +97,16 @@ function open(first: BirthYearsDTO, asked = first) {
         }) as never
       }
       onStatusNotice={(message) => notices.push(message)}
-      onError={() => {}}
+      onError={(message) => errors.push(message)}
     />,
   );
-  return { sent, notices };
+  return { sent, notices, errors };
 }
 
 describe("birth years from the contacts", () => {
   it("confirms the clear ones together and leaves out the others", async () => {
     const { sent, notices } = open(found);
+    await openTodoRow("births");
     const section = await screen.findByTestId("birth-years-section");
     expect(section.textContent).toContain("Jean Roy (1930 ou 1961), Maman (1932)");
     fireEvent.click(within(section).getByText(t.birthsOpen));
@@ -115,15 +129,50 @@ describe("birth years from the contacts", () => {
     expect(sent).toEqual([["setBirthYears", { people }]]);
   });
 
+  const nothing: BirthYearsDTO = { people: [], unknown: everyone, canAsk: false };
+
   it("asks for the contacts of the Mac only after a click", async () => {
-    open({ people: [], canAsk: true }, found);
+    open({ ...nothing, canAsk: true }, found);
+    await screen.findByText(fill(t.todoBirthsDetail, { count: 3 }));
+    expect(screen.queryByText(fill(t.birthsFound, { count: 3 }))).toBeNull();
     fireEvent.click(await screen.findByText(t.birthsAskMacAction));
     expect(await screen.findByText(fill(t.birthsFound, { count: 3 }))).toBeTruthy();
     expect(screen.queryByText(t.birthsAskMac)).toBeNull();
   });
 
+  it("keeps the row after a refusal, and the years can be written by hand", async () => {
+    const { sent, errors } = open({ ...nothing, canAsk: true }, null);
+    await openTodoRow("births");
+    await expect.poll(() => errors).toHaveLength(1);
+    // The question can be asked again.
+    within(screen.getByTestId("birth-years-section")).getByText(t.birthsAskMacAction);
+    const year = screen.getByLabelText(fill(t.birthYearLabel, { name: "Maman" }));
+    fireEvent.change(year, { target: { value: "1932" } });
+    fireEvent.blur(year);
+    await expect.poll(() => sent).toEqual([["setBirthYear", { name: "Maman", year: 1932 }]]);
+  });
+
+  it("stays without any contact, and looks again in an imported file", async () => {
+    open(nothing, found);
+    const row = await screen.findByTestId("todo-row-births");
+    within(row).getByText(t.birthsAskMacAction);
+    await openTodoRow("births");
+    await screen.findByText(t.birthsNoContact);
+    fireEvent.click(screen.getByText(t.birthsImport));
+    await screen.findByText(fill(t.birthsFound, { count: 3 }));
+  });
+
+  it("forgets only the person whose year is not known", async () => {
+    const { sent } = open(nothing);
+    await openTodoRow("births");
+    fireEvent.click(await screen.findByLabelText(`${t.birthsUnknown} : Maman`));
+    await screen.findByText(fill(t.todoBirthsDetail, { count: 2 }));
+    expect(sent).toEqual([["dismissAISuggestions", { keys: ["birth:maman"] }]]);
+  });
+
   it("does not propose again what was ignored", async () => {
     const { sent } = open(found);
+    await openTodoRow("births");
     const section = await screen.findByTestId("birth-years-section");
     fireEvent.click(within(section).getByText(t.suggestionDismissAction));
     await expect.poll(() => screen.queryByTestId("birth-years-section")).toBeNull();
