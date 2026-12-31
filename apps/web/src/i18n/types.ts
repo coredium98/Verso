@@ -593,6 +593,8 @@ export interface TranslationCatalog {
   cluePerson: string;
   clueFace: string;
   clueFolder: string;
+  cluePlace: string;
+  cluePosition: string;
   cluePrint: string;
   clueBirth: string;
   clueDeath: string;

@@ -639,6 +639,9 @@ export const enCatalog: TranslationCatalog = {
   cluePerson: "{names} in {count} dated photo(s), {years}",
   clueFace: "The face of {names} looks the most like {count} photo(s), {years}",
   clueFolder: "{count} dated photo(s) in the same folder, {years}",
+  cluePlace:
+    "For your information: {count} dated photo(s) of the same place ({names}), mostly {years}",
+  cluePosition: "For your information: {count} dated photo(s) within 200 m, mostly {years}",
   cluePrint: "Same shape and colors as {count} dated photo(s), {years}",
   clueBirth: "Birth of {names}: {year}",
   clueDeath: "Death of {names}: {year}",

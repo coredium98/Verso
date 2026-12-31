@@ -647,6 +647,9 @@ export const frCatalog: TranslationCatalog = {
   cluePerson: "{names} sur {count} photo(s) datée(s), {years}",
   clueFace: "Le visage de {names} ressemble le plus à {count} photo(s), {years}",
   clueFolder: "{count} photo(s) datée(s) dans le même dossier, {years}",
+  cluePlace:
+    "Pour information : {count} photo(s) datée(s) du même endroit ({names}), surtout {years}",
+  cluePosition: "Pour information : {count} photo(s) datée(s) à moins de 200 m, surtout {years}",
   cluePrint: "Même format et mêmes couleurs que {count} photo(s) datée(s), {years}",
   clueBirth: "Naissance de {names} : {year}",
   clueDeath: "Décès de {names} : {year}",

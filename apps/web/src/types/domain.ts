@@ -386,6 +386,8 @@ export interface DateClueDTO {
     | "people"
     | "face"
     | "folder"
+    /** The same precise place, in other folders. It never changes the period. */
+    | "place"
     | "print"
     | "birth"
     | "death"

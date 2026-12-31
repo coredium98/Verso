@@ -40,7 +40,7 @@ export function DateEstimateCard({
   onLifeYear,
   onError,
 }: DateEstimateCardProps) {
-  if (!period && people.length === 0 && signs.length === 0) return null;
+  if (!period && [people, signs, clues].every(({ length }) => length === 0)) return null;
   const { eventDateISO, bestYear } = period ?? {};
   const circa = fill(t.dateCircaLabel, { year: bestYear ?? 0 });
 
@@ -154,6 +154,7 @@ function clueText(
     people: names.length > 1 ? t.cluePeopleTogether : t.cluePerson,
     face: t.clueFace,
     folder: t.clueFolder,
+    place: names.length > 0 ? t.cluePlace : t.cluePosition,
     print: t.cluePrint,
     birth: t.clueBirth,
     death: t.clueDeath,

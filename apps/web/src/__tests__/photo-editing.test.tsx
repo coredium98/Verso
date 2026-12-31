@@ -162,6 +162,15 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
               agrees: true,
               proofs: [{ filePath: "/archive/1977/p.jpg", modifiedAtUnixMs: 1, year: 1977 }],
             },
+            ...[["Chalet, Magog"], []].map((names, number) => ({
+              kind: "place",
+              names,
+              firstYear: 1974,
+              lastYear: 1979,
+              photoCount: 5 + number,
+              agrees: true,
+              proofs: [],
+            })),
           ],
           people: [{ name: "Jeanne", birthYear: null, deathYear: null }],
           signs: ["christmas", "snow", "snowNovemberToApril", "snowMayToOctober"],
@@ -428,6 +437,9 @@ describe("photos as files", () => {
     const card = within(await screen.findByTestId("date-estimate"));
     expect(card.getByText(fill(t.estimateBetween, { first: 1976, last: 1979 }))).toBeTruthy();
     expect(card.getByText(/Jeanne (et|and) Paul/).textContent).toContain("12");
+    const years = fill(t.estimateBetween, { first: 1974, last: 1979 });
+    card.getByText(fill(t.cluePlace, { names: "Chalet, Magog", count: 5, years }));
+    card.getByText(fill(t.cluePosition, { count: 6, years }));
     expect(card.getByLabelText(fill(t.clueProofLabel, { year: 1977 }))).toBeTruthy();
 
     const birth = card.getByLabelText(fill(t.birthYearLabel, { name: "Jeanne" }));
