@@ -664,7 +664,8 @@ fn proposes_the_births_of_the_contacts_for_the_people_of_the_photos() {
         "relations": [{ "words": ["Mother", "mère"], "name": "Louise Tremblay" }],
         "canAsk": false,
     });
-    let expected = json!({ "canAsk": false, "people": [
+    let unknown = ["Inconnu", "Jean Roy", "Maman", "Paul Roy"];
+    let expected = json!({ "canAsk": false, "unknown": unknown, "people": [
         { "name": "Jean Roy", "photoYear": 1955, "choices": [
             { "year": 1930, "contact": "Jean Roy" }, { "year": 1961, "contact": "Jean Roy" },
         ] },
@@ -678,18 +679,19 @@ fn proposes_the_births_of_the_contacts_for_the_people_of_the_photos() {
     archive.call("setDeathYear", json!({ "name": "Paul Roy", "year": 1980 }));
     let births = archive.book.read(|state| state.birth_years.clone());
     assert_eq!(births, [("jean roy".to_string(), 1930), ("maman".to_string(), 1932)].into());
-    let unknown = json!({ "canAsk": true, "people": [] });
+    let unknown = json!({ "canAsk": true, "unknown": ["Inconnu", "Paul Roy"], "people": [] });
     assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), unknown);
-    // The contact who was born after the death is someone else.
-    let nothing = json!({ "canAsk": false, "people": [] });
-    assert_eq!(archive.call("findBirthYears", json!({})), nothing);
+    // The contact who was born after the death is someone else. The people without a birth year are
+    // still told when Verso cannot ask for contacts, such as on Windows.
+    let nobody = |unknown: &[&str]| json!({ "canAsk": false, "unknown": unknown, "people": [] });
+    assert_eq!(archive.call("findBirthYears", json!({})), nobody(&["Inconnu", "Paul Roy"]));
 
     archive.call("setDeathYear", json!({ "name": "Paul Roy", "year": null }));
     archive.book.library.index.dismiss(&["birth:paul roy".into()]).unwrap();
-    assert_eq!(archive.call("findBirthYears", json!({})), nothing);
+    assert_eq!(archive.call("findBirthYears", json!({})), nobody(&["Inconnu"]));
     // Nothing is left to look for in the contacts of the Mac, except for the unknown person.
     archive.call("setBirthYear", json!({ "name": "Inconnu", "year": 1950 }));
-    assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), nothing);
+    assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), nobody(&[]));
     let asked = archive.book.call("findBirthYears", &json!({ "names": ["Paul Roy"] })).unwrap().unwrap();
     assert_eq!(asked["people"][0]["choices"][0]["year"], 1999);
 }

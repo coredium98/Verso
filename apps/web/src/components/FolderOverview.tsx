@@ -2,28 +2,25 @@ import { useCallback, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { useBirthYears } from "../hooks/useBirthYears";
+import { usePeopleAnalysis } from "../hooks/usePeopleAnalysis";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePrintedDates } from "../hooks/usePrintedDates";
 import { useSameEvents } from "../hooks/useSameEvents";
 import { useScanInsights } from "../hooks/useScanInsights";
+import { useTodoProgress } from "../hooks/useTodoProgress";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { AlbumDTO, Lives, FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { computeFolderStats, isInSlice, sliceTitle, type FolderSlice } from "../utils/folderStats";
-import { listTodo, todoLabel } from "../utils/todo";
-import { BirthYears } from "./BirthYears";
-import { AIReviewQueue } from "./AIReviewQueue";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
 import { BarList } from "./overview/BarList";
 import { DecadeTimeline } from "./overview/DecadeTimeline";
 import { DuplicateGroups } from "./overview/DuplicateGroups";
+import { FolderTodo } from "./overview/FolderTodo";
 import { PeoplePortraits } from "./overview/PeoplePortraits";
 import { SouvenirBookButton } from "./overview/SouvenirBookButton";
 import { StatCards } from "./overview/StatCards";
-import { PrintedDates } from "./PrintedDates";
-import { SameEvents } from "./SameEvents";
-import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { VersoStudio } from "./VersoStudio";
 import { useScopedState } from "../hooks/useScopedState";
 
@@ -65,10 +62,9 @@ export function FolderOverview({
   onStatusNotice,
   onError,
 }: FolderOverviewProps) {
-  const [slice, setSlice] = useScopedState<FolderSlice | null>(
-    `${rule.id}::${selectedSubfolderPath ?? ""}`,
-    null,
-  );
+  const scope = `${rule.id}::${selectedSubfolderPath ?? ""}`;
+  const [slice, setSlice] = useScopedState<FolderSlice | null>(scope, null);
+  const progress = useTodoProgress(scope);
   const [ownViewMode, setOwnViewMode] = useState<FinderViewMode>("icons");
 
   const { items, loading, streamingMetadata, reload, applyUpdatedItemsInPlace } = useFolderMedia(
@@ -83,47 +79,41 @@ export function FolderOverview({
     onStatusNotice,
     onError,
   });
-  const scans = useScanInsights({
+  const folder = {
     ruleID: rule.id,
     relativeSubfolderPath: selectedSubfolderPath,
     items,
     streamingMetadata,
-  });
+  };
+  const scans = useScanInsights(folder);
   const printedDates = usePrintedDates({
-    ruleID: rule.id,
-    relativeSubfolderPath: selectedSubfolderPath,
-    items,
-    streamingMetadata,
+    ...folder,
     dismissedKeys: scans.dismissedKeys,
   });
-  const showPrintedAnswer = async () => {
-    // In this order, a hidden date never comes back for a moment in the other suggestions.
-    await scans.refresh();
-    await printedDates.refresh();
-  };
   const stats = useMemo(() => computeFolderStats(items), [items]);
-  const todo = useMemo(() => listTodo(items, lives), [lives, items]);
   const knownPeople = useMemo(() => stats.people.map(({ name }) => name), [stats]);
 
+  const people = usePeopleAnalysis({ ...folder, onError });
   const births = useBirthYears({
-    ruleID: rule.id,
-    relativeSubfolderPath: selectedSubfolderPath,
-    items,
-    streamingMetadata,
+    ...folder,
     lives,
-    peopleCount: stats.people.length,
+    peopleNames: knownPeople,
     dismissedKeys: scans.dismissedKeys,
     dismiss: scans.dismiss,
+    onError,
   });
 
   const sameEvents = useSameEvents({
-    ruleID: rule.id,
-    relativeSubfolderPath: selectedSubfolderPath,
-    items,
-    streamingMetadata,
+    ...folder,
     dismissedKeys: scans.dismissedKeys,
     dismiss: scans.dismiss,
   });
+
+  const undo = async () => {
+    await undoMetadata();
+    // Names that were taken back leave faces without a name.
+    await people.analyze();
+  };
 
   const isInOpenSlice = useCallback(
     (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, lives),
@@ -216,7 +206,7 @@ export function FolderOverview({
               type="button"
               className="btn btn-secondary"
               disabled={isSaving}
-              onClick={() => void undoMetadata()}
+              onClick={() => void undo()}
             >
               ↩ {t.studioUndoMetadataButton}
             </button>
@@ -228,86 +218,42 @@ export function FolderOverview({
         </div>
       </div>
 
-      <StatCards stats={stats} t={t} />
-
-      {!streamingMetadata && (
-        <BarList
-          icon="list.bullet"
-          heading={t.todoHeading}
-          emptyText={t.todoNothing}
-          rows={todo.map(({ id, count }) => ({ id, label: todoLabel(id, t), count }))}
-          total={stats.total}
-          onOpen={(id) => setSlice({ kind: "todo", id })}
-        />
-      )}
-
-      <PrintedDates
-        folders={printedDates.folders}
-        language={language}
-        t={t}
-        runCommand={runCommand}
-        onQuickLook={onQuickLook}
-        onEdited={(result, notice) => void showEditOutcome(result, notice)}
-        onAnswered={showPrintedAnswer}
-        onDismiss={scans.dismiss}
-        onError={onError}
-      />
-
-      <AIReviewQueue
-        ruleID={rule.id}
-        relativeSubfolderPath={selectedSubfolderPath}
-        items={items}
-        scanInsights={scans.insights}
-        dismissedKeys={scans.dismissedKeys}
-        eventPlacedPaths={sameEvents.placedPaths}
-        printedDates={printedDates.policy}
+      <StatCards
+        stats={stats}
         streamingMetadata={streamingMetadata}
-        language={language}
         t={t}
-        onQuickLook={onQuickLook}
-        onBatchApplied={(result, notice) => void showEditOutcome(result, notice)}
-        onReloadNeeded={() => reload(true)}
-        onRotated={scans.forgetRotations}
-        onDismiss={scans.dismiss}
-        onError={onError}
+        onOpen={(id) => setSlice({ kind: "todo", id })}
       />
 
-      <SameEvents
-        found={sameEvents}
+      <FolderTodo
+        items={items}
+        streamingMetadata={streamingMetadata}
+        stats={stats}
+        lives={lives}
+        progress={progress}
+        scans={scans}
+        printedDates={printedDates}
+        sameEvents={sameEvents}
+        people={people}
+        births={births}
         language={language}
         t={t}
         runCommand={runCommand}
         onQuickLook={onQuickLook}
+        onShowImpossibleDates={() => setSlice({ kind: "todo", id: "impossibleDate" })}
         onEdited={(result, notice) => void showEditOutcome(result, notice)}
+        onReloadNeeded={() => reload(true)}
         onStatusNotice={onStatusNotice}
         onError={onError}
       />
 
-      <BirthYears
-        found={births}
-        t={t}
-        runCommand={runCommand}
-        onStatusNotice={onStatusNotice}
-        onError={onError}
-      />
+      <h3 className="overview-group-title">{t.overviewExplore}</h3>
 
       <PeoplePortraits
         people={stats.people}
+        analysis={people}
         t={t}
         onOpen={(name) => setSlice({ kind: "person", name })}
-      />
-
-      <PeopleClusterBanner
-        ruleID={rule.id}
-        relativeSubfolderPath={selectedSubfolderPath}
-        items={items}
-        streamingMetadata={streamingMetadata}
-        knownPeopleNames={knownPeople}
-        t={t}
-        variant="section"
-        onQuickLook={onQuickLook}
-        onBatchApplied={(result, notice) => void showEditOutcome(result, notice)}
-        onError={onError}
       />
 
       <div className="overview-two-col">

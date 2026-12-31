@@ -4,27 +4,37 @@ import type { BirthYearsFound } from "../hooks/useBirthYears";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
+import type { Lives } from "../types/domain";
+import { errorMessage } from "../utils/errors";
 import { BirthYearsDialog, type ConfirmedBirth } from "./BirthYearsDialog";
 import { ReviewCard } from "./review/ReviewCard";
-import { SfIcon } from "./SfIcons";
+import { LifeYearsField } from "./studio/LifeYearsField";
 
 const MAX_NAMES = 4;
+const MAX_FIELDS = 6;
 
 interface BirthYearsProps {
   found: BirthYearsFound;
+  lives: Lives;
   t: TranslationCatalog;
   runCommand: RunCommand;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
 }
 
-/** The birth years of the contacts, to confirm together for the people of the folder. */
-export function BirthYears({ found, t, runCommand, onStatusNotice, onError }: BirthYearsProps) {
-  const { people, canAsk, askMac, dismissPeople, dismissAsk } = found;
+/** The birth years of the people of the folder: from the contacts, or written by hand. */
+export function BirthYears({
+  found,
+  lives,
+  t,
+  runCommand,
+  onStatusNotice,
+  onError,
+}: BirthYearsProps) {
+  const { people, withoutContact, canAsk, isAsking, askMac, importContacts, dismiss } = found;
   const [isOpen, setIsOpen] = useState(false);
-  const { running, run } = useAction<"ask" | "confirm">(onError);
-  const isBusy = running !== null;
-  if (people.length === 0 && !canAsk) return null;
+  const { running, run } = useAction<"import" | "confirm">(onError);
+  const isBusy = running !== null || isAsking;
 
   const confirm = (births: ConfirmedBirth[]) =>
     void run("confirm", async () => {
@@ -37,51 +47,82 @@ export function BirthYears({ found, t, runCommand, onStatusNotice, onError }: Bi
     const years = choices.map(({ year }) => year).join(t.printedDateOr);
     return `${name} (${years})`;
   });
+  const others = withoutContact.length - MAX_FIELDS;
 
   return (
-    <section
-      className="grouped-tray overview-section ai-queue-section"
-      data-testid="birth-years-section"
-    >
-      <div className="ai-queue-heading-block">
-        <h3 className="studio-card-title overview-heading-with-icon">
-          <SfIcon name="person.crop.circle" size={16} />
-          <span>{t.birthsHeading}</span>
-        </h3>
-        <span className="form-row-hint">{t.birthsSubtitle}</span>
-      </div>
-      <div className="ai-queue-grid">
-        {people.length > 0 && (
-          <ReviewCard
-            t={t}
-            isBusy={isBusy}
-            applyLabel={t.birthsOpen}
-            onApply={() => setIsOpen(true)}
-            onDismiss={dismissPeople}
-          >
-            <div className="ai-queue-card-copy">
-              <strong>{fill(t.birthsFound, { count: people.length })}</strong>
-              <span className="form-row-hint">
-                {names.join(", ")}
-                {people.length > MAX_NAMES && "…"}
-              </span>
-            </div>
-          </ReviewCard>
-        )}
-        {canAsk && (
-          <ReviewCard
-            t={t}
-            isBusy={isBusy}
-            applyLabel={t.birthsAskMacAction}
-            onApply={() => void run("ask", askMac)}
-            onDismiss={dismissAsk}
-          >
-            <div className="ai-queue-card-copy">
-              <span>{t.birthsAskMac}</span>
-            </div>
-          </ReviewCard>
-        )}
-      </div>
+    <div className="ai-queue-section" data-testid="birth-years-section">
+      <span className="form-row-hint">{t.birthsSubtitle}</span>
+      {people.length > 0 && (
+        <ReviewCard
+          t={t}
+          isBusy={isBusy}
+          applyLabel={t.birthsOpen}
+          onApply={() => setIsOpen(true)}
+          onDismiss={() => dismiss(people.map(({ name }) => name))}
+        >
+          <div className="ai-queue-card-copy">
+            <strong>{fill(t.birthsFound, { count: people.length })}</strong>
+            <span className="form-row-hint">
+              {names.join(", ")}
+              {people.length > MAX_NAMES && "…"}
+            </span>
+          </div>
+        </ReviewCard>
+      )}
+      {withoutContact.length > 0 && (
+        <>
+          <div className="births-search">
+            <span className="form-row-hint">{canAsk ? t.birthsAskMac : t.birthsNoContact}</span>
+            {canAsk && (
+              <button
+                type="button"
+                className="btn btn-secondary studio-compact-btn"
+                disabled={isBusy}
+                onClick={askMac}
+              >
+                {t.birthsAskMacAction}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-quiet studio-compact-btn"
+              disabled={isBusy}
+              onClick={() => void run("import", importContacts)}
+            >
+              {t.birthsImport}
+            </button>
+          </div>
+          <div className="births-fields">
+            {withoutContact.slice(0, MAX_FIELDS).map((name) => (
+              <div key={name} className="births-field">
+                <LifeYearsField
+                  person={{
+                    name,
+                    birthYear: null,
+                    deathYear: lives.deathYears[name.toLowerCase()] ?? null,
+                  }}
+                  t={t}
+                  onSave={async (command, person, year) => {
+                    await runCommand(command, { name: person, year });
+                  }}
+                  onError={(error) => onError(errorMessage(error))}
+                />
+                <button
+                  type="button"
+                  className="btn btn-quiet studio-compact-btn"
+                  aria-label={`${t.birthsUnknown} : ${name}`}
+                  onClick={() => dismiss([name])}
+                >
+                  {t.birthsUnknown}
+                </button>
+              </div>
+            ))}
+          </div>
+          {others > 0 && (
+            <span className="form-row-hint">{fill(t.birthsOthers, { count: others })}</span>
+          )}
+        </>
+      )}
       {isOpen && people.length > 0 && (
         <BirthYearsDialog
           people={people}
@@ -91,6 +132,6 @@ export function BirthYears({ found, t, runCommand, onStatusNotice, onError }: Bi
           onClose={() => setIsOpen(false)}
         />
       )}
-    </section>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { SameEvents } from "../components/SameEvents";
+import { SameEvents, UnclearFolders } from "../components/SameEvents";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import { useSameEvents } from "../hooks/useSameEvents";
@@ -88,6 +88,7 @@ function Section({ photos, sent, notices }: Shown) {
       setDismissedKeys((known) => new Set([...known, ...keys]));
     },
   });
+  if (found.events.length === 0) return <UnclearFolders folders={found.unclearFolders} t={t} />;
   return (
     <SameEvents
       found={found}
@@ -218,10 +219,9 @@ it("says why nothing is proposed when the order of the photos does not help", as
 });
 
 it("names a few folders and counts the others", async () => {
-  open(album, { unclearFolders: ["A", "B", "C", "D", "E"] });
+  open(album, { groups: [], unclearFolders: ["A", "B", "C", "D", "E"] });
   const others = fill(t.sameEventsOtherFolders, { count: 2 });
   await screen.findByText(fill(t.sameEventsUnclear, { folders: `A, B, C, ${others}` }));
-  screen.getByText(t.sameEventsSubtitle);
 });
 
 describe("the place of an event", () => {

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { openTodoRow } from "./openTodoRow";
 import { FolderOverview } from "../components/FolderOverview";
 import { DateCard } from "../components/studio/DateCard";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
@@ -99,7 +100,7 @@ function open(folder: PrintedDatesFolderDTO, photos = ["1.jpg", "2.jpg", "3.jpg"
       duplicateGroups: [],
       dismissedKeys: [],
     }),
-    findBirthYears: () => ({ people: [], canAsk: false }),
+    findBirthYears: () => ({ people: [], unknown: [], canAsk: false }),
     findPrintedDates: () => {
       const days = host.folder.days
         .map((day) => ({ ...day, filePaths: day.filePaths.filter((file) => !isDated(file)) }))
@@ -182,6 +183,7 @@ const choice = (trust: string | null, order: string | null = null) => [
 describe("the printed dates of a folder", () => {
   it("dates the photos of a whole roll in one action, without the strange dates", async () => {
     const { sent, notices } = open(box);
+    await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesYes));
     const dialog = await dialogOf();
     const days = dialog.getAllByRole("region");
@@ -222,13 +224,14 @@ describe("the printed dates of a folder", () => {
 
   it("proposes the dates only with their folder until the person answers", async () => {
     const { sent } = open(box);
+    await openTodoRow("printedDates");
     await screen.findByText(t.printedDatesYes);
-    expect(screen.queryByTestId("ai-queue-events-bucket")).toBeNull();
-    expect(screen.queryByTestId("ai-queue-approve-all-safe-btn")).toBeNull();
+    expect(screen.queryByTestId("todo-row-suggestions")).toBeNull();
 
     fireEvent.click(screen.getByText(t.printedDatesNo));
     await screen.findByText(fill(t.printedDatesHidden, { folder: "Boîte", count: 4 }));
-    expect(screen.queryByTestId("ai-queue-events-bucket")).toBeNull();
+    expect(screen.queryByTestId("todo-row-printedDates")).toBeNull();
+    expect(screen.queryByTestId("todo-row-suggestions")).toBeNull();
     fireEvent.click(screen.getByText(t.printedDatesChange));
     await screen.findByText(t.printedDatesYes);
     expect(sent).toEqual([choice("no"), choice(null)]);
@@ -236,7 +239,9 @@ describe("the printed dates of a folder", () => {
 
   it("proposes each photo alone when the person asks for it", async () => {
     open(box);
+    await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesOneByOne));
+    await openTodoRow("suggestions");
     const bucket = within(await screen.findByTestId("ai-queue-events-bucket"));
     expect(bucket.getAllByText(fill(t.aiQueueApplyBatchButton, { count: 1 }))).toHaveLength(4);
     // One click for everything would not be one by one.
@@ -252,6 +257,7 @@ describe("the printed dates of a folder", () => {
 
   it("asks once how to read the dates of a camera", async () => {
     const { sent } = open({ ...box, order: "unknown", asksOrder: true, days: [unclear] });
+    await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesYes));
     let dialog = await dialogOf();
     const none = dialog.getByText<HTMLButtonElement>(fill(t.printedDatesConfirm, { count: 0 }));
@@ -269,6 +275,7 @@ describe("the printed dates of a folder", () => {
 
   it("asks for each unclear date when two cameras print in two ways", async () => {
     const { sent } = open({ ...box, order: "mixed", days: [unclear, box.days[1]] });
+    await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesYes));
     const dialog = await dialogOf();
     const [first] = dialog.getAllByRole("region");

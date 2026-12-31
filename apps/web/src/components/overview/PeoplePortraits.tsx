@@ -1,15 +1,18 @@
 import type { TranslationCatalog } from "../../i18n/types";
+import type { PeopleAnalysis } from "../../hooks/usePeopleAnalysis";
 import type { PersonStat } from "../../utils/folderStats";
 import { SfIcon } from "../SfIcons";
 
 interface PeoplePortraitsProps {
   people: PersonStat[];
+  analysis: PeopleAnalysis;
   t: TranslationCatalog;
   onOpen: (name: string) => void;
 }
 
 /** Everyone in the folder. A click shows the photos of that person. */
-export function PeoplePortraits({ people, t, onOpen }: PeoplePortraitsProps) {
+export function PeoplePortraits({ people, analysis, t, onOpen }: PeoplePortraitsProps) {
+  const { isAnalyzing, hasLocalPhotos, analyze } = analysis;
   return (
     <section className="grouped-tray overview-section">
       <div className="overview-section-header">
@@ -19,6 +22,17 @@ export function PeoplePortraits({ people, t, onOpen }: PeoplePortraitsProps) {
             {t.overviewPeopleHeading} ({people.length})
           </span>
         </h3>
+        <div className="pane-actions">
+          {isAnalyzing && <span className="form-row-hint">{t.peopleClustersIndexing}</span>}
+          <button
+            type="button"
+            className="btn btn-quiet studio-compact-btn"
+            disabled={isAnalyzing || !hasLocalPhotos}
+            onClick={() => void analyze(true)}
+          >
+            {t.overviewFindFaces}
+          </button>
+        </div>
       </div>
       {people.length === 0 ? (
         <p className="form-row-hint">{t.overviewNoPeopleYet}</p>

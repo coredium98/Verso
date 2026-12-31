@@ -6,7 +6,8 @@ import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { FolderRuleDTO, MediaMetadataDTO } from "../types/domain";
 import { dateProblem } from "../utils/photoDates";
-import { listTodo } from "../utils/todo";
+import { isTodo, type TodoID } from "../utils/todo";
+import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
 
@@ -49,17 +50,19 @@ describe("dateProblem", () => {
     expect(problem("2002:01:01 10:00:00", ["Rose", "Paul"])).toBe("afterDeath");
   });
 
-  it("lists what is missing, with impossible dates first", () => {
+  it("tells what is wrong or missing in a photo", () => {
     const complete = { people: ["Rose"], city: "Percé", caption: "Au bord de l'eau." };
-    const photos = [
-      photo("a.jpg", { ...complete, captureDateRaw: "1970:01:01 12:00:00" }),
-      photo("b.jpg", { ...complete, caption: " " }),
+    const all: TodoID[] = [
+      "impossibleDate",
+      "missingPeople",
+      "missingDate",
+      "missingPlace",
+      "missingStory",
     ];
-    expect(listTodo(photos, lives)).toEqual([
-      { id: "impossibleDate", count: 1 },
-      { id: "missingDate", count: 1 },
-      { id: "missingStory", count: 1 },
-    ]);
+    const todo = (extra: Partial<MediaMetadataDTO>) =>
+      all.filter((id) => isTodo(id, photo("a.jpg", { ...complete, ...extra }), lives));
+    expect(todo({ captureDateRaw: "1970:01:01 12:00:00" })).toEqual(["impossibleDate"]);
+    expect(todo({ caption: " " })).toEqual(["missingDate", "missingStory"]);
   });
 });
 
@@ -78,7 +81,7 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
             listFolderMedia: photos,
             analyzeFolderScans: { insights: {}, duplicateGroups: [], dismissedKeys: [] },
             findEvents: { groups: [], unclearFolders: [] },
-            findBirthYears: { people: [], canAsk: false },
+            findBirthYears: { people: [], unknown: [], canAsk: false },
             analyzeFolderPeople: { knownSuggestions: [], unknownClusters: [] },
           };
           return JSON.stringify({ ok: true, data: answers[command] ?? [] });
@@ -112,10 +115,8 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
     />,
   );
 
-  const row = (await screen.findByText(t.todoImpossibleDate)).closest("button");
-  if (!row) throw new Error("no row");
-  expect(within(row).getByText("1")).toBeTruthy();
-  fireEvent.click(row);
+  await screen.findByText(fill(t.todoImpossibleDateDetail, { count: 1 }));
+  await openTodoRow("impossibleDate");
   const studio = await screen.findByTestId("overview-drilldown-studio");
   const image = (await within(studio).findAllByAltText("a.jpg"))[0];
   expect(within(studio).queryAllByAltText("b.jpg")).toEqual([]);

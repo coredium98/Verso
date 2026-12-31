@@ -125,7 +125,7 @@
   flex-wrap: wrap;
 }
 
-.ai-queue-heading-block {
+.ai-queue-safe {
   display: flex;
   flex-direction: column;
   gap: 2px;

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PeopleClusterBanner } from "../components/PeopleClusterBanner";
 import { clearAllMediaScopeCaches, useFolderMedia } from "../hooks/useFolderMediaStore";
@@ -152,7 +152,7 @@ describe("Subfolder navigation responsiveness & startup-only face indexing (zero
       },
     ];
 
-    const { container, rerender } = render(
+    const { container } = render(
       <PeopleClusterBanner
         ruleID="rule-1"
         relativeSubfolderPath="1995"
@@ -160,7 +160,6 @@ describe("Subfolder navigation responsiveness & startup-only face indexing (zero
         streamingMetadata={false}
         knownPeopleNames={[]}
         t={t}
-        variant="compact"
         onQuickLook={() => {}}
         onBatchApplied={() => {}}
         onError={(err) => {
@@ -179,34 +178,6 @@ describe("Subfolder navigation responsiveness & startup-only face indexing (zero
       ruleID: "rule-1",
       relativeSubfolderPath: "1995",
       forceIndex: false,
-    });
-
-    // In Overview section variant, clicking "Actualiser" explicitly passes forceIndex: true
-    rerender(
-      <PeopleClusterBanner
-        ruleID="rule-1"
-        relativeSubfolderPath="1995"
-        items={sampleItems}
-        streamingMetadata={false}
-        knownPeopleNames={[]}
-        t={t}
-        variant="section"
-        onQuickLook={() => {}}
-        onBatchApplied={() => {}}
-        onError={(err) => {
-          throw new Error(err);
-        }}
-      />,
-    );
-
-    const rescanBtn = await screen.findByText(t.peopleClusterRescanButton);
-    await waitFor(() => {
-      expect((rescanBtn as HTMLButtonElement).disabled).toBe(false);
-    });
-    fireEvent.click(rescanBtn);
-
-    await waitFor(() => {
-      expect(peoplePayloads.some((p) => p.forceIndex === true)).toBe(true);
     });
   });
 });

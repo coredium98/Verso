@@ -61,6 +61,15 @@ macOS finds faces and compares pictures with its own tools. Elsewhere, the core 
 
 **Still to do on macOS.** The Mac app still installs an ArcFace model with the same question about its license. Before the repository is presented to the public, the Mac must get the same rule: AuraFace by default, and ArcFace only as a file that the person adds.
 
+## The overview of a folder
+
+`FolderOverview.tsx` has three parts: the summary (`overview/StatCards.tsx`), the list "To do" (`overview/FolderTodo.tsx`) and what there is to explore.
+
+- `utils/todoRows.ts` is the only place that decides which rows the list has and in which order: mistakes first, then the answers that serve many photos, then the suggestions, then the touch-ups. A new kind of question becomes a row there, not a section of the overview.
+- A row opens its tool under it, one at a time. The tools (`PrintedDates.tsx`, `SameEvents.tsx`, `people/FaceGroups.tsx`, `BirthYears.tsx`, `review/Suggestions.tsx`, `review/Retouches.tsx`) have no title and no frame of their own.
+- `hooks/useTodoProgress.ts` keeps the order from the first click, so no row moves while the person works. It stays when they look at some photos and return.
+- The faces are read once, by `usePeopleAnalysis`, for the list, the portraits and the safe suggestions.
+
 ## Photos without a date
 
 `photo_index/dating.rs` answers `estimatePhotoDate` with a probable period and the photos that support it, or without a period when the clues are too vague. It runs in the shared core, on this computer only, and writes nothing: the person accepts, corrects or refuses it.
@@ -90,7 +99,7 @@ macOS finds faces and compares pictures with its own tools. Elsewhere, the core 
 - `SettingReader.swift` and `photo_index/setting.rs` read what this model needs, in the table `settings` (about 10 KB for each photo). The size of the picture and the version of the vectors are those of the study: changing them changes the results. The weights, `crates/verso-core/models/same-event.bin`, are written by `research/5-same-event-paper/code/export.py`. SigLIP 2 has its own, `same-event-siglip2.bin`, and a stricter limit for a group (0.92 in place of 0.86), written by `research/7-open-models/code/export_windows.py`. The table tells which model read each photo, because the numbers of two models cannot be compared.
 - `photo_index/look.rs` reads the clothes and the paper from the small picture of the analysis, on both systems. A photo that was analyzed before the table `looks` existed is only looked at for this, without a new analysis.
 - The table `event_answers` keeps what the person said of each photo: `confirmed`, with a number that the photos of one event share, or `refused`. It follows the photos that are renamed. Both answers were kept in the same way before version 1.40.0: these photos are `unknown`, and nothing is proposed for them. A photo with an answer is left out of the next groups.
-- `photo_index/shared_place.rs` is the only rule for the place that photos share. It serves the window of an event and the film rolls of `AIReviewQueue.tsx` (`findSharedPlaces`), and the place of one photo (`findEventPlace`, in `PlaceCard.tsx`). "Magog" and "Chalet, Magog" agree, and only "Magog" is proposed. Two positions within 200 m are one place, and a position is only given when all the photos agree with it. With different places, nothing is chosen in advance. Only the photos without any place receive one.
+- `photo_index/shared_place.rs` is the only rule for the place that photos share. It serves the window of an event and the film rolls of `review/Suggestions.tsx` (`findSharedPlaces`), and the place of one photo (`findEventPlace`, in `PlaceCard.tsx`). "Magog" and "Chalet, Magog" agree, and only "Magog" is proposed. Two positions within 200 m are one place, and a position is only given when all the photos agree with it. With different places, nothing is chosen in advance. Only the photos without any place receive one.
 - `findEvents` also answers with the confirmed events where a place was added since. `pred_place:<path>` leaves a photo out of these proposals and of those of its film roll.
 - In `PlaceCard.tsx`, the place of the photo beside is only proposed when the event says nothing.
 - `utils/sharedDetails.ts` picks the date to share. An exact day wins over a month, and only the photos without a date receive it.
@@ -146,7 +155,7 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 
 - Google documents its columns. Outlook writes them in its own language, so the usual names are recognized in English and in French. A file without any known column is refused with a message.
 - Importing again adds only new names, and the birth years that were missing.
-- `births.rs` reads the year of a birthday and finds the contacts of a person: by name, by nickname, or by their place in the family. It only proposes. `findBirthYears` answers for a folder or for some people, and leaves out those whose year is known.
+- `births.rs` reads the year of a birthday and finds the contacts of a person: by name, by nickname, or by their place in the family. It only proposes. `findBirthYears` answers for a folder or for some people, and leaves out those whose year is known. `unknown` names everyone without a year, also when no contact tells it, so the question stays on screen on both systems. The year can also be written by hand.
 - On the Mac, `AppleContactsSearch.swift` adds the birth years of Contacts and the family of the owner's card to the request. The core compares them and does not keep them.
 - On Windows, `searchContacts` answers with these names. On the Mac, they come after those of Apple Contacts.
 

@@ -214,7 +214,6 @@ describe("Create Apple Contact directly from Verso (v1.10.0, zero mocks)", () =>
         streamingMetadata={false}
         knownPeopleNames={[]}
         t={t}
-        variant="section"
         onQuickLook={() => {}}
         onBatchApplied={() => {}}
         onError={() => {}}

@@ -428,7 +428,9 @@ export interface BirthProposalDTO {
 
 export interface BirthYearsDTO {
   people: BirthProposalDTO[];
-  /** The Mac never asked if Verso can read its contacts, and more could be found there. */
+  /** Everyone without a birth year, also when no contact tells it. */
+  unknown: string[];
+  /** Verso cannot read the contacts of the Mac yet, and more could be found there. */
   canAsk: boolean;
 }
 

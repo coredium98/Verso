@@ -1,10 +1,14 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { AIReviewQueue } from "../components/AIReviewQueue";
+import { openTodoRow } from "./openTodoRow";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
+import { useReviewSuggestions } from "../hooks/useReviewSuggestions";
 import { getCatalog } from "../i18n";
+import { fill } from "../i18n/fill";
 import type { FolderRuleDTO, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
+
+const t = getCatalog("fr");
 
 afterEach(() => {
   cleanup();
@@ -12,7 +16,7 @@ afterEach(() => {
   delete window.webkit;
 });
 
-describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero mocks)", () => {
+describe("the suggestions and the touch-ups of a folder", () => {
   it("renders high-confidence safe approval, batch lossless rotations, non-destructive color restorations, and duplicate sharpness badge", async () => {
     let photos: MediaMetadataDTO[] = [
       {
@@ -59,7 +63,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
               return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
             }
             if (req.command === "findBirthYears") {
-              return JSON.stringify({ ok: true, data: { people: [], canAsk: false } });
+              return JSON.stringify({ ok: true, data: { people: [], unknown: [], canAsk: false } });
             }
             if (req.command === "findPrintedDates") {
               return JSON.stringify({ ok: true, data: [] });
@@ -247,7 +251,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
         lives={{ birthYears: {}, deathYears: {} }}
         selectedSubfolderPath={null}
         language="fr"
-        t={getCatalog("fr")}
+        t={t}
         onQuickLook={() => {}}
         onOpenStudio={() => {}}
         runCommand={async () => null}
@@ -256,10 +260,10 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
       />,
     );
 
-    // 1. Global AI Triage Queue renders with all buckets + duplicate sharpness score
-    const queue = await screen.findByTestId("ai-review-queue");
-    expect(queue).toBeTruthy();
+    // 1. The list shows what was found, and the duplicates show their sharpness
     expect(await screen.findByText(/Netteté 86\/100/i)).toBeTruthy();
+    await openTodoRow("suggestions");
+    await screen.findByText(fill(t.aiQueueSafeFaces, { count: 1 }));
 
     // 2. One-click "Approve all high-confidence" approves both known face (94%) and predicted Noel 1997 dates (92%)
     const safeAllBtn = await screen.findByTestId("ai-queue-approve-all-safe-btn");
@@ -270,6 +274,7 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
       expect(appliedMeta.some((m) => m.patch.exifDateString === "1997:12:25 12:00:00")).toBe(true);
     });
 
+    await openTodoRow("retouches");
     // 3. Batch lossless rotation button rotates the 90 deg scan
     const rotateBtn = await screen.findByTestId("ai-queue-rotate-90-btn");
     fireEvent.click(rotateBtn);
@@ -298,31 +303,24 @@ describe("Global AI Review Queue & Batch Hygiene in FolderOverview (v1.9.0, zero
       isCloudEvicted: false,
       metadataLoaded: true,
     }));
-    const queue = (refusedKeys: string[]) => (
-      <AIReviewQueue
-        ruleID="rule"
-        relativeSubfolderPath={null}
-        items={items}
-        scanInsights={{}}
-        dismissedKeys={new Set(refusedKeys)}
-        eventPlacedPaths={new Set()}
-        printedDates={{ withFolder: new Set(), oneByOne: new Set() }}
-        streamingMetadata
-        language="fr"
-        t={getCatalog("fr")}
-        onQuickLook={() => {}}
-        onBatchApplied={() => {}}
-        onReloadNeeded={() => {}}
-        onRotated={() => {}}
-        onDismiss={() => {}}
-        onError={() => {}}
-      />
+    const { result, rerender } = renderHook(
+      ({ refusedKeys }: { refusedKeys: string[] }) =>
+        useReviewSuggestions({
+          items,
+          faceGroups: [],
+          insights: {},
+          dismissedKeys: new Set(refusedKeys),
+          eventPlacedPaths: new Set(),
+          printedDates: { withFolder: new Set(), oneByOne: new Set() },
+          language: "fr",
+        }),
+      { initialProps: { refusedKeys: [] as string[] } },
     );
-    const { rerender } = render(queue([]));
-    expect(screen.queryByTestId("ai-review-queue")).toBeTruthy();
+    expect(result.current.dates).toHaveLength(1);
 
     const scopes = ["pred_date", "ai_caption"];
-    rerender(queue(items.flatMap((i) => scopes.map((scope) => `${scope}:${i.filePath}`))));
-    expect(screen.queryByTestId("ai-review-queue")).toBeNull();
+    rerender({ refusedKeys: items.flatMap((i) => scopes.map((s) => `${s}:${i.filePath}`)) });
+    expect(result.current.dates).toEqual([]);
+    expect(result.current.captions).toEqual([]);
   });
 });
