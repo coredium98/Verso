@@ -158,6 +158,10 @@ struct PhotoScreenTests {
             let copied = NSPasteboard.general.readObjects(forClasses: [NSURL.self]) as? [URL]
             #expect(copied?.map(\.lastPathComponent) == ["b.jpg"])
 
+            // What another app receives when the photo is dragged to it.
+            let dragged = grid.delegate?.collectionView?(grid, pasteboardWriterForItemAt: IndexPath(item: 1, section: 0))
+            #expect((dragged as? NSURL)?.path == archive.path("b.jpg"))
+
             // The interface chooses the next photo after a saved date.
             controller.apply(try update(#"{ "selectedPhotos": ["\#(archive.path("c.jpg"))"] }"#))
             #expect(grid.selectionIndexPaths == [IndexPath(item: 2, section: 0)])
@@ -237,6 +241,24 @@ struct PhotoScreenTests {
             #expect(!FileManager.default.fileExists(atPath: photo.path))
             // The album follows its photo.
             try await until { browser.shownPaths == [archive.path("B/a.jpg")] }
+        }
+    }
+
+    @Test("A chosen photo stays chosen when its name changes")
+    func followsNewName() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let browser = archive.browser
+            let old = archive.path("a.jpg")
+            let new = (old as NSString).deletingLastPathComponent + "/Rose.jpg"
+            browser.select([old])
+            await archive.daemon.folders.change("renamePhoto", ["filePath": old, "name": "Rose"])
+            // The interface knows the new name before the photos are listed again.
+            archive.controller.apply(try update(#"{ "selectedPhotos": ["\#(new)"] }"#))
+            try await until { browser.selection == [new] }
+            #expect(archive.names == ["b.jpg", "Rose.jpg"])
+
+            archive.controller.apply(try update(#"{ "selectedPhotos": ["/gone.jpg"] }"#))
+            try await until { browser.selection.isEmpty && browser.awaited.isEmpty }
         }
     }
 

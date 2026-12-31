@@ -18,6 +18,17 @@ final class PhotoCollectionView: NSCollectionView, NSMenuItemValidation {
     weak var gestures: (any PhotoGestures)?
     var focusChanged: () -> Void = {}
 
+    override func viewWillMove(toWindow next: NSWindow?) {
+        super.viewWillMove(toWindow: next)
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+            guard let next else { continue }
+            NotificationCenter.default.addObserver(self, selector: #selector(keysMoved), name: name, object: next)
+        }
+    }
+
+    @objc private func keysMoved() { focusChanged() }
+
     override func becomeFirstResponder() -> Bool {
         defer { Task { focusChanged() } }
         return super.becomeFirstResponder()

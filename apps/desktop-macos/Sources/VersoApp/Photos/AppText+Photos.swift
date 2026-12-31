@@ -37,7 +37,7 @@ extension AppText {
     var removeFromAlbum: String { text("Remove from Album", "Retirer de l'album") }
     var sendToApplePhotos: String { text("Send to Apple Photos…", "Envoyer vers Apple Photos…") }
     var exportPhotos: String { text("Export Copies…", "Exporter des copies…") }
-    var share: String { text("Share", "Partager") }
+    var share: String { text("Share…", "Partager…") }
 
     // Layout and order
     var layout: String { text("Layout", "Disposition") }

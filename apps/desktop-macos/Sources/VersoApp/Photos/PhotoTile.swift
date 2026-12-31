@@ -142,8 +142,8 @@ final class PhotoTileView: NSView {
         pictureView.frame = frame
 
         let nameHeight = nameLabel.intrinsicContentSize.height
-        // One more point: a width that is a little short would cut the name.
-        let nameWidth = min(nameLabel.intrinsicContentSize.width.rounded(.up) + 1, bounds.width - 12)
+        // The size of the cell has the margins of the text, which the intrinsic size leaves out.
+        let nameWidth = min((nameLabel.cell?.cellSize.width ?? 0).rounded(.up), bounds.width - 12)
         nameLabel.frame = NSRect(
             x: ((bounds.width - nameWidth) / 2).rounded(), y: plate.maxY + 4, width: nameWidth, height: nameHeight
         )

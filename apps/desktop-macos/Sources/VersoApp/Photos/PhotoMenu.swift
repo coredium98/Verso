@@ -56,7 +56,10 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
         guard !photos.isEmpty else { return nil }
         let sharing = NSSharingServicePicker(items: photos)
         self.sharing = sharing
-        return sharing.standardShareMenuItem
+        let item = sharing.standardShareMenuItem
+        // In the language of Verso, which can be another one than the language of macOS.
+        item.title = text.share
+        return item
     }
 
     private func openWithItem() -> NSMenuItem {

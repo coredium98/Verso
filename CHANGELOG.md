@@ -2,6 +2,27 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.44.0] - 2026-12-31
+
+### Added
+
+- **On a Mac, the photos are now shown by macOS itself**, no longer by a web page. This is the first screen of the native interface.
+  - Drag photos to the Finder, to Mail or to any other app. Drag them to an album of the sidebar to add them, or to a folder to move them.
+  - Copy the chosen photos with Command-C, and share them from the menu of a right click.
+  - Quick Look shows all the chosen photos, and the arrows go from photo to photo.
+  - A click on the heading of a list sorts it. The columns can be moved and resized.
+  - The size of the pictures changes with two fingers on the trackpad, with Command-Plus and Command-Minus, or below the photos.
+  - VoiceOver says the name, the date, the place, the people and the stars of each photo, and if it is chosen.
+- The search is in the toolbar. On macOS 15 and later, it proposes the people, the places and the dates of the folder. "Save…" keeps a search as a smart album.
+- The Photo menu can also show photos in the Finder, export copies, send them to Apple Photos and remove them from an album. The View menu has the filters and the orders, with the number of photos of each.
+- What just happened is written below the photos. An error is a window of macOS.
+
+### Changed
+
+- On a Mac, the Photos screen has a grid and a list. The columns and the gallery are gone: the large view and Quick Look do the same.
+- On a Mac, "Scan Now" and "Undo" are no longer in the toolbar. They stay in the menus, with Command-R and Command-Z, and "Customize Toolbar…" can put them back.
+- Without folders, a list sorted by name follows the names of the photos. Before, it followed the folders first. This is the same on Windows.
+
 ## [1.43.2] - 2026-12-31
 
 ### Fixed

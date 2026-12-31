@@ -175,7 +175,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     /// Shows what the interface published about itself.
     func apply(_ update: WindowUpdate) {
-        let wasPhotoOpen = model.isPhotoOpen
+        let hadPhotos = showsPhotos
         model.apply(update)
         window?.title = model.title.isEmpty ? "Verso" : model.title
         window?.subtitle = model.subtitle
@@ -187,21 +187,29 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
         if let chosen = update.selectedPhotos {
             page.selection = Set(chosen)
-            browser.select(page.selection, reveals: true)
+            browser.selectWhenListed(page.selection)
             planPageUpdate()
         }
         if let unsaved = update.unsavedPhotos { browser.markUnsaved(Set(unsaved)) }
         if let notice = update.notice { show(notice) }
         if let error = update.error { showError(error) }
         showContent()
-        if model.isPhotoOpen != wasPhotoOpen {
-            window?.makeFirstResponder(model.isPhotoOpen ? webView : content?.photos.photosView)
-        }
+        if showsPhotos != hadPhotos { moveKeys() }
         toolbar.update(window?.toolbar)
     }
 
+    private var showsPhotos: Bool { model.showsPhotos && !model.isPhotoOpen }
+
+    /// The keys go to what appeared, unless a person is in the sidebar or in a field.
+    private func moveKeys() {
+        guard let window, let content, let webView else { return }
+        let focus = window.firstResponder as? NSView
+        let isFree = focus == nil || focus?.isDescendant(of: content.view) == true
+        guard isFree, !(focus is NSText) else { return }
+        window.makeFirstResponder(showsPhotos ? content.photos.photosView : webView)
+    }
+
     private func showContent() {
-        let showsPhotos = model.showsPhotos && !model.isPhotoOpen
         content?.show(photos: showsPhotos, page: !showsPhotos || model.isInspectorVisible)
     }
 
@@ -258,7 +266,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
                 page.photos = browser.shownPaths
                 send(NativeMenuAction(.showPhotos, paths: page.photos))
             }
-            if browser.selection != page.selection {
+            if browser.awaited.isEmpty, browser.selection != page.selection {
                 page.selection = browser.selection
                 send(NativeMenuAction(.selectPhotos, paths: browser.selectedPhotos.map(\.filePath)))
             }

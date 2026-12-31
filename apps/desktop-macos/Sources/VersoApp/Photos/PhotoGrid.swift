@@ -89,6 +89,8 @@ final class PhotoGrid: NSObject, NSCollectionViewDelegate {
                     alignment: .top
                 )
                 header.pinToVisibleBounds = true
+                // From one side of the window to the other, over the photos that go below it.
+                section.supplementariesFollowContentInsets = false
                 section.boundarySupplementaryItems = [header]
             }
             return section
@@ -235,22 +237,22 @@ final class PhotoFolderHeader: NSVisualEffectView, NSCollectionViewElement {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        material = .headerView
+        material = .windowBackground
         blendingMode = .withinWindow
         title.font = .preferredFont(forTextStyle: .headline)
         title.lineBreakMode = .byTruncatingHead
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         count.font = .preferredFont(forTextStyle: .subheadline)
         count.textColor = .secondaryLabelColor
-        button.isBordered = false
-        button.contentTintColor = .controlAccentColor
-        button.font = .preferredFont(forTextStyle: .subheadline)
+        // The accent colour of macOS alone is too pale for a small text on white.
+        button.bezelStyle = .accessoryBarAction
+        button.controlSize = .small
         button.target = self
         button.action = #selector(press)
         let row = NSStackView()
         row.setViews([title, count], in: .leading)
         row.setViews([button], in: .trailing)
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 18, bottom: 0, right: 16)
         row.frame = bounds
         row.autoresizingMask = [.width, .height]
         addSubview(row)

@@ -64,6 +64,9 @@ final class PhotoBrowser {
     @ObservationIgnored private var isOutdated = false
     @ObservationIgnored private var isRefreshPlanned = false
     @ObservationIgnored private var isListed = false
+    @ObservationIgnored private var isReading = false
+    /// Photos to choose as soon as they are listed, such as one that just changed its name.
+    @ObservationIgnored private(set) var awaited: Set<String> = []
 
     init(daemon: DaemonController, settings: UserDefaults = .standard) {
         self.daemon = daemon
@@ -120,6 +123,7 @@ final class PhotoBrowser {
         let filter = source?.isAlbum == false && !next.isAlbum ? search.filter : .all
         source = next
         items = [:]
+        awaited = []
         isListed = false
         isLoading = true
         searchesWholeFolder = false
@@ -133,6 +137,7 @@ final class PhotoBrowser {
     private func reload() {
         guard let source else { return }
         reading?.cancel()
+        isReading = true
         reading = Task {
             if contents == nil, let snapshot = try? await daemon.folders.snapshot() {
                 contents = Self.decode(snapshot)
@@ -151,6 +156,7 @@ final class PhotoBrowser {
             guard !Task.isCancelled, source == self.source else { return }
             items = Dictionary(list.map { ($0.filePath, $0) }) { first, _ in first }
             isListed = true
+            isReading = false
             refresh()
         }
     }
@@ -237,13 +243,20 @@ final class PhotoBrowser {
             shownPaths = known.flatMap(\.filePaths)
         }
         changes.send(isSame ? .details : .photos)
-        // A photo that left the screen must not be changed by mistake.
-        if !selection.isEmpty { select(selection) }
+        if !awaited.isEmpty, !isReading {
+            select(awaited, reveals: true)
+            // Also when none was found: whoever chose them must know.
+            changes.send(.selection(reveals: false))
+        } else if !selection.isEmpty {
+            // A photo that left the screen must not be changed by mistake.
+            select(selection)
+        }
     }
 
     // MARK: - Selection
 
     func select(_ paths: Set<String>, reveals: Bool = false) {
+        awaited = []
         let shown = paths.isEmpty ? [] : paths.intersection(shownPaths)
         guard shown != selection else { return }
         selection = shown
@@ -251,6 +264,13 @@ final class PhotoBrowser {
     }
 
     func selectAll() { select(Set(shownPaths)) }
+
+    /// Like `select`, for photos that the list may not know yet.
+    func selectWhenListed(_ paths: Set<String>) {
+        guard !paths.isSubset(of: shownPaths) else { return select(paths, reveals: true) }
+        awaited = paths
+        reload()
+    }
 
     // MARK: - Options
 
