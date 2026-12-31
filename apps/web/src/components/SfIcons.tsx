@@ -14,6 +14,7 @@ export type SfIconName =
   | "person.crop.circle"
   | "sparkles"
   | "chevron.right"
+  | "pencil"
   | "xmark"
   | "doc.on.doc"
   | "magnifyingglass"
@@ -172,6 +173,12 @@ export function SfIcon({
       return (
         <svg {...common}>
           <path d="M7.5 5l5 5-5 5" />
+        </svg>
+      );
+    case "pencil":
+      return (
+        <svg {...common}>
+          <path d="M4 16l1-4 8.5-8.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L8 15l-4 1z" />
         </svg>
       );
     case "xmark":

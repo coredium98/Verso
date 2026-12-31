@@ -229,9 +229,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 }
 
 .studio-tile-check.is-checked {
@@ -413,9 +410,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    transform 100ms ease;
+  transition: transform 100ms ease;
 }
 
 .studio-faces-pill-btn:hover {
@@ -494,7 +489,6 @@
 
 .studio-filter-count {
   font-size: 10px;
-  opacity: 0.78;
   font-variant-numeric: tabular-nums;
 }
 
@@ -609,7 +603,6 @@
 }
 
 .studio-date-precision {
-  opacity: 0.85;
   font-weight: 400;
 }
 
@@ -675,7 +668,6 @@
 
 .studio-place-source {
   font-size: 10px;
-  opacity: 0.72;
   flex-shrink: 0;
 }
 
@@ -823,6 +815,27 @@
 .studio-size-slider {
   width: 96px;
   accent-color: var(--color-accent);
+}
+
+/* The dot of the other details is at the bottom, the stars and the mark at the top. */
+.studio-unsaved-badge {
+  position: absolute;
+  top: 6px;
+  right: 32px;
+  display: flex;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: #fff;
+}
+
+.unsaved-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
 }
 
 .studio-video-badge {

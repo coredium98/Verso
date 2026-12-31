@@ -13,7 +13,7 @@ local-models:
 
 build: core
 	npm run build
-	swift build -c release
+	./scripts/build-mac.sh
 
 lint:
 	npm run lint

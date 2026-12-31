@@ -24,7 +24,8 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-15
+    # macOS shows the look of the SDK that built the app. An older Xcode gives an older look.
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - name: Checkout

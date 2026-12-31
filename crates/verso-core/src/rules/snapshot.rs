@@ -88,6 +88,8 @@ pub struct AppSnapshot {
     pub albums: Vec<AlbumSnapshot>,
     pub birth_years: LifeYears,
     pub death_years: LifeYears,
+    /// The files that the next undo gives back, even when the list was cleared.
+    pub undoable_count: usize,
     pub recent_activity: Vec<Activity>,
 }
 
@@ -159,7 +161,7 @@ impl RuleBook {
         let (mut snapshot, rules) = {
             let shared = lock(&self.shared);
             let state = &shared.state;
-            let activity = state.recent_activity.iter().take(VISIBLE_ACTIVITY);
+            let activity = state.recent_activity.iter().filter(|record| !record.is_hidden);
             let snapshot = AppSnapshot {
                 version: env!("CARGO_PKG_VERSION"),
                 is_globally_paused: state.is_globally_paused,
@@ -172,7 +174,9 @@ impl RuleBook {
                 albums: state.albums.iter().map(|album| album.describe(&state.rules)).collect(),
                 birth_years: state.birth_years.clone(),
                 death_years: state.death_years.clone(),
+                undoable_count: state.latest_action().len(),
                 recent_activity: activity
+                    .take(VISIBLE_ACTIVITY)
                     .map(|record| Activity {
                         destination_path: record.current_path().to_string_lossy().to_string(),
                         record: record.clone(),

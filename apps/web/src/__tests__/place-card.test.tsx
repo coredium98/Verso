@@ -6,6 +6,7 @@ import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import type { PhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { getCatalog } from "../i18n";
 import type { EventPlaceDTO, MediaMetadataPatchDTO, PlaceChoiceDTO } from "../types/domain";
+import { forgetAllDrafts } from "../utils/draftStorage";
 import { placeOfPhoto } from "../utils/photoDraft";
 
 const t = getCatalog("fr");
@@ -15,11 +16,12 @@ function place(city: string, details: Partial<PlaceChoiceDTO> = {}): PlaceChoice
   return { ...nothing, city, photoCount: 1, ...details };
 }
 
+const PATHS = ["/archive/a.jpg"];
 const patches: Array<MediaMetadataPatchDTO | null> = [];
 const patch = () => patches.at(-1);
 
 function Card({ eventPlace }: { eventPlace: EventPlaceDTO | null | undefined }) {
-  const draft = usePhotoDraft("fr");
+  const draft = usePhotoDraft("fr", PATHS);
   useEffect(() => {
     patches.push(draft.patch);
   }, [draft.patch]);
@@ -40,7 +42,10 @@ function show(choices: PlaceChoiceDTO[], isSure = true, isConfirmed = true) {
   render(<Card eventPlace={{ isConfirmed, place: { choices, isSure, missing: [] } }} />);
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetAllDrafts();
+});
 
 it("prefers the place of the event to the one of the photo beside it", () => {
   const gps = { latitude: 45.2668, longitude: -72.1494 };

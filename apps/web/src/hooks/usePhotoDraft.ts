@@ -1,22 +1,36 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UILanguage } from "../types/domain";
 import { parseNaturalDate } from "../utils/dateParser";
+import { carryDraft, forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
 import { buildPatch, draftPlaceLabel, NO_PLACE, type DraftPlace } from "../utils/photoDraft";
 
-/** The form beside the photos, before it is saved. */
-export function usePhotoDraft(language: UILanguage) {
-  const [date, setDate] = useState("");
-  const [place, setPlace] = useState(NO_PLACE);
-  const [people, setPeople] = useState("");
-  const [caption, setCaption] = useState("");
+/**
+ * The form beside the chosen photos, before it is saved. Each text belongs to the photos it was
+ * typed for: it waits there when the person chooses other photos, and never goes to those.
+ */
+export function usePhotoDraft(language: UILanguage, paths: string[]) {
   /** The date and the place saved last, to use them again on other photos. */
   const [lastSaved, setLastSaved] = useState<{ date: string; place: DraftPlace } | null>(null);
 
+  // Choosing one more photo, or one less, keeps the text on the screen.
+  const previousRef = useRef(paths);
+  useLayoutEffect(() => {
+    carryDraft(previousRef.current, paths);
+    previousRef.current = paths;
+  }, [paths]);
+
+  const fields = useTypedFields(paths);
+  const { date = "", place = NO_PLACE, people = "", caption = "" } = fields;
   const parsedDate = useMemo(() => parseNaturalDate(date, language), [date, language]);
-  const patch = useMemo(
-    () => buildPatch({ parsedDate, place, people, caption }),
-    [caption, parsedDate, people, place],
-  );
+  // The large view can erase the caption of a photo. This form only leaves it as it is.
+  const erasesCaption = fields.caption === "";
+  const patch = useMemo(() => {
+    const changes = buildPatch({ parsedDate, place, people, caption });
+    return erasesCaption ? { ...changes, caption: "" } : changes;
+  }, [caption, erasesCaption, parsedDate, people, place]);
+  const setDate = (value: string) => typeFields(paths, { date: value || undefined });
+  const setPlace = (value: DraftPlace) =>
+    typeFields(paths, { place: value.query || value.chosen ? value : undefined });
 
   return {
     date,
@@ -25,18 +39,16 @@ export function usePhotoDraft(language: UILanguage) {
     place,
     setPlace,
     people,
-    setPeople,
+    setPeople: (value: string) => typeFields(paths, { people: value || undefined }),
     caption,
-    setCaption,
+    setCaption: (value: string) => typeFields(paths, { caption: value || undefined }),
     patch,
-    clear: () => {
-      setDate("");
-      setPlace(NO_PLACE);
-      setPeople("");
-      setCaption("");
-    },
-    rememberSaved: () => {
+    isEmpty: Object.keys(fields).length === 0,
+    clear: () => forgetDraft(paths),
+    /** Call it once these photos are saved. */
+    markSaved: () => {
       if (date.trim() || place.query.trim() || place.chosen) setLastSaved({ date, place });
+      forgetDraft(paths, fields);
     },
     reuseLastSaved: lastSaved
       ? () => {

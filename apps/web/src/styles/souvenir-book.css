@@ -22,10 +22,7 @@
   background: var(--color-bg-control);
   color: var(--color-text-primary);
   cursor: pointer;
-  transition:
-    border-color 0.14s ease,
-    box-shadow 0.14s ease,
-    transform 0.14s ease;
+  transition: transform 0.14s ease;
 }
 
 .book-theme-card:hover,

@@ -85,7 +85,7 @@ impl PhotoText {
 /// The first date among the lines read on a photo. A date can be cut in two lines.
 pub fn find_printed_date(lines: &[String]) -> Option<PrintedDate> {
     let pairs = lines.windows(2).map(|pair| pair.join(" "));
-    lines.iter().cloned().chain(pairs).find_map(|line| read_line(&line))
+    lines.iter().map(|line| without_year_comma(line)).chain(pairs).find_map(|line| read_line(&line))
 }
 
 /// A number of a line, with the apostrophe that marks a year.
@@ -130,6 +130,15 @@ fn read_line(line: &str) -> Option<PrintedDate> {
         }
         read_numbers(first, second, third, line[first.start..third.end].to_string())
     })
+}
+
+/// The fast text recognition of the Mac reads the mark before a year as a comma: `5 23,94`. Only a
+/// line with nothing else is changed, because a price has a comma too.
+fn without_year_comma(line: &str) -> String {
+    let is_number = |text: &str| text.len() <= 2 && text.bytes().all(|byte| byte.is_ascii_digit());
+    let Some((day, year)) = line.trim().split_once(',') else { return line.to_string() };
+    let is_day = day.split(' ').count() == 2 && day.split(' ').all(|part| !part.is_empty() && is_number(part));
+    if is_day && year.len() == 2 && is_number(year) { format!("{day} {year}") } else { line.to_string() }
 }
 
 /// The text recognition of the Mac reads the small mark before a year in many ways: `30 7Ị95`, or
@@ -237,6 +246,7 @@ mod tests {
             ("5 23 ’94", "1994-05-23"),
             ("30 7Ị95", "1995-07-30"),
             ("30 7'95", "1995-07-30"),
+            ("5 23,94", "1994-05-23"),
             ("05/23/1994", "1994-05-23"),
             ("(30, 7, 95)", "1995-07-30"),
             ("29 02 '96", "1996-02-29"),
@@ -255,9 +265,11 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_a_date() {
-        for printed in ["29 02 '95", "39 15 95", "12 95", "7:30 95", "5 7 40", "100 5 94", "3 '94 5", ""] {
+        for printed in ["29 02 '95", "39 15 95", "12 95", "7:30 95", "5 7 40", "100 5 94", "3 '94 5", "2 café 10,99", "Total 2 10,99", "2 10,995", "5 7,40", ""] {
             assert_eq!(read(printed), Vec::<String>::new(), "{printed}");
         }
+        let price = ["2".to_string(), "10,99".to_string()];
+        assert_eq!(find_printed_date(&price), None);
         let next = this_year() + 1;
         for to_come in [format!("{next}.08.14"), format!("14.08.{next}"), format!("'{} 8 14", next - 2000)] {
             assert_eq!(read(&to_come), Vec::<String>::new(), "{to_come}");

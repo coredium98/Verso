@@ -308,9 +308,6 @@ button.overview-kpi-card:not(:disabled):hover {
   border: 1px solid var(--color-hairline);
   background-color: var(--color-bg-control);
   cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
 }
 
 .overview-suggestion-tile.is-checked {

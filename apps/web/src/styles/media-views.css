@@ -36,10 +36,6 @@
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    box-shadow 120ms ease;
 }
 
 .finder-view-btn:hover {
@@ -376,7 +372,6 @@
   opacity: 0.72;
   transition:
     opacity 120ms ease,
-    border-color 120ms ease,
     transform 120ms ease;
 }
 

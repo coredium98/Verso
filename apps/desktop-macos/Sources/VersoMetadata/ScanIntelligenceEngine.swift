@@ -182,7 +182,15 @@ public enum ScanIntelligenceEngine {
     /// Several text recognitions at once can wait for each other forever inside Vision, so only one
     /// runs at a time: https://developer.apple.com/forums/thread/784672
     private static func read(_ request: VNRecognizeTextRequest, with handler: VNImageRequestHandler) {
-        textLock.withLock { try? handler.perform([request]) }
+        textLock.withLock {
+            do {
+                try handler.perform([request])
+            } catch where request.recognitionLevel == .accurate {
+                // The accurate reader does not run on every Mac, a virtual one for example.
+                request.recognitionLevel = .fast
+                try? handler.perform([request])
+            } catch {}
+        }
     }
 
     /// The lines of text of a photo. The edges are read again on their side only when no date was

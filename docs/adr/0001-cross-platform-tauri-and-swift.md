@@ -17,4 +17,4 @@ Verso started as a lightweight, native Swift 6 macOS application hosting a React
 ## Consequences
 
 - Zero UI duplication between macOS and Windows.
-- Automated GitHub Actions CI validates Web, Swift (`macos-15`), and Rust (`macos-15` + `windows-latest`) on every pull request.
+- Automated GitHub Actions CI validates Web, Swift (`xcode-27`), and Rust (`macos-15` + `windows-latest`) on every pull request.

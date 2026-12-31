@@ -35,13 +35,13 @@ import type {
   SetSubfolderOverridePayload,
   WorkbenchTab,
 } from "./types/domain";
-import { latestBatch } from "./utils/activity";
+import { followUndo } from "./utils/draftStorage";
 import { sidebarAlbums } from "./utils/albums";
 import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
 import { readLayout, saveLayout } from "./utils/layoutStorage";
 import { describeEditFailure } from "./utils/photoEdits";
 import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
-import { applyPreferences } from "./utils/preferences";
+import { applyPreferences, followSystemContrast } from "./utils/preferences";
 import { sidebarFolderID, sidebarFolders, windowSubtitle } from "./utils/windowState";
 
 function readViewMode(): FinderViewMode {
@@ -111,7 +111,9 @@ export function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (preferences) applyPreferences(preferences);
+    if (!preferences) return;
+    applyPreferences(preferences);
+    return followSystemContrast(() => applyPreferences(preferences));
   }, [preferences]);
 
   // The window around the interface shows its state. On Windows, only the title is used.
@@ -239,15 +241,22 @@ export function App() {
 
   // Undo
 
+  const recentActivity = snapshot?.recentActivity ?? [];
+
   const undoLatestBatch = async () => {
     setNotice(null);
-    if (await runCommand("undoLatestBatch")) activity.clear();
+    const next = await runCommand("undoLatestBatch");
+    if (!next) return;
+    followUndo(recentActivity, next.recentActivity);
+    activity.clear();
   };
 
   const undoRename = async (recordID: string) => {
     setNotice(null);
     const next = await runCommand("undoRename", { recordID });
-    if (next && activity.selectedID === recordID) activity.clear();
+    if (!next) return;
+    followUndo(recentActivity, next.recentActivity);
+    if (activity.selectedID === recordID) activity.clear();
   };
 
   /** Command-Z: reverts the last action, whether it renamed photos or edited them. */
@@ -257,6 +266,7 @@ export function App() {
       const undone = await versoBridge.invoke("undoLatestAction");
       if (undone.snapshot) {
         applySnapshot(undone.snapshot);
+        followUndo(recentActivity, undone.snapshot.recentActivity);
         activity.clear();
         if (!undone.snapshot.lastError) setNotice({ message: t.undoRenameNotice });
       } else if (undone.metadata) {
@@ -293,7 +303,6 @@ export function App() {
     setNotice({ message: isCurrent ? t.settingsUpToDateLabel : t.settingsUpdateErrorLabel });
   };
 
-  const recentActivity = snapshot?.recentActivity ?? [];
   const selectedRecord = recentActivity.find((record) => record.id === activity.selectedID);
 
   useAppCommands({
@@ -392,7 +401,7 @@ export function App() {
         error={error}
         notice={notice}
         update={updates.showsBanner ? updates.result : null}
-        canUndo={recentActivity.length > 0}
+        canUndo={(snapshot?.undoableCount ?? 0) > 0}
         onDismissError={() => void dismissError()}
         onDismissNotice={() => setNotice(null)}
         onDismissUpdate={updates.dismissBanner}
@@ -465,7 +474,7 @@ export function App() {
         newFolderTrigger={newFolderTrigger}
         sidebarCollapsed={sidebar.isCollapsed}
         inspectorCollapsed={inspector.isCollapsed}
-        undoBatchCount={latestBatch(recentActivity).length}
+        undoBatchCount={snapshot.undoableCount}
         onUndoLatest={() => void undoLatestBatch()}
         onQuickLook={quickLook}
         runCommand={runCommand}

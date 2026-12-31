@@ -1,4 +1,4 @@
-/** What the window looked like last time. */
+/** What the window looked like last time, and the text that was not saved. */
 const PREFIX = "verso.";
 
 export type LayoutKey =
@@ -9,7 +9,8 @@ export type LayoutKey =
   | "inspectorCollapsed"
   | "viewMode"
   | "photoSort"
-  | "tileSize";
+  | "tileSize"
+  | "photoDrafts";
 
 export function readLayout(key: LayoutKey): string | null {
   return typeof window === "undefined" ? null : window.localStorage.getItem(PREFIX + key);

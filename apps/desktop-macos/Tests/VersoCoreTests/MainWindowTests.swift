@@ -113,6 +113,12 @@ struct MainWindowTests {
             @MainActor func titles() -> [String]? { NSApp.mainMenu?.items.compactMap(\.submenu?.title) }
             #expect(titles() == ["Verso", "File", "Edit", "View", "Photo", "Folder", "Window", "Help"])
 
+            // Without the colon, macOS finds nobody to do the action and the item stays gray.
+            let edit = try #require(NSApp.mainMenu?.items[2].submenu)
+            let actions = edit.items.filter { $0.target == nil }.compactMap(\.action).map(NSStringFromSelector)
+            #expect(actions.filter { $0.hasSuffix(":") } == actions)
+            #expect(actions.contains("copy:"))
+
             let view = try #require(NSApp.mainMenu?.items[3].submenu)
             #expect(!menus.validateMenuItem(view.items[1]), "There is no window yet")
             controller.makeWindow()

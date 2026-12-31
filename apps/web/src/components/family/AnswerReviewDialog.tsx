@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
+import { useDiscardQuestion } from "../../hooks/useDiscardQuestion";
 import type { TranslationCatalog } from "../../i18n";
 import { fill } from "../../i18n/fill";
 import type {
@@ -32,9 +33,11 @@ export function AnswerReviewDialog({
   onSaved,
   onClose,
 }: AnswerReviewDialogProps) {
-  const [drafts, setDrafts] = useState(() =>
+  const [answeredDrafts] = useState(() =>
     answers.photos.map((answered) => draftOfAnswer(answered, knownPeople, language)),
   );
+  const [drafts, setDrafts] = useState(answeredDrafts);
+  const { close, question } = useDiscardQuestion(drafts !== answeredDrafts, onClose, t);
   const { running, error, run } = useAction<"save">();
   const edits = useMemo(
     () =>
@@ -64,7 +67,7 @@ export function AnswerReviewDialog({
       title={title}
       className="modal-sheet family-review"
       busy={running !== null}
-      onClose={onClose}
+      onClose={close}
     >
       <h2 className="alert-title">{title}</h2>
       <p className="alert-body">{t.familyReviewNote}</p>
@@ -88,7 +91,7 @@ export function AnswerReviewDialog({
       </div>
       <DialogError message={error} />
       <div className="alert-buttons">
-        <button type="button" className="btn" disabled={running !== null} onClick={onClose}>
+        <button type="button" className="btn" disabled={running !== null} onClick={close}>
           {t.cancelAction}
         </button>
         <button
@@ -100,6 +103,7 @@ export function AnswerReviewDialog({
           {fill(t.familySave, { count: edits.length })}
         </button>
       </div>
+      {question}
     </Dialog>
   );
 }

@@ -27,6 +27,14 @@ export function forgetOldPreferences(): void {
 const isAskedOfSystem = (query: string) =>
   typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
+/** Calls `onChange` when the person changes the contrast in the settings of the system. */
+export function followSystemContrast(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => undefined;
+  const contrast = window.matchMedia("(prefers-contrast: more)");
+  contrast.addEventListener("change", onChange);
+  return () => contrast.removeEventListener("change", onChange);
+}
+
 /**
  * Lets the styles follow what the person chose here and in the settings of the system. The app around
  * the page applies the light or dark appearance itself.

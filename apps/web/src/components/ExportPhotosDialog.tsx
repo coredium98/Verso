@@ -52,8 +52,8 @@ export function ExportPhotosDialog({
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-          <span className="form-row-label">{t.exportFormatLabel}</span>
+        <label className="export-field">
+          <span>{t.exportFormatLabel}</span>
           <select
             className="select-field"
             value={format}
@@ -67,8 +67,8 @@ export function ExportPhotosDialog({
         </label>
 
         {format !== "original" && (
-          <label style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-            <span className="form-row-label">{t.exportResolutionLabel}</span>
+          <label className="export-field">
+            <span>{t.exportResolutionLabel}</span>
             <select
               className="select-field"
               value={resolutionKey}

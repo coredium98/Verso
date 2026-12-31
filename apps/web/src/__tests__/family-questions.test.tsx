@@ -128,6 +128,7 @@ describe("FamilyDialog", () => {
       },
     };
     let savedCount = 0;
+    let closedCount = 0;
     const dialog = (photoCount: number) => (
       <FamilyDialog
         filePaths={Array.from({ length: photoCount }, (_, index) => `/archive/${index}.jpg`)}
@@ -138,7 +139,9 @@ describe("FamilyDialog", () => {
         onSaved={(result) => {
           savedCount = result.updatedCount;
         }}
-        onClose={() => undefined}
+        onClose={() => {
+          closedCount += 1;
+        }}
       />
     );
     const { rerender } = render(dialog(501));
@@ -156,6 +159,11 @@ describe("FamilyDialog", () => {
     expect(source).toEqual({ text });
     const [when] = screen.getAllByLabelText(t.familyWhen);
     fireEvent.change(when, { target: { value: "1963" } });
+    // Escape asks before the corrections are lost.
+    fireEvent.keyDown(when, { key: "Escape" });
+    expect(closedCount).toBe(0);
+    fireEvent.click(screen.getByText(t.keepEditingAction));
+    expect(screen.queryByText(t.discardChangesTitle)).toBeNull();
     fireEvent.click(screen.getByText(fill(t.familySave, { count: 2 })));
     await expect.poll(() => savedCount).toBe(2);
     expect(edits.map(({ patch }) => patch)).toEqual([

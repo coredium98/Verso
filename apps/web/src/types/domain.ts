@@ -694,6 +694,8 @@ export interface AppSnapshot {
   birthYears: LifeYears;
   deathYears: LifeYears;
   recentActivity: RenameRecordDTO[];
+  /** The files that the next undo of a rename gives back, even when the list was cleared. */
+  undoableCount: number;
 }
 
 export interface UpdateRulePayload {

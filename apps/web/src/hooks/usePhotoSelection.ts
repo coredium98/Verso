@@ -102,6 +102,7 @@ export function usePhotoSelection(
     click,
     setSelected,
     selectOnly,
+    selectPaths: (paths: string[]) => setSelectedPaths(new Set(paths)),
     /** Chooses one photo, where the next range begins. */
     moveTo: (item: MediaMetadataDTO) => {
       selectOnly(item.filePath);

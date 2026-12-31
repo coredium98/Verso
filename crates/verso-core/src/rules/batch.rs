@@ -67,6 +67,7 @@ impl RenameBatch {
             sequence_number: 0,
             timestamp: self.timestamp.clone(),
             batch_id: Some(self.id.clone()),
+            is_hidden: false,
         });
         let latest = self.records.len() - 1;
         &mut self.records[latest]

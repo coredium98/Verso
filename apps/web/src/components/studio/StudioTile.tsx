@@ -11,6 +11,8 @@ interface StudioTileProps {
   /** Width of the tile, to ask for a picture that is sharp enough. */
   tileSize: number;
   isSelected: boolean;
+  /** Something was typed for this photo and is not saved. */
+  hasUnsavedText: boolean;
   language: UILanguage;
   t: TranslationCatalog;
   onClick: (event: React.MouseEvent) => void;
@@ -23,6 +25,7 @@ export function StudioTile({
   item,
   tileSize,
   isSelected,
+  hasUnsavedText,
   language,
   t,
   onClick,
@@ -69,6 +72,16 @@ export function StudioTile({
         {item.mediaKind === "video" && (
           <span className="studio-video-badge" title={t.kindVideo}>
             <SfIcon name="play.fill" size={12} />
+          </span>
+        )}
+        {hasUnsavedText && (
+          <span
+            className="studio-unsaved-badge"
+            role="img"
+            aria-label={t.unsavedTextLabel}
+            title={t.unsavedTextLabel}
+          >
+            <SfIcon name="pencil" size={12} />
           </span>
         )}
         <RatingBadge photo={item} t={t} />

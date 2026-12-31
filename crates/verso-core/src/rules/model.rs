@@ -399,6 +399,9 @@ pub struct RenameRecord {
     /// Shared by the files renamed in one action.
     #[serde(rename = "batchID", default, skip_serializing_if = "Option::is_none")]
     pub batch_id: Option<String>,
+    /// The person cleared the list. The record is only kept for the undo and the backups.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_hidden: bool,
 }
 
 impl RenameRecord {
@@ -547,6 +550,11 @@ impl AppState {
         };
         let records = self.recent_activity.iter();
         records.filter(|record| record.is_same_action(latest)).cloned().collect()
+    }
+
+    /// Empties the list on the screen. Every action can still be undone.
+    pub fn hide_activity(&mut self) {
+        self.recent_activity.iter_mut().for_each(|record| record.is_hidden = true);
     }
 
     /// Adds one action. It is always kept whole, so it can be undone completely.

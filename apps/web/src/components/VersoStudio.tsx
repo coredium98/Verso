@@ -60,6 +60,7 @@ import { StudioTile } from "./studio/StudioTile";
 import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
+import { carryDraft, useTypedDrafts, type TypedDraft } from "../utils/draftStorage";
 
 function isDeleteKey(event: KeyboardEvent): boolean {
   const hasModifier = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
@@ -206,7 +207,19 @@ export function VersoStudio({
 
   const selection = usePhotoSelection(items, visibleItems, scopeKey);
   const { selectedItems, selectedPaths } = selection;
-  const draft = usePhotoDraft(language);
+  const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
+  const draft = usePhotoDraft(language, draftPaths);
+  const typedDrafts = useTypedDrafts();
+  const unsavedPaths = useMemo(
+    () => new Set(Array.from(typedDrafts.values()).flatMap(({ paths }) => paths)),
+    [typedDrafts],
+  );
+  const groupDraft = useMemo(() => {
+    const drafts = Array.from(typedDrafts.values()).reverse();
+    const isWaiting = ({ paths }: TypedDraft) =>
+      paths.length > 1 && draftPaths.some((path) => paths.includes(path));
+    return drafts.find(isWaiting) ?? null;
+  }, [draftPaths, typedDrafts]);
   const suggestions = usePhotoSuggestions({
     selectedItems,
     folderItems,
@@ -255,7 +268,6 @@ export function VersoStudio({
       visibleItems.find(isOther);
     if (!next) return;
     selection.moveTo(next);
-    draft.clear();
   };
 
   const applyDraft = async (thenNext: boolean) => {
@@ -264,12 +276,19 @@ export function VersoStudio({
     const saved = new Set(selectedPaths);
     const outcome = await saveMetadata(Array.from(saved), patch, t.savedMetadataNotice);
     if (!outcome) return;
-    draft.rememberSaved();
+    if (outcome.allSaved) draft.markSaved();
     if (outcome.result.updatedCount > 0) {
       const label = [parsedDate?.displayLabel, draftPlaceLabel(place)];
       void similar.lookFor(saved, patch, label.filter(Boolean).join(" · "));
     }
     if (thenNext && outcome.allSaved && visibleItems.length > 1) selectNext(saved);
+  };
+
+  /** Chooses the photos of a waiting text again, without the ones that left the folder. */
+  const openGroupDraft = ({ paths }: TypedDraft) => {
+    const present = paths.filter((path) => items.some((item) => item.filePath === path));
+    carryDraft(paths, present);
+    selection.selectPaths(present);
   };
 
   const applyToSimilarScenes = async () => {
@@ -316,11 +335,15 @@ export function VersoStudio({
       const filePaths = exportItems.map((item) => item.filePath);
       const result = await versoBridge.invoke("exportPhotosNormalized", { filePaths, ...options });
       setIsExportOpen(false);
+      if (result.failedCount > 0) {
+        const reason = result.firstError ?? "";
+        onError(fill(t.exportFailedNotice, { count: result.failedCount, reason }).trim());
+      } else if (result.firstError) {
+        onError(result.firstError);
+      }
       if (result.exportedCount > 0) {
         const folder = result.destinationDirectory ?? t.exportChosenFolderLabel;
         onStatusNotice(fill(t.exportedPhotosNotice, { count: result.exportedCount, folder }));
-      } else if (result.firstError) {
-        onError(result.firstError);
       }
     } catch (error: unknown) {
       onError(errorMessage(error));
@@ -778,6 +801,7 @@ export function VersoStudio({
                 item={item}
                 tileSize={view.tileSize}
                 isSelected={selectedPaths.has(item.filePath)}
+                hasUnsavedText={unsavedPaths.has(item.filePath)}
                 language={language}
                 t={t}
                 onClick={(event) => selection.click(index, item.filePath, event)}
@@ -794,6 +818,8 @@ export function VersoStudio({
           <StudioInspector
             selection={selection}
             draft={draft}
+            groupDraft={groupDraft}
+            onOpenGroupDraft={openGroupDraft}
             suggestions={suggestions}
             dateEstimate={dateEstimate}
             eventPlace={eventPlace}

@@ -26,8 +26,8 @@ struct ScanIntelligenceTests {
                 ScanIntelligenceEngine.textLines(TestPicture.turned(upright))
             )
         }
-        #expect(PhotoText.of(lines).dateIso == "1994-05-23")
-        #expect(PhotoText.of(sideways).dateIso == "1994-05-23")
+        #expect(PhotoText.of(lines).dateIso == "1994-05-23", "Read: \(lines)")
+        #expect(PhotoText.of(sideways).dateIso == "1994-05-23", "Read: \(sideways)")
     }
 
     @Test("Losslessly rotates real JPEG EXIF orientation tag without pixel re-encoding")

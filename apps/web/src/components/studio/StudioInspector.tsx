@@ -7,6 +7,7 @@ import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { EventPlaceDTO, Lives, MediaMetadataDTO, UILanguage } from "../../types/domain";
+import type { TypedDraft } from "../../utils/draftStorage";
 import { dateProblem } from "../../utils/photoDates";
 import { formatPrimaryShortcut } from "../../utils/platform";
 import { commonRating } from "../../utils/rating";
@@ -21,11 +22,15 @@ import { PeopleStoryCard } from "./PeopleStoryCard";
 import { PhotoTools } from "./PhotoTools";
 import { PlaceCard } from "./PlaceCard";
 import { SuggestionRow } from "./SuggestionRow";
+import { UnsavedNote } from "./UnsavedNote";
 import { VoiceStory } from "./VoiceStory";
 
 interface StudioInspectorProps {
   selection: PhotoSelection;
   draft: PhotoDraft;
+  /** A text that waits for a group of photos with this one. */
+  groupDraft: TypedDraft | null;
+  onOpenGroupDraft: (draft: TypedDraft) => void;
   suggestions: PhotoSuggestions;
   dateEstimate: PhotoDateEstimate;
   eventPlace: EventPlaceDTO | null | undefined;
@@ -58,6 +63,8 @@ interface StudioInspectorProps {
 export function StudioInspector({
   selection,
   draft,
+  groupDraft,
+  onOpenGroupDraft,
   suggestions,
   dateEstimate,
   eventPlace,
@@ -181,6 +188,19 @@ export function StudioInspector({
         </>
       )}
 
+      {groupDraft && draft.isEmpty && (
+        <div className="unsaved-note" data-testid="group-draft-note">
+          <span>{fill(t.unsavedGroupTextLabel, { count: groupDraft.paths.length })}</span>
+          <button
+            type="button"
+            className="btn btn-secondary studio-compact-btn"
+            onClick={() => onOpenGroupDraft(groupDraft)}
+          >
+            {t.unsavedGroupChooseAction}
+          </button>
+        </div>
+      )}
+
       {rotation && (
         <SuggestionRow
           t={t}
@@ -242,6 +262,7 @@ export function StudioInspector({
 
       {count > 1 && <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>}
 
+      {!draft.isEmpty && <UnsavedNote t={t} onDiscard={draft.clear} />}
       <div className="studio-apply-footer">
         <button
           type="button"
