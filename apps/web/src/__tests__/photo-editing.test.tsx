@@ -144,6 +144,8 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
       case "removePhotoVoice":
         voices.delete(payload.filePath as string);
         return newState();
+      case "findBirthYears":
+        return { people: [], canAsk: false };
       case "estimatePhotoDate":
         return {
           filePath: payload.filePath,

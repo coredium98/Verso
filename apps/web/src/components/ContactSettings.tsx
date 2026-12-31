@@ -12,7 +12,7 @@ interface ContactSettingsProps {
   language: UILanguage;
 }
 
-/** Names brought from Google, Outlook or another service. The Mac app has its own. */
+/** Names and birth years brought from Google, Outlook or another service. The Mac app has its own. */
 export function ContactSettings({ t, language }: ContactSettingsProps) {
   const [contacts, setContacts] = useState<ContactListDTO | null>(null);
   const { running, error, run } = useAction<"import" | "clear">();
@@ -32,6 +32,7 @@ export function ContactSettings({ t, language }: ContactSettingsProps) {
   }, []);
 
   const count = contacts?.count ?? 0;
+  const birthYears = contacts?.birthYearCount ?? 0;
   const added = contacts?.addedCount ?? null;
 
   return (
@@ -61,6 +62,11 @@ export function ContactSettings({ t, language }: ContactSettingsProps) {
             {added !== null && (
               <span className="meta-muted">
                 {fill(t.contactsAdded, { count: formatNumber(added, language) })}
+              </span>
+            )}
+            {birthYears > 0 && (
+              <span className="meta-muted">
+                {fill(t.contactsBirthYears, { count: formatNumber(birthYears, language) })}
               </span>
             )}
           </div>

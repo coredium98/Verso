@@ -2,6 +2,26 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.39.0] - 2026-12-31
+
+### Added
+
+- **Birth years from your contacts.** A birth year helps to date a photo. Verso now looks for it in the contacts of the people who are named in your photos.
+  - The overview of a folder lists them, to confirm together. If two contacts have the same name, you choose the year. If a photo of this person is older than the birth, the line is not selected.
+  - In the clues for the year of a photo, the field is filled in advance, with the name of the contact.
+  - Nothing counts before you confirm it, and a year that you gave is never replaced.
+- A person is found by their name or their nickname. On a Mac, the family of your own card in Contacts is used too: "Mom" or "Maman" finds the contact who is your mother.
+- Files from Google, Outlook or another service (vCard, CSV) give the birth years too, also in a column named "Anniversaire" or "Date de naissance". Import your file again to add them to the contacts that Verso already knows.
+- A birthday without its year is ignored, even when Apple writes 1604 in its place. A year of two digits is ignored too: `52` can be 1952 or 2052.
+
+### Privacy
+
+- Only the year is kept, on your computer. The contacts of the Mac are read when they are needed and never copied. macOS asks for them only after you click.
+
+### Not measured
+
+- It was tried on a Mac with made-up contacts, in files written by Apple's own tool. The family of the card in Contacts is only checked by automatic tests, and nothing was tried on a real PC.
+
 ## [1.38.0] - 2026-12-31
 
 ### Added

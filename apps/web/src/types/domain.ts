@@ -171,6 +171,8 @@ export interface AnsweredQuestionnaireDTO {
 /** Names brought from another service. */
 export interface ContactListDTO {
   count: number;
+  /** How many say when they were born. */
+  birthYearCount: number;
   /** Absent when no file was read. */
   addedCount: number | null;
 }
@@ -381,6 +383,21 @@ export interface PersonLifeDTO {
   name: string;
   birthYear: number | null;
   deathYear: number | null;
+}
+
+/** The birth years that contacts give to someone. The person who uses Verso confirms one. */
+export interface BirthProposalDTO {
+  name: string;
+  /** More than one when several contacts have this name. */
+  choices: Array<{ year: number; contact: string }>;
+  /** The oldest photo of this person, when it is before one of these births. */
+  photoYear: number | null;
+}
+
+export interface BirthYearsDTO {
+  people: BirthProposalDTO[];
+  /** The Mac never asked if Verso can read its contacts, and more could be found there. */
+  canAsk: boolean;
 }
 
 /** Something clear in the photo that belongs to a time of the year. */

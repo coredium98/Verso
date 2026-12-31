@@ -138,10 +138,12 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 
 ## Contacts
 
-`crates/verso-core/src/contacts/` reads the file that another service exports: vCard 2.1 to 4.0, or a table (CSV). No account and no password are involved. Only names and nicknames are kept, in `contacts.json` beside the state file.
+`crates/verso-core/src/contacts/` reads the file that another service exports: vCard 2.1 to 4.0, or a table (CSV). No account and no password are involved. Only names, nicknames and birth years are kept, in `contacts.json` beside the state file.
 
 - Google documents its columns. Outlook writes them in its own language, so the usual names are recognized in English and in French. A file without any known column is refused with a message.
-- Importing again adds only new names.
+- Importing again adds only new names, and the birth years that were missing.
+- `births.rs` reads the year of a birthday and finds the contacts of a person: by name, by nickname, or by their place in the family. It only proposes. `findBirthYears` answers for a folder or for some people, and leaves out those whose year is known.
+- On the Mac, `AppleContactsSearch.swift` adds the birth years of Contacts and the family of the owner's card to the request. The core compares them and does not keep them.
 - On Windows, `searchContacts` answers with these names. On the Mac, they come after those of Apple Contacts.
 
 ## Other photo programs

@@ -65,7 +65,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
              "scanRuleNow", "createSubfolder", "applyRootInboxRouting",
              "executeWhitespaceCleanup", "executeSeriesAction", "executeCapitalizeFolders",
              "executeNumberExisting", "renamePhoto", "movePhotos", "trashPhotos", "undoRename", "undoLatestBatch", "clearActivity",
-             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear", "setDeathYear", "setPrintedDatesChoice",
+             "setGlobalPause", "setShowMenuBarExtra", "setLanguage", "setPreferences", "setBirthYear", "setBirthYears", "setDeathYear", "setPrintedDatesChoice",
              "createAlbum", "renameAlbum", "removeAlbum", "addPhotosToAlbum", "removePhotosFromAlbum",
              "removePhotoVoice":
             return encodeSuccess(try await folders.forwardChange(command, payload: payload.json()))
@@ -167,6 +167,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "searchContacts":
             let query: String = try payload.required("query")
             return try encodeSuccess(await daemon.exports.searchContacts(query))
+
+        case "findBirthYears":
+            let request = try payload.decode(BirthYearsRequest.self)
+            return try await encodeSuccess(daemon.exports.findBirthYears(request))
 
         case "createContact":
             let dto = try payload.decode(CreateContactPayloadDTO.self)

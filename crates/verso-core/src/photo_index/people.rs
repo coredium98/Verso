@@ -209,7 +209,7 @@ fn named_faces(photo: &MediaMetadataDTO) -> impl Iterator<Item = &FaceRegion> {
 }
 
 /// Everyone the metadata of the photo mentions, by lowercase name.
-pub(super) fn people_in(photo: &MediaMetadataDTO) -> BTreeMap<String, String> {
+pub(crate) fn people_in(photo: &MediaMetadataDTO) -> BTreeMap<String, String> {
     let names = named_faces(photo).map(|region| &region.name).chain(&photo.people);
     let names = names.map(|name| name.trim()).filter(|name| !name.is_empty());
     names.map(|name| (name.to_lowercase(), name.to_string())).collect()

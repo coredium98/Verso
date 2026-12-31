@@ -1,7 +1,13 @@
 import { estimateDismissKey, type SaveLifeYear } from "../../hooks/useDateEstimate";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { DateClueDTO, DateEstimateDTO, SeasonSign, UILanguage } from "../../types/domain";
+import type {
+  BirthProposalDTO,
+  DateClueDTO,
+  DateEstimateDTO,
+  SeasonSign,
+  UILanguage,
+} from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { LifeYearsField } from "./LifeYearsField";
@@ -16,6 +22,8 @@ interface DateEstimateCardProps {
   onAccept: (date: string) => void;
   onDismiss: (keys: string[]) => void;
   onOpen: (filePath: string) => void;
+  /** What the contacts say of people whose birth is unknown. */
+  births: BirthProposalDTO[];
   onLifeYear: SaveLifeYear;
   onError: (error: unknown) => void;
 }
@@ -28,6 +36,7 @@ export function DateEstimateCard({
   onAccept,
   onDismiss,
   onOpen,
+  births,
   onLifeYear,
   onError,
 }: DateEstimateCardProps) {
@@ -105,6 +114,7 @@ export function DateEstimateCard({
             <LifeYearsField
               key={person.name}
               person={person}
+              births={births.find(({ name }) => name === person.name)?.choices}
               t={t}
               onSave={onLifeYear}
               onError={onError}

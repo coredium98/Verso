@@ -11,6 +11,7 @@ use crate::naming::{
     SpaceIssue, SpaceIssues,
 };
 use super::timestamp::this_year;
+use super::contacts::BirthYearsRequest;
 use crate::photo_index::{
     analyze_scans, estimate_date, find_events, find_printed_dates, DateEstimate, LifeYears,
     PrintedDatesChoice, ScanAnalysis,
@@ -169,6 +170,12 @@ struct PhotoVoice {
 struct LifeYear {
     name: String,
     year: Option<i32>,
+}
+
+/// The births that the person confirmed together.
+#[derive(Deserialize)]
+struct LifeYearsRequest {
+    people: Vec<LifeYear>,
 }
 
 impl LifeYear {
@@ -348,11 +355,11 @@ impl RuleBook {
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
             "findEvents" => parse(command, payload).and_then(|r: FindingsRequest| {
-                answer(find_events(&self.library.index, &self.known_photos(&r))?)
+                answer(find_events(&self.library.index, &self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref()))?)
             }),
             "findPrintedDates" => parse(command, payload).and_then(|r: FindingsRequest| {
                 let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
-                let photos = self.known_photos(&r);
+                let photos = self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref());
                 answer(find_printed_dates(&self.library.index, &photos, &choices, &lives)?)
             }),
             "setPrintedDatesChoice" => run!(|r: PrintedDatesAnswer| self.answer_printed_dates(r)),
@@ -362,6 +369,15 @@ impl RuleBook {
                 answer(PhotoVoice { sound: sound.transpose().map_err(|e| e.to_string())?, path })
             }),
             "removePhotoVoice" => run!(|r: VoiceRequest| self.remove_voice(&r.file_path)),
+            "findBirthYears" => parse(command, payload).and_then(|r: BirthYearsRequest| {
+                let photos = r.rule_id.as_deref().map_or_else(Vec::new, |rule_id| {
+                    self.known_photos(rule_id, r.relative_subfolder_path.as_deref())
+                });
+                answer(self.find_birth_years(r, &photos)?)
+            }),
+            "setBirthYears" => run!(|r: LifeYearsRequest| self.update(|state| {
+                r.people.iter().for_each(|person| person.save(&mut state.birth_years));
+            })),
             "setBirthYear" => run!(|r: LifeYear| self.update(|state| r.save(&mut state.birth_years))),
             "setDeathYear" => run!(|r: LifeYear| self.update(|state| r.save(&mut state.death_years))),
             "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
@@ -462,9 +478,8 @@ impl RuleBook {
     }
 
     /// What was already read in the photos of an album or of a folder.
-    fn known_photos(&self, request: &FindingsRequest) -> Vec<MediaMetadataDTO> {
-        let subfolder = request.relative_subfolder_path.as_deref();
-        self.library.recall(self.list_media(&request.rule_id, subfolder, true))
+    fn known_photos(&self, rule_id: &str, subfolder: Option<&str>) -> Vec<MediaMetadataDTO> {
+        self.library.recall(self.list_media(rule_id, subfolder, true))
     }
 
     pub fn analyze_scans(&self, photos: &[MediaMetadataDTO]) -> Result<ScanAnalysis, String> {

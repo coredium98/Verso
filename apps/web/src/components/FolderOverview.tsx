@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { RunCommand } from "../hooks/usePhotoFiles";
+import { useBirthYears } from "../hooks/useBirthYears";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePrintedDates } from "../hooks/usePrintedDates";
 import { useScanInsights } from "../hooks/useScanInsights";
@@ -9,6 +10,7 @@ import type { TranslationCatalog } from "../i18n/types";
 import type { AlbumDTO, Lives, FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { computeFolderStats, isInSlice, sliceTitle, type FolderSlice } from "../utils/folderStats";
 import { listTodo, todoLabel } from "../utils/todo";
+import { BirthYears } from "./BirthYears";
 import { AIReviewQueue } from "./AIReviewQueue";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
@@ -101,6 +103,17 @@ export function FolderOverview({
   const stats = useMemo(() => computeFolderStats(items), [items]);
   const todo = useMemo(() => listTodo(items, lives), [lives, items]);
   const knownPeople = useMemo(() => stats.people.map(({ name }) => name), [stats]);
+
+  const births = useBirthYears({
+    ruleID: rule.id,
+    relativeSubfolderPath: selectedSubfolderPath,
+    items,
+    streamingMetadata,
+    lives,
+    peopleCount: stats.people.length,
+    dismissedKeys: scans.dismissedKeys,
+    dismiss: scans.dismiss,
+  });
 
   const isInOpenSlice = useCallback(
     (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, lives),
@@ -258,6 +271,14 @@ export function FolderOverview({
         runCommand={runCommand}
         onQuickLook={onQuickLook}
         onEdited={(result, notice) => void showEditOutcome(result, notice)}
+        onStatusNotice={onStatusNotice}
+        onError={onError}
+      />
+
+      <BirthYears
+        found={births}
+        t={t}
+        runCommand={runCommand}
         onStatusNotice={onStatusNotice}
         onError={onError}
       />

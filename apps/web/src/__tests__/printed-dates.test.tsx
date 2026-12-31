@@ -99,6 +99,7 @@ function open(folder: PrintedDatesFolderDTO, photos = ["1.jpg", "2.jpg", "3.jpg"
       duplicateGroups: [],
       dismissedKeys: [],
     }),
+    findBirthYears: () => ({ people: [], canAsk: false }),
     findPrintedDates: () => {
       const days = host.folder.days
         .map((day) => ({ ...day, filePaths: day.filePaths.filter((file) => !isDated(file)) }))

@@ -426,15 +426,28 @@
 
 .life-years-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
 }
 
 .life-years-name {
-  flex: 1;
+  flex: 1 0 100%;
+}
+
+.life-years-proposal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.life-years-proposal .form-row-hint {
+  align-self: stretch;
 }
 
 .life-years-row .input-field {
-  width: 76px;
+  flex: 1;
+  min-width: 0;
 }

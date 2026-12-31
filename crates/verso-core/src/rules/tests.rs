@@ -645,6 +645,56 @@ fn an_undated_photo_gets_a_period_that_births_make_shorter() {
 }
 
 #[test]
+fn proposes_the_births_of_the_contacts_for_the_people_of_the_photos() {
+    let archive = Archive::new(&["1.jpg", "2.jpg", "contacts.csv"]);
+    let table = "Name,Birthday\nJean Roy,1930-01-02\nJean Roy,1961-01-02\nPaul Roy,1999-01-02\n";
+    fs::write(archive.root.join("contacts.csv"), table).unwrap();
+    let list = archive.book.import_contacts(&archive.root.join("contacts.csv")).unwrap();
+    assert_eq!((list.count, list.birth_year_count), (3, 3));
+    let mut photos = archive.book.library.recall(archive.book.list_media(&archive.rule_id, None, true));
+    photos[0].people = ["Maman", "Jean Roy", "Inconnu"].map(String::from).into();
+    photos[0].capture_date_raw = Some("1955:07:01 12:00:00".into());
+    photos[1].people = vec!["Paul Roy".into()];
+    photos.iter_mut().for_each(|photo| photo.metadata_loaded = true);
+    archive.book.library.index.save_metadata(&photos).unwrap();
+
+    // The Mac sends its own contacts, which are not kept.
+    let mac = json!({
+        "contacts": [{ "name": "Louise Tremblay", "nickname": "", "birthYear": 1932 }],
+        "relations": [{ "words": ["Mother", "mère"], "name": "Louise Tremblay" }],
+        "canAsk": false,
+    });
+    let expected = json!({ "canAsk": false, "people": [
+        { "name": "Jean Roy", "photoYear": 1955, "choices": [
+            { "year": 1930, "contact": "Jean Roy" }, { "year": 1961, "contact": "Jean Roy" },
+        ] },
+        { "name": "Maman", "photoYear": null, "choices": [{ "year": 1932, "contact": "Louise Tremblay" }] },
+        { "name": "Paul Roy", "photoYear": null, "choices": [{ "year": 1999, "contact": "Paul Roy" }] },
+    ] });
+    assert_eq!(archive.call("findBirthYears", mac), expected);
+
+    let people = json!([{ "name": "Maman", "year": 1932 }, { "name": "Jean Roy", "year": 1930 }]);
+    archive.call("setBirthYears", json!({ "people": people }));
+    archive.call("setDeathYear", json!({ "name": "Paul Roy", "year": 1980 }));
+    let births = archive.book.read(|state| state.birth_years.clone());
+    assert_eq!(births, [("jean roy".to_string(), 1930), ("maman".to_string(), 1932)].into());
+    let unknown = json!({ "canAsk": true, "people": [] });
+    assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), unknown);
+    // The contact who was born after the death is someone else.
+    let nothing = json!({ "canAsk": false, "people": [] });
+    assert_eq!(archive.call("findBirthYears", json!({})), nothing);
+
+    archive.call("setDeathYear", json!({ "name": "Paul Roy", "year": null }));
+    archive.book.library.index.dismiss(&["birth:paul roy".into()]).unwrap();
+    assert_eq!(archive.call("findBirthYears", json!({})), nothing);
+    // Nothing is left to look for in the contacts of the Mac, except for the unknown person.
+    archive.call("setBirthYear", json!({ "name": "Inconnu", "year": 1950 }));
+    assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), nothing);
+    let asked = archive.book.call("findBirthYears", &json!({ "names": ["Paul Roy"] })).unwrap().unwrap();
+    assert_eq!(asked["people"][0]["choices"][0]["year"], 1999);
+}
+
+#[test]
 fn one_answer_serves_the_printed_dates_of_a_folder() {
     let files = ["Lac/1.jpg", "Lac/2.jpg", "Lac/3.jpg", "Lac/Été/1.jpg", "Lac/Été/2.jpg", "Lac/Été/3.jpg"];
     let archive = Archive::new(&files);

@@ -33,7 +33,7 @@ interface DateCardProps {
 export function DateCard({
   draft,
   suggestions,
-  dateEstimate: { estimate, setLifeYear },
+  dateEstimate: { estimate, births, setLifeYear },
   problem,
   isMissing,
   language,
@@ -137,6 +137,7 @@ export function DateCard({
           onAccept={setDate}
           onDismiss={onDismiss}
           onOpen={onOpen}
+          births={births}
           onLifeYear={setLifeYear}
           onError={onError}
         />
