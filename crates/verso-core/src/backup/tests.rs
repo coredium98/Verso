@@ -49,9 +49,14 @@ impl Home {
 
     fn finish(&self, job: Job) -> Outcome {
         self.backup.start(job).unwrap();
-        let start = Instant::now();
-        while self.backup.status(&[]).progress.is_some() {
-            assert!(start.elapsed() < Duration::from_secs(20), "the backup did not end");
+        // A slow disk only takes longer. A run that is stuck shows the same progress for a long time.
+        let (mut seen, mut since) = (None, Instant::now());
+        while let Some(progress) = self.backup.status(&[]).progress {
+            let now = Some((progress.done_count, progress.done_bytes));
+            if seen != now {
+                (seen, since) = (now, Instant::now());
+            }
+            assert!(since.elapsed() < Duration::from_secs(20), "the backup is stuck at {now:?}");
             thread::sleep(Duration::from_millis(5));
         }
         self.backup.status(&[]).last.unwrap()
