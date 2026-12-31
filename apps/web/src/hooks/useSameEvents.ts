@@ -1,13 +1,23 @@
 import { useCallback, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
-import type { EventGroupDTO, EventsDTO, MediaMetadataDTO } from "../types/domain";
+import type { EventGroupDTO, EventsDTO, KeyPhotoDTO, MediaMetadataDTO } from "../types/domain";
 import { placeDismissKey } from "../utils/aiPredictions";
-import { hasPhotoPlace } from "../utils/photoFields";
+import { hasPhotoDate, hasPhotoPlace } from "../utils/photoFields";
 import { useFolderFindings, type FolderFindingsOptions } from "./useFolderFindings";
 import { useScopedState } from "./useScopedState";
 
 export interface SameEvent extends Omit<EventGroupDTO, "filePaths"> {
   photos: MediaMetadataDTO[];
+}
+
+/** The photo that says the most about an event where nobody knows when, or where. */
+export interface KeyPhoto {
+  filePath: string;
+  event: SameEvent;
+  /** No photo of the event has a date. */
+  missesDate: boolean;
+  /** No photo of the event has a place. */
+  missesPlace: boolean;
 }
 
 interface SameEventsOptions extends FolderFindingsOptions {
@@ -18,7 +28,14 @@ interface SameEventsOptions extends FolderFindingsOptions {
 /** An event has more photos than two that look alike. The core uses the same number. */
 const FEWEST_PHOTOS = 3;
 
-const NOTHING: EventsDTO = { groups: [], unclearFolders: [] };
+const NOTHING: EventsDTO = { groups: [], unclearFolders: [], keyPhotos: [] };
+
+const keyPhotoDismissKey = (filePath: string) => `key_photo:${filePath}`;
+
+/** What is still asked about an event. An answer or an undo changes it. */
+function questionOf({ event, missesDate, missesPlace }: KeyPhoto): string {
+  return `${event.groupID}::${missesDate}::${missesPlace}`;
+}
 
 function readEvents(folder: { ruleID: string; relativeSubfolderPath: string | null }) {
   return versoBridge.invoke("findEvents", folder);
@@ -31,15 +48,26 @@ function readEvents(folder: { ruleID: string; relativeSubfolderPath: string | nu
 export function useSameEvents({ dismissedKeys, dismiss, ...folder }: SameEventsOptions) {
   const { ruleID, relativeSubfolderPath, items } = folder;
   const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}`;
-  const [{ groups, unclearFolders }, setFound] = useScopedState<EventsDTO>(scopeKey, NOTHING);
-  // A place that is added to one photo can serve the others of its event.
-  const locatedCount = useMemo(() => items.filter(hasPhotoPlace).length, [items]);
-  useFolderFindings(folder, readEvents, setFound, locatedCount);
+  const [{ groups, unclearFolders, keyPhotos: keys }, setFound] = useScopedState<EventsDTO>(
+    scopeKey,
+    NOTHING,
+  );
+  // A date or a place that is added to one photo can serve the others of its event.
+  const knownCount = useMemo(
+    () => items.filter(hasPhotoDate).length + items.filter(hasPhotoPlace).length,
+    [items],
+  );
+  useFolderFindings(folder, readEvents, setFound, knownCount);
   /** Photos with an answer. A list that was asked for before the answer must not bring them back. */
   const [answered, setAnswered] = useState<Set<string>>(new Set());
 
+  /** The key photo that has just received an answer: its event stays open until it is checked. */
+  const [answering, setAnswering] = useScopedState<KeyPhotoDTO | null>(scopeKey, null);
+  /** Questions that the person has already seen. */
+  const [passed, setPassed] = useScopedState<string[]>(scopeKey, []);
+
+  const byPath = useMemo(() => new Map(items.map((item) => [item.filePath, item])), [items]);
   const events = useMemo<SameEvent[]>(() => {
-    const byPath = new Map(items.map((item) => [item.filePath, item]));
     return groups
       .filter(({ isConfirmed, filePaths, place }) =>
         isConfirmed
@@ -51,7 +79,30 @@ export function useSameEvents({ dismissedKeys, dismiss, ...folder }: SameEventsO
         photos: filePaths.flatMap((path) => byPath.get(path) ?? []),
       }))
       .filter(({ isConfirmed, photos }) => isConfirmed || photos.length >= FEWEST_PHOTOS);
-  }, [answered, dismissedKeys, groups, items]);
+  }, [answered, byPath, dismissedKeys, groups]);
+
+  const { keyPhotos, checked } = useMemo(() => {
+    const read = ({ filePath, event: { filePaths, ...group } }: KeyPhotoDTO): KeyPhoto => {
+      const photos = filePaths.flatMap((path) => byPath.get(path) ?? []);
+      return {
+        filePath,
+        event: { ...group, photos },
+        missesDate: !photos.some(hasPhotoDate),
+        missesPlace: !photos.some(hasPhotoPlace),
+      };
+    };
+    const isOpen = ({ event: { filePaths } }: KeyPhotoDTO) =>
+      !filePaths.some((path) => answered.has(path) || dismissedKeys.has(keyPhotoDismissKey(path)));
+    return {
+      keyPhotos: keys
+        .filter(isOpen)
+        .map(read)
+        .filter((key) => key.missesDate || key.missesPlace)
+        .filter((key) => key.event.photos.length >= FEWEST_PHOTOS)
+        .filter((key) => !passed.includes(questionOf(key))),
+      checked: answering && read(answering),
+    };
+  }, [answered, answering, byPath, dismissedKeys, keys, passed]);
 
   /** The photos that can receive the place of their event: no other rule gives them one. */
   const placedPaths = useMemo(
@@ -86,7 +137,31 @@ export function useSameEvents({ dismissedKeys, dismiss, ...folder }: SameEventsO
     [dismiss],
   );
 
-  return { events, unclearFolders, placedPaths, answer, hide, leaveWithoutPlace };
+  /** The person dated or located a photo of this event: the others can now receive it. */
+  const check = ({ filePath, event: { photos, ...group } }: KeyPhoto) =>
+    setAnswering({
+      filePath,
+      event: { ...group, filePaths: photos.map((photo) => photo.filePath) },
+    });
+
+  /** The event was checked, or its window was closed. The same question is not asked again. */
+  const pass = () => {
+    if (checked) setPassed((known) => [...known, questionOf(checked)]);
+    setAnswering(null);
+  };
+
+  /** Nobody can say when or where: this event is never asked about again. */
+  const giveUp = ({ filePath }: KeyPhoto) => dismiss([keyPhotoDismissKey(filePath)]);
+
+  return {
+    events,
+    unclearFolders,
+    placedPaths,
+    answer,
+    hide,
+    leaveWithoutPlace,
+    key: { photos: keyPhotos, checked, check, pass, giveUp },
+  };
 }
 
 export type SameEventsFound = ReturnType<typeof useSameEvents>;

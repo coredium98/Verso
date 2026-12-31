@@ -337,6 +337,14 @@ export interface EventsDTO {
    * for the folder of the rule itself.
    */
   unclearFolders: string[];
+  /** The photos to date or to locate first, one per event. */
+  keyPhotos: KeyPhotoDTO[];
+}
+
+export interface KeyPhotoDTO {
+  /** The easiest photo of the event to recognize. */
+  filePath: string;
+  event: EventGroupDTO;
 }
 
 export type DayOrder = "dayFirst" | "monthFirst";

@@ -6,6 +6,7 @@
 mod dating;
 mod event_model;
 mod events;
+mod key_photos;
 mod look;
 mod people;
 mod printed_dates;
@@ -19,6 +20,7 @@ mod testing;
 
 pub use dating::{estimate_date, DateEstimate, LifeYears, Lives};
 pub use events::{find_event_place, find_events, EventClue, EventGroup, EventPlace, Events};
+pub use key_photos::KeyPhoto;
 pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
 pub(crate) use people::people_in;

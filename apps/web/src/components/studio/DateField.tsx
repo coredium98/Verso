@@ -1,0 +1,72 @@
+import { useRef } from "react";
+import type { TranslationCatalog } from "../../i18n/types";
+import type { ParsedDateResult } from "../../utils/dateParser";
+import { SfIcon } from "../SfIcons";
+
+interface DateFieldProps {
+  date: string;
+  /** What Verso understands. */
+  parsedDate: ParsedDateResult | null;
+  onChange: (date: string) => void;
+  t: TranslationCatalog;
+}
+
+/** Any way to write a date, or the calendar, with what Verso understands. */
+export function DateField({ date, parsedDate, onChange, t }: DateFieldProps) {
+  const calendarRef = useRef<HTMLInputElement | null>(null);
+  const openCalendar = () => {
+    const input = calendarRef.current;
+    if (!input) return;
+    if (typeof input.showPicker === "function") return input.showPicker();
+    input.focus();
+    input.click();
+  };
+
+  return (
+    <>
+      <div className="studio-date-row">
+        <input
+          type="text"
+          className="input-field"
+          style={{ flex: 1 }}
+          aria-label={t.studioWhenHeading}
+          placeholder={t.studioDateInputPlaceholder}
+          value={date}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button
+          type="button"
+          className="glass-icon-btn studio-calendar-icon-btn"
+          title={t.studioPickDateCalendarTitle}
+          aria-label={t.studioPickDateCalendarTitle}
+          onClick={openCalendar}
+        >
+          <SfIcon name="calendar" size={15} />
+        </button>
+        <input
+          ref={calendarRef}
+          type="date"
+          className="studio-hidden-date"
+          min="1850-01-01"
+          max="2099-12-31"
+          tabIndex={-1}
+          onChange={(event) => {
+            if (event.target.value) onChange(event.target.value);
+          }}
+        />
+      </div>
+      {date.trim().length === 0 ? (
+        <span className="form-row-hint" title={t.studioScanPreservedNote}>
+          {t.studioDateExamplesHint}
+        </span>
+      ) : parsedDate ? (
+        <div className="studio-date-parsed">
+          <span>✓ {parsedDate.displayLabel}</span>
+          <span className="studio-date-precision">{parsedDate.precisionLabel}</span>
+        </div>
+      ) : (
+        <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
+      )}
+    </>
+  );
+}

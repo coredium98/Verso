@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
@@ -10,6 +9,7 @@ import { formatExistingExifDate } from "../../utils/dateParser";
 import type { DateProblem } from "../../utils/photoDates";
 import { SfIcon } from "../SfIcons";
 import { DateEstimateCard } from "./DateEstimateCard";
+import { DateField } from "./DateField";
 import { LifeYearsField } from "./LifeYearsField";
 import { SuggestionRow } from "./SuggestionRow";
 
@@ -43,17 +43,8 @@ export function DateCard({
   onOpen,
   onError,
 }: DateCardProps) {
-  const calendarRef = useRef<HTMLInputElement | null>(null);
   const { date, setDate, parsedDate } = draft;
   const isEmpty = date.trim().length === 0;
-
-  const openCalendar = () => {
-    const input = calendarRef.current;
-    if (!input) return;
-    if (typeof input.showPicker === "function") return input.showPicker();
-    input.focus();
-    input.click();
-  };
 
   return (
     <div className="grouped-tray studio-card">
@@ -75,49 +66,7 @@ export function DateCard({
           )}
         </div>
       )}
-      <div className="studio-date-row">
-        <input
-          type="text"
-          className="input-field"
-          style={{ flex: 1 }}
-          placeholder={t.studioDateInputPlaceholder}
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-        />
-        <button
-          type="button"
-          className="glass-icon-btn studio-calendar-icon-btn"
-          title={t.studioPickDateCalendarTitle}
-          aria-label={t.studioPickDateCalendarTitle}
-          onClick={openCalendar}
-        >
-          <SfIcon name="calendar" size={15} />
-        </button>
-        <input
-          ref={calendarRef}
-          type="date"
-          className="studio-hidden-date"
-          min="1850-01-01"
-          max="2099-12-31"
-          tabIndex={-1}
-          onChange={(event) => {
-            if (event.target.value) setDate(event.target.value);
-          }}
-        />
-      </div>
-
-      {isEmpty ? (
-        <span className="form-row-hint" title={t.studioScanPreservedNote}>
-          {t.studioDateExamplesHint}
-        </span>
-      ) : parsedDate ? (
-        <div className="studio-date-parsed">
-          <span>✓ {parsedDate.displayLabel}</span>
-          <span className="studio-date-precision">{parsedDate.precisionLabel}</span>
-        </div>
-      ) : (
-        <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
-      )}
+      <DateField date={date} parsedDate={parsedDate} onChange={setDate} t={t} />
 
       {isEmpty && isMissing && (
         <DateSuggestion

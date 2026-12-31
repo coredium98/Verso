@@ -744,6 +744,18 @@ export const frCatalog: TranslationCatalog = {
   printedDatesDoneNotice: "{count} photo(s) datée(s) avec la date imprimée.",
   suggestionUnclearDateLabel: "Date imprimée qui se lit de deux façons :",
   clueProofPrinted: "imprimée",
+  keyPhotosTitle: "{count} photo(s) à dater ou à situer en premier",
+  keyPhotosDetail:
+    "Une réponse peut servir aux autres photos du même événement ({count} photo(s) en tout).",
+  keyPhotoDateReason: "Si tu dates celle-ci, {count} autre(s) photo(s) peuvent recevoir la date.",
+  keyPhotoPlaceReason: "Si tu situes celle-ci, {count} autre(s) photo(s) peuvent recevoir le lieu.",
+  keyPhotoBothReason:
+    "Si tu dates ou situes celle-ci, {count} autre(s) photo(s) peuvent recevoir ta réponse.",
+  keyPhotoOthers: "Autres photos du même événement",
+  keyPhotoOthersHint: "Clique sur une autre photo si elle te dit plus.",
+  keyPhotoSave: "Enregistrer et continuer",
+  keyPhotoUnknown: "Je ne sais pas",
+  keyPhotoSaved: "Photo enregistrée.",
   sameEventsHeading: "Même événement",
   sameEventsSubtitle:
     "Ces photos semblent venir du même moment. Vérifie-les, puis donne-leur un album, une date et un lieu.",

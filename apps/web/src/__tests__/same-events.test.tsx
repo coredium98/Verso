@@ -138,7 +138,7 @@ function open(
             place: placeOf(filePaths),
           };
           const answers: Record<string, unknown> = {
-            findEvents: { groups: [group], unclearFolders: [], ...found },
+            findEvents: { groups: [group], unclearFolders: [], keyPhotos: [], ...found },
             applyMetadataBatch: { updatedCount: 1, failedCount: 0, canUndoMetadata: true },
             answerEvent: null,
           };

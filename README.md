@@ -46,6 +46,7 @@ Designed for both automated media folders and large family photo digitization ar
 ### Folder Overview (`Aperçu`) & Automated Organization (`Organisation`)
 
 - **One list, "To do"**: Impossible dates, printed dates, events, faces, birth years, suggestions and touch-ups, the most useful first. Each row opens its tool, and nothing moves while you work.
+- **Photos to date or to locate first**: One photo for each big event without a date or a place, the easiest one to recognize. After your answer, Verso offers it to the other photos of the event, then shows the next one.
 - **Adaptive parent & subfolder analytics**: How many photos have a date, a place, people and a story, with one click to those that have none, then top places, yearly timeline, circular people portraits, biometric face clusters, and visual duplicate groups.
 - **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no `WKWebView` in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU).
 - **Recursive subfolder discovery & safe batch stamping**: Automatically discovers nested subfolders, displays individual photo grids with `Numbered` / `Unnumbered` status badges, supports whitespace trimming, folder capitalization, multi-series organization, smart root inbox routing, and full batch Undo.
