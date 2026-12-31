@@ -1,6 +1,6 @@
-"""What 1.37.1 really contains: the settings of 1.37.0 and the new first year. Measured after the exam, on opened people.
+"""The settings of 1.37.0 with the new first year, which was dropped after this. Measured after the exam, on opened people.
 
-python3 shipped.py <mac|win|arc>       The copy `next` must hold the final code. It decides nothing."""
+python3 shipped.py <mac|win|arc>       The copy `next` must hold that code. It decides nothing."""
 
 import core
 from core import *

@@ -23,7 +23,7 @@ The interval is the one of the difference with 1.37.0. **Answers shorter than 10
 - **Why Windows was right less often.** It uses the settings of its former model, which hardly look at the likeness of two faces. The answer stays near the middle of the known photos.
 - **AuraFace and both files of ArcFace see people get older in the same way.** One setting would do for all.
 - **Portraits hide what real events show.** A change that looked free on portraits cost 6 points of useful answers in folders of a few years. Both are needed.
-- **The oldest photos stay out of reach.** When every date is more than 10 years later, no trial found the right year.
+- **The oldest photos stay out of reach.** When every date is more than 10 years later, no trial found the right year. Letting the years start earlier only made a Mac answer less often, so it was dropped too.
 - **Always look at the name of the model.** The Mac was first read by the wrong one, because of the folder where a script was started. The rehearsal had shown it, and nobody looked. [Amendment 10](AMENDMENTS.md).
 
 ## Limits
@@ -43,4 +43,4 @@ Public figures, not a family. One photo for each year and about 10 dated photos 
 | `freeze.sh`, `read.sh`, `windows_index.rs`  | Freeze, then let Verso itself read the photos                 |
 | `exam.py`, `exam_mac.py`                    | The exam, and the Mac read with the right model               |
 | `new_settings.patch`                        | The settings that were refused                                |
-| `shipped.py`, `old_photos.py`, `clothes.py` | What the corrections of the code change                       |
+| `shipped.py`, `old_photos.py`, `clothes.py` | What a new first year or the clothes change                   |

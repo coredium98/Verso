@@ -7,7 +7,6 @@ All notable changes to Verso are documented in this file.
 ### Fixed
 
 - **On Windows, the portraits show the face again.** Verso kept the corner of a face where it should have kept its middle, so a portrait was cut beside the face, and the colors of the clothes were read at the wrong place. The photos are read once more, in the background, and the names that you gave stay. The place of a face that was saved in a photo with 1.37.0 stays a little to the side, and its name still goes to the right face. A person that you had refused with 1.37.0 may be proposed once more.
-- A photo without a date can now be older than the other ones: the possible years start at the birth of the person, when you entered it, and otherwise 20 years before the oldest dated photo instead of 10.
 - A year to come is never read on a printed date. The limit was the year 2029.
 - On a Mac, `'14 8 12` printed on a photo is read as August 12, 2014, like on Windows, and not as August 14, 2012: the apostrophe marks the year.
 
