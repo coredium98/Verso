@@ -1,0 +1,40 @@
+--- a/crates/verso-core/src/photo_index/dating.rs
++++ b/crates/verso-core/src/photo_index/dating.rs
+@@ -195,6 +195,11 @@
+     (-0.5 * distance * distance).exp()
+ }
+ 
++thread_local! {
++    /// Study 8: how likely each year is, from the age of the face. First year, then the likelihoods.
++    pub static AGE: std::cell::RefCell<Option<(i32, Vec<f64>)>> = const { std::cell::RefCell::new(None) };
++}
++
+ /// Estimates the date of `path` from `photos`, which holds every known photo.
+ pub fn estimate_date(
+     index: &PhotoIndex,
+@@ -215,7 +220,11 @@
+     names_of_event.retain(|key, _| !recognized.names.contains_key(key));
+     let others = LifeLimits::of(&names_of_event, lives);
+ 
+-    let years = Years::around(&dated, own.death.as_ref(), this_year);
++    let mut years = Years::around(&dated, own.death.as_ref(), this_year);
++    let age = AGE.with(|age| age.borrow().clone());
++    if let Some((first, _)) = &age {
++        years = Years((*years.0.start()).min(*first)..=this_year);
++    }
+     let first_year = *years.0.start();
+ 
+     let scenes = scene_clue(index, target, &dated, &years)?;
+@@ -229,6 +238,12 @@
+     }).map(|(clue, _)| clue));
+     clues.extend(faces);
+     clues.extend(folder_clue(target, &dated, &years));
++    if let Some((first, of_year)) = &age {
++        let likelihood = years.likelihood(|year| {
++            usize::try_from(year - first).ok().and_then(|k| of_year.get(k)).copied().unwrap_or(0.0)
++        });
++        clues.push(Clue { kind: ClueKind::Face, names: Vec::new(), votes: Vec::new(), likelihood });
++    }
+     let has_solid_clue = !clues.is_empty();
+     clues.extend(print_clue(index, target, &dated, &years)?);
+ 
