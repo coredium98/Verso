@@ -2,6 +2,17 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.41.0] - 2026-12-31
+
+### Added
+
+- **The years of a place, for information.** An undated photo of the chalet now shows the dated photos of the same chalet in other folders, such as "5 dated photos of the same place (Chalet, Magog), mostly between 1974 and 1979". You can open each of them.
+- Verso stays silent when the place was visited over a whole life, when fewer than 3 dated photos show it, or when only the city is known.
+
+### Not measured
+
+- This clue never changes the proposed period. Our public photos have almost no position, so nobody knows yet how often it is right.
+
 ## [1.40.0] - 2026-12-31
 
 ### Added

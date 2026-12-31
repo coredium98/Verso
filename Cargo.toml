@@ -3,7 +3,7 @@ members = ["crates/verso-core", "crates/verso-ffi", "apps/desktop-tauri"]
 resolver = "2"
 
 [workspace.package]
-version = "1.40.0"
+version = "1.41.0"
 edition = "2021"
 license = "MIT"
 

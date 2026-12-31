@@ -6,6 +6,7 @@
 use super::events::same_event;
 use super::people::{analyze_people, people_in, region_of, tells_people_apart};
 use super::printed_dates::printed_on;
+use super::shared_place::PreciseSpot;
 use super::season::{season_signs, SeasonSign};
 use super::PhotoIndex;
 use crate::local_faces::AURAFACE_ID;
@@ -53,6 +54,8 @@ pub enum ClueKind {
     Face,
     /// Photos of the same folder.
     Folder,
+    /// Photos of the same precise place. It never changes the period.
+    Place,
     /// Photos with the same shape and the same colors.
     Print,
     /// The birth of someone in the photo.
@@ -255,9 +258,16 @@ pub fn estimate_date(
     });
 
     let mut described: Vec<DateClue> = match &period {
-        Some(period) => clues.iter().map(|clue| describe(clue, period)).collect(),
+        Some(period) => clues.iter().map(|clue| describe(clue, Some(period))).collect(),
         None => Vec::new(),
     };
+    // Nobody measured it, so the person only reads it.
+    let place = place_clue(target, photos, &event, &dated);
+    described.extend(place.map(|(clue, main)| DateClue {
+        first_year: *main.start(),
+        last_year: *main.end(),
+        ..describe(&clue, period.as_ref())
+    }));
     if period.is_some() {
         // Only what says more than the people of the photo itself.
         let closer = others.within(&own);
@@ -351,9 +361,11 @@ fn shortest_period(likelihood: &[f64]) -> Option<(usize, usize, usize)> {
     None
 }
 
-fn describe(clue: &Clue, period: &EstimatedPeriod) -> DateClue {
+fn describe(clue: &Clue, period: Option<&EstimatedPeriod>) -> DateClue {
     let is_near = |vote: &&Vote| {
-        (period.earliest_year - 1..=period.latest_year + 1).contains(&vote.dated.year)
+        period.is_none_or(|period| {
+            (period.earliest_year - 1..=period.latest_year + 1).contains(&vote.dated.year)
+        })
     };
     let weight = |votes: &mut dyn Iterator<Item = &Vote>| votes.map(|v| v.weight).sum::<f64>();
     let all = weight(&mut clue.votes.iter());
@@ -697,8 +709,6 @@ fn folder_clue<'a>(
     years: &Years,
 ) -> Option<Clue<'a>> {
     const FEWEST_PHOTOS: usize = 2;
-    /// A folder of one time has most of its photos this close to the middle one.
-    const YEARS_AROUND: i32 = 5;
     let folder = Path::new(&target.file_path).parent();
     let is_beside = |d: &&Dated| Path::new(&d.photo.file_path).parent() == folder;
     let votes: Vec<Vote> =
@@ -706,14 +716,45 @@ fn folder_clue<'a>(
     // The photos directly in the watched folder usually have nothing in common.
     let is_named = !target.relative_folder.trim().is_empty();
     // "Family", from 1932 to 2025, says nothing about the year of one of its photos.
-    let mut found: Vec<i32> = votes.iter().map(|vote| vote.dated.year).collect();
-    found.sort_unstable();
-    let middle = found.get(found.len() / 2).copied()?;
-    let close = found.iter().filter(|&&year| (year - middle).abs() <= YEARS_AROUND).count();
-    let is_of_one_time = close * 4 >= found.len() * 3;
+    let is_of_one_time = main_years(&votes).is_some();
     let trust = Trust { years: 1.5, doubt: 0.15, strength: 1.0 };
     clue(ClueKind::Folder, Vec::new(), votes, years, &trust)
         .filter(|clue| is_named && is_of_one_time && clue.votes.len() >= FEWEST_PHOTOS)
+}
+
+/// The years of most of the photos, when they are close to the middle one. `None` when the photos
+/// come from too many years.
+fn main_years(votes: &[Vote]) -> Option<RangeInclusive<i32>> {
+    const YEARS_AROUND: i32 = 5;
+    let mut years: Vec<i32> = votes.iter().map(|vote| vote.dated.year).collect();
+    years.sort_unstable();
+    let middle = years.get(years.len() / 2).copied()?;
+    let count = years.len();
+    years.retain(|year| (year - middle).abs() <= YEARS_AROUND);
+    (years.len() * 4 >= count * 3).then(|| years[0]..=years[years.len() - 1])
+}
+
+/// The dated photos of the same chalet or the same church, in other folders. A place where the
+/// family went all its life says nothing.
+fn place_clue<'a>(
+    target: &MediaMetadataDTO,
+    photos: &[MediaMetadataDTO],
+    event: &[&MediaMetadataDTO],
+    dated: &'a [Dated<'a>],
+) -> Option<(Clue<'a>, RangeInclusive<i32>)> {
+    const FEWEST_PHOTOS: usize = 3;
+    let place = PreciseSpot::of(target, photos)?;
+    // Its folder and its event already speak for these ones.
+    let folder = Path::new(&target.file_path).parent();
+    let is_known = |photo: &MediaMetadataDTO| {
+        Path::new(&photo.file_path).parent() == folder
+            || event.iter().any(|member| member.file_path == photo.file_path)
+    };
+    let votes = dated.iter().filter(|d| !is_known(d.photo) && place.holds(d.photo));
+    let votes: Vec<Vote> = votes.map(|dated| Vote { dated, weight: 1.0 }).collect();
+    let main = main_years(&votes).filter(|_| votes.len() >= FEWEST_PHOTOS)?;
+    let names = place.name().into_iter().collect();
+    Some((Clue { kind: ClueKind::Place, names, votes, likelihood: Vec::new() }, main))
 }
 
 /// Shape and colors of a print, which follow the fashion and the film of its time.
@@ -1028,6 +1069,63 @@ mod tests {
         assert_eq!(period.best_year, 1984);
         let mixed = clues(&[1932, 1950, 1968, 1969, 1970, 1990, 2010, 2025]);
         assert_eq!((mixed.period, mixed.clues), (None, Vec::new()));
+    }
+
+    /// Photos of the chalet of Magog, each in its own folder.
+    fn at_the_chalet(years: &[i32]) -> Vec<MediaMetadataDTO> {
+        let at = |photo| MediaMetadataDTO {
+            sublocation: Some("Chalet".to_string()),
+            city: Some("Magog".to_string()),
+            ..photo
+        };
+        let others = years.iter().enumerate().map(|(number, year)| {
+            at(dated(photo(&format!("/album/{number}/a.jpg")), &format!("{year}:07:03")))
+        });
+        [at(photo("/album/x/x.jpg"))].into_iter().chain(others).collect()
+    }
+
+    #[test]
+    fn a_place_is_told_but_never_changes_the_period() {
+        let test = TestIndex::new();
+        let photos = at_the_chalet(&[1974, 1975, 1977, 1979, 2019]);
+        let found = estimate(&test, "/album/x/x.jpg", &photos, &[]);
+        assert_eq!((found.period, found.clues.len()), (None, 1));
+        let clue = &found.clues[0];
+        assert_eq!((clue.kind, clue.photo_count, clue.agrees), (ClueKind::Place, 5, true));
+        assert_eq!(clue.names, ["Chalet, Magog"]);
+        // The wrong date is counted, but does not stretch the years of the others.
+        assert_eq!((clue.first_year, clue.last_year), (1974, 1979));
+        // With a folder of another time, the period stays the same with and without the place.
+        let folder = |photos: Vec<MediaMetadataDTO>| {
+            let beside = [1990, 1991, 1991].iter().enumerate();
+            let beside = beside.map(|(number, year)| {
+                dated(photo(&format!("/album/x/{number}.jpg")), &format!("{year}:07:03"))
+            });
+            photos.into_iter().chain(beside).collect::<Vec<_>>()
+        };
+        let mut nowhere = photos.clone();
+        (nowhere[0].sublocation, nowhere[0].city) = (None, None);
+        let told = estimate(&test, "/album/x/x.jpg", &folder(photos), &[]);
+        let silent = estimate(&test, "/album/x/x.jpg", &folder(nowhere), &[]);
+        assert!(told.period.is_some());
+        assert_eq!(told.period, silent.period);
+        assert!(clue_of(&silent, ClueKind::Place).is_none());
+        assert!(!clue_of(&told, ClueKind::Place).unwrap().agrees);
+    }
+
+    #[test]
+    fn a_place_says_nothing_about_a_whole_life_or_from_too_few_photos() {
+        let test = TestIndex::new();
+        let is_told = |photos: &[MediaMetadataDTO]| {
+            !estimate(&test, "/album/x/x.jpg", photos, &[]).clues.is_empty()
+        };
+        assert!(is_told(&at_the_chalet(&[1974, 1975, 1977])));
+        assert!(!is_told(&at_the_chalet(&[1974, 1975])));
+        assert!(!is_told(&at_the_chalet(&[1950, 1962, 1974, 1986, 1998, 2010])));
+        // The folder already tells about its own photos.
+        let mut beside = at_the_chalet(&[1974, 1975, 1977]);
+        beside[1].file_path = "/album/x/a.jpg".to_string();
+        assert!(clue_of(&estimate(&test, "/album/x/x.jpg", &beside, &[]), ClueKind::Place).is_none());
     }
 
     #[test]

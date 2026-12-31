@@ -7,6 +7,7 @@ use crate::metadata::{GPSCoordinate, MediaMetadataDTO};
 use crate::naming::text::search_key;
 use serde::Serialize;
 use std::cmp::Reverse;
+use std::collections::HashSet;
 
 /// Two positions this close are one place: a house and its garden, a church and its square.
 const SAME_SPOT_METERS: f64 = 200.0;
@@ -71,6 +72,13 @@ pub(super) fn has_place(photo: &MediaMetadataDTO) -> bool {
     !PlaceChoice::of(photo).is_empty()
 }
 
+/// Without accents, case or punctuation.
+fn name_key(name: &str) -> String {
+    let key = search_key(name);
+    let words = key.split(|letter: char| !letter.is_alphanumeric());
+    words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// Some photos of one place.
 struct Spot {
     place: PlaceChoice,
@@ -88,13 +96,8 @@ impl Spot {
         if place.is_empty() {
             return None;
         }
-        let words = |name: &str| {
-            let key = search_key(name);
-            let words = key.split(|letter: char| !letter.is_alphanumeric());
-            words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
-        };
         let texts = place.fields().into_iter().flatten();
-        let names = texts.flat_map(|text| text.split(',')).map(words);
+        let names = texts.flat_map(|text| text.split(',')).map(name_key);
         let names: Vec<String> = names.filter(|name| !name.is_empty()).collect();
         let level = place.fields().iter().position(|field| field.is_some()).unwrap_or_default();
         let area = place.gps.as_ref().map(Area::at).unwrap_or_default();
@@ -221,6 +224,57 @@ pub fn find_shared_place(photos: &[&MediaMetadataDTO]) -> Option<SharedPlace> {
     (!choices.is_empty()).then_some(SharedPlace { choices, is_sure, missing })
 }
 
+/// The precise place of one photo: a chalet or a church, never a whole city.
+pub(super) struct PreciseSpot {
+    spot: Spot,
+    /// The names of cities, provinces and countries in all the photos.
+    wide_names: HashSet<String>,
+}
+
+impl PreciseSpot {
+    pub(super) fn of(photo: &MediaMetadataDTO, photos: &[MediaMetadataDTO]) -> Option<Self> {
+        let spot = Spot::of(photo)?;
+        if spot.names.is_empty() {
+            return Some(Self { spot, wide_names: HashSet::new() });
+        }
+        let wide = photos.iter().flat_map(|photo| [&photo.city, &photo.state, &photo.country]);
+        let wide_names = wide.flatten().map(|name| name_key(name)).collect();
+        let place = Self { spot, wide_names };
+        place.is_precise(&place.spot).then_some(place)
+    }
+
+    /// The position of a photo with only a city can be the middle of that city: Verso writes it when
+    /// the person chooses the city in the list. A city typed by hand is in the field of the chalets.
+    fn is_precise(&self, spot: &Spot) -> bool {
+        let Some(name) = spot.names.first() else {
+            return spot.area.is_known();
+        };
+        spot.place.sublocation.is_some() && !self.wide_names.contains(name)
+    }
+
+    pub(super) fn holds(&self, photo: &MediaMetadataDTO) -> bool {
+        let Some(other) = Spot::of(photo).filter(|other| self.is_precise(other)) else {
+            return false;
+        };
+        let (ours, theirs) = (&self.spot.names, &other.names);
+        let is_named = !ours.is_empty() && !theirs.is_empty();
+        if self.spot.area.is_known() && other.area.is_known() {
+            let has_same_name = !is_named || ours[0] == theirs[0];
+            return has_same_name && self.spot.area.with(&other.area).is_one_spot();
+        }
+        // "Chalet" alone can be any chalet, and "Church, Magog" is not "Church, Percé".
+        let (short, long) = if ours.len() < theirs.len() { (ours, theirs) } else { (theirs, ours) };
+        is_named && long.starts_with(short) && (short.len() > 1 || short.len() == long.len())
+    }
+
+    /// "Chalet, Magog". Nothing for a position without a name.
+    pub(super) fn name(&self) -> Option<String> {
+        let PlaceChoice { sublocation, city, .. } = &self.spot.place;
+        let names: Vec<&str> = [sublocation, city].into_iter().flatten().map(String::as_str).collect();
+        (!names.is_empty()).then(|| names.join(", "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testing::photo;
@@ -324,5 +378,40 @@ mod tests {
         let found = find(&[chalet, with_gps(at(MAGOG), 45.29, longitude)]);
         assert_eq!((found.is_sure, gps(&found)), (true, None));
         assert!(found.choices[1].gps.is_some());
+    }
+
+    #[test]
+    fn a_precise_place_is_never_a_whole_city() {
+        let photos = [at(MAGOG), at(CHALET), at(PERCE), at(["", "", "", "Canada"])];
+        let is_precise = |photo: &MediaMetadataDTO| PreciseSpot::of(photo, &photos).is_some();
+        assert!(is_precise(&at(CHALET)) && is_precise(&at(["Chalet", "", "", ""])));
+        assert!(is_precise(&with_gps(photo("/a.jpg"), 45.27, -72.15)));
+        assert!(!is_precise(&at(MAGOG)));
+        // The middle of the city, that comes with its name.
+        assert!(!is_precise(&with_gps(at(MAGOG), 45.27, -72.15)));
+        // A city typed by hand.
+        assert!(!is_precise(&at(["magog", "", "", ""])) && !is_precise(&at(["Percé, Québec", "", "", ""])));
+        assert!(!is_precise(&photo("/a.jpg")));
+    }
+
+    #[test]
+    fn a_precise_place_holds_only_its_own_photos() {
+        let photos = [at(CHALET), at(PERCE)];
+        let holds = |a: &MediaMetadataDTO, b: &MediaMetadataDTO| {
+            let found = PreciseSpot::of(a, &photos).unwrap().holds(b);
+            assert_eq!(found, PreciseSpot::of(b, &photos).is_some_and(|other| other.holds(a)));
+            found
+        };
+        assert!(holds(&at(CHALET), &at(["Chalet, magog", "", "", ""])));
+        assert!(!holds(&at(CHALET), &at(MARINA)) && !holds(&at(CHALET), &at(MAGOG)));
+        assert!(!holds(&at(CHALET), &at(["Chalet", "Percé", "Québec", "Canada"])));
+        assert!(!holds(&at(CHALET), &at(["Chalet", "", "", ""])));
+        assert!(holds(&at(["Chalet", "", "", ""]), &at(["chalet", "", "", ""])));
+        // The positions decide, and the names never contradict them.
+        let here = with_gps(at(CHALET), 45.2700, -72.1500);
+        assert!(holds(&here, &with_gps(photo("/a.jpg"), 45.2710, -72.1500)));
+        assert!(!holds(&here, &with_gps(at(CHALET), 45.2900, -72.1500)));
+        assert!(!holds(&here, &with_gps(at(MARINA), 45.2701, -72.1500)));
+        assert_eq!(PreciseSpot::of(&here, &photos).unwrap().name().as_deref(), Some("Chalet, Magog"));
     }
 }
