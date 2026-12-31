@@ -775,6 +775,15 @@ export interface TranslationCatalog {
   savedFacesNotice: string;
   rotatedPhotosNotice: string;
   exportedPhotosNotice: string;
+  unsavedTextLabel: string;
+  unsavedGroupTextLabel: string;
+  unsavedGroupChooseAction: string;
+  discardChangesAction: string;
+  discardChangesTitle: string;
+  discardChangesBody: string;
+  keepEditingAction: string;
+  discardAction: string;
+  exportFailedNotice: string;
   exportChosenFolderLabel: string;
   splitScanNotice: string;
   splitScanNothingNotice: string;

@@ -26,6 +26,7 @@ import type {
   MediaMetadataPatchDTO,
 } from "../types/domain";
 import { openWithMenu } from "../utils/contextMenus";
+import { forgetAllDrafts } from "../utils/draftStorage";
 
 const t = getCatalog("fr");
 
@@ -34,6 +35,7 @@ const starred: AlbumSearchDTO = { text: "", tokens: [], filter: "favorites" };
 afterEach(() => {
   cleanup();
   clearAllMediaScopeCaches();
+  forgetAllDrafts();
   delete window.webkit;
 });
 
@@ -84,7 +86,11 @@ const newState = (changed: object = rule) => ({
 });
 
 /** In-memory host that really stores the edits it receives. */
-function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
+function startHost(
+  photos: MediaMetadataDTO[],
+  lockedPaths: string[] = [],
+  answers: Record<string, unknown> = {},
+) {
   const requests: Request[] = [];
   let stored = photos;
   const voices = new Set<string>();
@@ -103,6 +109,7 @@ function startHost(photos: MediaMetadataDTO[], lockedPaths: string[] = []) {
         updatedItems: stored.filter((item) => saved.includes(item.filePath)),
       };
     };
+    if (command in answers) return answers[command];
     switch (command) {
       case "listFolderMedia":
         return stored;
@@ -354,6 +361,11 @@ describe("Editing photos", () => {
     expect(valueOf(screen.getByTestId("loupe-people-input"))).toBe("Jeanne");
     view.rerender(show(photo("b.jpg")));
     expect(valueOf(story)).toBe("");
+    // The text waits with its photo, until it is discarded.
+    view.rerender(show(photo("a.jpg", { caption: "Autre" })));
+    expect(valueOf(story)).toBe("Au chalet");
+    fireEvent.click(screen.getByText(t.discardChangesAction));
+    expect(valueOf(story)).toBe("Autre");
   });
 });
 
@@ -384,6 +396,61 @@ describe("photos as files", () => {
     await screen.findByAltText("a.jpg");
     return host;
   }
+
+  it("keeps a text with the photo it was typed for, whatever is chosen next", async () => {
+    const host = startHost([photo("a.jpg"), photo("b.jpg"), photo("c.jpg")]);
+    renderStudio("icons");
+    await screen.findByAltText("a.jpg");
+    const click = (name: string, options = {}) => fireEvent.click(tile(name), options);
+    const date = () => screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
+    const save = () => fireEvent.keyDown(date(), { key: "Enter", metaKey: true });
+
+    click("a.jpg");
+    fireEvent.change(date(), { target: { value: "1978" } });
+    click("b.jpg");
+    expect(date().value).toBe("");
+    expect(screen.getAllByRole("img", { name: t.unsavedTextLabel })).toHaveLength(1);
+    save();
+    expect(host.sent("applyMetadataBatch")).toEqual([]);
+
+    // The window can close and open again.
+    cleanup();
+    renderStudio("icons");
+    await screen.findByAltText("a.jpg");
+    click("a.jpg");
+    expect(date().value).toBe("1978");
+
+    // One more photo keeps the text on the screen, then it waits for both.
+    click("b.jpg", { metaKey: true });
+    expect(date().value).toBe("1978");
+    click("c.jpg");
+    expect(date().value).toBe("");
+    click("b.jpg");
+    fireEvent.click(screen.getByText(t.unsavedGroupChooseAction));
+    expect(date().value).toBe("1978");
+    save();
+    await waitFor(() => expect(screen.queryByTestId("unsaved-note")).toBeNull());
+    const paths = ["/archive/1978/a.jpg", "/archive/1978/b.jpg"];
+    expect(host.sent("applyMetadataBatch").map(({ payload }) => payload.filePaths)).toEqual([
+      paths,
+    ]);
+  });
+
+  it("says how many photos were not exported", async () => {
+    const result = { exportedCount: 1, failedCount: 1, destinationDirectory: "/usb" };
+    const host = startHost([photo("a.jpg"), photo("b.jpg")], [], {
+      exportPhotosNormalized: { ...result, firstError: "b.jpg" },
+    });
+    const notices: string[] = [];
+    const errors = renderStudio("icons", { notices });
+    await screen.findByAltText("a.jpg");
+    fireEvent.click(screen.getByText(new RegExp(`^${t.exportToolbarButton} \\(`)));
+    fireEvent.click(await screen.findByText(new RegExp(`^${t.exportConfirmButton}`)));
+    await waitFor(() => expect(host.sent("exportPhotosNormalized")).toHaveLength(1));
+    await waitFor(() => expect(notices).toHaveLength(1));
+    expect(notices[0]).toBe(fill(t.exportedPhotosNotice, { count: 1, folder: "/usb" }));
+    expect(errors.at(-1)).toBe(fill(t.exportFailedNotice, { count: 1, reason: "b.jpg" }));
+  });
 
   it("moves with the arrows and extends the selection with Shift", async () => {
     await openGrid();

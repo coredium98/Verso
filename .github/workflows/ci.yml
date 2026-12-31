@@ -36,7 +36,8 @@ jobs:
           npm run build
 
   verify-macos-swift:
-    runs-on: macos-15
+    # The same Xcode as the release: the look of the app depends on it.
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -60,7 +61,7 @@ jobs:
 
       - name: Build and test native Swift macOS host
         run: |
-          swift build -c release
+          ./scripts/build-mac.sh
           swift test
           ./scripts/test-one-thread.sh
 

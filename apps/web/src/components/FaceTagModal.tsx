@@ -4,6 +4,7 @@ import { versoBridge } from "../bridge/client";
 import { suggestNames, useContactSearch } from "../hooks/useContactSearch";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
+import { useDiscardQuestion } from "../hooks/useDiscardQuestion";
 import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
@@ -36,6 +37,9 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
   );
   const hasSavedFaces = (photo.faceRegions ?? []).length > 0;
   // A photo without faces is analyzed as soon as this opens.
+  /** The faces that Verso found alone are not work to lose. */
+  const [hasChanges, setHasChanges] = useState(false);
+  const { close, question } = useDiscardQuestion(hasChanges, onClose, t);
   const [detecting, setDetecting] = useState(!hasSavedFaces);
   const [addMode, setAddMode] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -100,12 +104,17 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
   const showCreateContactOption =
     supportsAppleContacts && trimmedActiveName.length >= 2 && !hasExactContact;
 
+  const editFaces: typeof setFaces = (next) => {
+    setHasChanges(true);
+    setFaces(next);
+  };
+
   const updateFace = (id: string, patch: Partial<FaceRegionDTO>) => {
-    setFaces((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+    editFaces((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   };
 
   const removeFace = (id: string) => {
-    setFaces((prev) => {
+    editFaces((prev) => {
       const next = prev.filter((f) => f.id !== id);
       if (selectedFaceID === id) {
         setSelectedFaceID(next[0]?.id ?? null);
@@ -129,7 +138,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
       height: 0.18,
       source: "manual",
     };
-    setFaces((prev) => [...prev, newFace]);
+    editFaces((prev) => [...prev, newFace]);
     setSelectedFaceID(newFace.id);
     setAddMode(false);
     window.setTimeout(() => nameInputRef.current?.focus(), 30);
@@ -150,7 +159,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
     }
 
     // Resize circle smoothly from its center as the user drags the edge handle outward/inward
-    setFaces((prev) =>
+    editFaces((prev) =>
       prev.map((f) => {
         if (f.id !== drag.faceID) return f;
         const dxPx = (px - f.x) * rect.width;
@@ -184,7 +193,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
       title={t.faceModalTitle}
       className="modal-sheet face-modal-sheet"
       busy={saving}
-      onClose={addMode ? () => setAddMode(false) : onClose}
+      onClose={addMode ? () => setAddMode(false) : close}
     >
       <div className="face-modal-header">
         <div>
@@ -386,7 +395,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
       </div>
 
       <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
+        <button type="button" className="btn btn-secondary" onClick={close}>
           {t.cancelAction}
         </button>
         <button
@@ -425,6 +434,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
           onClose={() => setCreatingContactOpen(false)}
         />
       )}
+      {question}
     </Dialog>
   );
 }

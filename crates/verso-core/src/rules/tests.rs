@@ -105,6 +105,28 @@ fn undone_files_are_not_numbered_again() {
 }
 
 #[test]
+fn a_cleared_list_can_still_be_undone() {
+    let archive = Archive::new(&["Lot/x.txt"]);
+    archive.add(&["Lot/a.jpg", "Lot/b.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    let cleared = archive.call("clearActivity", json!({}));
+    assert_eq!(cleared["recentActivity"], json!([]));
+    assert_eq!(cleared["undoableCount"], 2);
+
+    // The list stays empty when Verso opens again, then only shows what is new.
+    let again = Archive::open(&archive.base);
+    assert!(again.snapshot().recent_activity.is_empty());
+    archive.add(&["Lot/c.jpg"]);
+    let scanned = archive.call("scanRuleNow", json!({}));
+    assert_eq!(scanned["recentActivity"].as_array().unwrap().len(), 1);
+
+    archive.call("undoLatestBatch", json!({}));
+    let undone = archive.call("undoLatestBatch", json!({}));
+    assert_eq!(archive.names("Lot"), ["a.jpg", "b.jpg", "c.jpg", "x.txt"]);
+    assert_eq!(undone["undoableCount"], 0);
+}
+
+#[test]
 fn an_undo_that_is_not_possible_says_why_and_can_be_tried_again() {
     let archive = Archive::new(&["Lot/x.txt"]);
     archive.add(&["Lot/b.jpg"]);

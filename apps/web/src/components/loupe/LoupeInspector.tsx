@@ -5,6 +5,7 @@ import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/dateParser";
 import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
 import { formatPrimaryShortcut } from "../../utils/platform";
+import { UnsavedNote } from "../studio/UnsavedNote";
 
 interface LoupeInspectorProps {
   photo: MediaMetadataDTO;
@@ -139,6 +140,7 @@ export function LoupeInspector({
         </label>
       </div>
 
+      {!draft.isEmpty && <UnsavedNote t={t} onDiscard={draft.clear} />}
       <div className="loupe-inspector-actions">
         <button
           type="button"

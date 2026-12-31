@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
 import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
+import { forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
+import { chosenPlacePatch, splitNames } from "../utils/photoDraft";
 import { photoPeople, photoPlaceParts } from "../utils/photoFields";
 import type { PlaceSuggestion } from "../utils/placeSearch";
-import { chosenPlacePatch, splitNames } from "../utils/photoDraft";
 
 export interface StoredFields {
   date: string;
@@ -13,7 +14,6 @@ export interface StoredFields {
 }
 
 const EMPTY: StoredFields = { date: "", place: "", people: "", caption: "" };
-const FIELDS = Object.keys(EMPTY) as Array<keyof StoredFields>;
 
 /** What the file already says, written the way the form shows it. */
 function storedFields(photo: MediaMetadataDTO, language: UILanguage): StoredFields {
@@ -25,70 +25,63 @@ function storedFields(photo: MediaMetadataDTO, language: UILanguage): StoredFiel
   };
 }
 
-/** A form that shows what a photo already says. Only the fields that changed are saved. */
+/**
+ * A form that shows what a photo already says. Only the fields that changed are saved. What is
+ * typed waits with the photo when the person goes to another one.
+ */
 export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UILanguage) {
-  const filePath = photo?.filePath ?? null;
+  const filePath = photo?.filePath;
+  const paths = useMemo(() => (filePath ? [filePath] : []), [filePath]);
   const stored = useMemo(() => (photo ? storedFields(photo, language) : EMPTY), [language, photo]);
-  const [fields, setFields] = useState(EMPTY);
-  const [chosenPlace, setChosenPlace] = useState<PlaceSuggestion | null>(null);
-  const syncedRef = useRef<{ filePath: string | null; stored: StoredFields } | null>(null);
+  const typed = useTypedFields(paths);
+  const chosenPlace = typed.place?.chosen ?? null;
+  const fields: StoredFields = {
+    date: typed.date ?? stored.date,
+    place: chosenPlace?.label ?? typed.place?.query ?? stored.place,
+    people: typed.people ?? stored.people,
+    caption: typed.caption ?? stored.caption,
+  };
+  const { date, place, people, caption } = fields;
 
-  // Fill the form for each photo. When the same photo is read again, only the fields that were
-  // not touched follow the new values.
-  useEffect(() => {
-    const before = syncedRef.current;
-    const isSamePhoto = before?.filePath === filePath;
-    syncedRef.current = { filePath, stored };
-    setFields((current) => {
-      const next = { ...stored };
-      for (const field of FIELDS) {
-        if (isSamePhoto && current[field] !== before.stored[field]) next[field] = current[field];
-      }
-      return next;
-    });
-    if (!isSamePhoto) setChosenPlace(null);
-  }, [filePath, stored]);
-
-  const parsedDate = useMemo(
-    () => parseNaturalDate(fields.date, language),
-    [fields.date, language],
-  );
+  const parsedDate = useMemo(() => parseNaturalDate(date, language), [date, language]);
 
   const patch = useMemo(() => {
     const changes: MediaMetadataPatchDTO = {};
-    if (fields.date.trim() !== stored.date && parsedDate) {
+    if (date.trim() !== stored.date && parsedDate) {
       changes.exifDateString = parsedDate.exifDateString;
       changes.iptcDateString = parsedDate.iptcDateString;
     }
-    const place = fields.place.trim();
     if (chosenPlace) {
       Object.assign(changes, chosenPlacePatch(chosenPlace));
-    } else if (place && place !== stored.place) {
-      changes.sublocation = place;
+    } else if (place.trim() && place.trim() !== stored.place) {
+      changes.sublocation = place.trim();
     }
-    const people = splitNames(fields.people);
-    if (people.length > 0 && people.join(", ") !== stored.people) changes.people = people;
+    const names = splitNames(people);
+    if (names.length > 0 && names.join(", ") !== stored.people) changes.people = names;
     // An erased caption is saved too.
-    const caption = fields.caption.trim();
-    if (caption !== stored.caption.trim()) changes.caption = caption;
+    if (caption.trim() !== stored.caption.trim()) changes.caption = caption.trim();
     return Object.keys(changes).length > 0 ? changes : null;
-  }, [chosenPlace, fields, parsedDate, stored]);
+  }, [caption, chosenPlace, date, parsedDate, people, place, stored]);
 
   return {
     fields,
     /** Typing another place forgets the one that was chosen in the list. */
-    setField: (field: keyof StoredFields, value: string) => {
-      setFields((current) => ({ ...current, [field]: value }));
-      if (field === "place") setChosenPlace(null);
+    setField: (field: keyof StoredFields, text: string) => {
+      const value = text === stored[field] ? undefined : text;
+      if (field !== "place") typeFields(paths, { [field]: value });
+      else
+        typeFields(paths, { place: value === undefined ? value : { query: value, chosen: null } });
     },
-    choosePlace: (place: PlaceSuggestion) => {
-      setFields((current) => ({ ...current, place: place.label }));
-      setChosenPlace(place);
-    },
+    choosePlace: (chosen: PlaceSuggestion) =>
+      typeFields(paths, { place: { query: chosen.label, chosen } }),
     parsedDate,
     patch,
+    isEmpty: Object.keys(typed).length === 0,
+    clear: () => forgetDraft(paths),
+    /** Call it once the photo is saved. */
+    markSaved: () => forgetDraft(paths, typed),
     /** The place that the person is looking for, or nothing when there is no need to search. */
-    placeQuery: chosenPlace || fields.place.trim() === stored.place ? "" : fields.place,
+    placeQuery: chosenPlace || place.trim() === stored.place ? "" : place,
   };
 }
 

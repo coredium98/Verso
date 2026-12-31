@@ -825,6 +825,27 @@
   accent-color: var(--color-accent);
 }
 
+/* The dot of the other details is at the bottom, the stars and the mark at the top. */
+.studio-unsaved-badge {
+  position: absolute;
+  top: 6px;
+  right: 32px;
+  display: flex;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: #fff;
+}
+
+.unsaved-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
 .studio-video-badge {
   position: absolute;
   right: 6px;

@@ -78,7 +78,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item(text.redo, Selector(("redo:")), "z", [.command, .shift]),
             .separator(),
             item(text.cut, #selector(NSText.cut), "x"),
-            item(text.copy, #selector(NSText.copy), "c"),
+            item(text.copy, #selector(NSText.copy(_:)), "c"),
             item(text.paste, #selector(NSText.paste), "v"),
             item(text.selectAll, #selector(NSText.selectAll), "a"),
             .separator(),

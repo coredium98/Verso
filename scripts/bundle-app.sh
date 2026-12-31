@@ -18,7 +18,7 @@ echo "Building the shared Rust core..."
 "${ROOT_DIR}/scripts/build-core.sh"
 
 echo "Building ${APP_NAME} macOS daemon (release)..."
-swift build -c release
+"${ROOT_DIR}/scripts/build-mac.sh"
 
 BIN_PATH="$(swift build -c release --show-bin-path)/${APP_NAME}"
 

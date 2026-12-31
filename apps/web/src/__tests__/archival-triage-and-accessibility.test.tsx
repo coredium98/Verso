@@ -200,6 +200,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
       birthYears: {},
       deathYears: {},
       recentActivity: [],
+      undoableCount: 0,
     };
 
     render(

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { versoBridge, type BridgeCommandMap, type SnapshotCommand } from "../bridge/client";
 import type { AppSnapshot } from "../types/domain";
 import { followFiles } from "./useFolderMediaStore";
+import { followRenames } from "../utils/draftStorage";
 import { errorMessage } from "../utils/errors";
 import { readLayout, saveLayout } from "../utils/layoutStorage";
 import { forgetOldPreferences, readOldPreferences } from "../utils/preferences";
@@ -29,6 +30,7 @@ export function useAppSnapshot() {
 
   const applySnapshot = useCallback((next: AppSnapshot) => {
     setSnapshot(next);
+    followRenames(next.recentActivity);
     followFiles(next);
     setSelectedRuleID((current) => {
       if (current && next.rules.some((rule) => rule.id === current)) return current;

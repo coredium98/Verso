@@ -436,7 +436,7 @@ impl RuleBook {
                 answer(self.snapshot())
             }
             "clearActivity" => {
-                self.update(|state| state.recent_activity.clear());
+                self.update(|state| state.hide_activity());
                 answer(self.snapshot())
             }
 

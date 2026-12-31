@@ -2,6 +2,25 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.43.1] - 2026-12-31
+
+### Fixed
+
+- **A text that you typed stays with its photo.** Before, a date typed for one photo and not saved went to the next photo you chose, or was lost when you changed tab, went to the next photo in large, or closed the window.
+  - A small pencil on a photo says that its text is not saved yet. The text is there when you come back, even after Verso was closed, and it follows the photo when its name changes.
+  - A text typed for several photos waits for all of them. Verso offers to choose them again.
+  - "Discard Changes" takes the text away.
+- The answers of the family and the faces ask before they close with changes that would be lost.
+- On a Mac, Copy (Command-C) works in the text fields.
+- "Clear" only empties the list of the recent activity. Before, it also took away the undo, and what helps Verso to restore photos from a backup.
+- An export that misses some photos says how many, and why. Before, it only said that it was done.
+- The export window has no more empty spaces between its lines.
+- **On a Mac, the window has the look of the current macOS.** The app was marked as made for macOS 14, so macOS gave it the look of that time. It still works from macOS 14.
+
+### Not covered yet
+
+- A text that is not saved does not follow its photo when a whole folder changes its name.
+
 ## [1.43.0] - 2026-12-31
 
 ### Added

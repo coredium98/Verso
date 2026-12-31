@@ -79,6 +79,7 @@ export function PhotoLoupeModal({
       setIsSaving(true);
       try {
         if (!(await onApplyMetadata(filePath, draft.patch))) return;
+        draft.markSaved();
       } finally {
         setIsSaving(false);
       }
