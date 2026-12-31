@@ -2,17 +2,12 @@ import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useAction } from "../hooks/useAction";
 import type { RunCommand } from "../hooks/usePhotoFiles";
-import { useSameEvents, type SameEvent } from "../hooks/useSameEvents";
+import type { SameEvent, SameEventsFound } from "../hooks/useSameEvents";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type {
-  ApplyMetadataBatchResultDTO,
-  EventClueID,
-  MediaMetadataDTO,
-  UILanguage,
-} from "../types/domain";
+import type { ApplyMetadataBatchResultDTO, EventClueID, UILanguage } from "../types/domain";
 import { mergeEditResults } from "../utils/photoEdits";
-import { eventName, sharedDetails } from "../utils/sharedDetails";
+import { eventName, sharedDate } from "../utils/sharedDetails";
 import { PhotoSamples, ReviewCard } from "./review/ReviewCard";
 import { SameEventDialog, type EventChoice } from "./SameEventDialog";
 import { SfIcon } from "./SfIcons";
@@ -22,10 +17,7 @@ const MAX_SAMPLES = 4;
 const MAX_FOLDERS = 3;
 
 interface SameEventsProps {
-  ruleID: string;
-  relativeSubfolderPath: string | null;
-  items: MediaMetadataDTO[];
-  streamingMetadata: boolean;
+  found: SameEventsFound;
   language: UILanguage;
   t: TranslationCatalog;
   runCommand: RunCommand;
@@ -57,10 +49,7 @@ function nameFolders(folders: string[], t: TranslationCatalog): string {
 
 /** Photos that seem to come from the same event, to put together with one date and one place. */
 export function SameEvents({
-  ruleID,
-  relativeSubfolderPath,
-  items,
-  streamingMetadata,
+  found,
   language,
   t,
   runCommand,
@@ -69,12 +58,7 @@ export function SameEvents({
   onStatusNotice,
   onError,
 }: SameEventsProps) {
-  const { events, unclearFolders, settle } = useSameEvents({
-    ruleID,
-    relativeSubfolderPath,
-    items,
-    streamingMetadata,
-  });
+  const { events, unclearFolders, answer, hide, leaveWithoutPlace } = found;
   const [openID, setOpenID] = useState<string | null>(null);
   const { running, run } = useAction(onError);
   const isBusy = running !== null;
@@ -84,14 +68,17 @@ export function SameEvents({
   const refuse = ({ groupID, photos }: SameEvent) =>
     run(groupID, async () => {
       setOpenID(null);
-      await settle(
+      await answer(
         groupID,
         photos.map(({ filePath }) => filePath),
+        false,
       );
     });
 
-  const confirm = ({ groupID }: SameEvent, { filePaths, albumName, details }: EventChoice) =>
-    run(groupID, async () => {
+  const confirm = (event: SameEvent, choice: EventChoice) =>
+    run(event.groupID, async () => {
+      const { groupID, isConfirmed } = event;
+      const { filePaths, albumName, details, withoutPlace } = choice;
       // One click is one action: a single undo reverts all of it.
       const undoGroupID = crypto.randomUUID();
       const results: ApplyMetadataBatchResultDTO[] = [];
@@ -117,8 +104,35 @@ export function SameEvents({
         );
       }
       setOpenID(null);
-      await settle(groupID, filePaths);
+      leaveWithoutPlace(withoutPlace);
+      if (isConfirmed) hide(groupID);
+      else await answer(groupID, filePaths, true);
     });
+
+  const card = (event: SameEvent) => {
+    const { groupID, photos, clues, isConfirmed, place } = event;
+    const count = fill(t.photoCountLabel, { count: photos.length });
+    const missing = place?.missing ?? [];
+    return (
+      <ReviewCard
+        key={groupID}
+        t={t}
+        isBusy={isBusy}
+        applyLabel={isConfirmed ? t.sameEventCompleteOpen : t.sameEventOpen}
+        onApply={() => setOpenID(groupID)}
+        onDismiss={() => (isConfirmed ? leaveWithoutPlace(missing) : void refuse(event))}
+      >
+        <PhotoSamples photos={photos.slice(0, MAX_SAMPLES)} onQuickLook={onQuickLook}>
+          <strong>{eventName(photos, sharedDate(photos, language), place) || count}</strong>
+          <span className="form-row-hint">
+            {isConfirmed
+              ? fill(t.sameEventConfirmed, { count: missing.length })
+              : [count, describeClues(clues, t)].filter(Boolean).join(" · ")}
+          </span>
+        </PhotoSamples>
+      </ReviewCard>
+    );
+  };
 
   return (
     <section
@@ -137,30 +151,7 @@ export function SameEvents({
           </span>
         )}
       </div>
-      <div className="ai-queue-grid">
-        {events.slice(0, MAX_EVENTS).map((event) => {
-          const count = fill(t.photoCountLabel, { count: event.photos.length });
-          return (
-            <ReviewCard
-              key={event.groupID}
-              t={t}
-              isBusy={isBusy}
-              applyLabel={t.sameEventOpen}
-              onApply={() => setOpenID(event.groupID)}
-              onDismiss={() => void refuse(event)}
-            >
-              <PhotoSamples photos={event.photos.slice(0, MAX_SAMPLES)} onQuickLook={onQuickLook}>
-                <strong>
-                  {eventName(event.photos, sharedDetails(event.photos, language)) || count}
-                </strong>
-                <span className="form-row-hint">
-                  {[count, describeClues(event.clues, t)].filter(Boolean).join(" · ")}
-                </span>
-              </PhotoSamples>
-            </ReviewCard>
-          );
-        })}
-      </div>
+      <div className="ai-queue-grid">{events.slice(0, MAX_EVENTS).map(card)}</div>
       {open && (
         <SameEventDialog
           key={open.groupID}

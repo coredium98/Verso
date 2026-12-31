@@ -3,7 +3,7 @@ import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../typ
 import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
 import { photoPeople, photoPlaceParts } from "../utils/photoFields";
 import type { PlaceSuggestion } from "../utils/placeSearch";
-import { splitNames } from "../utils/photoDraft";
+import { chosenPlacePatch, splitNames } from "../utils/photoDraft";
 
 export interface StoredFields {
   date: string;
@@ -62,12 +62,7 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
     }
     const place = fields.place.trim();
     if (chosenPlace) {
-      const { latitude, longitude, city, state, country, sublocation } = chosenPlace;
-      changes.gps = { latitude, longitude };
-      if (city) changes.city = city;
-      if (state) changes.state = state;
-      if (country) changes.country = country;
-      if (sublocation) changes.sublocation = sublocation;
+      Object.assign(changes, chosenPlacePatch(chosenPlace));
     } else if (place && place !== stored.place) {
       changes.sublocation = place;
     }

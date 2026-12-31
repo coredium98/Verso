@@ -25,7 +25,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 9;
+const SCHEMA_VERSION: i64 = 10;
 
 /// Raise it when more dates can be read on the photos: those without one are then read again.
 const TEXT_VERSION: i64 = 2;
@@ -97,6 +97,26 @@ const SETTINGS_TABLE: &str = "
         colors BLOB NOT NULL
     );
 ";
+
+/// What a person said of a group of photos, one line for each photo. The photos of a confirmed
+/// event have the same number in `event`. `unknown` was answered before Verso kept the difference.
+const EVENT_ANSWERS_TABLE: &str = "
+    CREATE TABLE event_answers (
+        path TEXT PRIMARY KEY,
+        answer TEXT NOT NULL CHECK (answer IN ('confirmed', 'refused', 'unknown')),
+        event INTEGER,
+        CHECK ((answer = 'confirmed') = (event IS NOT NULL))
+    ) WITHOUT ROWID;
+";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventAnswer {
+    /// The photos of one event share a number.
+    Confirmed(i64),
+    Refused,
+    /// Either of them: it was answered before Verso kept the difference.
+    Unknown,
+}
 
 /// One version of a photo file. What is known about it is valid as long as it does not change.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -642,6 +662,41 @@ impl PhotoIndex {
         })
     }
 
+    /// Keeps what a person said of these photos: they are one event, or they are not. The last
+    /// answer of a photo replaces the others.
+    pub fn answer_event(&self, paths: &[String], is_same_event: bool) -> Result<(), String> {
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            let next = "SELECT COALESCE(MAX(event), 0) + 1 FROM event_answers";
+            let next: i64 = transaction.query_row(next, [], |row| row.get(0))?;
+            let answer = if is_same_event { "confirmed" } else { "refused" };
+            for path in paths {
+                transaction.execute(
+                    "INSERT OR REPLACE INTO event_answers (path, answer, event) VALUES (?1, ?2, ?3)",
+                    params![path, answer, is_same_event.then_some(next)],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
+    /// The answers about events, by photo.
+    pub fn event_answers(&self) -> Result<HashMap<String, EventAnswer>, String> {
+        self.run(|connection| {
+            connection
+                .prepare("SELECT path, answer, event FROM event_answers")?
+                .query_map([], |row| {
+                    let answer = match (row.get_ref(1)?.as_str()?, row.get(2)?) {
+                        (_, Some(event)) => EventAnswer::Confirmed(event),
+                        ("refused", _) => EventAnswer::Refused,
+                        _ => EventAnswer::Unknown,
+                    };
+                    Ok((row.get(0)?, answer))
+                })?
+                .collect()
+        })
+    }
+
     /// Runs an edit that leaves the picture itself unchanged, then keeps the analysis valid.
     pub fn keep_through_edit<T>(&self, paths: &[PathBuf], edit: impl FnOnce() -> T) -> T {
         let current: Vec<&PathBuf> = {
@@ -692,7 +747,7 @@ impl PhotoIndex {
             for (from, to) in renames {
                 let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
                 let (first, last) = paths_inside(&from);
-                for table in ["photos", "metadata", "dismissals"] {
+                for table in ["photos", "metadata", "dismissals", "event_answers"] {
                     // What was known about a replaced file is not true anymore.
                     transaction.execute(
                         &format!(
@@ -734,18 +789,19 @@ impl PhotoIndex {
     }
 
     pub fn stats(&self, model: &str) -> Result<IndexStats, String> {
-        let [photos, faces, dismissals] = self.run(|connection| {
+        let [photos, faces, dismissals, refused] = self.run(|connection| {
             let count = |table: &str| {
                 let sql = format!("SELECT COUNT(*) FROM {table}");
                 connection.query_row(&sql, [], |row| row.get::<_, i64>(0))
             };
-            Ok([count("photos")?, count("faces")?, count("dismissals")?])
+            let refused = "event_answers WHERE answer != 'confirmed'";
+            Ok([count("photos")?, count("faces")?, count("dismissals")?, count(refused)?])
         })?;
         let size = |file: &PathBuf| fs::metadata(file).map_or(0, |m| m.len());
         Ok(IndexStats {
             indexed_photo_count: photos as usize,
             indexed_face_count: faces as usize,
-            dismissed_suggestion_count: dismissals as usize,
+            dismissed_suggestion_count: (dismissals + refused) as usize,
             database_size_bytes: database_files(&self.file).iter().map(size).sum(),
             active_face_model: model.to_string(),
         })
@@ -889,6 +945,15 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     if version < 9 {
         transaction.execute_batch(
             "ALTER TABLE photos ADD COLUMN text_version INTEGER NOT NULL DEFAULT 1;",
+        )?;
+    }
+    if version < 10 {
+        transaction.execute_batch(EVENT_ANSWERS_TABLE)?;
+        // Accepted or refused, a group was kept in the same way until then.
+        transaction.execute_batch(
+            "INSERT INTO event_answers (path, answer)
+                 SELECT DISTINCT path, 'unknown' FROM dismissals WHERE scope = 'event:';
+             DELETE FROM dismissals WHERE scope = 'event:';",
         )?;
     }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;

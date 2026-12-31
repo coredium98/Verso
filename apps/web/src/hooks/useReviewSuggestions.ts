@@ -9,12 +9,14 @@ import type {
 import {
   composeLocalPhotoCaption,
   predictBatchEventGroups,
-  predictBatchRollPlaceGroups,
+  findRollsWithoutPlace,
+  rollPlaceGroups,
   type PrintedDatesPolicy,
 } from "../utils/aiPredictions";
 import { hasPhotoCaption, isLocalPhoto } from "../utils/photoFields";
 import type { ScanInsights } from "./useScanInsights";
 import { useChange } from "./useScopedState";
+import { useSharedPlaces } from "./useSharedPlaces";
 
 /** From this confidence, a suggestion can be accepted with all the others in one click. */
 const SAFE_CONFIDENCE = 88;
@@ -45,6 +47,8 @@ interface ReviewSuggestionsOptions {
   items: MediaMetadataDTO[];
   insights: ScanInsights;
   dismissedKeys: Set<string>;
+  /** Photos that can receive the place of their event. */
+  eventPlacedPaths: Set<string>;
   printedDates: PrintedDatesPolicy;
   streamingMetadata: boolean;
   language: UILanguage;
@@ -141,14 +145,21 @@ function useSafeFaces({
 
 /** Everything the app found in a folder and that waits for the person. */
 export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
-  const { items, insights, dismissedKeys, printedDates, language } = options;
+  const { items, insights, dismissedKeys, eventPlacedPaths, printedDates, language } = options;
   const { faces, clearFaces } = useSafeFaces(options);
+  const rolls = useMemo(
+    () => findRollsWithoutPlace(items, eventPlacedPaths),
+    [eventPlacedPaths, items],
+  );
+  const rollPlaces = useSharedPlaces(
+    useMemo(() => rolls.map(({ filePaths }) => filePaths), [rolls]),
+  );
 
   const found = useMemo(() => {
     const photos = items.filter(isLocalPhoto);
     return {
       dates: predictBatchEventGroups(items, insights, dismissedKeys, language, printedDates),
-      places: predictBatchRollPlaceGroups(items, dismissedKeys, language),
+      places: rollPlaceGroups(rolls, rollPlaces ?? [], items, dismissedKeys, language),
       captions: photos.flatMap((photo) => {
         if (hasPhotoCaption(photo)) return [];
         return suggestCaption(photo, insights[photo.filePath], dismissedKeys, language) ?? [];
@@ -156,7 +167,7 @@ export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
       rotations: groupRotations(photos, insights, dismissedKeys),
       faded: findFaded(photos, insights, dismissedKeys),
     };
-  }, [dismissedKeys, insights, items, language, printedDates]);
+  }, [dismissedKeys, insights, items, language, printedDates, rollPlaces, rolls]);
 
   const safe = useMemo(() => {
     const dates = found.dates.filter((group) => isSafe(group) && !group.isOneByOne);

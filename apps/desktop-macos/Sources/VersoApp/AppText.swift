@@ -180,8 +180,8 @@ struct AppText: Equatable, Sendable {
     }
     var clearAnalysisNote: String {
         text(
-            "Verso forgets what it found and the suggestions you dismissed. Your photos do not change.",
-            "Verso oublie ce qu'il a trouvé et les suggestions ignorées. Vos photos ne changent pas."
+            "Verso forgets what it found, the events you confirmed and the suggestions you dismissed. Your photos do not change.",
+            "Verso oublie ce qu'il a trouvé, les événements confirmés et les suggestions ignorées. Vos photos ne changent pas."
         )
     }
     var clearAnalysisConfirm: String { text("Start Over", "Tout recommencer") }

@@ -12,12 +12,13 @@ mod printed_dates;
 mod scans;
 mod season;
 mod setting;
+mod shared_place;
 mod store;
 #[cfg(test)]
 mod testing;
 
 pub use dating::{estimate_date, DateEstimate, LifeYears, Lives};
-pub use events::{find_events, EventClue, EventGroup, Events};
+pub use events::{find_event_place, find_events, EventClue, EventGroup, EventPlace, Events};
 pub use look::Look;
 pub use people::{analyze_people, unnamed_regions, FaceSuggestion, PeopleAnalysis, PersonCluster, PersonFace};
 pub(crate) use people::people_in;
@@ -31,7 +32,8 @@ pub use scans::{
 };
 pub use season::SeasonSign;
 pub use setting::{Setting, SettingModel, SettingReading};
-pub use store::{DetectedFace, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
+pub use shared_place::{find_shared_place, PlaceChoice, SharedPlace};
+pub use store::{DetectedFace, EventAnswer, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
 
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::MediaKind;

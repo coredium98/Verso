@@ -878,10 +878,14 @@ mod tests {
         // The photos of the lake have no date, so their group says nothing.
         let found = estimate(&test, "/album/Box/5.jpg", &photos, &[]);
         assert_eq!(clue_of(&found, ClueKind::Event), None);
-        // The person already answered for this photo.
-        test.index.dismiss(&["event:/album/Box/3.jpg".into()]).unwrap();
-        let found = estimate(&test, "/album/Box/3.jpg", &photos, &[]);
-        assert_eq!(clue_of(&found, ClueKind::Event), None);
+        // The answer of the person decides, whatever the pictures look like.
+        let answer = |is_same_event| {
+            let paths = ["/album/Box/1.jpg", "/album/Box/3.jpg", "/album/Box/5.jpg"].map(String::from);
+            test.index.answer_event(&paths, is_same_event).unwrap();
+            estimate(&test, "/album/Box/5.jpg", &photos, &[])
+        };
+        assert_eq!(clue_of(&answer(true), ClueKind::Event).unwrap().photo_count, 1);
+        assert_eq!(clue_of(&answer(false), ClueKind::Event), None);
     }
 
     #[test]

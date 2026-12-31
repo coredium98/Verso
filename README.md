@@ -72,7 +72,7 @@ Verso/
 ├── crates/
 │   ├── verso-core/                    # Shared Rust engine of both apps: names, history, metadata, index (see ADR 0003)
 │   └── verso-ffi/                     # C interface that links the engine into the Swift app
-├── shared/schema/commands.json        # Shared 64-command / 7-event IPC contract
+├── shared/schema/commands.json        # Shared IPC contract: every command and event
 ├── research/                          # Studies behind the suggestions: protocols, trials, failures, scripts
 ├── third-party/                       # Notices of the models bundled on Windows
 ├── docs/                              # Architecture, IPC protocol, ADRs & measurements

@@ -67,8 +67,10 @@ export function openNativeSheet(title: string): NativeSheet | null {
   page.document.close();
   page.document.title = title;
   const container = page.document.body;
-  // The sheet appears with its first size, and then follows its content.
-  const sizes = new ResizeObserver(() => {
+  // The sheet appears with its first size, and then follows its content. The observer belongs to the
+  // page of the sheet: one of the main page only wakes up when the main page is drawn again.
+  const { ResizeObserver: SheetResizeObserver } = page as Window & typeof globalThis;
+  const sizes = new SheetResizeObserver(() => {
     const { width, height } = container.getBoundingClientRect();
     if (width > 0 && height > 0) {
       void handler.postMessage({ width: Math.ceil(width), height: Math.ceil(height) });

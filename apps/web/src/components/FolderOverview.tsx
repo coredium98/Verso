@@ -4,6 +4,7 @@ import type { RunCommand } from "../hooks/usePhotoFiles";
 import { useBirthYears } from "../hooks/useBirthYears";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePrintedDates } from "../hooks/usePrintedDates";
+import { useSameEvents } from "../hooks/useSameEvents";
 import { useScanInsights } from "../hooks/useScanInsights";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
@@ -111,6 +112,15 @@ export function FolderOverview({
     streamingMetadata,
     lives,
     peopleCount: stats.people.length,
+    dismissedKeys: scans.dismissedKeys,
+    dismiss: scans.dismiss,
+  });
+
+  const sameEvents = useSameEvents({
+    ruleID: rule.id,
+    relativeSubfolderPath: selectedSubfolderPath,
+    items,
+    streamingMetadata,
     dismissedKeys: scans.dismissedKeys,
     dismiss: scans.dismiss,
   });
@@ -249,6 +259,7 @@ export function FolderOverview({
         items={items}
         scanInsights={scans.insights}
         dismissedKeys={scans.dismissedKeys}
+        eventPlacedPaths={sameEvents.placedPaths}
         printedDates={printedDates.policy}
         streamingMetadata={streamingMetadata}
         language={language}
@@ -262,10 +273,7 @@ export function FolderOverview({
       />
 
       <SameEvents
-        ruleID={rule.id}
-        relativeSubfolderPath={selectedSubfolderPath}
-        items={items}
-        streamingMetadata={streamingMetadata}
+        found={sameEvents}
         language={language}
         t={t}
         runCommand={runCommand}

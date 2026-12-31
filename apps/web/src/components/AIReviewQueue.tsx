@@ -35,6 +35,8 @@ interface AIReviewQueueProps {
   scanInsights: ScanInsights;
   /** What was refused, now or earlier. */
   dismissedKeys: Set<string>;
+  /** Photos that can receive the place of their event. */
+  eventPlacedPaths: Set<string>;
   printedDates: PrintedDatesPolicy;
   streamingMetadata: boolean;
   language: UILanguage;
@@ -58,6 +60,7 @@ export function AIReviewQueue({
   items,
   scanInsights,
   dismissedKeys,
+  eventPlacedPaths,
   printedDates,
   streamingMetadata,
   language,
@@ -77,6 +80,7 @@ export function AIReviewQueue({
     items,
     insights: scanInsights,
     dismissedKeys,
+    eventPlacedPaths,
     printedDates,
     streamingMetadata,
     language,

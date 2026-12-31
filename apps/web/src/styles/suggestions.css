@@ -367,6 +367,28 @@
   gap: 8px;
 }
 
+.same-event-places {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.same-event-places legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.btn.event-place-choice {
+  height: auto;
+  padding: 6px 12px;
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
+}
+
 .same-event-buttons > :first-child {
   margin-right: auto;
 }

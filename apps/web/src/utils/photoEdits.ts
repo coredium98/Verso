@@ -1,10 +1,10 @@
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   ApplyMetadataBatchResultDTO,
-  MediaMetadataDTO,
   MediaMetadataPatchDTO,
   PhotoEditErrorCode,
 } from "../types/domain";
+import type { PlaceFields } from "./photoFields";
 
 function reasonFor(code: PhotoEditErrorCode, t: TranslationCatalog): string {
   const reasons: Record<PhotoEditErrorCode, string> = {
@@ -45,7 +45,7 @@ export function placePatch({
   state,
   country,
   sublocation,
-}: MediaMetadataDTO | MediaMetadataPatchDTO): MediaMetadataPatchDTO {
+}: PlaceFields | MediaMetadataPatchDTO): MediaMetadataPatchDTO {
   return {
     ...(gps && { gps }),
     ...(city && { city }),

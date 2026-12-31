@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { SameEvent } from "../hooks/useSameEvents";
+import { useSharedPlaces } from "../hooks/useSharedPlaces";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { UILanguage } from "../types/domain";
-import { eventName, sharedDetails, type SharedDetail } from "../utils/sharedDetails";
+import { eventName, placeDetail, sharedDate, type SharedDetail } from "../utils/sharedDetails";
 import { Dialog } from "./Dialog";
 import { PhotoPicker } from "./review/PhotoPicker";
 
@@ -12,7 +13,12 @@ export interface EventChoice {
   /** `null` when the person wants no album. */
   albumName: string | null;
   details: SharedDetail[];
+  /** The photos that the person leaves without the place of the event. */
+  withoutPlace: string[];
 }
+
+/** More places than this do not help to choose. */
+const MAX_PLACES = 5;
 
 interface SameEventDialogProps {
   event: SameEvent;
@@ -38,19 +44,46 @@ export function SameEventDialog({
   onClose,
 }: SameEventDialogProps) {
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
-  const [wantsAlbum, setWantsAlbum] = useState(true);
+  const { isConfirmed } = event;
+  const [wantsAlbum, setWantsAlbum] = useState(!isConfirmed);
   const [wantsDate, setWantsDate] = useState(true);
-  const [wantsPlace, setWantsPlace] = useState(true);
+  /** The place that the person clicked, or `null` for none of them. */
+  const [clickedPlace, setClickedPlace] = useState<string | null | undefined>(undefined);
   const [typedName, setTypedName] = useState<string | null>(null);
 
-  const chosen = event.photos.filter(({ filePath }) => !leftOut.has(filePath));
-  const shared = sharedDetails(chosen, language);
-  const name = typedName ?? eventName(chosen, shared);
-  const details = [wantsDate && shared.date, wantsPlace && shared.place].filter(
-    (detail): detail is SharedDetail => Boolean(detail) && detail !== false,
+  const { photos } = event;
+  const chosen = useMemo(
+    () => photos.filter(({ filePath }) => !leftOut.has(filePath)),
+    [leftOut, photos],
   );
-  const useful = details.filter(({ filePaths }) => filePaths.length > 0);
-  const canConfirm = chosen.length > 1 && (wantsAlbum ? name.trim().length > 0 : useful.length > 0);
+  // Each photo that is taken out can change what the others share.
+  const answers = useSharedPlaces(
+    useMemo(() => [chosen.map(({ filePath }) => filePath)], [chosen]),
+  );
+  const isReading = answers === null;
+  const place = answers?.[0] ?? null;
+  // In a confirmed event, the person may have left some photos without a place on purpose.
+  const waiting = isConfirmed ? new Set(event.place?.missing) : null;
+  const missing = (place?.missing ?? []).filter((path) => !waiting || waiting.has(path));
+  const places =
+    place && missing.length > 0
+      ? place.choices.slice(0, MAX_PLACES).map((choice) => placeDetail(choice, missing))
+      : [];
+  const proposedPlace = place?.isSure ? places[0]?.label : undefined;
+  const wantedPlace = clickedPlace === undefined ? proposedPlace : clickedPlace;
+  const givenPlace = places.find(({ label }) => label === wantedPlace) ?? null;
+
+  const date = isConfirmed ? null : sharedDate(chosen, language);
+  const name = typedName ?? eventName(chosen, date, place);
+  const details = [wantsDate ? date : null, givenPlace].filter(
+    (detail): detail is SharedDetail => detail !== null && detail.filePaths.length > 0,
+  );
+  const isUseful = wantsAlbum ? name.trim().length > 0 : details.length > 0;
+  const canConfirm = !isReading && chosen.length > 1 && isUseful;
+  const withoutPlace = () => {
+    const given = new Set(givenPlace?.filePaths);
+    return [...(waiting ?? missing)].filter((path) => !given.has(path));
+  };
 
   const toggle = (filePath: string) =>
     setLeftOut((current) => {
@@ -70,32 +103,32 @@ export function SameEventDialog({
       <span>{label}</span>
     </label>
   );
-  const detailOption = (
-    detail: SharedDetail | null,
-    isChecked: boolean,
-    onChange: (isChecked: boolean) => void,
-    label: string,
-  ) =>
-    detail &&
-    detail.filePaths.length > 0 &&
-    option(
-      isChecked,
-      onChange,
-      fill(label, { value: detail.label, count: detail.filePaths.length }),
-    );
+  const placeOption = (label: string, value: string | null) => (
+    <label key={label} className="checkbox-label">
+      <input
+        type="radio"
+        name="event-place"
+        checked={(givenPlace?.label ?? null) === value}
+        disabled={busy}
+        onChange={() => setClickedPlace(value)}
+      />
+      <span>{label}</span>
+    </label>
+  );
 
+  const title = isConfirmed ? t.sameEventCompleteTitle : t.sameEventTitle;
   return (
     <Dialog
-      title={t.sameEventTitle}
+      title={title}
       className="alert-dialog same-event-dialog"
       testID="same-event-dialog"
       busy={busy}
       onClose={onClose}
     >
-      <h2 className="alert-title">{t.sameEventTitle}</h2>
+      <h2 className="alert-title">{title}</h2>
       <p className="muted-note">
         {reasons && `${reasons}. `}
-        {t.sameEventHint}
+        {isConfirmed ? t.sameEventCompleteHint : t.sameEventHint}
       </p>
       <PhotoPicker
         label={t.sameEventPhotosLabel}
@@ -105,7 +138,7 @@ export function SameEventDialog({
         onToggle={toggle}
       />
       <div className="same-event-options">
-        {option(wantsAlbum, setWantsAlbum, t.sameEventAlbumOption)}
+        {!isConfirmed && option(wantsAlbum, setWantsAlbum, t.sameEventAlbumOption)}
         {wantsAlbum && (
           <input
             type="text"
@@ -117,8 +150,36 @@ export function SameEventDialog({
             onChange={({ target }) => setTypedName(target.value)}
           />
         )}
-        {detailOption(shared.date, wantsDate, setWantsDate, t.sameEventDateOption)}
-        {detailOption(shared.place, wantsPlace, setWantsPlace, t.sameEventPlaceOption)}
+        {date &&
+          date.filePaths.length > 0 &&
+          option(
+            wantsDate,
+            setWantsDate,
+            fill(t.sameEventDateOption, { value: date.label, count: date.filePaths.length }),
+          )}
+        {place?.isSure &&
+          places.length === 1 &&
+          option(
+            givenPlace !== null,
+            (isChecked) => setClickedPlace(isChecked ? places[0].label : null),
+            fill(t.sameEventPlaceOption, { value: places[0].label, count: missing.length }),
+          )}
+        {place && places.length > 1 && (
+          <fieldset className="same-event-places" data-testid="same-event-places">
+            <legend>{fill(t.sameEventPlaceChoices, { count: missing.length })}</legend>
+            {!place.isSure && <span className="muted-note">{t.sameEventPlacesDiffer}</span>}
+            {places.map(({ label }, number) =>
+              placeOption(
+                fill(t.sameEventPlaceChoice, {
+                  value: label,
+                  count: place.choices[number].photoCount,
+                }),
+                label,
+              ),
+            )}
+            {placeOption(t.sameEventNoPlace, null)}
+          </fieldset>
+        )}
       </div>
       <div className="alert-buttons same-event-buttons">
         <button type="button" className="btn btn-quiet" disabled={busy} onClick={onRefuse}>
@@ -136,11 +197,14 @@ export function SameEventDialog({
             onConfirm({
               filePaths: chosen.map(({ filePath }) => filePath),
               albumName: wantsAlbum ? name.trim() : null,
-              details: useful,
+              details,
+              withoutPlace: withoutPlace(),
             })
           }
         >
-          {fill(t.sameEventConfirm, { count: chosen.length })}
+          {isConfirmed
+            ? t.sameEventCompleteConfirm
+            : fill(t.sameEventConfirm, { count: chosen.length })}
         </button>
       </div>
     </Dialog>
