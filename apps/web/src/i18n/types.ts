@@ -778,7 +778,6 @@ export interface TranslationCatalog {
   unsavedTextLabel: string;
   unsavedGroupTextLabel: string;
   unsavedGroupChooseAction: string;
-  discardChangesAction: string;
   discardChangesTitle: string;
   discardChangesBody: string;
   keepEditingAction: string;

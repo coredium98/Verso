@@ -9,7 +9,7 @@ All notable changes to Verso are documented in this file.
 - **A text that you typed stays with its photo.** Before, a date typed for one photo and not saved went to the next photo you chose, or was lost when you changed tab, went to the next photo in large, or closed the window.
   - A small pencil on a photo says that its text is not saved yet. The text is there when you come back, even after Verso was closed, and it follows the photo when its name changes.
   - A text typed for several photos waits for all of them. Verso offers to choose them again.
-  - "Discard Changes" takes the text away.
+  - "Discard" takes the text away.
 - The answers of the family and the faces ask before they close with changes that would be lost.
 - On a Mac, Copy (Command-C) works in the text fields.
 - "Clear" only empties the list of the recent activity. Before, it also took away the undo, and what helps Verso to restore photos from a backup.

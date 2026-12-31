@@ -364,7 +364,7 @@ describe("Editing photos", () => {
     // The text waits with its photo, until it is discarded.
     view.rerender(show(photo("a.jpg", { caption: "Autre" })));
     expect(valueOf(story)).toBe("Au chalet");
-    fireEvent.click(screen.getByText(t.discardChangesAction));
+    fireEvent.click(screen.getByText(t.discardAction));
     expect(valueOf(story)).toBe("Autre");
   });
 });

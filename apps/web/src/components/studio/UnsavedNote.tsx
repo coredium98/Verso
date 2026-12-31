@@ -11,7 +11,7 @@ export function UnsavedNote({ t, onDiscard }: UnsavedNoteProps) {
     <div className="unsaved-note" data-testid="unsaved-note">
       <span>{t.unsavedTextLabel}</span>
       <button type="button" className="btn btn-quiet studio-compact-btn" onClick={onDiscard}>
-        {t.discardChangesAction}
+        {t.discardAction}
       </button>
     </div>
   );
