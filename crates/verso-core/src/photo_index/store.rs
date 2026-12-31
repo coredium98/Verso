@@ -9,7 +9,9 @@ use super::setting::{Setting, SettingModel};
 use super::IndexStats;
 use crate::local_scenes::read_setting;
 use crate::metadata::{file_stat_ms, FaceRegion, MediaMetadataDTO};
+use crate::printed_date::PhotoText;
 use crate::sidecar;
+use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
@@ -23,7 +25,10 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
+
+/// Raise it when more dates can be read on the photos: those without one are then read again.
+const TEXT_VERSION: i64 = 2;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -318,8 +323,8 @@ impl PhotoIndex {
                 let mut save_photo = transaction.prepare(
                     "INSERT INTO photos (path, file_size, modified_ms, model, dhash, rotation_deg,
                          ocr_date_iso, ocr_date_raw, ocr_text, scene_tags, sharpness, color_cast,
-                         feature_print)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                         feature_print, text_version)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
                      ON CONFLICT (path) DO UPDATE SET
                          file_size = excluded.file_size, modified_ms = excluded.modified_ms,
                          model = excluded.model, dhash = excluded.dhash,
@@ -327,7 +332,8 @@ impl PhotoIndex {
                          ocr_date_iso = excluded.ocr_date_iso, ocr_date_raw = excluded.ocr_date_raw,
                          ocr_text = excluded.ocr_text, scene_tags = excluded.scene_tags,
                          sharpness = excluded.sharpness, color_cast = excluded.color_cast,
-                         feature_print = excluded.feature_print
+                         feature_print = excluded.feature_print,
+                         text_version = excluded.text_version
                      RETURNING id",
                 )?;
                 let mut remove_faces =
@@ -355,6 +361,7 @@ impl PhotoIndex {
                         scan.sharpness,
                         scan.color_cast,
                         bytes_of(&scan.feature_print),
+                        TEXT_VERSION,
                     ];
                     let id: i64 = save_photo.query_row(values, |row| row.get(0))?;
                     remove_faces.execute([id])?;
@@ -416,6 +423,38 @@ impl PhotoIndex {
         let sql = "SELECT EXISTS (SELECT 1 FROM looks WHERE photo_id = id) FROM photos
                    WHERE path = ?1";
         self.missing(paths, sql)
+    }
+
+    /// The analyzed photos where an earlier version of Verso found no printed date, and that have no
+    /// other date. This version can read more of them.
+    pub fn without_text(&self, paths: &[&str]) -> Result<Vec<String>, String> {
+        let sql = format!(
+            "SELECT text_version >= {TEXT_VERSION} OR ocr_date_raw IS NOT NULL OR EXISTS (
+                 SELECT 1 FROM metadata WHERE metadata.path = photos.path
+                     AND json_extract(summary, '$.captureDateRaw') IS NOT NULL)
+             FROM photos WHERE path = ?1"
+        );
+        self.missing(paths, &sql)
+    }
+
+    /// Without effect when the photo is not in the index anymore.
+    pub fn save_text(&self, path: &str, text: &PhotoText) -> Result<(), String> {
+        self.run(|connection| {
+            // The notes that were read before stay: the same words are still on the photo.
+            connection.execute(
+                "UPDATE photos SET text_version = ?2, ocr_date_iso = ?3, ocr_date_raw = ?4
+                 WHERE path = ?1",
+                params![path, TEXT_VERSION, text.date_iso, text.date_raw],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Reads the text of a photo that was already analyzed.
+    pub fn study_text(&self, path: &str) -> Result<(), String> {
+        // An unusual picture says nothing, and must not be opened again each time.
+        let lines = catch_unwind(|| text_lines(Path::new(path))).unwrap_or_default();
+        self.save_text(path, &PhotoText::of(&lines))
     }
 
     /// The analyzed photos whose setting was never read by `model`.
@@ -846,6 +885,11 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
             "ALTER TABLE settings ADD COLUMN model TEXT NOT NULL DEFAULT '{}';",
             SettingModel::Vision.id()
         ))?;
+    }
+    if version < 9 {
+        transaction.execute_batch(
+            "ALTER TABLE photos ADD COLUMN text_version INTEGER NOT NULL DEFAULT 1;",
+        )?;
     }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;

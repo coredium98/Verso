@@ -1,5 +1,6 @@
 //! Finds what the scans themselves show: printed dates, notes on the back, copies and look-alikes.
 
+use super::printed_dates::{FolderReader, PrintedDatesChoices};
 use super::{local_photos, PhotoIndex, PhotoScan, DUPLICATE_MAX_DISTANCE};
 use crate::ai_engine::{canonical_photo_stem_key, extract_front_stem_from_verso_filename};
 use crate::grouping::{group_similar_hashes, similarity};
@@ -20,6 +21,9 @@ pub struct ScanInsight {
     pub file_path: String,
     #[serde(rename = "suggestedDateISO")]
     pub suggested_date_iso: Option<String>,
+    /// The other way to read an unclear date: 5 7 94 is July 5 or May 7.
+    #[serde(rename = "otherDateISO")]
+    pub other_date_iso: Option<String>,
     pub suggested_date_raw: Option<String>,
     pub suggested_story_text: Option<String>,
     pub suggested_rotation_deg: i32,
@@ -82,6 +86,7 @@ pub struct SimilarPhotos {
 pub fn analyze_scans(
     index: &PhotoIndex,
     photos: &[MediaMetadataDTO],
+    choices: &PrintedDatesChoices,
 ) -> Result<ScanAnalysis, String> {
     let photos = local_photos(photos);
     let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
@@ -92,6 +97,8 @@ pub fn analyze_scans(
         .iter()
         .filter_map(|photo| Some((*photo, scans.get(&photo.file_path)?)))
         .collect();
+
+    let reader = FolderReader::new(&photos, &scans, choices);
 
     // The scan of the back of a photo tells the story of its front.
     let backs: HashMap<String, &str> = scanned
@@ -110,11 +117,14 @@ pub fn analyze_scans(
             let front = canonical_photo_stem_key(&photo.filename, &photo.relative_folder);
             let own_story = || story(scan).filter(|s| s.chars().count() >= SHORTEST_STORY);
             let story = backs.get(&front).copied().or_else(own_story);
-            let show_date = !is_dismissed("ocr_date", path);
+            let printed = reader.dates(photo, scan).filter(|_| !is_dismissed("ocr_date", path));
+            let (raw, dates) = printed.map(|(printed, dates)| (printed.raw, dates)).unzip();
+            let mut dates = dates.into_iter().flatten();
             let insight = ScanInsight {
                 file_path: path.clone(),
-                suggested_date_iso: scan.ocr_date_iso.clone().filter(|_| show_date),
-                suggested_date_raw: scan.ocr_date_raw.clone().filter(|_| show_date),
+                suggested_date_iso: dates.next(),
+                other_date_iso: dates.next(),
+                suggested_date_raw: raw,
                 suggested_story_text: story
                     .filter(|_| !is_dismissed("ocr_story", path))
                     .map(str::to_string),
@@ -293,7 +303,7 @@ mod tests {
         test.save(back, back_scan, Vec::new());
         let photos = [photo(front), photo(back)];
 
-        let found = analyze_scans(&test.index, &photos).unwrap();
+        let found = analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap();
         let insight = &found.insights[front];
         assert_eq!(insight.suggested_story_text.as_deref(), Some("Au chalet"));
         assert_eq!(insight.suggested_rotation_deg, 90);
@@ -307,7 +317,7 @@ mod tests {
         let scopes = ["ocr_date", "ocr_story", "rotation", "color_cast"];
         let keys = scopes.map(|scope| format!("{scope}:{front}"));
         test.index.dismiss(&keys).unwrap();
-        let found = analyze_scans(&test.index, &photos).unwrap();
+        let found = analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap();
         let insight = &found.insights[front];
         assert_eq!(insight.suggested_date_iso, None);
         assert_eq!(insight.suggested_date_raw, None);
@@ -320,7 +330,7 @@ mod tests {
         // The interface finds these by itself, so it must know what was refused.
         let caption = format!("ai_caption:{back}");
         test.index.dismiss(&[caption.clone(), "pred_date:/elsewhere/1.jpg".into()]).unwrap();
-        let found = analyze_scans(&test.index, &photos).unwrap();
+        let found = analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap();
         assert_eq!(found.dismissed_keys, [caption]);
     }
 
@@ -335,7 +345,7 @@ mod tests {
         test.save("/album/soft.jpg", scan(12.0), Vec::new());
         test.save("/album/sharp.jpg", scan(80.0), Vec::new());
         let photos = [photo("/album/soft.jpg"), photo("/album/sharp.jpg")];
-        let found = analyze_scans(&test.index, &photos).unwrap();
+        let found = analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap();
         assert_eq!(found.duplicate_groups.len(), 1);
         let members = &found.duplicate_groups[0].members;
         assert_eq!(members[0].filename, "sharp.jpg");

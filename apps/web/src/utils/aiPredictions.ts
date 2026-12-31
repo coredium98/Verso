@@ -37,6 +37,8 @@ export interface BatchEventDateGroup {
   confidence: number;
   source: DatePredictionSource;
   reason: string;
+  /** The person wants to check it alone. */
+  isOneByOne: boolean;
   filePaths: string[];
   sampleItems: MediaMetadataDTO[];
   dismissKeys: string[];
@@ -527,6 +529,8 @@ export function predictDateForPhoto(
 
   // 1. Printed quartz OCR date
   if (insight?.suggestedDateISO && !dismissedKeys?.has(`ocr_date:${item.filePath}`)) {
+    // Only the person can tell whether 5 7 94 is in July or in May.
+    if (insight.otherDateISO) return null;
     const parsed = parseNaturalDate(insight.suggestedDateISO, language);
     if (parsed) {
       return {
@@ -633,6 +637,14 @@ function datedPhotoByRoll(items: MediaMetadataDTO[]): Map<string, MediaMetadataD
   return byRoll;
 }
 
+/** What the person said about the printed dates of the folders. */
+export interface PrintedDatesPolicy {
+  /** Photos that are proposed with their whole folder. `null` when it is not known yet. */
+  withFolder: Set<string> | null;
+  /** Photos that are always proposed alone. */
+  oneByOne: Set<string>;
+}
+
 /**
  * Groups all undated photo predictions in a folder into clean 1-click batch event/roll cards.
  */
@@ -641,11 +653,13 @@ export function predictBatchEventGroups(
   insights: Record<string, PhotoScanInsightDTO>,
   dismissedKeys: Set<string>,
   language: UILanguage,
+  { withFolder, oneByOne }: PrintedDatesPolicy = { withFolder: new Set(), oneByOne: new Set() },
 ): BatchEventDateGroup[] {
   const byKey = new Map<
     string,
     {
       pred: PhotoDatePrediction;
+      isOneByOne: boolean;
       items: MediaMetadataDTO[];
       dismissKeys: string[];
       rollPrefix: string | null;
@@ -655,17 +669,20 @@ export function predictBatchEventGroups(
 
   for (const item of items) {
     if (item.mediaKind !== "photo" || item.isCloudEvicted || hasPhotoDate(item)) continue;
+    if (withFolder?.has(item.filePath)) continue;
     const pred = predictDateForPhoto(item, items, insights[item.filePath], language, dismissedKeys);
-    if (!pred) continue;
+    if (!pred || (pred.source === "ocr" && !withFolder)) continue;
+    const isOneByOne = pred.source === "ocr" && oneByOne.has(item.filePath);
 
     const folderLabel = item.relativeFolder?.split("/").pop() || "";
     const rollPrefix = extractRollPrefix(item.filename);
-    const groupKey = `${item.relativeFolder ?? ""}::${pred.source === "ocr" ? "ocr" : (rollPrefix ?? "")}::${pred.exifDateString}`;
+    const groupKey = `${item.relativeFolder ?? ""}::${pred.source === "ocr" ? "ocr" : (rollPrefix ?? "")}::${pred.exifDateString}::${isOneByOne ? item.filePath : ""}`;
 
     const existing = byKey.get(groupKey);
     if (!existing) {
       byKey.set(groupKey, {
         pred,
+        isOneByOne,
         items: [item],
         dismissKeys: [pred.dismissKey],
         rollPrefix,
@@ -705,6 +722,7 @@ export function predictBatchEventGroups(
       confidence: entry.pred.confidence,
       source: entry.pred.source,
       reason: entry.pred.reason,
+      isOneByOne: entry.isOneByOne,
       filePaths: entry.items.map((i) => i.filePath),
       sampleItems: entry.items.slice(0, 4),
       dismissKeys: entry.dismissKeys,

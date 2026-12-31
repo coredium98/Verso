@@ -263,6 +263,7 @@
 
 .ai-queue-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -272,7 +273,7 @@
   width: 620px;
 }
 
-.same-event-photos {
+.photo-picker {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 8px;
@@ -282,7 +283,7 @@
   padding: 3px;
 }
 
-.same-event-photo {
+.photo-picker-item {
   position: relative;
   padding: 0;
   border: none;
@@ -292,7 +293,7 @@
   cursor: pointer;
 }
 
-.same-event-photo img {
+.photo-picker-item img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -301,11 +302,11 @@
   opacity: 0.4;
 }
 
-.same-event-photo[aria-pressed="true"] img {
+.photo-picker-item[aria-pressed="true"] img {
   opacity: 1;
 }
 
-.same-event-photo svg {
+.photo-picker-item svg {
   position: absolute;
   right: 5px;
   bottom: 5px;
@@ -313,6 +314,51 @@
   border-radius: 50%;
   color: white;
   background-color: var(--color-accent);
+}
+
+.printed-order,
+.printed-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.printed-days {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 3px;
+  max-height: min(460px, calc(var(--window-height, 100vh) - 300px));
+  overflow-y: auto;
+}
+
+.printed-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.printed-day .photo-picker {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  max-height: none;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* The date is printed near an edge, mostly at the bottom right: nothing is cut or hidden there. */
+.printed-day .photo-picker-item img {
+  object-fit: contain;
+}
+
+.printed-day .photo-picker-item svg {
+  inset: 5px auto auto 5px;
+}
+
+.printed-day-doubt {
+  font-size: 12px;
+  color: var(--color-accent-warning);
 }
 
 .same-event-options {

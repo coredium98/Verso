@@ -80,6 +80,8 @@ macOS finds faces and compares pictures with its own tools. Elsewhere, the core 
 
 `photo_index/events.rs` answers `findEvents` with the groups of photos of a folder that seem to come from the same moment. It writes nothing: the person checks each group in `SameEventDialog.tsx`.
 
+`printed_date.rs` reads the dates that cameras print, for the Mac and for Windows, and keeps both readings of `5 7 94`. `photo_index/printed_dates.rs` answers `findPrintedDates`: it looks at the photos of one folder, not of its subfolders, learns from them whether the day or the month comes first, and points out the dates that look wrong. The answer of the person is kept with the watched folder (`printed_dates` in `rules/model.rs`), so it follows a folder that is renamed.
+
 - Each clue adds to the likelihood that two photos go together, or takes some away: the scene, the clothes of the same people, the paper of the print, the day, the place in the folder. A group must also hold as a whole, so a chain of small likenesses does not join two events.
 - A scene is measured against the photo itself: `SceneScale` knows how much this photo usually looks like 300 photos of the library, so a common subject is not taken for a common place.
 - The weights were chosen on 26 public events of Wikimedia Commons. On 18 other photographers, 13 % of the links are found when the photos are in order and 10 % of the links are wrong; when they are mixed, 4 % are found and 20 % are wrong. A first learned model was tried and refused: see `measurements.md`.

@@ -9,6 +9,8 @@ interface SuggestionRowProps {
   children: ReactNode;
   acceptLabel: string;
   onAccept: () => void;
+  /** A second value that is as likely as the first. */
+  other?: { label: string; onAccept: () => void };
   onDismiss?: () => void;
   isPrimary?: boolean;
   disabled?: boolean;
@@ -23,6 +25,7 @@ export function SuggestionRow({
   children,
   acceptLabel,
   onAccept,
+  other,
   onDismiss,
   isPrimary = false,
   disabled = false,
@@ -47,6 +50,16 @@ export function SuggestionRow({
         >
           {acceptLabel}
         </button>
+        {other && (
+          <button
+            type="button"
+            className="btn btn-secondary studio-compact-btn"
+            disabled={disabled}
+            onClick={other.onAccept}
+          >
+            {other.label}
+          </button>
+        )}
         {onDismiss && (
           <button type="button" className="btn btn-quiet studio-compact-btn" onClick={onDismiss}>
             {t.suggestionDismissAction}

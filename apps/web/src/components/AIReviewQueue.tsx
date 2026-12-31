@@ -16,7 +16,7 @@ import type {
   MediaMetadataPatchDTO,
   UILanguage,
 } from "../types/domain";
-import type { BatchEventDateGroup } from "../utils/aiPredictions";
+import type { BatchEventDateGroup, PrintedDatesPolicy } from "../utils/aiPredictions";
 import { colorCastLabel } from "../utils/colorCast";
 import { mergeEditResults } from "../utils/photoEdits";
 import { PhotoSamples, PhotoThumb, ReviewBucket, ReviewCard } from "./review/ReviewCard";
@@ -35,6 +35,7 @@ interface AIReviewQueueProps {
   scanInsights: ScanInsights;
   /** What was refused, now or earlier. */
   dismissedKeys: Set<string>;
+  printedDates: PrintedDatesPolicy;
   streamingMetadata: boolean;
   language: UILanguage;
   t: TranslationCatalog;
@@ -57,6 +58,7 @@ export function AIReviewQueue({
   items,
   scanInsights,
   dismissedKeys,
+  printedDates,
   streamingMetadata,
   language,
   t,
@@ -75,6 +77,7 @@ export function AIReviewQueue({
     items,
     insights: scanInsights,
     dismissedKeys,
+    printedDates,
     streamingMetadata,
     language,
   });

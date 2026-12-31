@@ -15,11 +15,12 @@ use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::naming::{classify_media, MediaKind};
 use verso_core::photo_index::{
-    analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp, Setting,
+    analyze_people, find_similar_photos, PhotoAnalysis, PhotoStamp, Setting,
     SettingModel, SettingReading,
 };
 use verso_core::photo_library::PhotoLibrary;
 use verso_core::places::search_places;
+use verso_core::printed_date::PhotoText;
 use verso_core::rules::RuleBook;
 
 pub struct VersoCore {
@@ -71,6 +72,12 @@ struct SaveSettingRequest {
     path: String,
     /// `None` when the photo could not be read.
     reading: Option<SettingReading>,
+}
+
+#[derive(Deserialize)]
+struct SaveTextRequest {
+    path: String,
+    lines: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -201,6 +208,15 @@ impl VersoCore {
                 let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
                 answer(index.without_setting(SettingModel::Vision, &paths)?)
             }
+            "photosWithoutText" => {
+                let paths: Vec<String> = parse(payload)?;
+                let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+                answer(index.without_text(&paths)?)
+            }
+            "saveTextLines" => {
+                let request: SaveTextRequest = parse(payload)?;
+                answer(index.save_text(&request.path, &PhotoText::of(&request.lines))?)
+            }
             "saveSetting" => {
                 let request: SaveSettingRequest = parse(payload)?;
                 let setting = request.reading.map(Setting::of).unwrap_or_default();
@@ -220,7 +236,7 @@ impl VersoCore {
             }
             "analyzeScans" => {
                 let photos = self.recall(parse(payload)?)?;
-                answer(analyze_scans(index, &photos)?)
+                answer(self.rules.analyze_scans(&photos)?)
             }
             "findSimilarPhotos" => {
                 let request: SimilarPhotosRequest = parse(payload)?;
@@ -338,8 +354,20 @@ pub unsafe extern "C" fn verso_media_kind(filename: *const c_char) -> i32 {
     }
 }
 
+/// What the lines read on a photo say, as `PhotoText`. `lines` is a JSON list of texts.
+///
 /// # Safety
-/// `text` must be NULL or a string returned by `verso_core_call` that was not released yet.
+/// `lines` must be NULL or a valid, NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn verso_read_photo_text(lines: *const c_char) -> *mut c_char {
+    // SAFETY: guaranteed by the caller.
+    let lines: Vec<String> = unsafe { borrow_text(lines) }.and_then(parse).unwrap_or_default();
+    let text = json!(PhotoText::of(&lines));
+    CString::new(text.to_string()).unwrap_or_default().into_raw()
+}
+
+/// # Safety
+/// `text` must be NULL or a string returned by this library that was not released yet.
 #[no_mangle]
 pub unsafe extern "C" fn verso_string_free(text: *mut c_char) {
     if !text.is_null() {

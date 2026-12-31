@@ -18,6 +18,7 @@ pub mod photo_index;
 pub mod photo_indexer;
 pub mod photo_library;
 pub mod places;
+pub mod printed_date;
 pub mod psd;
 pub mod rules;
 pub mod safe_file;

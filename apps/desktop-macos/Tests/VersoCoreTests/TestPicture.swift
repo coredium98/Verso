@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 
@@ -33,6 +34,30 @@ enum TestPicture {
                 let x = CGFloat(column) * stripe
                 context.fill(CGRect(x: x, y: 0, width: stripe, height: CGFloat(width)))
             }
+        }
+    }
+
+    /// A dark photo with an orange text in the corner, as cameras print the date.
+    static func printed(_ text: String) -> CGImage {
+        draw(width: 1200, height: 800) { context in
+            context.setFillColor(red: 0.12, green: 0.2, blue: 0.16, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+            let attributes: [CFString: Any] = [
+                kCTFontAttributeName: CTFontCreateWithName("Menlo-Bold" as CFString, 44, nil),
+                kCTForegroundColorAttributeName: CGColor(red: 1, green: 0.6, blue: 0.15, alpha: 1),
+            ]
+            let line = CFAttributedStringCreate(nil, text as CFString, attributes as CFDictionary)!
+            context.textPosition = CGPoint(x: 860, y: 60)
+            CTLineDraw(CTLineCreateWithAttributedString(line), context)
+        }
+    }
+
+    /// The same picture, a quarter turn to the left.
+    static func turned(_ image: CGImage) -> CGImage {
+        draw(width: image.height, height: image.width) { context in
+            context.translateBy(x: CGFloat(image.height), y: 0)
+            context.rotate(by: .pi / 2)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
     }
 

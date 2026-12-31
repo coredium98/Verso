@@ -1,5 +1,8 @@
 use super::*;
 use crate::metadata_engine::ExifToolCommand;
+use crate::photo_index::{
+    PhotoAnalysis, PhotoScan, PhotoStamp, PrintedDatesChoice, PrintedDatesTrust,
+};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -642,6 +645,64 @@ fn an_undated_photo_gets_a_period_that_births_make_shorter() {
 }
 
 #[test]
+fn one_answer_serves_the_printed_dates_of_a_folder() {
+    let files = ["Lac/1.jpg", "Lac/2.jpg", "Lac/3.jpg", "Lac/Été/1.jpg", "Lac/Été/2.jpg", "Lac/Été/3.jpg"];
+    let archive = Archive::new(&files);
+    let listed = archive.book.list_media(&archive.rule_id, None, true).into_iter();
+    let photos: Vec<PathBuf> = listed.map(|(path, _)| path).collect();
+    let analyses: Vec<PhotoAnalysis> = photos.iter().map(|path| PhotoAnalysis {
+        photo: PhotoStamp::read(path),
+        scan: PhotoScan { ocr_date_raw: Some("5 7 94".into()), ..Default::default() },
+        faces: Vec::new(),
+        look: None,
+        setting: None,
+    }).collect();
+    archive.book.library.index.save("model", &analyses).unwrap();
+
+    let ask = || archive.call("findPrintedDates", json!({ "ruleID": archive.rule_id }));
+    let found = ask();
+    assert_eq!((&found[0]["order"], &found[0]["trust"]), (&json!("unknown"), &json!(null)), "{found}");
+    assert_eq!(found[0]["days"][0]["datesISO"], json!(["1994-07-05", "1994-05-07"]));
+    assert_eq!(found[0]["days"][0]["doubts"], json!([{ "kind": "twoReadings" }]));
+    let folder = found[0]["folderPath"].clone();
+    let answer = |choice: Value| {
+        let mut request = choice;
+        request["folderPath"] = folder.clone();
+        archive.call("setPrintedDatesChoice", request);
+    };
+    let dates = || {
+        let known = archive.book.library.recall(archive.book.list_media(&archive.rule_id, None, true));
+        let insights = archive.book.analyze_scans(&known).unwrap().insights;
+        [&photos[0], &photos[3]].map(|path| {
+            let insight = &insights[path.to_str().unwrap()];
+            (insight.suggested_date_iso.clone(), insight.other_date_iso.is_some())
+        })
+    };
+    let day = |date: &str| Some(date.to_string());
+    assert_eq!(dates(), [(day("1994-07-05"), true), (day("1994-07-05"), true)]);
+
+    answer(json!({ "order": "monthFirst" }));
+    assert_eq!(dates(), [(day("1994-05-07"), false), (day("1994-07-05"), true)]);
+    // The subfolder keeps its own question.
+    answer(json!({ "trust": "no", "order": "monthFirst" }));
+    assert_eq!(dates(), [(None, false), (day("1994-07-05"), true)]);
+    assert_eq!((&ask()[0]["trust"], &ask()[1]["trust"]), (&json!("no"), &json!(null)));
+
+    // The answer follows the folder, and can be taken back.
+    archive.book.update(|state| {
+        state.follow_moved_folders(&[(archive.root.join("Lac"), archive.root.join("Lake"))]);
+    });
+    let moved = archive.book.read(|state| state.printed_dates());
+    assert_eq!(moved.into_keys().collect::<Vec<_>>(), [archive.root.join("Lake")]);
+    archive.book.update(|state| {
+        state.follow_moved_folders(&[(archive.root.join("Lake"), archive.root.join("Lac"))]);
+    });
+    answer(json!({}));
+    assert_eq!(dates()[0], (day("1994-07-05"), true));
+    assert!(archive.book.read(|state| state.printed_dates().is_empty()));
+}
+
+#[test]
 fn the_sidecar_of_a_raw_photo_follows_it_everywhere() {
     let files = ["Noël/IMG_7.CR2", "Noël/IMG_7.xmp", "Été/scan1.jpg"];
     let archive = Archive::new(&files);
@@ -1172,6 +1233,8 @@ fn albums_and_settings_come_back_on_another_computer() {
     old.book.update_rule(&old.rule_id, |rule| {
         rule.override_mut("Lake").custom_prefix = "Holidays".into();
         rule.override_mut("Gone").custom_prefix = "Gone".into();
+        let hidden = PrintedDatesChoice { trust: Some(PrintedDatesTrust::No), order: None };
+        rule.printed_dates = ["Lake", "Gone"].map(|name| (name.to_string(), hidden.clone())).into();
     });
     let disk = old.base.join("Disk");
     fs::create_dir_all(&disk).unwrap();
@@ -1201,6 +1264,7 @@ fn albums_and_settings_come_back_on_another_computer() {
     let rule = state.rules.iter().find(|rule| rule.id == id).unwrap();
     assert_eq!(rule.override_for("Photos/Lake").unwrap().custom_prefix, "Holidays");
     assert!(rule.override_for("Photos/Gone").is_none());
+    assert_eq!(rule.printed_dates.keys().collect::<Vec<_>>(), ["Photos/Lake"]);
     assert_eq!((state.birth_years.len(), state.death_years.len()), (1, 1));
 
     // What the person changes afterwards stays.

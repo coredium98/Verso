@@ -10,6 +10,7 @@ import {
   composeLocalPhotoCaption,
   predictBatchEventGroups,
   predictBatchRollPlaceGroups,
+  type PrintedDatesPolicy,
 } from "../utils/aiPredictions";
 import { hasPhotoCaption, isLocalPhoto } from "../utils/photoFields";
 import type { ScanInsights } from "./useScanInsights";
@@ -44,6 +45,7 @@ interface ReviewSuggestionsOptions {
   items: MediaMetadataDTO[];
   insights: ScanInsights;
   dismissedKeys: Set<string>;
+  printedDates: PrintedDatesPolicy;
   streamingMetadata: boolean;
   language: UILanguage;
 }
@@ -139,13 +141,13 @@ function useSafeFaces({
 
 /** Everything the app found in a folder and that waits for the person. */
 export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
-  const { items, insights, dismissedKeys, language } = options;
+  const { items, insights, dismissedKeys, printedDates, language } = options;
   const { faces, clearFaces } = useSafeFaces(options);
 
   const found = useMemo(() => {
     const photos = items.filter(isLocalPhoto);
     return {
-      dates: predictBatchEventGroups(items, insights, dismissedKeys, language),
+      dates: predictBatchEventGroups(items, insights, dismissedKeys, language, printedDates),
       places: predictBatchRollPlaceGroups(items, dismissedKeys, language),
       captions: photos.flatMap((photo) => {
         if (hasPhotoCaption(photo)) return [];
@@ -154,10 +156,10 @@ export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
       rotations: groupRotations(photos, insights, dismissedKeys),
       faded: findFaded(photos, insights, dismissedKeys),
     };
-  }, [dismissedKeys, insights, items, language]);
+  }, [dismissedKeys, insights, items, language, printedDates]);
 
   const safe = useMemo(() => {
-    const dates = found.dates.filter(isSafe);
+    const dates = found.dates.filter((group) => isSafe(group) && !group.isOneByOne);
     const places = found.places.filter(isSafe);
     const captions = found.captions.filter((entry) => entry.isTextOnBack && isSafe(entry));
     const inGroups = [...dates, ...places].reduce((sum, group) => sum + group.filePaths.length, 0);

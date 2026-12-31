@@ -35,8 +35,9 @@ export function usePhotoSuggestions({
     };
 
     const printedDate = first(hasPhotoDate, ({ filePath }) => {
-      const { suggestedDateISO: iso, suggestedDateRaw } = insights[filePath] ?? {};
-      return iso ? { filePath, iso, printed: suggestedDateRaw ?? iso } : null;
+      const insight = insights[filePath];
+      const { suggestedDateISO: iso, suggestedDateRaw, otherDateISO } = insight ?? {};
+      return iso ? { filePath, iso, other: otherDateISO, printed: suggestedDateRaw ?? iso } : null;
     });
     const predictedDate = first(hasPhotoDate, (item) => {
       const insight = insights[item.filePath];

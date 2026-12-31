@@ -6,36 +6,28 @@ import Testing
 
 @Suite("Photo scans")
 struct ScanIntelligenceTests {
-    @Test("Parses 35mm/APS analog quartz date stamps accurately across split OCR boxes and rejects invalid calendar dates")
-    func parsesAnalogFilmDateStamps() {
+    @Test("Reads the dates printed on photos with the shared core")
+    func readsPrintedDates() {
         // Split across 2 Vision OCR boxes like 596295-005.tif: ["30", "7 95"]
-        let split = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["30", "7 95"])
-        #expect(split?.isoDate == "1995-07-30")
+        #expect(PhotoText.of(["30", "7 95"]).dateIso == "1995-07-30")
+        #expect(PhotoText.of(["5 23 94"]).dateIso == "1994-05-23")
+        #expect(PhotoText.of(["39 15 95"]) == PhotoText())
+        #expect(PhotoText.of([]) == PhotoText())
+        let note = PhotoText.of(["30 7 '95", "Été au \"lac\""])
+        #expect(note == PhotoText(dateIso: "1995-07-30", dateRaw: "30 7 '95", story: "Été au \"lac\""))
+    }
 
-        let apostropheDayFirst = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["30 7 '95"])
-        #expect(apostropheDayFirst?.isoDate == "1995-07-30")
-
-        let apostropheYearFirst = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["'85 8 14"])
-        #expect(apostropheYearFirst?.isoDate == "1985-08-14")
-
-        let dottedFourDigit = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["1978.09.12"])
-        #expect(dottedFourDigit?.isoDate == "1978-09-12")
-
-        // Invalid calendar day/month must never produce a suggestion
-        let invalid = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["39 15 95"])
-        #expect(invalid == nil)
-
-        // The apostrophe marks the year, even when that number could be a day
-        let marked = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["'14 8 12"])
-        #expect(marked?.isoDate == "2014-08-12")
-
-        // A year to come was misread
-        let next = Calendar(identifier: .gregorian).component(.year, from: Date()) + 1
-        for toCome in ["\(next).08.14", "14.08.\(next)", "'\(next - 2000) 8 14"] {
-            #expect(ScanIntelligenceEngine.parseFilmDateStamp(fromLines: [toCome]) == nil)
+    @Test("Reads a date printed on a picture, along the edge too")
+    func readsDatesOnPictures() async {
+        let upright = TestPicture.printed("5 23 '94")
+        let (lines, sideways) = await BlockingWork.run {
+            (
+                ScanIntelligenceEngine.textLines(upright),
+                ScanIntelligenceEngine.textLines(TestPicture.turned(upright))
+            )
         }
-        let now = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["'\(next - 2001) 1 1"])
-        #expect(now?.isoDate == "\(next - 1)-01-01")
+        #expect(PhotoText.of(lines).dateIso == "1994-05-23")
+        #expect(PhotoText.of(sideways).dateIso == "1994-05-23")
     }
 
     @Test("Losslessly rotates real JPEG EXIF orientation tag without pixel re-encoding")

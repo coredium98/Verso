@@ -36,6 +36,7 @@ enum Missing {
     /// An earlier version of Verso did the rest.
     Look,
     Setting,
+    Text,
 }
 
 pub struct PhotoIndexer {
@@ -193,10 +194,12 @@ impl PhotoIndexer {
             true => self.index.without_setting(SettingModel::Siglip2, &paths)?.into_iter().collect(),
             false => HashSet::new(),
         };
+        let without_text: HashSet<String> = self.index.without_text(&paths)?.into_iter().collect();
         let missing = |photo: &MediaMetadataDTO| match &photo.file_path {
             path if outdated.contains(path) => Some(Missing::Everything),
             path if without_look.contains(path) => Some(Missing::Look),
             path if without_setting.contains(path) => Some(Missing::Setting),
+            path if without_text.contains(path) => Some(Missing::Text),
             _ => None,
         };
         Ok(local.into_iter().filter_map(|photo| Some((photo, missing(photo)?))).collect())
@@ -206,6 +209,7 @@ impl PhotoIndexer {
         match missing {
             Missing::Look => return self.index.study_look(&photo.file_path),
             Missing::Setting => return self.index.study_setting(&photo.file_path),
+            Missing::Text => return self.index.study_text(&photo.file_path),
             Missing::Everything => {}
         }
         let photo = PhotoStamp::from(photo);

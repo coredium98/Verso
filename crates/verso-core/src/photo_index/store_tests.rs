@@ -192,6 +192,7 @@ fn upgrades_the_second_version_without_a_new_analysis() {
     test.save("/a.jpg", scan("kept"), vec![face(0.2, &[1.0, 0.0])]);
     Connection::open(&test.index.file)
         .and_then(|c| c.execute_batch("DROP TABLE metadata; DROP TABLE looks; DROP TABLE settings;
+             ALTER TABLE photos DROP COLUMN text_version;
              PRAGMA user_version = 2;"))
         .unwrap();
     test.reopen();
@@ -206,7 +207,9 @@ fn an_older_analysis_only_misses_the_paper_and_the_clothes() {
     test.save(&path, scan("kept"), vec![face(0.2, &[1.0]), face(0.7, &[1.0])]);
     test.save("/unreadable.jpg", scan("kept"), Vec::new());
     Connection::open(&test.index.file)
-        .and_then(|c| c.execute_batch("DROP TABLE looks; DROP TABLE settings; PRAGMA user_version = 5;"))
+        .and_then(|c| c.execute_batch("DROP TABLE looks; DROP TABLE settings;
+             ALTER TABLE photos DROP COLUMN text_version;
+             PRAGMA user_version = 5;"))
         .unwrap();
     test.reopen();
     let field = image::Rgb([60, 140, 70]);
@@ -255,12 +258,40 @@ fn a_setting_is_kept_until_the_photo_changes() {
 }
 
 #[test]
+fn only_undated_photos_without_a_printed_date_are_read_again() {
+    let mut test = TestIndex::new();
+    let printed = PhotoScan { ocr_date_raw: Some("30 7 '95".into()), ..scan("printed") };
+    test.save("/printed.jpg", printed, Vec::new());
+    let paths = ["/printed.jpg", "/dated.jpg", "/old.jpg", "/never-analyzed.jpg"];
+    paths[1..3].iter().for_each(|path| test.save(path, scan("Au chalet"), Vec::new()));
+    assert!(test.index.without_text(&paths).unwrap().is_empty());
+    let before = "ALTER TABLE photos DROP COLUMN text_version; PRAGMA user_version = 8;";
+    Connection::open(&test.index.file).unwrap().execute_batch(before).unwrap();
+    test.reopen();
+    let dated = MediaMetadataDTO {
+        capture_date_raw: Some("1994:05:23 12:00:00".into()),
+        ..photo("/dated.jpg")
+    };
+    test.index.save_metadata(&[dated, photo("/old.jpg")]).unwrap();
+    assert_eq!(test.index.without_text(&paths).unwrap(), ["/old.jpg"]);
+
+    let text = PhotoText::of(&["5 23 94".to_string()]);
+    test.index.save_text("/old.jpg", &text).unwrap();
+    assert!(test.index.without_text(&paths).unwrap().is_empty());
+    let scans = test.index.scans(&["/old.jpg"]).unwrap();
+    assert_eq!(scans["/old.jpg"].ocr_date_iso.as_deref(), Some("1994-05-23"));
+    assert_eq!(scans["/old.jpg"].ocr_text.as_deref(), Some("Au chalet"));
+}
+
+#[test]
 fn the_settings_read_on_a_mac_stay_when_the_model_gets_a_name() {
     let test = TestIndex::new();
     test.save("/a.jpg", scan("kept"), Vec::new());
     let setting = super::Setting { whole: vec![0.6, 0.8], ..Default::default() };
     test.index.save_setting("/a.jpg", &setting).unwrap();
-    let before = "ALTER TABLE settings DROP COLUMN model; PRAGMA user_version = 7;";
+    let before = "ALTER TABLE settings DROP COLUMN model;
+        ALTER TABLE photos DROP COLUMN text_version;
+        PRAGMA user_version = 7;";
     Connection::open(&test.index.file).unwrap().execute_batch(before).unwrap();
 
     let index = PhotoIndex::new(test.index.file.clone());

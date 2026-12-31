@@ -11,7 +11,11 @@ use crate::naming::{
     SpaceIssue, SpaceIssues,
 };
 use super::timestamp::this_year;
-use crate::photo_index::{estimate_date, find_events, DateEstimate, LifeYears, Lives};
+use crate::photo_index::{
+    analyze_scans, estimate_date, find_events, find_printed_dates, DateEstimate, LifeYears,
+    PrintedDatesChoice, ScanAnalysis,
+};
+use crate::metadata::MediaMetadataDTO;
 use crate::safe_file::stays_inside;
 use crate::voice;
 use serde::de::DeserializeOwned;
@@ -129,11 +133,19 @@ struct PhotoRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct EventsRequest {
+struct FindingsRequest {
     /// An album or a watched folder.
     #[serde(rename = "ruleID")]
     rule_id: String,
     relative_subfolder_path: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrintedDatesAnswer {
+    folder_path: PathBuf,
+    #[serde(flatten)]
+    choice: PrintedDatesChoice,
 }
 
 #[derive(Deserialize)]
@@ -335,10 +347,15 @@ impl RuleBook {
             }),
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
-            "findEvents" => parse(command, payload).and_then(|r: EventsRequest| {
-                let files = self.list_media(&r.rule_id, r.relative_subfolder_path.as_deref(), true);
-                answer(find_events(&self.library.index, &self.library.recall(files))?)
+            "findEvents" => parse(command, payload).and_then(|r: FindingsRequest| {
+                answer(find_events(&self.library.index, &self.known_photos(&r))?)
             }),
+            "findPrintedDates" => parse(command, payload).and_then(|r: FindingsRequest| {
+                let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
+                let photos = self.known_photos(&r);
+                answer(find_printed_dates(&self.library.index, &photos, &choices, &lives)?)
+            }),
+            "setPrintedDatesChoice" => run!(|r: PrintedDatesAnswer| self.answer_printed_dates(r)),
             "getPhotoVoice" => parse(command, payload).and_then(|r: VoiceRequest| {
                 let path = voice::existing(&r.file_path);
                 let sound = path.as_deref().filter(|_| r.with_sound).map(voice::as_data_url);
@@ -436,13 +453,35 @@ impl RuleBook {
     fn estimate_date(&self, path: &str) -> Result<Option<DateEstimate>, String> {
         let (roots, lives) = self.read(|state| {
             let roots = state.rules.iter().map(|rule| rule.root().to_path_buf());
-            let (births, deaths) = (state.birth_years.clone(), state.death_years.clone());
-            (roots.collect::<Vec<PathBuf>>(), Lives { births, deaths })
+            (roots.collect::<Vec<PathBuf>>(), state.lives())
         });
         let folders: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
         let index = &self.library.index;
         let photos = index.known_metadata(&folders)?;
         estimate_date(index, path, &photos, &lives, this_year())
+    }
+
+    /// What was already read in the photos of an album or of a folder.
+    fn known_photos(&self, request: &FindingsRequest) -> Vec<MediaMetadataDTO> {
+        let subfolder = request.relative_subfolder_path.as_deref();
+        self.library.recall(self.list_media(&request.rule_id, subfolder, true))
+    }
+
+    pub fn analyze_scans(&self, photos: &[MediaMetadataDTO]) -> Result<ScanAnalysis, String> {
+        analyze_scans(&self.library.index, photos, &self.read(|state| state.printed_dates()))
+    }
+
+    fn answer_printed_dates(&self, PrintedDatesAnswer { folder_path, choice }: PrintedDatesAnswer) {
+        self.update(|state| {
+            let Some((rule, relative)) = state.rule_for_folder(&folder_path) else { return };
+            let id = rule.id.clone();
+            let Some(rule) = state.rule_mut(&id) else { return };
+            if choice == PrintedDatesChoice::default() {
+                rule.printed_dates.remove(&relative);
+            } else {
+                rule.printed_dates.insert(relative, choice);
+            }
+        });
     }
 
     fn master_lock(&self) -> Answer {

@@ -42,7 +42,7 @@ export function useScanInsights(folder: FolderFindingsOptions) {
     },
     [setDuplicateGroups, setInsights],
   );
-  useFolderFindings(folder, readScans, show);
+  const refresh = useFolderFindings(folder, readScans, show);
 
   /** Hides suggestions, also the next time the app opens. */
   const dismiss = useCallback((keys: string[]) => {
@@ -77,6 +77,7 @@ export function useScanInsights(folder: FolderFindingsOptions) {
 
   return {
     insights,
+    refresh,
     duplicateGroups,
     dismissedKeys,
     dismiss,

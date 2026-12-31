@@ -4,9 +4,8 @@ import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { UILanguage } from "../types/domain";
 import { eventName, sharedDetails, type SharedDetail } from "../utils/sharedDetails";
-import { buildThumbUrl } from "../utils/thumbUrl";
 import { Dialog } from "./Dialog";
-import { SfIcon } from "./SfIcons";
+import { PhotoPicker } from "./review/PhotoPicker";
 
 export interface EventChoice {
   filePaths: string[];
@@ -98,30 +97,13 @@ export function SameEventDialog({
         {reasons && `${reasons}. `}
         {t.sameEventHint}
       </p>
-      <div className="same-event-photos" role="group" aria-label={t.sameEventPhotosLabel}>
-        {event.photos.map(({ filePath, filename, modifiedAtUnixMs }) => {
-          const isChosen = !leftOut.has(filePath);
-          return (
-            <button
-              key={filePath}
-              type="button"
-              className="same-event-photo"
-              aria-pressed={isChosen}
-              aria-label={filename}
-              title={filename}
-              disabled={busy}
-              onClick={() => toggle(filePath)}
-            >
-              <img
-                src={buildThumbUrl(filePath, 180, { mtime: modifiedAtUnixMs })}
-                alt=""
-                loading="lazy"
-              />
-              {isChosen && <SfIcon name="checkmark" size={18} />}
-            </button>
-          );
-        })}
-      </div>
+      <PhotoPicker
+        label={t.sameEventPhotosLabel}
+        photos={event.photos}
+        leftOut={leftOut}
+        disabled={busy}
+        onToggle={toggle}
+      />
       <div className="same-event-options">
         {option(wantsAlbum, setWantsAlbum, t.sameEventAlbumOption)}
         {wantsAlbum && (

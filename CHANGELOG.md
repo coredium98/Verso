@@ -2,6 +2,26 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.38.0] - 2026-12-31
+
+### Added
+
+- **One answer for all the printed dates of a folder.** When at least three photos of a folder have a printed date and no other date, Verso asks if these dates can be trusted.
+  - **Yes** shows them grouped by date, with what is printed (`30 7 '95`). Everything is saved in one action, and one undo takes it back. A date that looks wrong comes first and is left out: far from the others, before a birth, after a death.
+  - **No** hides the printed dates of this folder, not those of its subfolders.
+  - **One by one** proposes each photo alone, never in the button that accepts everything.
+  - The answer can be changed, and follows the folder when it is renamed in Verso. With one or two printed dates, a folder keeps its usual suggestions.
+- **`5 7 94` is no longer guessed.** If another photo of the folder shows `5 23 94`, the month comes first. If nothing tells it, Verso asks once. If two cameras print in two ways, each unclear date waits for you. An apostrophe still marks the year: `'94 5 7` is May 7, 1994.
+- In the clues for the year of a photo, a photo whose date is printed on it says so.
+
+### Fixed
+
+- Dates with the month first, such as `5 23 94`, were never read, on Mac and Windows. The photos where no date was found are read once more, in the background, without a new analysis of the faces.
+
+### Not measured
+
+- The question was tried on a Mac with drawn photos. How often a printed date is read correctly on real prints is not measured yet, and nothing was tried on a real PC.
+
 ## [1.37.1] - 2026-12-31
 
 ### Fixed

@@ -20,7 +20,10 @@ import type {
   CreateContactResultDTO,
   FaceRegionDTO,
   DateEstimateDTO,
+  DayOrder,
   EventsDTO,
+  PrintedDatesFolderDTO,
+  PrintedDatesTrust,
   FolderScanAnalysisDTO,
   LostPhotosDTO,
   MasterFilesLockStateDTO,
@@ -258,6 +261,14 @@ export type BridgeCommandMap = {
   findEvents: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };
     result: EventsDTO;
+  };
+  findPrintedDates: {
+    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    result: PrintedDatesFolderDTO[];
+  };
+  setPrintedDatesChoice: {
+    payload: { folderPath: string; trust: PrintedDatesTrust | null; order: DayOrder | null };
+    result: AppSnapshot;
   };
   createAlbum: {
     payload: { name: string; filePaths?: string[]; search?: AlbumSearchDTO };
@@ -726,6 +737,8 @@ class NativeOrPreviewTransport implements BridgeTransport {
       }
       case "findEvents":
         return { groups: [], unclearFolders: [] } as BridgeCommandMap[K]["result"];
+      case "findPrintedDates":
+        return [] as unknown as BridgeCommandMap[K]["result"];
       case "estimatePhotoDate":
         return null as BridgeCommandMap[K]["result"];
       case "rotateMediaLossless":
