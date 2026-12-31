@@ -12,7 +12,9 @@ use crate::naming::{
 };
 use super::timestamp::this_year;
 use super::contacts::BirthYearsRequest;
+use crate::photo_view::{PhotoView, PhotoViewRequest};
 use crate::photo_index::{
+    scan_insights,
     analyze_scans, estimate_date, find_event_place, find_events, find_printed_dates, find_shared_place,
     DateEstimate, LifeYears, PrintedDatesChoice, ScanAnalysis, SharedPlace,
 };
@@ -22,6 +24,7 @@ use crate::voice;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub type Answer = Result<Value, String>;
@@ -370,6 +373,8 @@ impl RuleBook {
                         r.checks_for_updates.unwrap_or(kept.checks_for_updates);
                 });
             }),
+            "viewPhotos" => parse(command, payload)
+                .and_then(|r: PhotoViewRequest| answer(self.view_photos(&r)?)),
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
             "findEvents" => parse(command, payload).and_then(|r: FindingsRequest| {
@@ -428,7 +433,7 @@ impl RuleBook {
             "clearContacts" => self.clear_contacts().and_then(answer),
             "getMasterFilesLocked" => self.master_lock(),
             "setMasterFilesLocked" => parse(command, payload).and_then(|r: Locked| {
-                self.update(|state| state.master_files_locked = r.locked);
+                self.protect_originals(r.locked)?;
                 self.master_lock()
             }),
             "dismissError" => {
@@ -518,6 +523,22 @@ impl RuleBook {
     /// What was already read in the photos of an album or of a folder.
     fn known_photos(&self, rule_id: &str, subfolder: Option<&str>) -> Vec<MediaMetadataDTO> {
         self.library.recall(self.list_media(rule_id, subfolder, true))
+    }
+
+    fn view_photos(&self, request: &PhotoViewRequest) -> Result<PhotoView, String> {
+        let mut photos =
+            self.known_photos(&request.rule_id, request.relative_subfolder_path.as_deref());
+        if let Some(among) = &request.among {
+            let among: HashSet<&str> = among.iter().map(String::as_str).collect();
+            photos.retain(|photo| among.contains(photo.file_path.as_str()));
+        }
+        // What the scans show only helps to find a word.
+        let (choices, language) = self.read(|state| (state.printed_dates(), state.ui_language.clone()));
+        let insights = match request.search.text.trim() {
+            "" => HashMap::new(),
+            _ => scan_insights(&self.library.index, &photos, &choices)?,
+        };
+        Ok(request.view(&photos, &insights, &language))
     }
 
     pub fn analyze_scans(&self, photos: &[MediaMetadataDTO]) -> Result<ScanAnalysis, String> {

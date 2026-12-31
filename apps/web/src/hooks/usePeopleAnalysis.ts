@@ -74,19 +74,25 @@ export function usePeopleAnalysis({
   const [isAnalyzing, setIsAnalyzing] = useScopedState(scopeKey, false);
   /** Only the latest request may answer. */
   const requestRef = useRef(0);
+  const isSearchingRef = useRef(false);
   const readRef = useRef("");
   const onErrorRef = useLatest(onError);
 
   useEffect(() => {
     requestRef.current += 1;
+    isSearchingRef.current = false;
     readRef.current = "";
   }, [scopeKey]);
 
   const analyze = useCallback(
     async (forceIndex = false) => {
+      // A search for new faces will answer with everything.
+      if (!forceIndex && isSearchingRef.current) return;
+      isSearchingRef.current = forceIndex;
       const request = ++requestRef.current;
       const isLatest = () => request === requestRef.current;
-      setIsAnalyzing(true);
+      // The automatic reading is short, and a click must work while it runs.
+      setIsAnalyzing(forceIndex);
       try {
         const found = await versoBridge.invoke("analyzeFolderPeople", {
           ruleID,
@@ -97,7 +103,10 @@ export function usePeopleAnalysis({
       } catch (error: unknown) {
         if (isLatest()) onErrorRef.current(errorMessage(error));
       } finally {
-        if (isLatest()) setIsAnalyzing(false);
+        if (isLatest()) {
+          isSearchingRef.current = false;
+          setIsAnalyzing(false);
+        }
       }
     },
     [onErrorRef, relativeSubfolderPath, ruleID, setAnalysis, setIsAnalyzing],

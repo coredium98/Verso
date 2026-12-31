@@ -5,134 +5,29 @@ import { Sidebar } from "../components/Sidebar";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type { AppSnapshot, FolderRuleDTO, MediaMetadataDTO, PreferencesDTO } from "../types/domain";
+import type { AppSnapshot, PreferencesDTO } from "../types/domain";
+import { forgetAllDrafts } from "../utils/draftStorage";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  delete window.webkit;
+  forgetAllDrafts();
+  await archive?.close();
 });
 
 describe("Archival triage flow, accessibility settings, and live startup indexing progress (zero mocks)", () => {
   it("applies metadata, advances to the next photo with Apply & Next, and reuses previous date and place", async () => {
-    const appliedBatches: Array<{
-      filePaths: string[];
-      patch: { exifDateString?: string | null; city?: string | null };
-    }> = [];
-
-    const samplePhotos: MediaMetadataDTO[] = [
-      {
-        filePath: "/archive/1978/001.tif",
-        filename: "001.tif",
-        mediaKind: "photo",
-        fileSizeBytes: 2048,
-        relativeFolder: "1978",
-        isCloudEvicted: false,
-        metadataLoaded: true,
-      },
-      {
-        filePath: "/archive/1978/002.tif",
-        filename: "002.tif",
-        mediaKind: "photo",
-        fileSizeBytes: 2048,
-        relativeFolder: "1978",
-        isCloudEvicted: false,
-        metadataLoaded: true,
-      },
-    ];
-
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as { command: string; payload?: Record<string, unknown> };
-            if (msg.command === "findEventPlace") {
-              return JSON.stringify({ ok: true, data: null });
-            }
-            if (msg.command === "listFolderMedia") {
-              return JSON.stringify({ ok: true, data: samplePhotos });
-            }
-            if (msg.command === "analyzeFolderPeople") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  engineName: "arcface-r100-ane",
-                  isBiometricModelLoaded: true,
-                  indexedPhotoCount: 2,
-                  totalLocalPhotoCount: 2,
-                  knownSuggestions: [],
-                  unknownClusters: [],
-                },
-              });
-            }
-            if (msg.command === "analyzeFolderScans") {
-              return JSON.stringify({
-                ok: true,
-                data: { insights: {}, duplicateGroups: [], dismissedKeys: [] },
-              });
-            }
-            if (msg.command === "applyMetadataBatch") {
-              const filePaths = (msg.payload?.filePaths as string[]) ?? [];
-              const patch = (msg.payload?.patch as Record<string, unknown>) ?? {};
-              appliedBatches.push({
-                filePaths,
-                patch: {
-                  exifDateString: (patch.exifDateString as string | null) ?? null,
-                  city: (patch.city as string | null) ?? null,
-                },
-              });
-              const updatedItems = samplePhotos
-                .filter((p) => filePaths.includes(p.filePath))
-                .map((p) => ({
-                  ...p,
-                  captureDateRaw: (patch.exifDateString as string) ?? p.captureDateRaw,
-                  city: (patch.city as string) ?? p.city,
-                }));
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  updatedCount: filePaths.length,
-                  failedCount: 0,
-                  firstError: null,
-                  canUndoMetadata: true,
-                  updatedItems,
-                },
-              });
-            }
-            // The online search starts when the test is slower than the pause before it.
-            if (msg.command === "searchPlaces") {
-              return JSON.stringify({ ok: true, data: [] });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
-
-    const rule: FolderRuleDTO = {
-      id: "rule-arch",
-      folderPath: "/archive",
-      folderName: "Archives",
-      isEnabled: true,
-      targetMode: "subfolders",
-      customPrefix: "",
-      effectiveDirectPrefix: "Archives",
-      separator: "-",
-      zeroPadDigits: 1,
-      counterScope: "perPrefix",
-      mediaFilter: "photosAndVideos",
-      lowercaseExtension: false,
-      includeNestedSubfolders: true,
-      knownPrefixes: [],
-      directNextSequencePreview: "Archives-1",
-      discoveredSubfolders: [],
-    };
-
+    archive = await openArchive(["1978/001.jpg", "1978/002.jpg"]);
+    await archive.call("setGlobalPause", { paused: true });
+    const { rules } = await archive.call("getSnapshot", {});
     const t = getCatalog("fr");
-
+    const errors: string[] = [];
     render(
       <VersoStudio
-        rule={rule}
+        rule={rules[0]}
         albums={[]}
         lives={{ birthYears: {}, deathYears: {} }}
         selectedSubfolderPath="1978"
@@ -144,38 +39,34 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
         onQuickLook={() => {}}
         runCommand={async () => null}
         onStatusNotice={() => {}}
-        onError={(err) => {
-          throw new Error(err);
-        }}
+        onError={(message) => errors.push(message)}
       />,
     );
 
-    const heroImg = await screen.findByAltText("001.tif");
-    fireEvent.click(heroImg);
-
-    const dateInput = (await screen.findByPlaceholderText(
+    fireEvent.click(await screen.findByAltText("001.jpg"));
+    const dateInput = await screen.findByPlaceholderText<HTMLInputElement>(
       t.studioDateInputPlaceholder,
-    )) as HTMLInputElement;
+    );
     fireEvent.change(dateInput, { target: { value: "juillet 1978" } });
-
-    const placeInput = screen.getByPlaceholderText(t.studioPlacePlaceholder) as HTMLInputElement;
-    fireEvent.change(placeInput, { target: { value: "Montréal" } });
-
+    fireEvent.change(screen.getByPlaceholderText(t.studioPlacePlaceholder), {
+      target: { value: "Montréal" },
+    });
+    // A place of the app, chosen at once: the online search never starts.
+    fireEvent.click(screen.getByRole("button", { name: /^Montréal/ }));
     fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
 
-    await waitFor(() => {
-      expect(appliedBatches.length).toBe(1);
-    });
-    expect(appliedBatches[0].filePaths).toEqual(["/archive/1978/001.tif"]);
-    expect(appliedBatches[0].patch.exifDateString).toContain("1978:07");
+    const saved = { captureDateRaw: expect.stringMatching(/^1978:07/), city: "Montréal" };
+    await waitFor(async () => expect(await archive.photo("1978/001.jpg")).toMatchObject(saved));
 
-    // Automatically advanced to 002.tif and exposed the "Reuse previous date & place" button
+    // Automatically advanced to 002.jpg and exposed the "Reuse previous date & place" button
     const reuseBtn = await screen.findByTestId("studio-reuse-prev-btn");
-    expect(screen.getAllByText("002.tif").length).toBeGreaterThanOrEqual(1);
-
+    await waitFor(() => expect(dateInput.value).toBe(""));
     fireEvent.click(reuseBtn);
     expect(dateInput.value).toBe("juillet 1978");
-    expect(placeInput.value).toBe("Montréal");
+    fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
+    await waitFor(async () => expect(await archive.photo("1978/002.jpg")).toMatchObject(saved));
+    expect(errors).toEqual([]);
+    expect(archive.asked).not.toContain("searchPlaces");
   });
 
   it("toggles Large Text + High Contrast in Settings and displays pausable AI progress in Sidebar", () => {

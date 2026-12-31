@@ -1346,3 +1346,54 @@ fn albums_and_settings_come_back_on_another_computer() {
     assert_eq!(restored(&new), "Verso already has these albums and settings.");
     assert_eq!(new.book.read(|state| state.albums[2].photos.clone()), expected[1..]);
 }
+
+#[test]
+fn shows_the_photos_of_a_folder_or_of_an_album() {
+    let archive = Archive::new(&["1984/b10.jpg", "1984/b9.jpg", "1992/Noel.jpg"]);
+    let names = |answer: &Value| -> Vec<(String, Vec<String>)> {
+        let sections = answer["sections"].as_array().unwrap().iter();
+        let name = |path: &Value| {
+            Path::new(path.as_str().unwrap()).file_name().unwrap().to_string_lossy().to_string()
+        };
+        sections
+            .map(|section| {
+                let paths = section["filePaths"].as_array().unwrap();
+                (section["folder"].as_str().unwrap().into(), paths.iter().map(name).collect())
+            })
+            .collect()
+    };
+    let all = archive.call("viewPhotos", json!({ "groupsFolders": true }));
+    assert_eq!(
+        names(&all),
+        [
+            ("1984".into(), vec!["b9.jpg".into(), "b10.jpg".into()]),
+            ("1992".into(), vec!["Noel.jpg".into()]),
+        ]
+    );
+    assert_eq!(all["counts"]["missingDate"], 3);
+
+    let found = archive.call("viewPhotos", json!({ "search": { "text": "noël" } }));
+    assert_eq!(names(&found), [(String::new(), vec!["Noel.jpg".into()])]);
+    let one = archive.root.join("1984/b10.jpg");
+    let among = archive.call("viewPhotos", json!({ "among": [one] }));
+    assert_eq!(names(&among), [(String::new(), vec!["b10.jpg".into()])]);
+    let inside = archive.call("viewPhotos", json!({ "relativeSubfolderPath": "1992" }));
+    assert_eq!(names(&inside), [(String::new(), vec!["Noel.jpg".into()])]);
+}
+
+#[test]
+fn never_says_that_the_originals_are_protected_when_this_was_not_saved() {
+    let archive = Archive::new(&["1978/a.jpg"]);
+    // Nothing can replace a folder that has the name of the settings file.
+    let state_file = archive.base.join("state.json");
+    fs::remove_file(&state_file).unwrap();
+    fs::create_dir_all(state_file.join("in the way")).unwrap();
+    let lock = json!({ "locked": true });
+    let refused = archive.book.call("setMasterFilesLocked", &lock).unwrap();
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(archive.call("getMasterFilesLocked", json!({}))["masterFilesLocked"], false);
+
+    fs::remove_dir_all(&state_file).unwrap();
+    assert_eq!(archive.call("setMasterFilesLocked", lock)["masterFilesLocked"], true);
+    assert!(archive.call("getSnapshot", json!({}))["lastError"].is_null());
+}

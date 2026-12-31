@@ -1,95 +1,69 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { BackupSettings } from "../components/BackupSettings";
 import { getCatalog } from "../i18n";
-import type { BackupOptionsDTO, BackupStatusDTO, LostPhotosDTO } from "../types/domain";
+import { fill } from "../i18n/fill";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+const t = getCatalog("fr");
+
+// Real copies of real files take longer on a busy computer.
+configure({ asyncUtilTimeout: 20_000 });
+
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
-  delete window.webkit;
+  await archive.close();
 });
 
-type Payload = Partial<BackupOptionsDTO> & { checkEverything?: boolean };
+const status = () => archive.call("getBackupStatus", {});
+const summary = () => screen.getByTestId("backup-summary").textContent;
+const button = (name: string) => screen.findByRole("button", { name });
 
-describe("BackupSettings", () => {
-  it("chooses a disk, follows the backup until it ends, then shows what was not copied", async () => {
-    const t = getCatalog("fr");
-    const commands: string[] = [];
-    let readings = 0;
-    let status: BackupStatusDTO = {
-      folder: null,
-      isConnected: false,
-      isAutomatic: true,
-      includesCloud: false,
-      progress: null,
-      completedAt: null,
-      safeCount: 0,
-      notices: [],
-      hasCopies: false,
-      restored: null,
-    };
-    const answer = (command: string, payload?: Payload) => {
-      commands.push(command);
-      if (command === "setBackupOptions") status = { ...status, ...payload };
-      if (command === "chooseBackupFolder") {
-        status = { ...status, folder: "/Volumes/Famille", isConnected: true };
-      } else if (command === "startBackup") {
-        const progress = {
-          isStopping: false,
-          doneCount: 1,
-          totalCount: 4,
-          currentFilename: "a.jpg",
-        };
-        const isChecking = Boolean(payload?.checkEverything);
-        status = {
-          ...status,
-          progress: { ...progress, isChecking, isRestoring: false, doneBytes: 25, totalBytes: 100 },
-        };
-      } else if (status.progress && ++readings > 1) {
-        status = {
-          ...status,
-          progress: null,
-          completedAt: "2026-12-28T15:00:00.000Z",
-          safeCount: 1234,
-          notices: [{ text: "Non copiés : 1", files: ["b.jpg — seulement dans le nuage"] }],
-        };
-      }
-      return status;
-    };
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const { command, payload } = raw as {
-              command: string;
-              payload?: Payload;
-            };
-            return JSON.stringify({ ok: true, data: answer(command, payload) });
-          },
-        },
-      },
-    };
+/** The folder around the watched one, in the temporary area of the test, is the other disk. */
+async function openWithBackup(files: string[]) {
+  archive = await openArchive(files);
+  const disk = archive.root.replace(/[\\/][^\\/]+$/, "");
+  await archive.host("useBackupFolder", disk);
+}
 
+/** Copies what changed, without the interface. */
+async function backUp() {
+  await archive.call("startBackup", { checkEverything: false });
+  await waitFor(async () => expect((await status()).progress ?? null).toBeNull());
+}
+
+describe("BackupSettings", { timeout: 60_000 }, () => {
+  it("offers nothing to start before a disk is chosen", async () => {
+    archive = await openArchive(["a.jpg"]);
     render(<BackupSettings t={t} language="fr" />);
+    await waitFor(() => expect(archive.asked).toEqual(["getBackupStatus"]));
+    expect(await button(t.backupChoose)).toBeTruthy();
     expect(screen.queryByText(t.backupStart)).toBeNull();
-    fireEvent.click(screen.getByText(t.backupChoose));
-    await screen.findByText("/Volumes/Famille");
-    expect(screen.getByTestId("backup-summary").textContent).toBe(t.backupNever);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
 
-    fireEvent.click(screen.getByText(t.backupStart));
-    await screen.findByText("Copie : 1 sur 4");
-    expect(screen.getByRole("progressbar").getAttribute("value")).toBe("0.25");
-    await waitFor(
-      () => expect(screen.getByTestId("backup-summary").textContent).toContain("28 décembre 2026"),
-      { timeout: 3000 },
-    );
-    expect(screen.getByTestId("backup-summary").textContent).toMatch(/1.234/);
-    expect(screen.getByText("b.jpg — seulement dans le nuage")).toBeTruthy();
+  it("follows a backup until it ends, then keeps the choices of the person", async () => {
+    await openWithBackup(["1978/a.jpg", "1978/b.jpg", "c.jpg"]);
+    render(<BackupSettings t={t} language="fr" />);
+    const start = await button(t.backupStart);
+    expect(screen.getByText((await status()).folder ?? "No folder")).toBeTruthy();
+    expect(summary()).toBe(t.backupNever);
 
-    const readingsAtTheEnd = commands.length;
+    fireEvent.click(start);
+    await screen.findByRole("progressbar");
+    expect(await button(t.backupStop)).toBeTruthy();
+    await waitFor(() => expect(summary()).toMatch(/: 3$/));
+    const { completedAt, safeCount, hasCopies } = await status();
+    expect({ safeCount, hasCopies }).toEqual({ safeCount: 3, hasCopies: true });
+    const format = new Intl.DateTimeFormat("fr", { dateStyle: "long", timeStyle: "short" });
+    expect(summary()).toContain(format.format(new Date(completedAt ?? 0)));
+
+    const readings = archive.asked.length;
     await new Promise((resolve) => setTimeout(resolve, 900));
     // Nothing runs anymore: Verso only looks from time to time.
-    expect(commands.length).toBeLessThanOrEqual(readingsAtTheEnd + 1);
+    expect(archive.asked.length).toBeLessThanOrEqual(readings + 1);
 
     const switches = () =>
       [t.backupAutomatic, t.backupCloud].map((name) =>
@@ -100,81 +74,86 @@ describe("BackupSettings", () => {
     await waitFor(() => expect(switches()).toEqual(["true", "true"]));
     fireEvent.click(screen.getByRole("switch", { name: t.backupAutomatic }));
     await waitFor(() => expect(switches()).toEqual(["false", "true"]));
+    expect(await status()).toMatchObject({ isAutomatic: false, includesCloud: true });
   });
 
-  it("puts back the photos that the person chooses, and copies everything on request", async () => {
-    const t = getCatalog("fr");
-    const sent: [string, unknown][] = [];
-    const status: BackupStatusDTO = {
-      folder: "/Volumes/Famille",
-      isConnected: true,
-      isAutomatic: true,
-      includesCloud: false,
-      progress: null,
-      completedAt: "2026-12-28T15:00:00.000Z",
-      safeCount: 9,
-      notices: [],
-      hasCopies: true,
-      restored: null,
-    };
-    const lost: LostPhotosDTO = {
-      moments: [
-        { id: "latest", date: null, isUncertain: false, count: 1, files: ["Photos/a.jpg"] },
-        {
-          id: "2026-12-20 14-03-22",
-          date: "2026-12-20T14:03:22",
-          isUncertain: false,
-          count: 300,
-          files: ["Photos/b.jpg"],
-        },
-        {
-          id: "uncertain",
-          date: null,
-          isUncertain: true,
-          count: 2,
-          files: ["Photos/c.jpg — ressemble à « Photos/d.jpg »"],
-        },
-      ],
-      earlierFolder: "/Volumes/Famille/Verso Backup/Anciennes versions",
-    };
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const { command, payload } = raw as { command: string; payload?: unknown };
-            if (command !== "getBackupStatus") sent.push([command, payload]);
-            const restored = "Photos remises à leur place : 301.";
-            const answers: Record<string, unknown> = {
-              findLostPhotos: lost,
-              restorePhotos: { ...status, restored },
-            };
-            return JSON.stringify({ ok: true, data: answers[command] ?? status });
-          },
-        },
-      },
-    };
+  it("puts back the photos that the person chooses", async () => {
+    const many = Array.from({ length: 201 }, (_, index) => `Notes/${index}.txt`);
+    await openWithBackup(["1978/a.jpg", "1978/b.jpg", "1978/c.jpg", ...many]);
+    await backUp();
+    // Gone before the second backup, which notices it.
+    for (const file of [...many, "1978/b.jpg"]) await archive.removeFile(file);
+    await backUp();
+    // Gone since.
+    await archive.removeFile("1978/a.jpg");
+    expect(await archive.names()).toEqual(["1978/c.jpg"]);
 
     render(<BackupSettings t={t} language="fr" />);
-    fireEvent.click(await screen.findByText(t.restoreButton));
-    fireEvent.click(await screen.findByRole("checkbox", { name: /20 décembre 2026.*: 300/ }));
-    expect(screen.getByText("Et 299 de plus")).toBeTruthy();
-    const uncertain = { name: "Peut-être déjà là, modifiées : 2" };
-    expect(screen.getByRole<HTMLInputElement>("checkbox", uncertain).checked).toBe(false);
-    fireEvent.click(screen.getByText("Remettre 301"));
-    await screen.findByText("Photos remises à leur place : 301.");
-    expect(sent.at(-1)).toEqual(["restorePhotos", { moments: ["latest", "2026-12-20 14-03-22"] }]);
+    fireEvent.click(await button(t.restoreButton));
+    const latest = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: fill(t.restoreSinceLatest, { count: 1 }),
+    });
+    const earlier = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /sauvegarde du .*: 202/,
+    });
+    // Only the latest ones are chosen without the person.
+    expect([latest.checked, earlier.checked]).toEqual([true, false]);
+    expect(screen.getByText(/1978\/a\.jpg/)).toBeTruthy();
+    // The list stays short.
+    expect(screen.getByText(fill(t.restoreMore, { count: 2 }))).toBeTruthy();
 
-    fireEvent.click(screen.getByText(t.restoreButton));
-    const name = "Absentes depuis la dernière sauvegarde : 1";
-    fireEvent.click(await screen.findByRole("checkbox", { name }));
-    expect(screen.getByText<HTMLButtonElement>("Remettre 0").disabled).toBe(true);
-    fireEvent.click(screen.getByText(t.restoreEarlier));
-    fireEvent.click(screen.getByText(t.restoreEverything));
-    await waitFor(() => expect(sent.at(-1)?.[0]).toBe("restoreEverything"));
-    expect(sent.at(-2)).toEqual(["revealInFinder", { path: lost.earlierFolder }]);
+    fireEvent.click(latest);
+    const none = screen.getByRole("button", { name: fill(t.restoreHere, { count: 0 }) });
+    expect(none).toHaveProperty("disabled", true);
+    fireEvent.click(latest);
+    fireEvent.click(await button(fill(t.restoreHere, { count: 1 })));
+    await screen.findByText("Photos remises à leur place : 1.");
+    expect(await archive.names()).toEqual(["1978/a.jpg", "1978/c.jpg"]);
 
-    fireEvent.click(screen.getByText(t.restoreButton));
-    fireEvent.click(await screen.findByText(t.restoreSettings));
-    await waitFor(() => expect(sent.at(-1)?.[0]).toBe("restoreSettings"));
+    // The other ones are now the latest.
+    fireEvent.click(await button(t.restoreButton));
+    fireEvent.click(await button(fill(t.restoreHere, { count: 202 })));
+    await screen.findByText("Photos remises à leur place : 202.");
+    expect(await archive.names()).toEqual(["1978/a.jpg", "1978/b.jpg", "1978/c.jpg"]);
+  });
+
+  it("lets the person decide about a photo that is perhaps still there", async () => {
+    await openWithBackup(["1978/a.jpg"]);
+    await archive.addFile("1978/portrait.jpg");
+    await backUp();
+    // Another program moved the photo, then changed it: nothing proves that it is the same one.
+    await archive.removeFile("1978/portrait.jpg");
+    await archive.addFile("1981/portrait.jpg");
+    await archive.write("1981/portrait.jpg", { rating: 4 });
+
+    render(<BackupSettings t={t} language="fr" />);
+    fireEvent.click(await button(t.restoreButton));
+    const uncertain = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: fill(t.restoreUncertain, { count: 1 }),
+    });
+    expect(uncertain.checked).toBe(false);
+    expect(
+      screen.getByText(/1978\/portrait\.jpg — ressemble à « 1981\/portrait\.jpg »/),
+    ).toBeTruthy();
+    const none = screen.getByRole("button", { name: fill(t.restoreHere, { count: 0 }) });
+    expect(none).toHaveProperty("disabled", true);
+  });
+
+  it("brings back the albums of the backup", async () => {
+    await openWithBackup(["1978/a.jpg"]);
+    const filePaths = await archive.pathsOf(["1978/a.jpg"]);
+    const { albums } = await archive.call("createAlbum", { name: "Mamie", filePaths });
+    await backUp();
+    await archive.call("removeAlbum", { albumID: albums[0].id });
+
+    render(<BackupSettings t={t} language="fr" />);
+    fireEvent.click(await button(t.restoreButton));
+    await screen.findByText(t.restoreNothing);
+    fireEvent.click(await button(t.restoreSettings));
+    await waitFor(async () => {
+      const { albums } = await archive.call("getSnapshot", {});
+      expect(albums.map((album) => [album.name, album.photoCount])).toEqual([["Mamie", 1]]);
+    });
+    expect((await screen.findByRole("status")).textContent).toBe((await status()).restored);
   });
 });

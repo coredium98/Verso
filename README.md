@@ -64,7 +64,7 @@ Verso/
 │   │   ├── src/components/            # Overview, Studio, People Clusters, Loupe, Export, Settings
 │   │   ├── src/i18n/                  # Bilingual EN / FR catalogs with parity tests
 │   │   ├── src/styles/                # macOS 27 Liquid Glass & Windows 11 Fluent tokens
-│   │   └── src/utils/                 # Date parser, visual concepts, voice story parser, search
+│   │   └── src/utils/                 # Date parser, voice story parser, window state
 │   ├── desktop-macos/                 # Native Swift 6 macOS app & tests
 │   │   ├── Sources/VersoMetadata/     # ImageIO EXIF/IPTC/XMP, Vision and ArcFace analysis, OCR, export
 │   │   ├── Sources/VersoSystem/       # Watched folders (FSEvents, permissions), on-device Speech dictation
@@ -109,7 +109,7 @@ make check
 make install
 ```
 
-`make check` enforces zero-mock repository hygiene, SemVer manifest parity, Prettier formatting, strict ESLint rules, TypeScript type checking, Vitest frontend suites, Rust tests, and Swift Testing suites. `make install` fetches and SHA-256-verifies the compiled on-device Apple Neural Engine face model (`FaceEmbedding.mlmodelc`), builds a signed release bundle, and installs `/Applications/Verso.app`.
+`make check` enforces zero-mock repository hygiene, SemVer manifest parity, Prettier formatting, strict ESLint rules, TypeScript type checking, Vitest frontend suites on the real engine, Rust tests, and Swift Testing suites. `make install` fetches and SHA-256-verifies the compiled on-device Apple Neural Engine face model (`FaceEmbedding.mlmodelc`), builds a signed release bundle, and installs `/Applications/Verso.app`.
 
 ### Development Commands
 

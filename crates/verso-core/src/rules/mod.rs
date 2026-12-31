@@ -136,6 +136,23 @@ impl RuleBook {
         result
     }
 
+    /// A protection that would be gone at the next start is refused, so that nobody counts on it.
+    fn protect_originals(&self, is_protected: bool) -> Result<(), String> {
+        let mut shared = lock(&self.shared);
+        let before = std::mem::replace(&mut shared.state.master_files_locked, is_protected);
+        if let Some(Err(detail)) = self.store.as_ref().map(|store| store.save(&shared.state)) {
+            shared.state.master_files_locked = before;
+            let problem = Problem::NotSaved { detail };
+            let message = problem.message(&shared.state.ui_language);
+            shared.problem = Some(problem);
+            return Err(message);
+        }
+        if matches!(shared.problem, Some(Problem::NotSaved { .. })) {
+            shared.problem = None;
+        }
+        Ok(())
+    }
+
     fn update_rule(&self, id: &str, change: impl FnOnce(&mut FolderRule)) {
         self.update(|state| {
             if let Some(rule) = state.rules.iter_mut().find(|rule| rule.id == id) {

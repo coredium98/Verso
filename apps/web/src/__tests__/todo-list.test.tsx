@@ -5,6 +5,7 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,16 +14,19 @@ import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { useTodoProgress } from "../hooks/useTodoProgress";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { FolderRuleDTO, MediaMetadataDTO } from "../types/domain";
+import type { MediaMetadataPatchDTO } from "../types/domain";
 import { firstRows, orderRows, type TodoRowID } from "../utils/todoRows";
+import { openArchive, type Archive } from "./archive";
 import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
 
-afterEach(() => {
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  delete window.webkit;
+  await archive?.close();
 });
 
 const NONE: Record<TodoRowID, number> = {
@@ -106,53 +110,30 @@ it("opens one row at a time, and starts again in another folder", () => {
   expect(result.current).toMatchObject({ openID: null, kept: [], showsAll: false });
 });
 
-function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
-  return {
-    filePath: `/archive/${name}`,
-    filename: name,
-    mediaKind: "photo",
-    fileSizeBytes: 1000,
-    modifiedAtUnixMs: 1,
-    isCloudEvicted: false,
-    metadataLoaded: true,
-    ...extra,
-  };
-}
-
-const complete = {
+const complete: MediaMetadataPatchDTO = {
   people: ["Rose"],
   city: "Percé",
   caption: "Au bord de l'eau.",
-  captureDateRaw: "1990:01:01 12:00:00",
+  exifDateString: "1990:01:01 12:00:00",
 };
 
-function open(photos: MediaMetadataDTO[], insights: Record<string, unknown> = {}) {
-  const analyses: unknown[] = [];
-  const answers: Record<string, unknown> = {
-    listFolderMedia: photos,
-    analyzeFolderScans: { insights, duplicateGroups: [], dismissedKeys: [] },
-    findEvents: { groups: [], unclearFolders: [], keyPhotos: [] },
-    findBirthYears: { people: [], unknown: [], canAsk: false },
-    findPrintedDates: [],
-    findSharedPlaces: [],
-    analyzeFolderPeople: { knownSuggestions: [], unknownClusters: [] },
-  };
-  window.webkit = {
-    messageHandlers: {
-      verso: {
-        postMessage: async (raw: unknown) => {
-          const { command, payload } = raw as { command: string; payload: unknown };
-          if (command === "analyzeFolderPeople") analyses.push(payload);
-          return JSON.stringify({ ok: true, data: answers[command] ?? null });
-        },
-      },
-    },
-  };
+/** Real photos with these details. Rose was born in 1960. */
+async function open(photos: Record<string, MediaMetadataPatchDTO>) {
+  archive = await openArchive(Object.keys(photos));
+  await archive.call("setGlobalPause", { paused: true });
+  await archive.call("setBirthYear", { name: "Rose", year: 1960 });
+  for (const [file, patch] of Object.entries(photos)) await archive.write(file, patch);
+}
+
+/** Gives back what goes wrong. */
+async function renderOverview() {
+  const errors: string[] = [];
+  const { rules, birthYears, deathYears } = await archive.call("getSnapshot", {});
   render(
     <FolderOverview
-      rule={{ id: "rule", folderName: "Archive" } as FolderRuleDTO}
+      rule={rules[0]}
       albums={[]}
-      lives={{ birthYears: { rose: 1960 }, deathYears: {} }}
+      lives={{ birthYears, deathYears }}
       selectedSubfolderPath={null}
       viewMode="gallery"
       language="fr"
@@ -161,34 +142,39 @@ function open(photos: MediaMetadataDTO[], insights: Record<string, unknown> = {}
       onOpenStudio={() => {}}
       runCommand={async () => null}
       onStatusNotice={() => {}}
-      onError={() => {}}
+      onError={(message) => errors.push(message)}
     />,
   );
-  return analyses;
+  return errors;
 }
 
 describe("the overview of a folder", () => {
   it("says when there is nothing to do", async () => {
-    open([photo("a.jpg", complete)]);
+    await open({ "a.jpg": complete });
+    const errors = await renderOverview();
     await screen.findByText(t.todoNothing);
     const card = screen.getByTestId("stat-missingStory") as HTMLButtonElement;
     expect(within(card).getByText("100%")).toBeTruthy();
     expect(card.disabled).toBe(true);
+    expect(errors).toEqual([]);
   });
 
   it("shows the photos where something is missing from the summary", async () => {
-    open([photo("a.jpg", complete), photo("b.jpg", { ...complete, caption: "" })]);
+    await open({ "a.jpg": complete, "b.jpg": { ...complete, caption: null } });
+    const errors = await renderOverview();
     const card = await screen.findByTestId("stat-missingStory");
-    within(card).getByText("50%");
+    await within(card).findByText("50%");
     fireEvent.click(within(card).getByText(`${t.todoMissingStory} : 1`));
     const studio = within(await screen.findByTestId("overview-drilldown-studio"));
     await studio.findAllByAltText("b.jpg");
     expect(studio.queryAllByAltText("a.jpg")).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   it("opens the tool of a row under it, and keeps it open after a look at some photos", async () => {
-    const turned = photo("a.jpg", { ...complete, city: "" });
-    open([turned], { [turned.filePath]: { suggestedRotationDeg: 90, sceneTags: [] } });
+    await open({ "a.jpg": { ...complete, city: null } });
+    await archive.saveAnalysis("a.jpg", { rotationDeg: 90 });
+    const errors = await renderOverview();
     const row = await screen.findByTestId("todo-row-retouches");
     within(row).getByText(fill(t.todoRetouchesDetail, { count: 1 }));
     expect(screen.queryByTestId("retouches")).toBeNull();
@@ -200,13 +186,19 @@ describe("the overview of a folder", () => {
     await screen.findByTestId("retouches");
     await openTodoRow("retouches");
     expect(screen.queryByTestId("retouches")).toBeNull();
+    expect(errors).toEqual([]);
   });
 
   it("can look for more faces", async () => {
-    const analyses = open([photo("a.jpg", complete)]);
+    await open({ "a.jpg": complete });
+    const analyzed = async () => (await archive.call("getAIIndexStats", {})).indexedPhotoCount;
+    const errors = await renderOverview();
     const button = (await screen.findByText(t.overviewFindFaces)) as HTMLButtonElement;
-    await expect.poll(() => button.disabled).toBe(false);
+    await waitFor(() => expect(button.disabled).toBe(false));
+    // Opening a folder only reads what is already known.
+    expect(await analyzed()).toBe(0);
     fireEvent.click(button);
-    await expect.poll(() => analyses.at(-1)).toMatchObject({ forceIndex: true });
-  });
+    await waitFor(async () => expect(await analyzed()).toBe(1), { timeout: 20_000 });
+    expect(errors).toEqual([]);
+  }, 30_000);
 });

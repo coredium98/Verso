@@ -1,12 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
-import type { MediaMetadataDTO, UILanguage } from "../types/domain";
-import {
-  buildSmartSuggestions,
-  type SearchSuggestion,
-  type SearchToken,
-  type SearchTokenKind,
-} from "../utils/mediaSearch";
+import type { SearchSuggestion, SearchToken, SearchTokenKind } from "../utils/photoSearch";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { SfIcon, type SfIconName } from "./SfIcons";
 import { useScopedState } from "../hooks/useScopedState";
@@ -19,9 +13,8 @@ interface SmartSearchBarProps {
   scope: SearchScope;
   parentFolderName: string;
   currentSubfolderPath: string | null;
-  items: MediaMetadataDTO[];
+  suggestions: SearchSuggestion[];
   resultCount: number;
-  language: UILanguage;
   t: TranslationCatalog;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   onQueryChange: (next: string) => void;
@@ -60,9 +53,8 @@ export function SmartSearchBar({
   scope,
   parentFolderName,
   currentSubfolderPath,
-  items,
+  suggestions,
   resultCount,
-  language,
   t,
   inputRef,
   onQueryChange,
@@ -74,11 +66,6 @@ export function SmartSearchBar({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const activeInputRef = inputRef ?? localInputRef;
-
-  const suggestions = useMemo(
-    () => buildSmartSuggestions(items, query, tokens, language, 8),
-    [items, query, tokens, language],
-  );
 
   useEffect(() => {
     if (!focused) return;

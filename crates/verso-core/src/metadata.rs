@@ -1,6 +1,7 @@
 use crate::naming::{classify_media, is_hidden_or_temp, natural_key, MediaKind};
 use crate::rules::is_skipped_folder;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -56,6 +57,27 @@ pub struct MediaMetadataDTO {
     pub modified_at_unix_ms: i64,
     pub is_cloud_evicted: bool,
     pub metadata_loaded: bool,
+}
+
+impl MediaMetadataDTO {
+    /// Everyone in the photo, from its keywords and its named faces. "paul" and "Paul" are the same
+    /// person: the first spelling stays.
+    pub fn everyone(&self) -> Vec<String> {
+        let faces = self.face_regions.iter().map(|face| &face.name);
+        let names = self.people.iter().chain(faces).map(|name| name.trim());
+        let mut known = HashSet::new();
+        names
+            .filter(|name| !name.is_empty() && known.insert(name.to_lowercase()))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// The names of the place, from the closest to the widest.
+    pub fn place_names(&self) -> Vec<&str> {
+        let fields = [&self.sublocation, &self.city, &self.state, &self.country];
+        let names = fields.into_iter().flatten().map(|name| name.trim());
+        names.filter(|name| !name.is_empty()).collect()
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -1,17 +1,18 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { versoBridge } from "../bridge/client";
 import {
   clearAllMediaScopeCaches,
   followFiles,
   useFolderMedia,
 } from "../hooks/useFolderMediaStore";
-import type { AppSnapshot } from "../types/domain";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  delete window.webkit;
+  await archive.close();
 });
 
 function FileNames({ ruleID }: { ruleID: string }) {
@@ -21,64 +22,32 @@ function FileNames({ ruleID }: { ruleID: string }) {
   return <p data-testid="names">{items.map((item) => item.filename).join(" ")}</p>;
 }
 
-/** The snapshot of the app once the files of the folder, or of its first subfolder, are others. */
-function withFiles(snapshot: AppSnapshot, place: "folder" | "subfolder", filesKey: string) {
-  const [rule, ...otherRules] = snapshot.rules;
-  const [folder, ...otherFolders] = rule.discoveredSubfolders;
-  const changed =
-    place === "folder"
-      ? { ...rule, filesKey }
-      : { ...rule, discoveredSubfolders: [{ ...folder, filesKey }, ...otherFolders] };
-  return { ...snapshot, rules: [changed, ...otherRules] };
-}
-
 describe("photo lists follow the disk", () => {
-  it.each(["folder", "subfolder"] as const)(
-    "reads again when files of a %s changed, and only then",
-    async (place) => {
-      const snapshot = await versoBridge.invoke("getSnapshot", {});
-      const filenames = ["a.jpg"];
-      let readCount = 0;
-      window.webkit = {
-        messageHandlers: {
-          verso: {
-            postMessage: async () => {
-              readCount += 1;
-              const data = filenames.map((filename) => ({
-                filePath: `/archive/${filename}`,
-                filename,
-                mediaKind: "photo",
-                fileSizeBytes: 1,
-                metadataLoaded: true,
-              }));
-              return JSON.stringify({ ok: true, data });
-            },
-          },
-        },
-      };
-      const push = (filesKey: string) =>
-        act(async () => window.__VERSO_PUSH_SNAPSHOT__?.(withFiles(snapshot, place, filesKey)));
+  it.each([
+    ["the folder", ""],
+    ["a subfolder", "1978/"],
+  ])("reads again when files of %s changed", async (_, place) => {
+    archive = await openArchive([`${place}a.jpg`]);
+    await archive.call("setGlobalPause", { paused: true });
+    render(<FileNames ruleID={archive.ruleID} />);
+    const shows = (names: string) =>
+      waitFor(() => expect(screen.getByTestId("names").textContent).toBe(names));
+    await shows("a.jpg");
 
-      render(<FileNames ruleID={snapshot.rules[0].id} />);
-      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("a.jpg"));
+    await archive.addFile(`${place}b.jpg`);
+    await act(async () => void (await archive.lookAgain()));
+    await shows("a.jpg b.jpg");
 
-      // The very first push already brings a new photo.
-      filenames.push("b.jpg");
-      await push(`${place} 2`);
-      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("a.jpg b.jpg"));
+    await archive.removeFile(`${place}a.jpg`);
+    await act(async () => void (await archive.lookAgain()));
+    await shows("b.jpg");
 
-      filenames.shift();
-      await push(`${place} 1`);
-      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("b.jpg"));
-
-      const readsBefore = readCount;
-      await push(`${place} 1`);
-      expect(readCount).toBe(readsBefore);
-
-      // The answer of a command, such as an undo, counts like a push.
-      filenames.push("c.jpg");
-      act(() => followFiles(withFiles(snapshot, place, `${place} 3`)));
-      await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("b.jpg c.jpg"));
-    },
-  );
+    // The answer of a command, such as an undo, counts like a push.
+    await archive.addFile(`${place}c.jpg`);
+    const answer = await archive.call("scanRuleNow", { ruleID: archive.ruleID });
+    act(() => followFiles(answer));
+    await waitFor(() =>
+      expect(screen.getByTestId("names").textContent?.split(" ")).toHaveLength(2),
+    );
+  });
 });

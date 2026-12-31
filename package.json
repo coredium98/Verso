@@ -1,6 +1,6 @@
 {
   "name": "verso-monorepo",
-  "version": "1.43.1",
+  "version": "1.43.2",
   "private": true,
   "workspaces": [
     "apps/web"

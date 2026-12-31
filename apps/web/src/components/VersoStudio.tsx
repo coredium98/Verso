@@ -30,11 +30,17 @@ import type {
 } from "../types/domain";
 import { openWithMenu, photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
-import { filterMediaBySearch, type SearchToken } from "../utils/mediaSearch";
+import type { SearchToken } from "../utils/photoSearch";
 import { draftPlaceLabel } from "../utils/photoDraft";
-import { formatSamples, isLocalPhoto, photoPeople, uniqueNames } from "../utils/photoFields";
-import { PHOTO_FILTERS } from "../utils/photoFilters";
-import { groupByFolder, sortPhotos } from "../utils/photoSort";
+import {
+  formatSamples,
+  hasPhotoDate,
+  hasPhotoPlace,
+  isLocalPhoto,
+  photoPeople,
+  uniqueNames,
+} from "../utils/photoFields";
+import { PHOTO_SORTS } from "../utils/photoSort";
 import { hasAppleServices, hasNativeToolbar } from "../utils/platform";
 import { isFavorite, ratingForKey, toggledFavorite } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
@@ -60,6 +66,7 @@ import { StudioTile } from "./studio/StudioTile";
 import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
+import { useShownPhotos } from "../hooks/useShownPhotos";
 import { carryDraft, useTypedDrafts, type TypedDraft } from "../utils/draftStorage";
 
 function isDeleteKey(event: KeyboardEvent): boolean {
@@ -121,9 +128,7 @@ export function VersoStudio({
   onError,
 }: VersoStudioProps) {
   const openSearch = album?.search;
-  const [filter, setFilter] = useState<PhotoFilterID>(() =>
-    openSearch && openSearch.filter in PHOTO_FILTERS ? openSearch.filter : "all",
-  );
+  const [filter, setFilter] = useState<PhotoFilterID>(openSearch?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>(openSearch?.tokens ?? []);
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
@@ -172,34 +177,36 @@ export function VersoStudio({
     [items, subsetFilter],
   );
   const view = usePhotoView();
-  const { sort } = view;
-  const visibleItems = useMemo(() => {
-    const kept = folderItems.filter(PHOTO_FILTERS[filter]);
-    const found = sortPhotos(filterMediaBySearch(kept, searchQuery, searchTokens, insights), sort);
-    return viewMode === "icons" && !album ? groupByFolder(found) : found;
-  }, [album, filter, folderItems, insights, searchQuery, searchTokens, sort, viewMode]);
-  const filters = useMemo(
-    () =>
-      [
-        { id: "all" as const, label: t.studioFilterAll },
-        { id: "missingDate" as const, label: t.studioFilterMissingDate },
-        { id: "missingPlace" as const, label: t.studioFilterMissingPlace },
-        { id: "incomplete" as const, label: t.studioFilterIncomplete },
-        { id: "favorites" as const, label: t.studioFilterFavorites },
-      ].map((entry) => ({ ...entry, count: folderItems.filter(PHOTO_FILTERS[entry.id]).length })),
-    [folderItems, t],
-  );
-  const sections = useMemo(() => {
-    const byFolder = new Map<string, Array<{ item: MediaMetadataDTO; flatIndex: number }>>();
-    visibleItems.forEach((item, flatIndex) => {
+  const {
+    sections,
+    visibleItems,
+    counts,
+    suggestions: foundDetails,
+    isReady,
+  } = useShownPhotos(
+    folderItems,
+    {
+      ruleID: rule.id,
+      relativeSubfolderPath: subfolderPath,
+      among: subsetFilter ? folderItems.map((item) => item.filePath) : null,
+      search: { text: searchQuery.trim(), tokens: searchTokens, filter },
+      ...PHOTO_SORTS[view.sort],
       // The photos of an album come from many folders, and are shown together.
-      const folder = album ? "" : (item.relativeFolder ?? "");
-      const entries = byFolder.get(folder);
-      if (entries) entries.push({ item, flatIndex });
-      else byFolder.set(folder, [{ item, flatIndex }]);
-    });
-    return Array.from(byFolder, ([folder, entries]) => ({ folder, entries }));
-  }, [album, visibleItems]);
+      groupsFolders: viewMode === "icons" && !album,
+    },
+    (error) => onError(errorMessage(error)),
+  );
+  const filters = [
+    { id: "all" as const, label: t.studioFilterAll },
+    { id: "missingDate" as const, label: t.studioFilterMissingDate },
+    { id: "missingPlace" as const, label: t.studioFilterMissingPlace },
+    { id: "incomplete" as const, label: t.studioFilterIncomplete },
+    { id: "favorites" as const, label: t.studioFilterFavorites },
+  ].map((entry) => ({ ...entry, count: counts[entry.id] }));
+  const indexOf = useMemo(
+    () => new Map(visibleItems.map((item, index) => [item.filePath, index])),
+    [visibleItems],
+  );
   const knownPeople = useMemo(
     () => uniqueNames(items.flatMap(photoPeople)).sort((a, b) => a.localeCompare(b)),
     [items],
@@ -263,7 +270,7 @@ export function VersoStudio({
     const lastSaved = visibleItems.map((item) => saved.has(item.filePath)).lastIndexOf(true);
     const after = visibleItems.slice(lastSaved + 1).filter(isOther);
     const next =
-      after.find((item) => PHOTO_FILTERS.missingDate(item) || PHOTO_FILTERS.missingPlace(item)) ??
+      after.find((item) => !hasPhotoDate(item) || !hasPhotoPlace(item)) ??
       after[0] ??
       visibleItems.find(isOther);
     if (!next) return;
@@ -597,14 +604,14 @@ export function VersoStudio({
 
   const hasActiveSearch = searchQuery.trim().length > 0 || searchTokens.length > 0;
 
-  const sectionHeader = ({ folder, entries }: (typeof sections)[number]) => {
-    const paths = entries.map(({ item }) => item.filePath);
+  const sectionHeader = ({ folder, photos }: (typeof sections)[number]) => {
+    const paths = photos.map((item) => item.filePath);
     const isSelected = paths.every((path) => selectedPaths.has(path));
     return (
       <div className="studio-folder-section-header">
         <span className="studio-folder-section-title">
           {folder || t.studioRootFolderOption}
-          <span className="meta-muted"> ({entries.length})</span>
+          <span className="meta-muted"> ({photos.length})</span>
         </span>
         <button
           type="button"
@@ -626,9 +633,8 @@ export function VersoStudio({
           scope={searchScope}
           parentFolderName={rule.folderName}
           currentSubfolderPath={selectedSubfolderPath}
-          items={folderItems}
+          suggestions={foundDetails}
           resultCount={visibleItems.length}
-          language={language}
           t={t}
           inputRef={searchInputRef}
           onQueryChange={setSearchQuery}
@@ -746,7 +752,7 @@ export function VersoStudio({
           />
         )}
 
-        {loading && items.length === 0 ? (
+        {(loading && items.length === 0) || (!isReady && folderItems.length > 0) ? (
           <div className="studio-empty">{t.loadingLabel}</div>
         ) : visibleItems.length === 0 ? (
           <div className="studio-empty">
@@ -792,7 +798,10 @@ export function VersoStudio({
             onMoveCursor={isCovered ? undefined : selection.moveCursor}
             sections={sections.map((section) => ({
               key: section.folder || "__root__",
-              entries: section.entries,
+              entries: section.photos.map((item) => ({
+                item,
+                flatIndex: indexOf.get(item.filePath) ?? 0,
+              })),
               header: sections.length > 1 ? sectionHeader(section) : undefined,
             }))}
             renderTile={(item, index) => (

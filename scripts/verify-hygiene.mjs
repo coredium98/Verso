@@ -36,6 +36,13 @@ const FORBIDDEN_MOCK_PATTERNS = [
   { pattern: /from\s+["'](msw|nock|sinon)["']/, label: "Mocking library import" },
 ];
 
+/**
+ * The tests of the interface reach the real engine through this file only. A test that gives its own
+ * `verso` handler answers in place of the app.
+ */
+const REAL_ENGINE = path.join("apps", "web", "src", "__tests__", "archive.ts");
+const STAND_IN_ENGINE = /\bpostMessage\s*[:(]|__TAURI_INTERNALS__\s*=|\bmessageHandlers\s*:/;
+
 function walk(dir) {
   const results = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -83,6 +90,13 @@ for (const file of allFiles) {
 
   const content = fs.readFileSync(file, "utf8");
   const lines = content.split("\n");
+  if (rel.includes(`${path.sep}__tests__${path.sep}`) && rel !== REAL_ENGINE) {
+    lines.forEach((line, idx) => {
+      if (STAND_IN_ENGINE.test(line)) {
+        violations.push(`${rel}:${idx + 1}: a stand-in for the engine; open an archive instead`);
+      }
+    });
+  }
   lines.forEach((line, idx) => {
     for (const rule of FORBIDDEN_MOCK_PATTERNS) {
       if (rule.pattern.test(line)) {

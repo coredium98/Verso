@@ -7,7 +7,7 @@ use crate::grouping::{group_similar_hashes, similarity};
 use crate::metadata::MediaMetadataDTO;
 use serde::Serialize;
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Shorter texts found on a photo are usually noise.
 const SHORTEST_STORY: usize = 12;
@@ -92,13 +92,44 @@ pub fn analyze_scans(
     let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
     let scans = index.scans(&paths)?;
     let dismissed = index.dismissed()?;
-    let is_dismissed = |scope: &str, path: &str| dismissed.contains(&format!("{scope}:{path}"));
-    let scanned: Vec<(&MediaMetadataDTO, &PhotoScan)> = photos
-        .iter()
-        .filter_map(|photo| Some((*photo, scans.get(&photo.file_path)?)))
-        .collect();
+    let scanned = scanned(&photos, &scans);
+    let predictions = photos.iter().flat_map(|photo| {
+        INTERFACE_SCOPES.map(|scope| format!("{scope}:{}", photo.file_path))
+    });
+    Ok(ScanAnalysis {
+        dismissed_keys: predictions.filter(|key| dismissed.contains(key)).collect(),
+        insights: insights_of(&photos, &scans, &dismissed, choices),
+        duplicate_groups: find_duplicates(&scanned),
+    })
+}
 
-    let reader = FolderReader::new(&photos, &scans, choices);
+/// What the scans show, without looking for copies.
+pub fn scan_insights(
+    index: &PhotoIndex,
+    photos: &[MediaMetadataDTO],
+    choices: &PrintedDatesChoices,
+) -> Result<HashMap<String, ScanInsight>, String> {
+    let photos = local_photos(photos);
+    let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
+    Ok(insights_of(&photos, &index.scans(&paths)?, &index.dismissed()?, choices))
+}
+
+fn scanned<'a>(
+    photos: &[&'a MediaMetadataDTO],
+    scans: &'a HashMap<String, PhotoScan>,
+) -> Vec<(&'a MediaMetadataDTO, &'a PhotoScan)> {
+    photos.iter().filter_map(|photo| Some((*photo, scans.get(&photo.file_path)?))).collect()
+}
+
+fn insights_of(
+    photos: &[&MediaMetadataDTO],
+    scans: &HashMap<String, PhotoScan>,
+    dismissed: &HashSet<String>,
+    choices: &PrintedDatesChoices,
+) -> HashMap<String, ScanInsight> {
+    let is_dismissed = |scope: &str, path: &str| dismissed.contains(&format!("{scope}:{path}"));
+    let scanned = scanned(photos, scans);
+    let reader = FolderReader::new(photos, scans, choices);
 
     // The scan of the back of a photo tells the story of its front.
     let backs: HashMap<String, &str> = scanned
@@ -110,7 +141,7 @@ pub fn analyze_scans(
         })
         .collect();
 
-    let insights = scanned
+    scanned
         .iter()
         .map(|(photo, scan)| {
             let path = &photo.file_path;
@@ -142,16 +173,7 @@ pub fn analyze_scans(
             };
             (path.clone(), insight)
         })
-        .collect();
-
-    let predictions = photos.iter().flat_map(|photo| {
-        INTERFACE_SCOPES.map(|scope| format!("{scope}:{}", photo.file_path))
-    });
-    Ok(ScanAnalysis {
-        dismissed_keys: predictions.filter(|key| dismissed.contains(key)).collect(),
-        insights,
-        duplicate_groups: find_duplicates(&scanned),
-    })
+        .collect()
 }
 
 fn story(scan: &PhotoScan) -> Option<&str> {

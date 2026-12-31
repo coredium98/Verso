@@ -1,6 +1,6 @@
 # Architecture
 
-Verso has one interface (React), one shared core (Rust) and one thin host per system (Swift on macOS, Tauri on Windows). Rules that do not depend on a system are written once, in the core: see [ADR 0003](adr/0003-shared-rust-core.md).
+Verso has one interface (React), one shared core (Rust) and one thin host per system (Swift on macOS, Tauri on Windows). Rules that do not depend on a system are written once, in the core: see [ADR 0003](adr/0003-shared-rust-core.md). The Mac app is moving to its own native interface, one screen at a time: see [ADR 0004](adr/0004-native-mac-interface.md).
 
 ## Module boundaries
 
@@ -35,6 +35,14 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
 - Numbering waits until new files stop changing, once for all folders. The host reports what changed (`diskChanged`), and the core says when to look again at unfinished files (`lookAgain`).
 - Photos are not renamed while their metadata is edited: both hold the same lock.
 - A state file from an earlier version is converted when it is opened (`AppState::upgrade`).
+
+## Search, filters and order
+
+`crates/verso-core/src/photo_view` decides which photos a window shows and in which order, with the command `viewPhotos`. It knows words without accents, months in French and in English, people, places, and what a scan shows. Nothing is kept between two calls: on a Mac, a search in 10,000 photos takes about 0.14 second.
+
+## Tests of the interface
+
+`npm test` builds `crates/verso-core/examples/test-engine.rs` and starts it once. `openArchive` (`apps/web/src/__tests__/archive.ts`) then opens a temporary folder with real pictures, and the interface reaches the engine as in the Windows app. `npm run hygiene` refuses a test that answers in place of the engine.
 
 ## Photo index
 
