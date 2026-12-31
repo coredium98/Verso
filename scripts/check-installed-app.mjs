@@ -37,6 +37,7 @@ const caches = path.join(
   isWindows ? process.env.LOCALAPPDATA : path.join(library, "Caches"),
   IDENTIFIER,
 );
+const indexFile = path.join(caches, "verso-index.sqlite");
 /** ONNX Runtime makes this folder when its telemetry is on, even for one message. */
 const telemetry = path.join(
   path.dirname(isWindows ? caches : settings),
@@ -50,11 +51,10 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What Verso wrote about the photo, or nothing yet. */
 function readIndex() {
-  const file = path.join(caches, "verso-index.sqlite");
-  if (!fs.existsSync(file)) return undefined;
+  if (!fs.existsSync(indexFile)) return undefined;
   let index;
   try {
-    index = new DatabaseSync(file, { readOnly: true });
+    index = new DatabaseSync(indexFile, { readOnly: true });
     const row = index
       .prepare(
         `SELECT photos.model, settings.model AS setting,
@@ -92,8 +92,9 @@ async function waitFor(what, read, isRunning) {
 }
 
 const program = path.resolve(process.argv[2]);
-for (const folder of [settings, caches, telemetry]) {
-  if (fs.existsSync(folder)) throw new Error(`This account was already used: ${folder}`);
+// The window may leave its own cache, which holds nothing of the person.
+for (const used of [settings, indexFile, telemetry]) {
+  if (fs.existsSync(used)) throw new Error(`This account was already used: ${used}`);
 }
 const temporary = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "verso-check-")));
 const album = path.join(temporary, "Album");
@@ -145,7 +146,12 @@ try {
   }
 } finally {
   if (failure) console.error(failure);
-  verso.kill();
+  // On Windows, the window belongs to other programs that Verso started.
+  if (isWindows && verso.exitCode === null) {
+    execFileSync("taskkill", ["/PID", String(verso.pid), "/T", "/F"], { stdio: "ignore" });
+  } else {
+    verso.kill();
+  }
   await Promise.race([stopped, pause(10_000)]);
   const options = { recursive: true, force: true, maxRetries: 10, retryDelay: 500 };
   for (const folder of [temporary, settings, caches]) fs.rmSync(folder, options);
