@@ -12,8 +12,10 @@ fn portrait(side: u32, middle: (f64, f64)) -> DynamicImage {
 fn finds_a_face_and_where_it_is() {
     let faces = read_faces(&portrait(400, (150.0, 220.0)));
     let [face] = &faces[..] else { panic!("{} faces", faces.len()) };
-    let middle = (face.x + face.width / 2.0, face.y + face.height / 2.0);
+    // The middle of the face, not its corner.
+    let middle = (face.x, face.y);
     assert!((middle.0 - 0.375).abs() < 0.05 && (middle.1 - 0.55).abs() < 0.08, "{middle:?}");
+    assert!(face.width > 0.2 && face.height > 0.2, "{} x {}", face.width, face.height);
     assert_eq!(face.embedding.len(), 512);
     let length: f32 = face.embedding.iter().map(|value| value * value).sum();
     assert!((length - 1.0).abs() < 1e-3);

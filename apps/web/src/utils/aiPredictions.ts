@@ -293,7 +293,7 @@ const SCENE_CAPTION_PHRASES: Array<{
 ];
 
 function isValidHistoricalYear(year: number): boolean {
-  return Number.isInteger(year) && year >= 1880 && year <= 2029;
+  return Number.isInteger(year) && year >= 1880 && year <= new Date().getFullYear();
 }
 
 /**

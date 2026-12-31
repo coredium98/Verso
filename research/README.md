@@ -12,6 +12,7 @@ How Verso learned to recognize an event and a year: the questions, the methods, 
 | [6. A year from the event](6-date-from-the-event/PROTOCOL.md) | Does the group of an event give a year to its photos? Which signs of a season are clear?         | **Exam opened, rule met**, in the app since 1.35.0: [results](6-date-from-the-event/AMENDMENTS.md). Snow refused.                                                                                                                                                                    |
 | [7. Open models](7-open-models/PROTOCOL.md)                   | Can models with an open license replace those of Apple on a Mac, and give Windows what it lacks? | **Exams opened.** Windows gains a lot from SigLIP 2 (events, snow) and from YuNet with ArcFace or AuraFace (faces). A Mac keeps Apple Vision and ArcFace. YuNet and AuraFace are in the app for Windows since 1.36.0, SigLIP 2 since 1.37.0: [results](7-open-models/AMENDMENTS.md). |
 | [8. Age of a face](8-age-of-a-face/README.md)                 | Does the age that a face shows make a period shorter, without more mistakes?                     | **Exam opened, rule not met**: shorter periods, but right a little less often. Not in the app.                                                                                                                                                                                       |
+| [9. Honest periods](9-honest-periods/README.md)               | Can other settings make the periods right as often as they say?                                  | **Exam opened, rule not met**: right more often on Windows, but silent more often, and not proved better. The app keeps its settings.                                                                                                                                                |
 
 **What the models are asked.** Studies 1, 3 and 5: "do these two photos come from the same moment, yes or no?" Study 2: "between which years was this photo of someone taken?" Nothing else. No model names a person, a place or an event.
 
@@ -25,7 +26,7 @@ A first outside review, on 2026-12-29, made 25 remarks. Two were serious: the ph
 
 A second one, on 2026-12-30, read the plan of study 5. It found one more leak, in the black-and-white copies of study 3. [What it said and what was done](5-same-event-paper/REVIEW.md).
 
-**The photos marked `validation` and `test` in study 3 were the exam of studies 5 and 6, opened on 2026-12-30.** They cannot serve as an exam again. The 40 photographers and the 60 people of the exam of study 7 were opened the same day, and the 100 people of the exam of study 8 on 2026-12-31. The next one needs new people.
+**The photos marked `validation` and `test` in study 3 were the exam of studies 5 and 6, opened on 2026-12-30.** They cannot serve as an exam again. The 40 photographers and the 60 people of the exam of study 7 were opened the same day, and the 100 people of the exam of study 8 and the 60 of study 9 on 2026-12-31. The next one needs new people.
 
 Weak points that we know about, and where another opinion helps the most:
 

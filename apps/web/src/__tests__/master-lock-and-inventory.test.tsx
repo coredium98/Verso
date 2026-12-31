@@ -27,7 +27,7 @@ describe("SettingsModal Master Lock & CSV/JSON Archival Inventory (zero mocks)",
                   indexedFaceCount: 5,
                   dismissedSuggestionCount: 0,
                   databaseSizeBytes: 65536,
-                  activeFaceModel: "yunet-auraface-1",
+                  activeFaceModel: "yunet-auraface-2",
                 },
               });
             }

@@ -23,7 +23,7 @@ mod questionnaire;
 mod restore;
 mod restore_settings;
 mod snapshot;
-mod timestamp;
+pub(crate) mod timestamp;
 mod undo;
 
 #[cfg(test)]

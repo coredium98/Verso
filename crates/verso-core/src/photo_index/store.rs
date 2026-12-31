@@ -137,6 +137,7 @@ pub struct PhotoScan {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DetectedFace {
+    /// `x` and `y` are the middle of the face. Everything goes from 0 to 1.
     pub x: f64,
     pub y: f64,
     pub width: f64,

@@ -109,7 +109,8 @@ impl ThumbnailService {
         hasher.update(bucket.to_string().as_bytes());
         if let Some(c) = crop {
             if !c.is_empty() {
-                hasher.update(b"|crop:");
+                // Before 1.37.1, "crop" cut the portraits at the wrong place.
+                hasher.update(b"|face:");
                 hasher.update(c.as_bytes());
             }
         }
@@ -214,33 +215,27 @@ impl ThumbnailService {
         }
     }
 
-    fn apply_normalized_crop(img: DynamicImage, crop_raw: &str) -> DynamicImage {
-        let parts: Vec<f64> = crop_raw
-            .split(',')
-            .filter_map(|s| s.trim().parse::<f64>().ok())
-            .collect();
-        if parts.len() != 4 {
+    /// The portrait of one face, like `FaceCropper` on macOS. `face` is `x,y,width,height`, where
+    /// `x` and `y` are its middle and everything goes from 0 to 1.
+    fn portrait(img: DynamicImage, face: &str) -> DynamicImage {
+        /// The hair and the chin are around the face.
+        const MARGIN: f64 = 1.45;
+        const SMALLEST: f64 = 10.0;
+        let numbers: Vec<f64> = face.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+        let (width, height) = (f64::from(img.width()), f64::from(img.height()));
+        let &[x, y, face_width, face_height] = &numbers[..] else {
+            return img;
+        };
+        if numbers.iter().any(|n| !n.is_finite()) || width <= SMALLEST || height <= SMALLEST {
             return img;
         }
-        let (nx, ny, nw, nh) = (
-            parts[0].clamp(0.0, 1.0),
-            parts[1].clamp(0.0, 1.0),
-            parts[2].clamp(0.01, 1.0),
-            parts[3].clamp(0.01, 1.0),
-        );
-        let (iw, ih) = (img.width(), img.height());
-        if iw < 2 || ih < 2 {
-            return img;
-        }
-        let x = ((nx * f64::from(iw)).round() as u32).min(iw - 1);
-        let y = ((ny * f64::from(ih)).round() as u32).min(ih - 1);
-        let w = ((nw * f64::from(iw)).round() as u32)
-            .max(1)
-            .min(iw.saturating_sub(x));
-        let h = ((nh * f64::from(ih)).round() as u32)
-            .max(1)
-            .min(ih.saturating_sub(y));
-        img.crop_imm(x, y, w, h)
+        let side = ((face_width * width).max(face_height * height) * MARGIN).max(SMALLEST);
+        let span = |middle: f64, length: f64| {
+            let start = (middle * length - side / 2.0).clamp(0.0, length - SMALLEST);
+            (start.round() as u32, side.min(length - start).round() as u32)
+        };
+        let ((left, wide), (top, high)) = (span(x, width), span(y, height));
+        img.crop_imm(left, top, wide, high)
     }
 
     fn decode_and_encode_jpeg(
@@ -250,7 +245,7 @@ impl ThumbnailService {
     ) -> Option<Vec<u8>> {
         let oriented = open_upright(path)?;
         let cropped = match crop_param {
-            Some(c) if !c.is_empty() => Self::apply_normalized_crop(oriented, c),
+            Some(c) if !c.is_empty() => Self::portrait(oriented, c),
             _ => oriented,
         };
         let thumb = cropped.thumbnail(bucket, bucket);
@@ -353,6 +348,32 @@ mod tests {
         assert_eq!(cached_files, 2);
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_portrait_has_the_face_in_its_middle() {
+        // A green face, 40 wide and 60 high, around (260, 120).
+        let is_face = |x: u32, y: u32| (240..280).contains(&x) && (90..150).contains(&y);
+        let photo = image::RgbImage::from_fn(400, 300, |x, y| {
+            image::Rgb(if is_face(x, y) { [0, 200, 0] } else { [90, 90, 90] })
+        });
+        let photo = DynamicImage::ImageRgb8(photo);
+        let portrait = ThumbnailService::portrait(photo.clone(), "0.65,0.4,0.1,0.2").to_rgb8();
+        assert_eq!(portrait.dimensions(), (87, 87));
+        let green = portrait.enumerate_pixels().filter(|(_, _, pixel)| pixel[1] == 200);
+        let green: Vec<(u32, u32)> = green.map(|(x, y, _)| (x, y)).collect();
+        assert_eq!(green.len(), 40 * 60);
+        let middle = |of: fn(&(u32, u32)) -> u32| {
+            green.iter().map(|at| f64::from(of(at))).sum::<f64>() / green.len() as f64
+        };
+        assert!((middle(|at| at.0) - 43.0).abs() < 1.5 && (middle(|at| at.1) - 43.0).abs() < 1.5);
+
+        // Near an edge, it stays inside of the photo.
+        let corner = ThumbnailService::portrait(photo.clone(), "0.98,0.02,0.1,0.2");
+        assert!(corner.width() < 87 && corner.height() == 87);
+        for unusable in ["", "0.5,0.5", "NaN,0.5,0.1,0.1"] {
+            assert_eq!(ThumbnailService::portrait(photo.clone(), unusable).width(), 400);
+        }
     }
 
     #[test]

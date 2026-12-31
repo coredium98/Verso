@@ -1,0 +1,40 @@
+10 years before (1.37.0)
+   people, Windows       right  91.6 answers  98.4 length  27 score  31.8 | 11 photos more than 10 years older than every date: right   0.0 answers 100.0 length  36 score 249.6
+   people, Mac           right  87.0 answers  97.1 length  24 score  30.4 | 10 photos more than 10 years older than every date: right   0.0 answers 100.0 length  35 score 159.5
+   events, true years    useful 85.8 wrong 2.7 | right  97.3 answers  96.2 length   7 score   8.1 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   6 score 128.8
+   events, a whole life  useful 16.5 wrong 8.3 | right  89.4 answers  42.8 length  12 score  38.6 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  11 score 146.1
+15 years
+   people, Windows       right  91.9 answers  97.9 length  27 score  32.2 | 11 photos more than 10 years older than every date: right   0.0 answers  90.9 length  38 score 239.6
+   people, Mac           right  87.1 answers  96.3 length  24 score  31.0 | 10 photos more than 10 years older than every date: right   0.0 answers 100.0 length  37 score 154.8
+   events, true years    useful 84.5 wrong 2.4 | right  97.5 answers  96.2 length   7 score   8.4 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   6 score 126.4
+   events, a whole life  useful 16.1 wrong 8.0 | right  89.7 answers  42.9 length  12 score  38.6 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  11 score 145.0
+20 years
+   people, Windows       right  92.1 answers  97.3 length  27 score  32.6 | 11 photos more than 10 years older than every date: right   0.0 answers  90.9 length  38 score 236.5
+   people, Mac           right  87.0 answers  95.9 length  24 score  31.3 | 10 photos more than 10 years older than every date: right   0.0 answers  90.0 length  37 score 149.6
+   events, true years    useful 82.5 wrong 2.3 | right  97.6 answers  96.2 length   7 score   8.5 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   7 score 123.8
+   events, a whole life  useful 15.8 wrong 7.8 | right  89.8 answers  42.6 length  12 score  38.7 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  12 score 144.0
+30 years
+   people, Windows       right  92.5 answers  96.6 length  27 score  33.1 | 11 photos more than 10 years older than every date: right   0.0 answers  63.6 length  37 score 211.1
+   people, Mac           right  87.1 answers  95.1 length  24 score  31.8 | 10 photos more than 10 years older than every date: right   0.0 answers  80.0 length  38 score 147.2
+   events, true years    useful 79.6 wrong 2.1 | right  97.8 answers  96.2 length   8 score   8.9 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   7 score 120.2
+   events, a whole life  useful 15.6 wrong 7.2 | right  90.0 answers  42.1 length  12 score  38.8 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  12 score 143.7
+60, half as likely every 5 after 10
+   people, Windows       right  91.2 answers  99.1 length  27 score  31.4 | 11 photos more than 10 years older than every date: right   0.0 answers 100.0 length  37 score 249.0
+   people, Mac           right  85.6 answers  97.3 length  23 score  30.5 | 10 photos more than 10 years older than every date: right   0.0 answers 100.0 length  36 score 158.7
+   events, true years    useful 87.8 wrong 3.6 | right  96.3 answers  96.2 length   6 score   7.5 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   5 score 133.6
+   events, a whole life  useful 22.0 wrong 11.8 | right  87.6 answers  43.6 length   9 score  38.3 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  10 score 149.0
+60, half as likely every 10 after 10
+   people, Windows       right  91.5 answers  98.6 length  27 score  31.8 | 11 photos more than 10 years older than every date: right   0.0 answers  90.9 length  38 score 239.5
+   people, Mac           right  85.9 answers  97.0 length  24 score  30.7 | 10 photos more than 10 years older than every date: right   0.0 answers 100.0 length  36 score 157.4
+   events, true years    useful 86.7 wrong 3.3 | right  96.6 answers  96.2 length   6 score   7.6 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   5 score 132.9
+   events, a whole life  useful 21.0 wrong 11.5 | right  88.0 answers  43.2 length  10 score  38.3 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  10 score 148.5
+60, half as likely every 5 after 0
+   people, Windows       right  90.1 answers  99.4 length  26 score  31.0 | 11 photos more than 10 years older than every date: right   0.0 answers 100.0 length  34 score 263.9
+   people, Mac           right  84.9 answers  98.4 length  23 score  30.0 | 10 photos more than 10 years older than every date: right   0.0 answers 100.0 length  32 score 181.0
+   events, true years    useful 88.6 wrong 4.5 | right  95.2 answers  96.2 length   5 score   7.3 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   5 score 137.8
+   events, a whole life  useful 22.9 wrong 12.4 | right  86.6 answers  45.3 length   9 score  38.6 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  10 score 152.1
+60, half as likely every 10 after 0
+   people, Windows       right  90.7 answers  99.2 length  26 score  31.3 | 11 photos more than 10 years older than every date: right   0.0 answers 100.0 length  35 score 258.6
+   people, Mac           right  85.1 answers  97.9 length  23 score  30.2 | 10 photos more than 10 years older than every date: right   0.0 answers 100.0 length  34 score 171.6
+   events, true years    useful 88.0 wrong 3.9 | right  95.9 answers  96.2 length   5 score   7.4 | 40 photos more than 10 years older than every date: right   0.0 answers 100.0 length   5 score 134.4
+   events, a whole life  useful 22.1 wrong 12.0 | right  87.2 answers  44.1 length   9 score  38.4 | 817 photos more than 10 years older than every date: right   0.0 answers  46.4 length  10 score 150.1

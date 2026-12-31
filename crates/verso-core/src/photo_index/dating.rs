@@ -167,6 +167,8 @@ struct Years(RangeInclusive<i32>);
 
 impl Years {
     /// A little before the oldest dated photo, until now. Someone can have died long before it.
+    /// Starting earlier was measured in `research/9-honest-periods`: it finds no older photo, and a Mac
+    /// answers less often.
     fn around(dated: &[Dated], death: Option<&(i32, String)>, this_year: i32) -> Self {
         let oldest = dated.iter().map(|d| d.year).chain(death.map(|(year, _)| *year));
         let oldest = oldest.min().unwrap_or(this_year);
@@ -534,8 +536,9 @@ struct Ageing {
 
 impl Ageing {
     const VISION: Self = Self { reach: 15.19, likeness: 1.588, noise: 4.08, doubt: 0.146 };
-    /// Hardly uses how alike two faces look: the years of the other photos count the most. How
-    /// AuraFace sees people get older was not measured, so it promises as little as possible.
+    /// Hardly uses how alike two faces look: the years of the other photos count the most. Settings
+    /// learned for AuraFace were right more often, but `research/9-honest-periods` did not prove that
+    /// they are better: they also answer less often.
     const CAREFUL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
 
     fn of(model: &str) -> &'static Self {

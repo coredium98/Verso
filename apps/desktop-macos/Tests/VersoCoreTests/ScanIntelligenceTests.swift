@@ -24,6 +24,18 @@ struct ScanIntelligenceTests {
         // Invalid calendar day/month must never produce a suggestion
         let invalid = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["39 15 95"])
         #expect(invalid == nil)
+
+        // The apostrophe marks the year, even when that number could be a day
+        let marked = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["'14 8 12"])
+        #expect(marked?.isoDate == "2014-08-12")
+
+        // A year to come was misread
+        let next = Calendar(identifier: .gregorian).component(.year, from: Date()) + 1
+        for toCome in ["\(next).08.14", "14.08.\(next)", "'\(next - 2000) 8 14"] {
+            #expect(ScanIntelligenceEngine.parseFilmDateStamp(fromLines: [toCome]) == nil)
+        }
+        let now = ScanIntelligenceEngine.parseFilmDateStamp(fromLines: ["'\(next - 2001) 1 1"])
+        #expect(now?.isoDate == "\(next - 1)-01-01")
     }
 
     @Test("Losslessly rotates real JPEG EXIF orientation tag without pixel re-encoding")

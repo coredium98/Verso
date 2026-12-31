@@ -106,7 +106,7 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
       indexedFaceCount: 0,
       dismissedSuggestionCount: 0,
       databaseSizeBytes: 0,
-      activeFaceModel: "yunet-auraface-1",
+      activeFaceModel: "yunet-auraface-2",
       ownFaceModel: "absent",
     };
     window.webkit = {
@@ -151,7 +151,7 @@ describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
 
     expect(await show({}, "AuraFace")).toBeUndefined();
     expect(await show({ ownFaceModel: "refused" }, "AuraFace")).toBe(t.settingsAIOwnModelRefused);
-    const own = { activeFaceModel: "yunet-arcface-r100-int8-1", ownFaceModel: "used" } as const;
+    const own = { activeFaceModel: "yunet-arcface-r100-int8-2", ownFaceModel: "used" } as const;
     expect(await show(own, t.settingsAIModelOwnArcFace)).toBeUndefined();
     const none = { activeFaceModel: "no-face-model-1", ownFaceModel: "absent" } as const;
     expect(await show(none, t.settingsAIModelNone)).toBe(t.settingsAIModelNoneHint);

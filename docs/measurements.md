@@ -100,6 +100,8 @@ The score is better by 26.6 on a Mac (18.0 to 35.0) and by 46.4 on Windows (27.3
 
 **Measured again on new people (1.37.0).** The exam of [study 8](../research/8-age-of-a-face/README.md) used the same calculation, with 10 dated photos and the year of birth. The periods of adults were right for 83 % on a Mac (49 people) and 74 % on Windows (55 people), with a usual length of 31 years. Windows is just under the 75 % that this rule asked for.
 
+**And once more, with other settings (1.37.1).** [Study 9](../research/9-honest-periods/README.md) took 60 other people, photographed during 25 years or more. 1.37.0 was right for 85 % on a Mac (47 people) and 79 % on Windows (48 people). New settings were right for 87 % and 91 %, but answered less often, and their score was not proved better. The rule was written before, so Verso keeps the settings of 1.37.0.
+
 **A mistake of the measure.** The first run on the test counted one group of four people twice and left another one out, then stopped before Windows. The script was fixed and run again with the same frozen code. The first result on a Mac was almost the same: 86 % of the periods right, and a score better by 25.8.
 
 ## A learned model for the same event (1.34.0, on a Mac)

@@ -1,0 +1,12 @@
+win, birth known, 1.37.0: 18 questions, 12 people, right 0, wrong 18, silent 0
+win, birth known, new first year: 18 questions, 12 people, right 0, wrong 18, silent 0
+win, birth not known, 1.37.0: 18 questions, 12 people, right 0, wrong 18, silent 0
+win, birth not known, new first year: 18 questions, 12 people, right 0, wrong 18, silent 0
+mac, birth known, 1.37.0: 14 questions, 7 people, right 0, wrong 14, silent 0
+mac, birth known, new first year: 14 questions, 7 people, right 0, wrong 11, silent 3
+mac, birth not known, 1.37.0: 14 questions, 7 people, right 0, wrong 14, silent 0
+mac, birth not known, new first year: 14 questions, 7 people, right 0, wrong 11, silent 3
+arc, birth known, 1.37.0: 13 questions, 8 people, right 0, wrong 13, silent 0
+arc, birth known, new first year: 13 questions, 8 people, right 0, wrong 10, silent 3
+arc, birth not known, 1.37.0: 13 questions, 8 people, right 0, wrong 13, silent 0
+arc, birth not known, new first year: 13 questions, 8 people, right 0, wrong 13, silent 0

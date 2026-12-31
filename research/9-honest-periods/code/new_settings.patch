@@ -1,0 +1,167 @@
+diff --git a/crates/verso-core/src/photo_index/dating.rs b/crates/verso-core/src/photo_index/dating.rs
+index aae02de..8da35c2 100644
+--- a/crates/verso-core/src/photo_index/dating.rs
++++ b/crates/verso-core/src/photo_index/dating.rs
+@@ -7,7 +7,6 @@ use super::events::same_event;
+ use super::people::{analyze_people, people_in, region_of, tells_people_apart};
+ use super::season::{season_signs, SeasonSign};
+ use super::PhotoIndex;
+-use crate::local_faces::AURAFACE_ID;
+ use crate::grouping::similarity;
+ use crate::metadata::{FaceRegion, MediaMetadataDTO};
+ use crate::naming::MediaKind;
+@@ -166,11 +165,18 @@ struct Trust {
+ struct Years(RangeInclusive<i32>);
+ 
+ impl Years {
+-    /// A little before the oldest dated photo, until now. Someone can have died long before it.
+-    fn around(dated: &[Dated], death: Option<&(i32, String)>, this_year: i32) -> Self {
+-        let oldest = dated.iter().map(|d| d.year).chain(death.map(|(year, _)| *year));
+-        let oldest = oldest.min().unwrap_or(this_year);
+-        Self((oldest - 10).max(FIRST_YEAR)..=this_year)
++    /// From the birth of the youngest person until now, when it is known. Otherwise from well before
++    /// the oldest dated photo: the oldest photos are the ones that lost their date the most often.
++    fn around(dated: &[Dated], own: &LifeLimits, this_year: i32) -> Self {
++        // More years here make every other period longer, and Verso less useful in a short folder.
++        const YEARS_BEFORE: i32 = 20;
++        let year_of = |limit: &Option<(i32, String)>| limit.as_ref().map(|(year, _)| *year);
++        // Someone can have died long before the oldest dated photo.
++        let oldest = dated.iter().map(|d| d.year).chain(year_of(&own.death)).min();
++        let oldest = oldest.unwrap_or(this_year);
++        // The dates before this birth still tell how much to trust each clue.
++        let first = year_of(&own.birth).map_or(oldest - YEARS_BEFORE, |birth| birth.min(oldest));
++        Self(first.clamp(FIRST_YEAR, this_year)..=this_year)
+     }
+ 
+     fn likelihood(&self, of: impl FnMut(i32) -> f64) -> Vec<f64> {
+@@ -215,7 +221,7 @@ pub fn estimate_date(
+     names_of_event.retain(|key, _| !recognized.names.contains_key(key));
+     let others = LifeLimits::of(&names_of_event, lives);
+ 
+-    let years = Years::around(&dated, own.death.as_ref(), this_year);
++    let years = Years::around(&dated, &own, this_year);
+     let first_year = *years.0.start();
+ 
+     let scenes = scene_clue(index, target, &dated, &years)?;
+@@ -432,7 +438,9 @@ fn scene_clue<'a>(
+         .collect();
+     scenes.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+     scenes.truncate(MAX_SCENES);
+-    let trust = Trust { years: 1.0, doubt: 0.08, strength: 1.0 };
++    // Two portraits can look like one scene and be 20 years apart. A single photo is wrong 1 time in 5.
++    let doubt = if scenes.len() == 1 { 0.2 } else { 0.1 };
++    let trust = Trust { years: 1.0, doubt, strength: 1.0 };
+     Ok(clue(ClueKind::Scene, Vec::new(), scenes, years, &trust))
+ }
+ 
+@@ -519,27 +527,27 @@ fn people_clue<'a>(
+     clue(ClueKind::People, names, votes, years, &trust).map(|clue| (clue, most))
+ }
+ 
+-/// How the years follow a face, for each face model. `docs/measurements.md` tells how it was measured.
++/// How the years follow a face. `research/9-honest-periods` tells how it was measured.
+ struct Ageing {
+     /// Years between two faces that have nothing in common.
+     reach: f64,
+     /// How fast two faces that look less alike stop saying the same year.
+     likeness: f64,
+-    /// Years between two photos with the same face. Four years more than what the public figures
+-    /// gave: with less, many photos or a few wrong dates make the answer too sure of itself.
++    /// Years between two photos with the same face.
+     noise: f64,
+     /// How often a face says nothing about the year.
+     doubt: f64,
+ }
+ 
+ impl Ageing {
+-    const VISION: Self = Self { reach: 15.19, likeness: 1.588, noise: 4.08, doubt: 0.146 };
+-    /// Hardly uses how alike two faces look: the years of the other photos count the most. How
+-    /// AuraFace sees people get older was not measured, so it promises as little as possible.
+-    const CAREFUL: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
++    /// Learned on people photographed during 15 years or more. AuraFace and both files of ArcFace
++    /// gave almost the same values, so every model that tells people apart shares them.
++    const FACES: Self = Self { reach: 25.2, likeness: 3.24, noise: 2.4, doubt: 0.076 };
++    /// The model compares pictures: the years of the other photos count the most.
++    const PICTURES: Self = Self { reach: 1.054, likeness: 0.991, noise: 9.07, doubt: 0.131 };
+ 
+     fn of(model: &str) -> &'static Self {
+-        if tells_people_apart(model) && model != AURAFACE_ID { &Self::VISION } else { &Self::CAREFUL }
++        if tells_people_apart(model) { &Self::FACES } else { &Self::PICTURES }
+     }
+ 
+     fn shared_years(&self, likeness: f64) -> f64 {
+@@ -549,6 +557,7 @@ impl Ageing {
+     /// The most likely year of a face, and the variance around it, from faces with a known year.
+     fn year_of(&self, own: &[f32], examples: &[Example]) -> Option<(f64, f64)> {
+         let middle = examples.iter().map(|e| f64::from(e.dated.year)).sum::<f64>() / examples.len() as f64;
++        let own_noise = self.noise.powi(2) + NOISE_OF_A_CROWD * examples.len() as f64;
+         let shared: Vec<Vec<f64>> = examples
+             .iter()
+             .enumerate()
+@@ -556,7 +565,7 @@ impl Ageing {
+                 let before = examples[..=row].iter().enumerate();
+                 before
+                     .map(|(column, b)| {
+-                        let own_noise = if row == column { self.noise.powi(2) } else { 0.0 };
++                        let own_noise = if row == column { own_noise } else { 0.0 };
+                         self.shared_years(f64::from(similarity(&a.embedding, &b.embedding))) + own_noise
+                     })
+                     .collect()
+@@ -568,7 +577,7 @@ impl Ageing {
+         let years = solve_lower(&lower, examples.iter().map(|e| f64::from(e.dated.year) - middle));
+         let year = middle + known.iter().zip(&years).map(|(a, b)| a * b).sum::<f64>();
+         let explained = known.iter().map(|a| a * a).sum::<f64>();
+-        let variance = self.reach.powi(2) + SPREAD_OF_A_LIFE + self.noise.powi(2) - explained;
++        let variance = self.reach.powi(2) + SPREAD_OF_A_LIFE + own_noise - explained;
+         Some((year, variance.max(1.0)))
+     }
+ }
+@@ -576,6 +585,10 @@ impl Ageing {
+ /// A person is photographed during about 20 years around the middle of the known photos.
+ const SPREAD_OF_A_LIFE: f64 = 400.0;
+ 
++/// Added for each dated photo. With many of them, some have almost the same face and a wrong date:
++/// together, they must not seem more sure than a few photos.
++const NOISE_OF_A_CROWD: f64 = 0.16;
++
+ /// The Cholesky factor of a matrix given by its lower half.
+ fn lower_triangle(mut matrix: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
+     for row in 0..matrix.len() {
+@@ -1046,6 +1059,24 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn the_years_go_back_to_a_birth_or_well_before_the_oldest_date() {
++        let photos = [dated(photo("/album/a.jpg"), "1980:05:03"), dated(photo("/album/b.jpg"), "2001:05:03")];
++        let known: Vec<Dated> = photos.iter().filter_map(|photo| Dated::read(photo, NOW)).collect();
++        let first_year = |birth: Option<i32>, death: Option<i32>| {
++            let limit = |year: Option<i32>| year.map(|year| (year, "Rose".to_string()));
++            let own = LifeLimits { birth: limit(birth), death: limit(death) };
++            *Years::around(&known, &own, NOW).0.start()
++        };
++        assert_eq!(first_year(Some(1925), None), 1925);
++        assert_eq!(first_year(None, None), 1960);
++        assert!(first_year(None, Some(1940)) < 1940);
++        // Nobody was born yet, but the dates of others still count.
++        assert_eq!(first_year(Some(1990), None), 1980);
++        assert_eq!(first_year(Some(1700), None), FIRST_YEAR);
++        assert_eq!(Years::around(&[], &LifeLimits::default(), NOW).0, NOW - 20..=NOW);
++    }
++
+     #[test]
+     fn the_closest_faces_pull_the_year_and_an_unknown_face_stays_vague() {
+         let test = TestIndex::new();
+@@ -1055,9 +1086,9 @@ mod tests {
+             let turn = (dated.year - 1950) as f32 / 60.0;
+             Example { dated, score: 0.0, embedding: vec![turn.cos(), turn.sin()] }
+         }).collect();
+-        let (young, sure) = Ageing::VISION.year_of(&[1.0, 0.0], &examples).unwrap();
+-        let (old, _) = Ageing::VISION.year_of(&[1.0f32.cos(), 1.0f32.sin()], &examples).unwrap();
+-        let (_, vague) = Ageing::VISION.year_of(&[-1.0, 0.0], &examples).unwrap();
++        let (young, sure) = Ageing::FACES.year_of(&[1.0, 0.0], &examples).unwrap();
++        let (old, _) = Ageing::FACES.year_of(&[1.0f32.cos(), 1.0f32.sin()], &examples).unwrap();
++        let (_, vague) = Ageing::FACES.year_of(&[-1.0, 0.0], &examples).unwrap();
+         assert!(young < 1965.0 && old > 1995.0, "{young} {old}");
+         assert!(vague > sure, "{vague} {sure}");
+     }

@@ -258,9 +258,10 @@ public enum ScanIntelligenceEngine {
 
         let patterns = [
             // 1) 'YY M D or YYYY.MM.DD (Year-first Japanese/APS quartz back: '95 7 30, 1985.08.14, 95-07-30)
-            #"(?:^|[^\d])(['’]?\d{2}|19\d{2}|20[0-2]\d)[\s./\-]+(\d{1,2})[\s./\-]+(\d{1,2})(?:$|[^\d])"#,
+            #"(?:^|[^\d])(['’]?\d{2}|19\d{2}|20\d{2})[\s./\-]+(\d{1,2})[\s./\-]+(\d{1,2})(?:$|[^\d])"#,
             // 2) D M 'YY or DD.MM.YYYY (Day-first European/Canadian quartz back: 30 7 '95, 30 7 95, 14.08.1985)
-            #"(?:^|[^\d])(\d{1,2})[\s./\-]+(\d{1,2})[\s./\-]+(['’]?\d{2}|19\d{2}|20[0-2]\d)(?:$|[^\d])"#,
+            //    An apostrophe marks a year, so a number after one is never the day.
+            #"(?:^|[^\d'])(\d{1,2})[\s./\-]+(\d{1,2})[\s./\-]+(['’]?\d{2}|19\d{2}|20\d{2})(?:$|[^\d])"#,
         ]
 
         // Check explicit apostrophe-marked year (`'95`) or 4-digit year first so `30 7 '95` is unambiguously Day-Month-Year
@@ -294,7 +295,7 @@ public enum ScanIntelligenceEngine {
                 if let d = Int(m.groups[0]),
                    let mo = Int(m.groups[1]),
                    let yr = expandTwoOrFourDigitYear(m.groups[2]),
-                   (yr >= 1955 && yr <= 2029),
+                   yr >= 1955,
                    isValidCalendarDate(year: yr, month: mo, day: d) {
                     return (String(format: "%04d-%02d-%02d", yr, mo, d), m.matched.trimmingCharacters(in: .whitespacesAndNewlines))
                 }
@@ -304,20 +305,26 @@ public enum ScanIntelligenceEngine {
         return nil
     }
 
+    /// The years that a printed date can have. A later one was misread.
+    private static var possibleYears: ClosedRange<Int> {
+        1880...Calendar(identifier: .gregorian).component(.year, from: Date())
+    }
+
     private static func expandTwoOrFourDigitYear(_ token: String) -> Int? {
         let stripped = token.replacingOccurrences(of: "'", with: "")
         guard let val = Int(stripped) else { return nil }
         if stripped.count == 4 {
-            return (val >= 1880 && val <= 2029) ? val : nil
+            return possibleYears.contains(val) ? val : nil
         }
         if stripped.count == 2 {
-            return val <= 29 ? (2000 + val) : (1900 + val)
+            // '29 is not 1929: it stays a year to come, which is refused.
+            return val <= max(29, possibleYears.upperBound - 2000) ? (2000 + val) : (1900 + val)
         }
         return nil
     }
 
     private static func isValidCalendarDate(year: Int, month: Int, day: Int) -> Bool {
-        guard year >= 1880 && year <= 2029, (1...12).contains(month), (1...31).contains(day) else {
+        guard possibleYears.contains(year), (1...12).contains(month), (1...31).contains(day) else {
             return false
         }
         var comps = DateComponents()

@@ -3,6 +3,7 @@ use crate::local_faces::{face_model, read_faces, rotation_to_upright};
 use crate::local_scenes::{can_read_settings, read_setting};
 use crate::metadata::FaceRegion;
 use crate::photo_index::{Look, PhotoAnalysis, PhotoScan, PhotoStamp};
+use crate::rules::timestamp::this_year;
 use crate::scan_restoration::classify_color_cast_image;
 use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
@@ -145,8 +146,13 @@ pub fn extract_scene_feature_print(img: &DynamicImage) -> Vec<f32> {
 
 // MARK: - 35mm / APS Quartz Film Date Stamp Parser
 
+/// The years that a printed date can have. A later one was misread.
+fn is_possible_year(year: i32) -> bool {
+    (1880..=this_year()).contains(&year)
+}
+
 fn is_valid_calendar_date(year: i32, month: u32, day: u32) -> bool {
-    if !(1880..=2029).contains(&year) || !(1..=12).contains(&month) || day == 0 {
+    if !is_possible_year(year) || !(1..=12).contains(&month) || day == 0 {
         return false;
     }
     let is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
@@ -169,15 +175,12 @@ fn expand_two_or_four_digit_year(token: &str) -> Option<i32> {
     let stripped = token.strip_prefix('\'').unwrap_or(token);
     if stripped.len() == 4 && stripped.chars().all(|c| c.is_ascii_digit()) {
         let val = stripped.parse::<i32>().ok()?;
-        return if (1880..=2029).contains(&val) {
-            Some(val)
-        } else {
-            None
-        };
+        return Some(val).filter(|&year| is_possible_year(year));
     }
     if stripped.len() == 2 && stripped.chars().all(|c| c.is_ascii_digit()) {
         let val = stripped.parse::<i32>().ok()?;
-        return Some(if val <= 29 { 2000 + val } else { 1900 + val });
+        // '29 is not 1929: it stays a year to come, which is refused.
+        return Some(if val <= (this_year() - 2000).max(29) { 2000 + val } else { 1900 + val });
     }
     None
 }
@@ -271,7 +274,7 @@ pub fn parse_film_date_stamp(lines: &[String]) -> Option<(String, String)> {
                     t1.parse::<u32>(),
                     expand_two_or_four_digit_year(&t2),
                 ) {
-                    if (1955..=2029).contains(&yr) && is_valid_calendar_date(yr, mo, d) {
+                    if yr >= 1955 && is_valid_calendar_date(yr, mo, d) {
                         return Some((format!("{:04}-{:02}-{:02}", yr, mo, d), snippet));
                     }
                 }
@@ -511,6 +514,15 @@ mod tests {
         );
         // Reject non-leap Feb 29 1995, accept leap Feb 29 1996
         assert_eq!(parse_film_date_stamp(&["29 02 '95".to_string()]), None);
+        // The apostrophe marks the year, even when that number could be a day.
+        let marked = parse_film_date_stamp(&["'14 8 12".to_string()]).unwrap();
+        assert_eq!(marked.0, "2014-08-12");
+        let next = this_year() + 1;
+        for to_come in [format!("{next}.08.14"), format!("14.08.{next}"), format!("'{} 8 14", next - 2000)] {
+            assert_eq!(parse_film_date_stamp(&[to_come]), None);
+        }
+        let now = parse_film_date_stamp(&[format!("'{} 1 1", next - 2001)]).unwrap();
+        assert_eq!(now.0, format!("{}-01-01", next - 1));
         assert_eq!(
             parse_film_date_stamp(&["29 02 '96".to_string()]).map(|d| d.0),
             Some("1996-02-29".to_string())
