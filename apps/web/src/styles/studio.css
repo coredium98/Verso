@@ -229,9 +229,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 }
 
 .studio-tile-check.is-checked {
@@ -413,9 +410,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    transform 100ms ease;
+  transition: transform 100ms ease;
 }
 
 .studio-faces-pill-btn:hover {
@@ -494,7 +489,6 @@
 
 .studio-filter-count {
   font-size: 10px;
-  opacity: 0.78;
   font-variant-numeric: tabular-nums;
 }
 
@@ -609,7 +603,6 @@
 }
 
 .studio-date-precision {
-  opacity: 0.85;
   font-weight: 400;
 }
 
@@ -675,7 +668,6 @@
 
 .studio-place-source {
   font-size: 10px;
-  opacity: 0.72;
   flex-shrink: 0;
 }
 

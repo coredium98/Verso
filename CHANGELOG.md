@@ -15,6 +15,10 @@ All notable changes to Verso are documented in this file.
 - "Clear" only empties the list of the recent activity. Before, it also took away the undo, and what helps Verso to restore photos from a backup.
 - An export that misses some photos says how many, and why. Before, it only said that it was done.
 - The export window has no more empty spaces between its lines.
+- **Every text is readable, light and dark.** Texts, icons and buttons have a contrast of at least 4.5 to 1, or 3 to 1 for icons and large texts, with every accent colour of macOS and on Windows. The button that deletes stayed hard to read in the dark, and lost its colour under the pointer.
+- Colours change at once between light and dark. Before, a hidden window could keep a white field in the dark until it was drawn again.
+- Verso follows the "Increase contrast" setting of the system at once, without a restart.
+- On a Mac where the precise text reader of macOS does not run, such as a virtual one, Verso reads the printed dates with the fast one. Before, it found none and said nothing.
 - **On a Mac, the window has the look of the current macOS.** The app was marked as made for macOS 14, so macOS gave it the look of that time. It still works from macOS 14.
 
 ### Not covered yet

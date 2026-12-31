@@ -22,5 +22,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
+    // Otherwise, a style read as a text by `contrast.test.ts` is empty.
+    css: { include: [/\.css\?raw$/] },
   },
 });

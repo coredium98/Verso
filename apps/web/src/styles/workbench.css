@@ -57,10 +57,6 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    box-shadow 120ms ease;
 }
 
 .glass-tab-btn:hover {
@@ -94,9 +90,6 @@
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
 }
 
 .glass-icon-btn:hover:not(:disabled) {

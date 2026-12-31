@@ -85,9 +85,6 @@
   background: transparent;
   color: var(--color-text-primary);
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
 }
 
 .source-row:hover {

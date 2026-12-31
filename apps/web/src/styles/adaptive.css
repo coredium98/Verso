@@ -24,14 +24,14 @@
 }
 
 .btn-destructive {
-  background-color: var(--color-accent-destructive);
+  background-color: var(--color-destructive-fill);
   border-color: transparent;
   color: #ffffff;
   font-weight: 600;
 }
 
 .btn-destructive:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background-color: color-mix(in srgb, var(--color-destructive-fill) 88%, black);
 }
 
 .meta-muted {

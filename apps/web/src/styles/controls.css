@@ -8,9 +8,6 @@
   background-color: var(--color-bg-input);
   padding: 0;
   flex-shrink: 0;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 }
 
 .mac-switch[aria-checked="true"] {
@@ -88,15 +85,6 @@
   color: var(--color-text-primary);
 }
 
-.btn-destructive {
-  color: var(--color-accent-destructive);
-}
-
-.btn-destructive:hover:not(:disabled) {
-  background-color: rgba(255, 69, 58, 0.12);
-  border-color: rgba(255, 69, 58, 0.35);
-}
-
 .btn:focus-visible,
 .mac-switch:focus-visible,
 .input-field:focus-visible,
@@ -154,8 +142,4 @@
 
 .input-field.is-mono {
   font-family: var(--font-mono);
-}
-
-.input-field::placeholder {
-  color: var(--color-text-tertiary);
 }

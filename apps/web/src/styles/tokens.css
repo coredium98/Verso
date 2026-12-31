@@ -21,13 +21,16 @@
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-rim-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 8px 20px rgba(0, 0, 0, 0.24);
 
-  /* Rose accent of Verso on Windows. A Mac uses the accent colour of the person. */
-  --color-accent: #ff377f;
-  --color-accent-hover: #ff5593;
+  /* Rose accent of Verso on Windows. A Mac uses the accent colour of the person. White text is
+     readable on it. `contrast.test.ts` checks these pairs. */
+  --color-accent: #d92368;
+  --color-accent-hover: #c21c5b;
   --color-accent-tint: color-mix(in srgb, var(--color-accent) 16%, transparent);
   /* The accent as a text or an icon, readable on every background. */
-  --color-accent-text: var(--color-accent);
-  --color-accent-destructive: #ff5c57;
+  --color-accent-text: #ff85b0;
+  /* A deletion as a text, and as a background under white text. */
+  --color-accent-destructive: #ff8580;
+  --color-destructive-fill: #d32f2a;
   --color-accent-warning: #f7c47e;
   --color-accent-success: #85dca9;
   --color-accent-success-tint: rgba(133, 220, 169, 0.15);
@@ -38,7 +41,7 @@
   /* Typography colors */
   --color-text-primary: #eceae4;
   --color-text-secondary: #bdbbb4;
-  --color-text-tertiary: #969590;
+  --color-text-tertiary: #b0afaa;
   --color-text-on-accent: #ffffff;
 
   /* Crisp macOS 1pt hairlines */
@@ -104,8 +107,10 @@
 
     --color-accent: #c81b62;
     --color-accent-hover: #a91552;
+    --color-accent-text: #a91552;
     --color-accent-tint: color-mix(in srgb, var(--color-accent) 11%, transparent);
-    --color-accent-destructive: #c42318;
+    --color-accent-destructive: #b42016;
+    --color-destructive-fill: #c42318;
     --color-accent-warning: #8f5300;
     --color-accent-success: #157347;
     --color-accent-success-tint: #e6f5ed;
@@ -115,7 +120,7 @@
 
     --color-text-primary: #1c1d20;
     --color-text-secondary: #484c56;
-    --color-text-tertiary: #636874;
+    --color-text-tertiary: #565b66;
     --color-text-on-accent: #ffffff;
 
     --color-hairline: rgba(28, 29, 32, 0.1);
@@ -124,13 +129,14 @@
 }
 
 /* macOS: neutral backgrounds, and the accent colour of the person, given by the app. Its lightness is
-   limited so that white text on it, and its own text, stay readable whatever the colour. */
+   limited so that white text on it, and its own text, stay readable whatever the colour. A text in a
+   light tone has less colour: a vivid one does not exist on a screen and would come out darker. */
 :root[data-platform="macos"] {
   --color-accent-system: var(--system-accent-dark, #0a84ff);
-  --color-accent: oklch(from var(--color-accent-system) min(l, 0.57) c h);
-  --color-accent-hover: oklch(from var(--color-accent-system) min(l, 0.52) c h);
-  --color-accent-text: oklch(from var(--color-accent-system) max(l, 0.74) c h);
-  --color-accent-tint: color-mix(in srgb, var(--color-accent-system) 20%, transparent);
+  --color-accent: oklch(from var(--color-accent-system) min(l, 0.52) c h);
+  --color-accent-hover: oklch(from var(--color-accent-system) min(l, 0.47) c h);
+  --color-accent-text: oklch(from var(--color-accent-system) max(l, 0.82) min(c, 0.11) h);
+  --color-accent-tint: color-mix(in srgb, var(--color-accent) 24%, transparent);
 
   --color-bg-canvas: #1e1e1e;
   --color-bg-elevated: #252526;
@@ -145,13 +151,13 @@
 
   --color-text-primary: #f5f5f7;
   --color-text-secondary: #c7c7cc;
-  --color-text-tertiary: #a1a1a6;
+  --color-text-tertiary: #b4b4b9;
 }
 
 @media (prefers-color-scheme: light) {
   :root[data-platform="macos"] {
     --color-accent-system: var(--system-accent-light, #007aff);
-    --color-accent-text: oklch(from var(--color-accent-system) min(l, 0.52) c h);
+    --color-accent-text: oklch(from var(--color-accent-system) min(l, 0.45) c h);
     --color-accent-tint: color-mix(in srgb, var(--color-accent-system) 13%, transparent);
 
     --color-bg-canvas: #ffffff;
@@ -167,7 +173,7 @@
 
     --color-text-primary: #1d1d1f;
     --color-text-secondary: #48484a;
-    --color-text-tertiary: #636366;
+    --color-text-tertiary: #5c5c60;
   }
 }
 

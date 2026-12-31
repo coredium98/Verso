@@ -58,6 +58,11 @@ label {
   cursor: default;
 }
 
+::placeholder {
+  color: var(--color-text-tertiary);
+  opacity: 1;
+}
+
 input[type="text"],
 input[type="search"] {
   cursor: text;

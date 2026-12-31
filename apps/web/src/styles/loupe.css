@@ -20,9 +20,6 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease;
 }
 
 .studio-voice-btn svg {
@@ -664,9 +661,6 @@
   background: var(--color-bg-elevated);
   color: var(--color-text-primary);
   cursor: pointer;
-  transition:
-    border-color 140ms ease,
-    background 140ms ease;
 }
 
 .overview-decade-col:hover {

@@ -68,9 +68,6 @@
   color: var(--color-text-primary);
   flex-shrink: 0;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 }
 
 .people-cluster-pill:hover {

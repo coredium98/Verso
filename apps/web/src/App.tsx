@@ -41,7 +41,7 @@ import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contex
 import { readLayout, saveLayout } from "./utils/layoutStorage";
 import { describeEditFailure } from "./utils/photoEdits";
 import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
-import { applyPreferences } from "./utils/preferences";
+import { applyPreferences, followSystemContrast } from "./utils/preferences";
 import { sidebarFolderID, sidebarFolders, windowSubtitle } from "./utils/windowState";
 
 function readViewMode(): FinderViewMode {
@@ -111,7 +111,9 @@ export function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (preferences) applyPreferences(preferences);
+    if (!preferences) return;
+    applyPreferences(preferences);
+    return followSystemContrast(() => applyPreferences(preferences));
   }, [preferences]);
 
   // The window around the interface shows its state. On Windows, only the title is used.

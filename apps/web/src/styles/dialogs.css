@@ -58,7 +58,7 @@
 }
 
 .context-menu-item.is-destructive:hover {
-  background-color: var(--color-accent-destructive);
+  background-color: var(--color-destructive-fill);
   color: #ffffff;
 }
 
