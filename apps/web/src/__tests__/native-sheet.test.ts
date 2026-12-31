@@ -1,8 +1,10 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { openNativeSheet } from "../utils/nativeSheet";
 
+const openWindow = window.open;
+
 afterEach(() => {
-  vi.restoreAllMocks();
+  window.open = openWindow;
   delete window.webkit;
   document.body.replaceChildren();
 });
@@ -10,32 +12,34 @@ afterEach(() => {
 it("follows the size of its content with an observer of its own page", async () => {
   const frame = document.body.appendChild(document.createElement("iframe"));
   const page = frame.contentWindow as Window & typeof globalThis;
-  const postMessage = vi.fn(async () => true);
-  const webkit = { messageHandlers: { sheet: { postMessage } } } as unknown as Window["webkit"];
+  const sizes: unknown[] = [];
+  const sheetHandler = { postMessage: async (size: unknown) => sizes.push(size) };
+  const webkit = { messageHandlers: { sheet: sheetHandler } } as unknown as Window["webkit"];
   window.webkit = webkit;
   page.webkit = webkit;
-  vi.spyOn(window, "open").mockReturnValue(page);
+  window.open = () => page;
   let changeSize = () => {};
-  const observe = vi.fn();
+  const observed: Element[] = [];
   // An observer of the main page would not see a change while the main page is still.
   page.ResizeObserver = class {
     constructor(onChange: ResizeObserverCallback) {
       changeSize = () => onChange([], this);
     }
-    observe = observe;
+    observe(target: Element) {
+      observed.push(target);
+    }
     unobserve() {}
     disconnect() {}
   };
 
   const sheet = openNativeSheet("Title");
-  await expect.poll(() => observe.mock.calls).toEqual([[sheet?.container]]);
-  const size = vi.spyOn(page.document.body, "getBoundingClientRect");
+  await expect.poll(() => observed).toEqual([sheet?.container]);
   for (const height of [325.6, 443.2]) {
-    size.mockReturnValue({ width: 620, height } as DOMRect);
+    page.document.body.getBoundingClientRect = () => ({ width: 620, height }) as DOMRect;
     changeSize();
   }
-  expect(postMessage.mock.calls).toEqual([
-    [{ width: 620, height: 326 }],
-    [{ width: 620, height: 444 }],
+  expect(sizes).toEqual([
+    { width: 620, height: 326 },
+    { width: 620, height: 444 },
   ]);
 });
