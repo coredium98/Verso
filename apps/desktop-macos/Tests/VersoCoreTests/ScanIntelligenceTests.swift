@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
+import Vision
 @testable import VersoMetadata
 
 @Suite("Photo scans")
@@ -26,8 +27,16 @@ struct ScanIntelligenceTests {
                 ScanIntelligenceEngine.textLines(TestPicture.turned(upright))
             )
         }
-        #expect(PhotoText.of(lines).dateIso == "1994-05-23")
-        #expect(PhotoText.of(sideways).dateIso == "1994-05-23")
+        #expect(PhotoText.of(lines).dateIso == "1994-05-23", "Read: \(lines)")
+        #expect(PhotoText.of(sideways).dateIso == "1994-05-23", "Read: \(sideways)")
+        for level: VNRequestTextRecognitionLevel in [.accurate, .fast] {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = level
+            request.recognitionLanguages = ["fr-FR", "en-US"]
+            #expect(throws: Never.self) { try VNImageRequestHandler(cgImage: upright).perform([request]) }
+            let read = (request.results ?? []).flatMap { $0.topCandidates(3).map { "\($0.string) \($0.confidence)" } }
+            #expect(read.first?.hasPrefix("5 23") == true, "Level \(level.rawValue): \(read)")
+        }
     }
 
     @Test("Losslessly rotates real JPEG EXIF orientation tag without pixel re-encoding")
