@@ -17,6 +17,7 @@ mod parallel;
 pub mod photo_index;
 pub mod photo_indexer;
 pub mod photo_library;
+pub mod photo_view;
 pub mod places;
 pub mod printed_date;
 pub mod psd;

@@ -68,7 +68,7 @@ impl PlaceChoice {
 }
 
 /// Any place at all, even only a country: Verso never writes over it.
-pub(super) fn has_place(photo: &MediaMetadataDTO) -> bool {
+pub(crate) fn has_place(photo: &MediaMetadataDTO) -> bool {
     !PlaceChoice::of(photo).is_empty()
 }
 

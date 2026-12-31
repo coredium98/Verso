@@ -1,20 +1,24 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { versoBridge } from "../bridge/client";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { FolderRuleDTO, MediaMetadataDTO } from "../types/domain";
+import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
 import { dateProblem } from "../utils/photoDates";
 import { isTodo, type TodoID } from "../utils/todo";
+import { openArchive, type Archive } from "./archive";
 import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
 
-afterEach(() => {
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  delete window.webkit;
+  await archive?.close();
 });
 
 function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
@@ -67,51 +71,29 @@ describe("dateProblem", () => {
 });
 
 it("opens the photos to complete, and says why a date is wrong", async () => {
-  const photos = [
-    photo("a.jpg", { captureDateRaw: "1970:01:01 12:00:00", people: ["Rose"] }),
-    photo("b.jpg", { captureDateRaw: "1990:01:01 12:00:00", people: ["Rose"] }),
-  ];
-  const commands: unknown[] = [];
-  window.webkit = {
-    messageHandlers: {
-      verso: {
-        postMessage: async (raw: unknown) => {
-          const { command } = raw as { command: string };
-          const answers: Record<string, unknown> = {
-            listFolderMedia: photos,
-            analyzeFolderScans: { insights: {}, duplicateGroups: [], dismissedKeys: [] },
-            findEvents: { groups: [], unclearFolders: [], keyPhotos: [] },
-            findBirthYears: { people: [], unknown: [], canAsk: false },
-            analyzeFolderPeople: { knownSuggestions: [], unknownClusters: [] },
-          };
-          return JSON.stringify({ ok: true, data: answers[command] ?? [] });
-        },
-      },
-    },
-  };
-  const rule = {
-    id: "rule",
-    folderPath: "/archive",
-    folderName: "archive",
-    discoveredSubfolders: [],
-  } as Partial<FolderRuleDTO> as FolderRuleDTO;
+  archive = await openArchive(["a.jpg", "b.jpg"]);
+  await archive.call("setGlobalPause", { paused: true });
+  await archive.call("setBirthYear", { name: "Rose", year: 1983 });
+  await archive.write("a.jpg", { exifDateString: "1970:01:01 12:00:00", people: ["Rose"] });
+  await archive.write("b.jpg", { exifDateString: "1990:01:01 12:00:00", people: ["Rose"] });
+  const { rules, birthYears, deathYears } = await archive.call("getSnapshot", {});
+  const errors: string[] = [];
   render(
     <FolderOverview
-      rule={rule}
+      rule={rules[0]}
       albums={[]}
-      lives={{ birthYears: { rose: 1983 }, deathYears: {} }}
+      lives={{ birthYears, deathYears }}
       selectedSubfolderPath={null}
       viewMode="gallery"
       language="fr"
       t={t}
       onQuickLook={() => {}}
       onOpenStudio={() => {}}
-      runCommand={async (command, payload) => {
-        commands.push([command, payload]);
-        return null;
-      }}
+      runCommand={async (command, payload) =>
+        (await versoBridge.invoke(command, payload)) as AppSnapshot
+      }
       onStatusNotice={() => {}}
-      onError={() => {}}
+      onError={(message) => errors.push(message)}
     />,
   );
 
@@ -126,5 +108,8 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
   const birth = screen.getByLabelText(fill(t.birthYearLabel, { name: "Rose" }));
   fireEvent.change(birth, { target: { value: "1963" } });
   fireEvent.blur(birth);
-  await expect.poll(() => commands).toEqual([["setBirthYear", { name: "Rose", year: 1963 }]]);
+  await waitFor(async () =>
+    expect((await archive.call("getSnapshot", {})).birthYears).toEqual({ rose: 1963 }),
+  );
+  expect(errors).toEqual([]);
 });

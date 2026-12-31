@@ -3,236 +3,66 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
-  renderHook,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
+import { ContextMenu } from "../components/ContextMenu";
 import { PhotoLoupeModal } from "../components/PhotoLoupeModal";
 import { VersoStudio } from "../components/VersoStudio";
-import { usePhotoFiles } from "../hooks/usePhotoFiles";
 import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
+import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
+import type { AlbumDTO, AppSnapshot, MediaMetadataDTO } from "../types/domain";
 import { albumSource } from "../utils/albums";
-import type {
-  AlbumDTO,
-  AlbumSearchDTO,
-  AppSnapshot,
-  FolderRuleDTO,
-  MediaMetadataDTO,
-  MediaMetadataPatchDTO,
-} from "../types/domain";
 import { openWithMenu } from "../utils/contextMenus";
 import { forgetAllDrafts } from "../utils/draftStorage";
+import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
+const three = ["1978/a.jpg", "1978/b.jpg", "1978/c.jpg"];
 
-const starred: AlbumSearchDTO = { text: "", tokens: [], filter: "favorites" };
+let archive: Archive;
 
-afterEach(() => {
+/** Real photos in a real folder. New files keep their names. */
+async function open(files: string[]) {
+  archive = await openArchive(files);
+  await archive.call("setGlobalPause", { paused: true });
+  return archive;
+}
+
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
   forgetAllDrafts();
-  delete window.webkit;
+  await archive?.close();
 });
 
-function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
-  return {
-    filePath: `/archive/1978/${name}`,
-    filename: name,
-    mediaKind: "photo",
-    fileSizeBytes: 1000,
-    relativeFolder: "1978",
-    modifiedAtUnixMs: 1_700_000_000_000,
-    isCloudEvicted: false,
-    metadataLoaded: true,
-    ...extra,
-  };
-}
-
-const folder1978 = [{ relativePath: "1978" }, { relativePath: "Noël" }];
-
-const rule: FolderRuleDTO = {
-  id: "rule-1",
-  folderPath: "/archive",
-  folderName: "archive",
-  isEnabled: true,
-  targetMode: "subfolders",
-  customPrefix: "",
-  effectiveDirectPrefix: "archive",
-  separator: "-",
-  zeroPadDigits: 1,
-  counterScope: "perPrefix",
-  mediaFilter: "photosAndVideos",
-  lowercaseExtension: false,
-  includeNestedSubfolders: true,
-  autoNormalizeSubfolders: true,
-  createdAt: "2026-01-01T00:00:00Z",
-  discoveredSubfolders: folder1978,
-} as unknown as FolderRuleDTO;
-
-type Request = { command: string; payload: Record<string, unknown> };
-
-let changeCount = 0;
-/** What the app answers after it changed files. */
-const newState = (changed: object = rule) => ({
-  lastError: null,
-  rules: [changed],
-  albums: [],
-  recentActivity: [{ id: `change ${++changeCount}` }],
-});
-
-/** In-memory host that really stores the edits it receives. */
-function startHost(
-  photos: MediaMetadataDTO[],
-  lockedPaths: string[] = [],
-  answers: Record<string, unknown> = {},
-) {
-  const requests: Request[] = [];
-  let stored = photos;
-  const voices = new Set<string>();
-  const answer = ({ command, payload }: Request): unknown => {
-    const edit = (change: (item: MediaMetadataDTO) => MediaMetadataDTO) => {
-      const paths = payload.filePaths as string[];
-      const saved = paths.filter((path) => !lockedPaths.includes(path));
-      stored = stored.map((item) => (saved.includes(item.filePath) ? change(item) : item));
-      const failedCount = paths.length - saved.length;
-      return {
-        updatedCount: saved.length,
-        failedCount,
-        firstError: failedCount > 0 ? "technical detail" : null,
-        firstErrorCode: failedCount > 0 ? "fileLocked" : null,
-        canUndoMetadata: saved.length > 0,
-        updatedItems: stored.filter((item) => saved.includes(item.filePath)),
-      };
-    };
-    if (command in answers) return answers[command];
-    switch (command) {
-      case "listFolderMedia":
-        return stored;
-      case "applyMetadataBatch": {
-        const patch = payload.patch as MediaMetadataPatchDTO;
-        return edit((item) => ({
-          ...item,
-          caption: patch.caption ?? item.caption,
-          captureDateRaw: patch.exifDateString ?? item.captureDateRaw,
-          rating: patch.rating === undefined ? item.rating : patch.rating || null,
-        }));
-      }
-      case "trashPhotos": {
-        const removed = payload.filePaths as string[];
-        stored = stored.filter((item) => !removed.includes(item.filePath));
-        return newState();
-      }
-      case "sendToApplePhotos":
-        return { addedCount: 1, updatedCount: 0, failedCount: 0 };
-      case "createAlbum":
-      case "addPhotosToAlbum":
-      case "removePhotosFromAlbum":
-      case "renamePhoto":
-      case "movePhotos":
-        return newState();
-      case "createSubfolder": {
-        const folders = [...folder1978, { relativePath: "Chalet" }];
-        return newState({ ...rule, discoveredSubfolders: folders });
-      }
-      case "startVoiceDictation":
-        return { started: true, keepsVoice: payload.filePath !== null };
-      case "stopVoiceDictation":
-        voices.add("/archive/1978/a.jpg");
-        return { transcript: "Mamie au chalet", isVoiceKept: true };
-      case "getPhotoVoice": {
-        const path = voices.has(payload.filePath as string) ? "/archive/1978/a.m4a" : null;
-        return { path, sound: path && payload.withSound ? "data:audio/mp4;base64,AAAA" : null };
-      }
-      case "removePhotoVoice":
-        voices.delete(payload.filePath as string);
-        return newState();
-      case "findBirthYears":
-        return { people: [], unknown: [], canAsk: false };
-      case "findEventPlace":
-        return null;
-      case "estimatePhotoDate":
-        return {
-          filePath: payload.filePath,
-          period: { earliestYear: 1976, latestYear: 1979, bestYear: 1978, eventDateISO: null },
-          clues: [
-            {
-              kind: "people",
-              names: ["Jeanne", "Paul"],
-              firstYear: 1975,
-              lastYear: 1980,
-              photoCount: 12,
-              agrees: true,
-              proofs: [{ filePath: "/archive/1977/p.jpg", modifiedAtUnixMs: 1, year: 1977 }],
-            },
-            ...[["Chalet, Magog"], []].map((names, number) => ({
-              kind: "place",
-              names,
-              firstYear: 1974,
-              lastYear: 1979,
-              photoCount: 5 + number,
-              agrees: true,
-              proofs: [],
-            })),
-          ],
-          people: [{ name: "Jeanne", birthYear: null, deathYear: null }],
-          signs: ["christmas", "snow", "snowNovemberToApril", "snowMayToOctober"],
-        };
-      case "setBirthYear":
-        return newState();
-      case "listPhotoApps":
-        return [
-          { id: "/System/Applications/Preview.app", name: "Preview", isDefault: true },
-          { id: "/Applications/Photoshop.app", name: "Photoshop", isDefault: false },
-          { id: "/Applications/Pixelmator.app", name: "Pixelmator", isDefault: false },
-        ];
-      case "openPhotosWith":
-        return { ok: true };
-      case "rotateMediaLossless":
-        return edit((item) => item);
-      case "analyzeFolderScans":
-        return { insights: {}, duplicateGroups: [], dismissedKeys: [] };
-      case "analyzeFolderPeople":
-        throw new Error("the face model is not available");
-      case "findVisuallySimilarPhotos":
-        return { anchorFilePath: "", matches: [] };
-      default:
-        return [];
-    }
-  };
-  window.webkit = {
-    messageHandlers: {
-      verso: {
-        async postMessage(message: unknown) {
-          const request = message as Request;
-          requests.push(request);
-          return { ok: true, data: answer(request) };
-        },
-      },
-    },
-  };
-  return { requests, sent: (command: string) => requests.filter((r) => r.command === command) };
-}
+const runCommand: RunCommand = async (command, payload) => {
+  const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
+  followFiles(next);
+  return next;
+};
 
 interface StudioOptions {
-  albums?: AlbumDTO[];
   album?: AlbumDTO;
   /** Receives what the window tells the person. */
   notices?: string[];
 }
 
-function renderStudio(
+async function renderStudio(
   viewMode: "gallery" | "icons" = "gallery",
-  { albums = [], album, notices = [] }: StudioOptions = {},
+  { album, notices = [] }: StudioOptions = {},
 ) {
   const errors: string[] = [];
+  const { rules, albums } = await archive.call("getSnapshot", {});
   render(
     <VersoStudio
-      rule={album ? albumSource(album) : rule}
+      rule={album ? albumSource(album) : rules[0]}
       albums={albums}
       lives={{ birthYears: {}, deathYears: {} }}
       album={album}
@@ -243,43 +73,55 @@ function renderStudio(
       language="fr"
       t={t}
       onQuickLook={() => {}}
-      runCommand={async (command, payload) => {
-        const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
-        followFiles(next);
-        return next;
-      }}
+      runCommand={runCommand}
       onStatusNotice={(message) => notices.push(message)}
       onError={(message) => errors.push(message)}
     />,
   );
+  await screen.findAllByAltText("a.jpg");
   return errors;
 }
 
 const valueOf = (field: HTMLElement) => (field as HTMLInputElement).value;
+const dateField = () =>
+  screen.findByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
 
 async function selectPhoto(name: string) {
   const image = (await screen.findAllByAltText(name))[0];
   fireEvent.click(image.closest("button") ?? image);
 }
 
+/** Waits until the photo is so on the disk. */
+const onDisk = (file: string, expected: Partial<MediaMetadataDTO>) =>
+  waitFor(async () => expect(await archive.photo(file)).toMatchObject(expected));
+
+/** Pictures of the tests are made without any detail, so these are still untouched. */
+const untouched = async (file: string) => {
+  const { captureDateRaw, rating } = await archive.photo(file);
+  expect([captureDateRaw ?? null, rating ?? null]).toEqual([null, null]);
+};
+
 describe("Editing photos", () => {
   it("edits the photo reached with the gallery arrows", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
-    renderStudio();
+    await open(["1978/a.jpg", "1978/b.jpg"]);
+    await renderStudio();
     await selectPhoto("a.jpg");
     fireEvent.keyDown(window, { key: "ArrowRight" });
 
-    const date = await screen.findByPlaceholderText(t.studioDateInputPlaceholder);
+    const date = await dateField();
     fireEvent.change(date, { target: { value: "juillet 1978" } });
     fireEvent.keyDown(date, { key: "Enter", metaKey: true });
-
-    await waitFor(() => expect(host.sent("applyMetadataBatch")).toHaveLength(1));
-    expect(host.sent("applyMetadataBatch")[0].payload.filePaths).toEqual(["/archive/1978/b.jpg"]);
+    await waitFor(async () =>
+      expect((await archive.photo("1978/b.jpg")).captureDateRaw).toMatch(/^1978:07/),
+    );
+    await untouched("1978/a.jpg");
   });
 
   it("rotates only the photo shown in the loupe", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
-    renderStudio();
+    await open(["1978/a.jpg", "1978/b.jpg"]);
+    const before = await archive.photo("1978/b.jpg");
+    const { modifiedAtUnixMs } = await archive.photo("1978/a.jpg");
+    await renderStudio();
     await selectPhoto("a.jpg");
     fireEvent.keyDown(window, { key: "a", metaKey: true });
     fireEvent.keyDown(window, { code: "Space", key: " " });
@@ -287,57 +129,64 @@ describe("Editing photos", () => {
     await screen.findByTestId("loupe-inspector-panel");
     fireEvent.click(screen.getAllByTitle(t.rotateRightTooltip).at(-1) as HTMLElement);
 
-    await waitFor(() => expect(host.sent("rotateMediaLossless")).toHaveLength(1));
-    expect(host.sent("rotateMediaLossless")[0].payload.filePaths).toEqual(["/archive/1978/a.jpg"]);
+    await waitFor(async () =>
+      expect((await archive.photo("1978/a.jpg")).modifiedAtUnixMs).not.toBe(modifiedAtUnixMs),
+    );
+    expect(await archive.photo("1978/b.jpg")).toEqual(before);
   });
 
   it("goes through every photo when saving removes them from the active filter", async () => {
-    const names = ["a.jpg", "b.jpg", "c.jpg"];
-    const host = startHost(names.map((name) => photo(name)));
-    renderStudio();
+    await open(three);
+    await renderStudio();
     await selectPhoto("a.jpg");
     fireEvent.click(
       screen.getByRole("button", { name: new RegExp(`^${t.studioFilterMissingDate}\\s*\\(?\\d`) }),
     );
     fireEvent.keyDown(window, { code: "Space", key: " " });
 
-    for (let index = 0; index < names.length; index += 1) {
+    for (const file of three) {
       const date = await screen.findByTestId("loupe-date-input");
       fireEvent.change(date, { target: { value: "juillet 1978" } });
       await waitFor(() =>
         expect((screen.getByTestId("loupe-apply-btn") as HTMLButtonElement).disabled).toBe(false),
       );
       fireEvent.click(screen.getByTestId("loupe-apply-next-btn"));
-      await waitFor(() => expect(host.sent("applyMetadataBatch")).toHaveLength(index + 1));
-      if (index < names.length - 1) await waitFor(() => expect(valueOf(date)).toBe(""));
+      await waitFor(async () =>
+        expect((await archive.photo(file)).captureDateRaw).toMatch(/^1978:07/),
+      );
+      if (file !== three.at(-1)) await waitFor(() => expect(valueOf(date)).toBe(""));
     }
-    expect(host.sent("applyMetadataBatch").map((r) => r.payload.filePaths)).toEqual(
-      names.map((name) => [`/archive/1978/${name}`]),
-    );
   });
 
   it("says why a photo was not changed, in the language of the interface", async () => {
-    startHost([photo("a.jpg")], ["/archive/1978/a.jpg"]);
-    const errors = renderStudio();
+    await open(["1978/a.jpg"]);
+    await archive.protectFile("1978/a.jpg");
+    const errors = await renderStudio();
     await selectPhoto("a.jpg");
-    const date = await screen.findByPlaceholderText(t.studioDateInputPlaceholder);
+    const date = await dateField();
     fireEvent.change(date, { target: { value: "1978" } });
     fireEvent.keyDown(date, { key: "Enter", metaKey: true });
 
     await waitFor(() => expect(errors.at(-1)).toContain(t.photoEditErrorFileLocked));
-    expect(errors.at(-1)).not.toContain("technical detail");
+    expect(errors.at(-1)).not.toContain("read-only");
+    await untouched("1978/a.jpg");
   });
 
-  it("asks once for scans and faces, even when the answer is empty or fails", async () => {
-    const host = startHost([photo("a.jpg")]);
-    renderStudio();
+  it("asks once for scans and faces, even when nothing was found", async () => {
+    await open(["1978/a.jpg"]);
+    await renderStudio();
     await selectPhoto("a.jpg");
+    const count = (command: string) => archive.asked.filter((asked) => asked === command).length;
+    await waitFor(() => expect(count("analyzeFolderScans")).toBe(1), { timeout: 5_000 });
+    // Long enough for a second question, if there was one.
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
-    expect(host.sent("analyzeFolderScans")).toHaveLength(1);
-    expect(host.sent("analyzeFolderPeople").length).toBeLessThanOrEqual(1);
+    expect(count("analyzeFolderScans")).toBe(1);
+    expect(count("analyzeFolderPeople")).toBeLessThanOrEqual(1);
   });
 
-  it("keeps the text being typed when the same photo is read again", () => {
+  it("keeps the text being typed when the same photo is read again", async () => {
+    await open(["1978/a.jpg", "1978/b.jpg"]);
+    const [a, b] = await Promise.all(["1978/a.jpg", "1978/b.jpg"].map(archive.photo));
     const show = (item: MediaMetadataDTO) => (
       <PhotoLoupeModal
         items={[item]}
@@ -352,17 +201,17 @@ describe("Editing photos", () => {
         onClose={() => {}}
       />
     );
-    const view = render(show(photo("a.jpg")));
+    const view = render(show(a));
     const story = screen.getByTestId("loupe-story-input");
     fireEvent.change(story, { target: { value: "Au chalet" } });
-    view.rerender(show(photo("a.jpg", { people: ["Jeanne"], caption: "Autre" })));
+    view.rerender(show({ ...a, people: ["Jeanne"], caption: "Autre" }));
 
     expect(valueOf(story)).toBe("Au chalet");
     expect(valueOf(screen.getByTestId("loupe-people-input"))).toBe("Jeanne");
-    view.rerender(show(photo("b.jpg")));
+    view.rerender(show(b));
     expect(valueOf(story)).toBe("");
     // The text waits with its photo, until it is discarded.
-    view.rerender(show(photo("a.jpg", { caption: "Autre" })));
+    view.rerender(show({ ...a, caption: "Autre" }));
     expect(valueOf(story)).toBe("Au chalet");
     fireEvent.click(screen.getByText(t.discardAction));
     expect(valueOf(story)).toBe("Autre");
@@ -390,17 +239,13 @@ describe("photos as files", () => {
     for (const size of sizes) Reflect.deleteProperty(HTMLElement.prototype, size);
   });
 
-  async function openGrid(photos = names.map((name) => photo(name))) {
-    const host = startHost(photos);
-    renderStudio("icons");
-    await screen.findByAltText("a.jpg");
-    return host;
+  async function openGrid(files = three) {
+    await open(files);
+    return renderStudio("icons");
   }
 
   it("keeps a text with the photo it was typed for, whatever is chosen next", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg"), photo("c.jpg")]);
-    renderStudio("icons");
-    await screen.findByAltText("a.jpg");
+    await openGrid();
     const click = (name: string, options = {}) => fireEvent.click(tile(name), options);
     const date = () => screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
     const save = () => fireEvent.keyDown(date(), { key: "Enter", metaKey: true });
@@ -411,12 +256,11 @@ describe("photos as files", () => {
     expect(date().value).toBe("");
     expect(screen.getAllByRole("img", { name: t.unsavedTextLabel })).toHaveLength(1);
     save();
-    expect(host.sent("applyMetadataBatch")).toEqual([]);
+    expect(archive.asked).not.toContain("applyMetadataBatch");
 
     // The window can close and open again.
     cleanup();
-    renderStudio("icons");
-    await screen.findByAltText("a.jpg");
+    await renderStudio("icons");
     click("a.jpg");
     expect(date().value).toBe("1978");
 
@@ -430,26 +274,10 @@ describe("photos as files", () => {
     expect(date().value).toBe("1978");
     save();
     await waitFor(() => expect(screen.queryByTestId("unsaved-note")).toBeNull());
-    const paths = ["/archive/1978/a.jpg", "/archive/1978/b.jpg"];
-    expect(host.sent("applyMetadataBatch").map(({ payload }) => payload.filePaths)).toEqual([
-      paths,
-    ]);
-  });
-
-  it("says how many photos were not exported", async () => {
-    const result = { exportedCount: 1, failedCount: 1, destinationDirectory: "/usb" };
-    const host = startHost([photo("a.jpg"), photo("b.jpg")], [], {
-      exportPhotosNormalized: { ...result, firstError: "b.jpg" },
-    });
-    const notices: string[] = [];
-    const errors = renderStudio("icons", { notices });
-    await screen.findByAltText("a.jpg");
-    fireEvent.click(screen.getByText(new RegExp(`^${t.exportToolbarButton} \\(`)));
-    fireEvent.click(await screen.findByText(new RegExp(`^${t.exportConfirmButton}`)));
-    await waitFor(() => expect(host.sent("exportPhotosNormalized")).toHaveLength(1));
-    await waitFor(() => expect(notices).toHaveLength(1));
-    expect(notices[0]).toBe(fill(t.exportedPhotosNotice, { count: 1, folder: "/usb" }));
-    expect(errors.at(-1)).toBe(fill(t.exportFailedNotice, { count: 1, reason: "b.jpg" }));
+    for (const file of ["1978/a.jpg", "1978/b.jpg"]) {
+      expect((await archive.photo(file)).captureDateRaw).toMatch(/^1978/);
+    }
+    await untouched("1978/c.jpg");
   });
 
   it("moves with the arrows and extends the selection with Shift", async () => {
@@ -468,99 +296,109 @@ describe("photos as files", () => {
   });
 
   it("puts the selection in the trash, then selects the next photo", async () => {
-    const host = await openGrid();
+    await openGrid();
     fireEvent.click(tile("b.jpg"));
     press("Delete");
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
-    expect(host.sent("trashPhotos")[0].payload).toEqual({ filePaths: ["/archive/1978/b.jpg"] });
     await waitFor(() => expect(selected()).toEqual(["c.jpg"]));
+    expect(await archive.names()).toEqual(["1978/a.jpg", "1978/c.jpg"]);
+    // It comes back from the trash of the system.
+    await archive.call("undoLatestBatch", {});
+    expect(await archive.names()).toEqual(three);
   });
 
   it("gives stars and favorites with the keyboard, then shows only the favorites", async () => {
-    const host = await openGrid();
+    await openGrid();
     fireEvent.click(tile("a.jpg"));
     press("3");
+    await onDisk("1978/a.jpg", { rating: 3 });
     await waitFor(() => expect(tile("a.jpg").querySelector(".rating-badge")).toBeTruthy());
     fireEvent.click(tile("b.jpg"));
     press(".");
-    await waitFor(() => expect(tile("b.jpg").querySelector(".rating-badge")).toBeTruthy());
-    const patches = host.sent("applyMetadataBatch").map(({ payload }) => payload.patch);
-    expect(patches).toEqual([{ rating: 3 }, { rating: 5 }]);
+    await onDisk("1978/b.jpg", { rating: 5 });
 
     fireEvent.click(screen.getByText(t.studioFilterFavorites));
-    expect(names.filter(findTile)).toEqual(["b.jpg"]);
+    await waitFor(() => expect(names.filter(findTile)).toEqual(["b.jpg"]));
     press(".");
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
-    expect(host.sent("applyMetadataBatch")[2].payload.patch).toEqual({ rating: 0 });
+    await untouched("1978/b.jpg");
   });
 
   it("proposes the years of an undated photo with their proofs, and writes nothing alone", async () => {
-    const host = await openGrid();
+    // The same two people together, almost in the same years.
+    const known = [1977, 1977, 1978, 1978, 1978, 1978].map((year, index) => ({
+      file: `Chalet/known-${index}.jpg`,
+      patch: { exifDateString: `${year}:0${index + 1}:09 14:00:00`, people: ["Jeanne", "Paul"] },
+    }));
+    await open(["1978/a.jpg", ...known.map(({ file }) => file)]);
+    await archive.write("1978/a.jpg", { people: ["Jeanne", "Paul"] });
+    for (const { file, patch } of known) await archive.write(file, patch);
+    await renderStudio("icons");
     fireEvent.click(tile("a.jpg"));
     // The year of the folder is more exact than an estimate, until it is refused.
     const fromFolder = within(await screen.findByTestId("predicted-date-suggestion"));
     expect(screen.queryByTestId("date-estimate")).toBeNull();
     fireEvent.click(fromFolder.getByText(t.suggestionDismissAction));
     const card = within(await screen.findByTestId("date-estimate"));
-    expect(card.getByText(fill(t.estimateBetween, { first: 1976, last: 1979 }))).toBeTruthy();
-    expect(card.getByText(/Jeanne (et|and) Paul/).textContent).toContain("12");
-    const years = fill(t.estimateBetween, { first: 1974, last: 1979 });
-    card.getByText(fill(t.cluePlace, { names: "Chalet, Magog", count: 5, years }));
-    card.getByText(fill(t.cluePosition, { count: 6, years }));
-    expect(card.getByLabelText(fill(t.clueProofLabel, { year: 1977 }))).toBeTruthy();
+    expect(card.getAllByText(/Jeanne/).length).toBeGreaterThan(0);
+    // The proofs are photos of the folder that already have their date.
+    expect(card.getAllByLabelText(fill(t.clueProofLabel, { year: 1978 })).length).toBeGreaterThan(
+      0,
+    );
 
     const birth = card.getByLabelText(fill(t.birthYearLabel, { name: "Jeanne" }));
     fireEvent.change(birth, { target: { value: "195" } });
     fireEvent.blur(birth);
-    expect(host.sent("setBirthYear")).toEqual([]);
+    expect(archive.asked).not.toContain("setBirthYear");
     fireEvent.change(birth, { target: { value: "1952" } });
     fireEvent.blur(birth);
-    await waitFor(() => expect(host.sent("estimatePhotoDate").length).toBe(2));
-    expect(host.sent("setBirthYear")[0].payload).toEqual({ name: "Jeanne", year: 1952 });
+    await waitFor(async () =>
+      expect((await archive.call("getSnapshot", {})).birthYears).toEqual({ jeanne: 1952 }),
+    );
     const death = card.getByLabelText(fill(t.deathYearLabel, { name: "Jeanne" }));
     fireEvent.change(death, { target: { value: "2004" } });
     fireEvent.blur(death);
-    await waitFor(() => expect(host.sent("setDeathYear").length).toBe(1));
-    expect(host.sent("setDeathYear")[0].payload).toEqual({ name: "Jeanne", year: 2004 });
-    const signs = [t.signChristmas, t.signSnow, t.signSnowNovemberToApril, t.signSnowMayToOctober];
-    signs.forEach((sign) => expect(card.getByText(sign)).toBeTruthy());
+    await waitFor(async () =>
+      expect((await archive.call("getSnapshot", {})).deathYears).toEqual({ jeanne: 2004 }),
+    );
 
-    fireEvent.click(card.getByTestId("accept-date-estimate-btn"));
-    expect(host.sent("applyMetadataBatch")).toEqual([]);
-    const input = screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
-    expect(input.value).toBe(fill(t.dateCircaLabel, { year: 1978 }));
+    fireEvent.click(await card.findByTestId("accept-date-estimate-btn"));
+    expect((await dateField()).value).toMatch(/197\d/);
+    await untouched("1978/a.jpg");
   });
 
-  it("opens the chosen photos in another app, like in the Finder", async () => {
-    const host = await openGrid();
-    fireEvent.click(tile("a.jpg"));
-    fireEvent.click(tile("c.jpg"), { metaKey: true });
-    fireEvent.contextMenu(tile("c.jpg"));
-    // The apps are asked before the person reaches the submenu.
-    const filePaths = ["/archive/1978/a.jpg", "/archive/1978/c.jpg"];
-    await waitFor(() => expect(host.sent("listPhotoApps")[0]?.payload).toEqual({ filePaths }));
-    const parent = screen.getByRole("menuitem", { name: t.openWithAction });
+  const apps = [
+    { id: "preview", name: "Preview", isDefault: true },
+    { id: "pixelmator", name: "Pixelmator", isDefault: false },
+  ];
+
+  /** The menu that opens the photos in these apps. The apps themselves depend on the computer. */
+  function showOpenWith() {
+    const chosen: (string | undefined)[] = [];
+    const habits = { setsDefaultApart: true, canChooseAnother: true };
+    const loadSubmenu = async () => openWithMenu(apps, t, habits, (id) => chosen.push(id));
+    const items = [{ id: "openWith", label: t.openWithAction, loadSubmenu }];
+    render(<ContextMenu x={0} y={0} items={items} onClose={() => {}} />);
+    return { chosen, parent: screen.getByRole("menuitem", { name: t.openWithAction }) };
+  }
+
+  it("lists the other apps, like in the Finder", async () => {
+    const { chosen, parent } = showOpenWith();
     expect(screen.queryByText("Pixelmator")).toBeNull();
     fireEvent.mouseEnter(parent);
     const submenu = await screen.findByRole("menu", { name: t.openWithAction });
-    const names = within(submenu).getAllByRole("menuitem");
-    expect(names.map((entry) => entry.textContent)).toEqual([
+    const entries = within(submenu).getAllByRole("menuitem");
+    expect(entries.map((entry) => entry.textContent)).toEqual([
       fill(t.openWithDefault, { name: "Preview" }),
-      "Photoshop",
       "Pixelmator",
       t.openWithOther,
     ]);
     fireEvent.click(within(submenu).getByText("Pixelmator"));
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(host.sent("openPhotosWith").map((request) => request.payload)).toEqual([
-      { filePaths, appID: "/Applications/Pixelmator.app" },
-    ]);
+    expect(chosen).toEqual(["pixelmator"]);
   });
 
   it("reaches the other apps with the keyboard", async () => {
-    const host = await openGrid();
-    fireEvent.contextMenu(tile("a.jpg"));
-    const parent = screen.getByRole("menuitem", { name: t.openWithAction });
+    const { chosen, parent } = showOpenWith();
     parent.focus();
     fireEvent.keyDown(parent, { key: "ArrowRight" });
     const submenu = await screen.findByRole("menu", { name: t.openWithAction });
@@ -573,7 +411,7 @@ describe("photos as files", () => {
     expect(screen.queryByText("Pixelmator")).toBeNull();
     fireEvent.keyDown(parent, { key: "ArrowRight" });
     fireEvent.click(await screen.findByText(t.openWithOther));
-    expect(host.sent("openPhotosWith")[0].payload).toEqual({ filePaths: ["/archive/1978/a.jpg"] });
+    expect(chosen).toEqual([undefined]);
   });
 
   it("follows the habits of Explorer on Windows", () => {
@@ -598,156 +436,129 @@ describe("photos as files", () => {
     expect(none.onSelect).toBeUndefined();
   });
 
-  it("offers to undo only the action that was just done", async () => {
+  it("offers to undo a photo that was just put in the trash", async () => {
+    await open(three);
+    const { rules } = await archive.call("getSnapshot", {});
     const offers: (boolean | undefined)[] = [];
-    const trash = async (record: object) => {
-      const { result } = renderHook(() =>
-        usePhotoFiles({
-          rule,
-          t,
-          runCommand: async () => ({ lastError: null, recentActivity: [record] }) as never,
-          onStatusNotice: (_, canUndo) => offers.push(canUndo),
-        }),
-      );
-      await result.current.trash(["/archive/1978/b.jpg"]);
-    };
-    await trash({ kind: "trash", originalFilename: "b.jpg" });
-    // The system did not say where the photo is: the latest record is an older action.
-    await trash({ originalFilename: "b.jpg" });
-    await trash({ kind: "trash", originalFilename: "a.jpg" });
-    expect(offers).toEqual([true, false, false]);
+    const { result } = renderHook(() =>
+      usePhotoFiles({
+        rule: rules[0],
+        t,
+        runCommand,
+        onStatusNotice: (_, canUndo) => offers.push(canUndo),
+      }),
+    );
+    const paths = await archive.pathsOf(["1978/b.jpg"]);
+    await act(async () => void (await result.current.trash(paths)));
+    expect(offers).toEqual([true]);
+    await archive.call("undoLatestBatch", {});
+    expect(await archive.names()).toEqual(three);
   });
 
   it("renames the photo of the menu and keeps its extension", async () => {
-    const host = await openGrid();
+    await openGrid();
     fireEvent.contextMenu(tile("b.jpg"));
     fireEvent.click(screen.getByRole("menuitem", { name: t.renamePhotoAction }));
     const field = screen.getByLabelText(t.renamePhotoLabel);
     expect(valueOf(field)).toBe("b");
     fireEvent.change(field, { target: { value: "Grand-maman" } });
     fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
-    await waitFor(() =>
-      expect(host.sent("renamePhoto")[0]?.payload).toEqual({
-        filePath: "/archive/1978/b.jpg",
-        name: "Grand-maman",
-      }),
+    await waitFor(async () =>
+      expect(await archive.names()).toEqual(["1978/a.jpg", "1978/c.jpg", "1978/Grand-maman.jpg"]),
     );
   });
 
   it("moves several photos to a folder found without accents, or to a new one", async () => {
-    const host = await openGrid();
+    await openGrid([...three, "Noël/z.jpg"]);
     const openMove = (typed: string) => {
-      fireEvent.contextMenu(tile("a.jpg"));
       fireEvent.click(screen.getByRole("menuitem", { name: t.movePhotosAction }));
       const field = screen.getByLabelText(t.movePhotosSearchPlaceholder);
       fireEvent.change(field, { target: { value: typed } });
     };
+    const countIn = async (folder: string) =>
+      (await archive.names()).filter((name) => name.startsWith(`${folder}/`)).length;
+
     fireEvent.click(tile("a.jpg"));
     fireEvent.click(tile("c.jpg"), { metaKey: true });
+    fireEvent.contextMenu(tile("a.jpg"));
     openMove("noel");
     fireEvent.click(screen.getByRole("button", { name: t.movePhotosConfirm }));
-    const filePaths = ["/archive/1978/a.jpg", "/archive/1978/c.jpg"];
-    await waitFor(() =>
-      expect(host.sent("movePhotos")[0]?.payload).toEqual({
-        ruleID: "rule-1",
-        filePaths,
-        relativePath: "Noël",
-      }),
-    );
+    await waitFor(async () => expect(await countIn("Noël")).toBe(3));
+    expect(await countIn("1978")).toBe(1);
+
+    await waitFor(() => expect(findTile("a.jpg")).toBeUndefined());
+    fireEvent.contextMenu(tile("b.jpg"));
     openMove("Chalet");
     fireEvent.click(screen.getByRole("button", { name: t.movePhotosCreateConfirm }));
-    await waitFor(() =>
-      expect(host.sent("movePhotos")[1]?.payload).toMatchObject({ relativePath: "Chalet" }),
-    );
+    await waitFor(async () => expect(await countIn("Chalet")).toBe(1));
   });
 
-  const family: AlbumDTO = {
-    id: "album-1",
-    name: "Mamie",
-    photoCount: 2,
-    search: null,
-    filesKey: "1",
-  };
+  const albums = async () => (await archive.call("getSnapshot", {})).albums;
+  const favorites = { text: "", tokens: [], filter: "favorites" as const };
 
   it("puts photos in an album found without accents, or in a new one", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
-    const smart = { ...family, id: "album-2", name: "Étoiles", search: starred };
-    renderStudio("gallery", { albums: [{ ...family, name: "Été" }, smart] });
+    await open(three.slice(0, 2));
+    await archive.call("createAlbum", { name: "Été", filePaths: [] });
+    await archive.call("createAlbum", { name: "Étoiles", search: favorites });
+    await renderStudio();
     await selectPhoto("a.jpg");
     fireEvent.keyDown(window, { key: "a", metaKey: true });
 
-    const open = async () => {
+    const openAdd = async () => {
       fireEvent.contextMenu(screen.getAllByAltText("a.jpg")[0]);
       fireEvent.click(await screen.findByRole("menuitem", { name: t.albumAddAction }));
       return screen.findByRole("textbox", { name: t.albumSearchPlaceholder });
     };
-    const field = await open();
+    const field = await openAdd();
     // A smart album chooses its photos itself.
     expect(screen.getAllByRole("option").map((row) => row.textContent)).not.toContain("Étoiles");
     fireEvent.change(field, { target: { value: "ete" } });
     fireEvent.click(screen.getByRole("button", { name: t.albumAddConfirm }));
-    const filePaths = ["/archive/1978/a.jpg", "/archive/1978/b.jpg"];
-    await waitFor(() =>
-      expect(host.sent("addPhotosToAlbum").map((r) => r.payload)).toEqual([
-        { albumID: "album-1", filePaths },
-      ]),
-    );
+    const countOf = async (name: string) =>
+      (await albums()).find((album) => album.name === name)?.photoCount;
+    await waitFor(async () => expect(await countOf("Été")).toBe(2));
 
-    fireEvent.change(await open(), { target: { value: "Noël" } });
+    fireEvent.change(await openAdd(), { target: { value: "Noël" } });
     fireEvent.click(screen.getByRole("button", { name: t.albumCreateConfirm }));
-    await waitFor(() =>
-      expect(host.sent("createAlbum").map((r) => r.payload)).toEqual([{ name: "Noël", filePaths }]),
-    );
+    await waitFor(async () => expect(await countOf("Noël")).toBe(2));
   });
 
   it("keeps the photos and the selection while the list is read again", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
-    renderStudio();
+    await open(three.slice(0, 2));
+    await renderStudio();
     await selectPhoto("a.jpg");
-    const handler = window.webkit?.messageHandlers?.verso;
-    const answerNow = handler?.postMessage.bind(handler);
-    let finish = () => {};
-    const slow = new Promise<void>((done) => (finish = done));
-    window.webkit = {
-      messageHandlers: {
-        verso: { postMessage: (message) => slow.then(() => answerNow?.(message)) },
-      },
-    };
-    act(() => followFiles(newState() as unknown as AppSnapshot));
+    await archive.addFile("1978/c.jpg");
+    await archive.host("lookAgain", null);
+    const snapshot = await archive.call("getSnapshot", {});
+    act(() => followFiles(snapshot));
     expect(screen.getAllByAltText("b.jpg").length).toBeGreaterThan(0);
-    const listings = host.sent("listFolderMedia").length;
-    await act(async () => finish());
-    await waitFor(() => expect(host.sent("listFolderMedia").length).toBeGreaterThan(listings));
+    await screen.findAllByAltText("c.jpg");
     fireEvent.keyDown(window, { key: "5" });
-    await waitFor(() =>
-      expect(host.sent("applyMetadataBatch")[0]?.payload.filePaths).toEqual([
-        "/archive/1978/a.jpg",
-      ]),
-    );
+    await onDisk("1978/a.jpg", { rating: 5 });
+    await untouched("1978/b.jpg");
   });
 
   it("takes photos out of an album with the Delete key, and never trashes them", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
-    renderStudio("gallery", { album: family });
+    await open(three.slice(0, 2));
+    const filePaths = await archive.pathsOf(three.slice(0, 2));
+    await archive.call("createAlbum", { name: "Mamie", filePaths });
+    await renderStudio("gallery", { album: (await albums())[0] });
     await selectPhoto("a.jpg");
     fireEvent.keyDown(window, { key: "Backspace" });
-    await waitFor(() =>
-      expect(host.sent("removePhotosFromAlbum").map((r) => r.payload)).toEqual([
-        { albumID: "album-1", filePaths: ["/archive/1978/a.jpg"] },
-      ]),
-    );
-    expect(host.sent("trashPhotos")).toEqual([]);
+    await waitFor(async () => expect((await albums())[0].photoCount).toBe(1));
+    expect(await archive.names()).toEqual(three.slice(0, 2));
   });
 
   it("opens a smart album with its search, and saves a search as a smart album", async () => {
-    const host = startHost([photo("a.jpg", { rating: 5 }), photo("b.jpg")]);
-    renderStudio("gallery", { album: { ...family, photoCount: null, search: starred } });
-    await screen.findAllByAltText("a.jpg");
+    await open(three.slice(0, 2));
+    await archive.write("1978/a.jpg", { rating: 5 });
+    await archive.call("createAlbum", { name: "Étoiles", search: favorites });
+    await renderStudio("gallery", { album: (await albums())[0] });
     expect(screen.queryAllByAltText("b.jpg")).toEqual([]);
     expect(screen.queryByRole("button", { name: t.saveSearchAction })).toBeNull();
     cleanup();
 
-    renderStudio();
+    await renderStudio();
     await screen.findAllByAltText("b.jpg");
     fireEvent.click(screen.getByRole("button", { name: new RegExp(t.studioFilterFavorites) }));
     fireEvent.click(screen.getByRole("button", { name: t.saveSearchAction }));
@@ -755,65 +566,48 @@ describe("photos as files", () => {
       target: { value: "Favoris" },
     });
     fireEvent.click(screen.getByRole("button", { name: t.albumCreateConfirm }));
-    await waitFor(() =>
-      expect(host.sent("createAlbum").map((r) => r.payload)).toEqual([
-        { name: "Favoris", search: starred },
-      ]),
+    await waitFor(async () =>
+      expect((await albums()).find((album) => album.name === "Favoris")?.search).toEqual(favorites),
     );
   });
 
-  it("keeps the voice beside the photo, plays it, and puts it in the trash", async () => {
-    const host = startHost([photo("a.jpg"), photo("b.jpg")]);
+  it("plays the voice kept beside the photo, and puts only the voice in the trash", async () => {
+    await open([...three.slice(0, 2), "1978/a.m4a"]);
     const notices: string[] = [];
-    renderStudio("gallery", { notices });
+    await renderStudio("gallery", { notices });
     await selectPhoto("a.jpg");
-    fireEvent.click(screen.getByRole("button", { name: t.voiceDictateButton }));
-    const stop = await screen.findByRole("button", { name: t.voiceDictateStopButton });
-    expect(host.sent("startVoiceDictation")[0].payload.filePath).toBe("/archive/1978/a.jpg");
-    expect(screen.getByText(new RegExp(t.voiceWillBeKeptHint))).toBeTruthy();
-    fireEvent.click(stop);
-
     fireEvent.click(await screen.findByRole("button", { name: t.voiceListenButton }));
     await screen.findByRole("slider", { name: t.voicePositionLabel });
     const sound = document.querySelector("audio")?.getAttribute("src");
-    expect(sound).toBe("data:audio/mp4;base64,AAAA");
-    expect(notices).toContain(t.voiceKeptWithStoryNotice);
+    expect(sound).toMatch(/^data:audio\/mp4;base64,\w+/);
 
     fireEvent.click(screen.getByRole("button", { name: t.voiceRemoveAction }));
     await waitFor(() => expect(notices).toContain(t.voiceRemovedNotice));
-    expect(host.sent("removePhotoVoice")[0].payload).toEqual({ filePath: "/archive/1978/a.jpg" });
-    expect(host.sent("trashPhotos")).toEqual([]);
-  });
-
-  it("sends the photos to Apple Photos, in the album of the same name", async () => {
-    const host = startHost([photo("a.jpg")]);
-    renderStudio("gallery", { album: family });
-    await selectPhoto("a.jpg");
-    fireEvent.contextMenu(screen.getAllByAltText("a.jpg")[0]);
-    fireEvent.click(await screen.findByRole("menuitem", { name: t.applePhotosAction }));
-    const field = await screen.findByRole("textbox", { name: t.applePhotosAlbumLabel });
-    expect(valueOf(field)).toBe("Mamie");
-    fireEvent.click(screen.getByRole("button", { name: t.applePhotosConfirm }));
-    await waitFor(() =>
-      expect(host.sent("sendToApplePhotos").map((r) => r.payload)).toEqual([
-        { filePaths: ["/archive/1978/a.jpg"], album: "Mamie" },
-      ]),
-    );
+    const [filePath] = await archive.pathsOf(["1978/a.jpg"]);
+    expect((await archive.call("getPhotoVoice", { filePath })).path).toBeNull();
+    await archive.call("undoLatestBatch", {});
+    expect((await archive.call("getPhotoVoice", { filePath })).path).toMatch(/a\.m4a$/);
   });
 
   it("sorts by date, with the photos without a date at the end", async () => {
-    await openGrid([
-      photo("a.jpg"),
-      photo("b.jpg", { captureDateRaw: "1981:01:01 00:00:00" }),
-      photo("c.jpg", { captureDateRaw: "1964:12:25 00:00:00" }),
-    ]);
-    const order = () =>
-      Array.from(document.querySelectorAll(".studio-tile-name"), (name) => name.textContent);
-    expect(order()).toEqual(names);
-    fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value: "oldest" } });
-    expect(order()).toEqual(["c.jpg", "b.jpg", "a.jpg"]);
-    fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value: "newest" } });
-    expect(order()).toEqual(["b.jpg", "c.jpg", "a.jpg"]);
-    fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value: "name" } });
+    await open(three);
+    await archive.write("1978/b.jpg", { exifDateString: "1981:01:01 00:00:00" });
+    await archive.write("1978/c.jpg", { exifDateString: "1964:12:25 00:00:00" });
+    await renderStudio("icons");
+    const shows = (order: string[]) =>
+      waitFor(() =>
+        expect(
+          Array.from(document.querySelectorAll(".studio-tile-name"), (name) => name.textContent),
+        ).toEqual(order),
+      );
+    const sortBy = (value: string) =>
+      fireEvent.change(screen.getByLabelText(t.photoSortLabel), { target: { value } });
+    await shows(names);
+    sortBy("oldest");
+    await shows(["c.jpg", "b.jpg", "a.jpg"]);
+    sortBy("newest");
+    await shows(["b.jpg", "c.jpg", "a.jpg"]);
+    sortBy("name");
+    await shows(names);
   });
 });

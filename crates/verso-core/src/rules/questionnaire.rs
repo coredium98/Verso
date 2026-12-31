@@ -149,7 +149,7 @@ impl RuleBook {
                 look: picture.look,
                 faces: faces.clone(),
             });
-            photos.push(SheetPhoto { picture, faces, known_people: people_of(item) });
+            photos.push(SheetPhoto { picture, faces, known_people: item.everyone() });
         }
         if photos.is_empty() {
             return Ok(0);
@@ -306,15 +306,4 @@ impl RuleBook {
     pub(super) fn read_photos(&self, paths: &[PathBuf]) -> Vec<MediaMetadataDTO> {
         self.library.read(paths.iter().map(|path| (path.clone(), String::new())).collect())
     }
-}
-
-fn people_of(item: &MediaMetadataDTO) -> Vec<String> {
-    let faces = item.face_regions.iter().map(|face| &face.name);
-    let mut people: Vec<String> = Vec::new();
-    for name in item.people.iter().chain(faces).map(|name| name.trim()) {
-        if !name.is_empty() && !people.iter().any(|known| known.eq_ignore_ascii_case(name)) {
-            people.push(name.to_string());
-        }
-    }
-    people
 }

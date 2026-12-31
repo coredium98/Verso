@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { MediaMetadataDTO, UILanguage } from "../types/domain";
 import { composeLocalPhotoCaption, predictDateForPhoto } from "../utils/aiPredictions";
 import { hasPhotoCaption, hasPhotoDate } from "../utils/photoFields";
-import { computeRollNeighborSuggestions } from "../utils/visualConcepts";
+import { computeRollNeighborSuggestions } from "../utils/rollNeighbors";
 import type { ScanInsights } from "./useScanInsights";
 
 interface PhotoSuggestionsOptions {

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. On the Mac, native screens replace the web ones one at a time: see [ADR 0004](0004-native-mac-interface.md).
 
 ## Context
 

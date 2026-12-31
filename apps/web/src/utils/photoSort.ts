@@ -1,45 +1,16 @@
-import type { MediaMetadataDTO } from "../types/domain";
-import { photoRating } from "./rating";
+import type { PhotoViewPayload } from "../types/domain";
 
-export const PHOTO_SORTS = ["name", "oldest", "newest", "modified", "rating"] as const;
-export type PhotoSort = (typeof PHOTO_SORTS)[number];
+/** The orders of the list, and what the shared core does for each. */
+export const PHOTO_SORTS = {
+  name: { sort: "name", isDescending: false },
+  oldest: { sort: "date", isDescending: false },
+  newest: { sort: "date", isDescending: true },
+  modified: { sort: "modified", isDescending: true },
+  rating: { sort: "rating", isDescending: true },
+} as const satisfies Record<string, Pick<PhotoViewPayload, "sort" | "isDescending">>;
+
+export type PhotoSort = keyof typeof PHOTO_SORTS;
 
 export function isPhotoSort(value: string | null): value is PhotoSort {
-  return PHOTO_SORTS.some((sort) => sort === value);
-}
-
-/** `1978:07:21 10:00:00` sorts as text. Photos without a date always come last. */
-function compareDates(a: MediaMetadataDTO, b: MediaMetadataDTO, direction: 1 | -1): number {
-  const [first, second] = [a.captureDateRaw?.trim(), b.captureDateRaw?.trim()];
-  if (!first || !second) return Number(!first) - Number(!second);
-  if (first === second) return 0;
-  return first < second ? -direction : direction;
-}
-
-/** The list already comes in the order of the names, which stays between equal photos. */
-export function sortPhotos(items: MediaMetadataDTO[], sort: PhotoSort): MediaMetadataDTO[] {
-  switch (sort) {
-    case "name":
-      return items;
-    case "oldest":
-      return [...items].sort((a, b) => compareDates(a, b, 1));
-    case "newest":
-      return [...items].sort((a, b) => compareDates(a, b, -1));
-    case "rating":
-      return [...items].sort((a, b) => photoRating(b) - photoRating(a));
-    case "modified":
-      return [...items].sort((a, b) => (b.modifiedAtUnixMs ?? 0) - (a.modifiedAtUnixMs ?? 0));
-  }
-}
-
-/** Keeps the photos of a folder together, as the contact sheet shows them. */
-export function groupByFolder(items: MediaMetadataDTO[]): MediaMetadataDTO[] {
-  const folders = new Map<string, MediaMetadataDTO[]>();
-  for (const item of items) {
-    const folder = item.relativeFolder ?? "";
-    const known = folders.get(folder);
-    if (known) known.push(item);
-    else folders.set(folder, [item]);
-  }
-  return Array.from(folders.values()).flat();
+  return value !== null && value in PHOTO_SORTS;
 }

@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it } from "vitest";
 import { CropPhotoDialog } from "../components/CropPhotoDialog";
 import { getCatalog } from "../i18n";
-import type { MediaMetadataDTO } from "../types/domain";
 import {
   draggedFrame,
   fittedFrame,
@@ -11,6 +10,7 @@ import {
   WHOLE_PHOTO,
   type CropFrame,
 } from "../utils/cropFrame";
+import { openArchive, type Archive } from "./archive";
 
 const level = { photoRatio: 1.5, degrees: 0 };
 const proportionsOf = ({ width, height }: CropFrame, photoRatio: number) =>
@@ -56,40 +56,18 @@ describe("the frame of a crop", () => {
 });
 
 describe("CropPhotoDialog", () => {
-  afterEach(() => {
+  let archive: Archive;
+  afterEach(async () => {
     cleanup();
-    delete window.webkit;
+    await archive.close();
   });
 
-  it("sends the chosen part and the angle, and says where the copy is", async () => {
+  it("writes a copy of the chosen part, and says where it is", async () => {
     const t = getCatalog("fr");
-    const sent: Array<{ degrees: number; area: CropFrame }> = [];
+    archive = await openArchive(["1978/a.jpg"]);
+    const [photo] = await archive.call("listFolderMedia", { ruleID: archive.ruleID });
     const saved: string[] = [];
     let closed = 0;
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const { command, payload } = raw as {
-              command: string;
-              payload: { degrees: number; area: CropFrame };
-            };
-            if (command === "saveCroppedCopy") sent.push(payload);
-            return JSON.stringify({ ok: true, data: { outputPath: "/été/a_cropped.jpg" } });
-          },
-        },
-      },
-    };
-    const photo: MediaMetadataDTO = {
-      filePath: "/été/a.jpg",
-      filename: "a.jpg",
-      mediaKind: "photo",
-      pixelWidth: 3000,
-      pixelHeight: 2000,
-      fileSizeBytes: 1,
-      isCloudEvicted: false,
-      metadataLoaded: true,
-    };
     render(
       <CropPhotoDialog
         photo={photo}
@@ -114,13 +92,15 @@ describe("CropPhotoDialog", () => {
     expect(within(screen.getByTestId("crop-dialog")).getByText("2,5°")).toBeTruthy();
 
     fireEvent.click(button(t.cropSave));
-    await waitFor(() => expect(saved).toEqual(["/été/a_cropped.jpg"]));
+    await waitFor(() => expect(saved).toHaveLength(1));
     expect(closed).toBe(1);
-    const [{ degrees, area }] = sent;
-    expect(degrees).toBe(2.5);
-    expect(proportionsOf(area, 1.5)).toBeCloseTo(3 / 4);
-    expect(isInsidePhoto(area, { photoRatio: 1.5, degrees })).toBe(true);
-    expect(area.x + area.width / 2).toBeLessThan(0.5);
+    // The copy is a real picture with the chosen proportions, and the photo did not change.
+    const copy = await archive.call("inspectMedia", { filePath: saved[0] });
+    const [width, height] = [copy?.pixelWidth ?? 0, copy?.pixelHeight ?? 0];
+    expect(width).toBeGreaterThan(100);
+    expect(width / height).toBeCloseTo(3 / 4, 1);
+    const original = await archive.call("inspectMedia", { filePath: photo.filePath });
+    expect(original).toMatchObject({ pixelWidth: 360, pixelHeight: 360 });
 
     fireEvent.click(button(t.cropReset));
     expect(button(t.cropSave).disabled).toBe(true);

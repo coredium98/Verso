@@ -65,7 +65,7 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
       rustLibSource,
     );
 
-    expect(schemaCommands.length).toBe(104);
+    expect(schemaCommands.length).toBe(105);
     expect(tsCommands).toEqual(schemaCommands);
     expect(swiftCommands).toEqual(schemaCommands);
 

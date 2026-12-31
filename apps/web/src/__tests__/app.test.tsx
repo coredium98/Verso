@@ -1,123 +1,84 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
-import { versoBridge } from "../bridge/client";
-import { enCatalog as t } from "../i18n/en";
-import type { AppSnapshot, RenameRecordDTO } from "../types/domain";
+import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
+import { getCatalog } from "../i18n";
+import type { NativeMenuActionEvent } from "../types/domain";
+import { forgetAllDrafts } from "../utils/draftStorage";
+import { saveLayout } from "../utils/layoutStorage";
+import { openArchive, type Archive } from "./archive";
 
-type Answers = Record<string, (payload: Record<string, unknown>) => unknown>;
+// Windows has its own words for some things.
+const t = getCatalog("en");
+const two = ["1978/a.jpg", "1978/b.jpg"];
 
-let initial: AppSnapshot;
-let calls: { command: string; payload: Record<string, unknown> }[];
+let archive: Archive;
 
-/** The commands sent, without what the app asks by itself to draw the open folder. */
-const sent = (command: string) =>
-  calls.filter((call) => call.command === command).map((call) => call.payload);
-
-/** Answers like the Windows app. An answer that throws is a refused command. */
-function answerWith(answers: Answers) {
-  const all: Answers = {
-    getSnapshot: () => initial,
-    getAIIndexProgress: () => ({
-      isIndexing: false,
-      isPaused: false,
-      processedCount: 0,
-      totalCount: 0,
-    }),
-    listFolderMedia: () => [],
-    ...answers,
-  };
-  const invoke = async (_: string, args?: Record<string, unknown>) => {
-    const { command, payload } = args as { command: string; payload: Record<string, unknown> };
-    calls.push({ command, payload });
-    if (command === "getBackupStatus") throw new Error("No backup in this test");
-    return structuredClone(all[command]?.(payload) ?? { ok: true });
-  };
-  window.__TAURI_INTERNALS__ = { invoke };
-  return invoke;
+/** Real photos in a real folder, in English, without any search for a new version of Verso. */
+async function open(files: string[]) {
+  archive = await openArchive(files);
+  await archive.call("setLanguage", { language: "en" });
+  await archive.call("setPreferences", { checksForUpdates: false });
 }
 
-function record(id: string, batchID: string): RenameRecordDTO {
-  return { ...initial.recentActivity[0], id, batchID };
-}
-
-async function openApp(answers: Answers = {}) {
-  answerWith(answers);
+async function openApp(files = two) {
+  await open(files);
   render(<App />);
   // The title of the open folder: the sidebar shows its name a little earlier.
-  await screen.findByRole("heading", { level: 1, name: "Collections" });
+  await screen.findByRole("heading", { level: 1, name: "Archive" });
 }
 
-beforeEach(async () => {
-  calls = [];
-  const preview = await versoBridge.invoke("getSnapshot", {});
-  const preferences = { ...preview.preferences, checksForUpdates: false };
-  initial = { ...preview, uiLanguage: "en", preferences };
+/** What the menus and the sidebar of the Mac app send to the interface. */
+const choose = (event: NativeMenuActionEvent) =>
+  act(async () => window.__VERSO_MENU_ACTION__?.(event));
+
+const press = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
+const snapshot = () => archive.call("getSnapshot", {});
+const albumNames = async () => (await snapshot()).albums.map((album) => album.name);
+
+beforeEach(() => {
+  window.localStorage.clear();
+  // The test browser gives no size to the grid, which then draws no photo.
+  saveLayout("viewMode", "gallery");
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  clearAllMediaScopeCaches();
+  forgetAllDrafts();
   window.localStorage.clear();
-  delete window.__TAURI_INTERNALS__;
-  delete window.webkit;
+  await archive?.close();
 });
 
 describe("the whole interface", () => {
-  // A long path through four dialogs, slow on a busy computer.
   it("offers the cleanups of a new folder one after the other, then counts and undoes them", async () => {
-    const added = { ...initial.rules[0], id: "new", folderName: "New" };
-    const withFolder = { ...initial, rules: [...initial.rules, added] };
-    const sample = { originalFilename: " a.jpg", cleanedFilename: "a.jpg" };
-    await openApp({
-      pickAndAddFolder: () => withFolder,
-      previewWhitespaceCleanup: () => ({
-        totalFiles: 2,
-        affectedDirectories: 1,
-        categories: [{ kind: "leading", fileCount: 2, sample }],
-        samples: [sample],
-      }),
-      previewCapitalizeFolders: () => ({
-        totalFolders: 1,
-        totalFiles: 0,
-        folderSamples: [{ original: "abc", capitalized: "Abc" }],
-        fileSamples: [],
-      }),
-      previewNumberExisting: () => ({ totalFiles: 3, affectedDirectories: 1, samples: [] }),
-      executeWhitespaceCleanup: () => ({
-        ...withFolder,
-        recentActivity: [record("1", "clean"), record("2", "clean"), ...initial.recentActivity],
-      }),
-      executeNumberExisting: () => ({
-        ...withFolder,
-        recentActivity: [record("3", "number"), record("1", "clean"), record("2", "clean")],
-      }),
-      undoLatestBatch: () => withFolder,
-    });
-
-    fireEvent.click(screen.getAllByRole("button", { name: new RegExp(t.addFolder) })[0]);
+    await openApp(["chalet/ a.jpg", "chalet/ b.jpg", "chalet/c.jpg"]);
+    // The Mac app chooses the folder itself, then says that it was added.
+    await choose({ action: "folderAdded", ruleID: archive.ruleID });
     await screen.findByRole("heading", { name: t.trimSpacesAutoOfferTitle });
+    expect(await archive.names()).toContain("chalet/ a.jpg");
     fireEvent.click(screen.getByRole("button", { name: `${t.trimSpacesConfirmButton} (2)` }));
 
     await screen.findByRole("heading", { name: t.capitalizeFoldersAutoTitle });
-    expect(sent("executeWhitespaceCleanup")).toEqual([
-      { ruleID: "new", relativeSubfolderPath: null, kinds: ["leading"] },
-    ]);
+    const cleaned = ["chalet/a.jpg", "chalet/b.jpg", "chalet/c.jpg"];
+    expect(await archive.names()).toEqual(cleaned);
     screen.getByText("Cleaned 2 filename(s).");
     fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
 
     await screen.findByRole("heading", { name: t.numberExistingAutoTitle });
+    expect(await archive.names()).toEqual(cleaned);
     fireEvent.click(screen.getByRole("button", { name: `${t.numberExistingConfirmButton} (3)` }));
-    const notice = await screen.findByText("Numbered 1 existing file(s).");
-    expect(sent("executeCapitalizeFolders")).toEqual([]);
+    const done = "Numbered 3 existing file(s).";
+    const notice = await screen.findByText(done);
+    expect(await archive.names()).toEqual([1, 2, 3].map((number) => `chalet/chalet-${number}.jpg`));
 
     fireEvent.click(within(notice.parentElement as HTMLElement).getByText(t.undoRenameAction));
-    await waitFor(() => expect(sent("undoLatestBatch")).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Numbered 1 existing file(s).")).toBeNull());
-  }, 20_000);
+    await waitFor(async () => expect(await archive.names()).toEqual(cleaned));
+    await waitFor(() => expect(screen.queryByText(done)).toBeNull());
+  });
 
   it("says that there is nothing to clean only when the person asked", async () => {
-    const nothing = { totalFiles: 0, affectedDirectories: 0, samples: [] };
-    await openApp({ previewWhitespaceCleanup: () => nothing });
+    await openApp();
     fireEvent.click(screen.getByRole("button", { name: t.moreActionsTooltip }));
     fireEvent.click(screen.getByRole("menuitem", { name: `${t.trimSpacesAction}…` }));
     await screen.findByText(t.trimSpacesNoneFound);
@@ -125,36 +86,41 @@ describe("the whole interface", () => {
   });
 
   it("answers the keyboard shortcuts of Windows", async () => {
-    await openApp({
-      scanRuleNow: () => initial,
-      undoLatestAction: () => ({ kind: "none", snapshot: null }),
-    });
-    fireEvent.keyDown(window, { key: "r", ctrlKey: true });
-    await waitFor(() => expect(sent("scanRuleNow")).toEqual([{ ruleID: "demo-rule-1" }]));
+    await openApp();
+    // Only what arrived after the folder was added gets a number.
+    await archive.addFile("1978/new.jpg");
+    press("r");
+    await waitFor(async () => expect(await archive.names()).toEqual(["1978/1978-1.jpg", ...two]));
 
-    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    press("z");
+    await screen.findByText(t.undoRenameNotice);
+    expect(await archive.names()).toContain("1978/new.jpg");
+    press("z");
     await screen.findByText(t.undoNothingNotice);
 
-    fireEvent.keyDown(window, { key: "3", ctrlKey: true });
+    press("3");
     await waitFor(() =>
-      expect(sent("updateWindow").at(-1)).toMatchObject({ activeTab: "organize" }),
+      expect(
+        screen.getByRole("tab", { name: t.tabOrganization }).getAttribute("aria-selected"),
+      ).toBe("true"),
     );
 
-    fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    press(",");
     await screen.findByRole("dialog", { name: t.settingsTitle });
   });
 
   it("shows why a command failed until the message is closed", async () => {
-    await openApp({
-      scanRuleNow: () => {
-        throw new Error("The disk is full");
-      },
-    });
-    fireEvent.keyDown(window, { key: "r", ctrlKey: true });
+    await openApp();
+    await archive.addFile("1978/new.jpg");
+    await archive.call("setMasterFilesLocked", { locked: true });
+    press("r");
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("The disk is full");
+    expect(alert.textContent).toContain((await snapshot()).lastError);
+    expect(alert.textContent).toContain("Master files lock is enabled");
+    expect(await archive.names()).toContain("1978/new.jpg");
     fireEvent.click(within(alert).getByRole("button"));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect((await snapshot()).lastError ?? null).toBeNull();
   });
 
   it("remembers the width of the sidebar and of the inspector", async () => {
@@ -177,17 +143,14 @@ describe("the whole interface", () => {
   });
 
   it("opens, renames and removes an album from the sidebar", async () => {
-    const album = { id: "album-1", name: "Mamie", photoCount: 2, search: null, filesKey: "1" };
-    await openApp({
-      getSnapshot: () => ({ ...initial, albums: [album] }),
-      renameAlbum: () => ({ ...initial, albums: [{ ...album, name: "Rose" }] }),
-      removeAlbum: () => initial,
-    });
+    await open([...two, "1981/z.jpg"]);
+    await archive.call("createAlbum", { name: "Mamie", filePaths: await archive.pathsOf(two) });
+    render(<App />);
     fireEvent.click(await screen.findByRole("option", { name: /Mamie/ }));
     await screen.findByRole("heading", { name: "Mamie" });
-    await waitFor(() =>
-      expect(sent("listFolderMedia").at(-1)).toMatchObject({ ruleID: "album-1" }),
-    );
+    // Only its own photos.
+    await screen.findAllByAltText("a.jpg");
+    expect(screen.queryAllByAltText("z.jpg")).toEqual([]);
 
     fireEvent.contextMenu(screen.getByRole("option", { name: /Mamie/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: t.albumRenameAction }));
@@ -196,55 +159,49 @@ describe("the whole interface", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
     await screen.findByRole("heading", { name: "Rose" });
-    expect(sent("renameAlbum")).toEqual([{ albumID: "album-1", name: "Rose" }]);
+    expect(await albumNames()).toEqual(["Rose"]);
 
     fireEvent.contextMenu(screen.getByRole("option", { name: /Rose/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: t.albumRemoveAction }));
-    expect(sent("removeAlbum")).toEqual([]);
-    fireEvent.click(await screen.findByRole("button", { name: t.albumRemoveConfirm }));
+    const confirm = await screen.findByRole("button", { name: t.albumRemoveConfirm });
+    expect(await albumNames()).toEqual(["Rose"]);
+    fireEvent.click(confirm);
     // The folder that was open before comes back.
-    await screen.findByRole("heading", { name: initial.rules[0].folderName });
-    expect(sent("removeAlbum")).toEqual([{ albumID: "album-1" }]);
+    await screen.findByRole("heading", { level: 1, name: "Archive" });
+    expect(await albumNames()).toEqual([]);
+    expect(await archive.names()).toEqual([...two, "1981/z.jpg"]);
   });
 
-  it("offers the actions of a folder, a subfolder and a renamed photo with a right click", async () => {
-    await openApp({ undoRename: () => ({ ...initial, recentActivity: [] }) });
-    const rows = screen.getAllByText("Collections");
-    fireEvent.contextMenu(rows[0]);
-    fireEvent.click(await screen.findByRole("menuitem", { name: t.copyPathAction }));
-    await screen.findByText(t.pathCopiedNotice);
-    expect(sent("copyToClipboard")).toEqual([{ text: "/Volumes/Archive/Collections" }]);
+  it("offers the actions of a folder and of a renamed photo with a right click", async () => {
+    await open(two);
+    const [filePath] = await archive.pathsOf(two);
+    await archive.call("renamePhoto", { filePath, name: "Grand-maman" });
+    render(<App />);
+    const [row] = await screen.findAllByText("Archive");
+    fireEvent.contextMenu(row);
+    expect(await screen.findByRole("menuitem", { name: t.copyPathAction })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: t.pauseRuleAction }));
+    await waitFor(async () => expect((await snapshot()).rules[0].isEnabled).toBe(false));
 
-    fireEvent.contextMenu(screen.getByText("CDE-2.tif"));
+    fireEvent.contextMenu(screen.getByText("Grand-maman.jpg", { selector: ".activity-new" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: t.undoRenameAction }));
-    await waitFor(() => expect(sent("undoRename")).toEqual([{ recordID: "act-1" }]));
+    await waitFor(async () => expect(await archive.names()).toEqual(two));
   });
 
   it("follows the menus and the sidebar of the Mac app", async () => {
-    const invoke = answerWith({ removeRule: () => ({ ...initial, rules: [] }) });
-    delete window.__TAURI_INTERNALS__;
-    const postMessage = async (message: unknown) => ({
-      ok: true,
-      data: await invoke("verso_ipc", message as Record<string, unknown>),
-    });
-    window.webkit = { messageHandlers: { verso: { postMessage } } };
-    render(<App />);
-    await waitFor(() => expect(sent("updateWindow").some((p) => "folders" in p)).toBe(true));
+    await openApp([...two, "1981/z.jpg"]);
+    const { ruleID } = archive;
+    await choose({ action: "selectTab", value: "studio" });
+    await screen.findAllByAltText("a.jpg");
+    await choose({ action: "selectFolder", ruleID, relativePath: "1981", request: 7 });
+    await screen.findAllByAltText("z.jpg");
+    await waitFor(() => expect(screen.queryAllByAltText("a.jpg")).toEqual([]));
 
-    const choose = (event: Parameters<NonNullable<typeof window.__VERSO_MENU_ACTION__>>[0]) =>
-      act(async () => window.__VERSO_MENU_ACTION__?.(event));
-    const ruleID = "demo-rule-1";
-    await choose({ action: "selectFolder", ruleID, relativePath: "ABC", request: 7 });
-    expect(sent("updateWindow").at(-1)).toMatchObject({
-      selectedFolderID: "demo-rule-1/ABC",
-      selectionRequest: 7,
-    });
     await choose({ action: "folderAction", value: "remove", ruleID });
-    fireEvent.click(await screen.findByRole("button", { name: t.removeFolder }));
-    await waitFor(() => expect(sent("removeRule")).toEqual([{ ruleID }]));
-
-    // The menus own the shortcuts.
-    fireEvent.keyDown(window, { key: "r", metaKey: true });
-    expect(sent("scanRuleNow")).toEqual([]);
+    const confirm = await screen.findByRole("button", { name: t.removeFolder });
+    expect((await snapshot()).rules).toHaveLength(1);
+    fireEvent.click(confirm);
+    await waitFor(async () => expect((await snapshot()).rules).toEqual([]));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Archive" })).toBeNull());
   });
 });

@@ -59,6 +59,8 @@ import type {
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
   WindowStateDTO,
+  PhotoViewDTO,
+  PhotoViewPayload,
   PreferencesDTO,
   SharedPlaceDTO,
 } from "../types/domain";
@@ -94,6 +96,7 @@ export type BridgeCommandMap = {
     };
     result: MediaMetadataDTO[];
   };
+  viewPhotos: { payload: PhotoViewPayload; result: PhotoViewDTO };
   applyMetadataBatch: {
     payload: { filePaths: string[]; patch: MediaMetadataPatchDTO; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
@@ -469,435 +472,20 @@ type DragHoverListener = (hovering: boolean) => void;
 type VoiceTranscriptListener = (event: VoiceTranscriptEventDTO) => void;
 type AIIndexProgressListener = (event: AIIndexProgressDTO) => void;
 
-export interface BridgeTransport {
-  invoke<K extends BridgeCommandName>(
-    command: K,
-    payload?: BridgeCommandMap[K]["payload"],
-  ): Promise<BridgeCommandMap[K]["result"]>;
-}
+type HostAnswer = { ok: boolean; data?: unknown; error?: string };
 
-class NativeOrPreviewTransport implements BridgeTransport {
-  private previewState: AppSnapshot = {
-    version: "0.1.0",
-    isGloballyPaused: false,
-    launchAtLoginEnabled: false,
-    showMenuBarExtra: true,
-    uiLanguage: "fr",
-    preferences: {
-      appearance: "system",
-      textScale: "normal",
-      highContrast: false,
-      checksForUpdates: true,
-    },
-    rules: [
-      {
-        id: "demo-rule-1",
-        folderPath: "/Volumes/Archive/Collections",
-        folderName: "Collections",
-        isEnabled: true,
-        targetMode: "subfolders",
-        customPrefix: "",
-        effectiveDirectPrefix: "Collections",
-        separator: "-",
-        zeroPadDigits: 1,
-        counterScope: "perPrefix",
-        mediaFilter: "photosAndVideos",
-        lowercaseExtension: false,
-        includeNestedSubfolders: true,
-        knownPrefixes: [],
-        directNextSequencePreview: "Collections-1",
-        discoveredSubfolders: [
-          {
-            relativePath: "ABC",
-            folderName: "ABC",
-            effectivePrefix: "ABC",
-            customPrefix: "",
-            isPaused: false,
-            counterScopeOverride: null,
-            knownPrefixes: ["ABC"],
-            mediaFileCount: 4,
-            nextSequencePreview: "ABC-5",
-          },
-          {
-            relativePath: "ABC/Prints",
-            folderName: "Prints",
-            effectivePrefix: "CDE",
-            customPrefix: "CDE",
-            isPaused: false,
-            counterScopeOverride: "perPrefix",
-            knownPrefixes: ["XYZ", "CDE"],
-            mediaFileCount: 5,
-            nextSequencePreview: "CDE-3",
-          },
-        ],
-      },
-    ],
-    albums: [],
-    birthYears: {},
-    deathYears: {},
-    undoableCount: 1,
-    recentActivity: [
-      {
-        id: "act-1",
-        ruleID: "demo-rule-1",
-        directoryPath: "/Volumes/Archive/Collections/ABC/Prints",
-        originalFilename: "SCAN_0042.tif",
-        newFilename: "CDE-2.tif",
-        appliedPrefix: "CDE",
-        sequenceNumber: 2,
-        timestamp: "2026-12-15T19:00:00Z",
-        destinationPath: "/Volumes/Archive/Collections/ABC/Prints/CDE-2.tif",
-      },
-    ],
-  };
-
-  async invoke<K extends BridgeCommandName>(
-    command: K,
-    payload?: BridgeCommandMap[K]["payload"],
-  ): Promise<BridgeCommandMap[K]["result"]> {
-    const webkitHandler =
-      typeof window !== "undefined" ? window.webkit?.messageHandlers?.verso : undefined;
-    if (webkitHandler) {
-      const raw = await webkitHandler.postMessage({
-        command,
-        payload: payload ?? {},
-      });
-      if (typeof raw === "string") {
-        const parsed = JSON.parse(raw) as { ok: boolean; data?: unknown; error?: string };
-        if (!parsed.ok) {
-          throw new Error(parsed.error ?? `Bridge command ${command} failed`);
-        }
-        return parsed.data as BridgeCommandMap[K]["result"];
-      }
-      const envelope = raw as { ok: boolean; data?: unknown; error?: string };
-      if (!envelope.ok) {
-        throw new Error(envelope.error ?? `Bridge command ${command} failed`);
-      }
-      return envelope.data as BridgeCommandMap[K]["result"];
-    }
-
-    const tauriInternals = typeof window !== "undefined" ? window.__TAURI_INTERNALS__ : undefined;
-    if (tauriInternals) {
-      return (await tauriInternals.invoke("verso_ipc", {
-        command,
-        payload: (payload ?? {}) as Record<string, unknown>,
-      })) as BridgeCommandMap[K]["result"];
-    }
-
-    return this.handlePreviewCommand(command, payload);
+/** Reaches the app around this page. Without it there is no answer, and never an invented one. */
+async function askHost(command: BridgeCommandName, payload: unknown): Promise<unknown> {
+  const mac = window.webkit?.messageHandlers?.verso;
+  if (mac) {
+    const raw = await mac.postMessage({ command, payload });
+    const answer = (typeof raw === "string" ? JSON.parse(raw) : raw) as HostAnswer;
+    if (!answer.ok) throw new Error(answer.error ?? `Bridge command ${command} failed`);
+    return answer.data;
   }
-
-  private handlePreviewCommand<K extends BridgeCommandName>(
-    command: K,
-    payload?: BridgeCommandMap[K]["payload"],
-  ): BridgeCommandMap[K]["result"] {
-    switch (command) {
-      case "getSnapshot":
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      case "setGlobalPause": {
-        const p = payload as BridgeCommandMap["setGlobalPause"]["payload"];
-        this.previewState = { ...this.previewState, isGloballyPaused: p.paused };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      }
-      case "setShowMenuBarExtra": {
-        const p = payload as BridgeCommandMap["setShowMenuBarExtra"]["payload"];
-        this.previewState = { ...this.previewState, showMenuBarExtra: p.visible };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      }
-      case "setLanguage": {
-        const p = payload as BridgeCommandMap["setLanguage"]["payload"];
-        this.previewState = { ...this.previewState, uiLanguage: p.language };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      }
-      case "setPreferences": {
-        const p = payload as BridgeCommandMap["setPreferences"]["payload"];
-        const preferences = { ...this.previewState.preferences, ...p };
-        this.previewState = { ...this.previewState, preferences };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      }
-      case "inspectMedia":
-        return {
-          filePath: "/Volumes/Archive/Collections/ABC/Prints/CDE-2.tif",
-          filename: "CDE-2.tif",
-          mediaKind: "photo",
-          fileSizeBytes: 18_420_000,
-          pixelWidth: 4200,
-          pixelHeight: 2800,
-          captureDateRaw: "2026:05:18 14:10:00",
-          cameraMake: "Generic",
-          cameraModel: "Digital Back",
-          gps: null,
-        } as BridgeCommandMap[K]["result"];
-      case "quickLookMedia":
-      case "revealInFinder":
-      case "openPhotosWith":
-      case "copyToClipboard":
-      case "updateWindow":
-      case "openPrivacySettings":
-        return { ok: true } as BridgeCommandMap[K]["result"];
-      case "clearActivity":
-        this.previewState = { ...this.previewState, recentActivity: [] };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      case "undoRename": {
-        const p = payload as BridgeCommandMap["undoRename"]["payload"];
-        const targetID = p?.recordID ?? this.previewState.recentActivity[0]?.id;
-        this.previewState = {
-          ...this.previewState,
-          recentActivity: this.previewState.recentActivity.filter((r) => r.id !== targetID),
-        };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      }
-      case "undoLatestAction": {
-        const hasRename = this.previewState.recentActivity.length > 0;
-        return {
-          kind: hasRename ? "rename" : "none",
-          snapshot: hasRename ? this.handlePreviewCommand("undoLatestBatch") : null,
-        } as BridgeCommandMap[K]["result"];
-      }
-      case "undoLatestBatch": {
-        const first = this.previewState.recentActivity[0];
-        if (!first) return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-        this.previewState = {
-          ...this.previewState,
-          recentActivity: first.batchID
-            ? this.previewState.recentActivity.filter((r) => r.batchID !== first.batchID)
-            : this.previewState.recentActivity.slice(1),
-        };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      }
-      case "dismissError":
-        this.previewState = { ...this.previewState, lastError: null };
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-      case "listPhotoApps":
-      case "searchContacts":
-        return [] as BridgeCommandMap[K]["result"];
-      case "createContact": {
-        const p = payload as BridgeCommandMap["createContact"]["payload"];
-        const full = `${p?.givenName ?? ""} ${p?.familyName ?? ""}`.trim();
-        return {
-          created: true,
-          alreadyExists: false,
-          displayName: full || p?.nickname || "",
-          contactIdentifier: "preview-contact-id",
-          error: null,
-        } as BridgeCommandMap[K]["result"];
-      }
-      case "previewWhitespaceCleanup":
-        return {
-          totalFiles: 0,
-          affectedDirectories: 0,
-          categories: [],
-          samples: [],
-        } as BridgeCommandMap[K]["result"];
-      case "previewSeriesAction":
-        return {
-          totalFiles: 0,
-          samples: [],
-        } as BridgeCommandMap[K]["result"];
-      case "previewCapitalizeFolders":
-        return {
-          totalFolders: 0,
-          totalFiles: 0,
-          folderSamples: [],
-          fileSamples: [],
-        } as BridgeCommandMap[K]["result"];
-      case "previewNumberExisting":
-        return {
-          totalFiles: 0,
-          affectedDirectories: 0,
-          samples: [],
-        } as BridgeCommandMap[K]["result"];
-      case "previewRootInbox":
-      case "addIgnoredRootPrefix":
-      case "removeIgnoredRootPrefix":
-        return {
-          totalFiles: 0,
-          groups: [],
-          availableSubfolders: [],
-          suggestedNoisePrefix: null,
-          ignoredRootPrefixes: [],
-        } as BridgeCommandMap[K]["result"];
-      case "listFolderMedia":
-        return [] as BridgeCommandMap[K]["result"];
-      case "applyMetadataBatch":
-      case "undoMetadataBatch":
-        return {
-          updatedCount: 0,
-          failedCount: 0,
-          firstError: null,
-          canUndoMetadata: false,
-        } as BridgeCommandMap[K]["result"];
-      case "analyzeFolderPeople":
-        return {
-          engineName: "arcface-r100-ane",
-          isBiometricModelLoaded: true,
-          indexedPhotoCount: 0,
-          totalLocalPhotoCount: 0,
-          knownSuggestions: [],
-          unknownClusters: [],
-        } as BridgeCommandMap[K]["result"];
-      case "dismissAISuggestions":
-        return { dismissedCount: 0 } as BridgeCommandMap[K]["result"];
-      case "getAIIndexStats":
-      case "clearAIIndex":
-        return {
-          indexedPhotoCount: 0,
-          indexedFaceCount: 0,
-          dismissedSuggestionCount: 0,
-          databaseSizeBytes: 0,
-          activeFaceModel: "arcface-r100-ane",
-        } as BridgeCommandMap[K]["result"];
-      case "analyzeFolderScans":
-        return {
-          insights: {},
-          duplicateGroups: [],
-          dismissedKeys: [],
-        } as BridgeCommandMap[K]["result"];
-      case "findVisuallySimilarPhotos": {
-        const p = payload as BridgeCommandMap["findVisuallySimilarPhotos"]["payload"];
-        return {
-          anchorFilePath: p?.anchorFilePath ?? "",
-          matches: [],
-        } as BridgeCommandMap[K]["result"];
-      }
-      case "findEvents":
-        return { groups: [], unclearFolders: [], keyPhotos: [] } as BridgeCommandMap[K]["result"];
-      case "findBirthYears":
-        return {
-          people: [],
-          unknown: [],
-          canAsk: false,
-        } as unknown as BridgeCommandMap[K]["result"];
-      case "findPrintedDates":
-        return [] as unknown as BridgeCommandMap[K]["result"];
-      case "findSharedPlaces":
-        return [] as unknown as BridgeCommandMap[K]["result"];
-      case "answerEvent":
-      case "findEventPlace":
-      case "estimatePhotoDate":
-        return null as BridgeCommandMap[K]["result"];
-      case "rotateMediaLossless":
-        return {
-          updatedCount: 0,
-          failedCount: 0,
-          firstError: null,
-          canUndoMetadata: false,
-          updatedItems: [],
-        } as BridgeCommandMap[K]["result"];
-      case "startVoiceDictation":
-        return {
-          started: false,
-          keepsVoice: false,
-          error: "Preview mode",
-        } as BridgeCommandMap[K]["result"];
-      case "stopVoiceDictation":
-        return {
-          transcript: "",
-          isVoiceKept: false,
-        } as BridgeCommandMap[K]["result"];
-      case "getPhotoVoice":
-        return { path: null, sound: null } as BridgeCommandMap[K]["result"];
-      case "exportPhotosNormalized":
-        return {
-          exportedCount: 0,
-          failedCount: 0,
-          destinationDirectory: null,
-          firstError: null,
-        } as BridgeCommandMap[K]["result"];
-      case "getAIIndexProgress":
-      case "setAIIndexPaused": {
-        const paused =
-          command === "setAIIndexPaused"
-            ? Boolean((payload as BridgeCommandMap["setAIIndexPaused"]["payload"])?.paused)
-            : false;
-        return {
-          isIndexing: false,
-          isPaused: paused,
-          processedCount: 0,
-          totalCount: 0,
-          currentFilename: null,
-        } as BridgeCommandMap[K]["result"];
-      }
-      case "splitFlatbedScan":
-        return {
-          detectedCount: 0,
-          createdFiles: [],
-          masterPreserved: true,
-          message: "Preview mode",
-        } as BridgeCommandMap[K]["result"];
-      case "previewPhotoRestoration": {
-        const p = payload as BridgeCommandMap["previewPhotoRestoration"]["payload"];
-        return {
-          filePath: p.filePath,
-          beforeDataUrl: "",
-          afterDataUrl: "",
-          detectedCast: "neutral",
-        } as BridgeCommandMap[K]["result"];
-      }
-      case "saveRestoredPhotoCopy":
-        return {
-          outputPath: "",
-          masterPreserved: true,
-          updatedItem: null,
-        } as BridgeCommandMap[K]["result"];
-      case "saveCroppedCopy":
-        return { outputPath: "" } as BridgeCommandMap[K]["result"];
-      case "exportSouvenirBookPdf":
-        return {
-          outputPath: null,
-          pageCount: 0,
-          photoCount: 0,
-          cancelled: true,
-        } as BridgeCommandMap[K]["result"];
-      case "getMasterFilesLocked":
-        return { masterFilesLocked: false } as BridgeCommandMap[K]["result"];
-      case "setMasterFilesLocked": {
-        const locked = Boolean((payload as { locked?: boolean } | undefined)?.locked);
-        return { masterFilesLocked: locked } as BridgeCommandMap[K]["result"];
-      }
-      case "exportArchivalInventory":
-        return {
-          csvPath: null,
-          jsonPath: null,
-          photoCount: 0,
-          cancelled: true,
-        } as BridgeCommandMap[K]["result"];
-      case "createQuestionnaire":
-        return { files: [], photoCount: 0, skippedCount: 0 } as BridgeCommandMap[K]["result"];
-      case "getQuestionnaires":
-        return [] as BridgeCommandMap[K]["result"];
-      case "readQuestionnaire":
-        return null as BridgeCommandMap[K]["result"];
-      case "getContactList":
-      case "importContacts":
-      case "clearContacts":
-        return { count: 0, birthYearCount: 0, addedCount: null } as BridgeCommandMap[K]["result"];
-      case "findLostPhotos":
-        return { moments: [], earlierFolder: null } as BridgeCommandMap[K]["result"];
-      case "getBackupStatus":
-      case "chooseBackupFolder":
-      case "restorePhotos":
-      case "restoreSettings":
-      case "restoreEverything":
-      case "startBackup":
-      case "stopBackup":
-      case "setBackupOptions":
-        return {
-          folder: null,
-          isConnected: false,
-          isAutomatic: true,
-          includesCloud: false,
-          progress: null,
-          completedAt: null,
-          safeCount: 0,
-          notices: [],
-          hasCopies: false,
-          restored: null,
-        } as BridgeCommandMap[K]["result"];
-      default:
-        return structuredClone(this.previewState) as BridgeCommandMap[K]["result"];
-    }
-  }
+  const windows = window.__TAURI_INTERNALS__;
+  if (!windows) throw new Error("This page only works inside the Verso app");
+  return windows.invoke("verso_ipc", { command, payload });
 }
 
 export class VersoBridgeClient {
@@ -908,10 +496,8 @@ export class VersoBridgeClient {
   private readonly dragListeners = new Set<DragHoverListener>();
   private readonly voiceListeners = new Set<VoiceTranscriptListener>();
   private readonly aiProgressListeners = new Set<AIIndexProgressListener>();
-  private readonly transport: BridgeTransport;
 
-  constructor(transport: BridgeTransport = new NativeOrPreviewTransport()) {
-    this.transport = transport;
+  constructor() {
     if (typeof window !== "undefined") {
       window.__VERSO_PUSH_SNAPSHOT__ = (snapshot: AppSnapshot) => {
         for (const listener of this.listeners) {
@@ -955,7 +541,7 @@ export class VersoBridgeClient {
     command: K,
     payload?: BridgeCommandMap[K]["payload"],
   ): Promise<BridgeCommandMap[K]["result"]> {
-    return this.transport.invoke(command, payload);
+    return askHost(command, payload ?? {}) as Promise<BridgeCommandMap[K]["result"]>;
   }
 
   subscribe(listener: SnapshotListener): () => void {

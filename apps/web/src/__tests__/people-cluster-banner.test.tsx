@@ -2,205 +2,104 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { PeopleClusterBanner } from "../components/PeopleClusterBanner";
 import { getCatalog } from "../i18n";
-import type { MediaMetadataDTO, PeopleAnalysisDTO } from "../types/domain";
-import {
-  buildFaceTileGroups,
-  leafFolderLabel,
-  middleTruncateFilename,
-} from "../utils/faceClusterDisplay";
+import { leafFolderLabel, middleTruncateFilename } from "../utils/faceClusterDisplay";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+const t = getCatalog("fr");
+
+let archive: Archive | undefined;
+
+afterEach(async () => {
   cleanup();
-  delete window.webkit;
+  await archive?.close();
+  archive = undefined;
 });
 
-describe("PeopleClusterBanner real WebKit bridge integration (zero mocks)", () => {
-  it("renders cold-start face clusters, assigns a person name in batch, and records dismissals", async () => {
-    const approvedBatches: Array<Array<{ filePath: string; name: string }>> = [];
-    const dismissedBatches: string[][] = [];
+/** The face of someone. Two people have nothing in common, and two photos of one person do. */
+const faceOf = (person: number, x = 0.5) => ({
+  x,
+  y: 0.4,
+  width: 0.16,
+  height: 0.16,
+  embedding: Array.from({ length: 512 }, (_, place) => (place === person ? 1 : 0)),
+});
+const [PAUL, JEANNE, JULIE] = [0, 1, 2];
 
-    let currentAnalysis: PeopleAnalysisDTO = {
-      engineName: "arcface-r100-ane",
-      isBiometricModelLoaded: true,
-      indexedPhotoCount: 3,
-      totalLocalPhotoCount: 3,
-      knownSuggestions: [
-        {
-          id: "sug-1",
-          dismissKey: "face:/archive/003.tif:45:40:paul",
-          filePath: "/archive/003.tif",
-          filename: "003.tif",
-          relativeFolder: "1985",
-          modifiedAtUnixMs: 1700000000000,
-          faceRegion: {
-            id: "sug-1",
-            name: "Paul",
-            x: 0.45,
-            y: 0.4,
-            width: 0.16,
-            height: 0.16,
-            source: "arcface-r100-ane",
-          },
-          suggestedName: "Paul",
-          confidence: 91,
-        },
-      ],
-      unknownClusters: [
-        {
-          clusterID: "cluster-jeanne",
-          distinctPhotoCount: 2,
-          averageSimilarityPct: 93,
-          faces: [
-            {
-              id: "f-1",
-              dismissKey: "cluster:/archive/001.tif:32:41",
-              filePath: "/archive/001.tif",
-              filename: "001.tif",
-              relativeFolder: "1985",
-              modifiedAtUnixMs: 1700000000000,
-              faceRegion: {
-                id: "f-1",
-                name: "",
-                x: 0.32,
-                y: 0.41,
-                width: 0.18,
-                height: 0.18,
-                source: "arcface-r100-ane",
-              },
-              similarityPct: 95,
-            },
-            {
-              id: "f-2",
-              dismissKey: "cluster:/archive/002.tif:48:39",
-              filePath: "/archive/002.tif",
-              filename: "002.tif",
-              relativeFolder: "1985",
-              modifiedAtUnixMs: 1700000000000,
-              faceRegion: {
-                id: "f-2",
-                name: "",
-                x: 0.48,
-                y: 0.39,
-                width: 0.17,
-                height: 0.17,
-                source: "arcface-r100-ane",
-              },
-              similarityPct: 91,
-            },
-          ],
-        },
-      ],
-    };
+async function open(files: string[]) {
+  const opened = await openArchive(files);
+  archive = opened;
+  await opened.call("setGlobalPause", { paused: true });
+  return opened;
+}
 
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as { command: string; payload?: Record<string, unknown> };
-            if (msg.command === "analyzeFolderPeople") {
-              return JSON.stringify({ ok: true, data: currentAnalysis });
-            }
-            if (msg.command === "searchContacts") {
-              return JSON.stringify({ ok: true, data: ["Jeanne Tremblay"] });
-            }
-            if (msg.command === "approveFaceSuggestions") {
-              const approvals =
-                (msg.payload?.approvals as Array<{
-                  filePath: string;
-                  faceRegion: { name: string };
-                }>) ?? [];
-              approvedBatches.push(
-                approvals.map((a) => ({ filePath: a.filePath, name: a.faceRegion.name })),
-              );
-              currentAnalysis = { ...currentAnalysis, unknownClusters: [] };
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  updatedCount: approvals.length,
-                  failedCount: 0,
-                  firstError: null,
-                  canUndoMetadata: true,
-                  updatedItems: [],
-                },
-              });
-            }
-            if (msg.command === "dismissAISuggestions") {
-              const keys = (msg.payload?.keys as string[]) ?? [];
-              dismissedBatches.push(keys);
-              currentAnalysis = { ...currentAnalysis, knownSuggestions: [] };
-              return JSON.stringify({ ok: true, data: { dismissedCount: keys.length } });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
+/** The banner of the watched folder. What it says to the person goes in the list. */
+async function renderBanner({ call, ruleID }: Archive) {
+  const notices: string[] = [];
+  render(
+    <PeopleClusterBanner
+      ruleID={ruleID}
+      relativeSubfolderPath={null}
+      items={await call("listFolderMedia", { ruleID })}
+      streamingMetadata={false}
+      knownPeopleNames={[]}
+      t={t}
+      onQuickLook={() => {}}
+      onBatchApplied={(_, summary) => notices.push(summary)}
+      onError={(message) => {
+        throw new Error(message);
+      }}
+    />,
+  );
+  return notices;
+}
 
-    const items: MediaMetadataDTO[] = [
-      {
-        filePath: "/archive/001.tif",
-        filename: "001.tif",
-        mediaKind: "photo",
-        fileSizeBytes: 2048,
-        isCloudEvicted: false,
-        metadataLoaded: true,
-      },
-      {
-        filePath: "/archive/002.tif",
-        filename: "002.tif",
-        mediaKind: "photo",
-        fileSizeBytes: 2048,
-        isCloudEvicted: false,
-        metadataLoaded: true,
-      },
-    ];
+const analysisOf = ({ call, ruleID }: Archive) =>
+  call("analyzeFolderPeople", { ruleID, relativeSubfolderPath: null });
 
-    const t = getCatalog("fr");
-    const notices: string[] = [];
+/** Who is named on a photo now, on the disk. */
+const namesOn = async ({ photo }: Archive, file: string) =>
+  ((await photo(file)).faceRegions ?? []).map(({ name }) => name);
 
-    render(
-      <PeopleClusterBanner
-        ruleID="rule-1"
-        relativeSubfolderPath={null}
-        items={items}
-        streamingMetadata={false}
-        knownPeopleNames={["Paul"]}
-        t={t}
-        onQuickLook={() => {}}
-        onBatchApplied={(_res, summary) => notices.push(summary)}
-        onError={(err) => {
-          throw new Error(err);
-        }}
-      />,
-    );
+function giveName(name: string) {
+  const input = screen.getByPlaceholderText(t.peopleClusterNamePlaceholder);
+  fireEvent.change(input, { target: { value: name } });
+}
 
-    // 1. Both known suggestion ("Paul ?") and unknown cluster ("Qui est-ce ?") appear automatically
-    const whoPill = await screen.findByText("Qui est-ce ?");
+describe("PeopleClusterBanner", () => {
+  it("names an unknown person on all their photos, and remembers who someone is not", async () => {
+    const opened = await open(["1985/001.jpg", "1985/002.jpg", "1985/003.jpg", "1985/paul.jpg"]);
+    const { embedding: _, ...place } = faceOf(PAUL);
+    const paul = { ...place, id: "paul", name: "Paul", source: "manual" };
+    await opened.write("1985/paul.jpg", { addedFaceRegions: [paul] });
+    await opened.saveAnalysis("1985/paul.jpg", {}, [faceOf(PAUL)]);
+    await opened.saveAnalysis("1985/003.jpg", {}, [faceOf(PAUL, 0.45)]);
+    await opened.saveAnalysis("1985/001.jpg", {}, [faceOf(JEANNE, 0.32)]);
+    await opened.saveAnalysis("1985/002.jpg", {}, [faceOf(JEANNE, 0.48)]);
+    const notices = await renderBanner(opened);
+
+    // A face that looks like someone known, and a group of faces that nobody named.
+    const whoPill = await screen.findByText(t.peopleClusterWhoIsThis);
     expect(screen.getByText("Paul ?")).toBeTruthy();
 
-    // 2. Click unknown cluster -> type "Jeanne" -> batch assign across both photos
     fireEvent.click(whoPill);
-    const input = await screen.findByPlaceholderText(t.peopleClusterNamePlaceholder);
-    fireEvent.change(input, { target: { value: "Jeanne" } });
+    giveName("Jeanne");
     fireEvent.click(screen.getByText("Identifier en lot (2)"));
+    await waitFor(() => expect(notices[0]).toContain("Jeanne"));
+    expect(await namesOn(opened, "1985/001.jpg")).toEqual(["Jeanne"]);
+    expect(await namesOn(opened, "1985/002.jpg")).toEqual(["Jeanne"]);
+    expect(await namesOn(opened, "1985/003.jpg")).toEqual([]);
+    await waitFor(() => expect(screen.queryByText(t.peopleClusterWhoIsThis)).toBeNull());
 
-    await waitFor(() => {
-      expect(approvedBatches.length).toBe(1);
-    });
-    expect(approvedBatches[0]).toEqual([
-      { filePath: "/archive/001.tif", name: "Jeanne" },
-      { filePath: "/archive/002.tif", name: "Jeanne" },
-    ]);
-    expect(notices[0]).toContain("Jeanne");
-
-    // 3. Click known suggestion ("Paul ?") -> click "Pas cette personne" -> persists dismissal key
     fireEvent.click(screen.getByText("Paul ?"));
     fireEvent.click(await screen.findByText(t.peopleClusterNotPersonButton));
-
-    await waitFor(() => {
-      expect(dismissedBatches.length).toBe(1);
-    });
-    expect(dismissedBatches[0]).toEqual(["face:/archive/003.tif:45:40:paul"]);
+    await waitFor(() => expect(screen.queryByText("Paul ?")).toBeNull());
+    // The face still waits for a name, but never for this one.
+    const { knownSuggestions, unknownClusters } = await analysisOf(opened);
+    expect(knownSuggestions).toEqual([]);
+    expect(unknownClusters.flatMap(({ faces }) => faces.map(({ filename }) => filename))).toEqual([
+      "003.jpg",
+    ]);
+    expect(await namesOn(opened, "1985/003.jpg")).toEqual([]);
   });
 
   it("middle-truncates long scan filenames without hiding trailing frame numbers or copy suffixes", () => {
@@ -221,210 +120,46 @@ describe("PeopleClusterBanner real WebKit bridge integration (zero mocks)", () =
     );
   });
 
-  it("groups visual duplicate face copies by default with a stack badge and lets the user expand all files with filenames and subfolders", async () => {
-    const approvedBatches: Array<Array<{ filePath: string; name: string }>> = [];
-    const dupGroup = "vdup-/archive/2000 - Mariage/256368 - Mariage - 040.tif";
-
-    const duplicateFaces = [
-      {
-        id: "f-040-copy",
-        dismissKey: "cluster:040-copy",
-        filePath: "/archive/2000 - Mariage/Mariage Julie copy/256368 - Mariage - 040 copy.tif",
-        filename: "256368 - Mariage - 040 copy.tif",
-        relativeFolder: "2000s/2000 - Mariage/Mariage Julie copy",
-        modifiedAtUnixMs: 1700000000000,
-        faceRegion: {
-          id: "f-040-copy",
-          name: "",
-          x: 0.29,
-          y: 0.33,
-          width: 0.07,
-          height: 0.11,
-          source: "arcface-r100-ane",
-        },
-        similarityPct: 99,
-        visualDuplicateGroupID: dupGroup,
-      },
-      {
-        id: "f-040",
-        dismissKey: "cluster:040",
-        filePath: "/archive/2000 - Mariage/256368 - Mariage - 040.tif",
-        filename: "256368 - Mariage - 040.tif",
-        relativeFolder: "2000s/2000 - Mariage",
-        modifiedAtUnixMs: 1700000000000,
-        faceRegion: {
-          id: "f-040",
-          name: "",
-          x: 0.29,
-          y: 0.33,
-          width: 0.07,
-          height: 0.11,
-          source: "arcface-r100-ane",
-        },
-        similarityPct: 99,
-        visualDuplicateGroupID: dupGroup,
-      },
-      {
-        id: "f-047",
-        dismissKey: "cluster:047",
-        filePath: "/archive/2000 - Mariage/256368 - Mariage - 047.tif",
-        filename: "256368 - Mariage - 047.tif",
-        relativeFolder: "2000s/2000 - Mariage",
-        modifiedAtUnixMs: 1700000000000,
-        faceRegion: {
-          id: "f-047",
-          name: "",
-          x: 0.29,
-          y: 0.35,
-          width: 0.07,
-          height: 0.11,
-          source: "arcface-r100-ane",
-        },
-        similarityPct: 99,
-        visualDuplicateGroupID: dupGroup,
-      },
-      {
-        id: "f-047-copy",
-        dismissKey: "cluster:047-copy",
-        filePath: "/archive/2000 - Mariage/Mariage Julie copy/256368 - Mariage - 047 copy.tif",
-        filename: "256368 - Mariage - 047 copy.tif",
-        relativeFolder: "2000s/2000 - Mariage/Mariage Julie copy",
-        modifiedAtUnixMs: 1700000000000,
-        faceRegion: {
-          id: "f-047-copy",
-          name: "",
-          x: 0.29,
-          y: 0.35,
-          width: 0.07,
-          height: 0.11,
-          source: "arcface-r100-ane",
-        },
-        similarityPct: 99,
-        visualDuplicateGroupID: dupGroup,
-      },
-    ];
-
-    // Primary representative is promoted to the shallowest non-copy original
-    const builtGroups = buildFaceTileGroups(duplicateFaces);
-    expect(builtGroups.length).toBe(1);
-    expect(builtGroups[0]?.primary.id).toBe("f-040");
-
-    const analysis: PeopleAnalysisDTO = {
-      engineName: "arcface-r100-ane",
-      isBiometricModelLoaded: true,
-      indexedPhotoCount: 4,
-      totalLocalPhotoCount: 4,
-      knownSuggestions: [],
-      unknownClusters: [
-        {
-          clusterID: "cluster-dup-4",
-          distinctPhotoCount: 4,
-          averageSimilarityPct: 99,
-          faces: duplicateFaces,
-        },
-      ],
-    };
-
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as { command: string; payload?: Record<string, unknown> };
-            if (msg.command === "analyzeFolderPeople") {
-              return JSON.stringify({ ok: true, data: analysis });
-            }
-            if (msg.command === "searchContacts") {
-              return JSON.stringify({ ok: true, data: [] });
-            }
-            if (msg.command === "approveFaceSuggestions") {
-              const approvals =
-                (msg.payload?.approvals as Array<{
-                  filePath: string;
-                  faceRegion: { name: string };
-                }>) ?? [];
-              approvedBatches.push(
-                approvals.map((a) => ({ filePath: a.filePath, name: a.faceRegion.name })),
-              );
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  updatedCount: approvals.length,
-                  failedCount: 0,
-                  firstError: null,
-                  canUndoMetadata: true,
-                  updatedItems: [],
-                },
-              });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
-
-    const items: MediaMetadataDTO[] = duplicateFaces.map((f) => ({
-      filePath: f.filePath,
-      filename: f.filename,
-      mediaKind: "photo",
-      fileSizeBytes: 2048,
-      isCloudEvicted: false,
-      metadataLoaded: true,
-    }));
-
-    const t = getCatalog("fr");
-
-    render(
-      <PeopleClusterBanner
-        ruleID="rule-1"
-        relativeSubfolderPath={null}
-        items={items}
-        streamingMetadata={false}
-        knownPeopleNames={[]}
-        t={t}
-        onQuickLook={() => {}}
-        onBatchApplied={() => {}}
-        onError={(err) => {
-          throw new Error(err);
-        }}
-      />,
+  it("puts the copies of a photo together, and lets the person see and choose each file", async () => {
+    const folder = "2000s/2000 - Mariage";
+    const [first, second] = ["040", "047"].map(
+      (number) => `${folder}/256368 - Mariage - ${number}.jpg`,
     );
+    const copies = ["040", "047"].map(
+      (number) => `${folder}/Mariage Julie copy/256368 - Mariage - ${number} copy.jpg`,
+    );
+    const files = [first, second, ...copies];
+    const opened = await open(files);
+    // The same hash: these files show the same picture.
+    for (const file of files) await opened.saveAnalysis(file, { dhash: 7 }, [faceOf(JULIE, 0.29)]);
+    const notices = await renderBanner(opened);
 
-    const whoPill = await screen.findByText("Qui est-ce ?");
-    // Pill badge displays 1 unique photo (not 4 duplicate files)
+    // One picture, not four files.
+    const whoPill = await screen.findByText(t.peopleClusterWhoIsThis);
     expect(whoPill.closest("button")?.querySelector(".people-cluster-badge")?.textContent).toBe(
       "1",
     );
-
     fireEvent.click(whoPill);
-
-    // Collapsed default: 1 stacked tile with x4 badge + duplicate copies notice bar
     expect(await screen.findByTestId("people-cluster-dup-bar")).toBeTruthy();
     expect(screen.getByText("3 copies en doublon regroupées (4 fichiers au total)")).toBeTruthy();
     const stackBadge = screen.getByTestId("face-tile-stack-badge");
     expect(stackBadge.textContent).toBe("×4");
-    expect(screen.getAllByRole("checkbox").length).toBe(1);
+    // The original stands for its copies.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByLabelText("256368 - Mariage - 040.jpg")).toBeTruthy();
 
-    // Expand all 4 files via the stack badge -> shows all 4 checkboxes, leaf subfolders, and Doublon pills
     fireEvent.click(stackBadge);
-    expect(screen.getAllByRole("checkbox").length).toBe(4);
-    expect(screen.getAllByText("Mariage Julie copy").length).toBe(2);
-    expect(screen.getAllByText("2000 - Mariage").length).toBe(2);
-    expect(screen.getAllByText("Doublon").length).toBe(4);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+    expect(screen.getAllByText("Mariage Julie copy")).toHaveLength(2);
+    expect(screen.getAllByText("2000 - Mariage")).toHaveLength(2);
+    expect(screen.getAllByText("Doublon")).toHaveLength(4);
 
-    // Uncheck the two copy files and batch-identify only the 2 original scans
-    fireEvent.click(screen.getByLabelText("256368 - Mariage - 040 copy.tif"));
-    fireEvent.click(screen.getByLabelText("256368 - Mariage - 047 copy.tif"));
-
-    const input = screen.getByPlaceholderText(t.peopleClusterNamePlaceholder);
-    fireEvent.change(input, { target: { value: "Julie" } });
+    fireEvent.click(screen.getByLabelText("256368 - Mariage - 040 copy.jpg"));
+    fireEvent.click(screen.getByLabelText("256368 - Mariage - 047 copy.jpg"));
+    giveName("Julie");
     fireEvent.click(screen.getByText("Identifier en lot (2)"));
-
-    await waitFor(() => {
-      expect(approvedBatches.length).toBe(1);
-    });
-    expect(approvedBatches[0]).toEqual([
-      { filePath: "/archive/2000 - Mariage/256368 - Mariage - 040.tif", name: "Julie" },
-      { filePath: "/archive/2000 - Mariage/256368 - Mariage - 047.tif", name: "Julie" },
-    ]);
+    await waitFor(() => expect(notices).toHaveLength(1));
+    for (const file of [first, second]) expect(await namesOn(opened, file)).toEqual(["Julie"]);
+    for (const file of copies) expect(await namesOn(opened, file)).toEqual([]);
   });
 });

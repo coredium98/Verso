@@ -2,6 +2,24 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.43.2] - 2026-12-31
+
+### Fixed
+
+- **"Originals protected" is only shown when it is true.** When the disk refused to save this setting, Verso showed the protection as on, and it was gone at the next start. Verso now refuses and says why.
+- A search for a thing no longer finds a word that only contains it. "Cat" does not find a cathedral anymore.
+- "Find faces" and "Group N photos" keep working while Verso reads the photos again. Before, a quick click could do nothing.
+- When its engine does not answer, Verso says so. Before, the window could show an invented folder named "Collections".
+
+### Changed
+
+- The search, the filters and the order of the photos are now in the shared engine, the same for the Mac and Windows. A search in 10,000 photos takes about 0.14 second on a Mac.
+- The Mac app will get its own native interface, without any web page, one screen at a time. The decision is in `docs/adr/0004-native-mac-interface.md`.
+
+### Tests
+
+- **No test answers in place of Verso anymore.** The tests of the interface run the real engine on real photos, on a Mac and on Windows. What needs a system window, such as the choice of a folder, is tried by hand.
+
 ## [1.43.1] - 2026-12-31
 
 ### Fixed

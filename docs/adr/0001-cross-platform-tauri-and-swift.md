@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Point 3 is superseded by [ADR 0003](0003-shared-rust-core.md). Point 1 is superseded for the Mac by [ADR 0004](0004-native-mac-interface.md).
 
 ## Context
 

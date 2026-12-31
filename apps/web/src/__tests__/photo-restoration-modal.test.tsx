@@ -2,92 +2,65 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { PhotoRestorationModal } from "../components/PhotoRestorationModal";
 import { getCatalog } from "../i18n";
-import type { MediaMetadataDTO, SaveRestoredCopyResultDTO } from "../types/domain";
+import type { SaveRestoredCopyResultDTO } from "../types/domain";
+import { colorCastLabel } from "../utils/colorCast";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+const t = getCatalog("fr");
+
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
-  delete window.webkit;
+  await archive?.close();
 });
 
 describe("PhotoRestorationModal before/after preview and non-destructive save (zero mocks)", () => {
-  it("requests previewPhotoRestoration, updates strength, and saves restored copy without mutating master", async () => {
-    const calls: Array<{ command: string; strength?: number }> = [];
+  it("shows the effect of the strength, then saves a restored copy without touching the master", async () => {
+    archive = await openArchive(["1974/tirage.jpg"]);
+    await archive.call("setGlobalPause", { paused: true });
+    const photo = await archive.photo("1974/tirage.jpg");
+    const previewAt = (strength: number) =>
+      archive.call("previewPhotoRestoration", { filePath: photo.filePath, strength });
+    const master = (await previewAt(0)).beforeDataUrl;
     const savedResults: SaveRestoredCopyResultDTO[] = [];
-
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as {
-              command: string;
-              payload?: { filePath?: string; strength?: number };
-            };
-            calls.push({ command: msg.command, strength: msg.payload?.strength });
-            if (msg.command === "previewPhotoRestoration") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  filePath: msg.payload?.filePath ?? "",
-                  beforeDataUrl: "data:image/jpeg;base64,AAAA",
-                  afterDataUrl: "data:image/jpeg;base64,BBBB",
-                  detectedCast: "warm_yellow",
-                },
-              });
-            }
-            if (msg.command === "saveRestoredPhotoCopy") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  outputPath: "/archive/1974/tirage_restored.jpg",
-                  masterPreserved: true,
-                  updatedItem: null,
-                },
-              });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
-
-    const photo: MediaMetadataDTO = {
-      filePath: "/archive/1974/tirage.tif",
-      filename: "tirage.tif",
-      mediaKind: "photo",
-      fileSizeBytes: 5120,
-      isCloudEvicted: false,
-      metadataLoaded: true,
-    };
-
-    const t = getCatalog("fr");
-
+    const errors: string[] = [];
     render(
       <PhotoRestorationModal
         photo={photo}
         t={t}
         onClose={() => {}}
         onSavedCopy={(res) => savedResults.push(res)}
-        onError={(err) => {
-          throw new Error(err);
-        }}
+        onError={(message) => errors.push(message)}
       />,
     );
 
+    // The pictures of the tests are gray.
     const badge = await screen.findByTestId("restore-cast-badge");
-    expect(badge.textContent).toBe(t.restoreCastWarmYellow);
+    expect(badge.textContent).toBe(t.restoreCastNeutral);
+    const shown = (label: string) => screen.getByAltText(label).getAttribute("src");
+    expect(shown(t.restoreBeforeLabel)).toBe(master);
 
+    const { afterDataUrl: stronger } = await previewAt(0.9);
+    expect(shown(t.restoreAfterLabel)).not.toBe(stronger);
     fireEvent.change(screen.getByTestId("restore-strength-slider"), { target: { value: "90" } });
-    await waitFor(() => {
-      expect(calls.some((c) => c.command === "previewPhotoRestoration" && c.strength === 0.9)).toBe(
-        true,
-      );
-    });
+    await waitFor(() => expect(shown(t.restoreAfterLabel)).toBe(stronger));
 
-    fireEvent.click(screen.getByTestId("restore-save-copy-btn"));
-    await waitFor(() => {
-      expect(savedResults.length).toBe(1);
-    });
-    expect(savedResults[0].outputPath).toBe("/archive/1974/tirage_restored.jpg");
-    expect(savedResults[0].masterPreserved).toBe(true);
+    const save = screen.getByTestId<HTMLButtonElement>("restore-save-copy-btn");
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(savedResults).toHaveLength(1));
+    expect((await archive.names()).sort()).toEqual(["1974/tirage.jpg", "1974/tirage_restored.jpg"]);
+    const copy = await archive.photo("1974/tirage_restored.jpg");
+    expect(savedResults[0]).toMatchObject({ outputPath: copy.filePath, masterPreserved: true });
+    expect(await archive.photo("1974/tirage.jpg")).toEqual(photo);
+    expect((await previewAt(0)).beforeDataUrl).toBe(master);
+    expect(errors).toEqual([]);
+  });
+
+  it("names what time did to the colors", () => {
+    expect(["warm_yellow", "magenta", "faded", "neutral"].map((c) => colorCastLabel(c, t))).toEqual(
+      [t.restoreCastWarmYellow, t.restoreCastMagenta, t.restoreCastFaded, t.restoreCastNeutral],
+    );
   });
 });

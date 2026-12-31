@@ -1,133 +1,128 @@
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { versoBridge } from "../bridge/client";
 import { KeyPhotos } from "../components/KeyPhotos";
+import type { RunCommand } from "../hooks/usePhotoFiles";
 import { useSameEvents } from "../hooks/useSameEvents";
+import { useScanInsights } from "../hooks/useScanInsights";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { AppSnapshot, KeyPhotoDTO, MediaMetadataDTO } from "../types/domain";
+import type { AppSnapshot, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
+import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
 
-afterEach(() => {
+let archive: Archive | undefined;
+
+afterEach(async () => {
   cleanup();
-  delete window.webkit;
+  await archive?.close();
+  archive = undefined;
 });
-
-const path = (name: string) => `/archive/Boîte/${name}.jpg`;
-
-function photo(name: string, details: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
-  return {
-    filePath: path(name),
-    filename: `${name}.jpg`,
-    mediaKind: "photo",
-    relativeFolder: "Boîte",
-    fileSizeBytes: 1,
-    modifiedAtUnixMs: 1,
-    isCloudEvicted: false,
-    ...details,
-  };
-}
-
-function event(names: string[], shown: string): KeyPhotoDTO {
-  const filePaths = names.map(path);
-  const groupID = `event-${filePaths[0]}`;
-  return {
-    filePath: path(shown),
-    event: { groupID, filePaths, clues: ["scene"], isConfirmed: false, place: null },
-  };
-}
 
 const lake = ["a1", "a2", "a3", "a4"];
 const church = ["b1", "b2", "b3"];
+/** What the analysis sees in the pictures: two places that have nothing in common. */
+const LAKE = [1, 0.1, 0];
+const CHURCH = [0, 1, 0.1];
 
-type Edit = { filePaths: string[]; patch: { exifDateString?: string; city?: string } };
+const fileOf = (name: string) => `Boîte/${name}.jpg`;
 
-/** The album, with a host that writes what it is asked to write. */
-function open(start: MediaMetadataDTO[], keyPhotos: KeyPhotoDTO[]) {
-  const sent: Array<[string, unknown]> = [];
-  const host = { undo: () => {} };
-  window.webkit = {
-    messageHandlers: {
-      verso: {
-        postMessage: async (raw: unknown) => {
-          const { command, payload } = raw as { command: string; payload: unknown };
-          if (!command.startsWith("find")) sent.push([command, payload]);
-          const answers: Record<string, unknown> = {
-            findEvents: { groups: [], unclearFolders: [], keyPhotos },
-            findSharedPlaces: [null],
-            searchPlaces: [],
-            applyMetadataBatch: { updatedCount: 1, failedCount: 0, canUndoMetadata: true },
-            answerEvent: null,
-          };
-          return JSON.stringify({ ok: true, data: answers[command] });
-        },
-      },
-    },
-  };
-
-  function Album() {
-    const [items, setItems] = useState(start);
-    const [dismissedKeys, setDismissedKeys] = useState(new Set<string>());
-    const found = useSameEvents({
-      ruleID: "rule",
-      relativeSubfolderPath: null,
-      items,
-      streamingMetadata: false,
-      dismissedKeys,
-      dismiss: (keys) => {
-        sent.push(["dismiss", keys]);
-        setDismissedKeys((known) => new Set([...known, ...keys]));
-      },
-    });
-    host.undo = () => setItems(start);
-    return (
-      <>
-        <output data-testid="left">{found.key.photos.length}</output>
-        <KeyPhotos
-          found={found}
-          language="fr"
-          t={t}
-          runCommand={async (command, payload) => {
-            sent.push([command, payload]);
-            return { lastError: null } as AppSnapshot;
-          }}
-          onQuickLook={() => {}}
-          onEdited={() => {
-            const { filePaths, patch } = sent[sent.length - 1][1] as Edit;
-            setItems((current) =>
-              current.map((item) =>
-                filePaths.includes(item.filePath)
-                  ? { ...item, captureDateRaw: patch.exifDateString, city: patch.city }
-                  : item,
-              ),
-            );
-          }}
-          onStatusNotice={() => {}}
-          onError={() => {}}
-        />
-      </>
-    );
+/**
+ * Real photos of one folder, with these details. The engine finds the events by itself, and the
+ * photo of each one to ask about: the one in the middle.
+ */
+async function openAlbum(names: string[], details: Record<string, MediaMetadataPatchDTO> = {}) {
+  const opened = await openArchive(names.map(fileOf));
+  archive = opened;
+  await opened.call("setGlobalPause", { paused: true });
+  for (const [name, patch] of Object.entries(details)) await opened.write(fileOf(name), patch);
+  for (const [index, name] of names.entries()) {
+    const featurePrint = lake.includes(name) ? LAKE : CHURCH;
+    // The hashes are far from each other: these are different pictures, not copies.
+    await opened.saveAnalysis(fileOf(name), { dhash: 63 * 64 ** index, featurePrint });
   }
-  render(<Album />);
-  return { sent, host };
+  // The engine reads the paper and the clothes in the pictures.
+  const folder = { ruleID: opened.ruleID, relativeSubfolderPath: null };
+  await opened.call("analyzeFolderScans", { ...folder, forceIndex: true });
+  return {
+    ...opened,
+    /** The date of each of these photos, on the disk. */
+    datesOf: (some: string[]) =>
+      Promise.all(
+        some.map(async (name) => (await opened.photo(fileOf(name))).captureDateRaw ?? null),
+      ),
+    /** What the engine would show the next time. */
+    waiting: () => opened.call("findEvents", folder),
+  };
 }
 
-const album = [...lake, ...church].map((name) => photo(name));
-const keys = [event(lake, "a2"), event(church, "b1")];
+const runCommand: RunCommand = async (command, payload) =>
+  (await versoBridge.invoke(command, payload)) as AppSnapshot;
+
+function Album({ ruleID, start }: { ruleID: string; start: MediaMetadataDTO[] }) {
+  const [items, setItems] = useState(start);
+  const folder = { ruleID, relativeSubfolderPath: null, items, streamingMetadata: false };
+  const { dismissedKeys, dismiss } = useScanInsights(folder);
+  const found = useSameEvents({ ...folder, dismissedKeys, dismiss });
+  const show = (updated: MediaMetadataDTO[] = []) => {
+    const byPath = new Map(updated.map((item) => [item.filePath, item]));
+    setItems((current) => current.map((item) => byPath.get(item.filePath) ?? item));
+  };
+  const undo = async () => show((await versoBridge.invoke("undoMetadataBatch")).updatedItems);
+  return (
+    <>
+      <output data-testid="left">{found.key.photos.length}</output>
+      <button type="button" onClick={() => void undo()}>
+        {t.undoRenameAction}
+      </button>
+      <KeyPhotos
+        found={found}
+        language="fr"
+        t={t}
+        runCommand={runCommand}
+        onQuickLook={() => {}}
+        onEdited={({ updatedItems }) => show(updatedItems)}
+        onStatusNotice={() => {}}
+        onError={(message) => {
+          throw new Error(message);
+        }}
+      />
+    </>
+  );
+}
+
+async function renderAlbum({ call, ruleID }: Archive) {
+  render(<Album ruleID={ruleID} start={await call("listFolderMedia", { ruleID })} />);
+  await screen.findByTestId("key-photos");
+}
+
 const shownPhoto = () => screen.getByRole("button", { name: /\.jpg$/, pressed: true }).title;
-const when = () => screen.queryByLabelText(t.studioWhenHeading);
+const when = () => screen.queryByLabelText<HTMLInputElement>(t.studioWhenHeading);
 const where = () => screen.queryByLabelText(t.studioWhereHeading);
+const left = () => screen.getByTestId("left").textContent;
 
 function typeDate(text: string) {
   fireEvent.change(screen.getByLabelText(t.studioWhenHeading), { target: { value: text } });
 }
 
+/**
+ * Clicks as soon as the button can be used. The check and the click are one step: a new reading of
+ * the folder can disable the button again for a moment.
+ */
+const click = (button: HTMLElement) =>
+  waitFor(() => {
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+  });
+
 it("writes in the photo that the person recognizes, then opens its event, then goes on", async () => {
-  const { sent } = open(album, keys);
-  await screen.findByText(fill(t.keyPhotoBothReason, { count: 3 }));
+  const album = await openAlbum([...lake, ...church]);
+  await renderAlbum(album);
+  screen.getByText(fill(t.keyPhotoBothReason, { count: 3 }));
   expect(shownPhoto()).toBe("a2.jpg");
-  const save = () => screen.getByText(t.keyPhotoSave) as HTMLButtonElement;
+  const save = () => screen.getByText<HTMLButtonElement>(t.keyPhotoSave);
   expect(save().disabled).toBe(true);
   typeDate("pas une date");
   expect(save().disabled).toBe(true);
@@ -140,80 +135,78 @@ it("writes in the photo that the person recognizes, then opens its event, then g
   fireEvent.click(save());
 
   const dialog = within(await screen.findByTestId("same-event-dialog"));
-  expect(sent).toHaveLength(1);
-  expect(sent[0][1]).toMatchObject({
-    filePaths: [path("a4")],
-    patch: { exifDateString: "1974:07:12 12:00:00" },
-  });
+  const day = "1974:07:12 12:00:00";
+  expect(await album.datesOf(lake)).toEqual([null, null, null, day]);
   // Only now can the other photos receive the date.
   dialog.getByText(fill(t.sameEventDateOption, { value: "12 juillet 1974", count: 3 }));
-  const confirm = dialog.getByText(fill(t.sameEventConfirm, { count: 4 })) as HTMLButtonElement;
-  await waitFor(() => expect(confirm.disabled).toBe(false));
-  fireEvent.click(confirm);
+  const confirm = dialog.getByText(fill(t.sameEventConfirm, { count: 4 }));
+  await click(confirm);
 
-  await waitFor(() => expect(shownPhoto()).toBe("b1.jpg"));
+  await waitFor(() => expect(shownPhoto()).toBe("b2.jpg"));
   expect(screen.queryByTestId("same-event-dialog")).toBeNull();
-  expect((when() as HTMLInputElement).value).toBe("");
-  expect(sent.map(([command]) => command)).toEqual([
-    "applyMetadataBatch",
-    "applyMetadataBatch",
-    "createAlbum",
-    "answerEvent",
-  ]);
-  expect(sent[1][1]).toMatchObject({ filePaths: [path("a1"), path("a2"), path("a3")] });
+  expect(when()?.value).toBe("");
+  expect(await album.datesOf(lake)).toEqual([day, day, day, day]);
+  expect(await album.datesOf(church)).toEqual([null, null, null]);
+  const { albums } = await album.call("getSnapshot", {});
+  expect(albums).toMatchObject([{ name: "12 juillet 1974", photoCount: 4 }]);
+  await waitFor(async () => expect((await album.waiting()).keyPhotos).toHaveLength(1));
 });
 
 it("goes on when the window of the event is closed, and an undo asks again", async () => {
-  const { sent, host } = open(album, keys);
-  await screen.findByTestId("key-photos");
+  const album = await openAlbum([...lake, ...church]);
+  await renderAlbum(album);
   typeDate("1974");
-  fireEvent.click(screen.getByText(t.keyPhotoSave));
+  await click(screen.getByText(t.keyPhotoSave));
   const dialog = within(await screen.findByTestId("same-event-dialog"));
-  fireEvent.click(dialog.getByText(t.cancelAction));
+  await click(dialog.getByText(t.cancelAction));
 
-  await waitFor(() => expect(shownPhoto()).toBe("b1.jpg"));
-  expect(sent).toHaveLength(1);
-  expect(screen.getByTestId("left").textContent).toBe("1");
-  act(() => host.undo());
-  await waitFor(() => expect(screen.getByTestId("left").textContent).toBe("2"));
+  await waitFor(() => expect(shownPhoto()).toBe("b2.jpg"));
+  expect(await album.datesOf(lake)).toEqual([null, "1974:01:01 12:00:00", null, null]);
+  expect(left()).toBe("1");
+  fireEvent.click(screen.getByText(t.undoRenameAction));
+  await waitFor(() => expect(left()).toBe("2"));
+  expect(await album.datesOf(lake)).toEqual([null, null, null, null]);
 });
 
 it("asks only for what no photo of the event has", async () => {
-  const dated = [photo("a1", { captureDateRaw: "1974:07:12 12:00:00" }), ...album.slice(1)];
-  const located = dated.map((item) =>
-    item.filePath === path("b3") ? { ...item, city: "Percé" } : item,
-  );
-  open(located, keys);
-  await screen.findByText(fill(t.keyPhotoPlaceReason, { count: 3 }));
+  const album = await openAlbum([...lake, ...church], {
+    a1: { exifDateString: "1974:07:12 12:00:00" },
+    b3: { city: "Percé" },
+  });
+  await renderAlbum(album);
+  screen.getByText(fill(t.keyPhotoPlaceReason, { count: 3 }));
   expect(when()).toBeNull();
   expect(where()).not.toBeNull();
-  fireEvent.click(screen.getByText(t.keyPhotoUnknown));
+  await click(screen.getByText(t.keyPhotoUnknown));
   await screen.findByText(fill(t.keyPhotoDateReason, { count: 2 }));
   expect(when()).not.toBeNull();
   expect(where()).toBeNull();
 });
 
 it("never asks again about an event that nobody knows", async () => {
-  const { sent } = open(album, keys);
-  await screen.findByTestId("key-photos");
-  fireEvent.click(screen.getByText(t.keyPhotoUnknown));
-  await waitFor(() => expect(shownPhoto()).toBe("b1.jpg"));
-  fireEvent.click(screen.getByText(t.keyPhotoUnknown));
+  const album = await openAlbum([...lake, ...church]);
+  await renderAlbum(album);
+  expect((await album.waiting()).keyPhotos).toHaveLength(2);
+  await click(screen.getByText(t.keyPhotoUnknown));
+  await waitFor(() => expect(shownPhoto()).toBe("b2.jpg"));
+  await click(screen.getByText(t.keyPhotoUnknown));
   await waitFor(() => expect(screen.queryByTestId("key-photos")).toBeNull());
-  expect(sent).toEqual([
-    ["dismiss", [`key_photo:${path("a2")}`]],
-    ["dismiss", [`key_photo:${path("b1")}`]],
-  ]);
+  await waitFor(async () => expect((await album.waiting()).keyPhotos).toEqual([]));
 });
 
 it("keeps the event open after the last answer, even when nothing else is missing", async () => {
-  const located = church.map((name) => photo(name, name === "b2" ? { city: "Percé" } : {}));
-  open(located, [keys[1]]);
-  await screen.findByText(fill(t.keyPhotoDateReason, { count: 2 }));
+  const album = await openAlbum(church, { b2: { city: "Percé" } });
+  await renderAlbum(album);
+  screen.getByText(fill(t.keyPhotoDateReason, { count: 2 }));
   typeDate("1974");
-  fireEvent.click(screen.getByText(t.keyPhotoSave));
+  await click(screen.getByText(t.keyPhotoSave));
   const dialog = within(await screen.findByTestId("same-event-dialog"));
-  expect(screen.getByTestId("left").textContent).toBe("0");
-  fireEvent.click(dialog.getByText(t.sameEventRefuse));
+  expect(left()).toBe("0");
+  await click(dialog.getByText(t.sameEventRefuse));
   await waitFor(() => expect(screen.queryByTestId("key-photos")).toBeNull());
+  // The date stays on the photo that was recognized, and the others are not a group any more.
+  expect(await album.datesOf(church)).toEqual([null, "1974:01:01 12:00:00", null]);
+  await waitFor(async () =>
+    expect(await album.waiting()).toMatchObject({ groups: [], keyPhotos: [] }),
+  );
 });

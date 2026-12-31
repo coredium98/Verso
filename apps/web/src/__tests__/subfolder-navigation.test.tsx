@@ -1,31 +1,26 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PeopleClusterBanner } from "../components/PeopleClusterBanner";
 import { clearAllMediaScopeCaches, useFolderMedia } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type { MediaMetadataDTO, PeopleAnalysisDTO } from "../types/domain";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  delete window.webkit;
+  await archive.close();
 });
 
-function FolderMediaProbe({
-  ruleID,
-  subfolderPath,
-}: {
-  ruleID: string;
-  subfolderPath: string | null;
-}) {
-  const { items, loading } = useFolderMedia(ruleID, subfolderPath, (err) => {
-    throw new Error(err);
+function FolderMediaProbe({ ruleID, subfolderPath }: { ruleID: string; subfolderPath: string }) {
+  const { items, loading } = useFolderMedia(ruleID, subfolderPath, (message) => {
+    throw new Error(message);
   });
   return (
     <div>
-      <span data-testid="probe-scope">{subfolderPath ?? "ROOT"}</span>
       <span data-testid="probe-loading">{loading ? "loading" : "ready"}</span>
-      <ul data-testid="probe-files">
+      <ul>
         {items.map((item) => (
           <li key={item.filePath}>{item.filename}</li>
         ))}
@@ -34,150 +29,71 @@ function FolderMediaProbe({
   );
 }
 
-describe("Subfolder navigation responsiveness & startup-only face indexing (zero mocks)", () => {
-  it("clears stale subfolder items synchronously on the first frame when navigating between subfolders", async () => {
-    const secondSubfolderDeferred: { resolve?: (items: MediaMetadataDTO[]) => void } = {};
-
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as {
-              command: string;
-              payload?: { relativeSubfolderPath?: string | null };
-            };
-            if (msg.command === "listFolderMedia") {
-              if (msg.payload?.relativeSubfolderPath === "1980s/1980 - Vacance") {
-                return JSON.stringify({
-                  ok: true,
-                  data: [
-                    {
-                      filePath: "/archive/1980s/1980 - Vacance/Vacance-001.tif",
-                      filename: "Vacance-001.tif",
-                      mediaKind: "photo",
-                      fileSizeBytes: 1024,
-                      isCloudEvicted: false,
-                      metadataLoaded: true,
-                    },
-                  ],
-                });
-              }
-              if (msg.payload?.relativeSubfolderPath === "1990s/1995 - Ete") {
-                const items = await new Promise<MediaMetadataDTO[]>((resolve) => {
-                  secondSubfolderDeferred.resolve = resolve;
-                });
-                return JSON.stringify({ ok: true, data: items });
-              }
-            }
-            return JSON.stringify({ ok: true, data: [] });
-          },
-        },
-      },
-    };
-
+describe("going from one subfolder to another", () => {
+  it("hides the photos of the last subfolder at once, before the next ones are read", async () => {
+    archive = await openArchive(["1980s/Vacances/v.jpg", "1990s/Été/e.jpg"]);
+    const { ruleID } = archive;
     const { rerender } = render(
-      <FolderMediaProbe ruleID="rule-1" subfolderPath="1980s/1980 - Vacance" />,
+      <FolderMediaProbe ruleID={ruleID} subfolderPath="1980s/Vacances" />,
     );
+    await screen.findByText("v.jpg");
 
-    await waitFor(() => {
-      expect(screen.getByText("Vacance-001.tif")).toBeTruthy();
-    });
-
-    // Switch subfolder to 1995: old 1980 items MUST disappear immediately before async IPC resolves
-    rerender(<FolderMediaProbe ruleID="rule-1" subfolderPath="1990s/1995 - Ete" />);
-    expect(screen.getByTestId("probe-scope").textContent).toBe("1990s/1995 - Ete");
-    expect(screen.queryByText("Vacance-001.tif")).toBeNull();
+    rerender(<FolderMediaProbe ruleID={ruleID} subfolderPath="1990s/Été" />);
+    expect(screen.queryByText("v.jpg")).toBeNull();
     expect(screen.getByTestId("probe-loading").textContent).toBe("loading");
 
-    // Resolve 1995 subfolder items
-    secondSubfolderDeferred.resolve?.([
-      {
-        filePath: "/archive/1990s/1995 - Ete/Ete-001.tif",
-        filename: "Ete-001.tif",
-        mediaKind: "photo",
-        fileSizeBytes: 2048,
-        isCloudEvicted: false,
-        metadataLoaded: true,
-      },
-    ]);
-
-    await waitFor(() => {
-      expect(screen.getByText("Ete-001.tif")).toBeTruthy();
-    });
+    await screen.findByText("e.jpg");
+    expect(screen.queryByText("v.jpg")).toBeNull();
     expect(screen.getByTestId("probe-loading").textContent).toBe("ready");
   });
 
-  it("queries SQLite read-only (forceIndex: false) without flashing layout-shifting banner during subfolder navigation, and sends forceIndex: true only on manual refresh", async () => {
-    const peoplePayloads: Array<{
-      relativeSubfolderPath?: string | null;
-      forceIndex?: boolean;
-    }> = [];
+  const files = ["1995/a.jpg", "1995/b.jpg", "1995/c.jpg"];
+  const t = getCatalog("fr");
+  const indexedCount = async () => (await archive.call("getAIIndexStats", {})).indexedPhotoCount;
 
-    const emptyAnalysis: PeopleAnalysisDTO = {
-      engineName: "arcface-r100-ane",
-      isBiometricModelLoaded: true,
-      indexedPhotoCount: 1,
-      totalLocalPhotoCount: 1,
-      knownSuggestions: [],
-      unknownClusters: [],
-    };
-
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as {
-              command: string;
-              payload?: { relativeSubfolderPath?: string | null; forceIndex?: boolean };
-            };
-            if (msg.command === "analyzeFolderPeople") {
-              peoplePayloads.push(msg.payload ?? {});
-              return JSON.stringify({ ok: true, data: emptyAnalysis });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
-
-    const t = getCatalog("fr");
-    const sampleItems: MediaMetadataDTO[] = [
-      {
-        filePath: "/archive/1995/001.tif",
-        filename: "001.tif",
-        mediaKind: "photo",
-        fileSizeBytes: 2048,
-        isCloudEvicted: false,
-        metadataLoaded: true,
-      },
-    ];
-
-    const { container } = render(
+  async function showFaces() {
+    const items = await Promise.all(files.map(archive.photo));
+    return render(
       <PeopleClusterBanner
-        ruleID="rule-1"
+        ruleID={archive.ruleID}
         relativeSubfolderPath="1995"
-        items={sampleItems}
+        items={items}
         streamingMetadata={false}
         knownPeopleNames={[]}
         t={t}
         onQuickLook={() => {}}
         onBatchApplied={() => {}}
-        onError={(err) => {
-          throw new Error(err);
+        onError={(message) => {
+          throw new Error(message);
         }}
       />,
     );
+  }
 
-    // Compact mode must NOT mount an indexing banner while fetching empty clusters (zero vertical layout shift)
+  it("only reads what the index knows, until the person asks for a new analysis", async () => {
+    archive = await openArchive(files);
+    // The same person on two photos. The third one was never analyzed.
+    const face = { x: 0.5, y: 0.5, width: 0.3, height: 0.3, embedding: [1, 0, 0] };
+    for (const file of files.slice(0, 2)) await archive.saveAnalysis(file, {}, [face]);
+    const { container } = await showFaces();
+    // An empty banner would make the photos jump.
     expect(container.firstChild).toBeNull();
+    const analyze = await screen.findByRole("button", { name: t.peopleClusterRescanButton });
+    expect(await indexedCount()).toBe(2);
 
-    await waitFor(() => {
-      expect(peoplePayloads.length).toBe(1);
-    });
-    expect(peoplePayloads[0]).toEqual({
-      ruleID: "rule-1",
-      relativeSubfolderPath: "1995",
-      forceIndex: false,
-    });
+    fireEvent.click(analyze);
+    await waitFor(async () => expect(await indexedCount()).toBe(3), { timeout: 20_000 });
+    await waitFor(() => expect(analyze).toHaveProperty("disabled", false));
+  }, 30_000);
+
+  it("shows nothing beside the photos of a folder without any known face", async () => {
+    archive = await openArchive(files);
+    const { container } = await showFaces();
+    await waitFor(() => expect(archive.asked).toEqual(["analyzeFolderPeople"]));
+    // Enough for the answer to be drawn.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(container.firstChild).toBeNull();
+    expect(archive.asked).toEqual(["analyzeFolderPeople"]);
+    expect(await indexedCount()).toBe(0);
   });
 });

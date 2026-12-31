@@ -1,15 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type {
-  FolderRuleDTO,
-  MediaMetadataDTO,
-  MediaMetadataPatchDTO,
-  PhotoScanInsightDTO,
-  SharedPlaceDTO,
-} from "../types/domain";
+import { fill } from "../i18n/fill";
+import type { MediaMetadataDTO, PhotoScanInsightDTO, SharedPlaceDTO } from "../types/domain";
 import {
   composeLocalPhotoCaption,
   extractRollPrefix,
@@ -18,6 +13,15 @@ import {
   rollPlaceGroups,
   predictDateForPhoto,
 } from "../utils/aiPredictions";
+import { forgetAllDrafts } from "../utils/draftStorage";
+import { openArchive, type Archive } from "./archive";
+
+const t = getCatalog("fr");
+
+// The engine looks at the pictures for real: a busy computer needs some time.
+configure({ asyncUtilTimeout: 10_000 });
+
+let archive: Archive;
 
 function makePhoto(
   overrides: Partial<MediaMetadataDTO> & { filePath: string; filename: string },
@@ -38,10 +42,11 @@ function makePhoto(
 }
 
 describe("Local AI event/roll predictions, bilingual captions, and same-scene propagation (v1.8.0)", () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
     clearAllMediaScopeCaches();
-    delete window.webkit;
+    forgetAllDrafts();
+    await archive?.close();
   });
 
   it("extracts roll prefixes, predicts dates from holiday/season/filename/roll siblings, and groups batches cleanly", () => {
@@ -159,186 +164,72 @@ describe("Local AI event/roll predictions, bilingual captions, and same-scene pr
   });
 
   it("surfaces side-panel date/caption predictions and triggers 1-click same-scene propagation banner in VersoStudio", async () => {
-    const p1 = makePhoto({
-      filePath: "/archive/1990s/1997 - Noel/675757 - Noel 1997 - 01.tif",
-      filename: "675757 - Noel 1997 - 01.tif",
-      relativeFolder: "1990s/1997 - Noel",
-      people: ["Maman"],
-    });
-    const p2 = makePhoto({
-      filePath: "/archive/1990s/1997 - Noel/675757 - Noel 1997 - 02.tif",
-      filename: "675757 - Noel 1997 - 02.tif",
-      relativeFolder: "1990s/1997 - Noel",
-    });
+    const folder = "1990s/1997 - Noel";
+    const first = "675757 - Noel 1997 - 01.jpg";
+    const second = "675757 - Noel 1997 - 02";
+    archive = await openArchive([`${folder}/${first}`]);
+    const { call, ruleID } = archive;
+    await call("setGlobalPause", { paused: true });
+    const [filePath] = await archive.pathsOf([`${folder}/${first}`]);
 
-    const appliedBatches: Array<{ filePaths: string[]; exifDateString?: string | null }> = [];
-    let currentItems = [p1, p2];
+    // The same scene: a crop that keeps almost all of the first photo.
+    const area = { x: 0.02, y: 0.02, width: 0.96, height: 0.96 };
+    const copy = await call("saveCroppedCopy", { filePath, degrees: 0, area });
+    await call("renamePhoto", { filePath: copy.outputPath, name: second });
+    await archive.write(`${folder}/${first}`, { people: ["Maman"] });
+    await call("analyzeFolderScans", { ruleID, forceIndex: true });
 
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          async postMessage(message: unknown) {
-            const req = message as { command: string; payload?: Record<string, unknown> };
-            if (req.command === "findEventPlace") {
-              return JSON.stringify({ ok: true, data: null });
-            }
-            if (req.command === "listFolderMedia") {
-              return JSON.stringify({ ok: true, data: currentItems });
-            }
-            if (req.command === "analyzeFolderScans") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  insights: {
-                    [p1.filePath]: {
-                      filePath: p1.filePath,
-                      suggestedRotationDeg: 0,
-                      sceneTags: ["christmas_tree", "indoor"],
-                    },
-                    [p2.filePath]: {
-                      filePath: p2.filePath,
-                      suggestedRotationDeg: 0,
-                      sceneTags: ["christmas_tree", "indoor"],
-                    },
-                  },
-                  duplicateGroups: [],
-                  dismissedKeys: [],
-                },
-              });
-            }
-            if (req.command === "analyzeFolderPeople") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  engineName: "arcface-r100-ane",
-                  isBiometricModelLoaded: true,
-                  indexedPhotoCount: 2,
-                  totalLocalPhotoCount: 2,
-                  knownSuggestions: [],
-                  unknownClusters: [],
-                },
-              });
-            }
-            if (req.command === "applyMetadataBatch") {
-              const payload = req.payload as {
-                filePaths: string[];
-                patch: MediaMetadataPatchDTO;
-              };
-              appliedBatches.push({
-                filePaths: payload.filePaths,
-                exifDateString: payload.patch.exifDateString,
-              });
-              currentItems = currentItems.map((it) =>
-                payload.filePaths.includes(it.filePath)
-                  ? {
-                      ...it,
-                      captureDateRaw: payload.patch.exifDateString ?? it.captureDateRaw,
-                      caption: payload.patch.caption ?? it.caption,
-                    }
-                  : it,
-              );
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  updatedCount: payload.filePaths.length,
-                  failedCount: 0,
-                  canUndoMetadata: true,
-                  updatedItems: currentItems.filter((it) =>
-                    payload.filePaths.includes(it.filePath),
-                  ),
-                },
-              });
-            }
-            if (req.command === "findVisuallySimilarPhotos") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  anchorFilePath: p1.filePath,
-                  matches: [
-                    {
-                      filePath: p2.filePath,
-                      filename: p2.filename,
-                      relativeFolder: p2.relativeFolder ?? "",
-                      similarityPct: 91,
-                      hasDate: false,
-                      hasPlace: false,
-                    },
-                  ],
-                },
-              });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
-
-    const rule: FolderRuleDTO = {
-      id: "rule-ai-18",
-      folderPath: "/archive",
-      folderName: "Archive",
-      isEnabled: true,
-      targetMode: "subfolders",
-      customPrefix: "",
-      effectiveDirectPrefix: "Archive",
-      separator: "-",
-      zeroPadDigits: 2,
-      counterScope: "perPrefix",
-      mediaFilter: "photosOnly",
-      lowercaseExtension: true,
-      includeNestedSubfolders: true,
-      knownPrefixes: [],
-      directNextSequencePreview: "Archive-01",
-      discoveredSubfolders: [],
-    };
-
+    const { rules } = await call("getSnapshot", {});
     const notices: string[] = [];
+    const errors: string[] = [];
     render(
       <VersoStudio
-        rule={rule}
+        rule={rules[0]}
         albums={[]}
         lives={{ birthYears: {}, deathYears: {} }}
-        selectedSubfolderPath="1990s/1997 - Noel"
+        selectedSubfolderPath={folder}
         onSelectSubfolderPath={() => {}}
         viewMode="gallery"
         onChangeViewMode={() => {}}
         language="fr"
-        t={getCatalog("fr")}
+        t={t}
         onQuickLook={() => {}}
         runCommand={async () => null}
         onStatusNotice={(m) => notices.push(m)}
-        onError={() => {}}
+        onError={(message) => errors.push(message)}
       />,
     );
 
     // Select first photo via Gallery filmstrip button
-    const thumbImg = await screen.findByAltText(p1.filename);
+    const thumbImg = await screen.findByAltText(first);
     fireEvent.click(thumbImg.closest("button") ?? thumbImg);
 
     // Both smart predicted date ("Noël 1997") and local AI caption suggestions appear cleanly
-    const verifyDateBtn = await screen.findByTestId("verify-predicted-date-btn");
-    const insertCaptionBtn = await screen.findByTestId("insert-ai-caption-btn");
-    fireEvent.click(verifyDateBtn);
-    fireEvent.click(insertCaptionBtn);
+    fireEvent.click(await screen.findByTestId("verify-predicted-date-btn"));
+    fireEvent.click(await screen.findByTestId("insert-ai-caption-btn"));
 
-    // Clicking Apply writes to p1 AND pops up the same-scene visual propagation banner for p2
-    const applyBtn = screen.getByRole("button", { name: /Appliquer \(1\)/i });
-    fireEvent.click(applyBtn);
-
-    const propBanner = await screen.findByTestId("similar-scene-propagation-banner");
-    expect(propBanner.textContent).toContain("91%");
-
-    // Clicking the 1-click propagation button writes the verified date to p2
-    const propApplyBtn = screen.getByTestId("similar-scene-apply-btn");
-    fireEvent.click(propApplyBtn);
-
-    await waitFor(() => {
-      expect(appliedBatches.length).toBe(2);
+    // Clicking Apply writes to the first photo AND pops up the banner for the second one
+    fireEvent.click(screen.getByRole("button", { name: /Appliquer \(1\)/i }));
+    const banner = await screen.findByTestId("similar-scene-propagation-banner");
+    const { matches } = await call("findVisuallySimilarPhotos", {
+      ruleID,
+      anchorFilePath: filePath,
     });
-    expect(appliedBatches[0].filePaths).toEqual([p1.filePath]);
-    expect(appliedBatches[0].exifDateString).toBe("1997:12:25 12:00:00");
-    expect(appliedBatches[1].filePaths).toEqual([p2.filePath]);
-    expect(appliedBatches[1].exifDateString).toBe("1997:12:25 12:00:00");
-    expect(notices.some((n) => n.includes("1 photo"))).toBe(true);
-  });
+    expect(matches.map((match) => match.filename)).toEqual([`${second}.jpg`]);
+    expect(banner.textContent).toContain(`${matches[0].similarityPct}%`);
+    const christmas = "1997:12:25 12:00:00";
+    const saved = await archive.photo(`${folder}/${first}`);
+    expect(saved).toMatchObject({ captureDateRaw: christmas, people: ["Maman"] });
+    expect(saved.caption).toContain("Maman");
+    expect((await archive.photo(`${folder}/${second}.jpg`)).captureDateRaw ?? null).toBeNull();
+
+    // Clicking the 1-click propagation button writes the verified date, and only it, to the second
+    fireEvent.click(screen.getByTestId("similar-scene-apply-btn"));
+    await waitFor(async () =>
+      expect((await archive.photo(`${folder}/${second}.jpg`)).captureDateRaw).toBe(christmas),
+    );
+    expect((await archive.photo(`${folder}/${second}.jpg`)).caption ?? null).toBeNull();
+    await waitFor(() => expect(notices).toContain(fill(t.similarSceneAppliedNotice, { count: 1 })));
+    expect(errors).toEqual([]);
+  }, 30_000);
 });

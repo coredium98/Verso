@@ -1,188 +1,104 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { openTodoRow } from "./openTodoRow";
+import { versoBridge } from "../bridge/client";
 import { FolderOverview } from "../components/FolderOverview";
 import { DateCard } from "../components/studio/DateCard";
-import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
+import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
+import type { RunCommand } from "../hooks/usePhotoFiles";
 import type { PhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type {
-  AppSnapshot,
-  FolderRuleDTO,
-  MediaMetadataDTO,
-  MediaMetadataPatchDTO,
-  PhotoScanInsightDTO,
-  PrintedDatesFolderDTO,
-} from "../types/domain";
+import type { AppSnapshot } from "../types/domain";
+import { openArchive, type Archive } from "./archive";
+import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
-const path = (filename: string) => `/archive/Boîte/${filename}`;
 
-function photo(filename: string): MediaMetadataDTO {
-  return {
-    filePath: path(filename),
-    filename,
-    mediaKind: "photo",
-    relativeFolder: "Boîte",
-    fileSizeBytes: 1,
-    modifiedAtUnixMs: 1,
-    isCloudEvicted: false,
-    metadataLoaded: true,
-  };
-}
+let archive: Archive;
 
-function insight(filename: string, suggestedDateISO: string, more = {}): PhotoScanInsightDTO {
-  return {
-    filePath: path(filename),
-    suggestedDateISO,
-    suggestedDateRaw: "30 7 '95",
-    suggestedRotationDeg: 0,
-    sceneTags: [],
-    ...more,
-  };
-}
-
-const box: PrintedDatesFolderDTO = {
-  folderPath: "/archive/Boîte",
-  relativeFolder: "Boîte",
-  trust: null,
-  order: "dayFirst",
-  asksOrder: false,
-  photoCount: 4,
-  days: [
-    {
-      datesISO: ["2005-07-31"],
-      printed: ["31 7 '05"],
-      filePaths: [path("4.jpg")],
-      doubts: [{ kind: "alone" }, { kind: "afterDeath", name: "Paul", year: 1999 }],
-    },
-    {
-      datesISO: ["1995-07-30"],
-      printed: ["30 7 '95", "'95 7 30"],
-      filePaths: [path("1.jpg"), path("2.jpg"), path("3.jpg")],
-      doubts: [],
-    },
-  ],
-};
-
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  delete window.webkit;
+  await archive?.close();
 });
 
-/** The overview of a box, on a host that keeps the answers and the dates. */
-function open(folder: PrintedDatesFolderDTO, photos = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"]) {
-  const sent: Array<[string, unknown]> = [];
+/** Real photos in one box, with what the camera printed on each of them. */
+async function openBox(printed: Record<string, string>) {
+  const names = Object.keys(printed);
+  archive = await openArchive(names.map((name) => `Boîte/${name}`));
+  await archive.call("setGlobalPause", { paused: true });
+  for (const name of names) {
+    await archive.saveAnalysis(`Boîte/${name}`, { ocrDateRaw: printed[name] });
+  }
+}
+
+const runCommand: RunCommand = async (command, payload) => {
+  const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
+  followFiles(next);
+  return next;
+};
+
+/** Gives back what the window tells the person. */
+async function renderOverview() {
   const notices: string[] = [];
-  const host = { folder, items: photos.map(photo) };
-  const isDated = (filePath: string) =>
-    host.items.some((item) => item.filePath === filePath && item.captureDateRaw);
-  const answers: Record<string, (payload: never) => unknown> = {
-    listFolderMedia: () => host.items,
-    findEvents: () => ({ groups: [], unclearFolders: [], keyPhotos: [] }),
-    analyzeFolderPeople: () => ({ knownSuggestions: [], unknownClusters: [] }),
-    dismissAISuggestions: () => ({ dismissedCount: 1 }),
-    analyzeFolderScans: () => ({
-      insights:
-        host.folder.trust === "no"
-          ? {}
-          : Object.fromEntries(
-              host.folder.days.flatMap(({ datesISO: [first, other], filePaths }) =>
-                filePaths.map((filePath) => [
-                  filePath,
-                  { ...insight("", first, { otherDateISO: other }), filePath },
-                ]),
-              ),
-            ),
-      duplicateGroups: [],
-      dismissedKeys: [],
-    }),
-    findBirthYears: () => ({ people: [], unknown: [], canAsk: false }),
-    findPrintedDates: () => {
-      const days = host.folder.days
-        .map((day) => ({ ...day, filePaths: day.filePaths.filter((file) => !isDated(file)) }))
-        .filter(({ filePaths }) => filePaths.length > 0);
-      if (days.length === 0) return [];
-      return [{ ...host.folder, days: host.folder.trust === "no" ? [] : days }];
-    },
-    applyMetadataBatch: ({
-      filePaths,
-      patch,
-    }: {
-      filePaths: string[];
-      patch: MediaMetadataPatchDTO;
-    }) => {
-      host.items = host.items.map((item) =>
-        filePaths.includes(item.filePath)
-          ? { ...item, captureDateRaw: patch.exifDateString }
-          : item,
-      );
-      const updatedItems = host.items.filter(({ filePath }) => filePaths.includes(filePath));
-      return {
-        updatedCount: filePaths.length,
-        failedCount: 0,
-        canUndoMetadata: true,
-        updatedItems,
-      };
-    },
-  };
-  window.webkit = {
-    messageHandlers: {
-      verso: {
-        postMessage: async (raw: unknown) => {
-          const { command, payload } = raw as { command: string; payload: never };
-          if (command === "applyMetadataBatch" || command === "dismissAISuggestions") {
-            sent.push([command, payload]);
-          }
-          return JSON.stringify({ ok: true, data: answers[command]?.(payload) });
-        },
-      },
-    },
-  };
+  const { rules, birthYears, deathYears } = await archive.call("getSnapshot", {});
   render(
     <FolderOverview
-      rule={{ id: "rule", folderName: "Archive" } as FolderRuleDTO}
+      rule={rules[0]}
       albums={[]}
-      lives={{ births: {}, deaths: {} } as never}
+      lives={{ birthYears, deathYears }}
       selectedSubfolderPath={null}
       language="fr"
       t={t}
       onQuickLook={() => {}}
       onOpenStudio={() => {}}
-      runCommand={async (command, payload) => {
-        sent.push([command, payload]);
-        const { trust, order } = payload as unknown as PrintedDatesFolderDTO;
-        host.folder = { ...host.folder, trust, order: order ?? host.folder.order };
-        if (order && host.folder.asksOrder) {
-          const days = host.folder.days.map((day) => ({
-            ...day,
-            datesISO: [day.datesISO[order === "dayFirst" ? 0 : 1] ?? day.datesISO[0]],
-            doubts: [],
-          }));
-          host.folder = { ...host.folder, days };
-        }
-        return { lastError: null } as AppSnapshot;
-      }}
+      runCommand={runCommand}
       onStatusNotice={(notice) => notices.push(notice)}
       onError={(message) => notices.push(message)}
     />,
   );
-  return { sent, notices };
+  return notices;
 }
+
+/** The dates that the engine still proposes, folder by folder. */
+const waiting = () =>
+  archive.call("findPrintedDates", { ruleID: archive.ruleID, relativeSubfolderPath: null });
+
+/** The date of each photo, on the disk. */
+const datesOf = (...names: string[]) =>
+  Promise.all(
+    names.map(async (name) => (await archive.photo(`Boîte/${name}`)).captureDateRaw ?? null),
+  );
 
 const dialogOf = async () => within(await screen.findByTestId("printed-dates-dialog"));
 const section = () => screen.queryByTestId("printed-dates-section");
-const choice = (trust: string | null, order: string | null = null) => [
-  "setPrintedDatesChoice",
-  { folderPath: "/archive/Boîte", trust, order },
-];
+const chosen = (region: HTMLElement) => within(region).getByRole<HTMLInputElement>("checkbox");
+
+/**
+ * Clicks as soon as the button can be used. The check and the click are one step: a new reading of
+ * the folder can disable the button again for a moment.
+ */
+const click = (button: HTMLElement) =>
+  waitFor(() => {
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+  });
+
+/** One film of July 1995, and one photo with a strange date. */
+const film = {
+  "1.jpg": "30 7 '95",
+  "2.jpg": "'95 7 30",
+  "3.jpg": "30 7 '95",
+  "4.jpg": "31 7 '05",
+};
 
 describe("the printed dates of a folder", () => {
   it("dates the photos of a whole roll in one action, without the strange dates", async () => {
-    const { sent, notices } = open(box);
+    await openBox(film);
+    await archive.write("Boîte/4.jpg", { people: ["Paul"] });
+    await archive.call("setDeathYear", { name: "Paul", year: 1999 });
+    const notices = await renderOverview();
     await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesYes));
     const dialog = await dialogOf();
@@ -194,51 +110,46 @@ describe("the printed dates of a folder", () => {
     within(days[0]).getByText(t.printedDateAlone);
     within(days[0]).getByText(fill(t.dateAfterDeath, { name: "Paul", year: 1999 }));
     within(days[1]).getByText(/« 30 7 '95 », « '95 7 30 »/);
-    const checks = dialog.getAllByRole<HTMLInputElement>("checkbox");
-    expect(checks.map(({ checked }) => checked)).toEqual([false, true]);
+    expect(days.map((day) => chosen(day).checked)).toEqual([false, true]);
 
     fireEvent.click(dialog.getByLabelText("2.jpg"));
-    expect(checks[1].indeterminate).toBe(true);
-    fireEvent.click(dialog.getByText(fill(t.printedDatesConfirm, { count: 2 })));
-    await expect.poll(() => sent.length).toBe(2);
-    expect(sent[0][1]).toMatchObject({
-      filePaths: [path("1.jpg"), path("3.jpg")],
-      patch: { exifDateString: "1995:07:30 12:00:00", iptcDateString: "19950730" },
-    });
-    expect(sent[1]).toEqual(choice("yes"));
-    await expect.poll(() => notices).toContain(fill(t.printedDatesDoneNotice, { count: 2 }));
+    expect(chosen(days[1]).indeterminate).toBe(true);
+    await click(dialog.getByText(fill(t.printedDatesConfirm, { count: 2 })));
+    await waitFor(() => expect(notices).toContain(fill(t.printedDatesDoneNotice, { count: 2 })));
+    const day = "1995:07:30 12:00:00";
+    expect(await datesOf("1.jpg", "2.jpg", "3.jpg", "4.jpg")).toEqual([day, null, day, null]);
 
     // What was left out can still be seen, or refused.
     await screen.findByText(t.printedDatesOpen);
-    fireEvent.click(
-      within(screen.getByTestId("printed-dates-section")).getByText(t.suggestionDismissAction),
-    );
-    await expect.poll(section).toBeNull();
-    await expect
-      .poll(() => sent[2])
-      .toEqual([
-        "dismissAISuggestions",
-        { keys: [`ocr_date:${path("2.jpg")}`, `ocr_date:${path("4.jpg")}`] },
-      ]);
+    expect(await waiting()).toMatchObject([{ trust: "yes", photoCount: 2 }]);
+    const card = within(screen.getByTestId("printed-dates-section"));
+    await click(card.getByText(t.suggestionDismissAction));
+    await waitFor(() => expect(section()).toBeNull());
+    await waitFor(async () => expect(await waiting()).toEqual([]));
+    expect(await datesOf("2.jpg", "4.jpg")).toEqual([null, null]);
   });
 
   it("proposes the dates only with their folder until the person answers", async () => {
-    const { sent } = open(box);
+    await openBox(film);
+    await renderOverview();
     await openTodoRow("printedDates");
     await screen.findByText(t.printedDatesYes);
     expect(screen.queryByTestId("todo-row-suggestions")).toBeNull();
 
     fireEvent.click(screen.getByText(t.printedDatesNo));
     await screen.findByText(fill(t.printedDatesHidden, { folder: "Boîte", count: 4 }));
+    expect(await waiting()).toMatchObject([{ trust: "no", days: [] }]);
     expect(screen.queryByTestId("todo-row-printedDates")).toBeNull();
     expect(screen.queryByTestId("todo-row-suggestions")).toBeNull();
-    fireEvent.click(screen.getByText(t.printedDatesChange));
+
+    await click(screen.getByText(t.printedDatesChange));
     await screen.findByText(t.printedDatesYes);
-    expect(sent).toEqual([choice("no"), choice(null)]);
+    expect(await waiting()).toMatchObject([{ trust: null, photoCount: 4 }]);
   });
 
   it("proposes each photo alone when the person asks for it", async () => {
-    open(box);
+    await openBox(film);
+    await renderOverview();
     await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesOneByOne));
     await openTodoRow("suggestions");
@@ -246,54 +157,62 @@ describe("the printed dates of a folder", () => {
     expect(bucket.getAllByText(fill(t.aiQueueApplyBatchButton, { count: 1 }))).toHaveLength(4);
     // One click for everything would not be one by one.
     expect(screen.queryByTestId("ai-queue-approve-all-safe-btn")).toBeNull();
+    expect(await waiting()).toMatchObject([{ trust: "oneByOne" }]);
   });
 
-  const unclear = {
-    datesISO: ["1994-07-05", "1994-05-07"],
-    printed: ["5 7 94"],
-    filePaths: [path("1.jpg"), path("2.jpg")],
-    doubts: [{ kind: "twoReadings" as const }],
-  };
-
   it("asks once how to read the dates of a camera", async () => {
-    const { sent } = open({ ...box, order: "unknown", asksOrder: true, days: [unclear] });
+    await openBox({ "1.jpg": "5 7 94", "2.jpg": "5 7 94", "3.jpg": "5 7 94" });
+    await renderOverview();
     await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesYes));
     let dialog = await dialogOf();
     const none = dialog.getByText<HTMLButtonElement>(fill(t.printedDatesConfirm, { count: 0 }));
     expect(none.disabled).toBe(true);
     fireEvent.click(dialog.getByText("7 mai 1994"));
-    await expect.poll(() => sent).toEqual([choice(null, "monthFirst")]);
-    await screen.findByText(fill(t.printedDatesConfirm, { count: 2 }));
+    await screen.findByText(fill(t.printedDatesConfirm, { count: 3 }));
+    expect(await waiting()).toMatchObject([{ trust: null, order: "monthFirst" }]);
+
     dialog = await dialogOf();
-    fireEvent.click(dialog.getByText(fill(t.printedDatesConfirm, { count: 2 })));
-    await expect.poll(() => sent.length).toBe(3);
-    expect(sent[1][1]).toMatchObject({ patch: { exifDateString: "1994:05:07 12:00:00" } });
+    // One photo waits, to see what the engine kept.
+    await click(dialog.getByLabelText("3.jpg"));
+    await click(dialog.getByText(fill(t.printedDatesConfirm, { count: 2 })));
+    await screen.findByText(t.printedDatesOpen);
+    const day = "1994:05:07 12:00:00";
+    expect(await datesOf("1.jpg", "2.jpg", "3.jpg")).toEqual([day, day, null]);
     // The answer about the order stays.
-    expect(sent[2]).toEqual(choice("yes", "monthFirst"));
+    expect(await waiting()).toMatchObject([{ trust: "yes", order: "monthFirst" }]);
   });
 
   it("asks for each unclear date when two cameras print in two ways", async () => {
-    const { sent } = open({ ...box, order: "mixed", days: [unclear, box.days[1]] });
+    await openBox({ "1.jpg": "5 7 94", "2.jpg": "23 5 94", "3.jpg": "5 23 94" });
+    await renderOverview();
     await openTodoRow("printedDates");
     fireEvent.click(await screen.findByText(t.printedDatesYes));
     const dialog = await dialogOf();
-    const [first] = dialog.getAllByRole("region");
-    expect(within(first).getByRole<HTMLInputElement>("checkbox").disabled).toBe(true);
-    fireEvent.click(within(first).getByText("5 juillet 1994"));
-    expect(within(first).getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
-    fireEvent.click(dialog.getByText(/^Dater/));
-    await expect.poll(() => sent.length).toBe(3);
-    expect(sent[0][1]).toMatchObject({ patch: { exifDateString: "1994:07:05 12:00:00" } });
+    const [unclear] = dialog.getAllByRole("region");
+    expect(chosen(unclear).disabled).toBe(true);
+    fireEvent.click(within(unclear).getByText("5 juillet 1994"));
+    expect(chosen(unclear).checked).toBe(true);
+    await click(dialog.getByText(fill(t.printedDatesConfirm, { count: 3 })));
+    const other = "1994:05:23 12:00:00";
+    await waitFor(async () =>
+      expect(await datesOf("1.jpg", "2.jpg", "3.jpg")).toEqual([
+        "1994:07:05 12:00:00",
+        other,
+        other,
+      ]),
+    );
   });
 });
 
-it("shows both readings of an unclear date on one photo", () => {
+it("shows both readings of an unclear date on one photo", async () => {
+  await openBox({ "1.jpg": "5 7 94" });
+  const items = [await archive.photo("Boîte/1.jpg")];
+  const { insights } = await archive.call("analyzeFolderScans", {
+    ruleID: archive.ruleID,
+    relativeSubfolderPath: null,
+  });
   const dates: string[] = [];
-  const items = [photo("1.jpg")];
-  const insights = {
-    [path("1.jpg")]: insight("1.jpg", "1994-07-05", { otherDateISO: "1994-05-07" }),
-  };
   function Card() {
     const suggestions = usePhotoSuggestions({
       selectedItems: items,

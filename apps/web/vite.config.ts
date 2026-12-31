@@ -22,6 +22,10 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
+    // The tests ask the real engine, never a stand-in.
+    globalSetup: "./test/start-engine.mjs",
+    setupFiles: "./test/setup.ts",
+    testTimeout: 20_000,
     // Otherwise, a style read as a text by `contrast.test.ts` is empty.
     css: { include: [/\.css\?raw$/] },
   },

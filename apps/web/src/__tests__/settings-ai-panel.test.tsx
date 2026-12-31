@@ -2,198 +2,89 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { SettingsModal } from "../components/SettingsModal";
 import { getCatalog } from "../i18n";
-import type { VersoIndexStatsDTO } from "../types/domain";
+import { formatBytes } from "../utils/format";
 import { APP_VERSION } from "../utils/updateChecker";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
-  delete window.webkit;
+  await archive.close();
 });
 
-describe("SettingsModal on-device AI engine panel (zero mocks)", () => {
-  it("loads local SQLite AI index stats and resets indexed faces and dismissals", async () => {
-    const invokedCommands: string[] = [];
-    let currentStats: VersoIndexStatsDTO = {
-      indexedPhotoCount: 418,
-      indexedFaceCount: 912,
-      dismissedSuggestionCount: 14,
-      databaseSizeBytes: 3_670_016,
-      activeFaceModel: "arcface-r100-ane",
-    };
+const t = getCatalog("fr");
 
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const msg = raw as { command: string };
-            invokedCommands.push(msg.command);
-            if (msg.command === "getAIIndexStats") {
-              return JSON.stringify({ ok: true, data: currentStats });
-            }
-            if (msg.command === "clearAIIndex") {
-              currentStats = {
-                indexedPhotoCount: 0,
-                indexedFaceCount: 0,
-                dismissedSuggestionCount: 0,
-                databaseSizeBytes: 0,
-                activeFaceModel: "arcface-r100-ane",
-              };
-              return JSON.stringify({ ok: true, data: currentStats });
-            }
-            if (msg.command === "getBackupStatus") {
-              return JSON.stringify({ ok: false, error: "No backup in this test" });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
+async function openSettings() {
+  const { preferences } = await archive.call("getSnapshot", {});
+  render(
+    <SettingsModal
+      t={t}
+      language="fr"
+      preferences={preferences}
+      showMenuBarExtra={true}
+      launchAtLogin={false}
+      updateState={null}
+      checkingUpdate={false}
+      onChangeLanguage={() => {}}
+      onChangePreferences={() => {}}
+      onToggleShowMenuBarExtra={() => {}}
+      onToggleLaunchAtLogin={() => {}}
+      onCheckUpdatesNow={() => {}}
+      onClose={() => {}}
+    />,
+  );
+}
 
-    const t = getCatalog("fr");
+const shown = (id: string) => screen.getByTestId(id).textContent;
+const stats = () => archive.call("getAIIndexStats", {});
 
-    render(
-      <SettingsModal
-        t={t}
-        language="fr"
-        preferences={{
-          appearance: "system",
-          textScale: "normal",
-          highContrast: false,
-          checksForUpdates: true,
-        }}
-        showMenuBarExtra={true}
-        launchAtLogin={false}
-        updateState={null}
-        checkingUpdate={false}
-        onChangeLanguage={() => {}}
-        onChangePreferences={() => {}}
-        onToggleShowMenuBarExtra={() => {}}
-        onToggleLaunchAtLogin={() => {}}
-        onCheckUpdatesNow={() => {}}
-        onClose={() => {}}
-      />,
-    );
+describe("the analysis of the photos, in the settings", () => {
+  it("counts what the index knows, then forgets all of it", async () => {
+    const files = ["a.jpg", "b.jpg", "c.jpg"];
+    archive = await openArchive(files);
+    const face = { x: 0.3, y: 0.5, width: 0.2, height: 0.2, embedding: [1, 0, 0] };
+    await archive.saveAnalysis("a.jpg", {}, [face, { ...face, x: 0.7 }]);
+    await archive.saveAnalysis("b.jpg", {});
+    const [filePath] = await archive.pathsOf(["c.jpg"]);
+    await archive.call("dismissAISuggestions", { keys: [`ocr_date:${filePath}`] });
+    const { databaseSizeBytes } = await stats();
 
-    await waitFor(() => {
-      expect(screen.getByTestId("ai-indexed-photos").textContent).toBe("418");
-    });
-
-    expect(screen.getByTestId("ai-engine-name").textContent).toContain(
-      "ArcFace-R100 Neural Engine",
-    );
-    expect(screen.getByTestId("ai-indexed-faces").textContent).toBe("912");
-    expect(screen.getByTestId("ai-dismissed-count").textContent).toBe("14");
-    expect(screen.getByTestId("ai-db-size").textContent).toBe("3,5 Mo");
+    await openSettings();
+    await waitFor(() => expect(shown("ai-indexed-photos")).toBe("2"));
+    expect(shown("ai-indexed-faces")).toBe("2");
+    expect(shown("ai-dismissed-count")).toBe("1");
+    expect(databaseSizeBytes).toBeGreaterThan(0);
+    expect(shown("ai-db-size")).toBe(formatBytes(databaseSizeBytes, "fr"));
     expect(screen.getByText(`Verso v${APP_VERSION}`)).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("ai-reset-index-btn"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("ai-indexed-photos").textContent).toBe("0");
-    });
-
-    expect(screen.getByTestId("ai-indexed-faces").textContent).toBe("0");
-    expect(screen.getByTestId("ai-dismissed-count").textContent).toBe("0");
-    expect(screen.getByTestId("ai-db-size").textContent).toBe("0 Ko");
-    expect(invokedCommands).toContain("getAIIndexStats");
-    expect(invokedCommands).toContain("getMasterFilesLocked");
-    expect(invokedCommands).toContain("clearAIIndex");
-  });
-
-  it("names the face model of Windows and says what is wrong with it", async () => {
-    let stats: VersoIndexStatsDTO = {
+    await waitFor(() => expect(shown("ai-indexed-photos")).toBe("0"));
+    expect(shown("ai-indexed-faces")).toBe("0");
+    expect(shown("ai-dismissed-count")).toBe("0");
+    expect(await stats()).toMatchObject({
       indexedPhotoCount: 0,
       indexedFaceCount: 0,
       dismissedSuggestionCount: 0,
-      databaseSizeBytes: 0,
-      activeFaceModel: "yunet-auraface-2",
-      ownFaceModel: "absent",
-    };
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) =>
-            (raw as { command: string }).command === "getAIIndexStats"
-              ? { ok: true, data: stats }
-              : { ok: false, error: "Not in this test" },
-        },
-      },
-    };
-    const t = getCatalog("en");
-    const show = async (change: Partial<VersoIndexStatsDTO>, name: string) => {
-      cleanup();
-      stats = { ...stats, ...change };
-      render(
-        <SettingsModal
-          t={t}
-          language="en"
-          preferences={{
-            appearance: "system",
-            textScale: "normal",
-            highContrast: false,
-            checksForUpdates: true,
-          }}
-          showMenuBarExtra={true}
-          launchAtLogin={false}
-          updateState={null}
-          checkingUpdate={false}
-          onChangeLanguage={() => {}}
-          onChangePreferences={() => {}}
-          onToggleShowMenuBarExtra={() => {}}
-          onToggleLaunchAtLogin={() => {}}
-          onCheckUpdatesNow={() => {}}
-          onClose={() => {}}
-        />,
-      );
-      await waitFor(() => expect(screen.getByTestId("ai-engine-name").textContent).toBe(name));
-      return screen.queryByTestId("ai-engine-problem")?.textContent;
-    };
-
-    expect(await show({}, "AuraFace")).toBeUndefined();
-    expect(await show({ ownFaceModel: "refused" }, "AuraFace")).toBe(t.settingsAIOwnModelRefused);
-    const own = { activeFaceModel: "yunet-arcface-r100-int8-2", ownFaceModel: "used" } as const;
-    expect(await show(own, t.settingsAIModelOwnArcFace)).toBeUndefined();
-    const none = { activeFaceModel: "no-face-model-1", ownFaceModel: "absent" } as const;
-    expect(await show(none, t.settingsAIModelNone)).toBe(t.settingsAIModelNoneHint);
+    });
+    // Only the index is forgotten.
+    expect(await archive.names()).toEqual(files);
   });
 
-  it("says why the original files could not be protected", async () => {
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          postMessage: async (raw: unknown) => {
-            const { command } = raw as { command: string };
-            return command === "setMasterFilesLocked"
-              ? { ok: false, error: "disk is read-only" }
-              : { ok: false, error: "Not in this test" };
-          },
-        },
-      },
-    };
-    render(
-      <SettingsModal
-        t={getCatalog("en")}
-        language="en"
-        preferences={{
-          appearance: "system",
-          textScale: "normal",
-          highContrast: false,
-          checksForUpdates: true,
-        }}
-        showMenuBarExtra={true}
-        launchAtLogin={false}
-        updateState={null}
-        checkingUpdate={false}
-        onChangeLanguage={() => {}}
-        onChangePreferences={() => {}}
-        onToggleShowMenuBarExtra={() => {}}
-        onToggleLaunchAtLogin={() => {}}
-        onCheckUpdatesNow={() => {}}
-        onClose={() => {}}
-      />,
-    );
-
-    fireEvent.click(screen.getByTestId("master-lock-switch"));
-    expect((await screen.findByRole("alert")).textContent).toContain("disk is read-only");
+  it("names the face model of this computer, and says what is wrong with it", async () => {
+    archive = await openArchive([]);
+    const { activeFaceModel, ownFaceModel } = await stats();
+    // Which one it is depends on the files of the computer.
+    const [name, problem] = {
+      "yunet-auraface-2": [
+        "AuraFace",
+        ownFaceModel === "refused" ? t.settingsAIOwnModelRefused : undefined,
+      ],
+      "yunet-arcface-r100-int8-2": [t.settingsAIModelOwnArcFace, undefined],
+      "no-face-model-1": [t.settingsAIModelNone, t.settingsAIModelNoneHint],
+    }[activeFaceModel] ?? [activeFaceModel, undefined];
+    await openSettings();
+    await waitFor(() => expect(shown("ai-engine-name")).toBe(name));
+    expect(screen.queryByTestId("ai-engine-problem")?.textContent).toBe(problem);
   });
 });

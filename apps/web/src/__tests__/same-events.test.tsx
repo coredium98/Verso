@@ -1,21 +1,27 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { versoBridge } from "../bridge/client";
 import { SameEvents, UnclearFolders } from "../components/SameEvents";
+import type { RunCommand } from "../hooks/usePhotoFiles";
+import { useSameEvents } from "../hooks/useSameEvents";
+import { useScanInsights } from "../hooks/useScanInsights";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import { useSameEvents } from "../hooks/useSameEvents";
-import type {
-  AppSnapshot,
-  EventsDTO,
-  MediaMetadataDTO,
-  PlaceChoiceDTO,
-  SharedPlaceDTO,
-} from "../types/domain";
-import { hasPhotoPlace } from "../utils/photoFields";
+import type { AppSnapshot, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
+import { albumSource } from "../utils/albums";
 import { eventName, sharedDate } from "../utils/sharedDetails";
+import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
+
+let archive: Archive | undefined;
+
+afterEach(async () => {
+  cleanup();
+  await archive?.close();
+  archive = undefined;
+});
 
 function photo(filename: string, details: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
   return {
@@ -29,11 +35,6 @@ function photo(filename: string, details: Partial<MediaMetadataDTO> = {}): Media
     ...details,
   } as MediaMetadataDTO;
 }
-
-afterEach(() => {
-  cleanup();
-  delete window.webkit;
-});
 
 function place(city: string, photoCount: number, sublocation: string | null = null) {
   return { gps: null, sublocation, city, state: null, country: null, photoCount };
@@ -69,238 +70,203 @@ describe("what the photos of an event share", () => {
   });
 });
 
-interface Shown {
-  photos: MediaMetadataDTO[];
-  sent: Array<[string, unknown]>;
+/**
+ * Four real photos of one folder, with these details. The engine groups them by itself: they show
+ * the same place, and they are side by side.
+ */
+async function openAlbum(details: MediaMetadataPatchDTO[]) {
+  const files = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"].map((name) => `Boîte/${name}`);
+  const opened = await openArchive(files);
+  archive = opened;
+  await opened.call("setGlobalPause", { paused: true });
+  for (const [index, patch] of details.entries()) await opened.write(files[index], patch);
+  for (const [index, file] of files.entries()) {
+    // The hashes are far from each other: these are four pictures, not four copies.
+    await opened.saveAnalysis(file, { dhash: 63 * 64 ** index, featurePrint: [1, 0.1, 0] });
+  }
+  // The engine reads the paper and the clothes in the pictures.
+  const folder = { ruleID: opened.ruleID, relativeSubfolderPath: null };
+  await opened.call("analyzeFolderScans", { ...folder, forceIndex: true });
+  return {
+    ...opened,
+    paths: await opened.pathsOf(files),
+    /** What the engine still proposes. */
+    waiting: async () => (await opened.call("findEvents", folder)).groups,
+    /** One detail of each photo, on the disk. */
+    each: async (detail: "captureDateRaw" | "city" | "sublocation") =>
+      (await Promise.all(files.map(opened.photo))).map((item) => item[detail] ?? null),
+  };
+}
+
+type Album = Awaited<ReturnType<typeof openAlbum>>;
+
+const runCommand: RunCommand = async (command, payload) =>
+  (await versoBridge.invoke(command, payload)) as AppSnapshot;
+
+interface SectionProps {
+  ruleID: string;
+  start: MediaMetadataDTO[];
   notices: string[];
 }
 
-function Section({ photos, sent, notices }: Shown) {
-  const [dismissedKeys, setDismissedKeys] = useState(new Set<string>());
-  const found = useSameEvents({
-    ruleID: "rule",
-    relativeSubfolderPath: null,
-    items: photos,
-    streamingMetadata: false,
-    dismissedKeys,
-    dismiss: (keys) => {
-      sent.push(["dismiss", keys]);
-      setDismissedKeys((known) => new Set([...known, ...keys]));
-    },
-  });
-  if (found.events.length === 0) return <UnclearFolders folders={found.unclearFolders} t={t} />;
+function Section({ ruleID, start, notices }: SectionProps) {
+  const [items, setItems] = useState(start);
+  const folder = { ruleID, relativeSubfolderPath: null, items, streamingMetadata: false };
+  const { dismissedKeys, dismiss } = useScanInsights(folder);
+  const found = useSameEvents({ ...folder, dismissedKeys, dismiss });
+  if (found.events.length === 0) return null;
   return (
     <SameEvents
       found={found}
       language="fr"
       t={t}
-      runCommand={async (command, payload) => {
-        sent.push([command, payload]);
-        return { lastError: null } as AppSnapshot;
-      }}
+      runCommand={runCommand}
       onQuickLook={() => {}}
-      onEdited={(_, notice) => notices.push(notice)}
+      onEdited={({ updatedItems = [] }, notice) => {
+        const updated = new Map(updatedItems.map((item) => [item.filePath, item]));
+        setItems((current) => current.map((item) => updated.get(item.filePath) ?? item));
+        notices.push(notice);
+      }}
       onStatusNotice={(notice) => notices.push(notice)}
       onError={(message) => notices.push(message)}
     />
   );
 }
 
-/** `choices` are the places that the core finds in the photos. */
-function open(
-  photos: MediaMetadataDTO[],
-  found: Partial<EventsDTO> = {},
-  { choices = [] as PlaceChoiceDTO[], isSure = true, isConfirmed = false } = {},
-) {
-  const sent: Array<[string, unknown]> = [];
-  const placeOf = (filePaths: string[]): SharedPlaceDTO | null =>
-    choices.length === 0
-      ? null
-      : {
-          choices,
-          isSure,
-          missing: photos
-            .filter((item) => !hasPhotoPlace(item) && filePaths.includes(item.filePath))
-            .map(({ filePath }) => filePath),
-        };
-  window.webkit = {
-    messageHandlers: {
-      verso: {
-        postMessage: async (raw: unknown) => {
-          const { command, payload } = raw as { command: string; payload: unknown };
-          if (!command.startsWith("find")) sent.push([command, payload]);
-          const filePaths = photos.map(({ filePath }) => filePath);
-          const group = {
-            groupID: "event-1",
-            filePaths,
-            clues: isConfirmed ? [] : ["scene", "clothes"],
-            isConfirmed,
-            place: placeOf(filePaths),
-          };
-          const answers: Record<string, unknown> = {
-            findEvents: { groups: [group], unclearFolders: [], keyPhotos: [], ...found },
-            applyMetadataBatch: { updatedCount: 1, failedCount: 0, canUndoMetadata: true },
-            answerEvent: null,
-          };
-          const data =
-            command === "findSharedPlaces"
-              ? (payload as { groups: string[][] }).groups.map(placeOf)
-              : answers[command];
-          return JSON.stringify({ ok: true, data });
-        },
-      },
-    },
-  };
+/** The events of the folder, and what the window tells the person. */
+async function renderEvents({ call, ruleID }: Album) {
   const notices: string[] = [];
-  render(<Section photos={photos} sent={sent} notices={notices} />);
-  return { sent, notices };
+  const start = await call("listFolderMedia", { ruleID });
+  render(<Section ruleID={ruleID} start={start} notices={notices} />);
+  return notices;
 }
 
-const path = (filename: string) => `/archive/Boîte/${filename}`;
+const openDialog = async (label: string) => {
+  fireEvent.click(await screen.findByText(label));
+  return within(await screen.findByTestId("same-event-dialog"));
+};
 
-const album = [
-  photo("1.jpg", { captureDateRaw: "1974:07:12 15:20:00" }),
-  photo("2.jpg"),
-  photo("3.jpg"),
-  photo("4.jpg"),
-];
+/**
+ * Clicks as soon as the button can be used. The check and the click are one step: a new reading of
+ * the folder can disable the button again for a moment.
+ */
+const click = (button: HTMLElement) =>
+  waitFor(() => {
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+  });
+
+/** Everything was written, and the section has nothing more to propose. */
+const isDone = async ({ waiting }: Album) => {
+  await waitFor(() => expect(screen.queryByTestId("same-events-section")).toBeNull());
+  await waitFor(async () => expect(await waiting()).toEqual([]));
+};
+
+const DAY = "1974:07:12 15:20:00";
+const NOON = "1974:07:12 12:00:00";
 
 it("groups the photos that the person keeps", async () => {
-  const { sent, notices } = open(album);
-  await screen.findByText("4 photo(s) · Même décor, mêmes vêtements");
-  fireEvent.click(screen.getByText(t.sameEventOpen));
-
-  const dialog = within(await screen.findByTestId("same-event-dialog"));
+  const album = await openAlbum([{ exifDateString: DAY }]);
+  const { call, paths, each } = album;
+  const notices = await renderEvents(album);
+  await screen.findByText("4 photo(s) · Même décor, même papier, côte à côte dans le dossier");
+  const dialog = await openDialog(t.sameEventOpen);
   fireEvent.click(dialog.getByLabelText("3.jpg"));
   expect(dialog.getByLabelText("3.jpg").getAttribute("aria-pressed")).toBe("false");
   dialog.getByText(fill(t.sameEventDateOption, { value: "12 juillet 1974", count: 2 }));
-  const confirm = dialog.getByText(fill(t.sameEventConfirm, { count: 3 }));
-  await expect.poll(() => (confirm as HTMLButtonElement).disabled).toBe(false);
-  const name = dialog.getByLabelText(t.albumNameLabel);
-  expect((name as HTMLInputElement).value).toBe("12 juillet 1974");
+  const name = dialog.getByLabelText<HTMLInputElement>(t.albumNameLabel);
+  expect(name.value).toBe("12 juillet 1974");
   fireEvent.change(name, { target: { value: " Au lac " } });
-  fireEvent.click(dialog.getByText(fill(t.sameEventConfirm, { count: 3 })));
+  await click(dialog.getByText(fill(t.sameEventConfirm, { count: 3 })));
 
-  await expect
-    .poll(() => sent.map(([command]) => command))
-    .toEqual(["applyMetadataBatch", "createAlbum", "answerEvent"]);
-  expect(sent[1][1]).toEqual({ name: "Au lac", filePaths: ["1.jpg", "2.jpg", "4.jpg"].map(path) });
-  expect(sent[0][1]).toMatchObject({
-    filePaths: ["2.jpg", "4.jpg"].map(path),
-    patch: { exifDateString: "1974:07:12 12:00:00" },
-  });
-  // The photo that was taken out can still belong to another event.
-  expect(sent[2][1]).toEqual({
-    filePaths: ["1.jpg", "2.jpg", "4.jpg"].map(path),
-    isSameEvent: true,
-  });
+  await isDone(album);
+  expect(await each("captureDateRaw")).toEqual([DAY, NOON, null, NOON]);
+  const { albums } = await call("getSnapshot", {});
+  expect(albums).toMatchObject([{ name: "Au lac", photoCount: 3 }]);
+  const inAlbum = await call("listFolderMedia", { ruleID: albumSource(albums[0]).id });
+  expect(inAlbum.map(({ filename }) => filename).sort()).toEqual(["1.jpg", "2.jpg", "4.jpg"]);
   expect(notices.at(-1)).toBe(fill(t.sameEventDoneNotice, { album: "Au lac", count: 2 }));
-  await expect.poll(() => screen.queryByTestId("same-events-section")).toBeNull();
+
+  // The three photos are one event from now on. The one that was taken out is not in it.
+  await call("applyMetadataBatch", { filePaths: [paths[0]], patch: { city: "Magog" } });
+  expect(await album.waiting()).toMatchObject([
+    { isConfirmed: true, filePaths: [paths[0], paths[1], paths[3]] },
+  ]);
 });
 
 it("never proposes again what the person refused", async () => {
-  const { sent } = open(album);
-  fireEvent.click(await screen.findByText(t.suggestionDismissAction));
-  await expect
-    .poll(() => sent)
-    .toEqual([
-      ["answerEvent", { filePaths: album.map(({ filePath }) => filePath), isSameEvent: false }],
-    ]);
-  expect(screen.queryByTestId("same-events-section")).toBeNull();
+  const album = await openAlbum([{ exifDateString: DAY }]);
+  await renderEvents(album);
+  await click(await screen.findByText(t.suggestionDismissAction));
+  await isDone(album);
+  expect(await album.each("captureDateRaw")).toEqual([DAY, null, null, null]);
+  expect((await album.call("getSnapshot", {})).albums).toEqual([]);
 });
 
-it("says why nothing is proposed when the order of the photos does not help", async () => {
-  open(album, { groups: [], unclearFolders: ["Boîte", ""] });
-  await screen.findByText(
-    fill(t.sameEventsUnclear, { folders: `Boîte, ${t.sameEventsThisFolder}` }),
-  );
-  expect(screen.queryByText(t.sameEventsSubtitle)).toBeNull();
-  expect(screen.queryByText(t.sameEventOpen)).toBeNull();
-});
+describe("the folders without any proposal", () => {
+  it("says why nothing is proposed when the order of the photos does not help", () => {
+    render(<UnclearFolders folders={["Boîte", ""]} t={t} />);
+    const folders = `Boîte, ${t.sameEventsThisFolder}`;
+    expect(screen.getByText(fill(t.sameEventsUnclear, { folders }))).toBeTruthy();
+  });
 
-it("names a few folders and counts the others", async () => {
-  open(album, { groups: [], unclearFolders: ["A", "B", "C", "D", "E"] });
-  const others = fill(t.sameEventsOtherFolders, { count: 2 });
-  await screen.findByText(fill(t.sameEventsUnclear, { folders: `A, B, C, ${others}` }));
+  it("names a few folders and counts the others", () => {
+    render(<UnclearFolders folders={["A", "B", "C", "D", "E"]} t={t} />);
+    const others = fill(t.sameEventsOtherFolders, { count: 2 });
+    const folders = `A, B, C, ${others}`;
+    expect(screen.getByText(fill(t.sameEventsUnclear, { folders }))).toBeTruthy();
+  });
 });
 
 describe("the place of an event", () => {
-  const trip = [
-    photo("1.jpg", { city: "Magog" }),
-    photo("2.jpg", { city: "Percé" }),
-    photo("3.jpg"),
-    photo("4.jpg"),
-  ];
-  const openDialog = async (label: string) => {
-    fireEvent.click(await screen.findByText(label));
-    return within(await screen.findByTestId("same-event-dialog"));
-  };
-  const click = async (button: HTMLElement) => {
-    await expect.poll(() => (button as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(button);
-  };
-  const edits = (sent: Array<[string, unknown]>) =>
-    sent.filter(([command]) => command === "applyMetadataBatch").map(([, edit]) => edit);
-
   it("chooses nothing when the photos have different places", async () => {
-    const { sent } = open(
-      trip,
-      {},
-      { choices: [place("Magog", 1), place("Percé", 1)], isSure: false },
-    );
+    const album = await openAlbum([{ city: "Magog" }, { city: "Percé" }]);
+    await renderEvents(album);
     const dialog = await openDialog(t.sameEventOpen);
     await dialog.findByText(t.sameEventPlacesDiffer);
-    const none = dialog.getByLabelText(t.sameEventNoPlace) as HTMLInputElement;
-    expect(none.checked).toBe(true);
+    expect(dialog.getByLabelText<HTMLInputElement>(t.sameEventNoPlace).checked).toBe(true);
     await click(dialog.getByText(fill(t.sameEventConfirm, { count: 4 })));
-    await expect.poll(() => sent.at(-1)?.[0]).toBe("answerEvent");
-    expect(edits(sent)).toEqual([]);
     // The confirmed event does not ask for a place again.
-    expect(sent).toContainEqual([
-      "dismiss",
-      ["3.jpg", "4.jpg"].map((f) => `pred_place:${path(f)}`),
-    ]);
+    await isDone(album);
+    expect(await album.each("city")).toEqual(["Magog", "Percé", null, null]);
   });
 
   it("gives the place that the person chose, only to the photos without one", async () => {
-    const { sent } = open(
-      trip,
-      {},
-      { choices: [place("Magog", 1), place("Percé", 1)], isSure: false },
-    );
+    const album = await openAlbum([{ city: "Magog" }, { city: "Percé" }]);
+    await renderEvents(album);
     const dialog = await openDialog(t.sameEventOpen);
     fireEvent.click(await dialog.findByLabelText("Percé · 1 photo(s)"));
     await click(dialog.getByText(fill(t.sameEventConfirm, { count: 4 })));
-    await expect.poll(() => sent.at(-1)?.[0]).toBe("answerEvent");
-    expect(edits(sent)).toMatchObject([
-      { filePaths: ["3.jpg", "4.jpg"].map(path), patch: { city: "Percé" } },
-    ]);
-    expect(sent.map(([command]) => command)).not.toContain("dismiss");
+    await isDone(album);
+    expect(await album.each("city")).toEqual(["Magog", "Percé", "Percé", "Percé"]);
   });
 
   it("proposes what a wide and a close place share, and leaves the closer one to the person", async () => {
-    const choices = [place("Magog", 2), place("Magog", 1, "Chalet")];
-    const { sent } = open(trip, {}, { choices });
+    const album = await openAlbum([{ city: "Magog" }, { city: "Magog", sublocation: "Chalet" }]);
+    await renderEvents(album);
     const dialog = await openDialog(t.sameEventOpen);
-    const wide = (await dialog.findByLabelText("Magog · 2 photo(s)")) as HTMLInputElement;
+    const wide = await dialog.findByLabelText<HTMLInputElement>("Magog · 2 photo(s)");
     expect(wide.checked).toBe(true);
     dialog.getByLabelText("Chalet, Magog · 1 photo(s)");
     await click(dialog.getByText(fill(t.sameEventConfirm, { count: 4 })));
-    await expect.poll(() => edits(sent)).toMatchObject([{ patch: { city: "Magog" } }]);
+    await isDone(album);
+    expect(await album.each("city")).toEqual(["Magog", "Magog", "Magog", "Magog"]);
+    expect(await album.each("sublocation")).toEqual([null, "Chalet", null, null]);
   });
 
   it("completes a confirmed event that got a place since", async () => {
-    const { sent } = open(trip, {}, { choices: [place("Magog", 2)], isConfirmed: true });
+    const album = await openAlbum([]);
+    await album.call("answerEvent", { filePaths: album.paths, isSameEvent: true });
+    await album.write("Boîte/1.jpg", { city: "Magog" });
+    await album.write("Boîte/2.jpg", { city: "Magog" });
+    await renderEvents(album);
     await screen.findByText(fill(t.sameEventConfirmed, { count: 2 }));
     const dialog = await openDialog(t.sameEventCompleteOpen);
     expect(dialog.queryByText(t.sameEventAlbumOption)).toBeNull();
     fireEvent.click(dialog.getByLabelText("4.jpg"));
     await click(dialog.getByText(t.sameEventCompleteConfirm));
-    await expect
-      .poll(() => sent.map(([command]) => command))
-      .toEqual(["applyMetadataBatch", "dismiss"]);
-    expect(edits(sent)).toMatchObject([{ filePaths: [path("3.jpg")], patch: { city: "Magog" } }]);
-    expect(sent[1][1]).toEqual([`pred_place:${path("4.jpg")}`]);
-    await expect.poll(() => screen.queryByTestId("same-events-section")).toBeNull();
+    // The photo that was taken out stays as it is, and is not asked about again.
+    await isDone(album);
+    expect(await album.each("city")).toEqual(["Magog", "Magog", "Magog", null]);
   });
 });

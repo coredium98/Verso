@@ -4,14 +4,61 @@ import { splitInitialContactName } from "../components/CreateContactModal";
 import { FaceTagModal } from "../components/FaceTagModal";
 import { PeopleClusterBanner } from "../components/PeopleClusterBanner";
 import { getCatalog } from "../i18n";
-import type { CreateContactPayloadDTO, MediaMetadataDTO } from "../types/domain";
+import { hasAppleServices } from "../utils/platform";
+import { faceThumbUrl } from "../utils/thumbUrl";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(() => {
+const t = getCatalog("fr");
+
+let archive: Archive;
+
+afterEach(async () => {
   cleanup();
-  delete window.webkit;
+  await archive?.close();
 });
 
-describe("Create Apple Contact directly from Verso (v1.10.0, zero mocks)", () => {
+const place = { x: 0.48, y: 0.35, width: 0.18, height: 0.22 };
+const valueOf = (id: string) => screen.getByTestId<HTMLInputElement>(id).value;
+
+async function open(file: string) {
+  archive = await openArchive([file]);
+  await archive.call("setGlobalPause", { paused: true });
+  return archive.photo(file);
+}
+
+/** The window to name a face that was already found on the photo. */
+async function openFaces() {
+  const photo = await open("1995/lise.jpg");
+  const face = { ...place, id: "face-1", name: "", source: "vision" };
+  render(
+    <FaceTagModal
+      photo={{ ...photo, faceRegions: [face] }}
+      knownPeople={[]}
+      t={t}
+      onClose={() => {}}
+      onSave={async () => {}}
+    />,
+  );
+  return photo;
+}
+
+function nameFace(name: string) {
+  const input = screen.getByPlaceholderText(t.faceModalNamePlaceholder);
+  fireEvent.change(input, { target: { value: name } });
+}
+
+/**
+ * The engine of the tests never writes in the contacts of the computer: it refuses, as on Windows.
+ * The window says so and stays open, and the name is not a contact.
+ */
+async function isRefused(name: string) {
+  fireEvent.click(screen.getByTestId("create-contact-submit-btn"));
+  await screen.findByText(/only available on macOS/);
+  expect(screen.getByTestId("create-contact-modal")).toBeTruthy();
+  expect(await archive.call("searchContacts", { query: name })).toEqual([]);
+}
+
+describe("a new contact for a face", () => {
   it("splits initial names cleanly into given and family names", () => {
     expect(splitInitialContactName("Lise Tremblay")).toEqual({
       givenName: "Lise",
@@ -27,217 +74,72 @@ describe("Create Apple Contact directly from Verso (v1.10.0, zero mocks)", () =>
     });
   });
 
-  it("creates an Apple Contact with face portrait crop directly from FaceTagModal when contact does not exist", async () => {
-    const createdPayloads: CreateContactPayloadDTO[] = [];
+  // Windows has no Apple Contacts, so nothing is offered there.
+  describe.runIf(hasAppleServices())("where Apple Contacts exists", () => {
+    it("is filled with the name and the face, and tells when it was refused", async () => {
+      const photo = await openFaces();
+      nameFace("Lise Tremblay");
+      fireEvent.click(await screen.findByTestId("face-modal-create-contact-btn"));
 
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          async postMessage(message: unknown) {
-            const req = message as { command: string; payload?: Record<string, unknown> };
-            if (req.command === "searchContacts") {
-              return JSON.stringify({ ok: true, data: [] });
-            }
-            if (req.command === "createContact") {
-              const p = req.payload as unknown as CreateContactPayloadDTO;
-              createdPayloads.push(p);
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  created: true,
-                  alreadyExists: false,
-                  displayName: `${p.givenName} ${p.familyName ?? ""}`.trim(),
-                  contactIdentifier: "cn-contact-001",
-                  error: null,
-                },
-              });
-            }
-            return JSON.stringify({ ok: true, data: [] });
-          },
-        },
-      },
-    };
+      await screen.findByTestId("create-contact-modal");
+      expect(valueOf("create-contact-given-input")).toBe("Lise");
+      expect(valueOf("create-contact-family-input")).toBe("Tremblay");
+      const portrait = screen.getByAltText<HTMLImageElement>("Lise");
+      expect(portrait.src).toBe(faceThumbUrl(photo, place, 144));
+      const nickname = screen.getByTestId("create-contact-nickname-input");
+      fireEvent.change(nickname, { target: { value: "Tante Lise" } });
 
-    const photo: MediaMetadataDTO = {
-      filePath: "/archive/1995/lise.tif",
-      filename: "lise.tif",
-      mediaKind: "photo",
-      fileSizeBytes: 2_048_000,
-      modifiedAtUnixMs: 1_700_000_000_000,
-      faceRegions: [
-        {
-          id: "face-1",
-          name: "",
-          x: 0.48,
-          y: 0.35,
-          width: 0.18,
-          height: 0.22,
-          source: "vision",
-        },
-      ],
-      isCloudEvicted: false,
-      metadataLoaded: true,
-    };
-
-    render(
-      <FaceTagModal
-        photo={photo}
-        knownPeople={[]}
-        t={getCatalog("fr")}
-        onClose={() => {}}
-        onSave={async () => {}}
-      />,
-    );
-
-    const t = getCatalog("fr");
-    const nameInput = screen.getByPlaceholderText(t.faceModalNamePlaceholder);
-    fireEvent.change(nameInput, { target: { value: "Lise Tremblay" } });
-
-    const createBtn = await screen.findByTestId("face-modal-create-contact-btn");
-    fireEvent.click(createBtn);
-
-    const modal = await screen.findByTestId("create-contact-modal");
-    expect(modal).toBeTruthy();
-
-    expect((screen.getByTestId("create-contact-given-input") as HTMLInputElement).value).toBe(
-      "Lise",
-    );
-    expect((screen.getByTestId("create-contact-family-input") as HTMLInputElement).value).toBe(
-      "Tremblay",
-    );
-
-    fireEvent.change(screen.getByTestId("create-contact-nickname-input"), {
-      target: { value: "Tante Lise" },
+      await isRefused("Lise");
+      // What was typed is still there, to try again.
+      expect(valueOf("create-contact-nickname-input")).toBe("Tante Lise");
+      expect(screen.queryByText(/Contact Apple « Lise Tremblay »/)).toBeNull();
     });
 
-    fireEvent.click(screen.getByTestId("create-contact-submit-btn"));
+    it("is not offered for someone who already is a contact", async () => {
+      await openFaces();
+      const card = "BEGIN:VCARD\nVERSION:3.0\nFN:Lise Tremblay\nEND:VCARD\n";
+      const file = await archive.writeText("contacts.vcf", card);
+      await archive.host("useContactsFile", file);
 
-    await waitFor(() => {
-      expect(createdPayloads.length).toBe(1);
+      nameFace("Lise Trem");
+      await screen.findByText("Lise Tremblay");
+      expect(screen.getByTestId("face-modal-create-contact-btn")).toBeTruthy();
+      nameFace("Lise Tremblay");
+      await waitFor(() => expect(screen.queryByTestId("face-modal-create-contact-btn")).toBeNull());
     });
-    expect(createdPayloads[0]).toMatchObject({
-      givenName: "Lise",
-      familyName: "Tremblay",
-      nickname: "Tante Lise",
-      photoFilePath: "/archive/1995/lise.tif",
-      faceCrop: { x: 0.48, y: 0.35, width: 0.18, height: 0.22 },
+
+    it("is offered while an unknown face receives a name", async () => {
+      const photo = await open("1995/oncle.jpg");
+      const embedding = Array.from({ length: 512 }, (_, index) => (index === 0 ? 1 : 0));
+      await archive.saveAnalysis("1995/oncle.jpg", {}, [{ ...place, embedding }]);
+      render(
+        <PeopleClusterBanner
+          ruleID={archive.ruleID}
+          relativeSubfolderPath={null}
+          items={[photo]}
+          streamingMetadata={false}
+          knownPeopleNames={[]}
+          t={t}
+          onQuickLook={() => {}}
+          onBatchApplied={() => {}}
+          onError={(message) => {
+            throw new Error(message);
+          }}
+        />,
+      );
+      fireEvent.click(await screen.findByText(t.peopleClusterWhoIsThis));
+      const name = await screen.findByPlaceholderText(t.peopleClusterNamePlaceholder);
+      fireEvent.focus(name);
+      fireEvent.change(name, { target: { value: "Marc Gagnon" } });
+      fireEvent.mouseDown(await screen.findByTestId("cluster-create-contact-btn"));
+
+      await screen.findByTestId("create-contact-modal");
+      expect(valueOf("create-contact-given-input")).toBe("Marc");
+      expect(valueOf("create-contact-family-input")).toBe("Gagnon");
+      expect(screen.getByAltText<HTMLImageElement>("Marc").src).toBe(
+        faceThumbUrl(photo, place, 144),
+      );
+      await isRefused("Marc");
     });
-    expect(await screen.findByText(/Contact Apple « Lise Tremblay » créé/i)).toBeTruthy();
-  });
-
-  it("offers creating a missing Apple Contact inside PeopleClusterBanner unknown cluster naming", async () => {
-    const createdPayloads: CreateContactPayloadDTO[] = [];
-
-    const photo: MediaMetadataDTO = {
-      filePath: "/archive/1995/oncle.tif",
-      filename: "oncle.tif",
-      mediaKind: "photo",
-      fileSizeBytes: 1_500_000,
-      modifiedAtUnixMs: 1_700_000_000_000,
-      isCloudEvicted: false,
-      metadataLoaded: true,
-    };
-
-    window.webkit = {
-      messageHandlers: {
-        verso: {
-          async postMessage(message: unknown) {
-            const req = message as { command: string; payload?: Record<string, unknown> };
-            if (req.command === "analyzeFolderPeople") {
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  engineName: "arcface-r100-ane",
-                  isBiometricModelLoaded: true,
-                  indexedPhotoCount: 1,
-                  totalLocalPhotoCount: 1,
-                  knownSuggestions: [],
-                  unknownClusters: [
-                    {
-                      clusterID: "cluster-1",
-                      distinctPhotoCount: 1,
-                      averageSimilarityPct: 92,
-                      faces: [
-                        {
-                          id: "f1",
-                          dismissKey: "cluster:f1",
-                          filePath: photo.filePath,
-                          filename: photo.filename,
-                          relativeFolder: "1995",
-                          modifiedAtUnixMs: 1_700_000_000_000,
-                          similarityPct: 92,
-                          faceRegion: {
-                            id: "f1",
-                            name: "",
-                            x: 0.5,
-                            y: 0.4,
-                            width: 0.2,
-                            height: 0.2,
-                            source: "arcface-r100-ane",
-                          },
-                        },
-                      ],
-                    },
-                  ],
-                },
-              });
-            }
-            if (req.command === "searchContacts") {
-              return JSON.stringify({ ok: true, data: [] });
-            }
-            if (req.command === "createContact") {
-              const p = req.payload as unknown as CreateContactPayloadDTO;
-              createdPayloads.push(p);
-              return JSON.stringify({
-                ok: true,
-                data: {
-                  created: true,
-                  alreadyExists: false,
-                  displayName: `${p.givenName} ${p.familyName ?? ""}`.trim(),
-                  contactIdentifier: "cn-contact-002",
-                  error: null,
-                },
-              });
-            }
-            return JSON.stringify({ ok: true, data: {} });
-          },
-        },
-      },
-    };
-
-    const t = getCatalog("fr");
-    render(
-      <PeopleClusterBanner
-        ruleID="rule-1"
-        relativeSubfolderPath={null}
-        items={[photo]}
-        streamingMetadata={false}
-        knownPeopleNames={[]}
-        t={t}
-        onQuickLook={() => {}}
-        onBatchApplied={() => {}}
-        onError={() => {}}
-      />,
-    );
-
-    const whoBtn = await screen.findByText(t.peopleClusterWhoIsThis);
-    fireEvent.click(whoBtn.closest("button") ?? whoBtn);
-
-    const clusterInput = await screen.findByPlaceholderText(t.peopleClusterNamePlaceholder);
-    fireEvent.focus(clusterInput);
-    fireEvent.change(clusterInput, { target: { value: "Marc Gagnon" } });
-
-    const createOption = await screen.findByTestId("cluster-create-contact-btn");
-    fireEvent.mouseDown(createOption);
-
-    const submitBtn = await screen.findByTestId("create-contact-submit-btn");
-    fireEvent.click(submitBtn);
-
-    await waitFor(() => {
-      expect(createdPayloads.length).toBe(1);
-    });
-    expect(createdPayloads[0].givenName).toBe("Marc");
-    expect(createdPayloads[0].familyName).toBe("Gagnon");
-    expect(createdPayloads[0].photoFilePath).toBe(photo.filePath);
   });
 });

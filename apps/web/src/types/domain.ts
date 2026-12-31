@@ -1,4 +1,4 @@
-import type { SearchToken } from "../utils/mediaSearch";
+import type { SearchSuggestion, SearchToken } from "../utils/photoSearch";
 
 export type MediaKind = "photo" | "video" | "other";
 export type RuleTargetMode = "subfolders" | "directFolder";
@@ -649,6 +649,26 @@ export interface AlbumSearchDTO {
   text: string;
   tokens: SearchToken[];
   filter: PhotoFilterID;
+}
+
+/** Which photos of a folder or of an album to show, and in which order. */
+export interface PhotoViewPayload {
+  ruleID: string;
+  relativeSubfolderPath?: string | null;
+  /** Only these photos, such as those of a person. */
+  among?: string[] | null;
+  search: AlbumSearchDTO;
+  sort: "name" | "date" | "place" | "people" | "rating" | "modified" | "size";
+  isDescending: boolean;
+  /** Keeps the photos of each subfolder together. */
+  groupsFolders: boolean;
+}
+
+export interface PhotoViewDTO {
+  sections: Array<{ folder: string; filePaths: string[] }>;
+  /** How many photos each filter would show. */
+  counts: Record<PhotoFilterID, number>;
+  suggestions: SearchSuggestion[];
 }
 
 export interface AlbumDTO {

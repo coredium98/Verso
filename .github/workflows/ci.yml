@@ -26,13 +26,13 @@ jobs:
       - name: Install web dependencies
         run: npm ci
 
-      - name: Format, lint, typecheck, test, and build web UI
+      # Its tests run the real engine, so they are with the ones of Rust.
+      - name: Format, lint, typecheck, and build web UI
         run: |
           npm run hygiene
           npm run format:check
           npm run lint
           npm run typecheck
-          npm test
           npm run build
 
   verify-macos-swift:
@@ -108,3 +108,12 @@ jobs:
 
       - name: Test Rust cross-platform core
         run: cargo test --workspace --locked
+
+      # One run shows the problems of both.
+      - name: Install web dependencies
+        if: ${{ !cancelled() }}
+        run: npm ci
+
+      - name: Test the web interface with the real engine
+        if: ${{ !cancelled() }}
+        run: npm test

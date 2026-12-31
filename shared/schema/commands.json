@@ -18,6 +18,7 @@
     "updateWindow",
     "inspectMedia",
     "listFolderMedia",
+    "viewPhotos",
     "applyMetadataBatch",
     "undoMetadataBatch",
     "quickLookMedia",
