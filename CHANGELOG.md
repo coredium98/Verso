@@ -2,6 +2,22 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.43.0] - 2026-12-31
+
+### Added
+
+- **The photos to date or to locate first.** A new row of the list "To do" shows up to 5 photos where one answer helps the most: one for each big event where no photo has a date, or where none has a place.
+  - Verso shows the photo that is the easiest to recognize: the one with the most people you named, then with the most faces. A blurred photo is left aside when the event has a sharp one.
+  - The other photos of the event are under it. Click one to see it large and to answer for it instead.
+  - Verso only asks for what is missing: "When?", "Where?", or both.
+  - After your answer, the window "Same event" opens. Nothing is written in the other photos before you agree. Then the next photo comes by itself.
+  - "I don't know" goes to the next photo, and Verso does not ask about this event again.
+- When no event is clear, or when each one already has a date and a place, the row does not appear.
+
+### Fixed
+
+- The events of a folder are read again when a photo receives a date, as they already were for a place.
+
 ## [1.42.0] - 2026-12-31
 
 ### Changed

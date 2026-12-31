@@ -82,7 +82,7 @@ function open(folder: PrintedDatesFolderDTO, photos = ["1.jpg", "2.jpg", "3.jpg"
     host.items.some((item) => item.filePath === filePath && item.captureDateRaw);
   const answers: Record<string, (payload: never) => unknown> = {
     listFolderMedia: () => host.items,
-    findEvents: () => ({ groups: [], unclearFolders: [] }),
+    findEvents: () => ({ groups: [], unclearFolders: [], keyPhotos: [] }),
     analyzeFolderPeople: () => ({ knownSuggestions: [], unknownClusters: [] }),
     dismissAISuggestions: () => ({ dismissedCount: 1 }),
     analyzeFolderScans: () => ({

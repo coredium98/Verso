@@ -472,3 +472,86 @@ button.overview-kpi-card:not(:disabled):hover {
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
+
+/* The photo to date or to locate first */
+.key-photo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.key-photo-pictures {
+  display: flex;
+  flex: 1 1 300px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.key-photo-shown {
+  height: 300px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--color-bg-input);
+  cursor: zoom-in;
+}
+
+.key-photo-shown img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.key-photo-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.key-photo-strip button {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--color-bg-input);
+  cursor: pointer;
+}
+
+.key-photo-strip button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.key-photo-strip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.key-photo-questions {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.key-photo-question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.key-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

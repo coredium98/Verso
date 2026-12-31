@@ -22,6 +22,7 @@ import { isTodo } from "../../utils/todo";
 import { firstRows, orderRows, type TodoRowID } from "../../utils/todoRows";
 import { BirthYears } from "../BirthYears";
 import { FaceGroups } from "../people/FaceGroups";
+import { KeyPhotos } from "../KeyPhotos";
 import { isWaiting, PrintedDates, PrintedDatesAnswered } from "../PrintedDates";
 import { Retouches } from "../review/Retouches";
 import { Suggestions } from "../review/Suggestions";
@@ -100,6 +101,12 @@ export function FolderTodo({
   const waitingFolders = printedDates.folders.filter(isWaiting);
   const printed = waitingFolders.flatMap(({ days }) => days.flatMap(({ photos }) => photos));
   const inEvents = sameEvents.events.flatMap(({ photos }) => photos);
+  const keyPhotos = sameEvents.key.photos;
+  /** The last answer is still being checked. */
+  const checked = sameEvents.key.checked;
+  const ofKeyPhotos = (keyPhotos.length > 0 || !checked ? keyPhotos : [checked]).flatMap(
+    ({ event }) => event.photos,
+  );
   const faces = people.groups.flatMap((group) => group.faces);
   const withoutBirth = [...births.people.map(({ name }) => name), ...births.withoutContact];
   const birthKeys = new Set(withoutBirth.map((name) => name.toLowerCase()));
@@ -119,6 +126,7 @@ export function FolderTodo({
   const counts: Record<TodoRowID, number> = {
     impossibleDate: impossible.length,
     printedDates: countPhotos(pathsOf(printed)),
+    keyPhotos: countPhotos(pathsOf(ofKeyPhotos)),
     sameEvents: countPhotos(pathsOf(inEvents)),
     faces: countPhotos(faces.map(({ filePath }) => filePath)),
     births: ofBirths.length,
@@ -165,6 +173,28 @@ export function FolderTodo({
               onEdited={onEdited}
               onAnswered={showPrintedAnswer}
               onDismiss={scans.dismiss}
+            />
+          ),
+        };
+      case "keyPhotos":
+        return {
+          icon: "calendar",
+          title: fill(t.keyPhotosTitle, { count: Math.max(keyPhotos.length, 1) }),
+          detail: fill(t.keyPhotosDetail, { count }),
+          imageUrl: thumb(
+            keyPhotos.flatMap(({ filePath, event }) =>
+              event.photos.filter((photo) => photo.filePath === filePath),
+            ),
+          ),
+          actionLabel: t.todoOpen,
+          panel: (
+            <KeyPhotos
+              {...shared}
+              found={sameEvents}
+              language={language}
+              runCommand={runCommand}
+              onEdited={onEdited}
+              onStatusNotice={onStatusNotice}
             />
           ),
         };

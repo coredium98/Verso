@@ -80,7 +80,7 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
           const answers: Record<string, unknown> = {
             listFolderMedia: photos,
             analyzeFolderScans: { insights: {}, duplicateGroups: [], dismissedKeys: [] },
-            findEvents: { groups: [], unclearFolders: [] },
+            findEvents: { groups: [], unclearFolders: [], keyPhotos: [] },
             findBirthYears: { people: [], unknown: [], canAsk: false },
             analyzeFolderPeople: { knownSuggestions: [], unknownClusters: [] },
           };

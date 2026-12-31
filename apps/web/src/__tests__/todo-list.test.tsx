@@ -28,6 +28,7 @@ afterEach(() => {
 const NONE: Record<TodoRowID, number> = {
   impossibleDate: 0,
   printedDates: 0,
+  keyPhotos: 0,
   sameEvents: 0,
   faces: 0,
   births: 0,
@@ -40,6 +41,7 @@ describe("the order of the rows", () => {
     const counts = {
       impossibleDate: 1,
       printedDates: 12,
+      keyPhotos: 30,
       sameEvents: 40,
       faces: 25,
       births: 3,
@@ -50,13 +52,15 @@ describe("the order of the rows", () => {
     expect(order).toEqual([
       "impossibleDate",
       "sameEvents",
+      "keyPhotos",
       "faces",
       "printedDates",
       "births",
       "suggestions",
       "retouches",
     ]);
-    expect(firstRows(order)).toEqual(order.slice(0, 5));
+    // Five rows, and the birth years.
+    expect(firstRows(order)).toEqual(order.slice(0, 6));
     expect(orderRows(NONE)).toEqual([]);
   });
 
@@ -127,7 +131,7 @@ function open(photos: MediaMetadataDTO[], insights: Record<string, unknown> = {}
   const answers: Record<string, unknown> = {
     listFolderMedia: photos,
     analyzeFolderScans: { insights, duplicateGroups: [], dismissedKeys: [] },
-    findEvents: { groups: [], unclearFolders: [] },
+    findEvents: { groups: [], unclearFolders: [], keyPhotos: [] },
     findBirthYears: { people: [], unknown: [], canAsk: false },
     findPrintedDates: [],
     findSharedPlaces: [],

@@ -2,6 +2,7 @@
 export type TodoRowID =
   | "impossibleDate"
   | "printedDates"
+  | "keyPhotos"
   | "sameEvents"
   | "faces"
   | "births"
@@ -12,6 +13,7 @@ export type TodoRowID =
 const LEVELS: Record<TodoRowID, number> = {
   impossibleDate: 1,
   printedDates: 2,
+  keyPhotos: 2,
   sameEvents: 2,
   faces: 2,
   births: 2,

@@ -760,7 +760,7 @@ class NativeOrPreviewTransport implements BridgeTransport {
         } as BridgeCommandMap[K]["result"];
       }
       case "findEvents":
-        return { groups: [], unclearFolders: [] } as BridgeCommandMap[K]["result"];
+        return { groups: [], unclearFolders: [], keyPhotos: [] } as BridgeCommandMap[K]["result"];
       case "findBirthYears":
         return {
           people: [],

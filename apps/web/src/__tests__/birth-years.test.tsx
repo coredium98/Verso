@@ -55,7 +55,7 @@ function open(first: BirthYearsDTO, asked: BirthYearsDTO | null = first) {
   const notices: string[] = [];
   const answers: Record<string, (payload: { ask?: boolean }) => unknown> = {
     listFolderMedia: () => [photo],
-    findEvents: () => ({ groups: [], unclearFolders: [] }),
+    findEvents: () => ({ groups: [], unclearFolders: [], keyPhotos: [] }),
     findPrintedDates: () => [],
     analyzeFolderPeople: () => ({ knownSuggestions: [], unknownClusters: [] }),
     analyzeFolderScans: () => ({ insights: {}, duplicateGroups: [], dismissedKeys: [] }),

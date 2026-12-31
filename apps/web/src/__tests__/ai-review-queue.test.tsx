@@ -60,7 +60,10 @@ describe("the suggestions and the touch-ups of a folder", () => {
               return JSON.stringify({ ok: true, data: photos });
             }
             if (req.command === "findEvents") {
-              return JSON.stringify({ ok: true, data: { groups: [], unclearFolders: [] } });
+              return JSON.stringify({
+                ok: true,
+                data: { groups: [], unclearFolders: [], keyPhotos: [] },
+              });
             }
             if (req.command === "findBirthYears") {
               return JSON.stringify({ ok: true, data: { people: [], unknown: [], canAsk: false } });

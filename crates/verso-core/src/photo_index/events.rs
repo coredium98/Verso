@@ -5,6 +5,7 @@
 //! away. The person always confirms: a wrong group costs a click, never a date.
 
 use super::event_model;
+use super::key_photos::{find_key_photos, KeyPhoto};
 use super::look::Look;
 use super::people::{region_of, tells_people_apart, Limits};
 use super::setting::Setting;
@@ -79,6 +80,8 @@ pub struct Events {
     /// Folders where nothing is proposed because the order of the photos does not help: they were
     /// mixed, or they all come from one event.
     pub unclear_folders: Vec<String>,
+    /// The photos to date or to locate first.
+    pub key_photos: Vec<KeyPhoto>,
 }
 
 /// The days when a photo can have been taken, counted from a fixed day.
@@ -334,16 +337,20 @@ pub fn find_events(
     index: &PhotoIndex,
     photos: &[MediaMetadataDTO],
 ) -> Result<Events, String> {
-    let mut events = group_events(index, photos, Shown::Unsettled)?;
-    events.groups.extend(confirmed_events(index, photos)?);
-    // First what saves the most work.
+    let Grouped { groups, unclear_folders } = group_events(index, photos)?;
     let by_path: HashMap<&str, &MediaMetadataDTO> =
         photos.iter().map(|photo| (photo.file_path.as_str(), photo)).collect();
-    events.groups.sort_by_cached_key(|event| {
+    // A whole folder where nothing is known has nothing to share yet, but one answer can serve it.
+    let every_event = groups.iter().map(|(event, _)| event.clone()).collect();
+    let key_photos = find_key_photos(index, &by_path, every_event)?;
+    let unsettled = groups.into_iter().filter_map(|(event, is_settled)| (!is_settled).then_some(event));
+    let mut groups: Vec<EventGroup> = unsettled.chain(confirmed_events(index, photos)?).collect();
+    // First what saves the most work.
+    groups.sort_by_cached_key(|event| {
         let members = event.file_paths.iter().filter_map(|path| by_path.get(path.as_str()).copied());
         Reverse((missing_details(members), event.file_paths.len()))
     });
-    Ok(events)
+    Ok(Events { groups, unclear_folders, key_photos })
 }
 
 /// The confirmed events where some photos can still receive a place.
@@ -418,8 +425,8 @@ pub(super) fn same_event<'a>(
     if beside.len() < FEWEST_PHOTOS {
         return Ok(Vec::new());
     }
-    let groups = group_events(index, &beside, Shown::All)?.groups;
-    let Some(group) = groups.iter().find(|group| group.file_paths.contains(&target.file_path)) else {
+    let groups = group_events(index, &beside)?.groups;
+    let Some((group, _)) = groups.iter().find(|(group, _)| group.file_paths.contains(&target.file_path)) else {
         return Ok(Vec::new());
     };
     let members: HashSet<&String> = group.file_paths.iter().collect();
@@ -429,27 +436,31 @@ pub(super) fn same_event<'a>(
     Ok(photos.iter().filter(is_other).collect())
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Shown {
-    All,
-    /// Without the groups where nothing is left to do.
-    Unsettled,
+struct Grouped {
+    /// Each event, with `true` when its photos have nothing to give to each other.
+    groups: Vec<(EventGroup, bool)>,
+    unclear_folders: Vec<String>,
 }
 
-fn group_events(
+/// The faces that the analysis found in some photos, with the model that found them.
+pub(super) fn known_faces(
     index: &PhotoIndex,
-    photos: &[MediaMetadataDTO],
-    shown: Shown,
-) -> Result<Events, String> {
+    paths: &[&str],
+) -> Result<(String, HashMap<String, Vec<DetectedFace>>), String> {
+    let models = paths.iter().map(|path| index.model_of(path));
+    let model = models.filter_map(Result::transpose).next().transpose()?.unwrap_or_default();
+    let faces = index.faces(&model, paths)?;
+    Ok((model, faces))
+}
+
+fn group_events(index: &PhotoIndex, photos: &[MediaMetadataDTO]) -> Result<Grouped, String> {
     let answers = index.event_answers()?;
     let was_answered = |photo: &MediaMetadataDTO| answers.contains_key(&photo.file_path);
     let photos = without_copies(index, photos)?;
     let paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
     let (prints, scans) = (index.feature_prints(&paths)?, index.scans(&paths)?);
     let (looks, settings) = (index.looks(&paths)?, index.settings(&paths)?);
-    let models = paths.iter().map(|path| index.model_of(path));
-    let model = models.filter_map(Result::transpose).next().transpose()?.unwrap_or_default();
-    let faces = index.faces(&model, &paths)?;
+    let (model, faces) = known_faces(index, &paths)?;
 
     let examples = index.some_feature_prints(300)?;
     let mut ranks: HashMap<&str, usize> = HashMap::new();
@@ -500,15 +511,15 @@ fn group_events(
     let compared = group(&comparer, &others).into_iter();
     let compared: Vec<_> = compared.filter(|members| is_sure(&comparer, members)).collect();
 
-    let is_useful = |members: &Vec<usize>| {
-        members.len() >= FEWEST_PHOTOS
-            && (shown == Shown::All || !is_settled(&comparer, members, &ranks))
+    let is_event = |members: &&Vec<usize>| members.len() >= FEWEST_PHOTOS;
+    let event = |members: &Vec<usize>, clues| {
+        (event_of(&comparer, members, clues), is_settled(&comparer, members, &ranks))
     };
-    let learned = found.groups.iter().filter(|members| is_useful(members));
-    let learned = learned.map(|members| event_of(&comparer, members, clues_in_order(members)));
-    let compared = compared.iter().filter(|members| is_useful(members));
-    let compared = compared.map(|members| event_of(&comparer, members, clues_of(&comparer, members)));
-    Ok(Events { groups: learned.chain(compared).collect(), unclear_folders: found.unclear_folders })
+    let learned = found.groups.iter().filter(is_event);
+    let learned = learned.map(|members| event(members, clues_in_order(members)));
+    let compared = compared.iter().filter(is_event);
+    let compared = compared.map(|members| event(members, clues_of(&comparer, members)));
+    Ok(Grouped { groups: learned.chain(compared).collect(), unclear_folders: found.unclear_folders })
 }
 
 #[derive(Default)]
@@ -673,13 +684,16 @@ fn is_settled(comparer: &Comparer, members: &[usize], sizes: &HashMap<&str, usiz
         && missing_details(photos()) == 0
 }
 
+pub(super) fn has_date(photo: &MediaMetadataDTO) -> bool {
+    photo.capture_date_raw.as_ref().is_some_and(|date| !date.trim().is_empty())
+}
+
 /// Dates and places that some photos can give to the others.
 fn missing_details<'a>(photos: impl Iterator<Item = &'a MediaMetadataDTO>) -> usize {
-    let is_filled = |text: &Option<String>| text.as_ref().is_some_and(|t| !t.trim().is_empty());
     let (mut count, mut dates, mut places) = (0, 0, 0);
     for photo in photos {
         count += 1;
-        dates += usize::from(is_filled(&photo.capture_date_raw));
+        dates += usize::from(has_date(photo));
         places += usize::from(has_place(photo));
     }
     [dates, places].into_iter().filter(|known| *known > 0).map(|known| count - known).sum()
@@ -978,7 +992,8 @@ mod tests {
         // Each photo is followed by one of another event.
         let mixed = read_box(&test, |number| number * 7 % 30);
         let events = find_events(&test.index, &mixed).unwrap();
-        assert_eq!(events, Events { groups: Vec::new(), unclear_folders: vec!["Box".into()] });
+        let unclear_folders = vec!["Box".into()];
+        assert_eq!(events, Events { unclear_folders, ..Default::default() });
     }
 
     #[test]

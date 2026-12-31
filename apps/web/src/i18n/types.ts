@@ -682,6 +682,16 @@ export interface TranslationCatalog {
   printedDatesDoneNotice: string;
   suggestionUnclearDateLabel: string;
   clueProofPrinted: string;
+  keyPhotosTitle: string;
+  keyPhotosDetail: string;
+  keyPhotoDateReason: string;
+  keyPhotoPlaceReason: string;
+  keyPhotoBothReason: string;
+  keyPhotoOthers: string;
+  keyPhotoOthersHint: string;
+  keyPhotoSave: string;
+  keyPhotoUnknown: string;
+  keyPhotoSaved: string;
   sameEventsHeading: string;
   sameEventsSubtitle: string;
   sameEventsUnclear: string;
