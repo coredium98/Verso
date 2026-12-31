@@ -11,7 +11,7 @@ All notable changes to Verso are documented in this file.
 
 ### Changed
 
-- On Windows, the photos are read once more, in the background. The faces, the names and your answers stay. The installer is about 95 MB larger.
+- On Windows, the photos are read once more, in the background. The faces, the names and your answers stay. The installer is about 75 MB larger.
 - Each Windows installer is now installed and started on a computer of GitHub before it is offered: Verso has to read a photo there with its own files.
 
 ### Not measured
