@@ -529,8 +529,9 @@ impl RuleBook {
         let mut photos =
             self.known_photos(&request.rule_id, request.relative_subfolder_path.as_deref());
         if let Some(among) = &request.among {
-            let among: HashSet<&str> = among.iter().map(String::as_str).collect();
-            photos.retain(|photo| among.contains(photo.file_path.as_str()));
+            // On Windows, `/` and `\` lead to the same file.
+            let among: HashSet<&Path> = among.iter().map(Path::new).collect();
+            photos.retain(|photo| among.contains(Path::new(&photo.file_path)));
         }
         // What the scans show only helps to find a word.
         let (choices, language) = self.read(|state| (state.printed_dates(), state.ui_language.clone()));

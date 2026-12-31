@@ -109,8 +109,11 @@ jobs:
       - name: Test Rust cross-platform core
         run: cargo test --workspace --locked
 
+      # One run shows the problems of both.
       - name: Install web dependencies
+        if: ${{ !cancelled() }}
         run: npm ci
 
       - name: Test the web interface with the real engine
+        if: ${{ !cancelled() }}
         run: npm test
