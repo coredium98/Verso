@@ -90,16 +90,16 @@ jobs:
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs
 
-      - name: Cache the face models
+      - name: Cache the local models
         uses: actions/cache@v6
         with:
           path: |
-            .cache/face-models/macos
-            .cache/face-models/windows
-          key: face-models-${{ runner.os }}-${{ hashFiles('scripts/fetch-face-models.mjs', 'third-party/face-models/**') }}
+            .cache/local-models/macos
+            .cache/local-models/windows
+          key: local-models-${{ runner.os }}-${{ hashFiles('scripts/fetch-local-models.mjs', 'third-party/local-models/**') }}
 
-      - name: Fetch the bundled face models
-        run: node scripts/fetch-face-models.mjs
+      - name: Fetch the bundled local models
+        run: node scripts/fetch-local-models.mjs
 
       - name: Prepare frontend dist placeholder for Tauri context
         shell: bash

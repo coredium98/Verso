@@ -16,7 +16,31 @@ const HUES: usize = 12;
 /// Each hue counts once when it is dark and once when it is light.
 pub(super) const COLORS_SIZE: usize = GREYS + HUES * 2;
 
-/// What the host saw. Only macOS can tell it today.
+/// The model that read a photo. The numbers of two models cannot be compared.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SettingModel {
+    /// Apple Vision, through the host of macOS.
+    #[default]
+    Vision,
+    /// SigLIP 2, for the systems that have no such model.
+    Siglip2,
+}
+
+impl SettingModel {
+    /// Change one with every change of its results, so that the photos are read again.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Vision => "apple-vision-2",
+            Self::Siglip2 => "siglip2-base-int8-1",
+        }
+    }
+
+    pub(super) fn of(id: &str) -> Option<Self> {
+        [Self::Vision, Self::Siglip2].into_iter().find(|model| model.id() == id)
+    }
+}
+
+/// What the host of macOS saw. The other systems use `local_scenes`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingReading {
@@ -37,8 +61,9 @@ pub struct SettingReading {
 /// Empty when the photo could not be read, so that it is not read again each time.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Setting {
-    /// A unit vector.
-    pub(super) whole: Vec<f32>,
+    pub(super) model: SettingModel,
+    /// The vector as the model gave it. The one of Vision is a unit vector.
+    pub(crate) whole: Vec<f32>,
     /// Whole numbers take four times less room, and give the same groups.
     pub(super) step: f32,
     pub(super) parts: Vec<i8>,
@@ -51,20 +76,40 @@ impl Setting {
         let read = || {
             let picture = RgbImage::from_raw(PICTURE_SIDE, PICTURE_SIDE, reading.picture)?;
             let people = GrayImage::from_raw(PEOPLE_SIDE, PEOPLE_SIDE, reading.people)?;
-            let highest = reading.parts.iter().fold(0.0f32, |most, value| most.max(value.abs()));
-            let is_complete = reading.parts.len().is_multiple_of(PARTS) && highest > 0.0;
-            is_complete.then(|| {
-                let step = highest / f32::from(i8::MAX);
-                let parts = reading.parts.iter().map(|value| (value / step).round() as i8);
-                Self {
-                    whole: l2_normalize(&reading.whole),
-                    step,
-                    parts: parts.collect(),
-                    colors: colors_around(&picture, &people),
-                }
-            })
+            let colors = colors_around(&picture, &people);
+            let whole = l2_normalize(&reading.whole);
+            Self::complete(SettingModel::Vision, whole, &reading.parts, colors)
         };
         read().unwrap_or_default()
+    }
+
+    /// Nothing tells where the people are, so the colors are those of the whole photo.
+    pub(crate) fn from_siglip2(whole: Vec<f32>, parts: &[f32], picture: &RgbImage) -> Self {
+        let small =
+            image::imageops::resize(picture, PICTURE_SIDE, PICTURE_SIDE, FilterType::CatmullRom);
+        let colors = colors_around(&small, &GrayImage::new(PEOPLE_SIDE, PEOPLE_SIDE));
+        let model = SettingModel::Siglip2;
+        Self::complete(model, whole, parts, colors).unwrap_or_else(|| Self::unreadable(model))
+    }
+
+    /// For a photo that `model` could not open.
+    pub(super) fn unreadable(model: SettingModel) -> Self {
+        Self { model, ..Self::default() }
+    }
+
+    fn complete(
+        model: SettingModel,
+        whole: Vec<f32>,
+        parts: &[f32],
+        colors: Vec<f32>,
+    ) -> Option<Self> {
+        let highest = parts.iter().fold(0.0f32, |most, value| most.max(value.abs()));
+        let is_complete = parts.len().is_multiple_of(PARTS) && highest > 0.0;
+        is_complete.then(|| {
+            let step = highest / f32::from(i8::MAX);
+            let parts = parts.iter().map(|value| (value / step).round() as i8).collect();
+            Self { model, whole, step, parts, colors }
+        })
     }
 }
 

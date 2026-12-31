@@ -5,8 +5,9 @@
 //! suggestions a person refused cannot be guessed. All of it follows the photos when Verso moves them.
 
 use super::look::{Look, CLOTHES_SIZE};
-use super::setting::Setting;
+use super::setting::{Setting, SettingModel};
 use super::IndexStats;
+use crate::local_scenes::read_setting;
 use crate::metadata::{file_stat_ms, FaceRegion, MediaMetadataDTO};
 use crate::sidecar;
 use crate::thumbnails::open_upright;
@@ -22,7 +23,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 const ANALYSIS_TABLES: &str = "
     CREATE TABLE photos (
@@ -168,6 +169,9 @@ pub struct PhotoAnalysis {
     /// Added later by `study_look` when the host did not look for it.
     #[serde(skip)]
     pub look: Option<Look>,
+    /// `None` when nothing could read it. The host of macOS gives it later.
+    #[serde(skip)]
+    pub setting: Option<Setting>,
 }
 
 pub struct PhotoIndex {
@@ -335,7 +339,7 @@ impl PhotoIndex {
                     "INSERT INTO faces (photo_id, position, x, y, width, height, embedding)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 )?;
-                for PhotoAnalysis { photo, scan, faces, look } in analyses {
+                for PhotoAnalysis { photo, scan, faces, look, setting } in analyses {
                     let values = params![
                         photo.path,
                         photo.file_size as i64,
@@ -368,6 +372,9 @@ impl PhotoIndex {
                     }
                     if let Some(look) = look {
                         save_look(&transaction, &photo.path, look)?;
+                    }
+                    if let Some(setting) = setting {
+                        save_setting(&transaction, &photo.path, setting)?;
                     }
                 }
             }
@@ -410,11 +417,18 @@ impl PhotoIndex {
         self.missing(paths, sql)
     }
 
-    /// The analyzed photos whose setting was never read.
-    pub fn without_setting(&self, paths: &[&str]) -> Result<Vec<String>, String> {
-        let sql = "SELECT EXISTS (SELECT 1 FROM settings WHERE photo_id = id) FROM photos
-                   WHERE path = ?1";
-        self.missing(paths, sql)
+    /// The analyzed photos whose setting was never read by `model`.
+    pub fn without_setting(
+        &self,
+        model: SettingModel,
+        paths: &[&str],
+    ) -> Result<Vec<String>, String> {
+        let sql = format!(
+            "SELECT EXISTS (SELECT 1 FROM settings WHERE photo_id = id AND settings.model = '{}')
+             FROM photos WHERE path = ?1",
+            model.id()
+        );
+        self.missing(paths, &sql)
     }
 
     /// The paths of analyzed photos for which `sql` says no.
@@ -449,35 +463,35 @@ impl PhotoIndex {
 
     /// Without effect when the photo is not in the index anymore.
     pub fn save_setting(&self, path: &str, setting: &Setting) -> Result<(), String> {
-        let parts: Vec<u8> = setting.parts.iter().map(|part| part.cast_unsigned()).collect();
-        self.run(|connection| {
-            connection.execute(
-                "INSERT OR REPLACE INTO settings (photo_id, whole, step, parts, colors)
-                 SELECT id, ?2, ?3, ?4, ?5 FROM photos WHERE path = ?1",
-                params![
-                    path,
-                    bytes_of(&setting.whole),
-                    setting.step,
-                    parts,
-                    bytes_of(&setting.colors)
-                ],
-            )?;
-            Ok(())
-        })
+        self.run(|connection| save_setting(connection, path, setting))
+    }
+
+    /// Reads the setting of a photo that was already analyzed, with the model that comes with the
+    /// app.
+    pub fn study_setting(&self, path: &str) -> Result<(), String> {
+        let study = || open_upright(Path::new(path)).map(|picture| read_setting(&picture)).transpose();
+        // An unusual picture says nothing, and must not be opened again each time.
+        let setting = catch_unwind(study).unwrap_or(Ok(None))?;
+        let setting = setting.unwrap_or_else(|| Setting::unreadable(SettingModel::Siglip2));
+        self.save_setting(path, &setting)
     }
 
     pub fn settings(&self, paths: &[&str]) -> Result<HashMap<String, Setting>, String> {
-        let sql = "SELECT whole, step, parts, colors FROM settings
+        let sql = "SELECT whole, step, parts, colors, settings.model FROM settings
                    JOIN photos ON photos.id = photo_id WHERE path = ?1";
-        self.find_each(paths, sql, |row| {
+        let settings = self.find_each(paths, sql, |row| {
             let parts = row.get_ref(2)?.as_blob()?;
-            Ok(Setting {
+            // Another version of Verso may have used a model that this one does not know.
+            let Some(model) = SettingModel::of(row.get_ref(4)?.as_str()?) else { return Ok(None) };
+            Ok(Some(Setting {
+                model,
                 whole: floats(row, 0)?,
                 step: row.get(1)?,
                 parts: parts.iter().map(|part| part.cast_signed()).collect(),
                 colors: floats(row, 3)?,
-            })
-        })
+            }))
+        })?;
+        Ok(settings.into_iter().filter_map(|(path, setting)| Some((path, setting?))).collect())
     }
 
     /// Feature prints of photos taken here and there in the whole index.
@@ -825,6 +839,13 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     if version < 7 {
         transaction.execute_batch(SETTINGS_TABLE)?;
     }
+    if version < 8 {
+        // Only Vision read the settings until then.
+        transaction.execute_batch(&format!(
+            "ALTER TABLE settings ADD COLUMN model TEXT NOT NULL DEFAULT '{}';",
+            SettingModel::Vision.id()
+        ))?;
+    }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
     if has_first_version {
@@ -878,6 +899,24 @@ fn save_look(connection: &Connection, path: &str, look: &Look) -> rusqlite::Resu
         "INSERT OR REPLACE INTO looks (photo_id, border, is_monochrome, clothes)
          SELECT id, ?2, ?3, ?4 FROM photos WHERE path = ?1",
         params![path, look.border, look.is_monochrome, bytes_of(&look.clothes.concat())],
+    )?;
+    Ok(())
+}
+
+/// Without effect when the photo is not in the index anymore.
+fn save_setting(connection: &Connection, path: &str, setting: &Setting) -> rusqlite::Result<()> {
+    let parts: Vec<u8> = setting.parts.iter().map(|part| part.cast_unsigned()).collect();
+    connection.execute(
+        "INSERT OR REPLACE INTO settings (photo_id, model, whole, step, parts, colors)
+         SELECT id, ?2, ?3, ?4, ?5, ?6 FROM photos WHERE path = ?1",
+        params![
+            path,
+            setting.model.id(),
+            bytes_of(&setting.whole),
+            setting.step,
+            parts,
+            bytes_of(&setting.colors)
+        ],
     )?;
     Ok(())
 }

@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/**
+ * Starts the real Verso, as a person would after the installation, and checks that it reads a
+ * photo with the files that came with it, without preparing anything to send. The tests of the code
+ * cannot see a file that is missing from the installer.
+ *
+ * Usage: node scripts/check-installed-app.mjs <Verso.exe>
+ * It needs an account where Verso was never used: it writes its settings, then removes them.
+ */
+
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const PHOTO = path.resolve(import.meta.dirname, "../apps/desktop-tauri/tests/drawn-face.jpg");
+const IDENTIFIER = "io.github.coredium98.Verso";
+const LONGEST_WAIT_MS = 120_000;
+const EXPECTED = { model: "yunet-auraface-1", faces: 1, setting: "siglip2-base-int8-1" };
+/** They must be the copies of Verso: a computer may have none, or older ones. */
+const LIBRARIES = [
+  "onnxruntime.dll",
+  "msvcp140.dll",
+  "msvcp140_1.dll",
+  "vcruntime140.dll",
+  "vcruntime140_1.dll",
+];
+
+const isWindows = process.platform === "win32";
+const library = path.join(os.homedir(), "Library");
+const settings = path.join(
+  isWindows ? process.env.APPDATA : path.join(library, "Application Support"),
+  IDENTIFIER,
+);
+const caches = path.join(
+  isWindows ? process.env.LOCALAPPDATA : path.join(library, "Caches"),
+  IDENTIFIER,
+);
+/** ONNX Runtime makes this folder when its telemetry is on, even for one message. */
+const telemetry = path.join(
+  path.dirname(isWindows ? caches : settings),
+  "Microsoft/DeveloperTools/.onnxruntime",
+);
+/** On the machines of GitHub, ONNX Runtime turns its telemetry off by itself: Verso must do it. */
+const environment = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^(CI|TF_BUILD|GITHUB_ACTIONS)$/i.test(name)),
+);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What Verso wrote about the photo, or nothing yet. */
+function readIndex() {
+  const file = path.join(caches, "verso-index.sqlite");
+  if (!fs.existsSync(file)) return undefined;
+  let index;
+  try {
+    index = new DatabaseSync(file, { readOnly: true });
+    const row = index
+      .prepare(
+        `SELECT photos.model, settings.model AS setting,
+           (SELECT count(*) FROM faces WHERE photo_id = photos.id) AS faces
+         FROM photos LEFT JOIN settings ON settings.photo_id = photos.id
+         WHERE photos.model IS NOT NULL`,
+      )
+      .get();
+    return row && { ...row };
+  } catch (error) {
+    // Verso may be making the file at this moment.
+    return void (readIndex.lastError = error);
+  } finally {
+    index?.close();
+  }
+}
+
+function lookAt(pid) {
+  const script = `$p = Get-Process -Id ${pid}
+    @{ title = $p.MainWindowTitle; files = @($p.Modules | ForEach-Object FileName) } | ConvertTo-Json`;
+  return JSON.parse(execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }));
+}
+
+async function waitFor(what, read, isRunning) {
+  const end = Date.now() + LONGEST_WAIT_MS;
+  while (Date.now() < end) {
+    if (!isRunning()) throw new Error(`Verso stopped while waiting for ${what}`);
+    const found = read();
+    if (found) return found;
+    await pause(500);
+  }
+  throw new Error(
+    `Nothing after ${LONGEST_WAIT_MS / 1000} s: ${what} ${readIndex.lastError ?? ""}`,
+  );
+}
+
+const program = path.resolve(process.argv[2]);
+for (const folder of [settings, caches, telemetry]) {
+  if (fs.existsSync(folder)) throw new Error(`This account was already used: ${folder}`);
+}
+const temporary = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "verso-check-")));
+const album = path.join(temporary, "Album");
+fs.mkdirSync(path.join(album, "Family"), { recursive: true });
+fs.copyFileSync(PHOTO, path.join(album, "Family", "photo.jpg"));
+fs.mkdirSync(settings, { recursive: true });
+fs.writeFileSync(
+  path.join(settings, "state-v1.json"),
+  JSON.stringify({
+    preferences: { checksForUpdates: false },
+    rules: [{ id: "check", folderPath: album }],
+  }),
+);
+
+const verso = spawn(program, {
+  cwd: temporary,
+  env: environment,
+  stdio: ["ignore", "inherit", "inherit"],
+});
+const stopped = new Promise((resolve) => verso.once("exit", resolve));
+let failure;
+verso.once("error", (error) => (failure = error));
+try {
+  const isRunning = () => !failure && verso.exitCode === null;
+  const found = await waitFor("the analysis of the photo", readIndex, isRunning);
+  console.log("Verso read the photo:", found);
+  for (const [name, expected] of Object.entries(EXPECTED)) {
+    if (found[name] !== expected) throw new Error(`${name}: ${found[name]}, not ${expected}`);
+  }
+  if (fs.existsSync(telemetry)) throw new Error(`The telemetry is on: ${telemetry}`);
+  console.log("ONNX Runtime prepared nothing to send.");
+  if (isWindows) {
+    const { title } = await waitFor(
+      "the window",
+      () => [lookAt(verso.pid)].find((seen) => seen.title),
+      isRunning,
+    );
+    console.log("Its window is open:", title);
+    const { files } = lookAt(verso.pid);
+    const own = path.join(path.dirname(program), "local-models").toLowerCase();
+    for (const name of LIBRARIES) {
+      const file = path.join(own, name);
+      if (!files.some((loaded) => loaded.toLowerCase() === file)) {
+        const others = files.filter((loaded) => path.win32.basename(loaded).toLowerCase() === name);
+        throw new Error(`${name} was not loaded from ${own}: ${others.join(", ") || "absent"}`);
+      }
+    }
+    console.log("Its libraries are its own copies:", LIBRARIES.join(", "));
+  }
+} finally {
+  if (failure) console.error(failure);
+  verso.kill();
+  await Promise.race([stopped, pause(10_000)]);
+  const options = { recursive: true, force: true, maxRetries: 10, retryDelay: 500 };
+  for (const folder of [temporary, settings, caches]) fs.rmSync(folder, options);
+}

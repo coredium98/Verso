@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Fetches ONNX Runtime and the two face models that Verso bundles on Windows, and refuses
+ * Fetches ONNX Runtime and the three open models that Verso bundles on Windows, and refuses
  * anything whose checksum is not the one written here.
  *
- * Usage: node scripts/fetch-face-models.mjs [macos|windows]   (default: the current platform)
+ * Usage: node scripts/fetch-local-models.mjs [macos|windows]   (default: the current platform)
  * The macOS files only serve to run the tests on a Mac.
  */
 
@@ -13,8 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const CACHE = path.join(ROOT, ".cache", "face-models");
-const NOTICES = path.join(ROOT, "third-party", "face-models");
+const CACHE = path.join(ROOT, ".cache", "local-models");
+const NOTICES = path.join(ROOT, "third-party", "local-models");
 
 const RUNTIME = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0";
 const RUNTIMES = {
@@ -38,6 +38,10 @@ const YUNET = {
 const AURAFACE = {
   url: "https://huggingface.co/fal/AuraFace-v1/resolve/af6d057c9b0ec4071d4c49c80e3539258798b609/glintr100.onnx",
   sha256: "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60",
+};
+const SIGLIP2 = {
+  url: "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_int8.onnx",
+  sha256: "0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70",
 };
 /** AuraFace once its numbers are stored on 16 bits. */
 const AURAFACE_16_BITS = "0f752b0dcf677b45a22da0038c8e2035a853748f1a650ccaa7fb6543481ae0cc";
@@ -223,8 +227,8 @@ if (fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === version) {
 fs.mkdirSync(CACHE, { recursive: true });
 const staging = fs.mkdtempSync(path.join(CACHE, "unpack-"));
 try {
-  const [archive, yunet, auraface] = await Promise.all(
-    [runtime, YUNET, AURAFACE].map((file) => download(file)),
+  const [archive, yunet, auraface, siglip2] = await Promise.all(
+    [runtime, YUNET, AURAFACE, SIGLIP2].map((file) => download(file)),
   );
   const archiveFile = path.join(staging, path.basename(runtime.url));
   fs.writeFileSync(archiveFile, archive);
@@ -246,10 +250,11 @@ try {
   }
   for (const [from, name] of copies) fs.copyFileSync(from, path.join(destination, name));
   fs.writeFileSync(path.join(destination, "yunet.onnx"), yunet);
+  fs.writeFileSync(path.join(destination, "siglip2.onnx"), siglip2);
   const smaller = check("AuraFace on 16 bits", storeOn16Bits(auraface), AURAFACE_16_BITS);
   fs.writeFileSync(path.join(destination, "auraface.onnx"), smaller);
   fs.writeFileSync(stamp, version);
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
 }
-console.log(`The face models are ready in ${path.relative(ROOT, destination)}`);
+console.log(`The local models are ready in ${path.relative(ROOT, destination)}`);

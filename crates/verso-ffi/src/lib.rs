@@ -16,7 +16,7 @@ use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::naming::{classify_media, MediaKind};
 use verso_core::photo_index::{
     analyze_people, analyze_scans, find_similar_photos, PhotoAnalysis, PhotoStamp, Setting,
-    SettingReading,
+    SettingModel, SettingReading,
 };
 use verso_core::photo_library::PhotoLibrary;
 use verso_core::places::search_places;
@@ -199,7 +199,7 @@ impl VersoCore {
             "photosWithoutSetting" => {
                 let paths: Vec<String> = parse(payload)?;
                 let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-                answer(index.without_setting(&paths)?)
+                answer(index.without_setting(SettingModel::Vision, &paths)?)
             }
             "saveSetting" => {
                 let request: SaveSettingRequest = parse(payload)?;

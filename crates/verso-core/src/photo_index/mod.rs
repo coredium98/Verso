@@ -24,7 +24,7 @@ pub use scans::{
     SimilarPhoto, SimilarPhotos,
 };
 pub use season::SeasonSign;
-pub use setting::{Setting, SettingReading};
+pub use setting::{Setting, SettingModel, SettingReading};
 pub use store::{DetectedFace, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
 
 use crate::metadata::MediaMetadataDTO;

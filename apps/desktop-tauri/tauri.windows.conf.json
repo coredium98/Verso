@@ -3,7 +3,7 @@
   "bundle": {
     "resources": {
       "../../.cache/exiftool/windows": "exiftool",
-      "../../.cache/face-models/windows": "face-models"
+      "../../.cache/local-models/windows": "local-models"
     }
   }
 }

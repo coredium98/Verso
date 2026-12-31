@@ -5,6 +5,7 @@ Each class does what the app would have to do: prepare the picture, run the mode
 import json
 import os
 
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # Before the import, or a message is sent.
 import numpy as np
 import onnxruntime as ort
 from PIL import Image

@@ -31,15 +31,16 @@ The trials that are still going on, failures included, are in [`research/`](../r
 | Windows with YuNet and the 8-bit ArcFace                     | 88.0 % | 92.2 %                 |
 | Mac, 1.35.0                                                  | 84.1 % | 81.2 %                 |
 
-**What it says.** Windows gains a lot in both roles. YuNet and AuraFace are in the app since 1.36.0, SigLIP 2 is not yet. A Mac keeps Apple Vision for the events, where SigLIP 2 finds 7.5 points fewer links, and ArcFace for the faces.
+**What it says.** Windows gains a lot in both roles. YuNet and AuraFace are in the app since 1.36.0, SigLIP 2 since 1.37.0. A Mac keeps Apple Vision for the events, where SigLIP 2 finds 7.5 points fewer links, and ArcFace for the faces.
 
 **Limits.**
 
-- The file of ArcFace is under Apache 2.0, but the photos it learned from were for non-commercial research only. So Windows does not come with it. It is still in the Mac app, and will leave it: see [the architecture](architecture.md#faces-on-windows).
+- The file of ArcFace is under Apache 2.0, but the photos it learned from were for non-commercial research only. So Windows does not come with it. It is still in the Mac app, and will leave it: see [the architecture](architecture.md#open-models-on-windows).
 - With 20 years between two photos, there are 64 pairs from 15 famous people. ArcFace may have seen them while it learned.
+- Of 97 photos where SigLIP 2 saw snow, 95 were taken from November to April, or six months apart in the southern half of the world. They come from 11 people.
 - Photos with several faces were left out, and nobody is under 18.
 - Speed and memory were measured on a Mac only, not on a PC.
-- The app was compared with the study on the faces of training: it finds as many pairs, with as many errors. The year of a photo without a date was not measured again with these faces.
+- The app was compared with the study on the faces of training: it finds as many pairs, with as many errors. On the events of training, it finds 25.3 % of the links with 5.1 % wrong, against 26.8 % and 4.9 % for the study with the same model: one shade of difference in a pixel already changes the numbers of the 8-bit file. These photos taught the model, so these figures only compare the two programs. The year of a photo without a date was not measured again with these faces.
 
 The plan, the changes and everything printed are in [`research/7-open-models`](../research/7-open-models/PROTOCOL.md).
 

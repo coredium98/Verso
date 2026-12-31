@@ -1,5 +1,6 @@
 use crate::grouping::l2_normalize;
 use crate::local_faces::{face_model, read_faces, rotation_to_upright};
+use crate::local_scenes::{can_read_settings, read_setting};
 use crate::metadata::FaceRegion;
 use crate::photo_index::{Look, PhotoAnalysis, PhotoScan, PhotoStamp};
 use crate::scan_restoration::classify_color_cast_image;
@@ -474,7 +475,10 @@ pub fn analyze_photo(photo: PhotoStamp) -> Option<PhotoAnalysis> {
         feature_print: extract_scene_feature_print(&img),
     };
     let look = Some(Look::of(&img, scan.rotation_deg, &faces));
-    Some(PhotoAnalysis { photo, scan, faces, look })
+    let setting = can_read_settings().then(|| read_setting(&img)).and_then(|read| {
+        read.inspect_err(|error| eprintln!("The setting could not be read: {error}")).ok()
+    });
+    Some(PhotoAnalysis { photo, scan, faces, look, setting })
 }
 
 #[cfg(test)]

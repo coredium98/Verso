@@ -7,6 +7,8 @@ pub mod daemon;
 pub mod grouping;
 pub mod inventory_export;
 pub mod local_faces;
+mod local_models;
+pub mod local_scenes;
 pub mod metadata;
 pub mod metadata_engine;
 pub mod naming;
