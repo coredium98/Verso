@@ -6,7 +6,7 @@ import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import type { AppSnapshot, PreferencesDTO } from "../types/domain";
-import { forgetAllDrafts } from "../utils/draftStorage";
+import { closeDrafts } from "../utils/draftStorage";
 import { openArchive, type Archive } from "./archive";
 
 let archive: Archive;
@@ -14,7 +14,7 @@ let archive: Archive;
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  forgetAllDrafts();
+  closeDrafts();
   await archive?.close();
 });
 

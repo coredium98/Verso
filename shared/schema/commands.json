@@ -61,6 +61,8 @@
     "findEventPlace",
     "findSharedDetails",
     "readDates",
+    "getDrafts",
+    "saveDraft",
     "readStory",
     "findKnownPlaces",
     "suggestPhotoDetails",

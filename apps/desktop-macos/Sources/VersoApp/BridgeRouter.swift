@@ -57,10 +57,15 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
              "viewPhotos", "estimatePhotoDate", "findEvents", "answerEvent", "findEventPlace", "findSharedDetails", "findPrintedDates",
-             "readDates", "readStory", "findKnownPlaces", "suggestPhotoDetails", "suggestFolderDetails", "findDateProblems",
+             "readDates", "getDrafts", "readStory", "findKnownPlaces", "suggestPhotoDetails", "suggestFolderDetails", "findDateProblems",
              "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
              "saveCroppedCopy", "setBackupOptions", "findLostPhotos", "restorePhotos", "getContactList", "clearContacts", "getQuestionnaires":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
+
+        case "saveDraft":
+            let answer = try await folders.forward(command, payload: payload.json())
+            await daemon.drafts.reload()
+            return encodeSuccess(answer)
 
         // The answer is the new state of the app, which the interface then shows.
         case "dismissError", "updateRule", "removeRule", "setSubfolderOverride", "removeSubfolderOverride",

@@ -45,7 +45,7 @@ struct AppText: Equatable, Sendable {
     var exportPhotosMessage: String {
         text(
             "Choose a destination folder for exported share-ready photos (master originals stay untouched).",
-            "Choisis le dossier où exporter les copies prêtes à partager (tes fichiers maîtres restent intacts)."
+            "Choisissez le dossier où exporter les copies prêtes à partager (vos fichiers maîtres restent intacts)."
         )
     }
 
@@ -430,7 +430,7 @@ struct AppText: Equatable, Sendable {
     private func message(for failure: CreateContactFailure) -> String {
         switch failure {
         case .nameMissing:
-            text("Please enter at least a first name.", "Saisis au moins un prénom.")
+            text("Please enter at least a first name.", "Saisissez au moins un prénom.")
         case let .notSaved(detail):
             text("Could not create Apple Contact: \(detail)", "Impossible de créer le contact Apple : \(detail)")
         }

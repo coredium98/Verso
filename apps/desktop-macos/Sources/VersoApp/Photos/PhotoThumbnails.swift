@@ -14,15 +14,20 @@ final class PhotoThumbnails {
 
     /// `side` is in pixels.
     func ready(_ photo: MediaMetadataSummary, side: Int) -> NSImage? {
-        ready.object(forKey: key(photo, side))
+        ready.object(forKey: Self.key(photo.filePath, photo.modifiedAtUnixMs, side))
     }
 
     func load(_ photo: MediaMetadataSummary, side: Int) async -> NSImage? {
-        let key = key(photo, side)
+        await load(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: side)
+    }
+
+    /// `crop` is a part of the photo, such as a face.
+    func load(path: String, modified: Int64, side: Int, crop: String? = nil) async -> NSImage? {
+        let key = Self.key(path, modified, side, crop)
         if let image = ready.object(forKey: key) { return image }
         let decoded = await Task.detached(priority: .userInitiated) { () -> CGImage? in
             let data = await ThumbnailService.shared.thumbnailJPEG(
-                forFilePath: photo.filePath, mtimeHint: photo.modifiedAtUnixMs, requestedSize: side
+                forFilePath: path, mtimeHint: modified, requestedSize: side, cropParam: crop
             )
             guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
             // Decoded here, so that scrolling never waits for it.
@@ -35,8 +40,8 @@ final class PhotoThumbnails {
         return image
     }
 
-    private func key(_ photo: MediaMetadataSummary, _ side: Int) -> NSString {
-        "\(ThumbnailService.bucketPixelSize(side))|\(photo.modifiedAtUnixMs)|\(photo.filePath)" as NSString
+    private static func key(_ path: String, _ modified: Int64, _ side: Int, _ crop: String? = nil) -> NSString {
+        "\(ThumbnailService.bucketPixelSize(side))|\(modified)|\(crop ?? "")|\(path)" as NSString
     }
 }
 

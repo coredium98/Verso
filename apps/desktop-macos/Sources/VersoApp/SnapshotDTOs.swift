@@ -7,8 +7,6 @@ struct NativeMenuAction: Encodable, Sendable {
         case toggleInspector
         case quickLookSelected
         case photoAction
-        /// `value` is a number of stars.
-        case ratePhotos
         /// Every photo on the screen, in its order.
         case showPhotos
         /// The chosen ones.

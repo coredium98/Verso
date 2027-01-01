@@ -1,145 +1,117 @@
 import { useSyncExternalStore } from "react";
-import type { RenameRecordDTO } from "../types/domain";
+import { versoBridge } from "../bridge/client";
+import type { TypedDraftDTO, TypedFieldsDTO } from "../types/domain";
 import { readLayout, saveLayout } from "./layoutStorage";
-import type { DraftPlace } from "./photoDraft";
 
-/** What the person typed. A field that is absent was not touched. */
-export interface TypedFields {
-  date?: string;
-  place?: DraftPlace;
-  people?: string;
-  caption?: string;
-}
+/**
+ * What the person typed and did not save yet. The core keeps it, and moves it with the photos that
+ * are renamed. The screen answers at once from this copy.
+ */
+type Drafts = ReadonlyMap<string, TypedDraftDTO>;
 
-/** The text typed for one photo, or for several photos chosen together. */
-export interface TypedDraft {
-  paths: string[];
-  fields: TypedFields;
-  /** The renames after this date did not move the draft yet. */
-  at: string;
-}
-
-type Drafts = ReadonlyMap<string, TypedDraft>;
-
-/** The oldest are forgotten after that. */
-const MAX_DRAFTS = 300;
-const NOTHING: TypedFields = {};
+const NOTHING: TypedFieldsDTO = {};
 
 const listeners = new Set<() => void>();
-let drafts = readDrafts();
+let drafts: Drafts = new Map();
+let isLoaded = false;
+/** The latest text of each group of photos that the core does not have yet. */
+const unsent = new Map<string, TypedDraftDTO>();
+let sending: Promise<void> | null = null;
 
 function keyOf(paths: Iterable<string>): string {
   return Array.from(paths).sort().join("\n");
 }
 
-function readDrafts(): Drafts {
-  try {
-    const saved = JSON.parse(readLayout("photoDrafts") ?? "[]") as TypedDraft[];
-    return new Map(saved.map((draft) => [keyOf(draft.paths), draft]));
-  } catch {
-    return new Map();
-  }
-}
-
-/** Kept on the disk, because closing the window of the Mac app ends the page without a warning. */
-function replaceDrafts(next: TypedDraft[]) {
-  const kept = next.slice(-MAX_DRAFTS);
-  drafts = new Map(kept.map((draft) => [keyOf(draft.paths), draft]));
-  try {
-    saveLayout("photoDrafts", kept.length > 0 ? JSON.stringify(kept) : null);
-  } catch {
-    // The storage is full: the text stays until the window closes.
-  }
+function replaceDrafts(next: TypedDraftDTO[]) {
+  drafts = new Map(next.map((draft) => [keyOf(draft.filePaths), draft]));
   listeners.forEach((listener) => listener());
 }
 
-function others(key: string): TypedDraft[] {
-  return Array.from(drafts.values()).filter((draft) => keyOf(draft.paths) !== key);
+/** One text at a time: while the core writes one, only the latest of the others waits. */
+async function sendAll() {
+  for (let [entry] = unsent; entry; [entry] = unsent) {
+    const [key, draft] = entry;
+    unsent.delete(key);
+    // Nothing is lost on the screen, and the next letter tries again.
+    await versoBridge.invoke("saveDraft", draft).catch(() => {});
+  }
+  sending = null;
 }
 
-function typedFields(paths: Iterable<string>): TypedFields {
+function save(draft: TypedDraftDTO) {
+  unsent.set(keyOf(draft.filePaths), draft);
+  sending ??= sendAll();
+}
+
+/** Before 1.45, this page kept the texts itself. */
+function sendOldDrafts() {
+  try {
+    const old = JSON.parse(readLayout("photoDrafts") ?? "[]") as Array<{
+      paths: string[];
+      fields: TypedFieldsDTO;
+    }>;
+    old.forEach(({ paths, fields }) => save({ filePaths: paths, fields }));
+  } catch {
+    // A damaged text cannot be read later either.
+  }
+  saveLayout("photoDrafts", null);
+}
+
+/** Reads the texts again, with the photos where they are now. */
+export async function reloadDrafts() {
+  if (!isLoaded) sendOldDrafts();
+  isLoaded = true;
+  await sending;
+  const found = await versoBridge.invoke("getDrafts").catch(() => null);
+  // The person typed in the meantime: this answer is already old.
+  if (sending) return reloadDrafts();
+  if (found && JSON.stringify(found) !== JSON.stringify(Array.from(drafts.values()))) {
+    replaceDrafts(found);
+  }
+}
+
+/** Renamed photos take their texts with them. */
+export function followPhotos() {
+  if (!isLoaded || drafts.size > 0) void reloadDrafts();
+}
+
+function others(key: string): TypedDraftDTO[] {
+  return Array.from(drafts.values()).filter((draft) => keyOf(draft.filePaths) !== key);
+}
+
+function typedFields(paths: Iterable<string>): TypedFieldsDTO {
   return drafts.get(keyOf(paths))?.fields ?? NOTHING;
 }
 
+function setFields(filePaths: string[], fields: TypedFieldsDTO) {
+  const isEmpty = Object.keys(fields).length === 0;
+  const rest = others(keyOf(filePaths));
+  replaceDrafts(isEmpty ? rest : [...rest, { filePaths, fields }]);
+  save({ filePaths, fields });
+}
+
 /** An `undefined` field goes back to untouched. */
-export function typeFields(paths: string[], changes: TypedFields) {
+export function typeFields(paths: string[], changes: TypedFieldsDTO) {
   if (paths.length === 0) return;
   const merged = Object.entries({ ...typedFields(paths), ...changes });
-  const fields = Object.fromEntries(merged.filter(([, value]) => value !== undefined));
-  const rest = others(keyOf(paths));
-  if (Object.keys(fields).length === 0) return replaceDrafts(rest);
-  replaceDrafts([...rest, { paths, fields, at: new Date().toISOString() }]);
+  setFields(paths, Object.fromEntries(merged.filter(([, value]) => value !== undefined)));
 }
 
 /** Forgets what was saved, unless the person typed something else in the meantime. */
-export function forgetDraft(paths: Iterable<string>, saved?: TypedFields) {
-  const key = keyOf(paths);
-  if (!drafts.has(key) || (saved && drafts.get(key)?.fields !== saved)) return;
-  replaceDrafts(others(key));
+export function forgetDraft(paths: string[], saved?: TypedFieldsDTO) {
+  if (!drafts.has(keyOf(paths))) return;
+  if (saved && JSON.stringify(typedFields(paths)) !== JSON.stringify(saved)) return;
+  setFields(paths, NOTHING);
 }
 
 /** The text follows the photos it was typed for, unless the other ones already have a text. */
 export function carryDraft(from: string[], to: string[]) {
-  const draft = drafts.get(keyOf(from));
   const isShared = to.some((path) => from.includes(path));
-  if (!draft || !isShared || drafts.has(keyOf(to))) return;
-  replaceDrafts([...others(keyOf(from)), { ...draft, paths: to }]);
-}
-
-function moveDrafts(
-  places: Map<string, string>,
-  isMoved: (draft: TypedDraft) => boolean,
-  at?: string,
-) {
-  const all = Array.from(drafts.values());
-  const follows = (draft: TypedDraft) =>
-    isMoved(draft) && draft.paths.some((path) => places.has(path));
-  if (!all.some(follows)) return;
-  replaceDrafts(
-    all.map((draft) =>
-      follows(draft)
-        ? {
-            ...draft,
-            paths: draft.paths.map((path) => places.get(path) ?? path),
-            at: at ?? draft.at,
-          }
-        : draft,
-    ),
-  );
-}
-
-function previousPath({
-  directoryPath,
-  originalDirectory,
-  originalFilename,
-  ...record
-}: RenameRecordDTO) {
-  // The separator of the computer, as in the path that the host gives.
-  const separator = record.destinationPath.charAt(directoryPath.length) || "/";
-  return `${originalDirectory ?? directoryPath}${separator}${originalFilename}`;
-}
-
-/** The text follows the photos that were renamed or moved after it was typed. */
-export function followRenames(activity: RenameRecordDTO[]) {
-  if (drafts.size === 0) return;
-  // The files of one action have the same date. They can exchange their names, so they move together.
-  const actions = new Map<string, Map<string, string>>();
-  for (const record of activity) {
-    if (record.kind === "trash") continue;
-    const places = actions.get(record.timestamp) ?? new Map<string, string>();
-    actions.set(record.timestamp, places.set(previousPath(record), record.destinationPath));
-  }
-  for (const [at, places] of Array.from(actions).sort(([a], [b]) => a.localeCompare(b))) {
-    moveDrafts(places, (draft) => draft.at < at, at);
-  }
-}
-
-/** The text goes back with the photos that took their previous name again. */
-export function followUndo(before: RenameRecordDTO[], after: RenameRecordDTO[]) {
-  const kept = new Set(after.map((record) => record.id));
-  const undone = before.filter((record) => !kept.has(record.id) && record.kind !== "trash");
-  const places = new Map(undone.map((record) => [record.destinationPath, previousPath(record)]));
-  moveDrafts(places, () => true);
+  const key = keyOf(from);
+  if (!drafts.has(key) || !isShared || drafts.has(keyOf(to))) return;
+  const fields = typedFields(from);
+  setFields(from, NOTHING);
+  setFields(to, fields);
 }
 
 function subscribe(listener: () => void) {
@@ -153,10 +125,13 @@ export function useTypedDrafts(): Drafts {
 }
 
 /** What is typed for these photos. The same object until it changes. */
-export function useTypedFields(paths: string[]): TypedFields {
+export function useTypedFields(paths: string[]): TypedFieldsDTO {
   return useSyncExternalStore(subscribe, () => typedFields(paths));
 }
 
-export function forgetAllDrafts() {
+/** Forgets this copy. The next snapshot reads the core again. */
+export function closeDrafts() {
+  unsent.clear();
+  isLoaded = false;
   replaceDrafts([]);
 }

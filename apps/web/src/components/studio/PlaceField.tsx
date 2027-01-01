@@ -1,11 +1,10 @@
 import { usePlaceSearch } from "../../hooks/usePlaceSearch";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { PlaceSuggestionDTO, UILanguage } from "../../types/domain";
-import type { DraftPlace } from "../../utils/photoDraft";
+import type { DraftPlaceDTO, PlaceSuggestionDTO, UILanguage } from "../../types/domain";
 
 interface PlaceFieldProps {
-  place: DraftPlace;
-  onChange: (place: DraftPlace) => void;
+  place: DraftPlaceDTO;
+  onChange: (place: DraftPlaceDTO) => void;
   language: UILanguage;
   t: TranslationCatalog;
 }

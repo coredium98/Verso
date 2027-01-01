@@ -1,23 +1,30 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { UILanguage } from "../types/domain";
+import type { DraftPlaceDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
 import { carryDraft, forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
-import { buildPatch, draftPlaceLabel, NO_PLACE, type DraftPlace } from "../utils/photoDraft";
+import { buildPatch, draftPlaceLabel, NO_PLACE } from "../utils/photoDraft";
+import { useLatest } from "./useLatest";
 import { useReadDate } from "./useReadDate";
 
 /**
  * The form beside the chosen photos, before it is saved. Each text belongs to the photos it was
  * typed for: it waits there when the person chooses other photos, and never goes to those.
+ * `items` are the photos of the folder.
  */
-export function usePhotoDraft(language: UILanguage, paths: string[]) {
+export function usePhotoDraft(language: UILanguage, paths: string[], items: MediaMetadataDTO[]) {
   /** The date and the place saved last, to use them again on other photos. */
-  const [lastSaved, setLastSaved] = useState<{ date: string; place: DraftPlace } | null>(null);
+  const [lastSaved, setLastSaved] = useState<{ date: string; place: DraftPlaceDTO } | null>(null);
 
-  // Choosing one more photo, or one less, keeps the text on the screen.
+  // Choosing one more photo, or one less, keeps the text on the screen. When a photo was renamed or
+  // moved, the core does it.
   const previousRef = useRef(paths);
+  const itemsRef = useLatest(items);
   useLayoutEffect(() => {
-    carryDraft(previousRef.current, paths);
+    const present = new Set(itemsRef.current.map((item) => item.filePath));
+    if (previousRef.current.every((path) => present.has(path))) {
+      carryDraft(previousRef.current, paths);
+    }
     previousRef.current = paths;
-  }, [paths]);
+  }, [itemsRef, paths]);
 
   const fields = useTypedFields(paths);
   const { date = "", place = NO_PLACE, people = "", caption = "" } = fields;
@@ -32,7 +39,7 @@ export function usePhotoDraft(language: UILanguage, paths: string[]) {
     return erasesCaption ? { ...changes, caption: "" } : changes;
   }, [caption, date, erasesCaption, isDateUnreadable, people, place]);
   const setDate = (value: string) => typeFields(paths, { date: value || undefined });
-  const setPlace = (value: DraftPlace) =>
+  const setPlace = (value: DraftPlaceDTO) =>
     typeFields(paths, { place: value.query || value.chosen ? value : undefined });
 
   return {

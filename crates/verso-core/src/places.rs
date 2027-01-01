@@ -16,7 +16,17 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 const MIN_QUERY_LENGTH: usize = 3;
 const MAX_RESULTS: &str = "6";
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaceSource {
+    /// The towns that Verso knows.
+    Local,
+    OpenStreetMap,
+    /// The place of another photo.
+    Photo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaceSuggestionDTO {
     pub id: String,
     pub label: String,
@@ -28,8 +38,7 @@ pub struct PlaceSuggestionDTO {
     /// Missing when only the name is known.
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
-    /// `local`, `openstreetmap`, or `photo` for the place of another photo.
-    pub source: &'static str,
+    pub source: PlaceSource,
 }
 
 #[derive(Default, Deserialize)]
@@ -135,7 +144,7 @@ fn suggestion(place: FoundPlace, query: &str) -> Option<PlaceSuggestionDTO> {
         sublocation: sublocation.map(str::to_string),
         latitude: Some(place.lat.parse().ok()?),
         longitude: Some(place.lon.parse().ok()?),
-        source: "openstreetmap",
+        source: PlaceSource::OpenStreetMap,
         label: place.display_name,
     })
 }

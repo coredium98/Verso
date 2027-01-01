@@ -12,6 +12,7 @@ use crate::naming::{
 };
 use super::timestamp::this_year;
 use super::contacts::BirthYearsRequest;
+use super::drafts::Draft;
 use crate::photo_view::{PhotoView, PhotoViewRequest};
 use crate::photo_index::{
     scan_insights,
@@ -444,6 +445,8 @@ impl RuleBook {
                 let language = self.language();
                 answer(r.texts.iter().map(|text| TypedDate::read(text, &language)).collect::<Vec<_>>())
             }),
+            "getDrafts" => answer(self.drafts()),
+            "saveDraft" => parse(command, payload).and_then(|draft: Draft| answer(self.save_draft(draft)?)),
             "readStory" => parse(command, payload).and_then(|r: StoryRequest| {
                 answer(SpokenStory::read(&r.text, &r.known_people, &self.language()))
             }),
@@ -574,6 +577,10 @@ impl RuleBook {
 
     /// Looks at the photos of every watched folder: the same people can be in several of them.
     fn estimate_date(&self, path: &str) -> Result<Option<DateEstimate>, String> {
+        // The person refused it.
+        if self.library.index.dismissed()?.contains(&format!("pred_era:{path}")) {
+            return Ok(None);
+        }
         let (photos, lives) = (self.all_known_photos()?, self.read(|state| state.lives()));
         estimate_date(&self.library.index, path, &photos, &lives, this_year())
     }

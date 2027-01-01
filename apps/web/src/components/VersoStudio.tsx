@@ -27,6 +27,7 @@ import type {
   PhotoExportFormat,
   PhotoFilterID,
   PhotoSourceDTO,
+  TypedDraftDTO,
   UILanguage,
 } from "../types/domain";
 import { openWithMenu, photoMenu } from "../utils/contextMenus";
@@ -68,7 +69,7 @@ import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
 import { useShownPhotos } from "../hooks/useShownPhotos";
-import { carryDraft, useTypedDrafts, type TypedDraft } from "../utils/draftStorage";
+import { carryDraft, reloadDrafts, useTypedDrafts } from "../utils/draftStorage";
 
 function isDeleteKey(event: KeyboardEvent): boolean {
   const hasModifier = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
@@ -106,9 +107,11 @@ interface VersoStudioProps {
   onError: (message: string) => void;
 }
 
+const NO_PHOTOS: MediaMetadataDTO[] = [];
+
 /**
  * The contact sheet of a folder, with the form that dates, places and tells its photos. The Mac app
- * shows the photos itself: only the form and the dialogs are left here.
+ * shows the photos and their details itself: only the large view and the dialogs are left here.
  */
 export function VersoStudio({
   rule,
@@ -172,7 +175,7 @@ export function VersoStudio({
   const { insights, dismissedKeys, dismiss, forgetRotations } = useScanInsights({
     ruleID: rule.id,
     relativeSubfolderPath: subfolderPath,
-    items,
+    items: isBesideNativePhotos ? NO_PHOTOS : items,
     streamingMetadata,
   });
 
@@ -219,29 +222,34 @@ export function VersoStudio({
   const { selectedItems, selectedPaths } = selection;
   useNativeSelection(isBesideNativePhotos, selectedPaths, selection.selectPaths);
   const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
-  const draft = usePhotoDraft(language, draftPaths);
+  const draft = usePhotoDraft(language, draftPaths, items);
   const typedDrafts = useTypedDrafts();
   const unsavedPaths = useMemo(
-    () => new Set(Array.from(typedDrafts.values()).flatMap(({ paths }) => paths)),
+    () => new Set(Array.from(typedDrafts.values()).flatMap(({ filePaths }) => filePaths)),
     [typedDrafts],
   );
   const groupDraft = useMemo(() => {
     const drafts = Array.from(typedDrafts.values()).reverse();
-    const isWaiting = ({ paths }: TypedDraft) =>
+    const isWaiting = ({ filePaths: paths }: TypedDraftDTO) =>
       paths.length > 1 && draftPaths.some((path) => paths.includes(path));
     return drafts.find(isWaiting) ?? null;
   }, [draftPaths, typedDrafts]);
+  const describedItems = isBesideNativePhotos ? NO_PHOTOS : selectedItems;
   const suggestions = usePhotoSuggestions({
     ruleID: rule.id,
     relativeSubfolderPath: subfolderPath,
-    selectedItems,
+    selectedItems: describedItems,
     items,
     insights,
     dismissedKeys,
     lives,
   });
-  const dateEstimate = useDateEstimate(selection.single, dismissedKeys, runCommand);
-  const eventPlace = useEventPlace(selectedItems);
+  const dateEstimate = useDateEstimate(
+    isBesideNativePhotos ? null : selection.single,
+    dismissedKeys,
+    runCommand,
+  );
+  const eventPlace = useEventPlace(describedItems);
   const similar = useSimilarScenes(rule.id, subfolderPath);
 
   const exportItems = useMemo(
@@ -266,9 +274,9 @@ export function VersoStudio({
     if (isBesideNativePhotos) void versoBridge.invoke("updateWindow", { isPhotoOpen });
   }, [isBesideNativePhotos, isPhotoOpen]);
   useEffect(() => {
-    if (!isBesideNativePhotos) return;
-    void versoBridge.invoke("updateWindow", { unsavedPhotos: Array.from(unsavedPaths) });
-  }, [isBesideNativePhotos, unsavedPaths]);
+    // The panel of the Mac app also writes the texts that wait.
+    if (isBesideNativePhotos && isPhotoOpen) void reloadDrafts();
+  }, [isBesideNativePhotos, isPhotoOpen]);
 
   // Edits
 
@@ -306,7 +314,7 @@ export function VersoStudio({
   };
 
   /** Chooses the photos of a waiting text again, without the ones that left the folder. */
-  const openGroupDraft = ({ paths }: TypedDraft) => {
+  const openGroupDraft = ({ filePaths: paths }: TypedDraftDTO) => {
     const present = paths.filter((path) => items.some((item) => item.filePath === path));
     carryDraft(paths, present);
     selection.selectPaths(present);
@@ -537,12 +545,15 @@ export function VersoStudio({
         return selectedItems.length === 1 && isLocalPhoto(first)
           ? setCroppedPhoto(first)
           : undefined;
+      case "tagFaces":
+        return setFaceTagPhoto(first);
+      case "restoreColors":
+        return setRestorePhoto(first);
       case "trash":
         return void trashPhotos(paths);
     }
   };
   const runPhotoActionRef = useLatest(runPhotoAction);
-  const rateSelectionRef = useLatest((stars: string) => rate(selectedItems, Number(stars)));
   const openSelectionWithRef = useLatest((appID?: string) => {
     if (selectedItems.length === 0) return;
     const paths = selectedItems.map((item) => item.filePath);
@@ -552,10 +563,9 @@ export function VersoStudio({
     () =>
       versoBridge.onMenuAction((event) => {
         if (event.action === "photoAction") runPhotoActionRef.current(event.value);
-        if (event.action === "ratePhotos") rateSelectionRef.current(event.value);
         if (event.action === "openPhotosWith") openSelectionWithRef.current(event.value);
       }),
-    [runPhotoActionRef, rateSelectionRef, openSelectionWithRef],
+    [runPhotoActionRef, openSelectionWithRef],
   );
 
   const selectedPhotoCount = selectedItems.length;
@@ -706,12 +716,7 @@ export function VersoStudio({
     />
   );
 
-  const layout = isBesideNativePhotos ? (
-    <aside className="studio-side-panel">
-      {selectedPhotoCount === 0 && banners}
-      {inspector}
-    </aside>
-  ) : (
+  const layout = isBesideNativePhotos ? null : (
     <div className={`studio-layout ${isEditorVisible ? "" : "is-single"}`}>
       <div className="studio-grid-pane">
         <SmartSearchBar

@@ -1,4 +1,5 @@
 import type {
+  TypedDraftDTO,
   TypedDateDTO,
   SpokenStoryDTO,
   SharedDetailsDTO,
@@ -271,6 +272,8 @@ export type BridgeCommandMap = {
   findSharedDetails: { payload: { groups: string[][] }; result: SharedDetailsDTO[] };
   /** One answer for each text, and `null` for one that is no date. */
   readDates: { payload: { texts: string[] }; result: Array<TypedDateDTO | null> };
+  getDrafts: { payload?: Record<string, never>; result: TypedDraftDTO[] };
+  saveDraft: { payload: TypedDraftDTO; result: null };
   readStory: { payload: { text: string; knownPeople: string[] }; result: SpokenStoryDTO };
   findKnownPlaces: { payload: { text: string }; result: PlaceSuggestionDTO[] };
   suggestPhotoDetails: {

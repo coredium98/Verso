@@ -10,6 +10,7 @@ mod backup;
 mod batch;
 mod commands;
 mod contacts;
+mod drafts;
 mod files;
 mod find_photo;
 mod folder_cache;
@@ -50,6 +51,7 @@ use crate::safe_file::{canonical, stays_inside};
 use crate::state_store::StateStore;
 use arrivals::Waiting;
 use batch::RenameBatch;
+use drafts::Drafts;
 use folder_cache::FolderCache;
 use snapshot::{DiscoveredSubfolder, SubfolderContext};
 use std::path::{Path, PathBuf};
@@ -68,6 +70,7 @@ pub struct RuleBook {
     backup: Arc<Backup>,
     contacts: Contacts,
     questionnaires: Questionnaires,
+    drafts: Drafts,
     looks: find_photo::KnownLooks,
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
@@ -92,6 +95,7 @@ impl RuleBook {
         let backup = Arc::new(Backup::new(beside("photo-backup.json")));
         let contacts = Contacts::new(beside("contacts.json"));
         let questionnaires = Questionnaires::new(beside("questionnaires.json"));
+        let drafts = Drafts::new(beside("photo-drafts.json"));
         let store = state_file.map(StateStore::new);
         let loaded: Option<AppState> = store.as_ref().and_then(StateStore::load);
         let mut state = loaded.unwrap_or_else(|| AppState::new(language));
@@ -105,6 +109,7 @@ impl RuleBook {
             backup,
             contacts,
             questionnaires,
+            drafts,
             looks: find_photo::KnownLooks::default(),
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),

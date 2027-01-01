@@ -17,6 +17,12 @@ struct BirthYearsRequest: Codable, Sendable {
         case ruleID, relativeSubfolderPath, names, ask, contacts, relations, canAsk
     }
 
+    /// Only what the contacts say of these people.
+    init(names: [String]) {
+        (ruleID, relativeSubfolderPath, ask) = (nil, nil, nil)
+        self.names = names
+    }
+
     init(from decoder: any Decoder) throws {
         let sent = try decoder.container(keyedBy: CodingKeys.self)
         ruleID = try sent.decodeIfPresent(String.self, forKey: .ruleID)

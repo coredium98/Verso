@@ -17,7 +17,7 @@ use crate::calendar::{is_day, parts_of};
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::{split_extension, MediaKind};
 use crate::photo_index::{find_shared_place, has_place, Lives, PlaceChoice, ScanInsight};
-use crate::places::PlaceSuggestionDTO;
+use crate::places::{PlaceSource, PlaceSuggestionDTO};
 use clues::{date_in, event_title, roll_of, NamedDate};
 use serde::Serialize;
 use std::cmp::Reverse;
@@ -478,7 +478,7 @@ fn place_of(photo: &MediaMetadataDTO) -> PlaceSuggestionDTO {
         sublocation: Some(text(&photo.sublocation)).filter(|name| !name.is_empty()),
         latitude: photo.gps.as_ref().map(|gps| gps.latitude),
         longitude: photo.gps.as_ref().map(|gps| gps.longitude),
-        source: "photo",
+        source: PlaceSource::Photo,
     }
 }
 

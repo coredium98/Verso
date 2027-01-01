@@ -1,5 +1,6 @@
 //! The suggestions for photos with real-looking names, folders and findings.
 
+use crate::places::PlaceSource;
 use super::*;
 use crate::metadata::GPSCoordinate;
 use crate::photo_index::testing::photo;
@@ -139,7 +140,7 @@ fn neighbours_only_help_with_what_is_missing() {
     assert_eq!((date.date_text.as_str(), date.filename.as_str()), ("1995-07-30", "596295-001.tif"));
     let place = found.neighbor_place.unwrap().place;
     assert_eq!(place.label, "Village Vacances, Valcartier, Canada");
-    assert_eq!((place.latitude, place.source), (Some(46.941), "photo"));
+    assert_eq!((place.latitude, place.source), (Some(46.941), PlaceSource::Photo));
 
     let found = folder.of(&[ROLL_3]);
     assert_eq!(found.neighbor_date, None);

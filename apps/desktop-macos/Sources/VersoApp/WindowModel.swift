@@ -45,6 +45,9 @@ enum PhotoAction: String, CaseIterable {
     case rotateLeft
     case rotateRight
     case crop
+    case tagFaces
+    case restoreColors
+    case splitScan
     case trash
 }
 
@@ -66,8 +69,6 @@ struct WindowUpdate: Decodable {
     var followsPhotos: Bool?
     /// Photos that the web interface chose, such as the one after a saved date.
     var selectedPhotos: [String]?
-    /// Photos with a text that is not saved.
-    var unsavedPhotos: [String]?
     /// A photo fills the window.
     var isPhotoOpen: Bool?
     /// What just happened.
@@ -76,15 +77,14 @@ struct WindowUpdate: Decodable {
     var error: String?
 }
 
-/// The state of the window. The interface owns it: the toolbar, the sidebar and the menus only show it
-/// and send back what a person chose.
+/// The state of the window, for the toolbar, the sidebar and the menus. The web interface still owns the
+/// part that it publishes.
 @MainActor
 @Observable
 final class WindowModel {
     private(set) var title = ""
     private(set) var subtitle = ""
     private(set) var activeTab = WindowTab.overview
-    private(set) var isInspectorVisible = true
     private(set) var isEditingText = false
     private(set) var selectedPhotoCount = 0
     private(set) var selectedFormatSamples: [String] = []
@@ -96,6 +96,9 @@ final class WindowModel {
     private(set) var selectedFolderID: String?
     var expandedFolderIDs: Set<String> = []
 
+    /// The panel beside the photos.
+    var showsPhotoInspector = true
+    private var showsPageInspector = true
     var text = AppText(language: "fr")
     var isWatchingPaused = false
     var analysis: AIIndexProgressEventDTO?
@@ -120,6 +123,9 @@ final class WindowModel {
     /// The photos of an album, or the Photos tab of a folder.
     var showsPhotos: Bool { selectedAlbum != nil || (selectedRule != nil && activeTab == .studio) }
 
+    /// The other screens have a panel of their own, which the web interface draws.
+    var isInspectorVisible: Bool { showsPhotos ? showsPhotoInspector : showsPageInspector }
+
     /// What the Photos screen shows.
     var photoSource: PhotoBrowser.Source? {
         guard showsPhotos, let open = openItem, let id = selectedFolderID else { return nil }
@@ -131,8 +137,8 @@ final class WindowModel {
         if let title = update.title { self.title = title }
         if let subtitle = update.subtitle { self.subtitle = subtitle }
         if let activeTab = update.activeTab { self.activeTab = activeTab }
-        if let isVisible = update.isInspectorVisible { isInspectorVisible = isVisible }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
+        if let isVisible = update.isInspectorVisible { showsPageInspector = isVisible }
         if let isPhotoOpen = update.isPhotoOpen { self.isPhotoOpen = isPhotoOpen }
         if let count = update.selectedPhotoCount { choosePhotos(count, update.selectedFormatSamples ?? []) }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
@@ -152,7 +158,8 @@ final class WindowModel {
 
     /// Whether this many photos allow it.
     func canRun(_ action: PhotoAction) -> Bool {
-        [.rename, .crop].contains(action) ? selectedPhotoCount == 1 : selectedPhotoCount > 0
+        let forOne: [PhotoAction] = [.rename, .crop, .tagFaces, .restoreColors, .splitScan]
+        return forOne.contains(action) ? selectedPhotoCount == 1 : selectedPhotoCount > 0
     }
 
     /// Shows a choice of the person right away. Returns what the interface must open.

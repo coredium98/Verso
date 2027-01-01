@@ -1,0 +1,151 @@
+import AVFoundation
+import Foundation
+import Observation
+import VersoSystem
+
+/// Listens to the story of a photo, and plays the voice that stays beside it.
+@MainActor
+@Observable
+final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
+    private struct Voice: Decodable, Sendable {
+        let path: String?
+    }
+
+    /// The recording beside the chosen photo.
+    private(set) var voicePath: String?
+    private(set) var isListening = false
+    /// The voice is recorded too, and stays beside the photo.
+    private(set) var keepsVoice = false
+    private(set) var transcript = ""
+    private(set) var isPlaying = false
+    private(set) var duration = 0.0
+    private(set) var position = 0.0
+
+    @ObservationIgnored private let daemon: DaemonController
+    @ObservationIgnored private let fail: (any Error) -> Void
+    /// What was said, and whether the voice was kept.
+    @ObservationIgnored var onStory: (String, Bool) -> Void = { _, _ in }
+    @ObservationIgnored private var photo: String?
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+
+    init(daemon: DaemonController, fail: @escaping (any Error) -> Void) {
+        self.daemon = daemon
+        self.fail = fail
+    }
+
+    /// Another photo stops the recording, which stays with the photo that it is about.
+    func choose(_ photo: String?) {
+        guard photo != self.photo else { return }
+        if isListening { stop(isSamePhoto: false) }
+        closePlayer()
+        self.photo = photo
+        voicePath = nil
+        readVoice()
+    }
+
+    func readVoice() {
+        reading?.cancel()
+        guard let photo else { return }
+        reading = Task {
+            let voice: Voice? = try? await daemon.folders.ask("getPhotoVoice", ["filePath": photo])
+            guard !Task.isCancelled, photo == self.photo, voice?.path != voicePath else { return }
+            closePlayer()
+            voicePath = voice?.path
+        }
+    }
+
+    // MARK: - Microphone
+
+    func toggle() {
+        isListening ? stop(isSamePhoto: true) : start()
+    }
+
+    private func start() {
+        player?.pause()
+        showPosition()
+        transcript = ""
+        isListening = true
+        let photo = photo
+        Task {
+            do {
+                keepsVoice = try await daemon.startStory(language: daemon.language, photo: photo)
+                // The person already chose another photo.
+                if photo != self.photo || !isListening { _ = await daemon.finishStory() }
+            } catch {
+                isListening = false
+                fail(error)
+            }
+        }
+    }
+
+    private func stop(isSamePhoto: Bool) {
+        isListening = false
+        Task {
+            let story = await daemon.finishStory()
+            guard isSamePhoto else { return }
+            if story.isVoiceKept {
+                closePlayer()
+                readVoice()
+            }
+            onStory(story.transcript, story.isVoiceKept)
+        }
+    }
+
+    func hear(_ event: VoiceTranscriptEventDTO) {
+        if isListening { transcript = event.transcript }
+    }
+
+    // MARK: - Recording
+
+    func play() {
+        do {
+            if player == nil, let voicePath {
+                let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: voicePath))
+                player.delegate = self
+                duration = player.duration
+                self.player = player
+            }
+            guard let player else { return }
+            if player.isPlaying { player.pause() } else { player.play() }
+            showPosition()
+        } catch {
+            fail(PlainFailure(message: AppText(language: daemon.language).voiceNotPlayable))
+        }
+    }
+
+    func move(to seconds: Double) {
+        player?.currentTime = seconds
+        position = seconds
+    }
+
+    func close() {
+        if isListening { stop(isSamePhoto: false) }
+        closePlayer()
+        reading?.cancel()
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in showPosition() }
+    }
+
+    private func showPosition() {
+        clock?.cancel()
+        isPlaying = player?.isPlaying == true
+        position = player?.currentTime ?? 0
+        guard isPlaying else { return }
+        clock = Task {
+            while !Task.isCancelled, let player {
+                position = player.currentTime
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    private func closePlayer() {
+        player?.stop()
+        player = nil
+        showPosition()
+    }
+}

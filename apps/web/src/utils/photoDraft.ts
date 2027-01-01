@@ -1,12 +1,6 @@
-import type { MediaMetadataPatchDTO, PlaceSuggestionDTO } from "../types/domain";
+import type { DraftPlaceDTO, MediaMetadataPatchDTO, PlaceSuggestionDTO } from "../types/domain";
 import { placePatch } from "./photoEdits";
 import { photoPlace, type PlaceFields } from "./photoFields";
-
-/** A place of the list, or what the person typed. */
-export interface DraftPlace {
-  query: string;
-  chosen: PlaceSuggestionDTO | null;
-}
 
 /** The place of another photo, as if it came from the list. */
 export function placeOfPhoto(place: PlaceFields): PlaceSuggestionDTO {
@@ -32,10 +26,10 @@ export function chosenPlacePatch(place: PlaceSuggestionDTO): MediaMetadataPatchD
   return placePatch({ gps, city, state, country, sublocation });
 }
 
-export const NO_PLACE: DraftPlace = { query: "", chosen: null };
+export const NO_PLACE: DraftPlaceDTO = { query: "", chosen: null };
 
 /** "Louvre, Paris", "Paris", or what was typed. */
-export function draftPlaceLabel({ query, chosen }: DraftPlace): string {
+export function draftPlaceLabel({ query, chosen }: DraftPlaceDTO): string {
   if (!chosen) return query.trim();
   if (chosen.sublocation) return [chosen.sublocation, chosen.city].filter(Boolean).join(", ");
   return chosen.city || chosen.label;
@@ -50,7 +44,7 @@ export function splitNames(text: string): string[] {
 
 export interface DraftFields {
   date: string;
-  place: DraftPlace;
+  place: DraftPlaceDTO;
   people: string;
   caption: string;
 }
