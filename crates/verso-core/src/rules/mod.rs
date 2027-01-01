@@ -16,6 +16,7 @@ mod files;
 mod find_photo;
 mod folder_cache;
 mod folder_todo;
+mod folder_tree;
 mod host;
 mod inbox;
 mod model;

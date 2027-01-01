@@ -14,7 +14,7 @@ import type {
 } from "../types/domain";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { albumSource } from "../utils/albums";
-import { hasNativeToolbar, joinDisplayPath } from "../utils/platform";
+import { joinDisplayPath } from "../utils/platform";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SubfolderTable } from "./SubfolderTable";
@@ -151,24 +151,22 @@ export function RuleWorkbench({
 
   return (
     <main className="main-pane">
-      {!hasNativeToolbar() && (
-        <WorkbenchToolbar
-          rule={rule}
-          activeTab={activeTab}
-          activePath={
-            selectedSubfolderPath
-              ? joinDisplayPath(rule.folderPath, selectedSubfolderPath)
-              : rule.folderPath
-          }
-          undoBatchCount={undoBatchCount}
-          panels={panels}
-          t={t}
-          onChangeTab={onChangeTab}
-          onCopyPath={onCopyPath}
-          onFolderAction={onFolderAction}
-          onUndoLatest={onUndoLatest}
-        />
-      )}
+      <WorkbenchToolbar
+        rule={rule}
+        activeTab={activeTab}
+        activePath={
+          selectedSubfolderPath
+            ? joinDisplayPath(rule.folderPath, selectedSubfolderPath)
+            : rule.folderPath
+        }
+        undoBatchCount={undoBatchCount}
+        panels={panels}
+        t={t}
+        onChangeTab={onChangeTab}
+        onCopyPath={onCopyPath}
+        onFolderAction={onFolderAction}
+        onUndoLatest={onUndoLatest}
+      />
 
       <WorkbenchBanners
         rule={rule}
@@ -178,8 +176,7 @@ export function RuleWorkbench({
         onOpenRootInbox={onOpenRootInbox}
       />
 
-      {activeTab === "studio" || hasNativeToolbar() ? (
-        // The Mac app draws every screen itself. The dialogs of its photos are still here.
+      {activeTab === "studio" ? (
         studio(rule, selectedSubfolderPath)
       ) : activeTab === "overview" ? (
         <FolderOverview

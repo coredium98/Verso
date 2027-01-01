@@ -1,11 +1,5 @@
 import type { TranslationCatalog } from "../i18n/types";
-import type {
-  AlbumActionDTO,
-  AlbumDTO,
-  FolderRuleDTO,
-  PhotoSourceDTO,
-  SidebarFolderDTO,
-} from "../types/domain";
+import type { AlbumActionDTO, AlbumDTO, FolderRuleDTO, PhotoSourceDTO } from "../types/domain";
 
 /** What a person can do with an album, in the sidebar. */
 export function albumActions(t: TranslationCatalog): AlbumActionDTO[] {
@@ -23,18 +17,4 @@ export function albumSource(album: AlbumDTO): PhotoSourceDTO {
     targetMode: "directFolder",
     discoveredSubfolders: [],
   } satisfies Pick<FolderRuleDTO, keyof PhotoSourceDTO>;
-}
-
-export function sidebarAlbums(albums: AlbumDTO[], t: TranslationCatalog): SidebarFolderDTO[] {
-  return albums.map((album) => ({
-    id: album.id,
-    ruleID: album.id,
-    relativePath: null,
-    name: album.name,
-    detail: album.photoCount === null ? "" : String(album.photoCount),
-    isPaused: false,
-    isSmart: album.search !== null,
-    actions: albumActions(t),
-    children: [],
-  }));
 }

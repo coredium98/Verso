@@ -52,8 +52,8 @@
 }
 
 .settings-modal {
-  width: min(540px, calc(var(--window-width) * 0.92));
-  max-height: calc(var(--window-height) * 0.85);
+  width: min(540px, 92vw);
+  max-height: 85vh;
   display: flex;
   flex-direction: column;
   padding: 0;

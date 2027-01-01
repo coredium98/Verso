@@ -1,12 +1,17 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
-import { buildSubfolderTree, type SubfolderTreeNode } from "../utils/folderTree";
 import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
 import { APP_VERSION } from "../utils/updateChecker";
-import { folderDetail } from "../utils/windowState";
+import { folderDetail } from "../utils/folderActions";
 import { SfIcon } from "./SfIcons";
 import { SidebarAlbums } from "./SidebarAlbums";
-import type { AIIndexProgressDTO, AlbumDTO, AppSnapshot, FolderRuleDTO } from "../types/domain";
+import type {
+  AIIndexProgressDTO,
+  AlbumDTO,
+  AppSnapshot,
+  FolderRuleDTO,
+  FolderTreeNodeDTO,
+} from "../types/domain";
 import { useChange } from "../hooks/useScopedState";
 
 interface SidebarProps {
@@ -103,14 +108,6 @@ export function Sidebar({
     });
   };
 
-  const ruleTrees = useMemo(() => {
-    const map = new Map<string, SubfolderTreeNode[]>();
-    for (const rule of snapshot.rules) {
-      map.set(rule.id, buildSubfolderTree(rule.discoveredSubfolders));
-    }
-    return map;
-  }, [snapshot.rules]);
-
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (snapshot.rules.length === 0) return;
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -123,7 +120,7 @@ export function Sidebar({
     onSelectRule(snapshot.rules[nextIndex].id);
   };
 
-  const renderTreeNodes = (rule: FolderRuleDTO, nodes: SubfolderTreeNode[], depth: number) => {
+  const renderTreeNodes = (rule: FolderRuleDTO, nodes: FolderTreeNodeDTO[], depth: number) => {
     return nodes.map((node) => {
       const nodeKey = `sub:${rule.id}:${node.relativePath}`;
       const hasChildren = node.children.length > 0;
@@ -211,7 +208,7 @@ export function Sidebar({
         <div className="source-list" role="listbox" tabIndex={0} onKeyDown={handleListKeyDown}>
           {snapshot.rules.map((rule: FolderRuleDTO) => {
             const isParentSelected = rule.id === selectedRuleID && selectedSubfolderPath === null;
-            const treeNodes = ruleTrees.get(rule.id) ?? [];
+            const treeNodes = rule.folderTree;
             const hasSubfolders = treeNodes.length > 0;
             const ruleKey = `rule:${rule.id}`;
             const isExpanded = expandedKeys.has(ruleKey);

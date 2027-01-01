@@ -1,8 +1,8 @@
 /* Face Tagging Modal (Apple Vision + manual circles + Apple Contacts) */
 .face-modal-sheet {
-  width: min(980px, calc(var(--window-width) * 0.92));
+  width: min(980px, 92vw);
   max-width: 980px;
-  max-height: calc(var(--window-height) * 0.88);
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -45,7 +45,7 @@
   position: relative;
   display: inline-block;
   max-width: 100%;
-  max-height: calc(var(--window-height) * 0.6);
+  max-height: 60vh;
   user-select: none;
 }
 
@@ -56,7 +56,7 @@
 .face-stage-img {
   display: block;
   max-width: 100%;
-  max-height: calc(var(--window-height) * 0.6);
+  max-height: 60vh;
   width: auto;
   height: auto;
   border-radius: 6px;

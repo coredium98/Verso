@@ -7,7 +7,6 @@ export interface TranslationCatalog {
   launchAtLogin: string;
   showMenuBarExtra: string;
   addFolder: string;
-  dropFoldersPrompt: string;
   watchedFolders: string;
   noFoldersTitle: string;
   noFoldersBody: string;

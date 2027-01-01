@@ -51,7 +51,7 @@
 .trim-dialog,
 .series-dialog {
   width: 500px;
-  max-width: calc(var(--window-width) - 32px);
+  max-width: calc(100vw - 32px);
 }
 
 .series-dialog-header {

@@ -9,7 +9,6 @@ export const frCatalog: TranslationCatalog = {
   launchAtLogin: "Lancer au démarrage",
   showMenuBarExtra: "Icône barre des menus",
   addFolder: "Ajouter un dossier",
-  dropFoldersPrompt: "Dépose des dossiers depuis Finder pour les surveiller dans Verso",
   watchedFolders: "Dossiers surveillés",
   noFoldersTitle: "Aucun dossier surveillé",
   noFoldersBody:

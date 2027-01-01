@@ -16,14 +16,15 @@ use super::drafts::Draft;
 use super::family_answers::ReviewedAnswers;
 use super::folder_todo::TodoRequest;
 use crate::crop_frame::{CropFrame, FrameRequest};
+use crate::release::ReleaseRequest;
 use crate::photo_view::{FolderSummary, PhotoView, PhotoViewRequest};
 use crate::photo_index::{
-    analyze_scans, estimate_date, find_event_place, find_shared_place, scan_insights, DateEstimate, LifeYears,
+    analyze_scans, estimate_date, find_event_place, find_shared_place, is_same_region, scan_insights, DateEstimate, LifeYears,
     PrintedDatesChoice, ScanAnalysis, SharedPlace,
 };
 use crate::suggestions::{shared_date, PhotoSuggestions, SharedDate, SpokenStory, Suggester, TypedDate};
 use crate::known_places::find_known_places;
-use crate::metadata::MediaMetadataDTO;
+use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::safe_file::stays_inside;
 use crate::voice;
 use serde::de::DeserializeOwned;
@@ -150,6 +151,13 @@ struct PhotosRequest {
 #[derive(Deserialize)]
 struct PhotoGroups {
     groups: Vec<Vec<PathBuf>>,
+}
+
+/// The faces that a photo already has, and the ones that were just found in it.
+#[derive(Deserialize)]
+struct FacesRequest {
+    faces: Vec<FaceRegion>,
+    detected: Vec<FaceRegion>,
 }
 
 #[derive(Deserialize)]
@@ -446,6 +454,16 @@ impl RuleBook {
                 .and_then(|r: ReviewedAnswers| answer(r.effects(&self.language()))),
             "frameCrop" => parse(command, payload)
                 .and_then(|r: FrameRequest| answer(CropFrame::new(&r)?)),
+            "mergeFaces" => parse(command, payload).and_then(|r: FacesRequest| {
+                let mut faces = r.faces;
+                for face in r.detected {
+                    if !faces.iter().any(|known| is_same_region(known, &face)) {
+                        faces.push(face);
+                    }
+                }
+                answer(faces)
+            }),
+            "readRelease" => parse(command, payload).and_then(|r: ReleaseRequest| answer(r.newer())),
             "getDrafts" => answer(self.drafts()),
             "saveDraft" => parse(command, payload).and_then(|draft: Draft| answer(self.save_draft(draft)?)),
             "readStory" => parse(command, payload).and_then(|r: StoryRequest| {

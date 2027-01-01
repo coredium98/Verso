@@ -1,6 +1,5 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { openNativeSheet } from "../utils/nativeSheet";
 
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
@@ -20,7 +19,7 @@ interface DialogProps {
 }
 
 /**
- * Every dialog of Verso: a sheet of macOS in the Mac app, a panel over the page elsewhere.
+ * Every dialog of the interface: a panel over the page.
  *
  * Escape closes it, Return presses the button marked `data-default-action`, and the keyboard stays
  * inside until it closes. A click outside does nothing, so typed text is never lost.
@@ -35,26 +34,16 @@ export function Dialog({
   onClose,
   children,
 }: DialogProps) {
-  const [container, setContainer] = useState<HTMLElement | null>(null);
-  const [isSheet, setIsSheet] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const titleRef = useRef(title);
 
   useLayoutEffect(() => {
     const previousFocus = document.activeElement;
-    const sheet = openNativeSheet(titleRef.current);
-    setIsSheet(sheet !== null);
-    setContainer(sheet?.container ?? document.body);
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus();
     return () => {
-      sheet?.close();
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, []);
-
-  useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (panel && !panel.contains(panel.ownerDocument.activeElement)) panel.focus();
-  }, [container]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // The window behind the dialog must not react to its keys.
@@ -82,8 +71,6 @@ export function Dialog({
     }
   };
 
-  if (!container) return null;
-
   const panel = (
     <div
       ref={panelRef}
@@ -103,5 +90,5 @@ export function Dialog({
       {children}
     </div>
   );
-  return createPortal(isSheet ? panel : <div className="dialog-backdrop">{panel}</div>, container);
+  return createPortal(<div className="dialog-backdrop">{panel}</div>, document.body);
 }

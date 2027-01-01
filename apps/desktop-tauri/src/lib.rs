@@ -145,8 +145,7 @@ async fn verso_ipc(
 ) -> Result<Value, String> {
     let payload = payload.unwrap_or_else(|| json!({}));
 
-    // Windows draws its own title bar: only the title of the interface is used.
-    if command == "updateWindow" {
+    if command == "setWindowTitle" {
         let title = payload.get("title").and_then(Value::as_str);
         if let (Some(title), Some(window)) = (title, app.get_webview_window(WINDOW)) {
             let _ = window.set_title(title);

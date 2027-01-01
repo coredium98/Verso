@@ -6,7 +6,6 @@ import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { useZoomPan } from "../hooks/useZoomPan";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
-import { hasNativeToolbar } from "../utils/platform";
 import { ratingForKey } from "../utils/rating";
 import { LoupeFooter } from "./loupe/LoupeFooter";
 import { LoupeInspector } from "./loupe/LoupeInspector";
@@ -113,9 +112,7 @@ export function PhotoLoupeModal({
       case "Delete":
         return onTrash && filePath ? () => onTrash(filePath) : undefined;
       case "Backspace":
-        return onTrash && filePath && event.metaKey && !hasNativeToolbar()
-          ? () => onTrash(filePath)
-          : undefined;
+        return onTrash && filePath && event.metaKey ? () => onTrash(filePath) : undefined;
       case " ":
         // Space still presses the button that has the focus.
         if (event.target instanceof Element && event.target.closest(".loupe-shell button")) return;

@@ -9,7 +9,6 @@ export const enCatalog: TranslationCatalog = {
   launchAtLogin: "Launch at login",
   showMenuBarExtra: "Menu bar icon",
   addFolder: "Add Folder",
-  dropFoldersPrompt: "Drop folders from Finder to watch them in Verso",
   watchedFolders: "Watched Folders",
   noFoldersTitle: "No Watched Folders",
   noFoldersBody:

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderActionID, FolderRuleDTO } from "../../types/domain";
-import { folderActions } from "../../utils/windowState";
+import { folderActions } from "../../utils/folderActions";
 import { ContextMenu } from "../ContextMenu";
 import { SfIcon } from "../SfIcons";
 

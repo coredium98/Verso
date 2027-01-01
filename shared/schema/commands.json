@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Verso IPC Command Contract",
-  "description": "Transport-agnostic JSON-RPC commands and push notifications shared across the React UI, the macOS Swift WKWebView daemon, and the cross-platform Tauri 2 Rust host.",
+  "description": "Transport-agnostic JSON-RPC commands and push notifications between the React interface and its Tauri 2 Rust host on Windows.",
   "commands": [
     "getSnapshot",
     "pickAndAddFolder",
@@ -15,7 +15,7 @@
     "setLaunchAtLogin",
     "setLanguage",
     "setPreferences",
-    "updateWindow",
+    "setWindowTitle",
     "inspectMedia",
     "listFolderMedia",
     "viewPhotos",
@@ -97,6 +97,10 @@
     "chooseBackupFolder",
     "startBackup",
     "stopBackup",
+    "frameCrop",
+    "reviewAnswers",
+    "mergeFaces",
+    "readRelease",
     "setBackupOptions",
     "findLostPhotos",
     "restorePhotos",
@@ -117,9 +121,6 @@
   "events": [
     "snapshotUpdated",
     "mediaBatchUpdated",
-    "menuAction",
-    "windowActiveChanged",
-    "dragHoverChanged",
     "voiceTranscriptUpdated",
     "aiIndexProgressUpdated"
   ]

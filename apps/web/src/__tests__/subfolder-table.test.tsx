@@ -38,6 +38,7 @@ const initialRuleFixture: FolderRuleDTO = {
       nextSequencePreview: "XYZ-4",
     },
   ],
+  folderTree: [],
 };
 
 function StatefulSubfolderHarness({ seedRule }: { seedRule: FolderRuleDTO }) {

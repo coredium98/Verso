@@ -57,6 +57,15 @@ export interface FolderRuleDTO {
   /** Same as in a subfolder, for the files directly inside. */
   filesKey?: string;
   discoveredSubfolders: DiscoveredSubfolderDTO[];
+  /** The same folders, with the ones between them and the watched folder. */
+  folderTree: FolderTreeNodeDTO[];
+}
+
+export interface FolderTreeNodeDTO {
+  name: string;
+  relativePath: string;
+  mediaFileCount: number;
+  children: FolderTreeNodeDTO[];
 }
 
 export interface RenameRecordDTO {
@@ -1136,42 +1145,6 @@ export interface AlbumActionDTO {
   isDestructive?: boolean;
 }
 
-/** A row of the native sidebar of the Mac app: a folder or an album. */
-export interface SidebarFolderDTO {
-  id: string;
-  ruleID: string;
-  /** `null` for a watched folder itself. */
-  relativePath: string | null;
-  name: string;
-  detail: string;
-  isPaused: boolean;
-  /** For an album that looks for its photos itself. */
-  isSmart?: boolean;
-  actions: Array<FolderActionDTO | AlbumActionDTO>;
-  children: SidebarFolderDTO[];
-}
-
-/** What the window around the interface shows. A field that is left out keeps its value. */
-export interface WindowStateDTO {
-  title?: string;
-  subtitle?: string;
-  activeTab?: WorkbenchTab;
-  isEditingText?: boolean;
-  /** Empty when no folder is watched. */
-  selectedFolderID?: string;
-  /** The last `request` of a `selectFolder` action that this selection answers. */
-  selectionRequest?: number;
-  folders?: SidebarFolderDTO[];
-  albums?: SidebarFolderDTO[];
-  /** The interface starts or stops describing the photos chosen in the native screen. */
-  followsPhotos?: boolean;
-  /** Photos that the interface chose, such as the one after a saved date. */
-  selectedPhotos?: string[];
-  /** What just happened, and what went wrong. */
-  notice?: string;
-  error?: string;
-}
-
 export type PhotoActionID =
   | "open"
   | "addToAlbum"
@@ -1188,32 +1161,6 @@ export type PhotoActionID =
   | "tagFaces"
   | "restoreColors"
   | "trash";
-
-/** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
-export type NativeMenuActionEvent =
-  | { action: "photoAction"; value: PhotoActionID }
-  /** The photos of the native screen in their order, and the chosen ones. */
-  | { action: "showPhotos"; paths: string[] }
-  | { action: "selectPhotos"; paths: string[] }
-  /** Without a value, the person chooses the app. */
-  | { action: "openPhotosWith"; value?: string }
-  | { action: "undoLatestAction" }
-  | { action: "checkForUpdates" }
-  | { action: "selectTab"; value: WorkbenchTab }
-  | { action: "folderAdded"; ruleID: string }
-  | { action: "folderAction"; ruleID: string; value: FolderActionID | AlbumActionID }
-  | {
-      action: "subfolderAction";
-      ruleID: string;
-      relativePath: string;
-      value: SubfolderActionID;
-    }
-  | {
-      action: "selectFolder";
-      ruleID: string;
-      relativePath?: string | null;
-      request: number;
-    };
 
 export interface MasterFilesLockStateDTO {
   masterFilesLocked: boolean;

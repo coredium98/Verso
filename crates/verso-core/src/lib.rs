@@ -9,6 +9,7 @@ pub mod daemon;
 pub mod grouping;
 pub mod inventory_export;
 pub mod local_faces;
+pub mod release;
 mod local_models;
 pub mod local_scenes;
 pub(crate) mod known_places;

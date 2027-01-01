@@ -61,8 +61,6 @@
 
   /* Platform chrome geometry */
   /* Dialogs use these, because a sheet of macOS has its own viewport. */
-  --window-width: 100vw;
-  --window-height: 100vh;
 
   --pane-top-inset: 14px;
   --radius-control: 8px;
