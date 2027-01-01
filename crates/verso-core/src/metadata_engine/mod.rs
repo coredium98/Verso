@@ -95,6 +95,16 @@ impl MetadataEngine {
         lock(&self.journal).next_undone().map(|group| group.started_at())
     }
 
+    /// The name that the latest action got from the one who asked for it.
+    pub fn latest_action_name(&self) -> Option<String> {
+        lock(&self.journal).done.latest_group().map(|group| group.name().to_string())
+    }
+
+    /// The name of the action that can be done again.
+    pub fn undone_name(&self) -> Option<String> {
+        lock(&self.journal).next_undone().map(|group| group.name().to_string())
+    }
+
     /// Forgets some of the undone actions. Their start is in Unix milliseconds.
     pub fn forget_undone(&self, is_old: impl Fn(u64) -> bool) {
         lock(&self.journal).undone.forget(is_old);
@@ -187,6 +197,7 @@ impl MetadataEngine {
             for (item, tags) in chunk.iter_mut().zip(found) {
                 if let Some(tags) = tags {
                     tags::describe(&tags, item);
+                    item.metadata_loaded = true;
                 }
             }
             Ok(())

@@ -262,9 +262,11 @@ struct PrintedDatesFolder: Decodable, Identifiable {
 }
 
 /// What a person wrote in a photo.
-struct WrittenDetail: Decodable, Hashable {
-    enum Kind: String, Decodable {
-        case date, place, person, caption
+struct WrittenDetail: Codable, Hashable, Sendable {
+    enum Kind: String, Codable {
+        case date, place, person, caption, stars
+        /// The text is the name of the photo.
+        case voice
     }
 
     let kind: Kind
@@ -290,12 +292,29 @@ struct DuplicateGroup: Decodable, Identifiable {
     let groupID: String
     let members: [Member]
     var id: String { groupID }
+}
 
-    /// What no photo says anymore once only `kept` stay, each once. Nothing to tell when none stays.
-    func detailsLost(keeping kept: Set<String>) -> [WrittenDetail] {
-        let stays = members.filter { kept.contains($0.filePath) }
-        guard !stays.isEmpty else { return [] }
-        var known = Set(stays.flatMap(\.details))
-        return members.flatMap(\.details).filter { known.insert($0).inserted }
-    }
+/// The copies of one photo. The first one of `keep` receives what the others say.
+struct CopiesToMerge: Encodable, Hashable, Sendable {
+    let keep: [String]
+    let leave: [String]
+    /// What is right, where the copies contradict each other.
+    let answers: [WrittenDetail]
+
+    /// The same photos kept and left, whatever the answers.
+    var withoutAnswers: Self { Self(keep: keep, leave: leave, answers: []) }
+}
+
+/// What a merge would do.
+struct MergePlan: Decodable, Sendable {
+    let added: [WrittenDetail]
+    /// What nothing can keep.
+    let lost: [WrittenDetail]
+    /// One detail of each list is right, and only the person knows which one.
+    let questions: [[WrittenDetail]]
+    /// The names of the photos that could not be read. Their group cannot be merged.
+    let unread: [String]
+    /// A photo that leaves may not be a copy: something moved, or it was taken at another moment.
+    let mayDiffer: Bool
+    let isReady: Bool
 }

@@ -275,8 +275,30 @@ export interface AIIndexProgressDTO {
 
 /** What a person wrote in a photo. A date is a day, such as `1985-07-01`, when it can be. */
 export interface WrittenDetailDTO {
-  kind: "date" | "place" | "person" | "caption";
+  /** The text of `stars` is a number, and the one of `voice` the name of its photo. */
+  kind: "date" | "place" | "person" | "caption" | "stars" | "voice";
   text: string;
+}
+
+/** The copies of one photo. The first one of `keep` receives what the others say. */
+export interface CopiesToMergeDTO {
+  keep: string[];
+  leave: string[];
+  /** What is right, where the copies contradict each other. */
+  answers: WrittenDetailDTO[];
+}
+
+export interface MergePlanDTO {
+  added: WrittenDetailDTO[];
+  /** What nothing can keep. */
+  lost: WrittenDetailDTO[];
+  /** One detail of each list is right, and only the person knows which one. */
+  questions: WrittenDetailDTO[][];
+  /** The names of the photos that could not be read. Their group cannot be merged. */
+  unread: string[];
+  /** A photo that leaves may not be a copy: something moved, or it was taken at another moment. */
+  mayDiffer: boolean;
+  isReady: boolean;
 }
 
 export interface DuplicateScanMemberDTO {

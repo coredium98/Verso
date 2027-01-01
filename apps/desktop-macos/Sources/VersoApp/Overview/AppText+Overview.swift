@@ -391,27 +391,60 @@ extension AppText {
         return [photo.relativeFolder.isEmpty ? nil : photo.relativeFolder, size, bytes, sharpness]
             .compactMap { $0 }.joined(separator: " · ")
     }
-    var chooseDuplicates: String { text("Choose Which to Keep…", "Choisir lesquelles garder…") }
-    var keepTitle: String { text("Which Photos Do You Keep?", "Quelles photos gardez-vous ?") }
-    var keepNote: String {
+    var mergeCopies: String { text("Merge…", "Fusionner…") }
+    func mergeAll(_ groups: Int) -> String { text("Merge All \(groups) Groups…", "Fusionner les \(groups) groupes…") }
+    var mergeTitle: String { text("Merge These Photos?", "Fusionner ces photos ?") }
+    var mergeNote: String {
         text(
-            "The others go to the Trash. You can undo it.",
-            "Les autres vont à la corbeille. Vous pourrez l'annuler."
+            "The best photo stays and receives what the others say. The others go to the Trash. You can undo it.",
+            "La meilleure photo reste et reçoit ce que disent les autres. Les autres vont à la corbeille. Vous pourrez l'annuler."
         )
     }
-    var keep: String { text("Keep", "Garder") }
-    func trashOthers(_ count: Int) -> String {
-        self.count(
-            count, ("Move # Photo to Trash", "Move # Photos to Trash"),
-            ("Mettre # photo à la corbeille", "Mettre # photos à la corbeille")
+    var merge: String { text("Merge", "Fusionner") }
+    func mergeGroups(_ count: Int) -> String {
+        self.count(count, ("Merge # Group", "Merge # Groups"), ("Fusionner # groupe", "Fusionner # groupes"))
+    }
+    func mergeGroup(_ name: String) -> String { text("Merge the group of \(name)", "Fusionner le groupe de \(name)") }
+    var merging: String { text("Merging…", "Fusion en cours…") }
+    func mergedNotice(_ photos: Int) -> String {
+        count(
+            photos, ("Merged. # photo moved to the Trash.", "Merged. # photos moved to the Trash."),
+            ("Fusion faite. # photo mise à la corbeille.", "Fusion faite. # photos mises à la corbeille.")
         )
     }
-    func written(_ detail: WrittenDetail) -> String { detail.kind == .date ? day(detail.text) : detail.text }
-    func onlyInTrashed(_ details: [String]) -> String {
-        let list = details.joined(separator: ", ")
+    func keep(_ name: String) -> String { text("Keep \(name)", "Garder \(name)") }
+    func written(_ detail: WrittenDetail) -> String {
+        switch detail.kind {
+        case .date: day(detail.text)
+        case .stars: count(Int(detail.text) ?? 0, ("# star", "# stars"), ("# étoile", "# étoiles"))
+        case .voice: text("the voice of \(detail.text)", "la voix de \(detail.text)")
+        case .place, .person, .caption: detail.text
+        }
+    }
+    func list(_ details: [WrittenDetail]) -> String { details.map(written).joined(separator: " · ") }
+    func receives(_ details: [WrittenDetail]) -> String {
+        text("It receives: \(list(details))", "Elle reçoit : \(list(details))")
+    }
+    var nothingToReceive: String { text("It already says everything.", "Elle dit déjà tout.") }
+    var mayDiffer: String {
+        text(
+            "These may be different photos. Look before you merge.",
+            "Ce sont peut-être des photos différentes. Regardez bien avant de fusionner."
+        )
+    }
+    var whichDate: String { text("Which date is right?", "Quelle date est la bonne ?") }
+    var whichPlace: String { text("Which place is right?", "Quel lieu est le bon ?") }
+    func cannotStay(_ details: [WrittenDetail]) -> String {
+        text(
+            "Cannot stay, and goes to the Trash: \(list(details))",
+            "Ne peut pas rester et part à la corbeille : \(list(details))"
+        )
+    }
+    func copiesNotRead(_ names: [String]) -> String {
+        let names = names.joined(separator: ", ")
         return text(
-            "Written only in a photo that goes to the Trash: \(list).",
-            "Écrit seulement dans une photo qui part à la corbeille : \(list)."
+            "Verso cannot read what is written in \(names). This group stays as it is.",
+            "Verso ne peut pas lire ce qui est écrit dans \(names). Ce groupe reste comme il est."
         )
     }
     func sharpness(_ score: Int) -> String { text("sharpness \(score)/100", "netteté \(score)/100") }

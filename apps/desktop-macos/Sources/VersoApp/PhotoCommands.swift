@@ -185,6 +185,12 @@ extension MainWindowController {
         show(model.text.trashedNotice(paths.count))
     }
 
+    /// One photo of each group stays, with what the others said. One undo brings everything back.
+    func merge(_ groups: [CopiesToMerge]) async {
+        guard await change("mergeDuplicates", ["groups": groups]) != nil else { return }
+        show(model.text.mergedNotice(groups.map(\.leave.count).reduce(0, +)))
+    }
+
     // MARK: - Paper
 
     private func printPhotos(_ photos: [MediaMetadataSummary]) {

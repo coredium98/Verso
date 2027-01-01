@@ -27,8 +27,7 @@ pub fn existing(photo: &Path) -> Option<PathBuf> {
 
 /// The files that must follow this photo.
 pub fn companions(photo: &Path) -> Vec<PathBuf> {
-    let voice = voice::existing(photo).filter(|_| !voice::is_shared(photo));
-    existing(photo).into_iter().chain(voice).collect()
+    existing(photo).into_iter().chain(voice::leaving_with(photo)).collect()
 }
 
 /// First free name for a photo in another folder. A file that is already there never becomes its

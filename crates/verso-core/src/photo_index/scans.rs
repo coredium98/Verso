@@ -3,8 +3,10 @@
 use super::printed_dates::{FolderReader, PrintedDatesChoices};
 use super::{local_photos, PhotoIndex, PhotoScan, DUPLICATE_MAX_DISTANCE};
 use crate::ai_engine::{canonical_photo_stem_key, extract_front_stem_from_verso_filename};
+use crate::duplicates::{written_details, WrittenDetail};
 use crate::grouping::{group_similar_hashes, similarity};
 use crate::metadata::MediaMetadataDTO;
+use crate::naming::is_without_loss;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -28,18 +30,6 @@ pub struct ScanInsight {
     pub dhash_hex: Option<String>,
     pub detected_color_cast: Option<String>,
     pub sharpness_score: Option<f64>,
-}
-
-/// What a person wrote in a photo. The trash would take it away with the photo.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(tag = "kind", content = "text", rename_all = "camelCase")]
-pub enum WrittenDetail {
-    /// The day, such as `1985-07-01`, or the date as it is written when it is not a day.
-    Date(String),
-    /// The names of the place, or its position when it has no name.
-    Place(String),
-    Person(String),
-    Caption(String),
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -225,54 +215,29 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
     groups
 }
 
-fn written_details(photo: &MediaMetadataDTO) -> Vec<WrittenDetail> {
-    let text = |text: &Option<String>| {
-        text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string)
-    };
-    let date = text(&photo.capture_date_raw).map(|raw| match raw.get(..10) {
-        Some(day) if day.bytes().all(|b| b.is_ascii_digit() || b == b':' || b == b'-') => {
-            day.replace(':', "-")
-        }
-        _ => raw,
-    });
-    let names = photo.place_names().join(", ");
-    let position = || {
-        let gps = photo.gps.as_ref()?;
-        Some(format!("{:.4}, {:.4}", gps.latitude, gps.longitude))
-    };
-    let place = if names.is_empty() { position() } else { Some(names) };
-    let people = photo.everyone().into_iter().map(WrittenDetail::Person);
-
-    let first = date.map(WrittenDetail::Date).into_iter().chain(place.map(WrittenDetail::Place));
-    first.chain(people).chain(text(&photo.caption).map(WrittenDetail::Caption)).collect()
-}
-
-/// Puts the copy worth keeping first: lossless, then as large as the largest one, then sharpest.
+/// Puts the copy worth keeping first: as large as the largest one, then without loss, then sharpest. A
+/// small PNG, such as a screenshot, never comes before a large JPEG.
 ///
 /// Each copy is compared with the best values of the group, never with its neighbor. Comparing
 /// neighbors with "almost equal" rules has no consistent order, and sorting then panics.
 fn sort_best_copy_first(copies: &mut [(&MediaMetadataDTO, Option<f64>)]) {
-    let is_lossless = |photo: &MediaMetadataDTO| {
-        let name = photo.filename.to_lowercase();
-        [".tif", ".tiff", ".png"].iter().any(|e| name.ends_with(e))
-    };
     let pixels = |photo: &MediaMetadataDTO| {
         u64::from(photo.pixel_width.unwrap_or(0)) * u64::from(photo.pixel_height.unwrap_or(0))
     };
-    let lossless = copies.iter().any(|(photo, _)| is_lossless(photo));
-    let best = || copies.iter().filter(|(photo, _)| is_lossless(photo) == lossless);
-    let most_pixels = best().map(|(photo, _)| pixels(photo)).max().unwrap_or(0);
+    let most_pixels = copies.iter().map(|(photo, _)| pixels(photo)).max().unwrap_or(0);
     let is_large = |photo: &MediaMetadataDTO| pixels(photo) as f64 >= most_pixels as f64 * 0.90;
-    let sharpest = best()
-        .filter(|(photo, _)| is_large(photo))
+    let large = || copies.iter().filter(|(photo, _)| is_large(photo));
+    let lossless = large().any(|(photo, _)| is_without_loss(&photo.filename));
+    let sharpest = large()
+        .filter(|(photo, _)| is_without_loss(&photo.filename) == lossless)
         .filter_map(|(_, sharpness)| *sharpness)
         .fold(0.0, f64::max);
 
     copies.sort_by_cached_key(|(photo, sharpness)| {
         let sharpness = sharpness.unwrap_or(0.0);
         Reverse((
-            is_lossless(photo),
             is_large(photo),
+            is_without_loss(&photo.filename),
             sharpness > sharpest - 2.0,
             pixels(photo),
             sharpness > sharpest - 0.5,
@@ -397,28 +362,24 @@ mod tests {
     }
 
     #[test]
-    fn tells_what_is_written_in_each_copy() {
-        let empty = photo("/album/a.jpg");
-        assert_eq!(written_details(&empty), []);
-        let written = MediaMetadataDTO {
-            capture_date_raw: Some("1985:07:01 12:00:00".into()),
-            city: Some("Québec".into()),
-            country: Some("Canada".into()),
-            people: vec!["Zoé".into(), " Ana ".into()],
-            caption: Some(" Au chalet ".into()),
-            ..photo("/album/b.jpg")
+    fn recommends_the_largest_copy_before_its_format() {
+        let best = |copies: &[(&str, u32, f64)]| {
+            let photos: Vec<(MediaMetadataDTO, f64)> = copies
+                .iter()
+                .map(|&(name, width, sharpness)| {
+                    let (width, height) = (Some(width), Some(1_000));
+                    let path = format!("/album/{name}");
+                    (MediaMetadataDTO { pixel_width: width, pixel_height: height, ..photo(&path) }, sharpness)
+                })
+                .collect();
+            let mut sorted: Vec<_> = photos.iter().map(|(photo, sharpness)| (photo, Some(*sharpness))).collect();
+            sort_best_copy_first(&mut sorted);
+            sorted[0].0.filename.clone()
         };
-        let found = serde_json::to_value(written_details(&written)).unwrap();
-        let expected = serde_json::json!([
-            { "kind": "date", "text": "1985-07-01" },
-            { "kind": "place", "text": "Québec, Canada" },
-            { "kind": "person", "text": "Zoé" },
-            { "kind": "person", "text": "Ana" },
-            { "kind": "caption", "text": "Au chalet" },
-        ]);
-        assert_eq!(found, expected);
-        let odd = MediaMetadataDTO { capture_date_raw: Some("été 1985".into()), ..empty };
-        assert_eq!(written_details(&odd), [WrittenDetail::Date("été 1985".into())]);
+        assert_eq!(best(&[("screenshot.png", 400, 95.0), ("original.jpg", 4_000, 60.0)]), "original.jpg");
+        assert_eq!(best(&[("sent.jpg", 4_000, 80.0), ("scan.tif", 3_900, 60.0)]), "scan.tif");
+        assert_eq!(best(&[("camera.jpg", 4_000, 80.0), ("camera.CR2", 4_000, 60.0)]), "camera.CR2");
+        assert_eq!(best(&[("soft.tif", 4_000, 20.0), ("sharp.png", 4_000, 60.0)]), "sharp.png");
     }
 
     #[test]

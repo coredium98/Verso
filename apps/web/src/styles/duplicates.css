@@ -79,30 +79,37 @@
   justify-self: end;
 }
 
-.duplicates-dialog {
+.overview-dup-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.merge-dialog {
   width: 660px;
 }
 
-.duplicates-copies {
+.merge-copies {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  max-height: calc(100vh - 300px);
+  max-height: calc(100vh - 360px);
   overflow-y: auto;
 }
 
-.duplicates-copies.is-pair {
+.merge-copies.is-pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.duplicates-copy {
+.merge-copy {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
 
-.duplicates-copy img {
+.merge-copy img {
   width: 100%;
   height: 130px;
   object-fit: contain;
@@ -110,28 +117,105 @@
   background-color: var(--color-bg-input);
 }
 
-.is-pair .duplicates-copy img {
+.is-pair .merge-copy img {
   height: 210px;
 }
 
-.duplicates-copy.is-leaving img {
+.merge-copy img,
+.merge-pictures img {
+  transition: opacity 0.15s ease;
+}
+
+.merge-copy.is-leaving img,
+.merge-pictures .is-leaving {
   opacity: 0.45;
 }
 
-.duplicates-copy .checkbox-label {
+.merge-copy .checkbox-label {
   min-width: 0;
 }
 
-.duplicates-name {
+.merge-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.duplicates-best {
+.merge-best {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: 12px;
   color: var(--color-text-secondary);
+}
+
+.merge-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 260px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.merge-group {
+  display: grid;
+  grid-template-columns: auto 190px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  background-color: var(--color-bg-input);
+}
+
+.merge-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.merge-pictures img {
+  width: 92px;
+  height: 70px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.merge-text,
+.merge-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.merge-result p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.merge-warning {
+  margin: 0;
+  font-weight: 600;
+}
+
+.merge-question {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.merge-question input {
+  margin: 0;
+}
+
+.merge-question legend {
+  padding: 0 0 4px;
+  font-weight: 600;
 }

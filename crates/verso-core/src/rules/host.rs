@@ -271,9 +271,11 @@ impl RuleBook {
         let edited_at = self.library.latest_action_at();
         let edited_at = edited_at.map(|millis| iso_timestamp(millis as i64));
         let renamed_at = self.latest_rename_at();
+        // The details that copies left in the photo that stayed are undone with their departure.
+        let action = self.read(|state| state.recent_activity.first()?.batch_id.clone());
         if edited_at.is_none() && renamed_at.is_none() {
             None
-        } else if edited_at >= renamed_at {
+        } else if edited_at >= renamed_at && !self.library.is_latest_action(action.as_deref()) {
             Some(LatestAction::Metadata)
         } else {
             Some(LatestAction::Rename)
@@ -284,7 +286,10 @@ impl RuleBook {
     pub fn undone_action_kind(&self) -> Option<LatestAction> {
         let date = |millis: u64| iso_timestamp(millis as i64);
         let latest = self.library.latest_action_at().map(date).max(self.latest_rename_at());
-        let edited = self.library.undone_at().map(|at| (date(at), LatestAction::Metadata));
+        let action = self.read(|state| state.undone.last()?.first()?.batch_id.clone());
+        let is_merge = self.library.is_undone_action(action.as_deref());
+        let edit = if is_merge { LatestAction::Rename } else { LatestAction::Metadata };
+        let edited = self.library.undone_at().map(|at| (date(at), edit));
         let renamed = self.read(|state| Some(state.undone.last()?.first()?.timestamp.clone()));
         let renamed = renamed.map(|at| (at, LatestAction::Rename));
         // The latest one is undone first, so the earliest one was undone last.

@@ -77,6 +77,25 @@ impl PhotoLibrary {
         items
     }
 
+    /// Reads these files again, whatever is known of them. Those that could not be read, or that are
+    /// only in the cloud, are not `metadata_loaded`: what is written in them is not known.
+    pub fn read_again(&self, files: Vec<(PathBuf, String)>) -> Vec<MediaMetadataDTO> {
+        let found = files.into_iter().filter_map(|(path, folder)| fast_media_summary(&path, folder));
+        let (mut evicted, mut items): (Vec<_>, Vec<_>) = found.partition(|item| item.is_cloud_evicted);
+        wait_for_other_programs(&items);
+        for item in &mut items {
+            read_header(item);
+            item.metadata_loaded = false;
+        }
+        self.metadata.describe(&mut items);
+        for item in items.iter_mut().filter(|item| is_busy(item)) {
+            item.metadata_loaded = false;
+        }
+        evicted.iter_mut().for_each(|item| item.metadata_loaded = false);
+        items.extend(evicted);
+        items
+    }
+
     /// Remembers what the Mac app read from these photos. Answers with those that macOS cannot read
     /// alone, completed: the ones with a sidecar, and Photoshop files on older systems.
     pub fn remember(&self, items: Vec<MediaMetadataDTO>) -> Vec<MediaMetadataDTO> {
@@ -131,6 +150,15 @@ impl PhotoLibrary {
 
     pub fn undone_at(&self) -> Option<u64> {
         self.metadata.undone_at()
+    }
+
+    /// True when the latest change inside photos was made for the action with this name.
+    pub fn is_latest_action(&self, name: Option<&str>) -> bool {
+        name.is_some() && self.metadata.latest_action_name().as_deref() == name
+    }
+
+    pub fn is_undone_action(&self, name: Option<&str>) -> bool {
+        name.is_some() && self.metadata.undone_name().as_deref() == name
     }
 
     pub fn forget_undone(&self, is_old: impl Fn(u64) -> bool) {

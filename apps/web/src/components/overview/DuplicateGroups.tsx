@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { DuplicateScanGroupDTO, UILanguage } from "../../types/domain";
+import type { CopiesToMergeDTO, DuplicateScanGroupDTO, UILanguage } from "../../types/domain";
 import { describeCopy } from "../../utils/duplicates";
+import { fill } from "../../i18n/fill";
 import { buildThumbUrl } from "../../utils/thumbUrl";
-import { DuplicatesDialog } from "../DuplicatesDialog";
+import { MergeDialog } from "../MergeDialog";
 import { SfIcon } from "../SfIcons";
 
 const MAX_GROUPS = 20;
@@ -14,8 +15,7 @@ interface DuplicateGroupsProps {
   language: UILanguage;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
-  /** False when the photos could not go. */
-  onTrash: (filePaths: string[]) => Promise<boolean>;
+  onMerge: (groups: CopiesToMergeDTO[]) => Promise<unknown>;
 }
 
 /** Copies of the same photo, with the best one marked. */
@@ -24,28 +24,36 @@ export function DuplicateGroups({
   language,
   t,
   onQuickLook,
-  onTrash,
+  onMerge,
 }: DuplicateGroupsProps) {
-  const [openID, setOpenID] = useState<string | null>(null);
+  /** The groups of the dialog. They stay the same while it is open. */
+  const [open, setOpen] = useState<DuplicateScanGroupDTO[]>([]);
   const [isWorking, setIsWorking] = useState(false);
-  const open = groups.find(({ groupID }) => groupID === openID);
 
-  const trash = async (filePaths: string[]) => {
+  const merge = async (copies: CopiesToMergeDTO[]) => {
     setIsWorking(true);
-    const isDone = await onTrash(filePaths);
+    // The window says what failed, and the groups that stay are still in the list.
+    await onMerge(copies);
     setIsWorking(false);
-    if (isDone) setOpenID(null);
+    setOpen([]);
   };
 
-  if (groups.length === 0) return null;
+  if (groups.length === 0 && open.length === 0) return null;
   return (
     <section className="grouped-tray overview-section">
-      <h3 className="studio-card-title overview-heading-with-icon">
-        <SfIcon name="sparkles" size={16} />
-        <span>
-          {t.overviewDuplicatesHeading} ({groups.length})
-        </span>
-      </h3>
+      <div className="overview-dup-heading">
+        <h3 className="studio-card-title overview-heading-with-icon">
+          <SfIcon name="sparkles" size={16} />
+          <span>
+            {t.overviewDuplicatesHeading} ({groups.length})
+          </span>
+        </h3>
+        {groups.length > 1 && (
+          <button type="button" className="btn btn-secondary" onClick={() => setOpen(groups)}>
+            {fill(t.duplicatesMergeAllAction, { count: groups.length })}
+          </button>
+        )}
+      </div>
       <div className="overview-dup-groups">
         {groups.slice(0, MAX_GROUPS).map((group) => (
           <div key={group.groupID} className="overview-dup-group">
@@ -94,22 +102,21 @@ export function DuplicateGroups({
             <button
               type="button"
               className="btn btn-secondary overview-dup-choose"
-              onClick={() => setOpenID(group.groupID)}
+              onClick={() => setOpen([group])}
             >
-              {t.duplicatesChooseAction}
+              {t.duplicatesMergeAction}
             </button>
           </div>
         ))}
       </div>
-      {open && (
-        <DuplicatesDialog
-          key={open.groupID}
-          group={open}
+      {open.length > 0 && (
+        <MergeDialog
+          groups={open}
           busy={isWorking}
           language={language}
           t={t}
-          onConfirm={(filePaths) => void trash(filePaths)}
-          onClose={() => setOpenID(null)}
+          onConfirm={(copies) => void merge(copies)}
+          onClose={() => setOpen([])}
         />
       )}
     </section>

@@ -63,6 +63,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `renamePhoto`              | `{ filePath: string, name: string }`                                                                            | `AppSnapshot`                      |
 | `movePhotos`               | `{ ruleID: string, filePaths: string[], relativePath: string }`                                                 | `AppSnapshot`                      |
 | `trashPhotos`              | `{ filePaths: string[] }`                                                                                       | `AppSnapshot`                      |
+| `planDuplicateMerges`      | `{ groups: { keep: string[], leave: string[], answers: WrittenDetailDTO[] }[] }`                                | `MergePlanDTO[]`                   |
+| `mergeDuplicates`          | `{ groups: { keep: string[], leave: string[], answers: WrittenDetailDTO[] }[] }`                                | `AppSnapshot`                      |
 | `saveCroppedCopy`          | `{ filePath: string, degrees: number, area: { x, y, width, height } }`                                          | `{ outputPath: string }`           |
 | `undoRename`               | `{ recordID?: string \| null }`                                                                                 | `AppSnapshot`                      |
 | `undoLatestBatch`          | `{}`                                                                                                            | `AppSnapshot`                      |

@@ -548,3 +548,179 @@ fn a_photo_that_is_no_longer_a_favorite_has_its_stars_again() {
     edit(&[&renamed], json!({ "favorite": false }));
     assert_eq!(stars(&renamed), 3);
 }
+
+#[cfg(any(target_os = "macos", windows))]
+mod merging {
+    use super::*;
+
+    impl Archive {
+        fn describe(&self, photo: &str, patch: Value) {
+            let edited = self.call("applyMetadataBatch", json!({ "filePaths": [photo], "patch": patch }));
+            assert_eq!(edited["updatedCount"], 1, "{edited}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        fn inspect(&self, photo: &str) -> Value {
+            self.call("inspectMedia", json!({ "filePath": photo }))
+        }
+
+        fn merge(&self, groups: Value) -> Value {
+            self.call("mergeDuplicates", json!({ "groups": groups }))
+        }
+
+        fn undo(&self) -> Value {
+            let undone = self.call("undoLatestAction", json!({}));
+            assert!(undone["snapshot"]["lastError"].is_null(), "{undone}");
+            undone["kind"].clone()
+        }
+    }
+
+    fn exist(photos: &[&String]) -> Vec<bool> {
+        photos.iter().map(|photo| Path::new(photo).exists()).collect()
+    }
+
+    #[test]
+    fn several_groups_merge_at_once_and_one_undo_brings_everything_back() {
+        let archive = Archive::new("merge-groups");
+        let [best, copy, worn] = ["1985/a.jpg", "1985/b.jpg", "Autres/c.jpg"].map(|name| archive.photo(name));
+        let [lake, lake_copy] = ["Lac/a.jpg", "Lac/b.jpg"].map(|name| archive.photo(name));
+        archive.describe(&best, json!({ "people": ["Rose"], "caption": "Noël" }));
+        archive.describe(&copy, json!({ "people": ["Paul"], "caption": "Chez Paul", "rating": 4 }));
+        archive.describe(&worn, json!({ "city": "Magog", "country": "Canada" }));
+        archive.call("createAlbum", json!({ "name": "Noëls", "filePaths": [copy] }));
+        let album = || archive.call("getSnapshot", json!({}))["albums"][0]["id"].as_str().unwrap().to_string();
+        let in_album = || -> Vec<PathBuf> {
+            let listed = archive.call("listFolderMedia", json!({ "ruleID": album() }));
+            listed.as_array().unwrap().iter().map(|photo| photo["filePath"].as_str().unwrap().into()).collect()
+        };
+        let before = archive.inspect(&best);
+
+        let groups = json!([
+            { "keep": [best], "leave": [copy, worn] },
+            { "keep": [lake], "leave": [lake_copy] },
+        ]);
+        let plans = archive.call("planDuplicateMerges", json!({ "groups": groups }));
+        assert_eq!(plans[0]["isReady"], true, "{plans}");
+        assert_eq!(plans[0]["added"].as_array().unwrap().len(), 4, "{plans}");
+        assert_eq!(plans[1]["added"], json!([]));
+
+        let merged = archive.merge(groups);
+        assert!(merged["lastError"].is_null(), "{merged}");
+        let check_merged = || {
+            assert_eq!(exist(&[&best, &copy, &worn, &lake, &lake_copy]), [true, false, false, true, false]);
+            let kept = archive.inspect(&best);
+            assert_eq!(kept["people"], json!(["Rose", "Paul"]));
+            assert_eq!(kept["caption"], "Noël\nChez Paul");
+            assert_eq!((&kept["city"], &kept["rating"]), (&json!("Magog"), &json!(4)));
+            assert_eq!(in_album(), [Path::new(&best)]);
+        };
+        check_merged();
+
+        assert_eq!(archive.undo(), "rename");
+        assert_eq!(exist(&[&best, &copy, &worn, &lake, &lake_copy]), [true; 5]);
+        let after = archive.inspect(&best);
+        for field in ["people", "caption", "city", "country", "rating"] {
+            assert_eq!(after[field], before[field], "{field}");
+        }
+        assert_eq!(in_album(), [Path::new(&copy)]);
+
+        let redone = archive.call("redoLatestAction", json!({}));
+        assert!(redone["snapshot"]["lastError"].is_null(), "{redone}");
+        check_merged();
+        assert_eq!(archive.call("redoLatestAction", json!({}))["kind"], "none");
+        // What was done before is still there to undo, one action at a time.
+        assert_eq!([archive.undo(), archive.undo()], ["rename", "metadata"]);
+        assert!(archive.inspect(&worn)["city"].is_null());
+        assert_eq!(archive.inspect(&copy)["people"], json!(["Paul"]));
+    }
+
+    #[test]
+    fn copies_that_contradict_each_other_wait_for_an_answer() {
+        let archive = Archive::new("merge-question");
+        let [kept, copy] = ["a.jpg", "b.jpg"].map(|name| archive.photo(name));
+        archive.describe(&kept, json!({ "exifDateString": "1987:12:25 12:00:00" }));
+        archive.describe(&copy, json!({ "exifDateString": "1985:12:25 12:00:00", "people": ["Oncle Armand"] }));
+        let group = json!({ "keep": [kept], "leave": [copy] });
+        let waiting = archive.merge(json!([group]));
+        assert!(waiting["lastError"].is_null() && exist(&[&copy]) == [true], "{waiting}");
+        assert_eq!(archive.inspect(&kept)["people"], json!([]));
+
+        let mut answered = group;
+        answered["answers"] = json!([{ "kind": "date", "text": "1985-12-25" }]);
+        archive.call("setMasterFilesLocked", json!({ "locked": true }));
+        assert!(archive.merge(json!([answered]))["lastError"].is_string() && exist(&[&copy]) == [true]);
+        archive.call("setMasterFilesLocked", json!({ "locked": false }));
+        assert!(archive.merge(json!([answered]))["lastError"].is_null() && exist(&[&copy]) == [false]);
+        let found = archive.inspect(&kept);
+        assert!(found["captureDateRaw"].as_str().unwrap().starts_with("1985:12:25"), "{found}");
+        assert_eq!(found["people"], json!(["Oncle Armand"]));
+        archive.undo();
+        assert!(archive.inspect(&kept)["captureDateRaw"].as_str().unwrap().starts_with("1987:12:25"));
+    }
+
+    #[test]
+    fn photos_that_may_be_different_are_pointed_out() {
+        let archive = Archive::new("merge-different");
+        let [kept, copy, next] = ["a.jpg", "b.jpg", "c.jpg"].map(|name| archive.photo(name));
+        let edited = archive.root.join("d.jpg");
+        let mut picture = image::open(&kept).unwrap().to_rgb8();
+        let (width, height) = picture.dimensions();
+        for (x, y) in (0..width / 4).flat_map(|x| (0..height / 4).map(move |y| (x, y))) {
+            let point = picture.get_pixel_mut(width / 2 + x, height / 2 + y);
+            point.0 = point.0.map(|value| value.wrapping_add(128));
+        }
+        picture.save(&edited).unwrap();
+        // The same picture, two seconds later: a blink would not be seen in it.
+        archive.describe(&next, json!({ "exifDateString": "2020:01:02 03:04:07" }));
+        let may_differ = |keep: &[&str], leave: &str| {
+            let groups = json!([{ "keep": keep, "leave": [leave] }]);
+            let plans = archive.call("planDuplicateMerges", json!({ "groups": groups }));
+            plans[0]["mayDiffer"].as_bool().unwrap()
+        };
+        assert!(!may_differ(&[&kept], &copy));
+        assert!(may_differ(&[&kept], &next));
+        assert!(may_differ(&[&kept], &edited.to_string_lossy()));
+        // One of the photos that stay is enough.
+        assert!(!may_differ(&[&next, &kept], &copy));
+    }
+
+    #[test]
+    fn a_copy_stays_when_its_details_cannot_go_in_the_other_photo() {
+        let archive = Archive::new("merge-failure");
+        let (kept, copy) = (archive.root.join("a.bmp"), archive.photo("b.jpg"));
+        image::open(&copy).unwrap().save(&kept).unwrap();
+        let kept = kept.to_string_lossy().to_string();
+        let [lake, lake_copy] = ["Lac/a.jpg", "Lac/b.jpg"].map(|name| archive.photo(name));
+        archive.describe(&copy, json!({ "people": ["Rose"] }));
+        let merged = archive.merge(json!([
+            { "keep": [kept], "leave": [copy] },
+            { "keep": [lake], "leave": [lake_copy] },
+        ]));
+        assert!(merged["lastError"].as_str().unwrap().contains("a.bmp"), "{merged}");
+        // The other group does not wait for this one.
+        assert_eq!(exist(&[&kept, &copy, &lake, &lake_copy]), [true, true, true, false]);
+        assert_eq!(archive.inspect(&copy)["people"], json!(["Rose"]));
+        archive.undo();
+        assert_eq!(exist(&[&lake_copy]), [true]);
+    }
+
+    #[test]
+    fn the_voice_of_a_copy_goes_beside_the_photo_that_stays() {
+        let archive = Archive::new("merge-voice");
+        let [kept, copy, other] = ["a.jpg", "b.jpg", "c.jpg"].map(|name| archive.photo(name));
+        let voice = |photo: &str| Path::new(photo).with_extension("m4a");
+        fs::write(voice(&copy), "the story of Rose").unwrap();
+        fs::write(voice(&other), "the story of Paul").unwrap();
+        let groups = json!([{ "keep": [kept], "leave": [copy, other] }]);
+        let plan = &archive.call("planDuplicateMerges", json!({ "groups": groups }))[0];
+        assert_eq!(plan["added"], json!([{ "kind": "voice", "text": "b.jpg" }]));
+        assert_eq!(plan["lost"], json!([{ "kind": "voice", "text": "c.jpg" }]));
+        assert!(archive.merge(groups)["lastError"].is_null());
+        assert_eq!(fs::read_to_string(voice(&kept)).unwrap(), "the story of Rose");
+        assert!(!voice(&copy).exists() && !voice(&other).exists());
+        archive.undo();
+        assert!(!voice(&kept).exists());
+        assert_eq!(fs::read_to_string(voice(&copy)).unwrap(), "the story of Rose");
+        assert_eq!(fs::read_to_string(voice(&other)).unwrap(), "the story of Paul");
+    }
+}

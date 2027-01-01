@@ -112,6 +112,11 @@ pub fn is_camera_raw(filename: &str) -> bool {
     has_extension(filename, CAMERA_RAW_EXTENSIONS)
 }
 
+/// A format that keeps all that the camera or the scanner saw. A JPEG loses a little at each save.
+pub fn is_without_loss(filename: &str) -> bool {
+    is_camera_raw(filename) || has_extension(filename, &["tif", "tiff", "png", "dng", "psd"])
+}
+
 /// A download or a copy that another program has not finished.
 pub fn is_unfinished(filename: &str) -> bool {
     has_extension(filename, UNFINISHED_EXTENSIONS)

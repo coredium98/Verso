@@ -11,12 +11,14 @@ use std::env;
 use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
+use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use thumbnail_protocol::ThumbnailProtocol;
 use tray::Tray;
 use verso_core::daemon::VersoDaemon;
 use verso_core::photo_index::PhotoIndex;
+use verso_core::release;
 use verso_core::rules::{Appearance, RuleBook};
 use verso_core::thumbnails::ThumbnailService;
 
@@ -58,6 +60,13 @@ fn show_window(app: &AppHandle) {
     thread::spawn(move || {
         let opened = WebviewWindowBuilder::from_config(&app, &app.config().app.windows[0])
             .map(|window| window.theme(theme(app.state::<Arc<VersoDaemon>>().appearance())))
+            // Without this, Windows opens nothing when the person clicks a link to a new version.
+            .map(|window| {
+                window.on_new_window(|url, _| {
+                    release::open_in_browser(url.as_str());
+                    NewWindowResponse::Deny
+                })
+            })
             .and_then(WebviewWindowBuilder::build);
         if let Err(error) = opened {
             eprintln!("The window did not open: {error}");

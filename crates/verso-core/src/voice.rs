@@ -33,6 +33,11 @@ pub fn is_shared(photo: &Path) -> bool {
         .any(|extension| photo.with_extension(extension).is_file())
 }
 
+/// The voice that goes away with this photo. One that another photo also uses stays.
+pub fn leaving_with(photo: &Path) -> Option<PathBuf> {
+    existing(photo).filter(|_| !is_shared(photo))
+}
+
 /// Puts a copy of a recording beside its photo. Never replaces a file.
 pub fn keep(photo: &Path, recording: &Path) -> io::Result<()> {
     let not_a_photo = || io::Error::new(io::ErrorKind::InvalidInput, "this file is not a photo");

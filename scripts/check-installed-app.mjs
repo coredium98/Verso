@@ -16,6 +16,10 @@ import { DatabaseSync } from "node:sqlite";
 
 const PHOTO = path.resolve(import.meta.dirname, "../apps/desktop-tauri/tests/drawn-face.jpg");
 const IDENTIFIER = "io.github.coredium98.Verso";
+const RELEASES_PAGE = "https://github.com/coredium98/Verso/releases";
+/** Where the check asks the window to click a link. For an administrator, `release.yml` also writes it
+ * in the registry. */
+const DEBUG_PORT = 9333;
 const LONGEST_WAIT_MS = 120_000;
 const EXPECTED = { model: "yunet-auraface-2", faces: 1, setting: "siglip2-base-int8-1" };
 /** They must be the copies of Verso: a computer may have none, or older ones. */
@@ -44,9 +48,12 @@ const telemetry = path.join(
   "Microsoft/DeveloperTools/.onnxruntime",
 );
 /** On the machines of GitHub, ONNX Runtime turns its telemetry off by itself: Verso must do it. */
-const environment = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !/^(CI|TF_BUILD|GITHUB_ACTIONS)$/i.test(name)),
-);
+const environment = {
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^(CI|TF_BUILD|GITHUB_ACTIONS)$/i.test(name)),
+  ),
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT}`,
+};
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What Verso wrote about the photo, or nothing yet. */
@@ -78,11 +85,51 @@ function lookAt(pid) {
   return JSON.parse(execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }));
 }
 
+/** The page of the window, or nothing while it opens. */
+async function findPage() {
+  const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`).catch(() => undefined);
+  if (!response?.ok) return undefined;
+  return (await response.json()).find(({ type }) => type === "page");
+}
+
+/** Clicks a link to this page in the window, as the button of a new version does. */
+async function clickLink(url, page) {
+  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  const expression = `(() => {
+    const link = document.createElement("a");
+    Object.assign(link, { href: ${JSON.stringify(url)}, target: "_blank", rel: "noreferrer" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+  })()`;
+  await new Promise((resolve, reject) => {
+    socket.onerror = () => reject(new Error("The window does not answer"));
+    socket.onopen = () =>
+      socket.send(
+        JSON.stringify({
+          id: 1,
+          method: "Runtime.evaluate",
+          params: { expression, userGesture: true },
+        }),
+      );
+    socket.onmessage = resolve;
+  });
+  socket.close();
+}
+
+/** The browsers that were started with this address. */
+function browsersAt(url) {
+  const script = `Get-CimInstance Win32_Process | Where-Object {
+    $_.Name -match "edge|chrome|firefox" -and $_.CommandLine -like "*${url}*"
+  } | ForEach-Object Name`;
+  return execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
+}
+
 async function waitFor(what, read, isRunning) {
   const end = Date.now() + LONGEST_WAIT_MS;
   while (Date.now() < end) {
     if (!isRunning()) throw new Error(`Verso stopped while waiting for ${what}`);
-    const found = read();
+    const found = await read();
     if (found) return found;
     await pause(500);
   }
@@ -143,6 +190,9 @@ try {
       }
     }
     console.log("Its libraries are its own copies:", LIBRARIES.join(", "));
+    await clickLink(RELEASES_PAGE, await waitFor("the page of the window", findPage, isRunning));
+    const browser = await waitFor("the browser", () => browsersAt(RELEASES_PAGE), isRunning);
+    console.log("A link to a new version opens the browser:", browser.split(/\s+/)[0]);
   }
 } finally {
   if (failure) console.error(failure);

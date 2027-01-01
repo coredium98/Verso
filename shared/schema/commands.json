@@ -110,6 +110,8 @@
     "renamePhoto",
     "movePhotos",
     "trashPhotos",
+    "planDuplicateMerges",
+    "mergeDuplicates",
     "listPhotoApps",
     "openPhotosWith"
   ],

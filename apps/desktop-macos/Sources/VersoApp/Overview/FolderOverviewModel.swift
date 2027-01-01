@@ -15,7 +15,7 @@ final class FolderOverviewModel {
         case event(PhotoEvent)
         /// By the path of their folder: the answer to a question changes what is shown.
         case printedDates(String)
-        case duplicates(DuplicateGroup)
+        case duplicates([DuplicateGroup])
         case births
         case map
 
@@ -23,7 +23,7 @@ final class FolderOverviewModel {
             switch self {
             case let .event(event): "event:\(event.groupID)"
             case let .printedDates(folder): "dates:\(folder)"
-            case let .duplicates(group): group.groupID
+            case let .duplicates(groups): "duplicates:\(groups.map(\.groupID))"
             case .births: "births"
             case .map: "map"
             }
@@ -444,6 +444,13 @@ final class FolderOverviewModel {
             await editor.save(edits, naming: faces) { $0.suggestionsApplied($1) }
             await refresh()
         }
+    }
+
+    // MARK: - Duplicates
+
+    /// What each merge would do. Nothing is written.
+    func planMerges(_ groups: [CopiesToMerge]) async throws -> [MergePlan] {
+        try await daemon.folders.ask("planDuplicateMerges", ["groups": groups])
     }
 
     // MARK: - Pictures to correct
