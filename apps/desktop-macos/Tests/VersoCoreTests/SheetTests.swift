@@ -15,22 +15,25 @@ struct SheetTests {
             .sorted()
     }
 
-    @Test("Every action that asks something opens its sheet, and Cancel closes it", arguments: [
-        PhotoAction.addToAlbum, .sendToApplePhotos, .askFamily, .export, .rename, .move, .crop, .tagFaces, .restoreColors,
-    ])
-    func opensSheets(action: PhotoAction) async throws {
+    @Test("Every action that asks something opens its sheet, and Cancel closes it")
+    func opensSheets() async throws {
+        let actions: [PhotoAction] = [
+            .addToAlbum, .sendToApplePhotos, .askFamily, .export, .rename, .move, .crop, .tagFaces, .restoreColors,
+        ]
         try await withArchive(["a.jpg", "B/b.jpg"]) { archive in
             let window = try #require(archive.controller.window)
-            archive.browser.select([archive.path("a.jpg")])
-            archive.controller.run(action)
-            try await until { window.attachedSheet != nil }
-            let sheet = try #require(window.attachedSheet)
-            // Some versions of macOS give the size a moment after the sheet.
-            try await until { sheet.frame.width > 300 && sheet.frame.height > 100 }
-            #expect(!archive.controller.canRun(.move), "The menus must not act behind a sheet")
             let content = try #require(archive.controller.content)
-            content.presentedViewControllers?.forEach(content.dismiss)
-            try await until { window.attachedSheet == nil }
+            archive.browser.select([archive.path("a.jpg")])
+            for action in actions {
+                archive.controller.run(action)
+                try await until { window.attachedSheet != nil }
+                let sheet = try #require(window.attachedSheet, "\(action)")
+                // Some versions of macOS give the size a moment after the sheet.
+                try await until { sheet.frame.width > 300 && sheet.frame.height > 100 }
+                #expect(!archive.controller.canRun(.move), "The menus must not act behind a sheet")
+                content.presentedViewControllers?.forEach(content.dismiss)
+                try await until { window.attachedSheet == nil }
+            }
             #expect(try files(in: archive.folder) == ["B/b.jpg", "a.jpg"])
         }
     }
