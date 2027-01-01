@@ -51,8 +51,8 @@ final class HelpWindowController: NSObject, NSWindowDelegate, NSUserInterfaceIte
         window.collectionBehavior = .fullScreenNone
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 760, height: 520))
-        window.contentMinSize = NSSize(width: 600, height: 380)
+        window.setContentSize(NSSize(width: 860, height: 560))
+        window.contentMinSize = NSSize(width: 640, height: 380)
         window.center()
         window.setFrameAutosaveName("VersoHelpFrame")
         self.window = window
@@ -103,11 +103,11 @@ private struct HelpView: View {
             List(model.topics, selection: $model.chosen) { topic in
                 Label(topic.title, symbol: topic.symbol)
             }
-            .navigationSplitViewColumnWidth(min: 210, ideal: 250, max: 320)
             .searchable(text: $model.search, placement: .sidebar, prompt: text.searchHelp)
             .overlay {
                 if model.topics.isEmpty { Text(text.noHelpFound).foregroundStyle(.secondary) }
             }
+            .navigationSplitViewColumnWidth(min: 260, ideal: 290, max: 360)
         } detail: {
             if let chosen = model.chosen { page(text.helpTopic(chosen)) }
         }

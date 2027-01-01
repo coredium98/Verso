@@ -22,23 +22,29 @@ struct DuplicatesSheet: View {
         _kept = State(initialValue: Set(group.members.filter(\.isRecommendedMaster).map(\.filePath)))
     }
 
+    private var isPair: Bool { group.members.count == 2 }
+    /// Every copy has the same top, whatever is written under it.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: isPair ? 2 : 3)
+    }
+
     private var others: [String] { group.members.map(\.filePath).filter { !kept.contains($0) } }
 
     var body: some View {
         SheetFrame(
-            width: 620, confirm: text.trashOthers(others.count), canConfirm: !kept.isEmpty && !others.isEmpty,
+            width: 680, confirm: text.trashOthers(others.count), canConfirm: !kept.isEmpty && !others.isEmpty,
             scrolls: true, busy: isWorking ? text.movingFiles : nil, text: text, action: confirm,
             close: { dismiss() }
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 SheetTitle(title: text.keepTitle, note: text.keepNote).font(.headline)
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 16) {
+                    LazyVGrid(columns: columns, spacing: 16) {
                         ForEach(group.members, content: card)
                     }
                     .padding(.vertical, 2)
                 }
-                .frame(height: group.members.count > 2 ? 440 : 300)
+                .frame(height: isPair ? 300 : group.members.count > columns.count ? 440 : 250)
                 if !lost.isEmpty {
                     Label(text.onlyInTrashed(lost), symbol: .exclamationmarkTriangleFill)
                         .font(.callout)
@@ -58,7 +64,7 @@ struct DuplicatesSheet: View {
         return VStack(alignment: .leading, spacing: 6) {
             PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 280, mode: .fit)
                 .frame(maxWidth: .infinity)
-                .frame(height: 180)
+                .frame(height: isPair ? 200 : 130)
                 .opacity(keeps.wrappedValue ? 1 : 0.45)
                 .accessibilityHidden(true)
             Toggle(isOn: keeps) {

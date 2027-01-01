@@ -268,7 +268,7 @@ extension AppText {
             )
         case .backup:
             HelpTopic(
-                id: id, symbol: .externaldriveBadgeXmark,
+                id: id, symbol: .externaldrive,
                 title: text("Back Up Your Photos", "Sauvegarder vos photos"),
                 intro: text(
                     "Keep a second copy of your folders on another disk. Verso reads each copy again to check it.",
