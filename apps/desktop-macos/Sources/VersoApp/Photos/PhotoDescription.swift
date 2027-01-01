@@ -15,18 +15,8 @@ struct PhotoDescription {
     /// `nil` without a date. A date that is not a day of the calendar stays as it is written.
     var date: String? {
         guard let raw = photo.captureDateRaw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
-        let parts = raw.prefix(10).split { ":-/".contains($0) }.compactMap { Int($0) }
-        guard parts.count == 3 else { return raw }
-        let day = DateComponents(
-            calendar: Self.calendar, timeZone: .gmt, year: parts[0], month: parts[1], day: parts[2]
-        )
-        guard day.isValidDate, let date = day.date else { return raw }
-        var style = Date.FormatStyle(date: .long, time: .omitted, locale: text.locale, calendar: Self.calendar)
-        style.timeZone = .gmt
-        return date.formatted(style)
+        return text.day(raw)
     }
-
-    private static let calendar = Calendar(identifier: .gregorian)
 
     /// The place, or the position when the place has no name.
     var place: String? {
@@ -60,5 +50,22 @@ struct PhotoDescription {
             people.isEmpty ? nil : people,
             isFavorite ? text.toggleFavorite : stars > 0 ? text.starCount(stars) : nil,
         ].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension AppText {
+    private static let calendar = Calendar(identifier: .gregorian)
+
+    /// A day in words. What is not a day of the calendar stays as it is written.
+    func day(_ raw: String) -> String {
+        let parts = raw.prefix(10).split { ":-/".contains($0) }.compactMap { Int($0) }
+        guard parts.count == 3 else { return raw }
+        let day = DateComponents(
+            calendar: Self.calendar, timeZone: .gmt, year: parts[0], month: parts[1], day: parts[2]
+        )
+        guard day.isValidDate, let date = day.date else { return raw }
+        var style = Date.FormatStyle(date: .long, time: .omitted, locale: locale, calendar: Self.calendar)
+        style.timeZone = .gmt
+        return date.formatted(style)
     }
 }

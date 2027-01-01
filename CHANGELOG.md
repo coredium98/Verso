@@ -2,6 +2,22 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.47.0] - 2026-12-31
+
+### Added
+
+- **On a Mac, the overview of a folder is now made by macOS itself**, no longer by a web page: what is missing, the list "To do" and its tools, the people, the dates, the places and the look-alikes.
+  - A click on a person, a year, a place or a missing detail opens these photos in the Photos screen, with the panel, the large view and the menus. The button at the top left goes back.
+  - A chart shows how many photos each year or each decade has.
+  - The names of the places are on the map.
+  - The Folder menu can also make a PDF album of the photos on the screen.
+- One undo takes back everything that one answer wrote, such as the printed dates of a whole folder.
+
+### Changed
+
+- On a Mac, Verso reads the Contacts app only after a click on "Look" in the birth years, no longer as soon as the list opens.
+- On a Mac, the recent activity is only beside the Organization screen.
+
 ## [1.46.0] - 2026-12-31
 
 ### Added

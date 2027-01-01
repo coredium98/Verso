@@ -4,8 +4,8 @@ import VersoMetadata
 import VersoSystem
 import WebKit
 
-/// The window of Verso: its toolbar, its sidebar, its photos and their inspector are native. The screens
-/// that are not native yet run in a web view.
+/// The window of Verso: its toolbar, its sidebar, its photos, their inspector and the overview of a folder
+/// are native. The screens that are not native yet run in a web view.
 ///
 /// Closing the window frees the web view and its processes.
 @MainActor
@@ -21,6 +21,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private var inspectorItem: NSSplitViewItem?
     private(set) lazy var browser = PhotoBrowser(daemon: daemon)
     private(set) lazy var inspector = makeInspector()
+    private(set) lazy var overview = makeOverview()
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     /// What the web interface knows about the photos of the native screen.
     private var page = (follows: false, photos: [String](), selection: Set<String>())
@@ -175,7 +176,20 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         sidebar.maximumThickness = 360
 
         let photos = PhotosViewController(windowController: self, browser: browser)
-        let content = MainContentController(photos: photos, page: page)
+        let overviewPage = NSHostingController(rootView: OverviewView(
+            overview: overview,
+            model: model,
+            actions: OverviewActions(
+                open: { [weak self] in self?.open($0) },
+                quickLook: { QuickLookController.shared.toggle([$0]) },
+                reveal: { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: $0)]) },
+                makeBook: { [weak self] in self?.makeBook() },
+                grantAccess: { [weak self] in self?.grantAccess() },
+                sortInbox: { [weak self] in self?.sortInbox() }
+            )
+        ))
+        overviewPage.sizingOptions = []
+        let content = MainContentController(photos: photos, overview: overviewPage, page: page)
         self.content = content
         photos.large.playingChanged = { [weak self] in self?.showContent() }
         let interface = NSSplitViewItem(viewController: content)
@@ -214,16 +228,22 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         )
     }
 
+    private func makeOverview() -> FolderOverviewModel {
+        FolderOverviewModel(daemon: daemon, browser: browser, inspector: inspector) { [weak self] in
+            self?.model.text ?? AppText(language: "fr")
+        }
+    }
+
     private func showUnsaved() { browser.markUnsaved(daemon.drafts.unsavedPaths) }
 
     // MARK: - State
 
     /// Shows what the interface published about itself.
     func apply(_ update: WindowUpdate) {
-        let hadPhotos = showsPhotos
+        let before = model.screen
         model.apply(update)
         showTitle()
-        if let source = model.photoSource { browser.open(source) }
+        openPhotos()
         if let follows = update.followsPhotos {
             // It starts without any photo.
             page = (follows, [], [])
@@ -237,17 +257,25 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         if let notice = update.notice { show(notice) }
         if let error = update.error { showError(error) }
         showContent()
-        if showsPhotos != hadPhotos { moveKeys() }
+        if model.screen != before { moveKeys() }
         toolbar.update(window?.toolbar)
     }
 
     private var showsPhotos: Bool { model.showsPhotos }
 
-    /// The folder, or the photo that fills its place.
+    /// The photos of the folder, ready before its overview opens some of them.
+    private func openPhotos() {
+        if let source = model.photoSource { browser.open(source) }
+        // Nothing is chosen behind the overview: no command can change a photo that is not on the screen.
+        if model.screen == .overview { browser.select([]) }
+    }
+
+    /// The folder, a part of it, or the photo that fills its place.
     private func showTitle() {
         guard showsPhotos, let photo = browser.largePhoto else {
-            window?.title = model.title.isEmpty ? "Verso" : model.title
-            window?.subtitle = model.subtitle
+            let folder = model.title.isEmpty ? "Verso" : model.title
+            window?.title = model.openPart?.title(model.text) ?? folder
+            window?.subtitle = model.openPart == nil ? model.subtitle : folder
             return
         }
         let details = PhotoDescription(photo: photo, text: model.text)
@@ -264,19 +292,29 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         } == true
         let isFree = focus == nil || focus?.isDescendant(of: content.view) == true
         guard isInHiddenInspector || (isFree && !(focus is NSText)) else { return }
-        window.makeFirstResponder(showsPhotos ? content.photos.photosView : webView)
+        switch model.screen {
+        case .photos: window.makeFirstResponder(content.photos.photosView)
+        case .overview: window.makeFirstResponder(content.overview.view)
+        case .page: window.makeFirstResponder(webView)
+        }
     }
 
     private func showContent() {
         guard let split, let inspectorItem else { return }
-        content?.show(photos: showsPhotos)
+        content?.show(model.screen)
+        overview.show(model.screen == .overview)
+        split.splitViewItems[1].minimumThickness = switch model.screen {
+        case .photos: 300
+        case .overview: 460
         // The web interface has no narrow layout.
-        split.splitViewItems[1].minimumThickness = showsPhotos ? 300 : 560
+        case .page: 560
+        }
         let isCollapsed = !showsPhotos || !model.showsPhotoInspector || largePhoto?.state.isPlaying == true
         if inspectorItem.isCollapsed != isCollapsed { inspectorItem.isCollapsed = isCollapsed }
     }
 
     func toggleInspector() {
+        guard model.screen != .overview else { return }
         guard model.showsPhotos else { return send(NativeMenuAction(.toggleInspector)) }
         largePhoto?.play(false)
         guard let inspectorItem else { return }
@@ -371,11 +409,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     ///
     /// The buttons beside the fields also work in the meantime.
     func canRun(_ action: PhotoAction, whileTyping: Bool = false) -> Bool {
-        guard isWindowOpen, whileTyping || !isEditingText, model.canRun(action) else { return false }
-        guard model.showsPhotos else {
-            let needsPhotos: [PhotoAction] = [.quickLook, .reveal, .removeFromAlbum, .tagFaces, .restoreColors, .splitScan]
-            return !needsPhotos.contains(action)
-        }
+        guard isWindowOpen, model.showsPhotos, whileTyping || !isEditingText, model.canRun(action) else { return false }
         let photos = browser.selectedPhotos
         let hasPicture = photos.contains { $0.mediaKind == .photo }
         return switch action {
@@ -395,9 +429,6 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     func run(_ action: PhotoAction, whileTyping: Bool = false) {
         guard canRun(action, whileTyping: whileTyping) else { return }
-        guard model.showsPhotos else {
-            return send(NativeMenuAction(.photoAction, value: action.rawValue))
-        }
         switch action {
         case .open: browser.enlarge(!browser.isLarge)
         case .toggleFavorite: inspector.toggleFavorite()
@@ -414,13 +445,79 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     func quickLook() {
-        model.showsPhotos ? run(.quickLook) : send(NativeMenuAction(.quickLookSelected))
+        model.screen == .page ? send(NativeMenuAction(.quickLookSelected)) : run(.quickLook)
     }
 
     func find() {
         guard model.showsPhotos, isWindowOpen else { return send(NativeMenuAction(.focusSubfolderSearch)) }
         browser.enlarge(false)
         toolbar.beginSearch()
+    }
+
+    // MARK: - Overview
+
+    func selectTab(_ tab: WindowTab) {
+        // The overview is already the open tab when it shows a part of the folder.
+        if tab == .overview { show(part: nil) }
+        send(NativeMenuAction(.selectTab, value: tab.rawValue))
+    }
+
+    /// Shows a part of the folder in the place of its overview.
+    func open(_ part: FolderPart) { show(part: part) }
+
+    private func show(part: FolderPart?) {
+        guard part != model.openPart else { return }
+        model.open(part)
+        browser.enlarge(false)
+        openPhotos()
+        showTitle()
+        showContent()
+        moveKeys()
+        toolbar.update(window?.toolbar)
+    }
+
+    var canGoBack: Bool { browser.isLarge || model.openPart != nil }
+
+    func goBack() { browser.isLarge ? browser.enlarge(false) : show(part: nil) }
+
+    /// The photos at the top of the folder go to its subfolders.
+    private func sortInbox() {
+        guard let rule = model.selectedRule else { return }
+        send(NativeMenuAction(.folderAction, ruleID: rule.ruleID, value: "scan"))
+    }
+
+    var canMakeBook: Bool { isWindowOpen && model.screen != .page && browser.hasLocalPhotos }
+
+    /// An album to print or to share, with the photos of the screen.
+    func makeBook() {
+        guard canMakeBook, let content else { return }
+        let isOverview = model.screen == .overview
+        let photos = (isOverview ? browser.allPaths : browser.shownPaths).compactMap(browser.photo).filter(\.isLocalPhoto)
+        let years = photos.compactMap { $0.captureDateRaw.flatMap { Int($0.prefix(4)) } }
+        let period = Set([years.min(), years.max()].compactMap { $0 }).sorted().map(String.init)
+        let part = model.openPart?.title(model.text)
+        let plan = BookPlan(
+            paths: photos.map(\.filePath), title: part ?? model.title,
+            subtitle: part == nil ? period.joined(separator: " – ") : model.title
+        )
+        let sheet = NSHostingController(rootView: AnyView(EmptyView()))
+        sheet.rootView = AnyView(BookSheet(plan: plan, text: model.text) { [weak self] in
+            await self?.create($0) ?? true
+        } close: { [weak content, weak sheet] in
+            if let sheet { content?.dismiss(sheet) }
+        })
+        content.presentAsSheet(sheet)
+    }
+
+    private func create(_ book: SouvenirBookPayloadDTO) async -> Bool {
+        do {
+            let made = try await daemon.exports.exportBook(book)
+            if !made.cancelled { show(model.text.bookCreated(made.photoCount)) }
+            return !made.cancelled
+        } catch {
+            showFailure(error)
+            return false
+        }
     }
 
     // MARK: - One photo in large
@@ -527,8 +624,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     func selectFolder(_ id: String) {
         guard let (folder, request) = model.choose(id) else { return }
-        if let source = model.photoSource { browser.open(source) }
+        openPhotos()
+        showTitle()
         showContent()
+        toolbar.update(window?.toolbar)
         send(NativeMenuAction(
             .selectFolder,
             ruleID: folder.ruleID,
@@ -601,6 +700,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
 
         noticeEnd?.cancel()
+        overview.close()
         inspector.close()
         inspectorItem = nil
         content?.photos.close()
@@ -616,6 +716,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         page = (false, [], [])
         browser = PhotoBrowser(daemon: daemon)
         inspector = makeInspector()
+        overview = makeOverview()
         toolbar = WindowToolbar(windowController: self)
     }
 

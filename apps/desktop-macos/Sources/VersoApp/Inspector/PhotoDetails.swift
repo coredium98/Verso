@@ -50,6 +50,8 @@ struct PhotoSuggestions: Decodable, Equatable, Sendable {
         /// The other way to read an unclear printed date: 5 7 94 is July 5 or May 7.
         let otherDateText: String?
         let displayLabel: String
+        /// How it is written in a photo.
+        let exifDateString: String?
         let confidence: Int
         let source: Source
         /// What is printed, or the name of the file or of the folder that tells it.
@@ -168,6 +170,8 @@ struct BirthProposals: Decodable, Sendable {
     struct Person: Decodable, Equatable, Sendable {
         let name: String
         let choices: [Choice]
+        /// The year of the oldest photo of this person, when it is before one of these births.
+        let photoYear: Int?
     }
 
     let people: [Person]
@@ -182,6 +186,9 @@ struct EventPlace: Decodable, Equatable, Sendable {
         let country: String?
         let gps: GPSCoordinate?
         let photoCount: Int
+
+        /// What to write in the photos that receive this place.
+        var patch: MediaMetadataPatch { DraftFields(place: DraftPlace(suggestion)).patch ?? MediaMetadataPatch() }
 
         /// The place, as if it came from the list.
         var suggestion: PlaceSuggestion {

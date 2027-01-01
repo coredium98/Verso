@@ -2,6 +2,50 @@ import Foundation
 import Observation
 import VersoSystem
 
+/// What the shared core understands of a date that the person types.
+@MainActor
+@Observable
+final class DateReader {
+    enum Answer: Equatable {
+        case nothing
+        /// The core did not answer yet.
+        case reading
+        case date(TypedDate)
+        case unreadable
+
+        /// Saving the other fields would lose a date that Verso cannot read.
+        var canSave: Bool {
+            switch self {
+            case .nothing, .date: true
+            case .reading, .unreadable: false
+            }
+        }
+    }
+
+    private(set) var answer = Answer.nothing
+
+    @ObservationIgnored private let folders: WatchedFolders
+    @ObservationIgnored private var text = ""
+    @ObservationIgnored private var reading: Task<Void, Never>?
+
+    init(folders: WatchedFolders) {
+        self.folders = folders
+    }
+
+    func read(_ text: String) {
+        guard text != self.text else { return }
+        self.text = text
+        reading?.cancel()
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return answer = .nothing }
+        answer = .reading
+        reading = Task {
+            let dates: [TypedDate?]? = try? await folders.ask("readDates", ["texts": [text]])
+            guard !Task.isCancelled else { return }
+            answer = dates?.first.flatMap { $0 }.map(Answer.date) ?? .unreadable
+        }
+    }
+}
+
 /// The places for what the person types: at once the towns that Verso knows, then also the ones of
 /// OpenStreetMap.
 @MainActor

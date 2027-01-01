@@ -1,0 +1,207 @@
+import AppKit
+import Foundation
+import Testing
+@testable import VersoMetadata
+@testable import VersoApp
+
+/// The native overview of a real folder. The shared core counts, finds and writes.
+@Suite("Overview of a folder", .serialized)
+@MainActor
+struct OverviewTests {
+    private func showOverview(of archive: Archive) throws -> FolderOverviewModel {
+        archive.controller.apply(try update(#"{ "activeTab": "overview" }"#))
+        return archive.controller.overview
+    }
+
+    private func describe(
+        _ archive: Archive, _ name: String, date: String? = nil, people: [String]? = nil, place: String? = nil
+    ) async throws {
+        let saved = await archive.daemon.photos.apply(.init(
+            filePaths: [archive.path(name)],
+            patch: MediaMetadataPatch(dateText: date, city: place, people: people), undoGroupID: nil
+        ))
+        let written = try #require(saved.updatedItems.first)
+        // An analysis belongs to one version of the file.
+        try await until { archive.browser.photo(written.filePath)?.modifiedAtUnixMs == written.modifiedAtUnixMs }
+    }
+
+    /// What the analysis of the Mac would have seen in this photo.
+    private func saveScan(
+        _ archive: Archive, _ name: String, printed: String? = nil, rotation: Int = 0, cast: String = "neutral",
+        hash: UInt64? = nil, print: [Float] = []
+    ) throws {
+        let photo = try #require(archive.browser.photo(archive.path(name)))
+        let scan = PhotoScan(
+            dhash: hash, rotationDeg: rotation, ocrDateIso: nil, ocrDateRaw: printed, ocrText: nil, sceneTags: [],
+            sharpness: 50, colorCast: cast, featurePrint: Data(vector: print)
+        )
+        try SharedCore(directory: archive.support, language: "en").saveAnalyses(
+            [PhotoAnalysis(photo: PhotoStamp(photo), scan: scan, faces: [])], model: PhotoIndexer.model
+        )
+    }
+
+    private func date(_ archive: Archive, _ path: String) -> String? {
+        archive.browser.photo(path)?.captureDateRaw.map { String($0.prefix(10)) }
+    }
+
+    @Test("Opens a part of the folder in its place, and comes back")
+    func opensParts() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            try await describe(archive, "a.jpg", date: "1974-07-01", people: ["Rose"], place: "Québec")
+            try await describe(archive, "b.jpg", date: "1985-07-01", people: ["Rose", "Paul"])
+            let controller = archive.controller, browser = archive.browser
+            let window = try #require(controller.window)
+            let split = try #require(window.contentViewController as? NSSplitViewController)
+            let grid = try #require(find(PhotoCollectionView.self, in: window.contentView))
+            browser.select([archive.path("a.jpg")])
+
+            let overview = try showOverview(of: archive)
+            #expect(controller.model.screen == .overview)
+            #expect(grid.isHiddenOrHasHiddenAncestor)
+            #expect(split.splitViewItems.last?.isCollapsed == true)
+            #expect(browser.selection.isEmpty && !controller.canRun(.trash), "Nothing hidden can be changed")
+            #expect(!controller.canGoBack)
+            try await until { overview.summary?.withDate == 2 }
+            let summary = try #require(overview.summary)
+            #expect(summary.photoCount == 3)
+            #expect(summary.withPeople == 2)
+            #expect(summary.withPlace == 1)
+            #expect(summary.decades.map(\.year).sorted() == [1970, 1980])
+            #expect(summary.people.first { $0.name == "Rose" }?.photoCount == 2)
+
+            let parts: [(FolderPart, [String])] = [
+                (.gap(.missingDate), ["c.jpg"]), (.person("Rose"), ["a.jpg", "b.jpg"]), (.decade(1980), ["b.jpg"]),
+                (.year(1974), ["a.jpg"]), (.place("Québec"), ["a.jpg"]),
+                (.spot(name: "Lake", paths: [archive.folder.path + "/c.jpg"]), ["c.jpg"]),
+            ]
+            for (part, names) in parts {
+                controller.open(part)
+                #expect(controller.model.screen == .photos && controller.canGoBack)
+                try await until { archive.names == names }
+                #expect(window.title == part.title(controller.model.text))
+            }
+            browser.select([archive.path("c.jpg")])
+            #expect(controller.canRun(.rename))
+            controller.goBack()
+            #expect(controller.model.screen == .overview && window.title != "Lake")
+
+            controller.open(.person("Paul"))
+            controller.selectTab(.overview)
+            #expect(controller.model.openPart == nil)
+            controller.apply(try update(#"{ "activeTab": "studio" }"#))
+            try await until { archive.names.count == 3 }
+        }
+    }
+
+    @Test("One answer serves the printed dates of a folder, and one undo takes them all back")
+    func trustsPrintedDates() async throws {
+        try await withArchive(["B/1.jpg", "B/2.jpg", "B/3.jpg"]) { archive in
+            for (name, printed) in [("1", "25 7 '94"), ("2", "25 7 '94"), ("3", "26 7 '94")] {
+                try saveScan(archive, "B/\(name).jpg", printed: printed)
+            }
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.printedDates.count == 1 }
+            #expect(overview.rows.contains { $0.kind == .printedDates })
+            let folder = try #require(overview.todo?.printedDates.first)
+            overview.trust(folder, .no)
+            try await until { overview.todo?.answeredPrintedDates.count == 1 && !overview.isBusy }
+            #expect(!overview.rows.contains { $0.kind == .printedDates })
+            overview.trust(folder, nil)
+            try await until { overview.todo?.printedDates.count == 1 && !overview.isBusy }
+
+            let days = folder.days.map { (date: $0.datesISO[0], paths: $0.filePaths) }
+            let paths = days.flatMap(\.paths)
+            #expect(paths.count == 3)
+            overview.date(folder, days)
+            try await until { overview.todo?.printedDates.isEmpty == true && !overview.isBusy }
+            #expect(Set(paths.map { date(archive, $0) }) == ["1994:07:25", "1994:07:26"])
+            #expect(await archive.daemon.photos.undo().updatedCount == 3)
+            try await until { paths.allSatisfy { date(archive, $0) == nil } }
+        }
+    }
+
+    @Test("A photo that receives a date gives it to its event, which becomes an album")
+    func groupsEvent() async throws {
+        try await withArchive((1...9).map { "B/\($0).jpg" }) { archive in
+            // Four photos at the lake, then five in a church. Most have a date: the core then compares
+            // what they show. The hashes are far from each other: these are different pictures, not copies.
+            for number in 1...9 {
+                let name = "B/\(number).jpg"
+                if number > 4 { try await describe(archive, name, date: "1991-05-04") }
+                let place: [Float] = number > 4 ? [0, 1, 0.1] : [1, 0.1, 0]
+                try saveScan(archive, name, hash: 63 << UInt64((number - 1) * 6), print: place)
+            }
+            // The core reads the paper and the clothes in the pictures.
+            _ = try await archive.daemon.photoIndex.analyzePeople(
+                ruleID: archive.ruleID, subfolder: nil, analyzeFirst: true
+            )
+            let overview = try showOverview(of: archive)
+            try await until { !overview.keyPhotos.isEmpty }
+            let key = try #require(overview.keyPhotos.first { $0.missesDate })
+            #expect(key.missesPlace)
+            #expect(key.event.filePaths.count == 4)
+
+            overview.answer(key, for: key.filePath, with: DraftFields(date: "1985-07-14"))
+            try await until { overview.sheet != nil }
+            guard case let .event(event) = overview.sheet else {
+                Issue.record("The event must open")
+                return
+            }
+            #expect(date(archive, key.filePath) == "1985:07:14")
+            let found = try #require(await overview.sharedDetails(of: event.filePaths)?.date)
+            #expect(found.missing.count == 3)
+            overview.confirm(event, .init(
+                paths: event.filePaths, album: "Lake",
+                edits: [PhotoEdit(patch: .init(exifDateString: found.exifDateString), paths: found.missing)],
+                withoutPlace: []
+            ))
+            try await until { overview.sheet == nil && !overview.isBusy }
+            overview.sheetClosed()
+            #expect(event.filePaths.allSatisfy { date(archive, $0) == "1985:07:14" })
+            struct Snapshot: Decodable { let albums: [Album] }
+            struct Album: Decodable { let name: String }
+            let state = try JSONDecoder().decode(
+                Snapshot.self, from: Data(try await archive.daemon.folders.snapshot().text.utf8)
+            )
+            #expect(state.albums.map(\.name) == ["Lake"])
+            #expect(overview.keyPhotos.count == 1, "Only the church is left: the lake was already seen")
+        }
+    }
+
+    @Test("A birth year is asked once for each person")
+    func asksBirthYears() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            try await describe(archive, "a.jpg", people: ["Rose"])
+            try await describe(archive, "b.jpg", people: ["Paul"])
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.births.unknown.sorted() == ["Paul", "Rose"] }
+            overview.saveYear("setBirthYear", of: "Rose", 1950)
+            try await until { overview.todo?.births.unknown == ["Paul"] && !overview.isBusy }
+            overview.forgetBirths(of: ["Paul"])
+            try await until { overview.todo?.births.unknown.isEmpty == true }
+        }
+    }
+
+    @Test("Turns photos, and makes restored copies beside the originals")
+    func correctsPictures() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            try saveScan(archive, "a.jpg", rotation: 90)
+            try saveScan(archive, "b.jpg", cast: "magenta")
+            try saveScan(archive, "c.jpg", cast: "faded")
+            let original = try Data(contentsOf: URL(fileURLWithPath: archive.path("b.jpg")))
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.faded.count == 2 && overview.todo?.rotations.count == 1 }
+            overview.toggle(.retouches)
+            #expect(overview.openID == .retouches)
+
+            overview.rotate(try #require(overview.todo?.rotations.first))
+            try await until { overview.todo?.rotations.isEmpty == true && !overview.isBusy }
+            let faded = try #require(overview.todo?.faded)
+            overview.restore(faded)
+            try await until { overview.todo?.faded.isEmpty == true && !overview.isBusy }
+            #expect(overview.restored == nil)
+            try await until { archive.browser.allPaths.count == 5 }
+            #expect(try Data(contentsOf: URL(fileURLWithPath: archive.path("b.jpg"))) == original)
+        }
+    }
+}

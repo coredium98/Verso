@@ -17,6 +17,12 @@ final class FolderMenu: NSObject, NSMenuDelegate {
             menu.addItem(item)
             return
         }
+        if windowController.canMakeBook {
+            let item = NSMenuItem(title: windowController.model.text.makeBook, action: #selector(makeBook), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         for action in open.actions {
             if action.isDestructive == true { menu.addItem(.separator()) }
             let item = NSMenuItem(title: action.title, action: #selector(run), keyEquivalent: "")
@@ -30,6 +36,8 @@ final class FolderMenu: NSObject, NSMenuDelegate {
             menu.addItem(item)
         }
     }
+
+    @objc private func makeBook() { windowController.makeBook() }
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String,

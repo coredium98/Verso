@@ -82,6 +82,13 @@ final class DaemonController {
     var language: String { folders.state.uiLanguage }
     var hasUndoableActivity: Bool { folders.state.hasRenames || photos.canUndo }
 
+    /// A change that a person waits for: a refusal of the core is thrown.
+    func change(_ command: String, _ payload: some Encodable & Sendable) async throws {
+        let json = String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
+        _ = try await folders.forwardChange(command, payload: json)
+        folders.pushSnapshot()
+    }
+
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
     func undoLatestAction() async throws -> UndoLatestActionResultDTO {
         let kind: String? = try await core.inBackground { try $0.call("latestActionKind", Optional<Int>.none) }

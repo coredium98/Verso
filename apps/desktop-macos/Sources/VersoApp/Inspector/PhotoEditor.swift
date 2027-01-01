@@ -9,6 +9,12 @@ struct PlainFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// What to write in some photos.
+struct PhotoEdit: Equatable {
+    let patch: MediaMetadataPatch
+    let paths: [String]
+}
+
 /// Changes the photos, then says what happened.
 @MainActor
 @Observable
@@ -43,6 +49,37 @@ final class PhotoEditor {
         await run(notice) {
             await photos.apply(ApplyMetadataBatchPayloadDTO(filePaths: paths, patch: patch, undoGroupID: nil))
         }
+    }
+
+    /// One click is one action: a single undo reverts all of it.
+    @discardableResult
+    func save(
+        _ edits: [PhotoEdit], naming faces: [FaceApprovalItemDTO] = [], notice: (AppText, Int) -> String
+    ) async -> Outcome {
+        let group = UUID().uuidString
+        return await run(notice) {
+            var results: [ApplyMetadataBatchResultDTO] = []
+            if !faces.isEmpty {
+                results.append(await photos.approveFaces(.init(approvals: faces, undoGroupID: group)))
+            }
+            for edit in edits {
+                results.append(await photos.apply(.init(filePaths: edit.paths, patch: edit.patch, undoGroupID: group)))
+            }
+            return Self.merge(results)
+        }
+    }
+
+    /// A photo that received two details counts once.
+    private static func merge(_ results: [ApplyMetadataBatchResultDTO]) -> ApplyMetadataBatchResultDTO {
+        let items = Dictionary(results.flatMap(\.updatedItems).map { ($0.filePath, $0) }) { _, latest in latest }
+        return ApplyMetadataBatchResultDTO(
+            updatedCount: items.isEmpty ? results.map(\.updatedCount).max() ?? 0 : items.count,
+            failedCount: results.map(\.failedCount).reduce(0, +),
+            firstError: results.lazy.compactMap(\.firstError).first,
+            firstErrorCode: results.lazy.compactMap(\.firstErrorCode).first,
+            canUndoMetadata: results.contains(where: \.canUndoMetadata),
+            updatedItems: Array(items.values)
+        )
     }
 
     /// Videos have no field for stars that the other apps read.

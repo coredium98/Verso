@@ -216,42 +216,10 @@ private struct PlaceSection: View {
     var body: some View {
         Section(text.place) {
             CurrentValue(value: inspector.place, text: text)
-            if let place = inspector.fields.place?.chosen {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(place.label).fontWeight(.medium)
-                        Text(details(place)).font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    Button(action: inspector.clearPlace) { Image(symbol: .xmarkCircleFill).foregroundStyle(.secondary) }
-                        .buttonStyle(.borderless)
-                        .help(text.removePlace)
-                        .accessibilityLabel(text.removePlace)
-                }
-            } else {
-                HStack {
-                    TextField(text.place, text: $inspector.typedPlace, prompt: Text(text.placePrompt))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                    if inspector.places.isSearching {
-                        ProgressView().controlSize(.small).help(text.searchingPlaces)
-                            .accessibilityLabel(text.searchingPlaces)
-                    }
-                }
-                if !inspector.typedPlace.isEmpty {
-                    ForEach(inspector.places.found) { place in
-                        Button { inspector.choose(place) } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(place.label)
-                                Text(text.source(of: place)).font(.callout).foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            PlaceField(
+                typed: $inspector.typedPlace, chosen: inspector.fields.place?.chosen, places: inspector.places, text: text,
+                choose: inspector.choose, clear: inspector.clearPlace
+            )
             if let event = inspector.proposedEventPlace {
                 Proposal(label: text.eventPlace(event), choices: event.place.choices.map { choice in
                     let place = choice.suggestion
@@ -261,6 +229,55 @@ private struct PlaceSection: View {
                 Proposal(label: text.neighborSays, value: place.label, choices: [
                     .init(title: text.use) { inspector.choose(place) },
                 ])
+            }
+        }
+    }
+}
+
+/// A place to look for, or the one that was chosen.
+struct PlaceField: View {
+    @Binding var typed: String
+    let chosen: PlaceSuggestion?
+    let places: PlaceSearch
+    let text: AppText
+    let choose: (PlaceSuggestion) -> Void
+    let clear: () -> Void
+
+    var body: some View {
+        if let chosen {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chosen.label).fontWeight(.medium)
+                    Text(details(chosen)).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button(action: clear) { Image(symbol: .xmarkCircleFill).foregroundStyle(.secondary) }
+                    .buttonStyle(.borderless)
+                    .help(text.removePlace)
+                    .accessibilityLabel(text.removePlace)
+            }
+        } else {
+            HStack {
+                TextField(text.place, text: $typed, prompt: Text(text.placePrompt))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                if places.isSearching {
+                    ProgressView().controlSize(.small).help(text.searchingPlaces)
+                        .accessibilityLabel(text.searchingPlaces)
+                }
+            }
+            if !typed.isEmpty {
+                ForEach(places.found) { place in
+                    Button { choose(place) } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(place.label)
+                            Text(text.source(of: place)).font(.callout).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }

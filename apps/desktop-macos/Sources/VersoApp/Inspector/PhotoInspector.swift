@@ -10,21 +10,12 @@ import VersoSystem
 @MainActor
 @Observable
 final class PhotoInspector {
-    enum ReadDate: Equatable {
-        case nothing
-        /// The core did not answer yet.
-        case reading
-        case date(TypedDate)
-        case unreadable
-    }
-
     private static let pause = Duration.milliseconds(100)
     private static let pauseBeforeEstimate = Duration.milliseconds(200)
     private static let pauseBetweenAnalyses = Duration.seconds(5)
 
     /// In the order of the screen.
     private(set) var photos: [MediaMetadataSummary] = []
-    private(set) var readDate = ReadDate.nothing
     private(set) var suggestions = PhotoSuggestions()
     private(set) var estimate: DateEstimate?
     private(set) var births: [BirthProposals.Person] = []
@@ -39,6 +30,7 @@ final class PhotoInspector {
     let drafts: PhotoDrafts
     let editor: PhotoEditor
     let recorder: StoryRecorder
+    let dates: DateReader
     let places: PlaceSearch
     let names: NameSearch
     let faces: FaceReview
@@ -49,8 +41,6 @@ final class PhotoInspector {
     @ObservationIgnored private var observations: [@MainActor () -> Void] = []
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var estimating: Task<Void, Never>?
-    @ObservationIgnored private var readingDate: Task<Void, Never>?
-    @ObservationIgnored private var dateText: String?
     /// The photos that were just turned, as they are since then.
     @ObservationIgnored private var turned: [String: Int64] = [:]
     @ObservationIgnored private var lastAnalysis = ContinuousClock.now
@@ -69,6 +59,7 @@ final class PhotoInspector {
         drafts = daemon.drafts
         editor = PhotoEditor(photos: daemon.photos, text: text, say: say, fail: fail)
         recorder = StoryRecorder(daemon: daemon, fail: fail)
+        dates = DateReader(folders: daemon.folders)
         places = PlaceSearch(folders: daemon.folders)
         names = NameSearch(exports: daemon.exports) { browser.people }
         faces = FaceReview(daemon: daemon, editor: editor) { browser.people }
@@ -92,7 +83,7 @@ final class PhotoInspector {
     func close() {
         observations.forEach { $0() }
         observations = []
-        [asking, estimating, readingDate].forEach { $0?.cancel() }
+        [asking, estimating].forEach { $0?.cancel() }
         recorder.close()
         faces.stop()
     }
@@ -352,19 +343,9 @@ final class PhotoInspector {
         text == current.only ? nil : text
     }
 
-    private func readTypedDate() {
-        let text = fields.date
-        guard text != dateText else { return }
-        dateText = text
-        readingDate?.cancel()
-        guard !isBlank(text), let text else { return readDate = .nothing }
-        readDate = .reading
-        readingDate = Task {
-            let dates: [TypedDate?]? = try? await daemon.folders.ask("readDates", ["texts": [text]])
-            guard !Task.isCancelled else { return }
-            readDate = dates?.first.flatMap { $0 }.map(ReadDate.date) ?? .unreadable
-        }
-    }
+    var readDate: DateReader.Answer { dates.answer }
+
+    private func readTypedDate() { dates.read(fields.date ?? "") }
 
     func useLastSaved() {
         guard let lastSaved else { return }
@@ -381,10 +362,7 @@ final class PhotoInspector {
     /// Saving the rest would lose a date that Verso cannot read.
     var canApply: Bool {
         guard !editor.isBusy, !photos.isEmpty, fields.patch != nil else { return false }
-        return switch readDate {
-        case .nothing, .date: true
-        case .reading, .unreadable: false
-        }
+        return readDate.canSave
     }
 
     func apply(thenNext: Bool) async {
@@ -495,9 +473,7 @@ final class PhotoInspector {
     ) {
         Task {
             do {
-                let json = String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
-                _ = try await daemon.folders.forwardChange(command, payload: json)
-                daemon.folders.pushSnapshot()
+                try await daemon.change(command, payload)
                 done()
             } catch {
                 editor.fail(error)

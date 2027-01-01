@@ -1,0 +1,479 @@
+import Foundation
+import Observation
+import VersoMetadata
+import VersoSystem
+
+/// What the open folder holds, and what it asks from the person.
+///
+/// The shared core counts, orders and proposes. This class asks it again after each change, and runs
+/// what the person decided.
+@MainActor
+@Observable
+final class FolderOverviewModel {
+    /// A window over the overview, to check something before it is written.
+    enum Sheet: Identifiable {
+        case event(PhotoEvent)
+        /// By the path of their folder: the answer to a question changes what is shown.
+        case printedDates(String)
+        case births
+
+        var id: String {
+            switch self {
+            case let .event(event): "event:\(event.groupID)"
+            case let .printedDates(folder): "dates:\(folder)"
+            case .births: "births"
+            }
+        }
+    }
+
+    private struct Scope: Encodable, Equatable, Sendable {
+        let ruleID: String
+        let relativeSubfolderPath: String?
+    }
+
+    private static let pause = Duration.milliseconds(250)
+    private static let pauseBetweenAnalyses = Duration.seconds(5)
+    private static let restoreStrength = 0.75
+
+    private(set) var summary: FolderSummary?
+    private(set) var todo: FolderTodo?
+    private(set) var openID: FolderTodo.Kind?
+    private(set) var showsAll = false
+    var sheet: Sheet?
+    /// An answer of the person is being written.
+    private(set) var isWorking = false
+    private(set) var isFindingFaces = false
+    /// The copies that are ready, while faded photos are restored.
+    private(set) var restored: (done: Int, all: Int)?
+
+    let browser: PhotoBrowser
+    let editor: PhotoEditor
+    let faces: FaceReview
+    let places: PlaceSearch
+    let dates: DateReader
+
+    @ObservationIgnored private let daemon: DaemonController
+    @ObservationIgnored private let text: () -> AppText
+    @ObservationIgnored private var observations: [@MainActor () -> Void] = []
+    @ObservationIgnored private var scope: Scope?
+    /// The order of the rows when the person started to work. It does not move anymore.
+    @ObservationIgnored private var kept: [FolderTodo.Kind] = []
+    /// The questions about a photo that the person already saw.
+    private var passed: Set<String> = []
+    /// The photo that was just dated or located, while its event is on the screen.
+    @ObservationIgnored private var checked: KeyPhoto?
+    @ObservationIgnored private var isShown = false
+    @ObservationIgnored private var hasFailed = false
+    @ObservationIgnored private var isOutdated = false
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var lastQuestion = 0
+    @ObservationIgnored private var lastAnswer = 0
+    @ObservationIgnored private var lastAnalysis = ContinuousClock.now
+
+    init(daemon: DaemonController, browser: PhotoBrowser, inspector: PhotoInspector, text: @escaping () -> AppText) {
+        self.daemon = daemon
+        self.browser = browser
+        self.text = text
+        editor = inspector.editor
+        faces = inspector.faces
+        places = PlaceSearch(folders: daemon.folders)
+        dates = DateReader(folders: daemon.folders)
+
+        let photos = browser.changes.add { [weak self] in
+            if $0 == .photos || $0 == .details { self?.ask() }
+        }
+        let library = daemon.libraryChanges.add { [weak self] _ in self?.ask() }
+        let named = faces.answers.add { [weak self] in self?.ask() }
+        let analyses = daemon.photoIndex.progressChanges.add { [weak self] in self?.follow($0) }
+        observations = [photos.cancel, library.cancel, named.cancel, analyses.cancel]
+    }
+
+    func close() {
+        observations.forEach { $0() }
+        observations = []
+        asking?.cancel()
+        sheet = nil
+    }
+
+    /// Nothing is asked while another screen is in its place.
+    func show(_ isShown: Bool) {
+        self.isShown = isShown
+        guard isShown, let source = browser.source else { return }
+        let next = Scope(ruleID: source.ruleID, relativeSubfolderPath: source.relativePath)
+        if next != scope {
+            scope = next
+            asking?.cancel()
+            asking = nil
+            (summary, todo, openID, sheet, checked) = (nil, nil, nil, nil, nil)
+            (kept, passed, showsAll, hasFailed) = ([], [], false, false)
+            ask()
+        } else if isOutdated {
+            ask()
+        }
+    }
+
+    // MARK: - Questions to the core
+
+    private func follow(_ progress: AIIndexProgressEventDTO) {
+        let now = ContinuousClock.now
+        guard !progress.isIndexing || now - lastAnalysis > Self.pauseBetweenAnalyses else { return }
+        lastAnalysis = now
+        ask()
+    }
+
+    /// Asks once at a time. What changes in the meantime is asked right after.
+    private func ask() {
+        isOutdated = true
+        guard isShown, asking == nil else { return }
+        asking = Task {
+            while isOutdated, isShown, !Task.isCancelled {
+                try? await Task.sleep(for: Self.pause)
+                guard !Task.isCancelled else { return }
+                isOutdated = false
+                await read()
+            }
+            if !Task.isCancelled { asking = nil }
+        }
+    }
+
+    /// Waits until the list knows the last answer.
+    private func refresh() async {
+        isOutdated = false
+        await read()
+    }
+
+    private func read() async {
+        guard let scope else { return }
+        lastQuestion += 1
+        let question = lastQuestion
+        async let counted: FolderSummary? = try? daemon.folders.ask("summarizeFolder", scope)
+        async let found = findTodo(in: scope)
+        let (summary, todo) = await (counted, found)
+        // An answer that was slower than the next one is already old.
+        guard scope == self.scope, question > lastAnswer else { return }
+        lastAnswer = question
+        if let summary { self.summary = summary }
+        if let todo {
+            self.todo = todo
+            faces.show(todo.faces)
+        }
+    }
+
+    private func findTodo(in scope: Scope) async -> FolderTodo? {
+        // While the photos are read, what they miss is not known yet.
+        guard !browser.isLoading, !browser.isReadingDetails, browser.hasLocalPhotos else { return nil }
+        let request = FolderTodoRequest(
+            ruleID: scope.ruleID, subfolder: scope.relativeSubfolderPath, kept: kept.map(\.rawValue)
+        )
+        do {
+            let answer = try await daemon.exports.findFolderTodo(request)
+            return try JSONDecoder().decode(FolderTodo.self, from: Data(answer.text.utf8))
+        } catch {
+            // Said once: the list is asked again after each change.
+            if scope == self.scope, todo == nil, !hasFailed {
+                hasFailed = true
+                editor.fail(error)
+            }
+            return nil
+        }
+    }
+
+    var isReading: Bool {
+        browser.isLoading || browser.isReadingDetails || (browser.hasLocalPhotos && todo == nil)
+    }
+
+    // MARK: - List
+
+    /// The event of a photo that was just dated was already seen: it is not asked about twice.
+    var keyPhotos: [KeyPhoto] { (todo?.keyPhotos ?? []).filter { !passed.contains($0.id) } }
+
+    var allRows: [FolderTodo.Row] {
+        (todo?.rows ?? []).filter { $0.kind != .keyPhotos || !keyPhotos.isEmpty }
+    }
+    var rows: [FolderTodo.Row] { showsAll ? allRows : allRows.filter(\.isFirst) }
+
+    func showAll() { showsAll = true }
+
+    /// Opens a row, or closes it.
+    func toggle(_ kind: FolderTodo.Kind) {
+        kept = allRows.map(\.kind)
+        openID = openID == kind ? nil : kind
+    }
+
+    func modified(_ path: String) -> Int64 { browser.photo(path)?.modifiedAtUnixMs ?? 0 }
+
+    /// Runs one answer of the person at a time. A failure is shown, and the choices stay on the screen.
+    private func run(_ work: @escaping () async throws -> Void) {
+        guard !isWorking else { return }
+        isWorking = true
+        Task {
+            do { try await work() } catch { editor.fail(error) }
+            isWorking = false
+        }
+    }
+
+    var isBusy: Bool { isWorking || editor.isBusy }
+
+    /// Hides suggestions, also the next time the app opens.
+    func dismiss(_ keys: [String]) { run { [self] in try await hide(keys) } }
+
+    private func hide(_ keys: [String]) async throws {
+        guard !keys.isEmpty else { return }
+        _ = try await daemon.photoIndex.dismissSuggestions(keys)
+        await refresh()
+    }
+
+    // MARK: - People
+
+    /// Looks at the photos that the analysis did not reach yet.
+    func findFaces() {
+        guard let scope, !isFindingFaces else { return }
+        isFindingFaces = true
+        Task {
+            do {
+                _ = try await daemon.photoIndex.analyzePeople(
+                    ruleID: scope.ruleID, subfolder: scope.relativeSubfolderPath, analyzeFirst: true
+                )
+            } catch {
+                editor.fail(error)
+            }
+            isFindingFaces = false
+            faces.read()
+            ask()
+        }
+    }
+
+    /// macOS asks the person if Verso can read the contacts, or tells where to change the answer.
+    func askContacts() {
+        guard let scope else { return }
+        run { [self] in
+            let request = BirthYearsRequest(askingFor: scope.ruleID, subfolder: scope.relativeSubfolderPath)
+            _ = try await daemon.exports.findBirthYears(request)
+            await refresh()
+        }
+    }
+
+    func importContacts() {
+        run { [self] in
+            _ = try await daemon.exports.importContacts()
+            await refresh()
+        }
+    }
+
+    func forgetBirths(of names: [String]) { dismiss(names.map { "birth:\($0.lowercased())" }) }
+
+    func saveYear(_ command: String, of name: String, _ year: Int?) {
+        struct LifeYear: Encodable, Sendable {
+            let name: String
+            let year: Int?
+        }
+        run { [self] in
+            try await daemon.change(command, LifeYear(name: name, year: year))
+            await refresh()
+        }
+    }
+
+    func confirmBirths(_ years: [String: Int]) {
+        struct Births: Encodable, Sendable {
+            struct Person: Encodable, Sendable {
+                let name: String
+                let year: Int
+            }
+            let people: [Person]
+        }
+        run { [self] in
+            let people = years.map { Births.Person(name: $0.key, year: $0.value) }
+            try await daemon.change("setBirthYears", Births(people: people))
+            sheet = nil
+            editor.say(text().birthsConfirmed(people.count))
+            await refresh()
+        }
+    }
+
+    // MARK: - Photos to date or to locate first
+
+    /// Writes the answer in this photo, then opens its event for the others.
+    func answer(_ key: KeyPhoto, for path: String, with fields: DraftFields) {
+        guard let patch = fields.patch else { return }
+        run { [self] in
+            let outcome = await editor.save(patch, in: [path]) { text, _ in text.keyPhotoSaved }
+            guard outcome.updatedCount > 0 else { return }
+            // The list must know the answer before the event opens: its question is then another one.
+            await refresh()
+            checked = KeyPhoto(
+                filePath: key.filePath, event: key.event,
+                missesDate: key.missesDate && patch.dateText == nil,
+                missesPlace: key.missesPlace && fields.place == nil
+            )
+            sheet = .event(key.event)
+        }
+    }
+
+    /// Nobody can say when or where: this event is never asked about again.
+    func giveUp(on key: KeyPhoto) { dismiss(["key_photo:\(key.filePath)"]) }
+
+    /// The window of an event closed, with or without an answer.
+    func sheetClosed() {
+        if let checked { passed.insert(checked.id) }
+        checked = nil
+    }
+
+    // MARK: - Events
+
+    struct EventChoice {
+        let paths: [String]
+        /// `nil` when the person wants no album.
+        let album: String?
+        let edits: [PhotoEdit]
+        /// The photos that the person leaves without the place of the event.
+        let withoutPlace: [String]
+    }
+
+    func sharedDetails(of paths: [String]) async -> SharedDetails? {
+        let answer: [SharedDetails]? = try? await daemon.folders.ask("findSharedDetails", ["groups": [paths]])
+        return answer?.first
+    }
+
+    func refuse(_ event: PhotoEvent) {
+        run { [self] in
+            sheet = nil
+            try await answerEvent(event.filePaths, isSameEvent: false)
+        }
+    }
+
+    func confirm(_ event: PhotoEvent, _ choice: EventChoice) {
+        struct NewAlbum: Encodable, Sendable {
+            let name: String
+            let filePaths: [String]
+        }
+        run { [self] in
+            let completed = Set(choice.edits.flatMap(\.paths)).count
+            if !choice.edits.isEmpty {
+                let outcome = await editor.save(choice.edits) { $0.photosCompleted($1) }
+                // The reason is already shown, and the choices stay on the screen.
+                guard outcome.updatedCount > 0 else { return }
+            }
+            // The album comes last: trying again after a failure never creates it twice.
+            if let album = choice.album {
+                try await daemon.change("createAlbum", NewAlbum(name: album, filePaths: choice.paths))
+                editor.say(text().albumCreated(album, photos: choice.paths.count, completed: completed))
+            }
+            sheet = nil
+            _ = try await daemon.photoIndex.dismissSuggestions(choice.withoutPlace.map(Self.placeKey))
+            if event.isConfirmed {
+                await refresh()
+            } else {
+                try await answerEvent(choice.paths, isSameEvent: true)
+            }
+        }
+    }
+
+    /// These photos stay without a place, unless the person gives them one.
+    func leaveWithoutPlace(_ event: PhotoEvent) { dismiss((event.place?.missing ?? []).map(Self.placeKey)) }
+
+    /// Two rules can give a place to a photo. Refusing one refuses both.
+    private static func placeKey(_ path: String) -> String { "pred_place:\(path)" }
+
+    /// Keeps what the person said of these photos. They are not proposed as a group again.
+    private func answerEvent(_ paths: [String], isSameEvent: Bool) async throws {
+        struct Answer: Encodable, Sendable {
+            let filePaths: [String]
+            let isSameEvent: Bool
+        }
+        let _: CoreNothing = try await daemon.folders.ask(
+            "answerEvent", Answer(filePaths: paths, isSameEvent: isSameEvent)
+        )
+        await refresh()
+    }
+
+    // MARK: - Printed dates
+
+    func printedDates(in folder: String) -> PrintedDatesFolder? {
+        todo?.printedDates.first { $0.folderPath == folder }
+    }
+
+    /// One answer serves the whole folder, and changes which dates are shown everywhere.
+    func trust(_ folder: PrintedDatesFolder, _ trust: PrintedDatesFolder.Trust?, order: PrintedDatesFolder.Order? = nil) {
+        run { [self] in try await setTrust(folder, trust, order: order) }
+    }
+
+    private func setTrust(
+        _ folder: PrintedDatesFolder, _ trust: PrintedDatesFolder.Trust?, order: PrintedDatesFolder.Order?
+    ) async throws {
+        struct Answer: Encodable, Sendable {
+            let folderPath: String
+            let trust: PrintedDatesFolder.Trust?
+            let order: PrintedDatesFolder.Order?
+        }
+        let answer = Answer(folderPath: folder.folderPath, trust: trust, order: order ?? folder.knownOrder)
+        try await daemon.change("setPrintedDatesChoice", answer)
+        await refresh()
+    }
+
+    func date(_ folder: PrintedDatesFolder, _ days: [(date: String, paths: [String])]) {
+        run { [self] in
+            let edits = days.map { PhotoEdit(patch: MediaMetadataPatch(dateText: $0.date), paths: $0.paths) }
+            let outcome = await editor.save(edits) { $0.datedAsPrinted($1) }
+            guard outcome.updatedCount > 0 else { return }
+            sheet = nil
+            folder.trust == .yes ? await refresh() : try await setTrust(folder, .yes, order: nil)
+        }
+    }
+
+    // MARK: - Suggestions
+
+    func apply(_ edits: [PhotoEdit], notice: @escaping (AppText, Int) -> String) {
+        run { [self] in
+            await editor.save(edits, notice: notice)
+            await refresh()
+        }
+    }
+
+    /// The faces of people who already have a name, and almost surely theirs.
+    var safeFaces: [FaceToName] { (todo?.faces ?? []).flatMap(\.faces).filter(\.isSafe) }
+
+    func applySafe() {
+        guard let found = todo?.suggestions else { return }
+        let faces = safeFaces.map { FaceApprovalItemDTO(filePath: $0.filePath, faceRegion: $0.faceRegion) }
+        let edits = found.dates.filter(\.isSafe).map(\.edit) + found.places.filter(\.isSafe).map(\.edit)
+            + found.captions.filter(\.isSafe).map(\.edit)
+        run { [self] in
+            await editor.save(edits, naming: faces) { $0.suggestionsApplied($1) }
+            await refresh()
+        }
+    }
+
+    // MARK: - Pictures to correct
+
+    func rotate(_ group: FolderTodo.Rotation) {
+        run { [self] in
+            await editor.rotate(group.filePaths.compactMap(browser.photo), degreesClockwise: group.degrees)
+            await refresh()
+        }
+    }
+
+    /// Makes a copy of each faded photo. The originals do not change.
+    func restore(_ photos: [FolderTodo.Faded]) {
+        run { [self] in
+            defer { restored = nil }
+            for (index, photo) in photos.enumerated() {
+                restored = (index, photos.count)
+                _ = try await daemon.photos.saveRestoredCopy(of: photo.filePath, strength: Self.restoreStrength)
+                // One by one: after a failure, the others can be tried again alone.
+                _ = try await daemon.photoIndex.dismissSuggestions([Self.castKey(photo)])
+            }
+            editor.say(text().copiesRestored(photos.count))
+            browser.reload()
+            await refresh()
+        }
+    }
+
+    func keepColors(_ photos: [FolderTodo.Faded]) { dismiss(photos.map(Self.castKey)) }
+
+    private static func castKey(_ photo: FolderTodo.Faded) -> String { "color_cast:\(photo.filePath)" }
+}
+
+/// An answer without anything to read.
+struct CoreNothing: Decodable, Sendable {
+    init(from decoder: any Decoder) throws {}
+}

@@ -45,14 +45,15 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     /// Shows the current state of the interface.
     func update(_ toolbar: NSToolbar?) {
         // The toolbar that a person customized with an earlier version does not have it.
-        if let toolbar, !toolbar.items.contains(where: { $0.itemIdentifier == Item.back }), browser.isLarge {
+        if let toolbar, !toolbar.items.contains(where: { $0.itemIdentifier == Item.back }), windowController.canGoBack {
             let separator = toolbar.items.firstIndex { $0.itemIdentifier == .sidebarTrackingSeparator }
             toolbar.insertItem(withItemIdentifier: Item.back, at: separator.map { $0 + 1 } ?? 0)
         }
         for item in toolbar?.items ?? [] {
             switch item.itemIdentifier {
             case Item.back:
-                if #available(macOS 15, *) { item.isHidden = !browser.isLarge }
+                if #available(macOS 15, *) { item.isHidden = !windowController.canGoBack }
+                (item.label, item.toolTip) = (backTitle, backTitle)
             case Item.tabs:
                 let group = item as? NSToolbarItemGroup
                 group?.selectedIndex = WindowTab.allCases.firstIndex(of: model.activeTab) ?? 0
@@ -71,6 +72,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     }
 
     private var canArrangePhotos: Bool { model.showsPhotos && !browser.isLarge }
+    private var backTitle: String {
+        model.openPart != nil && !browser.isLarge ? text.backToOverview : text.closePhoto
+    }
 
     // MARK: - NSToolbarDelegate
 
@@ -92,7 +96,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     ) -> NSToolbarItem? {
         switch identifier {
         case Item.back:
-            let item = button(identifier, text.closePhoto, text.closePhoto, .chevronLeft, #selector(closePhoto))
+            let item = button(identifier, backTitle, backTitle, .chevronLeft, #selector(goBack))
             item.isNavigational = true
             return item
         case Item.tabs:
@@ -174,16 +178,18 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         switch item.itemIdentifier {
         case Item.scan: model.selectedRule != nil
         case Item.undo: windowController.canUndo
-        case Item.back: browser.isLarge
+        case Item.back: windowController.canGoBack
         case Item.layout, Item.options, Item.search: canArrangePhotos
+        // The overview has no panel.
+        case Item.inspector: model.screen != .overview
         default: true
         }
     }
 
-    @objc private func closePhoto() { browser.enlarge(false) }
+    @objc private func goBack() { windowController.goBack() }
 
     @objc private func selectTab(_ group: NSToolbarItemGroup) {
-        windowController.send(NativeMenuAction(.selectTab, value: WindowTab.allCases[group.selectedIndex].rawValue))
+        windowController.selectTab(WindowTab.allCases[group.selectedIndex])
     }
 
     @objc private func selectLayout(_ group: NSToolbarItemGroup) {

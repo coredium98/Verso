@@ -8,7 +8,6 @@ struct NothingChosen: View {
     let editor: PhotoEditor
     let text: AppText
     let quickLook: (String) -> Void
-    @State private var contact: NewContact?
 
     var body: some View {
         if faces.groups.isEmpty, !faces.isAnalyzing {
@@ -22,10 +21,7 @@ struct NothingChosen: View {
             Form {
                 Section { Text(text.nothingChosenNote).foregroundStyle(.secondary) }
                 Section {
-                    ForEach(faces.groups) { group in
-                        row(group)
-                        if group.id == faces.openID { review(group) }
-                    }
+                    FaceGroupRows(faces: faces, editor: editor, text: text, quickLook: quickLook)
                 } header: {
                     HStack {
                         Text(text.facesToName)
@@ -44,12 +40,22 @@ struct NothingChosen: View {
                 }
             }
             .formStyle(.grouped)
-            .sheet(item: $contact) { contact in
-                NewContactSheet(contact: contact, text: text) { name, isNew in
-                    choose(name)
-                    editor.say(text.contactReady(name, isNew: isNew))
-                }
-            }
+        }
+    }
+}
+
+/// The groups of faces, each with its question. The panel and the overview show them.
+struct FaceGroupRows: View {
+    let faces: FaceReview
+    let editor: PhotoEditor
+    let text: AppText
+    let quickLook: (String) -> Void
+    @State private var contact: NewContact?
+
+    var body: some View {
+        ForEach(faces.groups) { group in
+            row(group)
+            if group.id == faces.openID { review(group) }
         }
     }
 
@@ -96,6 +102,12 @@ struct NothingChosen: View {
                 .disabled(!faces.canConfirm)
         }
         .controlSize(.small)
+        .sheet(item: $contact) { contact in
+            NewContactSheet(contact: contact, text: text) { name, isNew in
+                choose(name)
+                editor.say(text.contactReady(name, isNew: isNew))
+            }
+        }
     }
 
     private var typedName: Binding<String> {

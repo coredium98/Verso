@@ -36,7 +36,6 @@ import { errorMessage } from "../utils/errors";
 import type { SearchToken } from "../utils/photoSearch";
 import { draftPlaceLabel } from "../utils/photoDraft";
 import {
-  formatSamples,
   hasPhotoDate,
   hasPhotoPlace,
   isLocalPhoto,
@@ -70,7 +69,7 @@ import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
 import { useShownPhotos } from "../hooks/useShownPhotos";
-import { carryDraft, reloadDrafts, useTypedDrafts } from "../utils/draftStorage";
+import { carryDraft, useTypedDrafts } from "../utils/draftStorage";
 
 function isDeleteKey(event: KeyboardEvent): boolean {
   const hasModifier = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
@@ -135,7 +134,7 @@ export function VersoStudio({
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
-  const isBesideNativePhotos = hasNativeToolbar() && !compactDrilldownMode;
+  const isBesideNativePhotos = hasNativeToolbar();
   const openSearch = album?.search;
   const [filter, setFilter] = useState<PhotoFilterID>(openSearch?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
@@ -259,10 +258,6 @@ export function VersoStudio({
     return loupe.paths.flatMap((path) => byPath.get(path) ?? []);
   }, [items, loupe]);
   const loupeIndex = loupeItems.findIndex((item) => item.filePath === loupe?.filePath);
-  useEffect(() => {
-    // The panel of the Mac app also writes the texts that wait.
-    if (hasNativeToolbar() && !isBesideNativePhotos) void reloadDrafts();
-  }, [isBesideNativePhotos]);
 
   // Edits
 
@@ -551,25 +546,6 @@ export function VersoStudio({
         if (event.action === "openPhotosWith") openSelectionWithRef.current(event.value);
       }),
     [runPhotoActionRef, openSelectionWithRef],
-  );
-
-  const selectedPhotoCount = selectedItems.length;
-  const selectedFormatSamples = useMemo(() => formatSamples(selectedItems), [selectedItems]);
-  // In its own screen, the Mac app counts them itself.
-  const countsForWindow = hasNativeToolbar() && !isBesideNativePhotos;
-  useEffect(() => {
-    if (!countsForWindow) return;
-    void versoBridge.invoke("updateWindow", { selectedPhotoCount, selectedFormatSamples });
-  }, [countsForWindow, selectedPhotoCount, selectedFormatSamples]);
-  useEffect(
-    () => () => {
-      if (countsForWindow)
-        void versoBridge.invoke("updateWindow", {
-          selectedPhotoCount: 0,
-          selectedFormatSamples: [],
-        });
-    },
-    [countsForWindow],
   );
 
   // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return, Delete, F2.

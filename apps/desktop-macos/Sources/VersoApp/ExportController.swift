@@ -23,6 +23,11 @@ struct BirthYearsRequest: Codable, Sendable {
         self.names = names
     }
 
+    /// Everyone in the photos of a folder. macOS asks the person if Verso can read the contacts.
+    init(askingFor ruleID: String, subfolder: String?) {
+        (self.ruleID, relativeSubfolderPath, names, ask) = (ruleID, subfolder, nil, true)
+    }
+
     init(from decoder: any Decoder) throws {
         let sent = try decoder.container(keyedBy: CodingKeys.self)
         ruleID = try sent.decodeIfPresent(String.self, forKey: .ruleID)
@@ -45,6 +50,10 @@ struct FolderTodoRequest: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case ruleID, relativeSubfolderPath, kept, faceModel, contacts, relations, canAsk
+    }
+
+    init(ruleID: String, subfolder: String?, kept: [String]) {
+        (self.ruleID, relativeSubfolderPath, self.kept) = (ruleID, subfolder, kept)
     }
 
     init(from decoder: any Decoder) throws {

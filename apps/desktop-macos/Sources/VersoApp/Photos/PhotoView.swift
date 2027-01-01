@@ -59,6 +59,9 @@ struct PhotoViewRequest: Encodable, Sendable {
     let sort: PhotoSort
     let isDescending: Bool
     let groupsFolders: Bool
+    /// Only a part of the folder.
+    var slice: FolderPart.Slice?
+    var among: [String]?
 }
 
 /// The photos to show and their order. The shared core decides, for the Mac and for Windows.
@@ -104,6 +107,8 @@ struct LibraryContents: Decodable, Equatable, Sendable {
         let targetMode: String
         /// macOS does not let Verso read it.
         let needsPermission: Bool?
+        /// The photos at the top of the folder that wait for a subfolder.
+        let rootInboxCount: Int?
         /// Changes with the files.
         let filesKey: String?
         let discoveredSubfolders: [Subfolder]

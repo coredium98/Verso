@@ -12,6 +12,8 @@ struct FaceToName: Equatable, Identifiable, Decodable {
     let faceRegion: FaceRegion
     /// How much it looks like the others, or like the person.
     let score: Int
+    /// Someone is recognized, and almost surely.
+    let isSafe: Bool
     let dismissKey: String
 }
 
@@ -54,6 +56,8 @@ final class FaceReview {
 
     var open: FaceGroup? { groups.first { $0.id == openID } }
 
+    /// The person named or refused some faces.
+    @ObservationIgnored let answers = Observers<Void>()
     @ObservationIgnored let names: NameSearch
     @ObservationIgnored private let daemon: DaemonController
     @ObservationIgnored private let editor: PhotoEditor
@@ -95,6 +99,14 @@ final class FaceReview {
             }
             if !Task.isCancelled { isAnalyzing = false }
         }
+    }
+
+    /// The list "To do" finds the same groups. They are read once for both.
+    func show(_ found: [FaceGroup]) {
+        guard !isAnalyzing, found != groups else { return }
+        reading?.cancel()
+        groups = found
+        if open == nil { close() }
     }
 
     func stop() { reading?.cancel() }
@@ -139,8 +151,7 @@ final class FaceReview {
         guard outcome.updatedCount > 0 else { return }
         // The faces left out are someone else.
         if open.personName != nil { await dismiss(others) }
-        close()
-        read()
+        finish()
     }
 
     /// The checked faces are not this person, or do not matter.
@@ -148,8 +159,13 @@ final class FaceReview {
         guard let open else { return }
         let chosen = open.faces.filter { checked.contains($0.id) }
         await dismiss(chosen.isEmpty ? open.faces : chosen)
+        finish()
+    }
+
+    private func finish() {
         close()
         read()
+        answers.send(())
     }
 
     private func dismiss(_ faces: [FaceToName]) async {

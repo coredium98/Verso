@@ -300,10 +300,10 @@ export function App() {
     setNotice({ message: isCurrent ? t.settingsUpToDateLabel : t.settingsUpdateErrorLabel });
   };
 
-  const showsNativePhotos =
-    hasNativeToolbar() && Boolean(selectedRule || selectedAlbum) && activeTab === "studio";
+  const hasOpenFolder = Boolean(selectedRule || selectedAlbum);
+  const showsNativeScreen = hasNativeToolbar() && hasOpenFolder && activeTab !== "organize";
   useNativeMessage("error", hasNativeToolbar() ? error : null, () => void dismissError());
-  useNativeMessage("notice", showsNativePhotos ? notice?.message : null, () => setNotice(null));
+  useNativeMessage("notice", showsNativeScreen ? notice?.message : null, () => setNotice(null));
 
   const selectedRecord = recentActivity.find((record) => record.id === activity.selectedID);
 
@@ -401,7 +401,7 @@ export function App() {
       <AppNotices
         t={t}
         error={hasNativeToolbar() ? null : error}
-        notice={showsNativePhotos ? null : notice}
+        notice={showsNativeScreen ? null : notice}
         update={updates.showsBanner ? updates.result : null}
         canUndo={(snapshot?.undoableCount ?? 0) > 0}
         onDismissError={() => void dismissError()}
@@ -509,27 +509,29 @@ export function App() {
       />
 
       {/* Beside the photos, the panel on the right describes the chosen photo instead. */}
-      {!inspector.isCollapsed && !((selectedRule || selectedAlbum) && activeTab === "studio") && (
-        <>
-          <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
-          <ActivityAndInspector
-            width={inspector.width}
-            activity={recentActivity}
-            selectedActivityID={activity.selectedID}
-            inspectedMetadata={activity.metadata}
-            language={snapshot.uiLanguage}
-            t={t}
-            onSelectActivity={activity.select}
-            onQuickLook={quickLook}
-            onActivityContextMenu={showRenameMenu}
-            onClearActivity={() => {
-              void runCommand("clearActivity").then(activity.clear);
-            }}
-            onUndoRename={(recordID) => void undoRename(recordID)}
-            onRevealPath={revealPath}
-          />
-        </>
-      )}
+      {!inspector.isCollapsed &&
+        !showsNativeScreen &&
+        !(hasOpenFolder && activeTab === "studio") && (
+          <>
+            <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
+            <ActivityAndInspector
+              width={inspector.width}
+              activity={recentActivity}
+              selectedActivityID={activity.selectedID}
+              inspectedMetadata={activity.metadata}
+              language={snapshot.uiLanguage}
+              t={t}
+              onSelectActivity={activity.select}
+              onQuickLook={quickLook}
+              onActivityContextMenu={showRenameMenu}
+              onClearActivity={() => {
+                void runCommand("clearActivity").then(activity.clear);
+              }}
+              onUndoRename={(recordID) => void undoRename(recordID)}
+              onRevealPath={revealPath}
+            />
+          </>
+        )}
 
       {contextMenu && <ContextMenu {...contextMenu} onClose={() => setContextMenu(null)} />}
 
