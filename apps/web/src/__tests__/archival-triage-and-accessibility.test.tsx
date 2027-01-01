@@ -14,7 +14,7 @@ let archive: Archive;
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  closeDrafts();
+  await closeDrafts();
   await archive?.close();
 });
 

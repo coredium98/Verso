@@ -1,4 +1,4 @@
-/* Design tokens of Verso: shared values, then what changes on Windows and on a Mac. */
+/* Design tokens of Verso: the dark appearance, then what the light one changes. */
 :root {
   color-scheme: dark;
 
@@ -21,8 +21,7 @@
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-rim-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 8px 20px rgba(0, 0, 0, 0.24);
 
-  /* Rose accent of Verso on Windows. A Mac uses the accent colour of the person. White text is
-     readable on it. `contrast.test.ts` checks these pairs. */
+  /* Rose accent of Verso. White text is readable on it. `contrast.test.ts` checks these pairs. */
   --color-accent: #d92368;
   --color-accent-hover: #c21c5b;
   --color-accent-tint: color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -44,44 +43,27 @@
   --color-text-tertiary: #b0afaa;
   --color-text-on-accent: #ffffff;
 
-  /* Crisp macOS 1pt hairlines */
+  /* Hairlines */
   --color-hairline: rgba(255, 255, 255, 0.1);
   --color-hairline-strong: rgba(255, 255, 255, 0.16);
   --color-border-accent: color-mix(in srgb, var(--color-accent) 48%, transparent);
   --color-focus-ring: color-mix(in srgb, var(--color-accent) 85%, transparent);
 
-  /* Native Apple Typography */
-  --font-display:
-    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui,
-    sans-serif;
-  --font-text:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-  --font-sans: var(--font-text);
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* Platform chrome geometry */
-  /* Dialogs use these, because a sheet of macOS has its own viewport. */
-
-  --pane-top-inset: 14px;
-  --radius-control: 8px;
-  --radius-pill: 999px;
-  --radius-tray: 12px;
-  --radius-dialog: 14px;
-}
-
-/* Windows 11 Fluent Design adaptation (Segoe UI Variable, Fluent radii, right caption controls) */
-:root[data-platform="windows"] {
+  /* Windows 11 */
   --font-display:
     "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-text: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-text);
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
 
+  --pane-top-inset: 14px;
   --radius-control: 6px;
+  --radius-pill: 999px;
   --radius-tray: 8px;
   --radius-dialog: 10px;
 }
 
-/* Light appearance: warm paper. Each app gives its web view the appearance that the person chose. */
+/* Light appearance: warm paper. The app gives its web view the appearance that the person chose. */
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
@@ -126,55 +108,6 @@
   }
 }
 
-/* macOS: neutral backgrounds, and the accent colour of the person, given by the app. Its lightness is
-   limited so that white text on it, and its own text, stay readable whatever the colour. A text in a
-   light tone has less colour: a vivid one does not exist on a screen and would come out darker. */
-:root[data-platform="macos"] {
-  --color-accent-system: var(--system-accent-dark, #0a84ff);
-  --color-accent: oklch(from var(--color-accent-system) min(l, 0.52) c h);
-  --color-accent-hover: oklch(from var(--color-accent-system) min(l, 0.47) c h);
-  --color-accent-text: oklch(from var(--color-accent-system) max(l, 0.82) min(c, 0.11) h);
-  --color-accent-tint: color-mix(in srgb, var(--color-accent) 24%, transparent);
-
-  --color-bg-canvas: #1e1e1e;
-  --color-bg-elevated: #252526;
-  --color-bg-sidebar: #252526;
-  --glass-bg: rgba(44, 44, 46, 0.8);
-  --color-bg-tray: #2a2a2c;
-  --color-bg-popover: rgba(44, 44, 46, 0.94);
-  --color-bg-control: #3a3a3c;
-  --color-bg-control-hover: #48484a;
-  --color-bg-input: #1a1a1b;
-  --glass-capsule-bg: rgba(58, 58, 60, 0.82);
-
-  --color-text-primary: #f5f5f7;
-  --color-text-secondary: #c7c7cc;
-  --color-text-tertiary: #b4b4b9;
-}
-
-@media (prefers-color-scheme: light) {
-  :root[data-platform="macos"] {
-    --color-accent-system: var(--system-accent-light, #007aff);
-    --color-accent-text: oklch(from var(--color-accent-system) min(l, 0.45) c h);
-    --color-accent-tint: color-mix(in srgb, var(--color-accent-system) 13%, transparent);
-
-    --color-bg-canvas: #ffffff;
-    --color-bg-elevated: #f5f5f7;
-    --color-bg-sidebar: #f5f5f7;
-    --glass-bg: rgba(246, 246, 248, 0.86);
-    --color-bg-tray: #fbfbfd;
-    --color-bg-popover: rgba(255, 255, 255, 0.96);
-    --color-bg-control: #ececee;
-    --color-bg-control-hover: #e0e0e3;
-    --color-bg-input: #ffffff;
-    --glass-capsule-bg: rgba(246, 246, 248, 0.9);
-
-    --color-text-primary: #1d1d1f;
-    --color-text-secondary: #48484a;
-    --color-text-tertiary: #5c5c60;
-  }
-}
-
 /* Without transparency, asked in the settings of the system */
 :root[data-reduce-transparency] {
   --color-bg-sidebar: var(--color-bg-elevated);
@@ -212,7 +145,6 @@
 :root[data-text-scale="large"] body,
 :root[data-text-scale="large"] .source-name,
 :root[data-text-scale="large"] .settings-row-label,
-:root[data-text-scale="large"] .studio-field-value,
 :root[data-text-scale="large"] .input-field,
 :root[data-text-scale="large"] .studio-textarea {
   font-size: 15px;

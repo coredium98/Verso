@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { MediaMetadataDTO } from "../types/domain";
 import { useChange, useScopedState } from "./useScopedState";
 
-/** The chosen photos, with the clicks of the Finder and of Explorer. */
+/** The chosen photos, with the clicks of Explorer. */
 export function usePhotoSelection(
   items: MediaMetadataDTO[],
   visibleItems: MediaMetadataDTO[],
@@ -61,7 +61,7 @@ export function usePhotoSelection(
     const range = event.shiftKey ? rangeTo(index) : null;
     if (range) return setSelected(range, true);
     anchorRef.current = filePath;
-    if (event.metaKey || event.ctrlKey) setSelected([filePath], !selectedPaths.has(filePath));
+    if (event.ctrlKey) setSelected([filePath], !selectedPaths.has(filePath));
     else selectOnly(filePath);
   };
 

@@ -6,9 +6,7 @@ import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
 import { useDiscardQuestion } from "../hooks/useDiscardQuestion";
 import { useLatest } from "../hooks/useLatest";
-import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
-import { CreateContactModal } from "./CreateContactModal";
 import { Dialog } from "./Dialog";
 
 const MAX_NAME_SUGGESTIONS = 7;
@@ -38,9 +36,6 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
   const [detecting, setDetecting] = useState(!hasSavedFaces);
   const [addMode, setAddMode] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [creatingContactOpen, setCreatingContactOpen] = useState(false);
-  const [contactCreatedNotice, setContactCreatedNotice] = useState<string | null>(null);
-  const supportsAppleContacts = hasAppleServices();
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -68,12 +63,12 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
       .finally(() => setDetecting(false));
   }, [facesRef, photo.filePath]);
 
-  const runVisionDetection = () => {
+  const detectAgain = () => {
     setDetecting(true);
     findFaces();
   };
 
-  // Auto-run Apple Vision once on open when photo has no saved face regions yet
+  // Looks for the faces once, when the photo has none yet.
   useEffect(() => {
     if (didAutoDetectRef.current) return;
     didAutoDetectRef.current = true;
@@ -81,14 +76,11 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
   }, [findFaces, hasSavedFaces]);
 
   const activeName = selectedFace?.name ?? "";
-  const trimmedActiveName = activeName.trim();
-  const { contacts, addContact, hasExactContact } = useContactSearch(activeName);
+  const contacts = useContactSearch(activeName);
   const nameSuggestions = useMemo(
     () => suggestNames(activeName, contacts, knownPeople, MAX_NAME_SUGGESTIONS),
     [activeName, contacts, knownPeople],
   );
-  const showCreateContactOption =
-    supportsAppleContacts && trimmedActiveName.length >= 2 && !hasExactContact;
 
   const editFaces: typeof setFaces = (next) => {
     setHasChanges(true);
@@ -193,7 +185,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
             type="button"
             className="btn btn-secondary"
             disabled={detecting}
-            onClick={runVisionDetection}
+            onClick={detectAgain}
           >
             {detecting ? t.faceModalDetecting : t.faceModalDetectButton}
           </button>
@@ -283,12 +275,11 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
                     placeholder={t.faceModalNamePlaceholder}
                     value={selectedFace.name}
                     onChange={(e) => {
-                      setContactCreatedNotice(null);
                       updateFace(selectedFace.id, { name: e.target.value });
                     }}
                   />
 
-                  {(nameSuggestions.length > 0 || showCreateContactOption) && (
+                  {nameSuggestions.length > 0 && (
                     <div className="studio-place-dropdown" style={{ marginTop: "2px" }}>
                       {nameSuggestions.map((s) => (
                         <button
@@ -296,7 +287,6 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
                           type="button"
                           className="studio-place-option"
                           onClick={() => {
-                            setContactCreatedNotice(null);
                             updateFace(selectedFace.id, { name: s.name });
                           }}
                         >
@@ -306,25 +296,6 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
                           </span>
                         </button>
                       ))}
-                      {showCreateContactOption && (
-                        <button
-                          type="button"
-                          className="studio-place-option create-contact-option"
-                          data-testid="face-modal-create-contact-btn"
-                          onClick={() => setCreatingContactOpen(true)}
-                        >
-                          <span className="studio-place-option-label">
-                            + {t.createContactButtonLabel.replace("{name}", trimmedActiveName)}
-                          </span>
-                          <span className="studio-place-source">{t.faceModalContactsHint}</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {contactCreatedNotice && (
-                    <div className="create-contact-inline-notice" role="status">
-                      ✓ {contactCreatedNotice}
                     </div>
                   )}
 
@@ -394,32 +365,6 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
           {t.faceModalSaveButton}
         </button>
       </div>
-      {creatingContactOpen && selectedFace && (
-        <CreateContactModal
-          initialName={trimmedActiveName}
-          photoFilePath={photo.filePath}
-          photoMtimeMs={photo.modifiedAtUnixMs}
-          faceCrop={{
-            x: selectedFace.x,
-            y: selectedFace.y,
-            width: selectedFace.width,
-            height: selectedFace.height,
-          }}
-          t={t}
-          onCreated={(res) => {
-            setCreatingContactOpen(false);
-            updateFace(selectedFace.id, { name: res.displayName });
-            addContact(res.displayName);
-            setContactCreatedNotice(
-              (res.alreadyExists
-                ? t.createContactExistsNotice
-                : t.createContactCreatedNotice
-              ).replace("{name}", res.displayName),
-            );
-          }}
-          onClose={() => setCreatingContactOpen(false)}
-        />
-      )}
       {question}
     </Dialog>
   );

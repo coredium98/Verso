@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { versoBridge } from "../../bridge/client";
 import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSelection } from "../../hooks/usePhotoSelection";
@@ -12,8 +11,7 @@ import type {
   TypedDraftDTO,
   UILanguage,
 } from "../../types/domain";
-import { formatPrimaryShortcut } from "../../utils/platform";
-import { commonRating } from "../../utils/rating";
+import { commonRating, type StarsChange } from "../../utils/rating";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
 import { StarRating } from "../StarRating";
@@ -25,7 +23,7 @@ import { PhotoTools } from "./PhotoTools";
 import { PlaceCard } from "./PlaceCard";
 import { SuggestionRow } from "./SuggestionRow";
 import { UnsavedNote } from "./UnsavedNote";
-import { VoiceStory } from "./VoiceStory";
+import { PhotoVoice } from "./PhotoVoice";
 
 interface StudioInspectorProps {
   selection: PhotoSelection;
@@ -51,11 +49,10 @@ interface StudioInspectorProps {
   onRestore: (photo: MediaMetadataDTO) => void;
   onSplit: (filePath: string) => void;
   onRotate: (degreesClockwise: number) => void;
-  onRate: (rating: number) => void;
+  onRate: (change: StarsChange) => void;
   onApply: (thenNext: boolean) => void;
   onRemoveVoice: (filePath: string, voicePath: string) => void;
   onDismiss: (keys: string[]) => void;
-  onStatusNotice: (message: string) => void;
   onError: (error: unknown) => void;
 }
 
@@ -85,7 +82,6 @@ export function StudioInspector({
   onApply,
   onRemoveVoice,
   onDismiss,
-  onStatusNotice,
   onError,
 }: StudioInspectorProps) {
   const { selectedItems, single } = selection;
@@ -103,20 +99,6 @@ export function StudioInspector({
       </div>
     );
   }
-
-  /** Fills the story, and the fields that are still empty. */
-  const fillFromSpeech = async (text: string) => {
-    const story = await versoBridge.invoke("readStory", { text, knownPeople });
-    if (!story.storyText) return;
-    draft.setCaption(story.storyText);
-    if (!draft.date.trim() && story.dateText) draft.setDate(story.dateText);
-    const query = story.place?.label ?? story.placeText;
-    if (!draft.place.chosen && !draft.place.query.trim() && query) {
-      draft.setPlace({ query, chosen: story.place });
-    }
-    if (!draft.people.trim() && story.people.length > 0) draft.setPeople(story.people.join(", "));
-    onStatusNotice(t.voiceDictateAppliedNotice);
-  };
 
   const canApply = draft.patch !== null && !isSaving;
   return (
@@ -171,15 +153,10 @@ export function StudioInspector({
             onRestore={onRestore}
             onSplit={onSplit}
           />
-          <VoiceStory
-            // Another photo stops the recording, which stays with the photo it is about.
-            key={single?.filePath ?? "several photos"}
+          <PhotoVoice
             filePath={single?.mediaKind === "photo" ? single.filePath : null}
             version={filesVersion}
-            language={language}
             t={t}
-            onStory={(text) => void fillFromSpeech(text).catch(onError)}
-            onStatusNotice={onStatusNotice}
             onRemove={onRemoveVoice}
             onError={onError}
           />
@@ -248,11 +225,9 @@ export function StudioInspector({
         draft={draft}
         suggestions={suggestions}
         isCaptionMissing={details.story.status === "missing"}
-        single={single}
         knownPeople={knownPeople}
         t={t}
         onDismiss={onDismiss}
-        onStatusNotice={onStatusNotice}
       />
 
       {count > 1 && <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>}
@@ -272,7 +247,7 @@ export function StudioInspector({
           className="btn btn-primary studio-apply-pill-btn"
           data-testid="studio-apply-next-btn"
           disabled={!canApply}
-          title={`${t.studioApplyAndNextButton} (${formatPrimaryShortcut("↵")})`}
+          title={`${t.studioApplyAndNextButton} (Ctrl+↵)`}
           onClick={() => onApply(true)}
         >
           {t.studioApplyAndNextButton}

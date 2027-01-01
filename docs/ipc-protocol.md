@@ -47,7 +47,6 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `clearActivity`            | `{}`                                                                                                            | `AppSnapshot`                      |
 | `dismissError`             | `{}`                                                                                                            | `AppSnapshot`                      |
 | `reauthorizeFolder`        | `{ ruleID: string }`                                                                                            | `AppSnapshot`                      |
-| `openPrivacySettings`      | `{}`                                                                                                            | `{ ok: boolean }`                  |
 | `previewWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`                     | `WhitespaceCleanupPreviewDTO`      |
 | `executeWhitespaceCleanup` | `{ ruleID: string, relativeSubfolderPath?: string \| null, kinds?: WhitespaceIssueKind[] }`                     | `AppSnapshot`                      |
 | `previewSeriesAction`      | `SeriesActionPayload`                                                                                           | `SeriesActionPreviewDTO`           |
@@ -67,7 +66,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `saveCroppedCopy`          | `{ filePath: string, degrees: number, area: { x, y, width, height } }`                                          | `{ outputPath: string }`           |
 | `undoRename`               | `{ recordID?: string \| null }`                                                                                 | `AppSnapshot`                      |
 | `undoLatestBatch`          | `{}`                                                                                                            | `AppSnapshot`                      |
-| `undoLatestAction`         | `{}`                                                                                                            | `UndoLatestActionResultDTO`        |
+| `undoLatestAction`         | `{}`                                                                                                            | `ReplayedActionDTO`                |
+| `redoLatestAction`         | `{}`                                                                                                            | `ReplayedActionDTO`                |
 | `summarizeFolder`          | `{ ruleID: string, relativeSubfolderPath: string \| null }`                                                     | `FolderSummaryDTO`                 |
 | `findFolderTodo`           | `{ ruleID: string, relativeSubfolderPath: string \| null, kept?: TodoKind[] }`                                  | `FolderTodoDTO`                    |
 | `estimatePhotoDate`        | `{ filePath: string }`                                                                                          | `DateEstimateDTO \| null`          |
@@ -75,7 +75,6 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `findEventPlace`           | `{ filePaths: string[] }`                                                                                       | `EventPlaceDTO \| null`            |
 | `findSharedDetails`        | `{ groups: string[][] }`                                                                                        | `SharedDetailsDTO[]`               |
 | `readDates`                | `{ texts: string[] }`                                                                                           | `(TypedDateDTO \| null)[]`         |
-| `readStory`                | `{ text: string, knownPeople: string[] }`                                                                       | `SpokenStoryDTO`                   |
 | `getDrafts`                | `{}`                                                                                                            | `TypedDraftDTO[]`                  |
 | `saveDraft`                | `TypedDraftDTO`: without any field, the text is forgotten                                                       | `null`                             |
 | `findKnownPlaces`          | `{ text: string }`                                                                                              | `PlaceSuggestionDTO[]`             |
@@ -90,11 +89,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `removeAlbum`              | `{ albumID: string }`                                                                                           | `AppSnapshot`                      |
 | `addPhotosToAlbum`         | `{ albumID: string, filePaths: string[] }`                                                                      | `AppSnapshot`                      |
 | `removePhotosFromAlbum`    | `{ albumID: string, filePaths: string[] }`                                                                      | `AppSnapshot`                      |
-| `sendToApplePhotos`        | `{ filePaths: string[], album: string \| null }`                                                                | `ApplePhotosResultDTO`             |
 | `getPhotoVoice`            | `{ filePath: string, withSound?: boolean }`                                                                     | `PhotoVoiceDTO`                    |
 | `removePhotoVoice`         | `{ filePath: string }`                                                                                          | `AppSnapshot`                      |
-| `startVoiceDictation`      | `{ language: "fr" \| "en", filePath: string \| null }`                                                          | `VoiceDictationStartResultDTO`     |
-| `stopVoiceDictation`       | `{}`                                                                                                            | `VoiceDictationStopResultDTO`      |
 | `getBackupStatus`          | `{}`                                                                                                            | `BackupStatusDTO`                  |
 | `chooseBackupFolder`       | `{ folderPath?: string }`                                                                                       | `BackupStatusDTO`                  |
 | `startBackup`              | `{ checkEverything: boolean }`                                                                                  | `BackupStatusDTO`                  |
@@ -115,7 +111,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `clearContacts`            | `{}`                                                                                                            | `ContactListDTO`                   |
 | `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`                   | `ApplyMetadataBatchResultDTO`      |
 
-## Push events (4)
+## Push events (3)
 
 Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), or analyzes photos, it invokes:
 
@@ -123,7 +119,6 @@ Whenever the native host executes a rename, streams background EXIF/IPTC metadat
 window.__VERSO_PUSH_SNAPSHOT__(snapshot);
 window.__VERSO_PUSH_MEDIA_BATCH__(batchEvent);
 window.__VERSO_AI_PROGRESS__(progress);
-window.__VERSO_VOICE_TRANSCRIPT__(transcript);
 ```
 
 When the workbench window is closed, push broadcasts short-circuit at zero cost.

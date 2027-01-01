@@ -1,12 +1,9 @@
 import type { PortraitDTO } from "../types/domain";
 
 /**
- * DPR-aware, platform-adaptive thumbnail URL builder using strict RFC 3986 percent-encoding.
- *
- * IMPORTANT: Do NOT use `URLSearchParams.toString()` here, because `application/x-www-form-urlencoded`
- * serializes spaces as `+`, whereas Apple's `URLComponents` (RFC 3986) treats `+` as a literal plus sign,
- * breaking every folder or filename that contains spaces. `encodeURIComponent` encodes spaces as `%20`
- * and literal `+` characters as `%2B`.
+ * The address of a small picture, sharp on this screen. WebView2 reaches the `verso` protocol of the
+ * app at `http://verso.localhost`. `URLSearchParams` would write a space as `+`, which a file name can
+ * also have: `encodeURIComponent` keeps them apart.
  */
 export function buildThumbUrl(
   filePath: string,
@@ -25,13 +22,6 @@ export function buildThumbUrl(
   const dpr = Math.min(Math.max(dprRaw, 1), 2);
   const physicalSize = Math.round(cssPixelSize * dpr);
 
-  const isWindowsTauri =
-    typeof window !== "undefined" &&
-    Boolean(window.__TAURI_INTERNALS__) &&
-    typeof navigator !== "undefined" &&
-    /Win/i.test(navigator.userAgent);
-
-  const base = isWindowsTauri ? "http://verso.localhost/thumb" : "verso://thumb";
   const queryParts = [
     `path=${encodeURIComponent(filePath)}`,
     `size=${encodeURIComponent(String(physicalSize))}`,
@@ -42,7 +32,7 @@ export function buildThumbUrl(
   if (options?.crop) {
     queryParts.push(`crop=${encodeURIComponent(options.crop)}`);
   }
-  return `${base}?${queryParts.join("&")}`;
+  return `http://verso.localhost/thumb?${queryParts.join("&")}`;
 }
 
 /** Only the face, cut out of its photo. */

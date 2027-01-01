@@ -38,7 +38,7 @@ import type {
 import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
 import { readLayout, saveLayout } from "./utils/layoutStorage";
 import { describeEditFailure } from "./utils/photoEdits";
-import { joinDisplayPath } from "./utils/platform";
+import { joinDisplayPath } from "./utils/paths";
 import { applyPreferences, followSystemContrast } from "./utils/preferences";
 
 function readViewMode(): FinderViewMode {
@@ -217,28 +217,44 @@ export function App() {
     if (activity.selectedID === recordID) activity.clear();
   };
 
-  /** Command-Z: reverts the last action, whether it renamed photos or edited them. */
-  const undoLatestAction = async () => {
+  /** Shows what an undo or a redo did, whether it renamed photos or edited them. */
+  const replay = async (
+    command: "undoLatestAction" | "redoLatestAction",
+    notices: { files: string; metadata: string; nothing: string },
+  ) => {
     setNotice(null);
     try {
-      const undone = await versoBridge.invoke("undoLatestAction");
-      if (undone.snapshot) {
-        applySnapshot(undone.snapshot);
+      const { snapshot: next, metadata } = await versoBridge.invoke(command);
+      if (next) {
+        applySnapshot(next);
         activity.clear();
-        if (!undone.snapshot.lastError) setNotice({ message: t.undoRenameNotice });
-      } else if (undone.metadata) {
-        publishUpdatedMediaItems(undone.metadata.updatedItems ?? []);
-        const failure = describeEditFailure(undone.metadata, t);
+        if (!next.lastError) setNotice({ message: notices.files });
+      } else if (metadata) {
+        publishUpdatedMediaItems(metadata.updatedItems ?? []);
+        const failure = describeEditFailure(metadata, t);
         if (failure) return reportError(failure);
-        const count = String(undone.metadata.updatedCount);
-        setNotice({ message: t.undoMetadataNotice.replace("{count}", count) });
+        setNotice({ message: fill(notices.metadata, { count: metadata.updatedCount }) });
       } else {
-        setNotice({ message: t.undoNothingNotice });
+        setNotice({ message: notices.nothing });
       }
-    } catch (undoError: unknown) {
-      reportError(undoError);
+    } catch (replayError: unknown) {
+      reportError(replayError);
     }
   };
+
+  const undoLatestAction = () =>
+    replay("undoLatestAction", {
+      files: t.undoRenameNotice,
+      metadata: t.undoMetadataNotice,
+      nothing: t.undoNothingNotice,
+    });
+
+  const redoLatestAction = () =>
+    replay("redoLatestAction", {
+      files: t.redoRenameNotice,
+      metadata: t.redoMetadataNotice,
+      nothing: t.redoNothingNotice,
+    });
 
   // Menus and shortcuts
 
@@ -265,6 +281,7 @@ export function App() {
     },
     toggleSettings: () => setIsSettingsOpen((isOpen) => !isOpen),
     undo: () => void undoLatestAction(),
+    redo: () => void redoLatestAction(),
     scanOpenFolder:
       selectedRule && !selectedAlbum ? () => void scanFolder(selectedRule.id) : undefined,
     // In the studio, Space opens the photo.
@@ -412,9 +429,6 @@ export function App() {
           void runCommand("createSubfolder", { ruleID, folderName })
         }
         onReauthorizeFolder={(ruleID) => void runCommand("reauthorizeFolder", { ruleID })}
-        onOpenPrivacySettings={() =>
-          void versoBridge.invoke("openPrivacySettings").catch(reportError)
-        }
         onRevealPath={revealPath}
         onCopyPath={(path) => void copyPath(path)}
         onSaveSubfolderOverride={saveSubfolderSettings}

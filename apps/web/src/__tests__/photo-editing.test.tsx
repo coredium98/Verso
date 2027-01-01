@@ -38,7 +38,7 @@ async function open(files: string[]) {
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  closeDrafts();
+  await closeDrafts();
   await archive?.close();
 });
 
@@ -110,7 +110,7 @@ describe("Editing photos", () => {
 
     const date = await dateField();
     fireEvent.change(date, { target: { value: "juillet 1978" } });
-    fireEvent.keyDown(date, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(date, { key: "Enter", ctrlKey: true });
     await waitFor(async () =>
       expect((await archive.photo("1978/b.jpg")).captureDateRaw).toMatch(/^1978:07/),
     );
@@ -123,7 +123,7 @@ describe("Editing photos", () => {
     const { modifiedAtUnixMs } = await archive.photo("1978/a.jpg");
     await renderStudio();
     await selectPhoto("a.jpg");
-    fireEvent.keyDown(window, { key: "a", metaKey: true });
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
     fireEvent.keyDown(window, { code: "Space", key: " " });
     // The loupe is drawn after the studio, which has the same button for the whole selection.
     await screen.findByTestId("loupe-inspector-panel");
@@ -165,7 +165,7 @@ describe("Editing photos", () => {
     await selectPhoto("a.jpg");
     const date = await dateField();
     fireEvent.change(date, { target: { value: "1978" } });
-    fireEvent.keyDown(date, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(date, { key: "Enter", ctrlKey: true });
 
     await waitFor(() => expect(errors.at(-1)).toContain(t.photoEditErrorFileLocked));
     expect(errors.at(-1)).not.toContain("read-only");
@@ -248,7 +248,7 @@ describe("photos as files", () => {
     await openGrid();
     const click = (name: string, options = {}) => fireEvent.click(tile(name), options);
     const date = () => screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
-    const save = () => fireEvent.keyDown(date(), { key: "Enter", metaKey: true });
+    const save = () => fireEvent.keyDown(date(), { key: "Enter", ctrlKey: true });
 
     click("a.jpg");
     fireEvent.change(date(), { target: { value: "1978" } });
@@ -265,7 +265,7 @@ describe("photos as files", () => {
     expect(date().value).toBe("1978");
 
     // One more photo keeps the text on the screen, then it waits for both.
-    click("b.jpg", { metaKey: true });
+    click("b.jpg", { ctrlKey: true });
     expect(date().value).toBe("1978");
     click("c.jpg");
     expect(date().value).toBe("");
@@ -324,6 +324,16 @@ describe("photos as files", () => {
     press(".");
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
     await untouched("1978/b.jpg");
+
+    // The stars from before come back.
+    fireEvent.click(screen.getByText(t.studioFilterAll));
+    await waitFor(() => expect(findTile("a.jpg")).toBeTruthy());
+    fireEvent.click(tile("a.jpg"));
+    press(".");
+    await onDisk("1978/a.jpg", { rating: 5 });
+    await waitFor(() => expect(tile("a.jpg").querySelector(".rating-badge")?.textContent).toBe(""));
+    press(".");
+    await onDisk("1978/a.jpg", { rating: 3 });
   });
 
   it("proposes the years of an undated photo with their proofs, and writes nothing alone", async () => {
@@ -377,21 +387,20 @@ describe("photos as files", () => {
   /** The menu that opens the photos in these apps. The apps themselves depend on the computer. */
   function showOpenWith() {
     const chosen: (string | undefined)[] = [];
-    const habits = { setsDefaultApart: true, canChooseAnother: true };
-    const loadSubmenu = async () => openWithMenu(apps, t, habits, (id) => chosen.push(id));
+    const loadSubmenu = async () => openWithMenu(apps, t, true, (id) => chosen.push(id));
     const items = [{ id: "openWith", label: t.openWithAction, loadSubmenu }];
     render(<ContextMenu x={0} y={0} items={items} onClose={() => {}} />);
     return { chosen, parent: screen.getByRole("menuitem", { name: t.openWithAction }) };
   }
 
-  it("lists the other apps, like in the Finder", async () => {
+  it("lists the apps, the usual one first", async () => {
     const { chosen, parent } = showOpenWith();
     expect(screen.queryByText("Pixelmator")).toBeNull();
     fireEvent.mouseEnter(parent);
     const submenu = await screen.findByRole("menu", { name: t.openWithAction });
     const entries = within(submenu).getAllByRole("menuitem");
     expect(entries.map((entry) => entry.textContent)).toEqual([
-      fill(t.openWithDefault, { name: "Preview" }),
+      "Preview",
       "Pixelmator",
       t.openWithOther,
     ]);
@@ -416,24 +425,8 @@ describe("photos as files", () => {
     expect(chosen).toEqual([undefined]);
   });
 
-  it("follows the habits of Explorer on Windows", () => {
-    const apps = [
-      { id: "photos", name: "Photos", isDefault: true },
-      { id: "paint", name: "Paint", isDefault: false },
-    ];
-    const habits = { setsDefaultApart: false, canChooseAnother: true };
-    const menu = openWithMenu(apps, getCatalog("fr", "windows"), habits, () => {});
-    expect(menu.map((entry) => entry.label ?? "-")).toEqual([
-      "Photos",
-      "Paint",
-      "-",
-      "Choisir une autre application",
-    ]);
-  });
-
   it("tells when no app opens the photos together", () => {
-    const habits = { setsDefaultApart: false, canChooseAnother: false };
-    const [none] = openWithMenu([], t, habits, () => {});
+    const [none] = openWithMenu([], t, false, () => {});
     expect(none.label).toBe(t.openWithNoApp);
     expect(none.onSelect).toBeUndefined();
   });
@@ -481,7 +474,7 @@ describe("photos as files", () => {
       (await archive.names()).filter((name) => name.startsWith(`${folder}/`)).length;
 
     fireEvent.click(tile("a.jpg"));
-    fireEvent.click(tile("c.jpg"), { metaKey: true });
+    fireEvent.click(tile("c.jpg"), { ctrlKey: true });
     fireEvent.contextMenu(tile("a.jpg"));
     openMove("noel");
     fireEvent.click(screen.getByRole("button", { name: t.movePhotosConfirm }));
@@ -508,7 +501,7 @@ describe("photos as files", () => {
     await archive.call("createAlbum", { name: "Étoiles", search: favorites });
     await renderStudio();
     await selectPhoto("a.jpg");
-    fireEvent.keyDown(window, { key: "a", metaKey: true });
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
 
     const openAdd = async () => {
       fireEvent.contextMenu(screen.getAllByAltText("a.jpg")[0]);

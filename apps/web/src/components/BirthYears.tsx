@@ -31,10 +31,10 @@ export function BirthYears({
   onStatusNotice,
   onError,
 }: BirthYearsProps) {
-  const { people, withoutContact, canAsk, isAsking, askMac, importContacts, dismiss } = found;
+  const { people, withoutContact, importContacts, dismiss } = found;
   const [isOpen, setIsOpen] = useState(false);
   const { running, run } = useAction<"import" | "confirm" | "dismiss">(onError);
-  const isBusy = running !== null || isAsking;
+  const isBusy = running !== null;
 
   const confirm = (births: ConfirmedBirth[]) =>
     void run("confirm", async () => {
@@ -72,17 +72,7 @@ export function BirthYears({
       {withoutContact.length > 0 && (
         <>
           <div className="births-search">
-            <span className="form-row-hint">{canAsk ? t.birthsAskMac : t.birthsNoContact}</span>
-            {canAsk && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                disabled={isBusy}
-                onClick={askMac}
-              >
-                {t.birthsAskMacAction}
-              </button>
-            )}
+            <span className="form-row-hint">{t.birthsNoContact}</span>
             <button
               type="button"
               className="btn btn-quiet studio-compact-btn"

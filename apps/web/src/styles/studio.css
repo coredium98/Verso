@@ -156,14 +156,6 @@
   height: 100%;
 }
 
-.studio-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 10px;
-  overflow-y: auto;
-  padding-bottom: 16px;
-}
-
 .studio-tile {
   position: relative;
   display: flex;
@@ -187,7 +179,6 @@
   background-color: var(--color-bg-selected);
 }
 
-.studio-thumb-wrap,
 .studio-tile-thumb-wrap {
   position: relative;
   width: 100%;
@@ -200,7 +191,6 @@
   justify-content: center;
 }
 
-.studio-thumb-img,
 .studio-tile-thumb {
   width: 100%;
   height: 100%;
@@ -208,12 +198,6 @@
   display: block;
 }
 
-.studio-video-tag {
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-}
-
-.studio-check-badge,
 .studio-tile-check {
   position: absolute;
   top: 6px;
@@ -329,8 +313,7 @@
   border-left: 1px solid var(--color-hairline);
 }
 
-.studio-editor-form,
-.studio-editor-stack {
+.studio-editor-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -572,12 +555,6 @@
   position: relative;
 }
 
-.studio-calendar-btn {
-  padding: 0 8px;
-  height: 28px;
-  flex-shrink: 0;
-}
-
 .studio-hidden-date {
   position: absolute;
   opacity: 0;
@@ -712,18 +689,6 @@
 }
 
 /* Grouped recursive folder sections in Studio */
-.studio-grouped-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.studio-folder-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .studio-folder-section-header {
   display: flex;
   align-items: center;
@@ -739,12 +704,6 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-primary);
-}
-
-.studio-faces-btn {
-  width: 100%;
-  justify-content: center;
-  gap: 6px;
 }
 
 .modal-sheet {

@@ -1,4 +1,4 @@
-/* On-Device Face Clustering & Batch People Bar (Apple Photos HIG) */
+/* The unknown faces of a folder, and the bar that names them */
 .people-cluster-banner {
   display: flex;
   flex-direction: column;

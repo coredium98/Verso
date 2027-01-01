@@ -79,7 +79,6 @@ export interface TranslationCatalog {
   advancedSettingsLabel: string;
   permissionBannerBody: string;
   reauthorizeFolderAction: string;
-  openPrivacySettingsAction: string;
   trimSpacesAction: string;
   trimSpacesConfirmTitle: string;
   trimSpacesConfirmButton: string;
@@ -169,7 +168,6 @@ export interface TranslationCatalog {
   slideshowAction: string;
   renamePhotoAction: string;
   openWithAction: string;
-  openWithDefault: string;
   openWithNoApp: string;
   openWithOther: string;
   addFavoriteAction: string;
@@ -180,6 +178,8 @@ export interface TranslationCatalog {
   favoriteHint: string;
   ratedPhotosNotice: string;
   unratedPhotosNotice: string;
+  favoriteNotice: string;
+  notFavoriteNotice: string;
   renamePhotoTitle: string;
   renamePhotoLabel: string;
   renamePhotoConfirm: string;
@@ -208,14 +208,6 @@ export interface TranslationCatalog {
   saveSearchTitle: string;
   saveSearchHint: string;
   smartAlbumCreatedNotice: string;
-  applePhotosAction: string;
-  applePhotosTitle: string;
-  applePhotosAlbumLabel: string;
-  applePhotosHint: string;
-  applePhotosConfirm: string;
-  applePhotosSendingNotice: string;
-  applePhotosSentNotice: string;
-  applePhotosFailedNotice: string;
   movePhotosAction: string;
   movePhotosTitle: string;
   movePhotosSearchPlaceholder: string;
@@ -290,9 +282,6 @@ export interface TranslationCatalog {
   overviewNoDatesYet: string;
   overviewPlacesHeading: string;
   overviewNoPlacesYet: string;
-  overviewSuggestionsHeading: string;
-  overviewSuggestionsScanning: string;
-  overviewSuggestionsNeedNamed: string;
   overviewBackToSummary: string;
   smartSearchPlaceholder: string;
   smartSearchAddMore: string;
@@ -336,6 +325,7 @@ export interface TranslationCatalog {
   shortcutRating: string;
   shortcutFavorite: string;
   shortcutUndo: string;
+  shortcutRedo: string;
   shortcutScan: string;
   shortcutNewFolder: string;
   viewModeAriaLabel: string;
@@ -380,10 +370,6 @@ export interface TranslationCatalog {
   rotateRightTooltip: string;
   overviewDuplicatesHeading: string;
   overviewDuplicateMasterBadge: string;
-  voiceDictateButton: string;
-  voiceDictateStopButton: string;
-  voiceDictateListeningHint: string;
-  voiceDictateAppliedNotice: string;
   loupeOpenButton: string;
   loupeShowFacesToggle: string;
   exportToolbarButton: string;
@@ -391,7 +377,6 @@ export interface TranslationCatalog {
   exportDialogSubtitle: string;
   exportFormatLabel: string;
   exportFormatJpeg: string;
-  exportFormatHeic: string;
   exportFormatOriginal: string;
   exportResolutionLabel: string;
   exportResFull: string;
@@ -404,7 +389,6 @@ export interface TranslationCatalog {
   settingsAISection: string;
   settingsAIEngineLabel: string;
   settingsAIModelArcFace: string;
-  settingsAIModelVisionFallback: string;
   settingsAIModelOwnArcFace: string;
   settingsAIModelNone: string;
   settingsAIModelNoneHint: string;
@@ -612,6 +596,7 @@ export interface TranslationCatalog {
   overviewExplore: string;
   overviewFindFaces: string;
   birthsNoContact: string;
+  birthsAnswerAction: string;
   birthsImport: string;
   birthsUnknown: string;
   birthsOthers: string;
@@ -642,8 +627,6 @@ export interface TranslationCatalog {
   birthsOlderPhoto: string;
   birthsConfirm: string;
   birthsDoneNotice: string;
-  birthsAskMac: string;
-  birthsAskMacAction: string;
   suggestionCaptionLabel: string;
   similarSceneBannerTitle: string;
   similarSceneApplyButton: string;
@@ -730,20 +713,6 @@ export interface TranslationCatalog {
   aiQueueSafeAppliedNotice: string;
   aiQueueRestoredBatchNotice: string;
   overviewDuplicateSharpnessLabel: string;
-  createContactButtonLabel: string;
-  createContactModalTitle: string;
-  createContactModalSubtitle: string;
-  createContactGivenNameLabel: string;
-  createContactFamilyNameLabel: string;
-  createContactNicknameLabel: string;
-  createContactNicknamePlaceholder: string;
-  createContactEmailLabel: string;
-  createContactPhoneLabel: string;
-  createContactUseAvatarLabel: string;
-  createContactSubmitButton: string;
-  createContactSavingLabel: string;
-  createContactCreatedNotice: string;
-  createContactExistsNotice: string;
   photoEditFailedNotice: string;
   photoEditErrorToolMissing: string;
   photoEditErrorToolFailed: string;
@@ -810,7 +779,6 @@ export interface TranslationCatalog {
   capitalizeFoldersAndFilesSummary: string;
   capitalizeFilesSummary: string;
   trimSpacesSummary: string;
-  createContactFailed: string;
   sizeKilobytes: string;
   sizeMegabytes: string;
   sizeGigabytes: string;
@@ -821,13 +789,11 @@ export interface TranslationCatalog {
   optionsLabel: string;
   undoMetadataNotice: string;
   undoRenameNotice: string;
+  redoRenameNotice: string;
+  redoMetadataNotice: string;
   undoNothingNotice: string;
-  voiceDictateUnavailable: string;
-  voiceWillBeKeptHint: string;
-  voiceKeptNotice: string;
-  voiceKeptWithStoryNotice: string;
+  redoNothingNotice: string;
   voiceListenButton: string;
-  voiceWillBeReplacedHint: string;
   voicePauseButton: string;
   voicePositionLabel: string;
   voiceNotPlayable: string;

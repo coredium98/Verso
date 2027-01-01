@@ -47,8 +47,6 @@ export function applyPreferences({ textScale, highContrast }: PreferencesDTO): v
   const isHigh = highContrast || isAskedOfSystem("(prefers-contrast: more)");
   root.toggleAttribute("data-contrast", isHigh);
   if (isHigh) root.dataset.contrast = "high";
-  // WebKit does not know this setting: the Mac app sets the attribute itself.
-  if (isAskedOfSystem("(prefers-reduced-transparency: reduce)")) {
-    root.toggleAttribute("data-reduce-transparency", true);
-  }
+  const isOpaque = isAskedOfSystem("(prefers-reduced-transparency: reduce)");
+  root.toggleAttribute("data-reduce-transparency", isOpaque);
 }

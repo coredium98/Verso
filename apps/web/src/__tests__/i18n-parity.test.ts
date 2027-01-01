@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { enCatalog } from "../i18n/en";
 import { frCatalog } from "../i18n/fr";
-import { getCatalog } from "../i18n";
-import { windowsTexts } from "../i18n/windows";
 
 describe("i18n catalog parity", () => {
   it("keeps identical keys and non-empty strings across French and English catalogs", () => {
@@ -21,18 +19,19 @@ describe("i18n catalog parity", () => {
     }
   });
 
-  it("never names what only a Mac has on Windows, except in what Windows hides", () => {
-    // Contacts and HEIC export are not offered on Windows. The model names say what was used.
-    const hidden = /^(createContact|faceModalContactsHint|exportFormatHeic|settingsAIModel)/;
-    expect(Object.keys(windowsTexts.fr).sort()).toEqual(Object.keys(windowsTexts.en).sort());
-    for (const language of ["fr", "en"] as const) {
-      const texts = Object.entries(getCatalog(language, "windows"));
-      const macOnly = texts.filter(
-        ([key, text]) =>
-          !hidden.test(key) &&
-          /Finder|FSEvents|Apple Vision|Apple Contacts|Contacts Apple|iCloud|[⌘⇧⌥]|Cmd/.test(text),
+  it("names nothing of the Mac: this interface is the one of Windows", () => {
+    for (const catalog of [enCatalog, frCatalog]) {
+      const ofMac = Object.entries(catalog).filter(([, text]) =>
+        /Finder|macOS|\bMac\b|Apple|iCloud|[⌘⇧⌥]|Cmd/.test(text),
       );
-      expect(macOnly).toEqual([]);
+      expect(ofMac).toEqual([]);
     }
+  });
+
+  it("speaks to the person in French with « vous »", () => {
+    const tooFamiliar = Object.entries(frCatalog).filter(([, text]) =>
+      /(?<!\p{L})((tu|ton|ta|tes|toi|te)(?!\p{L})|t')/iu.test(text),
+    );
+    expect(tooFamiliar).toEqual([]);
   });
 });

@@ -135,7 +135,7 @@ export function MediaViewRenderer({
 
   useWindowKeyDown((event) => {
     if (!isKeyboardActive || items.length <= 1 || isTyping(event)) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.ctrlKey || event.altKey) return;
     const [previous, next] =
       viewMode === "gallery" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
     if (event.key !== previous && event.key !== next) return;

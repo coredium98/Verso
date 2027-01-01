@@ -7,7 +7,6 @@ import type {
   FolderRuleDTO,
   PhotoAppDTO,
 } from "../types/domain";
-import { fill } from "../i18n/fill";
 import { albumActions } from "./albums";
 import { folderActions } from "./folderActions";
 
@@ -83,39 +82,24 @@ export function subfolderMenu(
   return entries;
 }
 
-/** What differs between the Finder and Explorer in the same menu. */
-interface OpenWithHabits {
-  /** The Finder names the default app and sets it apart. In Explorer, it only leads the list. */
-  setsDefaultApart: boolean;
-  /** Windows lets a person choose another app for one file at a time. */
-  canChooseAnother: boolean;
-}
-
-/** The apps that open photos: the default one, the others, then a free choice. */
+/** The apps that open photos, the default one first, then a free choice, for one file at a time. */
 export function openWithMenu(
   apps: PhotoAppDTO[],
   t: TranslationCatalog,
-  { setsDefaultApart, canChooseAnother }: OpenWithHabits,
+  canChooseAnother: boolean,
   open: (appID?: string) => void,
 ): ContextMenuEntry[] {
-  const entry = ({ id, name, icon, isDefault }: PhotoAppDTO): ContextMenuEntry => ({
+  const entries: ContextMenuEntry[] = apps.map(({ id, name, icon }) => ({
     id,
     icon,
-    label: isDefault && setsDefaultApart ? fill(t.openWithDefault, { name }) : name,
+    label: name,
     onSelect: () => open(id),
-  });
-  const another = { id: "other", label: t.openWithOther, onSelect: () => open() };
-  // The system gives the default app first.
-  const apart = setsDefaultApart ? apps.filter((app) => app.isDefault).length : 0;
-  const groups = [
-    apps.slice(0, apart).map(entry),
-    apps.slice(apart).map(entry),
-    canChooseAnother ? [another] : [],
-  ].filter((group) => group.length > 0);
-  if (groups.length === 0) return [{ id: "none", label: t.openWithNoApp }];
-  return groups.flatMap((group, index) =>
-    index === 0 ? group : [{ id: `separator ${index}`, separator: true }, ...group],
-  );
+  }));
+  if (canChooseAnother) {
+    if (entries.length > 0) entries.push({ id: "separator", separator: true });
+    entries.push({ id: "other", label: t.openWithOther, onSelect: () => open() });
+  }
+  return entries.length > 0 ? entries : [{ id: "none", label: t.openWithNoApp }];
 }
 
 interface PhotoMenuActions {
@@ -128,8 +112,6 @@ interface PhotoMenuActions {
   addToAlbum: () => void;
   /** Absent without a photo that can be shown. */
   askFamily?: () => void;
-  /** Absent on Windows. */
-  sendToApplePhotos?: () => void;
   /** Absent outside an album. */
   removeFromAlbum?: () => void;
   /** Absent without a photo that can have stars. */
@@ -173,10 +155,6 @@ export function photoMenu(
   entries.push({ id: "addToAlbum", label: t.albumAddAction, onSelect: actions.addToAlbum });
   if (actions.askFamily) {
     entries.push({ id: "askFamily", label: t.familyAction, onSelect: actions.askFamily });
-  }
-  if (actions.sendToApplePhotos) {
-    const onSelect = actions.sendToApplePhotos;
-    entries.push({ id: "sendToApplePhotos", label: t.applePhotosAction, onSelect });
   }
   if (actions.removeFromAlbum) {
     const onSelect = actions.removeFromAlbum;

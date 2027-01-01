@@ -4,36 +4,11 @@ import Testing
 
 @Suite("Apple Photos")
 struct ApplePhotosTests {
-    /// Stands in for the library of the person, which tests must never touch.
-    private final class MemoryLibrary: PhotosLibrary, @unchecked Sendable {
-        struct Refused: Error {}
-
-        var photos: [String: OutgoingPhoto] = [:]
-        var albums: [String: Set<String>] = [:]
-        var refusedNames: Set<String> = []
-
-        func find(_ ids: [String]) -> [String: PictureSize?] {
-            photos.filter { ids.contains($0.key) }.mapValues(\.size)
-        }
-
-        func save(_ photo: OutgoingPhoto, as id: String?, inAlbum album: String?) throws -> String {
-            guard !refusedNames.contains(URL(fileURLWithPath: photo.path).lastPathComponent) else { throw Refused() }
-            let id = id ?? UUID().uuidString
-            photos[id] = photo
-            if let album { albums[album, default: []].insert(id) }
-            return id
-        }
-    }
-
     private func photo(_ name: String, width: Int = 40, rating: Int? = nil) -> OutgoingPhoto {
         OutgoingPhoto(MediaMetadataSummary(
             filePath: "/archive/\(name)", filename: name, mediaKind: .photo, fileSizeBytes: 1,
             pixelWidth: width, pixelHeight: 30, rating: rating
         ))
-    }
-
-    private func counts(_ outcome: ApplePhotosSender.Outcome) -> [Int] {
-        [outcome.addedCount, outcome.updatedCount, outcome.failedCount]
     }
 
     @Test("Takes the date, the place, the favorite, the caption and the names")
@@ -55,32 +30,23 @@ struct ApplePhotosTests {
         #expect(!photo("b.jpg", rating: 4).isFavorite)
     }
 
+    /// Nothing here opens the library of the person: only what Verso remembers, and what it decides.
     @Test("Updates a photo that was already sent, and adds again one that was removed or replaced")
     func neverSendsTwice() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let library = MemoryLibrary()
-        library.refusedNames = ["c.jpg"]
-        let sender = ApplePhotosSender(library: library, core: makeSharedCore(in: folder))
-        let photos = ["a.jpg", "b.jpg", "c.jpg"].map { photo($0) }
+        let core = makeSharedCore(in: folder)
+        for name in ["a", "b", "c", "d"] {
+            let _: Int? = try core.call("rememberApplePhoto", ["path": "/archive/\(name).jpg", "id": name])
+        }
 
-        let first = try sender.send(photos, toAlbum: nil)
-        #expect(counts(first) == [2, 0, 1])
-        #expect(first.firstError != nil)
-
-        library.refusedNames = []
-        let second = try sender.send(photos, toAlbum: "Mamie")
-        #expect(counts(second) == [1, 2, 0])
-        #expect(library.photos.count == 3)
-        #expect(library.albums["Mamie"]?.count == 3)
-
-        let removed = try #require(library.photos.first { $0.value.path == "/archive/a.jpg" }?.key)
-        library.photos[removed] = nil
-        let replaced = photo("b.jpg", width: 900)
-        let third = try sender.send([photos[0], replaced, photos[2]], toAlbum: nil)
-        #expect(counts(third) == [2, 1, 0])
-        // Turned by a quarter: still the same photo.
-        #expect(PictureSize(width: 30, height: 40) == PictureSize(width: 40, height: 30))
+        let photos = [photo("a.jpg"), photo("b.jpg", width: 900), photo("c.jpg"), photo("d.jpg"), photo("new.jpg")]
+        let sent: [String: String] = try core.call("sentToApplePhotos", photos.map(\.path))
+        #expect(sent.count == 4)
+        // `a` was turned by a quarter, `b` is another photo now, `c` was removed, `d` has no known size.
+        let size = PictureSize(width: 30, height: 40)
+        let known = ApplePhotosSender.stillThere(photos, sent: sent, found: ["a": size, "b": size, "d": nil])
+        #expect(known == ["/archive/a.jpg": "a", "/archive/d.jpg": "d"])
     }
 }

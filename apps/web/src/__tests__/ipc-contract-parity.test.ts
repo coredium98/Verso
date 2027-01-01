@@ -67,7 +67,7 @@ describe("the commands between the interface and its host (schema, TypeScript an
       rustLibSource,
     );
 
-    expect(schemaCommands.length).toBe(114);
+    expect(schemaCommands.length).toBe(109);
     expect(tsCommands).toEqual(schemaCommands);
 
     const missingInRust = schemaCommands.filter((cmd) => !rustTokens.includes(cmd));
@@ -76,7 +76,6 @@ describe("the commands between the interface and its host (schema, TypeScript an
     expect(schema.events).toEqual([
       "snapshotUpdated",
       "mediaBatchUpdated",
-      "voiceTranscriptUpdated",
       "aiIndexProgressUpdated",
     ]);
   });

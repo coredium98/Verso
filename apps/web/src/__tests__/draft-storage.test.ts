@@ -16,7 +16,7 @@ beforeEach(async () => {
   archive = await openArchive(["Lac/a.jpg", "Lac/b.jpg"]);
 });
 afterEach(async () => {
-  closeDrafts();
+  await closeDrafts();
   window.localStorage.clear();
   await archive.close();
 });

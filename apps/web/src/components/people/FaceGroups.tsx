@@ -167,7 +167,6 @@ export function FaceGroups({
                 key={openGroup.id}
                 name={newName}
                 knownPeople={knownPeopleNames}
-                face={openGroup.tiles[0][0]}
                 t={t}
                 onChange={setNewName}
                 onSubmit={() => confirm(openGroup)}

@@ -12,12 +12,9 @@ export function replaceLastName(people: string, name: string): string {
 /** Names for a list such as "Paul, Je": they complete the last one. */
 export function usePeopleSuggestions(people: string, knownPeople: string[]) {
   const typed = people.slice(people.lastIndexOf(",") + 1).trim();
-  const { contacts, addContact, hasExactContact } = useContactSearch(typed, {
-    minLength: MIN_LENGTH,
-  });
-  const suggestions = useMemo(
+  const contacts = useContactSearch(typed, { minLength: MIN_LENGTH });
+  return useMemo(
     () => (typed.length < MIN_LENGTH ? [] : suggestNames(typed, contacts, knownPeople, LIMIT)),
     [contacts, knownPeople, typed],
   );
-  return { typed, suggestions, isContact: hasExactContact, addContact };
 }

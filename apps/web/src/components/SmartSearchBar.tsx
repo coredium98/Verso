@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { SearchSuggestion, SearchToken, SearchTokenKind } from "../utils/photoSearch";
-import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
+import { splitPathSegments } from "../utils/paths";
 import { SfIcon, type SfIconName } from "./SfIcons";
 import { useScopedState } from "../hooks/useScopedState";
 
@@ -196,7 +196,7 @@ export function SmartSearchBar({
             <SfIcon name="xmark" size={12} />
           </button>
         ) : (
-          <kbd className="smart-search-kbd">{formatPrimaryShortcut("F")}</kbd>
+          <kbd className="smart-search-kbd">Ctrl+F</kbd>
         )}
 
         {focused && suggestions.length > 0 && (

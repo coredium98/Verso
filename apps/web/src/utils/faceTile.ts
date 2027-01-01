@@ -1,5 +1,5 @@
 /**
- * macOS Finder style middle truncation that preserves both the leading roll/event prefix
+ * Shortens a name in its middle, in a way that preserves both the leading roll/event prefix
  * and the distinguishing trailing frame number / "copy" suffix plus extension.
  */
 export function middleTruncateFilename(filename: string, maxChars = 19): string {

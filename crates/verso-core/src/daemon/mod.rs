@@ -48,7 +48,7 @@ pub struct ApplyMetadataBatchResultDTO {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct UndoLatestActionResultDTO {
+pub struct ReplayedActionDTO {
     /// `none`, `rename` or `metadata`.
     pub kind: &'static str,
     pub snapshot: Option<AppSnapshot>,
@@ -184,7 +184,7 @@ impl VersoDaemon {
     }
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    fn undo_latest_action(&self) -> UndoLatestActionResultDTO {
+    fn undo_latest_action(&self) -> ReplayedActionDTO {
         let (kind, snapshot, metadata) = match self.rules.latest_action_kind() {
             None => ("none", None, None),
             Some(LatestAction::Metadata) => ("metadata", None, Some(self.undo_metadata())),
@@ -193,11 +193,11 @@ impl VersoDaemon {
                 ("rename", Some(self.rules.snapshot()), None)
             }
         };
-        UndoLatestActionResultDTO { kind, snapshot, metadata }
+        ReplayedActionDTO { kind, snapshot, metadata }
     }
 
     /// Does again the action that was undone last.
-    fn redo_latest_action(&self) -> UndoLatestActionResultDTO {
+    fn redo_latest_action(&self) -> ReplayedActionDTO {
         let (kind, snapshot, metadata) = match self.rules.undone_action_kind() {
             None => ("none", None, None),
             Some(LatestAction::Metadata) => {
@@ -208,7 +208,7 @@ impl VersoDaemon {
                 ("rename", Some(self.rules.snapshot()), None)
             }
         };
-        UndoLatestActionResultDTO { kind, snapshot, metadata }
+        ReplayedActionDTO { kind, snapshot, metadata }
     }
 
     /// Summarizes the outcomes and reads the changed photos again.

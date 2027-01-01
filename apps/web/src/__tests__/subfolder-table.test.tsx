@@ -129,7 +129,7 @@ describe("SubfolderTable lot prefix interaction (real stateful execution)", () =
     expect(screen.getByText("CDE-1")).toBeTruthy();
   });
 
-  it("cancels and reverts prefix edit without saving when pressing Escape (Apple HIG Keyboards)", () => {
+  it("cancels and reverts prefix edit without saving when pressing Escape", () => {
     render(<StatefulSubfolderHarness seedRule={initialRuleFixture} />);
 
     const input = screen.getByLabelText(

@@ -102,31 +102,6 @@ export interface FaceRegionDTO {
   source: string;
 }
 
-export interface ContactFaceCropDTO {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface CreateContactPayloadDTO {
-  givenName: string;
-  familyName?: string | null;
-  nickname?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  photoFilePath?: string | null;
-  faceCrop?: ContactFaceCropDTO | null;
-}
-
-export interface CreateContactResultDTO {
-  created: boolean;
-  alreadyExists: boolean;
-  displayName: string;
-  contactIdentifier?: string | null;
-  error?: string | null;
-}
-
 /** Questions about photos for the family, as a page to fill, a PDF, or both. */
 export interface QuestionnairePayloadDTO {
   filePaths: string[];
@@ -488,16 +463,6 @@ export interface PlaceSuggestionDTO {
   source: "local" | "openstreetmap" | "photo";
 }
 
-/** What a person says about a photo, sorted into its fields. */
-export interface SpokenStoryDTO {
-  storyText: string;
-  dateText: string | null;
-  /** The place that was said, when Verso knows its town. */
-  place: PlaceSuggestionDTO | null;
-  placeText: string | null;
-  people: string[];
-}
-
 /** A place of the list, or what the person typed. */
 export interface DraftPlaceDTO {
   query: string;
@@ -627,8 +592,6 @@ export interface BirthYearsDTO {
   people: BirthProposalDTO[];
   /** The others, whose birth no contact tells. Those on the most photos come first. */
   unknown: string[];
-  /** Verso cannot read the contacts of the Mac yet, and more could be found there. */
-  canAsk: boolean;
 }
 
 /** Everything that a folder can ask from the person, one row each. */
@@ -744,18 +707,6 @@ export interface DateEstimateDTO {
   signs: SeasonSign[];
 }
 
-export interface VoiceDictationStartResultDTO {
-  started: boolean;
-  /** The voice is also recorded, to stay beside the photo. */
-  keepsVoice: boolean;
-  error?: string | null;
-}
-
-export interface VoiceDictationStopResultDTO {
-  transcript: string;
-  isVoiceKept: boolean;
-}
-
 /** The recording beside a photo. */
 export interface PhotoVoiceDTO {
   path: string | null;
@@ -763,12 +714,7 @@ export interface PhotoVoiceDTO {
   sound: string | null;
 }
 
-export interface VoiceTranscriptEventDTO {
-  transcript: string;
-  isFinal: boolean;
-}
-
-export type PhotoExportFormat = "jpeg" | "heic" | "original";
+export type PhotoExportFormat = "jpeg" | "original";
 
 export interface PhotoExportPayloadDTO {
   filePaths: string[];
@@ -878,6 +824,8 @@ export interface MediaMetadataPatchDTO {
   addedCaptions?: string[];
   /** From 1 to 5 stars. 0 removes them. */
   rating?: number;
+  /** All the stars, or those from before. */
+  favorite?: boolean;
   people?: string[] | null;
   faceRegions?: FaceRegionDTO[] | null;
   /** Faces to add to those of the photo. One at the same place gets the new name. */
@@ -907,7 +855,8 @@ export interface ApplyMetadataBatchResultDTO {
   updatedItems?: MediaMetadataDTO[];
 }
 
-export interface UndoLatestActionResultDTO {
+/** What an undo or a redo did. */
+export interface ReplayedActionDTO {
   kind: "none" | "rename" | "metadata";
   snapshot?: AppSnapshot | null;
   metadata?: ApplyMetadataBatchResultDTO | null;
@@ -969,14 +918,6 @@ export interface AlbumDTO {
   search: AlbumSearchDTO | null;
   /** Changes with the photos of the album. */
   filesKey: string;
-}
-
-export interface ApplePhotosResultDTO {
-  addedCount: number;
-  /** Photos that were already sent before. */
-  updatedCount: number;
-  failedCount: number;
-  firstError?: string | null;
 }
 
 /** Where the photos on the screen come from: a watched folder or an album. */
@@ -1144,23 +1085,6 @@ export interface AlbumActionDTO {
   title: string;
   isDestructive?: boolean;
 }
-
-export type PhotoActionID =
-  | "open"
-  | "addToAlbum"
-  | "removeFromAlbum"
-  | "sendToApplePhotos"
-  | "askFamily"
-  | "export"
-  | "toggleFavorite"
-  | "rename"
-  | "move"
-  | "rotateLeft"
-  | "rotateRight"
-  | "crop"
-  | "tagFaces"
-  | "restoreColors"
-  | "trash";
 
 export interface MasterFilesLockStateDTO {
   masterFilesLocked: boolean;

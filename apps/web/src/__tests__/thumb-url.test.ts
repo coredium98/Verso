@@ -11,7 +11,7 @@ describe("buildThumbUrl", () => {
         dprOverride: 1,
       },
     );
-    expect(urlWithSpaces).toContain("verso://thumb?");
+    expect(urlWithSpaces).toContain("http://verso.localhost/thumb?");
     expect(urlWithSpaces).not.toContain("+");
     expect(urlWithSpaces).toContain("Mobile%20Documents");
     expect(urlWithSpaces).toContain("1980%20-%20Vacance%20detox");

@@ -16,7 +16,7 @@ let archive: Archive;
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  closeDrafts();
+  await closeDrafts();
   await archive?.close();
 });
 
@@ -41,7 +41,7 @@ async function openTravels() {
   });
 }
 
-describe("FolderOverview side-panel editing, Loupe editor, and Apple-editorial PDF Book export (zero mocks)", () => {
+describe("FolderOverview side-panel editing, Loupe editor, and PDF book export", () => {
   it("renders map/timeline and allows live side-panel + Loupe editing inside person drilldown", async () => {
     await openTravels();
     const paris = await archive.photo("1995/paris.jpg");

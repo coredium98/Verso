@@ -1,4 +1,4 @@
-/* Expandable Sidebar folder tree (Apple HIG Source List / Windows NavigationView) */
+/* The folders of the sidebar, which open like those of Windows */
 .source-tree-group {
   display: flex;
   flex-direction: column;

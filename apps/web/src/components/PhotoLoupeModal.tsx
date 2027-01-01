@@ -6,7 +6,7 @@ import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { useZoomPan } from "../hooks/useZoomPan";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
-import { ratingForKey } from "../utils/rating";
+import { starsForKey, type StarsChange } from "../utils/rating";
 import { LoupeFooter } from "./loupe/LoupeFooter";
 import { LoupeInspector } from "./loupe/LoupeInspector";
 import { LoupeStage } from "./loupe/LoupeStage";
@@ -22,7 +22,7 @@ interface PhotoLoupeModalProps {
   defaultInspectorOpen?: boolean;
   onChangeIndex: (nextIndex: number) => void;
   onRotatePhoto: (filePath: string, degreesClockwise: number) => void;
-  onRate?: (photo: MediaMetadataDTO, rating: number) => void;
+  onRate?: (photo: MediaMetadataDTO, change: StarsChange) => void;
   onOpenFaceTagModal: (photo: MediaMetadataDTO) => void;
   /** Resolves to `true` once the photo is saved. */
   onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<boolean>;
@@ -87,20 +87,22 @@ export function PhotoLoupeModal({
   };
 
   const rate =
-    onRate && photo?.mediaKind === "photo" ? (rating: number) => onRate(photo, rating) : undefined;
+    onRate && photo?.mediaKind === "photo"
+      ? (change: StarsChange) => onRate(photo, change)
+      : undefined;
 
   /** What a key does, if anything. */
   const actionFor = (event: KeyboardEvent): (() => void) | undefined => {
-    const hasModifier = event.metaKey || event.ctrlKey;
+    const hasModifier = event.ctrlKey;
     if (event.key === "Escape") return isPlaying ? () => setIsPlaying(false) : onClose;
     if (hasModifier && event.key === "Enter" && isInspectorOpen && onApplyMetadata) {
       return () => void save(true);
     }
     if (isTyping(event)) return;
-    const rating = photo ? ratingForKey(event, [photo]) : null;
+    const stars = photo ? starsForKey(event, [photo]) : null;
     // 0 first shows the whole photo again when it is enlarged.
-    const isZoomKey = rating === 0 && zoomPan.zoom !== 1;
-    if (rate && rating !== null && !isZoomKey) return () => rate(rating);
+    const isZoomKey = event.key === "0" && zoomPan.zoom !== 1;
+    if (rate && stars && !isZoomKey) return () => rate(stars);
     if (event.key.toLowerCase() === "i" && !hasModifier && onApplyMetadata) {
       return () => setIsInspectorOpen((isOpen) => !isOpen);
     }
@@ -111,8 +113,6 @@ export function PhotoLoupeModal({
         return goNext;
       case "Delete":
         return onTrash && filePath ? () => onTrash(filePath) : undefined;
-      case "Backspace":
-        return onTrash && filePath && event.metaKey ? () => onTrash(filePath) : undefined;
       case " ":
         // Space still presses the button that has the focus.
         if (event.target instanceof Element && event.target.closest(".loupe-shell button")) return;

@@ -2,7 +2,7 @@ import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/photoDate";
 import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
-import { photoRating } from "../../utils/rating";
+import { photoRating, type StarsChange } from "../../utils/rating";
 import { SfIcon } from "../SfIcons";
 import { StarRating } from "../StarRating";
 
@@ -10,7 +10,7 @@ interface LoupeFooterProps {
   photo: MediaMetadataDTO;
   language: UILanguage;
   t: TranslationCatalog;
-  onRate?: (rating: number) => void;
+  onRate?: (change: StarsChange) => void;
 }
 
 /** The back of the photo, in one line. */

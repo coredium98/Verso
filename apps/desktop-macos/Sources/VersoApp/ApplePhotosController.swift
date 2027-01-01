@@ -20,7 +20,7 @@ final class ApplePhotosController {
             let photos = await MetadataReader(core: core).read(paths.map { ($0, "") }).map(OutgoingPhoto.init)
             let missingCount = paths.count - photos.count
             return try await BlockingWork.run { () throws -> ApplePhotosSender.Outcome in
-                let sender = ApplePhotosSender(library: ApplePhotosLibrary(), core: core)
+                let sender = ApplePhotosSender(core: core)
                 var outcome = try sender.send(photos, toAlbum: album)
                 outcome.failedCount += missingCount
                 return outcome

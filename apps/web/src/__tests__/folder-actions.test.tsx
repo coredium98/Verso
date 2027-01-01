@@ -74,7 +74,6 @@ describe("the actions of a folder", () => {
         onOpenRootInbox={noop}
         onCreateSubfolder={noop}
         onReauthorizeFolder={noop}
-        onOpenPrivacySettings={noop}
         onRevealPath={noop}
         onCopyPath={noop}
         onSaveSubfolderOverride={noop}

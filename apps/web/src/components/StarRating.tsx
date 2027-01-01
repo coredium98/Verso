@@ -1,6 +1,6 @@
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import { MAX_STARS } from "../utils/rating";
+import { MAX_STARS, type StarsChange } from "../utils/rating";
 import { SfIcon } from "./SfIcons";
 
 interface StarRatingProps {
@@ -8,7 +8,7 @@ interface StarRatingProps {
   rating: number;
   disabled?: boolean;
   t: TranslationCatalog;
-  onRate: (rating: number) => void;
+  onRate: (change: StarsChange) => void;
 }
 
 /** Five stars. A click on the last one that is lit removes them all. */
@@ -23,7 +23,7 @@ export function StarRating({ rating, disabled = false, t, onRate }: StarRatingPr
         aria-label={t.favoriteLabel}
         title={t.favoriteHint}
         disabled={disabled}
-        onClick={() => onRate(isFavorite ? 0 : MAX_STARS)}
+        onClick={() => onRate({ favorite: !isFavorite })}
       >
         <SfIcon name="heart.fill" size={15} />
       </button>
@@ -36,7 +36,7 @@ export function StarRating({ rating, disabled = false, t, onRate }: StarRatingPr
           aria-label={fill(t.ratingStarsLabel, { count: stars })}
           title={fill(t.ratingStarsLabel, { count: stars })}
           disabled={disabled}
-          onClick={() => onRate(stars === rating ? 0 : stars)}
+          onClick={() => onRate({ rating: stars === rating ? 0 : stars })}
         >
           <SfIcon name="star.fill" size={14} />
         </button>

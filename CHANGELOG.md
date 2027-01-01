@@ -2,6 +2,25 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.51.0] - 2027-01-01
+
+### Added
+
+- **Redo.** An action that was undone can be done again, whether it renamed, moved or edited photos, or put them in the trash: ⇧⌘Z on a Mac, Ctrl+Y or Ctrl+Shift+Z on Windows.
+- **Print photos, on a Mac**: File > Print… (⌘P), or the menu of a photo. Put 1, 2 or 4 photos on a page.
+- **A help window in the app, on a Mac** (⌘?), in French and in English. Its pages also answer the search field of the Help menu. "Report a Problem on GitHub…" is now a separate command.
+- **Sort the photos in double, on a Mac**: choose which ones to keep in the overview. The best original is already checked, Verso tells when a detail is written only in a photo that would go away, and the others go to the trash, where an undo finds them.
+
+### Changed
+
+- On Windows, Verso now speaks to you with "vous" in French, as on a Mac.
+- The Windows interface no longer has anything that was only for the Mac.
+
+### Fixed
+
+- A photo that is no longer a favorite has its stars from before again. They were lost.
+- On a Mac, Verso stays in the menu bar when it starts with the session, in place of opening its window.
+
 ## [1.50.0] - 2027-01-01
 
 ### Changed

@@ -20,7 +20,7 @@
   opacity: 0.65;
 }
 
-/* Thin 1pt macOS Split Divider */
+/* The thin line between two panes */
 .split-divider {
   position: relative;
   width: 1px;

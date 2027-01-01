@@ -41,9 +41,9 @@ function show(choices: PlaceChoiceDTO[], isSure = true, isConfirmed = true) {
   render(<Card eventPlace={{ isConfirmed, place: { choices, isSure, missing: [] } }} />);
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  closeDrafts();
+  await closeDrafts();
 });
 
 it("prefers the place of the event to the one of the photo beside it", () => {

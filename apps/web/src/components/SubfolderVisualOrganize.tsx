@@ -8,7 +8,7 @@ import type {
   SetSubfolderOverridePayload,
   UILanguage,
 } from "../types/domain";
-import { joinDisplayPath } from "../utils/platform";
+import { joinDisplayPath } from "../utils/paths";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";

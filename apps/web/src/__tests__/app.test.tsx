@@ -7,7 +7,6 @@ import { closeDrafts } from "../utils/draftStorage";
 import { saveLayout } from "../utils/layoutStorage";
 import { openArchive, type Archive } from "./archive";
 
-// Windows has its own words for some things.
 const t = getCatalog("en");
 const two = ["1978/a.jpg", "1978/b.jpg"];
 
@@ -40,7 +39,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  closeDrafts();
+  await closeDrafts();
   window.localStorage.clear();
   await archive?.close();
 });
@@ -80,6 +79,11 @@ describe("the whole interface", () => {
     expect(await archive.names()).toContain("1978/new.jpg");
     press("z");
     await screen.findByText(t.undoNothingNotice);
+    press("y");
+    await screen.findByText(t.redoRenameNotice);
+    expect(await archive.names()).toContain("1978/1978-1.jpg");
+    fireEvent.keyDown(window, { key: "Z", ctrlKey: true, shiftKey: true });
+    await screen.findByText(t.redoNothingNotice);
 
     press("3");
     await waitFor(() =>

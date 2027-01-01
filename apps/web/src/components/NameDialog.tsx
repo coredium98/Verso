@@ -9,8 +9,6 @@ interface NameDialogProps {
   hint?: string;
   placeholder?: string;
   initialName?: string;
-  /** The proposed name can be kept, or erased. */
-  isOptional?: boolean;
   /** Shown after the field, such as the extension of a file. */
   suffix?: string;
   confirmLabel: string;
@@ -26,7 +24,6 @@ export function NameDialog({
   hint,
   placeholder,
   initialName = "",
-  isOptional = false,
   suffix,
   confirmLabel,
   t,
@@ -34,7 +31,7 @@ export function NameDialog({
   onClose,
 }: NameDialogProps) {
   const [name, setName] = useState(initialName);
-  const canConfirm = isOptional || (name.trim().length > 0 && name.trim() !== initialName);
+  const canConfirm = name.trim().length > 0 && name.trim() !== initialName;
   return (
     <Dialog title={title} className="alert-dialog" onClose={onClose}>
       <h2 className="alert-title">{title}</h2>
