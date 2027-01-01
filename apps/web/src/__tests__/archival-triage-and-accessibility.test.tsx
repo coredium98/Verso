@@ -49,9 +49,9 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
     );
     fireEvent.change(dateInput, { target: { value: "juillet 1978" } });
     fireEvent.change(screen.getByPlaceholderText(t.studioPlacePlaceholder), {
-      target: { value: "Montréal" },
+      target: { value: "Mo" },
     });
-    // A place of the app, chosen at once: the online search never starts.
+    // A town that the app knows. Two letters never start the online search.
     fireEvent.click(await screen.findByRole("button", { name: /^Montréal/ }));
     fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
 
