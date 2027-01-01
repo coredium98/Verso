@@ -5,7 +5,7 @@ import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import type { SouvenirBookPayloadDTO } from "../types/domain";
-import { forgetAllDrafts } from "../utils/draftStorage";
+import { closeDrafts } from "../utils/draftStorage";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
@@ -16,7 +16,7 @@ let archive: Archive;
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  forgetAllDrafts();
+  closeDrafts();
   await archive?.close();
 });
 

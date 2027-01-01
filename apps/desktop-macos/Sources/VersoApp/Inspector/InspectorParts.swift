@@ -1,0 +1,210 @@
+import AppKit
+import SwiftUI
+import VersoMetadata
+
+/// A small picture of a photo, or of a face in it.
+struct PhotoPicture: View {
+    let path: String
+    let modified: Int64
+    /// In points.
+    let side: Double
+    var face: FaceRegion?
+    var mode = ContentMode.fill
+    @State private var picture: NSImage?
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        ZStack {
+            if let picture {
+                Image(nsImage: picture).resizable().aspectRatio(contentMode: mode)
+            } else {
+                Rectangle().fill(.quaternary)
+            }
+        }
+        .task(id: [path, String(modified), face?.id ?? ""]) {
+            let crop = face.map { face in
+                [face.x, face.y, face.width, face.height].map { String(format: "%.4f", $0) }.joined(separator: ",")
+            }
+            let loaded = await PhotoThumbnails.shared.load(
+                path: path, modified: modified, side: Int(side * scale), crop: crop
+            )
+            if !Task.isCancelled { picture = loaded }
+        }
+    }
+}
+
+/// Something that Verso proposes. The person checks it, then uses it or not.
+struct Proposal: View {
+    struct Choice: Identifiable {
+        let title: String
+        let choose: () -> Void
+        var id: String { title }
+    }
+
+    let label: String
+    var value: String?
+    var note: String?
+    let choices: [Choice]
+    /// Without it, the proposal is not remembered when it is refused.
+    var refuse: Choice?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.callout).foregroundStyle(.secondary)
+                if let value { Text(value).fontWeight(.medium).textSelection(.enabled) }
+                if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                ForEach(choices) { Button($0.title, action: $0.choose) }
+                if let refuse {
+                    Button(refuse.title, action: refuse.choose).buttonStyle(.borderless)
+                }
+            }
+            .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// What the photos have now. The empty field below is enough when they have nothing.
+struct CurrentValue: View {
+    let value: SharedValue
+    let text: AppText
+
+    var body: some View {
+        switch value {
+        case .missing: EmptyView()
+        case let .value(value): Text(value).textSelection(.enabled)
+        case let .mixed(count, all): Text(text.severalValues(count, of: all)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Five stars, like in the Finder and in Apple Photos: the same star again removes them.
+struct StarRating: View {
+    let stars: Int
+    let text: AppText
+    let rate: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(1...PhotoDescription.mostStars, id: \.self) { star in
+                Button { rate(star == stars ? 0 : star) } label: {
+                    Image(symbol: star <= stars ? .starFill : .star)
+                        .foregroundStyle(star <= stars ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                }
+                .buttonStyle(.borderless)
+                .help(text.starCount(star))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text.rating)
+        .accessibilityValue(text.starCount(stars))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: rate(min(stars + 1, PhotoDescription.mostStars))
+            case .decrement: rate(max(stars - 1, 0))
+            @unknown default: break
+            }
+        }
+    }
+}
+
+/// When a person was born and, if it is known, when this person died.
+struct LifeYearsRow: View {
+    let person: PersonLife
+    var births: [BirthProposals.Choice] = []
+    let text: AppText
+    let save: (_ command: String, _ name: String, _ year: Int?) -> Void
+
+    private static let oldestBirth = 1800
+
+    var body: some View {
+        let thisYear = Calendar(identifier: .gregorian).component(.year, from: .now)
+        let proposed = person.birthYear == nil ? births : []
+        VStack(alignment: .leading, spacing: 4) {
+            Text(person.name)
+            HStack {
+                YearField(
+                    known: person.birthYear, years: Self.oldestBirth...max(person.deathYear ?? thisYear, Self.oldestBirth),
+                    prompt: text.birth, label: text.birthYear(of: person.name)
+                ) { save("setBirthYear", person.name, $0) }
+                YearField(
+                    known: person.deathYear, years: min(person.birthYear ?? Self.oldestBirth, thisYear)...thisYear,
+                    prompt: text.death, label: text.deathYear(of: person.name)
+                ) { save("setDeathYear", person.name, $0) }
+            }
+            ForEach(proposed, id: \.year) { birth in
+                Text(text.fromContact(birth.contact)).font(.callout).foregroundStyle(.secondary)
+                Button(text.confirmYear(birth.year)) { save("setBirthYear", person.name, birth.year) }
+                    .controlSize(.small)
+            }
+        }
+    }
+}
+
+/// A year, saved when the person leaves the field. An impossible one is refused.
+private struct YearField: View {
+    let known: Int?
+    let years: ClosedRange<Int>
+    let prompt: String
+    let label: String
+    let save: (Int?) -> Void
+    @State private var typed: String?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(label, text: Binding { typed ?? before } set: { typed = $0 }, prompt: Text(prompt))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .monospacedDigit()
+            .focused($isFocused)
+            .help(label)
+            .onSubmit(commit)
+            .onChange(of: isFocused) { if !isFocused { commit() } }
+            .onChange(of: known) { typed = nil }
+    }
+
+    private var before: String { known.map(String.init) ?? "" }
+
+    private func commit() {
+        guard let year = typed?.trimmingCharacters(in: .whitespaces) else { return }
+        typed = nil
+        guard year != before else { return }
+        if year.isEmpty { return save(nil) }
+        if year.count == 4, let year = Int(year), years.contains(year) { save(year) }
+    }
+}
+
+/// Names of the list under a field.
+struct NameChoices: View {
+    let names: NameSearch
+    let text: AppText
+    let choose: (String) -> Void
+    let create: (String) -> Void
+
+    var body: some View {
+        ForEach(names.found) { found in
+            Button { choose(found.name) } label: {
+                HStack {
+                    Label(found.name, symbol: .personCropCircle)
+                    Spacer(minLength: 4)
+                    if found.isContact { Text(text.inContacts).font(.callout).foregroundStyle(.secondary) }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        if let name = names.newContact {
+            Button { create(name) } label: {
+                Label(text.createContact(name), symbol: .personCropCircleBadgePlus)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+        }
+    }
+}

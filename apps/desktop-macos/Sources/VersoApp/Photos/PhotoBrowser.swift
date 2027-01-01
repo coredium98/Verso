@@ -106,6 +106,12 @@ final class PhotoBrowser {
         return shownPaths.filter(selection.contains).compactMap { items[$0] }
     }
 
+    /// Everyone who is named in the photos of the folder, in the order of the alphabet.
+    var people: [String] {
+        let names = items.values.flatMap { $0.people + $0.faceRegions.map(\.name) }
+        return Set(names.filter { !$0.isEmpty }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     private var folder: LibraryContents.Folder? { contents?.rules.first { $0.id == source?.ruleID } }
     private var album: LibraryContents.Album? { contents?.albums.first { $0.id == source?.ruleID } }
 
@@ -149,7 +155,7 @@ final class PhotoBrowser {
             }
             let list = await daemon.photos.list(
                 ruleID: source.ruleID,
-                subfolder: subfolder,
+                subfolder: openSubfolder,
                 recursive: true,
                 fastOnly: true
             )
@@ -161,7 +167,8 @@ final class PhotoBrowser {
         }
     }
 
-    private var subfolder: String? { searchesWholeFolder ? nil : source?.relativePath }
+    /// The part of the folder that is shown.
+    var openSubfolder: String? { searchesWholeFolder ? nil : source?.relativePath }
 
     private static func decode(_ snapshot: CoreJSON) -> LibraryContents? {
         try? JSONDecoder().decode(LibraryContents.self, from: Data(snapshot.text.utf8))
@@ -221,7 +228,7 @@ final class PhotoBrowser {
         guard let source else { return nil }
         return PhotoViewRequest(
             ruleID: source.ruleID,
-            relativeSubfolderPath: subfolder,
+            relativeSubfolderPath: openSubfolder,
             search: search,
             sort: sort,
             isDescending: isDescending,

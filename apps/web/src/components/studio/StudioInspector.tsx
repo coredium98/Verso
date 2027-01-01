@@ -9,9 +9,9 @@ import type {
   EventPlaceDTO,
   MediaMetadataDTO,
   PhotoSuggestionsDTO,
+  TypedDraftDTO,
   UILanguage,
 } from "../../types/domain";
-import type { TypedDraft } from "../../utils/draftStorage";
 import { formatPrimaryShortcut } from "../../utils/platform";
 import { commonRating } from "../../utils/rating";
 import { buildThumbUrl } from "../../utils/thumbUrl";
@@ -31,8 +31,8 @@ interface StudioInspectorProps {
   selection: PhotoSelection;
   draft: PhotoDraft;
   /** A text that waits for a group of photos with this one. */
-  groupDraft: TypedDraft | null;
-  onOpenGroupDraft: (draft: TypedDraft) => void;
+  groupDraft: TypedDraftDTO | null;
+  onOpenGroupDraft: (draft: TypedDraftDTO) => void;
   suggestions: PhotoSuggestionsDTO;
   dateEstimate: PhotoDateEstimate;
   eventPlace: EventPlaceDTO | null | undefined;
@@ -188,7 +188,7 @@ export function StudioInspector({
 
       {groupDraft && draft.isEmpty && (
         <div className="unsaved-note" data-testid="group-draft-note">
-          <span>{fill(t.unsavedGroupTextLabel, { count: groupDraft.paths.length })}</span>
+          <span>{fill(t.unsavedGroupTextLabel, { count: groupDraft.filePaths.length })}</span>
           <button
             type="button"
             className="btn btn-secondary studio-compact-btn"

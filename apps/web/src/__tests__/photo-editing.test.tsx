@@ -20,7 +20,7 @@ import { fill } from "../i18n/fill";
 import type { AlbumDTO, AppSnapshot, MediaMetadataDTO } from "../types/domain";
 import { albumSource } from "../utils/albums";
 import { openWithMenu } from "../utils/contextMenus";
-import { forgetAllDrafts } from "../utils/draftStorage";
+import { closeDrafts } from "../utils/draftStorage";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
@@ -38,7 +38,7 @@ async function open(files: string[]) {
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  forgetAllDrafts();
+  closeDrafts();
   await archive?.close();
 });
 

@@ -24,7 +24,9 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
             item(.toggleFavorite), item(.rename), item(.move, "m", [.command, .shift]),
             .separator(),
             item(.rotateLeft, "r", [.command, .shift]), item(.rotateRight, "r", [.command, .option]),
-            item(.crop, "k"),
+            item(.crop, "k"), item(.restoreColors), item(.splitScan),
+            .separator(),
+            item(.tagFaces),
             .separator(),
             item(.trash, "\u{8}"),
         ]
@@ -36,12 +38,13 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
             [.open, .quickLook, .reveal],
             [.addToAlbum, .removeFromAlbum, .sendToApplePhotos, .askFamily, .export],
             [.toggleFavorite, .rename, .move],
-            [.rotateLeft, .rotateRight, .crop],
+            [.rotateLeft, .rotateRight, .crop, .restoreColors, .splitScan],
+            [.tagFaces],
             [.trash],
         ]
         let menu = NSMenu()
         for (index, group) in groups.enumerated() {
-            var items = group.filter(windowController.canRun).map { item($0) }
+            var items = group.filter { windowController.canRun($0) }.map { item($0) }
             if index == 0 { items.insert(openWithItem(), at: min(1, items.count)) }
             if index == 1, let share = shareItem() { items.insert(share, at: 0) }
             guard !items.isEmpty else { continue }
@@ -110,6 +113,9 @@ extension PhotoAction {
         case .rotateLeft: text.rotateLeft
         case .rotateRight: text.rotateRight
         case .crop: text.cropPhoto
+        case .tagFaces: text.tagFaces
+        case .restoreColors: text.restoreColors
+        case .splitScan: text.splitScan
         case .trash: text.trashPhotos
         }
     }

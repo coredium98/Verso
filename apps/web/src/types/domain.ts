@@ -457,6 +457,28 @@ export interface SpokenStoryDTO {
   people: string[];
 }
 
+/** A place of the list, or what the person typed. */
+export interface DraftPlaceDTO {
+  query: string;
+  chosen: PlaceSuggestionDTO | null;
+}
+
+/** What the person typed. A field that is absent was not touched. */
+export interface TypedFieldsDTO {
+  date?: string;
+  place?: DraftPlaceDTO;
+  people?: string;
+  /** Empty, it erases the caption of the photo. */
+  caption?: string;
+}
+
+/** The text typed for one photo, or for several photos chosen together. */
+export interface TypedDraftDTO {
+  filePaths: string[];
+  /** Without any field, there is nothing to keep. */
+  fields: TypedFieldsDTO;
+}
+
 /** Why a photo cannot have been taken on its date. */
 export type DateProblemDTO =
   | { kind: "future" }
@@ -1015,7 +1037,6 @@ export interface WindowStateDTO {
   /** Photos that the interface chose, such as the one after a saved date. */
   selectedPhotos?: string[];
   /** Photos with a text that is not saved. */
-  unsavedPhotos?: string[];
   /** A photo fills the window. */
   isPhotoOpen?: boolean;
   /** What just happened, and what went wrong. */
@@ -1036,6 +1057,8 @@ export type PhotoActionID =
   | "rotateLeft"
   | "rotateRight"
   | "crop"
+  | "tagFaces"
+  | "restoreColors"
   | "trash";
 
 /** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
@@ -1043,8 +1066,6 @@ export type NativeMenuActionEvent =
   | { action: "toggleInspector" }
   | { action: "quickLookSelected" }
   | { action: "photoAction"; value: PhotoActionID }
-  /** From "0" to "5" stars. */
-  | { action: "ratePhotos"; value: string }
   /** The photos of the native screen in their order, and the chosen ones. */
   | { action: "showPhotos"; paths: string[] }
   | { action: "selectPhotos"; paths: string[] }

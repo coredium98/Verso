@@ -5,7 +5,7 @@ import { PlaceCard } from "../components/studio/PlaceCard";
 import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import { getCatalog } from "../i18n";
 import type { EventPlaceDTO, MediaMetadataPatchDTO, PlaceChoiceDTO } from "../types/domain";
-import { forgetAllDrafts } from "../utils/draftStorage";
+import { closeDrafts } from "../utils/draftStorage";
 import { placeOfPhoto } from "../utils/photoDraft";
 
 const t = getCatalog("fr");
@@ -20,7 +20,7 @@ const patches: Array<MediaMetadataPatchDTO | null> = [];
 const patch = () => patches.at(-1);
 
 function Card({ eventPlace }: { eventPlace: EventPlaceDTO | null | undefined }) {
-  const draft = usePhotoDraft("fr", PATHS);
+  const draft = usePhotoDraft("fr", PATHS, []);
   useEffect(() => {
     patches.push(draft.patch);
   }, [draft.patch]);
@@ -43,7 +43,7 @@ function show(choices: PlaceChoiceDTO[], isSure = true, isConfirmed = true) {
 
 afterEach(() => {
   cleanup();
-  forgetAllDrafts();
+  closeDrafts();
 });
 
 it("prefers the place of the event to the one of the photo beside it", () => {

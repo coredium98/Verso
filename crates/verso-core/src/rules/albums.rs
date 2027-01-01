@@ -66,7 +66,7 @@ impl Album {
 
 /// Changes the paths of photos that were renamed, or that are in a renamed folder, in the order of
 /// `moves`.
-fn follow(paths: &mut [PathBuf], moves: &[(PathBuf, PathBuf)]) {
+pub(super) fn follow(paths: &mut [PathBuf], moves: &[(PathBuf, PathBuf)]) {
     let mut places: HashMap<PathBuf, Vec<&mut PathBuf>> = HashMap::new();
     for path in paths {
         places.entry(path.clone()).or_default().push(path);
@@ -186,6 +186,7 @@ impl RuleBook {
         self.library.follow_renames(moves);
         if !moves.is_empty() {
             self.questionnaires.move_photos(|paths| follow(paths, moves));
+            self.drafts.follow(moves);
         }
         let knows_paths = |state: &AppState| {
             !state.apple_photos.is_empty()

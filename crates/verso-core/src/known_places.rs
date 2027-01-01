@@ -1,7 +1,7 @@
 //! Towns that Verso knows without asking anyone.
 
 use crate::naming::{natural_key, search_key};
-use crate::places::PlaceSuggestionDTO;
+use crate::places::{PlaceSource, PlaceSuggestionDTO};
 
 const SHORTEST_TEXT: usize = 2;
 /// More do not help to choose.
@@ -131,7 +131,7 @@ fn suggestion(&(city, state, country, latitude, longitude): &(&str, &str, &str, 
         sublocation: None,
         latitude: Some(latitude),
         longitude: Some(longitude),
-        source: "local",
+        source: PlaceSource::Local,
     }
 }
 

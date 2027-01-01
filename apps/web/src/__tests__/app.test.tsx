@@ -4,7 +4,7 @@ import { App } from "../App";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import type { NativeMenuActionEvent } from "../types/domain";
-import { forgetAllDrafts } from "../utils/draftStorage";
+import { closeDrafts } from "../utils/draftStorage";
 import { saveLayout } from "../utils/layoutStorage";
 import { openArchive, type Archive } from "./archive";
 
@@ -45,7 +45,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
-  forgetAllDrafts();
+  closeDrafts();
   window.localStorage.clear();
   await archive?.close();
 });

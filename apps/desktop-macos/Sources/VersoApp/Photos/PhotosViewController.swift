@@ -166,7 +166,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         case ".":
             windowController.run(.toggleFavorite)
         case "0", "1", "2", "3", "4", "5":
-            windowController.send(NativeMenuAction(.ratePhotos, value: key))
+            windowController.inspector.rate(Int(key) ?? 0)
         default:
             return false
         }

@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Testing
-import VersoMetadata
+@testable import VersoMetadata
 import WebKit
 @testable import VersoApp
 
@@ -11,11 +11,14 @@ import WebKit
 struct PhotoScreenTests {
     private struct Archive {
         let folder: URL
+        /// Where the core keeps its files.
+        let support: URL
         let ruleID: String
         let daemon: DaemonController
         let controller: WebWindowController
 
         @MainActor var browser: PhotoBrowser { controller.browser }
+        @MainActor var inspector: PhotoInspector { controller.inspector }
         @MainActor var names: [String] { browser.shownPaths.map { ($0 as NSString).lastPathComponent } }
         /// As Verso writes it: macOS has two names for its temporary folder.
         @MainActor func path(_ name: String) -> String {
@@ -23,7 +26,7 @@ struct PhotoScreenTests {
         }
     }
 
-    /// `withPage` also runs the web interface, which still shows the details of the chosen photos.
+    /// `withPage` also runs the web interface, which still shows the large view and the dialogs.
     private func withArchive(
         _ files: [String], withPage: Bool = false, _ body: (Archive) async throws -> Void
     ) async throws {
@@ -38,7 +41,8 @@ struct PhotoScreenTests {
             )
             try TestPicture.write(TestPicture.grid(cell: 16), to: url)
         }
-        let daemon = DaemonController(directory: base.appendingPathComponent("Support"))
+        let support = base.appendingPathComponent("Support")
+        let daemon = DaemonController(directory: support)
         defer { daemon.shutdown() }
         await daemon.folders.change("setLanguage", ["language": "en"])
         // Verso would give its own names to the photos that arrive.
@@ -65,7 +69,9 @@ struct PhotoScreenTests {
         controller.browser.show(as: .grid)
         try await until { controller.browser.shownPaths.count == files.count }
         let root = try #require(daemon.folders.folder(id)?.path)
-        try await body(Archive(folder: URL(fileURLWithPath: root), ruleID: id, daemon: daemon, controller: controller))
+        try await body(Archive(
+            folder: URL(fileURLWithPath: root), support: support, ruleID: id, daemon: daemon, controller: controller
+        ))
     }
 
     private func showPhotos(of controller: WebWindowController) async throws {
@@ -132,7 +138,7 @@ struct PhotoScreenTests {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
             let controller = archive.controller, browser = archive.browser
             let grid = try #require(find(PhotoCollectionView.self, in: controller.window?.contentView))
-            @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter(controller.canRun) }
+            @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter { controller.canRun($0) } }
             #expect(allowed().isEmpty)
 
             grid.selectAll(nil)
@@ -278,19 +284,181 @@ struct PhotoScreenTests {
         }
     }
 
-    @Test("The web interface describes the chosen photos, changes them and goes to the next one")
+    @Test("The panel writes what the person types in the photos, then goes to the next one")
+    func describesPhotos() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            let browser = archive.browser, panel = archive.inspector
+            let a = archive.path("a.jpg"), b = archive.path("b.jpg")
+            browser.select([a])
+            #expect(panel.single?.filePath == a)
+            #expect(!panel.canApply)
+
+            panel.typedDate = "yesterday evening"
+            try await until { panel.readDate == .unreadable }
+            #expect(!panel.canApply, "The rest would be saved without the date")
+            panel.typedDate = "July 1978"
+            try await until { panel.canApply }
+            panel.typedPeople = "Rose, Paul"
+            panel.typedCaption = "At the lake."
+            await panel.apply(thenNext: true)
+            let saved = try #require(MediaMetadataInspector.inspect(filePath: a))
+            #expect(saved.captureDateRaw?.hasPrefix("1978:07") == true)
+            #expect(saved.people == ["Rose", "Paul"])
+            #expect(saved.caption == "At the lake.")
+            #expect(browser.selection == [b])
+            #expect(archive.controller.model.notice == "Saved in 1 photo.")
+            #expect(archive.daemon.drafts.all.isEmpty)
+
+            // An emptied field removes what the photo had. The others stay.
+            browser.select([a])
+            #expect(panel.typedCaption == "At the lake.")
+            panel.typedCaption = ""
+            await panel.apply(thenNext: false)
+            try await until { browser.photo(a)?.caption == nil }
+            #expect(browser.photo(a)?.people == ["Rose", "Paul"])
+
+            browser.select([a, b])
+            #expect(panel.people == .mixed(count: 1, of: 2))
+            #expect(panel.typedPeople.isEmpty)
+            panel.useLastSaved()
+            #expect(panel.typedDate == "July 1978")
+            panel.discard()
+            #expect(panel.fields.isEmpty)
+        }
+    }
+
+    @Test("A text that is not saved waits with its photos, also after the app closes")
+    func keepsTexts() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            let browser = archive.browser, panel = archive.inspector, drafts = archive.daemon.drafts
+            let a = archive.path("a.jpg"), b = archive.path("b.jpg")
+            browser.select([a])
+            panel.typedCaption = "At the lake."
+            // One more photo is chosen for the same text.
+            browser.select([a, b])
+            #expect(panel.typedCaption == "At the lake.")
+            browser.select([archive.path("c.jpg")])
+            #expect(panel.typedCaption.isEmpty)
+            #expect(drafts.unsavedPaths == [a, b])
+
+            browser.select([a])
+            let waiting = try #require(panel.waitingGroup)
+            panel.choose(waiting)
+            #expect(browser.selection == [a, b])
+            #expect(panel.typedCaption == "At the lake.")
+
+            await archive.daemon.folders.change("renamePhoto", ["filePath": a, "name": "Rose"])
+            let renamed = (a as NSString).deletingLastPathComponent + "/Rose.jpg"
+            try await until { drafts.unsavedPaths == [renamed, b] }
+            let later = PhotoDrafts(folders: archive.daemon.folders)
+            await later.reload()
+            #expect(later.all == drafts.all)
+        }
+    }
+
+    @Test("The panel proposes the date printed on a photo, and remembers a refusal")
+    func proposesDates() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let browser = archive.browser, panel = archive.inspector
+            let a = archive.path("a.jpg")
+            try TestPicture.write(TestPicture.printed("30 7 '95"), to: URL(fileURLWithPath: a))
+            _ = try await archive.daemon.photoIndex.analyzeScans(
+                ruleID: archive.ruleID, subfolder: nil, analyzeFirst: true
+            )
+            browser.select([a])
+            try await until { panel.proposedDate != nil }
+            let date = try #require(panel.proposedDate)
+            #expect(date.source == .printed)
+            #expect(date.dateText == "1995-07-30")
+            panel.refuse(date.dismissKey)
+            #expect(panel.proposedDate == nil)
+            browser.select([archive.path("b.jpg")])
+            browser.select([a])
+            try await until { panel.isEventPlaceKnown }
+            #expect(panel.suggestions.date == nil)
+        }
+    }
+
+    @Test("The panel estimates when a photo was taken, and shows the photos that say so")
+    func estimatesDates() async throws {
+        try await withArchive(["B/a.jpg", "B/b.jpg", "B/c.jpg", "B/d.jpg"]) { archive in
+            let panel = archive.inspector
+            for (name, date) in [("B/a.jpg", "1974"), ("B/b.jpg", "1975"), ("B/c.jpg", "1976"), ("B/d.jpg", nil)] {
+                let saved = await archive.daemon.photos.apply(ApplyMetadataBatchPayloadDTO(
+                    filePaths: [archive.path(name)], patch: MediaMetadataPatch(dateText: date, people: ["Rose"]),
+                    undoGroupID: nil
+                ))
+                #expect(saved.updatedCount == 1)
+            }
+            archive.browser.select([archive.path("B/d.jpg")])
+            try await until { panel.estimate != nil }
+            let estimate = try #require(panel.estimate)
+            #expect(estimate.people.map(\.name) == ["Rose"])
+            #expect(estimate.clues.contains { $0.kind == .people && $0.photoCount == 3 && !$0.proofs.isEmpty })
+            let latest = try #require(estimate.period?.latestYear)
+
+            panel.saveYear("setDeathYear", of: "Rose", 1975)
+            try await until { panel.estimate?.people.first?.deathYear == 1975 }
+            #expect(panel.estimate?.period.map { $0.latestYear < latest } == true)
+        }
+    }
+
+    @Test("The same face in several photos gets its name once")
+    func namesFaces() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            let browser = archive.browser, faces = archive.inspector.faces
+            var vector = [Float](repeating: 0.01, count: 512)
+            vector[0] = 0.9
+            let face = DetectedFace(
+                x: 0.5, y: 0.4, width: 0.2, height: 0.2, embedding: Data(vector: FaceEmbeddingEngine.l2Normalize(vector))
+            )
+            let scan = ScanIntelligenceEngine.scan(TestPicture.grid(cell: 16), faceRotationDeg: 0)
+            let photos = browser.shownPaths.compactMap(browser.photo)
+            try SharedCore(directory: archive.support, language: "en").saveAnalyses(
+                photos.map { PhotoAnalysis(photo: PhotoStamp($0), scan: scan, faces: [face]) }, model: PhotoIndexer.model
+            )
+            faces.read()
+            try await until { faces.groups.count == 1 }
+            let group = try #require(faces.groups.first)
+            #expect(group.person == nil)
+            #expect(group.faces.count == 3)
+            faces.toggle(group)
+            #expect(faces.checked.count == 3)
+            #expect(!faces.canConfirm, "Nobody is named yet")
+            faces.name = "Rose"
+            await faces.confirm()
+            try await until { photos.allSatisfy { browser.photo($0.filePath)?.faceRegions.map(\.name) == ["Rose"] } }
+            try await until { faces.groups.isEmpty }
+        }
+    }
+
+    @Test("The panel can be hidden, and never covers another screen")
+    func hidesPanel() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            let controller = archive.controller
+            let split = try #require(controller.window?.contentViewController as? NSSplitViewController)
+            let item = try #require(split.splitViewItems.last)
+            #expect(item.behavior == .inspector)
+            let isVisible = controller.model.isInspectorVisible
+            #expect(item.isCollapsed == !isVisible)
+            controller.toggleInspector()
+            #expect(controller.model.isInspectorVisible == !isVisible)
+            try await until { item.isCollapsed == isVisible }
+            controller.toggleInspector()
+            controller.apply(try update(#"{ "activeTab": "overview" }"#))
+            #expect(item.isCollapsed)
+        }
+    }
+
+    @Test("The large view of the web interface shares the photos and the texts of the window")
     func worksWithPage() async throws {
         try await withArchive(["a.jpg", "b.jpg"], withPage: true) { archive in
             let controller = archive.controller, browser = archive.browser
             let page = try #require(controller.webView)
             let a = archive.path("a.jpg"), b = archive.path("b.jpg")
             browser.select([a])
-            let panel = "document.querySelector('.studio-side-panel')?.textContent"
-            for _ in 0..<100 where try await !isTrue("\(panel).includes('a.jpg')", in: page) {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            #expect(try await isTrue("\(panel).includes('a.jpg')", in: page))
-            #expect(try await !isTrue("document.querySelector('.studio-tile')", in: page), "Only shown once")
+            archive.inspector.typedCaption = "At the lake."
+            #expect(try await !isTrue("document.querySelector('.studio-tile, .studio-editor-form')", in: page), "Only shown once")
 
             let grid = try #require(find(PhotoCollectionView.self, in: controller.window?.contentView))
             try press("4", in: grid)
@@ -301,6 +469,11 @@ struct PhotoScreenTests {
 
             try press(" ", in: grid)
             try await until { controller.model.isPhotoOpen }
+            let caption = "[...document.querySelectorAll('textarea')].some((field) => field.value === 'At the lake.')"
+            for _ in 0..<100 where try await !isTrue(caption, in: page) {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(try await isTrue(caption, in: page))
             #expect(grid.isHiddenOrHasHiddenAncestor)
             func key(_ name: String) -> String {
                 "window.dispatchEvent(new KeyboardEvent('keydown', { key: '\(name)', bubbles: true })) || true"

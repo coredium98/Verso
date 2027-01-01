@@ -15,7 +15,7 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
    - `DirectoryTreeWatcher`: subscribes to macOS kernel `FSEvents` (`kFSEventStreamCreateFlagFileEvents`) on a utility dispatch queue. Idle CPU usage is 0.0%.
 
 4. **`VersoApp` (`apps/desktop-macos/Sources/VersoApp`)**
-   Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. The toolbar, the sidebar, the menus and the photos are native: `WindowModel` holds what the interface publishes with `updateWindow`, and every choice goes back to the interface as a `NativeMenuAction`. The list of actions of a folder is written once, in `apps/web/src/utils/windowState.ts`, for both systems. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
+   Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. The toolbar, the sidebar, the menus, the photos and the panel that describes them (`Inspector/`) are native: `WindowModel` holds what the interface publishes with `updateWindow`, and every choice goes back to the interface as a `NativeMenuAction`. The list of actions of a folder is written once, in `apps/web/src/utils/windowState.ts`, for both systems. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
    `Photos/` is the Photos screen: `PhotoBrowser` holds what is shown and chosen, asks the core for the order (`viewPhotos`), and tells `PhotoGrid` and `PhotoList`. `MainContentController` puts the web page beside them, or alone for the screens that are not native yet.
    `WebSheets` shows the dialogs of the interface as real sheets of macOS: React opens a page with `window.open` (`apps/web/src/utils/nativeSheet.ts`) and draws the dialog in it. File choosers are sheets too.
 
@@ -103,6 +103,10 @@ The core reads the texts and makes the suggestions, so the native Mac screens an
 - A screen sends the typed text itself, as `dateText`, `placeText` and `addedCaptions` in the patch of `applyMetadata`. `rules/host.rs` reads it just before it is written. A text that is no date is refused. An approximate date also leaves a note, such as "Vers 1962", after the caption that the photo already has.
 - `suggestPhotoDetails` answers for the chosen photos, and `suggestFolderDetails` for a folder: the date that the camera printed, the roll, the name of the file or of the folder, the text on the back, and the photos beside. Each suggestion says where it comes from and has a key. `dismissAISuggestions` keeps the keys that the person refused.
 - In the web interface, `hooks/useAnswer.ts` is the only way to ask one of these questions while the person works. It forgets the answers that come too late.
+
+A text that is not saved yet waits in the core (`rules/drafts.rs`, `photo-drafts.json`) for the photos it was typed for. It follows them when they are renamed, moved or put back. Each interface keeps a copy, so that a letter never waits for the disk.
+
+On a Mac, `PhotoInspector` is the model of the native panel: it asks the core what is missing in the chosen photos, and `PhotoEditor` writes in the files. The SwiftUI views only show it.
 
 ## Photos of the same event
 

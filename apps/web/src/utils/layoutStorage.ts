@@ -1,4 +1,4 @@
-/** What the window looked like last time, and the text that was not saved. */
+/** What the window looked like last time. */
 const PREFIX = "verso.";
 
 export type LayoutKey =
@@ -10,6 +10,7 @@ export type LayoutKey =
   | "viewMode"
   | "photoSort"
   | "tileSize"
+  /** Before 1.45, the texts that were not saved. The core keeps them now. */
   | "photoDrafts";
 
 export function readLayout(key: LayoutKey): string | null {

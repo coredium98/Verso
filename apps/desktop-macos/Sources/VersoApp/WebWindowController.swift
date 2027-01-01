@@ -1,22 +1,26 @@
 import AppKit
 import SwiftUI
+import VersoMetadata
 import VersoSystem
 import WebKit
 
-/// The window of Verso: its toolbar, its sidebar and its photos are native. The screens that are not
-/// native yet run in a web view.
+/// The window of Verso: its toolbar, its sidebar, its photos and their inspector are native. The screens
+/// that are not native yet run in a web view.
 ///
 /// Closing the window frees the web view and its processes.
 @MainActor
 final class WebWindowController: NSObject, NSWindowDelegate {
     private static let frameAutosaveName = "VersoMainWindowFrame"
+    private static let inspectorKey = "IsInspectorHidden"
 
     private unowned let daemon: DaemonController
     private(set) var model = WindowModel()
     private(set) var window: NSWindow?
     private var split: NSSplitViewController?
     private var content: MainContentController?
+    private var inspectorItem: NSSplitViewItem?
     private(set) lazy var browser = PhotoBrowser(daemon: daemon)
+    private(set) lazy var inspector = makeInspector()
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     /// What the web interface knows about the photos of the native screen.
     private var page = (follows: false, photos: [String](), selection: Set<String>())
@@ -94,7 +98,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         win.setFrameAutosaveName(Self.frameAutosaveName)
         // Used until the person moves the divider: macOS then restores its position.
         split.splitView.setPosition(240, ofDividerAt: 0)
-        split.splitView.autosaveName = "VersoMainSplit"
+        split.splitView.autosaveName = "VersoWindowSplit"
 
         self.webView = wv
         self.split = split
@@ -120,17 +124,28 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let batches = daemon.photos.batches.add { [weak self] batch in
             self?.callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
         }
+        // What was changed here must not stay old in the page.
+        let edits = daemon.photos.edits.add { [weak self] photos in
+            guard let self, let ruleID = browser.source?.ruleID else { return }
+            let batch = MediaMetadataBatchEventDTO(ruleID: ruleID, items: photos, isComplete: false)
+            callBridgeJSON(functionName: "__VERSO_PUSH_MEDIA_BATCH__", payload: batch)
+        }
+        let drafts = daemon.drafts.changes.add { [weak self] in self?.showUnsaved() }
+        showUnsaved()
         let progress = daemon.photoIndex.progressChanges.add { [weak self] progress in
             self?.model.analysis = progress
             self?.callBridgeJSON(functionName: "__VERSO_AI_PROGRESS__", payload: progress)
         }
         let states = daemon.stateChanges.add { [weak self] in self?.showState() }
         let photos = browser.changes.add { [weak self] in self?.follow($0) }
-        stopObserving = [snapshots.cancel, batches.cancel, progress.cancel, states.cancel, photos.cancel]
+        stopObserving = [
+            snapshots.cancel, batches.cancel, edits.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel,
+        ]
         lookTokens = SystemLook.observe { [weak self] in
             self?.webView?.evaluateJavaScript(SystemLook.script)
         }
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] event in
+            self?.inspector.recorder.hear(event)
             self?.callBridgeJSON(functionName: "__VERSO_VOICE_TRANSCRIPT__", payload: event)
         }
     }
@@ -163,13 +178,42 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let content = MainContentController(photos: photos, page: page)
         self.content = content
         let interface = NSSplitViewItem(viewController: content)
-        interface.minimumThickness = 560
+
+        let panel = NSHostingController(rootView: InspectorView(
+            inspector: inspector,
+            model: model,
+            run: { [weak self] in self?.run($0, whileTyping: true) },
+            canRun: { [weak self] in self?.canRun($0, whileTyping: true) == true },
+            quickLook: { QuickLookController.shared.toggle([$0]) }
+        ))
+        // A long text scrolls. It never makes the window larger.
+        panel.sizingOptions = []
+        let details = NSSplitViewItem(inspectorWithViewController: panel)
+        details.minimumThickness = 280
+        details.maximumThickness = 420
+        details.canCollapse = true
+        inspectorItem = details
+        model.showsPhotoInspector = !UserDefaults.standard.bool(forKey: Self.inspectorKey)
 
         let split = NSSplitViewController()
         split.addSplitViewItem(sidebar)
         split.addSplitViewItem(interface)
+        split.addSplitViewItem(details)
+        showContent()
         return split
     }
+
+    private func makeInspector() -> PhotoInspector {
+        PhotoInspector(
+            daemon: daemon,
+            browser: browser,
+            text: { [weak self] in self?.model.text ?? AppText(language: "fr") },
+            say: { [weak self] in self?.show($0) },
+            fail: { [weak self] in self?.showFailure($0) }
+        )
+    }
+
+    private func showUnsaved() { browser.markUnsaved(daemon.drafts.unsavedPaths) }
 
     // MARK: - State
 
@@ -190,7 +234,6 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             browser.selectWhenListed(page.selection)
             planPageUpdate()
         }
-        if let unsaved = update.unsavedPhotos { browser.markUnsaved(Set(unsaved)) }
         if let notice = update.notice { show(notice) }
         if let error = update.error { showError(error) }
         showContent()
@@ -204,13 +247,30 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private func moveKeys() {
         guard let window, let content, let webView else { return }
         let focus = window.firstResponder as? NSView
+        let isInHiddenInspector = !showsPhotos && inspectorItem.map {
+            focus?.isDescendant(of: $0.viewController.view) == true
+        } == true
         let isFree = focus == nil || focus?.isDescendant(of: content.view) == true
-        guard isFree, !(focus is NSText) else { return }
+        guard isInHiddenInspector || (isFree && !(focus is NSText)) else { return }
         window.makeFirstResponder(showsPhotos ? content.photos.photosView : webView)
     }
 
     private func showContent() {
-        content?.show(photos: showsPhotos, page: !showsPhotos || model.isInspectorVisible)
+        guard let split, let inspectorItem else { return }
+        content?.show(photos: showsPhotos)
+        // The web interface has no narrow layout.
+        split.splitViewItems[1].minimumThickness = showsPhotos ? 300 : 560
+        let isCollapsed = !showsPhotos || !model.showsPhotoInspector
+        if inspectorItem.isCollapsed != isCollapsed { inspectorItem.isCollapsed = isCollapsed }
+    }
+
+    func toggleInspector() {
+        guard model.showsPhotos else { return send(NativeMenuAction(.toggleInspector)) }
+        guard let inspectorItem, !model.isPhotoOpen else { return }
+        model.showsPhotoInspector.toggle()
+        UserDefaults.standard.set(!model.showsPhotoInspector, forKey: Self.inspectorKey)
+        inspectorItem.animator().isCollapsed = !model.showsPhotoInspector
+        toolbar.update(window?.toolbar)
     }
 
     /// What just happened, below the photos. VoiceOver says it too.
@@ -225,6 +285,15 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         noticeEnd = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { self?.model.notice = nil }
+        }
+    }
+
+    /// When an access is missing, the alert also offers to change it.
+    private func showFailure(_ error: any Error) {
+        if let refusal = error as? PrivacyRefusal {
+            PrivacyAlert.show(refusal.access, text: model.text, on: window)
+        } else {
+            showError(model.text.message(for: error))
         }
     }
 
@@ -282,10 +351,13 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Whether the chosen photos allow this. Command-Delete belongs to the text while a person types.
-    func canRun(_ action: PhotoAction) -> Bool {
-        guard isWindowOpen, !isEditingText, model.canRun(action) else { return false }
+    ///
+    /// The buttons beside the fields also work in the meantime.
+    func canRun(_ action: PhotoAction, whileTyping: Bool = false) -> Bool {
+        guard isWindowOpen, whileTyping || !isEditingText, model.canRun(action) else { return false }
         guard model.showsPhotos else {
-            return ![.quickLook, .reveal, .removeFromAlbum].contains(action)
+            let needsPhotos: [PhotoAction] = [.quickLook, .reveal, .removeFromAlbum, .tagFaces, .restoreColors, .splitScan]
+            return !needsPhotos.contains(action)
         }
         let photos = browser.selectedPhotos
         let hasPicture = photos.contains { $0.mediaKind == .photo }
@@ -293,7 +365,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         case .removeFromAlbum: browser.canRemoveFromAlbum
         case .move: browser.canMovePhotos
         case .toggleFavorite, .rotateLeft, .rotateRight: hasPicture
-        case .askFamily, .crop, .export: photos.contains { $0.mediaKind == .photo && !$0.isCloudEvicted }
+        case .askFamily, .crop, .export, .tagFaces, .restoreColors, .splitScan:
+            photos.contains { $0.mediaKind == .photo && !$0.isCloudEvicted }
         default: true
         }
     }
@@ -303,9 +376,16 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         return !photos.isEmpty && photos.allSatisfy { $0.rating == PhotoDescription.mostStars }
     }
 
-    func run(_ action: PhotoAction) {
-        guard canRun(action) else { return }
+    func run(_ action: PhotoAction, whileTyping: Bool = false) {
+        guard canRun(action, whileTyping: whileTyping) else { return }
+        guard model.showsPhotos else {
+            return send(NativeMenuAction(.photoAction, value: action.rawValue))
+        }
         switch action {
+        case .toggleFavorite: inspector.toggleFavorite()
+        case .rotateLeft: inspector.rotate(degreesClockwise: 270)
+        case .rotateRight: inspector.rotate(degreesClockwise: 90)
+        case .splitScan: inspector.splitScan()
         case .quickLook: content?.photos.quickLook()
         case .reveal:
             NSWorkspace.shared.activateFileViewerSelecting(
@@ -477,6 +557,8 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
 
         noticeEnd?.cancel()
+        inspector.close()
+        inspectorItem = nil
         content?.photos.close()
         content = nil
         browser.close()
@@ -489,6 +571,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         model = WindowModel()
         page = (false, [], [])
         browser = PhotoBrowser(daemon: daemon)
+        inspector = makeInspector()
         toolbar = WindowToolbar(windowController: self)
     }
 

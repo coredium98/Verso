@@ -85,8 +85,9 @@ struct MainWindowTests {
             defer { controller.window?.close() }
             controller.window?.orderBack(nil)
             // The web interface shows no path: only the native photos can go to the Finder.
-            let known = PhotoAction.allCases.filter { ![.quickLook, .reveal, .removeFromAlbum].contains($0) }
-            @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter(controller.canRun) }
+            let native: [PhotoAction] = [.quickLook, .reveal, .removeFromAlbum, .tagFaces, .restoreColors, .splitScan]
+            let known = PhotoAction.allCases.filter { !native.contains($0) }
+            @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter { controller.canRun($0) } }
             #expect(allowed().isEmpty)
             controller.apply(try update(#"{ "activeTab": "overview", "selectedPhotoCount": 1 }"#))
             #expect(allowed() == known)
@@ -208,7 +209,7 @@ struct MainWindowTests {
             defer { window.close() }
 
             controller.apply(try update("""
-            { "title": "Photos", "subtitle": "Archive / Photos", "activeTab": "studio", "isInspectorVisible": false,
+            { "title": "Photos", "subtitle": "Archive / Photos", "activeTab": "overview", "isInspectorVisible": false,
               "selectedFolderID": "r1", "selectionRequest": 0, \(folders) }
             """))
             #expect(window.title == "Photos")
@@ -216,7 +217,7 @@ struct MainWindowTests {
             let items = try #require(window.toolbar?.items)
             let tabs = try #require(items.compactMap { $0 as? NSToolbarItemGroup }.first)
             #expect(tabs.subitems.map(\.label) == ["Overview", "Photos", "Organization"])
-            #expect(tabs.selectedIndex == 1)
+            #expect(tabs.selectedIndex == 0)
             #expect(items.contains { $0.toolTip == "Show Inspector" })
 
             let menu = NSMenu()

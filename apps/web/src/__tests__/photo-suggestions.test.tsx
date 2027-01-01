@@ -4,7 +4,7 @@ import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import { forgetAllDrafts } from "../utils/draftStorage";
+import { closeDrafts } from "../utils/draftStorage";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
@@ -18,7 +18,7 @@ describe("the suggestions of the panel", () => {
   afterEach(async () => {
     cleanup();
     clearAllMediaScopeCaches();
-    forgetAllDrafts();
+    closeDrafts();
     await archive?.close();
   });
 

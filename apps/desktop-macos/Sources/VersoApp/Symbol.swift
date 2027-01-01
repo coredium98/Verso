@@ -11,12 +11,15 @@ enum Symbol: String, CaseIterable {
     case arrowUturnBackward = "arrow.uturn.backward"
     case calendar
     case checkmarkCircleFill = "checkmark.circle.fill"
+    case chevronDown = "chevron.down"
+    case chevronRight = "chevron.right"
     case ellipsisCircle = "ellipsis.circle"
     case exclamationmarkTriangleFill = "exclamationmark.triangle.fill"
     case externaldriveBadgeXmark = "externaldrive.badge.xmark"
     case folder
     case gearshape
     case handRaised = "hand.raised"
+    case heart
     case heartFill = "heart.fill"
     case icloudAndArrowDown = "icloud.and.arrow.down"
     case lineHorizontalDecrease = "line.3.horizontal.decrease"
@@ -25,9 +28,12 @@ enum Symbol: String, CaseIterable {
     case lockShield = "lock.shield"
     case magnifyingglass
     case mappinAndEllipse = "mappin.and.ellipse"
+    case mic
     case pauseFill = "pause.fill"
     case pencil
     case person
+    case personCropCircle = "person.crop.circle"
+    case personCropCircleBadgePlus = "person.crop.circle.badge.plus"
     case photo
     case photoOnRectangle = "photo.on.rectangle"
     case photoStack = "photo.stack"
@@ -35,10 +41,15 @@ enum Symbol: String, CaseIterable {
     case plus
     case rectangleStack = "rectangle.stack"
     case sidebarTrailing = "sidebar.trailing"
+    case sliderHorizontal = "slider.horizontal.3"
     case sparkles
     case squareGrid = "square.grid.2x2"
+    case star
     case starFill = "star.fill"
+    case stopFill = "stop.fill"
+    case trash
     case xmark
+    case xmarkCircleFill = "xmark.circle.fill"
 
     /// `label` is what VoiceOver says, when no text next to the icon says it.
     func image(_ label: String? = nil) -> NSImage? {

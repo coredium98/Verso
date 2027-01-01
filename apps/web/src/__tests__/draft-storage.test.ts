@@ -1,59 +1,77 @@
-import { renderHook } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
-import type { RenameRecordDTO } from "../types/domain";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import {
-  followRenames,
-  followUndo,
-  forgetAllDrafts,
+  carryDraft,
+  closeDrafts,
+  forgetDraft,
+  reloadDrafts,
   typeFields,
   useTypedFields,
 } from "../utils/draftStorage";
+import { usePhotoDraft } from "../hooks/usePhotoDraft";
+import { openArchive, type Archive } from "./archive";
 
-afterEach(forgetAllDrafts);
-
-const LATER = "2999-01-01T00:00:00.000Z";
-
-function renamed(from: string, to: string, extra: Partial<RenameRecordDTO> = {}): RenameRecordDTO {
-  return {
-    id: `${from} ${to}`,
-    ruleID: "rule",
-    directoryPath: "/archive",
-    originalFilename: from,
-    newFilename: to,
-    appliedPrefix: "",
-    sequenceNumber: 0,
-    timestamp: LATER,
-    destinationPath: `/archive/${to}`,
-    batchID: "one action",
-    ...extra,
-  };
-}
-
-const dateOf = (path: string) => renderHook(() => useTypedFields([path])).result.current.date;
-
-it("follows photos that exchange their names, once", () => {
-  typeFields(["/archive/a.jpg"], { date: "1978" });
-  typeFields(["/archive/b.jpg"], { date: "1990" });
-  const action = [renamed("a.jpg", "b.jpg"), renamed("b.jpg", "a.jpg")];
-  followRenames(action);
-  // The same list comes back with every state of the app.
-  followRenames(action);
-  expect([dateOf("/archive/b.jpg"), dateOf("/archive/a.jpg")]).toEqual(["1978", "1990"]);
-
-  followUndo(action, []);
-  expect([dateOf("/archive/a.jpg"), dateOf("/archive/b.jpg")]).toEqual(["1978", "1990"]);
+let archive: Archive;
+beforeEach(async () => {
+  archive = await openArchive(["Lac/a.jpg", "Lac/b.jpg"]);
+});
+afterEach(async () => {
+  closeDrafts();
+  window.localStorage.clear();
+  await archive.close();
 });
 
-it("follows a photo to another folder, also on Windows", () => {
-  typeFields(["C:\\Photos\\a.jpg"], { date: "1978" });
-  const move = { directoryPath: "C:\\Photos\\Lac", originalDirectory: "C:\\Photos" };
-  const destinationPath = "C:\\Photos\\Lac\\a.jpg";
-  followRenames([renamed("a.jpg", "a.jpg", { ...move, kind: "move", destinationPath })]);
-  expect(dateOf(destinationPath)).toBe("1978");
+const typedFor = (paths: string[]) => renderHook(() => useTypedFields(paths)).result.current;
+const kept = () => archive.call("getDrafts", {});
+
+it("keeps what is typed in the core, and follows a renamed photo", async () => {
+  const [a, b] = await archive.pathsOf(["Lac/a.jpg", "Lac/b.jpg"]);
+  // Each letter is typed before the core kept the one before.
+  for (const date of ["1", "19", "197", "1978"]) typeFields([a], { date });
+  typeFields([b], { caption: "Au lac" });
+  await waitFor(async () => expect(await kept()).toHaveLength(2));
+  expect((await kept()).map((draft) => draft.fields)).toEqual([
+    { date: "1978" },
+    { caption: "Au lac" },
+  ]);
+
+  await archive.call("renamePhoto", { filePath: a, name: "Chalet" });
+  await act(reloadDrafts);
+  const [renamed] = await archive.pathsOf(["Lac/Chalet.jpg"]);
+  expect([typedFor([renamed]), typedFor([a])]).toEqual([{ date: "1978" }, {}]);
+
+  act(() => carryDraft([renamed], [renamed, b]));
+  act(() => forgetDraft([b], { caption: "What was saved before the person typed again" }));
+  expect([typedFor([b, renamed]), typedFor([b])]).toEqual([
+    { date: "1978" },
+    { caption: "Au lac" },
+  ]);
+  act(() => forgetDraft([b], { caption: "Au lac" }));
+  await waitFor(async () => expect(await kept()).toHaveLength(1));
 });
 
-it("leaves the text of a new photo that has the name of one renamed before", () => {
-  typeFields(["/archive/a.jpg"], { date: "1978" });
-  followRenames([renamed("a.jpg", "b.jpg", { timestamp: "2020-01-01T00:00:00.000Z" })]);
-  expect(dateOf("/archive/a.jpg")).toBe("1978");
+it("keeps the text of two photos together when one of them is renamed", async () => {
+  const paths = await archive.pathsOf(["Lac/a.jpg", "Lac/b.jpg"]);
+  const [a, b] = paths;
+  const folder = { ruleID: archive.ruleID, includeMetadata: true };
+  const form = renderHook((props: Parameters<typeof usePhotoDraft>) => usePhotoDraft(...props), {
+    initialProps: ["fr", paths, await archive.call("listFolderMedia", folder)],
+  });
+  act(() => form.result.current.setCaption("Au lac"));
+  await archive.call("renamePhoto", { filePath: a, name: "Chalet" });
+  // The renamed photo first leaves the selection.
+  form.rerender(["fr", [b], await archive.call("listFolderMedia", folder)]);
+  await act(reloadDrafts);
+  const [renamed] = await archive.pathsOf(["Lac/Chalet.jpg"]);
+  expect([typedFor([renamed, b]), typedFor([b])]).toEqual([{ caption: "Au lac" }, {}]);
+});
+
+it("gives to the core the texts that an earlier version kept in the page", async () => {
+  const [a] = await archive.pathsOf(["Lac/a.jpg"]);
+  const old = [{ paths: [a], fields: { people: "Rose" }, at: "2026-01-01T00:00:00.000Z" }];
+  window.localStorage.setItem("verso.photoDrafts", JSON.stringify(old));
+  await act(reloadDrafts);
+  expect(typedFor([a])).toEqual({ people: "Rose" });
+  expect(await kept()).toHaveLength(1);
+  expect(window.localStorage.getItem("verso.photoDrafts")).toBeNull();
 });

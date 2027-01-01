@@ -2,6 +2,23 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.45.0] - 2026-12-31
+
+### Added
+
+- **On a Mac, the panel that describes the photos is now made by macOS itself**, no longer by a web page: the date, the place, the people, the story, the stars, the voice, the suggestions and the faces to identify.
+  - Its width changes with the mouse, and Verso remembers if it is hidden.
+  - A calendar helps to choose a day. The dates that are typed, such as "July 1978" or "around 1965", work as before.
+  - The people and the story of a photo are in their fields, ready to be corrected. An emptied field removes them from the photo.
+  - The photos that support an estimated period open in Quick Look.
+  - The Photo menu can also identify faces, restore the colors and split a scan.
+- The core keeps the texts that are not saved yet. They stay after the app closes, and the Mac panel and the large view of a photo show the same ones.
+
+### Fixed
+
+- When one of several chosen photos was renamed, the text that waited for them was kept for the others only.
+- A period that was refused for a photo no longer comes back.
+
 ## [1.44.2] - 2026-12-31
 
 ### Changed

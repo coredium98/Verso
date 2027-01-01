@@ -185,7 +185,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     }
 
     @objc private func toggleInspector() {
-        windowController.send(NativeMenuAction(.toggleInspector))
+        windowController.toggleInspector()
     }
 }
 

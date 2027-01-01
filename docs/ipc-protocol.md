@@ -77,6 +77,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `findSharedDetails`        | `{ groups: string[][] }`                                                                                        | `SharedDetailsDTO[]`                        |
 | `readDates`                | `{ texts: string[] }`                                                                                           | `(TypedDateDTO \| null)[]`                  |
 | `readStory`                | `{ text: string, knownPeople: string[] }`                                                                       | `SpokenStoryDTO`                            |
+| `getDrafts`                | `{}`                                                                                                            | `TypedDraftDTO[]`                           |
+| `saveDraft`                | `TypedDraftDTO`: without any field, the text is forgotten                                                       | `null`                                      |
 | `findKnownPlaces`          | `{ text: string }`                                                                                              | `PlaceSuggestionDTO[]`                      |
 | `suggestPhotoDetails`      | `{ ruleID: string, relativeSubfolderPath: string \| null, filePaths: string[] }`                                | `PhotoSuggestionsDTO`                       |
 | `suggestFolderDetails`     | `{ ruleID: string, relativeSubfolderPath: string \| null, placedWithEvent: string[] }`                          | `FolderSuggestionsDTO`                      |

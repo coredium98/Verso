@@ -664,6 +664,11 @@ fn an_undated_photo_gets_a_period_that_births_make_shorter() {
     assert_eq!((&snapshot["birthYears"], &snapshot["deathYears"]), (&json!({}), &json!({ "rose": 1981 })));
     let found = ask();
     assert!(found["period"]["latestYear"].as_i64().unwrap() <= 1981, "{found}");
+
+    // The person refused the period of this photo.
+    let key = format!("pred_era:{}", paths[3].display());
+    archive.book.library.index.dismiss(&[key]).unwrap();
+    assert_eq!(ask(), json!(null));
 }
 
 #[test]
@@ -1493,4 +1498,36 @@ fn reads_what_a_person_types_or_says() {
     assert!(read(json!({ "dateText": "1962" })).added_captions.is_empty());
     // The engine refuses this text, and then changes nothing in the photo.
     assert_eq!(read(json!({ "dateText": "the ice storm" })).exif_date_string.as_deref(), Some("the ice storm"));
+}
+
+#[test]
+fn a_typed_text_waits_for_its_photos_and_follows_them() {
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg", "Lac/c.jpg"]);
+    let path = |name: &str| archive.root.join("Lac").join(name);
+    let save = |names: &[&str], fields: Value| {
+        let paths: Vec<_> = names.iter().map(|name| path(name)).collect();
+        archive.call("saveDraft", json!({ "filePaths": paths, "fields": fields }));
+    };
+    let drafts = || archive.call("getDrafts", json!({}));
+    save(&["a.jpg"], json!({ "date": "1978" }));
+    save(&["a.jpg", "b.jpg"], json!({ "people": "Rose", "caption": "" }));
+    // The same photos in another order: the new text takes the place of the other.
+    save(&["b.jpg", "a.jpg"], json!({ "people": "Rose, Paul", "caption": "" }));
+    assert_eq!(drafts().as_array().unwrap().len(), 2);
+    assert_eq!(drafts()[1]["fields"], json!({ "people": "Rose, Paul", "caption": "" }));
+
+    archive.call("renamePhoto", json!({ "filePath": path("a.jpg"), "name": "Chalet" }));
+    assert_eq!(drafts()[0]["filePaths"], json!([path("Chalet.jpg")]));
+    assert_eq!(drafts()[1]["filePaths"], json!([path("b.jpg"), path("Chalet.jpg")]));
+    // What the person typed while Verso renamed the photo.
+    save(&["a.jpg"], json!({ "date": "1979" }));
+    assert_eq!(drafts()[1], json!({ "filePaths": [path("Chalet.jpg")], "fields": { "date": "1979" } }));
+    // Still there after the app closes.
+    assert_eq!(serde_json::to_value(Archive::open(&archive.base).drafts()).unwrap(), drafts());
+
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(drafts()[1]["filePaths"], json!([path("a.jpg")]));
+    save(&["a.jpg"], json!({}));
+    save(&["a.jpg", "b.jpg"], json!({}));
+    assert_eq!(drafts(), json!([]));
 }

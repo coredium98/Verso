@@ -218,7 +218,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func newSubfolder() { windowController.send(NativeMenuAction(.newSubfolder)) }
     @objc private func find() { windowController.find() }
     @objc private func toggleSidebar() { windowController.toggleSidebar() }
-    @objc private func toggleInspector() { windowController.send(NativeMenuAction(.toggleInspector)) }
+    @objc private func toggleInspector() { windowController.toggleInspector() }
     @objc private func quickLook() { windowController.quickLook() }
     @objc private func enlarge() { windowController.browser.resizeTiles(to: windowController.browser.tileSize + 40) }
     @objc private func reduce() { windowController.browser.resizeTiles(to: windowController.browser.tileSize - 40) }

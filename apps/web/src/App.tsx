@@ -35,7 +35,6 @@ import type {
   SetSubfolderOverridePayload,
   WorkbenchTab,
 } from "./types/domain";
-import { followUndo } from "./utils/draftStorage";
 import { sidebarAlbums } from "./utils/albums";
 import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
 import { readLayout, saveLayout } from "./utils/layoutStorage";
@@ -248,7 +247,6 @@ export function App() {
     setNotice(null);
     const next = await runCommand("undoLatestBatch");
     if (!next) return;
-    followUndo(recentActivity, next.recentActivity);
     activity.clear();
   };
 
@@ -256,7 +254,6 @@ export function App() {
     setNotice(null);
     const next = await runCommand("undoRename", { recordID });
     if (!next) return;
-    followUndo(recentActivity, next.recentActivity);
     if (activity.selectedID === recordID) activity.clear();
   };
 
@@ -267,7 +264,6 @@ export function App() {
       const undone = await versoBridge.invoke("undoLatestAction");
       if (undone.snapshot) {
         applySnapshot(undone.snapshot);
-        followUndo(recentActivity, undone.snapshot.recentActivity);
         activity.clear();
         if (!undone.snapshot.lastError) setNotice({ message: t.undoRenameNotice });
       } else if (undone.metadata) {
