@@ -1060,6 +1060,9 @@ export type FolderActionID =
   | "togglePause"
   | "remove";
 
+/** What a dialog does to the names of one subfolder. */
+export type SubfolderActionID = "organizeSeries" | "trimSpaces" | "numberExisting";
+
 export interface FolderActionDTO {
   id: FolderActionID;
   title: string;
@@ -1094,7 +1097,6 @@ export interface WindowStateDTO {
   title?: string;
   subtitle?: string;
   activeTab?: WorkbenchTab;
-  isInspectorVisible?: boolean;
   isEditingText?: boolean;
   /** Empty when no folder is watched. */
   selectedFolderID?: string;
@@ -1130,21 +1132,23 @@ export type PhotoActionID =
 
 /** What a person chose in the menus, the toolbar or the sidebar of the Mac app. */
 export type NativeMenuActionEvent =
-  | { action: "toggleInspector" }
-  | { action: "quickLookSelected" }
   | { action: "photoAction"; value: PhotoActionID }
   /** The photos of the native screen in their order, and the chosen ones. */
   | { action: "showPhotos"; paths: string[] }
   | { action: "selectPhotos"; paths: string[] }
   /** Without a value, the person chooses the app. */
   | { action: "openPhotosWith"; value?: string }
-  | { action: "focusSubfolderSearch" }
-  | { action: "newSubfolder" }
   | { action: "undoLatestAction" }
   | { action: "checkForUpdates" }
   | { action: "selectTab"; value: WorkbenchTab }
   | { action: "folderAdded"; ruleID: string }
   | { action: "folderAction"; ruleID: string; value: FolderActionID | AlbumActionID }
+  | {
+      action: "subfolderAction";
+      ruleID: string;
+      relativePath: string;
+      value: SubfolderActionID;
+    }
   | {
       action: "selectFolder";
       ruleID: string;

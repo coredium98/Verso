@@ -72,6 +72,8 @@ pub struct PhotoViewRequest {
     pub relative_subfolder_path: Option<String>,
     /// Only these photos of the folder, such as those of a place on the map.
     pub among: Option<Vec<String>>,
+    /// Only the files directly in the folder that have no number yet.
+    pub only_unnumbered: bool,
     /// Only a part of the folder, such as the photos of a person.
     pub slice: Option<FolderSlice>,
     pub search: PhotoSearch,

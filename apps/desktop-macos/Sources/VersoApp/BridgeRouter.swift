@@ -159,8 +159,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
 
         case "copyToClipboard":
             let text: String = try payload.required("text")
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            NSPasteboard.general.replace(with: text)
             return try encodeSuccess(["ok": true])
 
         case "updateWindow":

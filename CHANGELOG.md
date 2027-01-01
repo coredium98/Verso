@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.49.0] - 2026-12-31
+
+### Changed
+
+- **On a Mac, the Organization screen is now made by macOS itself**, no longer by a web page. Every screen of a folder is now native; some dialogs are still web pages.
+  - The subfolders are in a table: sort it with its headings, search it from the toolbar, and use the keyboard and the right click.
+  - The panel shows the names of the chosen subfolder and of the whole folder, or the recent activity, where each photo can take its old name back.
+  - The number of photos without a number opens exactly those photos in the Photos screen. It replaces the grid of photos that this screen had.
+- On a Mac, "New Subfolder" works from every screen of a folder.
+
+### Fixed
+
+- Pausing a subfolder or changing its counter could freeze its automatic name, which then no longer followed the folder or its photos. It now stays automatic.
+
 ## [1.48.0] - 2026-12-31
 
 ### Changed

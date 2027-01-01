@@ -4,8 +4,8 @@ import VersoMetadata
 import VersoSystem
 import WebKit
 
-/// The window of Verso: its toolbar, its sidebar, its photos, their inspector and the overview of a folder
-/// are native. The screens that are not native yet run in a web view.
+/// The window of Verso: its toolbar, its sidebar and its screens are native. The dialogs that are not native
+/// yet run in a web view.
 ///
 /// Closing the window frees the web view and its processes.
 @MainActor
@@ -22,6 +22,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private(set) lazy var browser = PhotoBrowser(daemon: daemon)
     private(set) lazy var inspector = makeInspector()
     private(set) lazy var overview = makeOverview()
+    private(set) lazy var organize = makeOrganize()
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     /// What the web interface knows about the photos of the native screen.
     private var page = (follows: false, photos: [String](), selection: Set<String>())
@@ -189,17 +190,37 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             )
         ))
         overviewPage.sizingOptions = []
-        let content = MainContentController(photos: photos, overview: overviewPage, page: page)
+        let organizeActions = OrganizeActions(
+            open: { [weak self] in self?.open($0) },
+            showPhotos: { [weak self] in self?.showPhotos(of: $0) },
+            reveal: { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: $0)]) },
+            copy: { NSPasteboard.general.replace(with: $0) },
+            quickLook: { QuickLookController.shared.toggle([$0]) },
+            run: { [weak self] in self?.run($0, on: $1) },
+            newSubfolder: { [weak self] in self?.askForSubfolder() },
+            sortInbox: { [weak self] in self?.sortInbox() }
+        )
+        let organizePage = NSHostingController(rootView: OrganizeView(
+            organize: organize, browser: browser, model: model, actions: organizeActions,
+            grantAccess: { [weak self] in self?.grantAccess() }
+        ))
+        organizePage.sizingOptions = []
+        let content = MainContentController(photos: photos, overview: overviewPage, organize: organizePage, page: page)
         self.content = content
         photos.large.playingChanged = { [weak self] in self?.showContent() }
         let interface = NSSplitViewItem(viewController: content)
 
-        let panel = NSHostingController(rootView: InspectorView(
-            inspector: inspector,
+        let panel = NSHostingController(rootView: WindowPanel(
             model: model,
-            run: { [weak self] in self?.run($0, whileTyping: true) },
-            canRun: { [weak self] in self?.canRun($0, whileTyping: true) == true },
-            quickLook: { QuickLookController.shared.toggle([$0]) }
+            photos: InspectorView(
+                inspector: inspector,
+                model: model,
+                run: { [weak self] in self?.run($0, whileTyping: true) },
+                canRun: { [weak self] in self?.canRun($0, whileTyping: true) == true },
+                quickLook: { QuickLookController.shared.toggle([$0]) }
+            ),
+            organize: organize,
+            organizeActions: organizeActions
         ))
         // A long text scrolls. It never makes the window larger.
         panel.sizingOptions = []
@@ -208,7 +229,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         details.maximumThickness = 420
         details.canCollapse = true
         inspectorItem = details
-        model.showsPhotoInspector = !UserDefaults.standard.bool(forKey: Self.inspectorKey)
+        model.showsInspector = !UserDefaults.standard.bool(forKey: Self.inspectorKey)
 
         let split = NSSplitViewController()
         split.addSplitViewItem(sidebar)
@@ -232,6 +253,10 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         FolderOverviewModel(daemon: daemon, browser: browser, inspector: inspector) { [weak self] in
             self?.model.text ?? AppText(language: "fr")
         }
+    }
+
+    private func makeOrganize() -> OrganizeModel {
+        OrganizeModel(daemon: daemon) { [weak self] in self?.showFailure($0) }
     }
 
     private func showUnsaved() { browser.markUnsaved(daemon.drafts.unsavedPaths) }
@@ -263,11 +288,12 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
     private var showsPhotos: Bool { model.showsPhotos }
 
-    /// The photos of the folder, ready before its overview opens some of them.
+    /// The photos of the folder, ready before another screen opens some of them.
     private func openPhotos() {
         if let source = model.photoSource { browser.open(source) }
-        // Nothing is chosen behind the overview: no command can change a photo that is not on the screen.
-        if model.screen == .overview { browser.select([]) }
+        // Nothing is chosen behind another screen: no command can change a photo that is not shown.
+        if !showsPhotos { browser.select([]) }
+        if model.activeTab == .organize { organize.open(model.selectedRule?.ruleID, model.openSubfolder) }
     }
 
     /// The folder, a part of it, or the photo that fills its place.
@@ -287,7 +313,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private func moveKeys() {
         guard let window, let content, let webView else { return }
         let focus = window.firstResponder as? NSView
-        let isInHiddenInspector = !showsPhotos && inspectorItem.map {
+        let isInHiddenInspector = !model.hasInspector && inspectorItem.map {
             focus?.isDescendant(of: $0.viewController.view) == true
         } == true
         let isFree = focus == nil || focus?.isDescendant(of: content.view) == true
@@ -295,6 +321,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         switch model.screen {
         case .photos: window.makeFirstResponder(content.photos.photosView)
         case .overview: window.makeFirstResponder(content.overview.view)
+        case .organize: window.makeFirstResponder(content.organize.view)
         case .page: window.makeFirstResponder(webView)
         }
     }
@@ -306,21 +333,21 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         split.splitViewItems[1].minimumThickness = switch model.screen {
         case .photos: 300
         case .overview: 460
+        case .organize: 480
         // The web interface has no narrow layout.
         case .page: 560
         }
-        let isCollapsed = !showsPhotos || !model.showsPhotoInspector || largePhoto?.state.isPlaying == true
+        let isCollapsed = !model.isInspectorVisible || largePhoto?.state.isPlaying == true
         if inspectorItem.isCollapsed != isCollapsed { inspectorItem.isCollapsed = isCollapsed }
     }
 
     func toggleInspector() {
-        guard model.screen != .overview else { return }
-        guard model.showsPhotos else { return send(NativeMenuAction(.toggleInspector)) }
+        guard model.hasInspector else { return }
         largePhoto?.play(false)
         guard let inspectorItem else { return }
-        model.showsPhotoInspector.toggle()
-        UserDefaults.standard.set(!model.showsPhotoInspector, forKey: Self.inspectorKey)
-        inspectorItem.animator().isCollapsed = !model.showsPhotoInspector
+        model.showsInspector.toggle()
+        UserDefaults.standard.set(!model.showsInspector, forKey: Self.inspectorKey)
+        inspectorItem.animator().isCollapsed = !model.showsInspector
         toolbar.update(window?.toolbar)
     }
 
@@ -444,25 +471,69 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func quickLook() {
-        model.screen == .page ? send(NativeMenuAction(.quickLookSelected)) : run(.quickLook)
+    /// The chosen photos, or the chosen line of the recent activity.
+    var canQuickLook: Bool { model.screen == .organize ? renamedFile != nil : canRun(.quickLook) }
+
+    private var renamedFile: String? {
+        organize.part == .activity && model.showsInspector ? organize.chosenActivity?.destinationPath : nil
     }
 
+    func quickLook() {
+        guard model.screen == .organize else { return run(.quickLook) }
+        if let renamedFile { QuickLookController.shared.toggle([renamedFile]) }
+    }
+
+    /// The overview has nothing to search: its photos do.
     func find() {
-        guard model.showsPhotos, isWindowOpen else { return send(NativeMenuAction(.focusSubfolderSearch)) }
+        if model.screen == .overview { selectTab(.studio) }
         browser.enlarge(false)
         toolbar.beginSearch()
     }
 
-    // MARK: - Overview
+    // MARK: - Organization
+
+    var canCreateSubfolder: Bool { model.selectedRule != nil && browser.canMovePhotos }
+
+    func askForSubfolder() {
+        guard canCreateSubfolder, let content, let folder = model.selectedRule else { return }
+        organize.open(folder.ruleID, model.openSubfolder)
+        present(on: content) { close in
+            NewSubfolderSheet(folder: folder.name, text: model.text, create: organize.createSubfolder, close: close)
+        }
+    }
+
+    private func showPhotos(of subfolder: String) {
+        guard let rule = model.selectedRule else { return }
+        selectFolder("\(rule.id)/\(subfolder)")
+        selectTab(.studio)
+    }
+
+    private func run(_ task: SubfolderTask, on subfolder: String) {
+        guard let rule = model.selectedRule else { return }
+        guard !subfolder.isEmpty else {
+            return send(NativeMenuAction(.folderAction, ruleID: rule.ruleID, value: task.rawValue))
+        }
+        send(NativeMenuAction(.subfolderAction, ruleID: rule.ruleID, relativePath: subfolder, value: task.rawValue))
+    }
+
+    /// Shows a sheet, and gives it what closes it.
+    private func present(on content: MainContentController, _ make: (@escaping () -> Void) -> some View) {
+        let sheet = NSHostingController(rootView: AnyView(EmptyView()))
+        sheet.rootView = AnyView(make { [weak content, weak sheet] in
+            if let sheet { content?.dismiss(sheet) }
+        })
+        content.presentAsSheet(sheet)
+    }
+
+    // MARK: - Parts of a folder
 
     func selectTab(_ tab: WindowTab) {
-        // The overview is already the open tab when it shows a part of the folder.
-        if tab == .overview { show(part: nil) }
+        // The tab is already open when it shows a part of the folder.
+        if tab == model.activeTab { show(part: nil) }
         send(NativeMenuAction(.selectTab, value: tab.rawValue))
     }
 
-    /// Shows a part of the folder in the place of its overview.
+    /// Shows a part of the folder in the place of the screen that describes it.
     func open(_ part: FolderPart) { show(part: part) }
 
     private func show(part: FolderPart?) {
@@ -491,8 +562,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     /// An album to print or to share, with the photos of the screen.
     func makeBook() {
         guard canMakeBook, let content else { return }
-        let isOverview = model.screen == .overview
-        let photos = (isOverview ? browser.allPaths : browser.shownPaths).compactMap(browser.photo).filter(\.isLocalPhoto)
+        let photos = (showsPhotos ? browser.shownPaths : browser.allPaths).compactMap(browser.photo).filter(\.isLocalPhoto)
         let years = photos.compactMap { $0.captureDateRaw.flatMap { Int($0.prefix(4)) } }
         let period = Set([years.min(), years.max()].compactMap { $0 }).sorted().map(String.init)
         let part = model.openPart?.title(model.text)
@@ -500,13 +570,9 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             paths: photos.map(\.filePath), title: part ?? model.title,
             subtitle: part == nil ? period.joined(separator: " – ") : model.title
         )
-        let sheet = NSHostingController(rootView: AnyView(EmptyView()))
-        sheet.rootView = AnyView(BookSheet(plan: plan, text: model.text) { [weak self] in
-            await self?.create($0) ?? true
-        } close: { [weak content, weak sheet] in
-            if let sheet { content?.dismiss(sheet) }
-        })
-        content.presentAsSheet(sheet)
+        present(on: content) { close in
+            BookSheet(plan: plan, text: model.text, create: { [weak self] in await self?.create($0) ?? true }, close: close)
+        }
     }
 
     private func create(_ book: SouvenirBookPayloadDTO) async -> Bool {
@@ -701,6 +767,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
 
         noticeEnd?.cancel()
         overview.close()
+        organize.close()
         inspector.close()
         inspectorItem = nil
         content?.photos.close()
@@ -717,6 +784,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         browser = PhotoBrowser(daemon: daemon)
         inspector = makeInspector()
         overview = makeOverview()
+        organize = makeOrganize()
         toolbar = WindowToolbar(windowController: self)
     }
 

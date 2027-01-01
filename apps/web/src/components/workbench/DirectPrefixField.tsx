@@ -22,11 +22,9 @@ export function DirectPrefixField({ rule, t, onChange }: DirectPrefixFieldProps)
     }
     const prefix = draft.trim();
     if (prefix === current) return;
-    // An empty field, or the prefix found in the folder, means "automatic".
-    const automatic = rule.directDetectedPrefix || rule.folderName;
-    const customPrefix = prefix === automatic ? "" : prefix;
-    if (customPrefix === rule.customPrefix) setDraft(current);
-    else onChange(customPrefix);
+    // An empty field means "automatic", so the name that Verso finds comes back.
+    if (!prefix) setDraft(current);
+    onChange(prefix);
   };
 
   return (

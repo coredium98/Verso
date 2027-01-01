@@ -62,6 +62,8 @@ struct PhotoViewRequest: Encodable, Sendable {
     /// Only a part of the folder.
     var slice: FolderPart.Slice?
     var among: [String]?
+    /// Only the files that have no number yet.
+    var onlyUnnumbered = false
 }
 
 /// The photos to show and their order. The shared core decides, for the Mac and for Windows.

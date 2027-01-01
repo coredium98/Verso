@@ -4,21 +4,19 @@ import VersoMetadata
 /// What a person chose in the menus, the toolbar or the sidebar. The interface runs it.
 struct NativeMenuAction: Encodable, Sendable {
     enum Kind: String, Encodable {
-        case toggleInspector
-        case quickLookSelected
         case photoAction
         /// Every photo on the screen, in its order.
         case showPhotos
         /// The chosen ones.
         case selectPhotos
         case openPhotosWith
-        case focusSubfolderSearch
-        case newSubfolder
         case undoLatestAction
         case checkForUpdates
         case selectTab
         case folderAdded
         case folderAction
+        /// A dialog about the names of one subfolder.
+        case subfolderAction
         case selectFolder
     }
 

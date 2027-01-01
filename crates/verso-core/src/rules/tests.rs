@@ -163,6 +163,43 @@ fn a_new_prefix_keeps_the_names_of_the_photos_already_there() {
 }
 
 #[test]
+fn a_typed_prefix_that_verso_would_find_stays_automatic() {
+    let archive = Archive::new(&["Noël/Fête-1.jpg", "Noël/Fête-2.jpg"]);
+    let choose = |prefix: &str| {
+        let settings = json!({ "relativePath": "Noël", "customPrefix": prefix, "isPaused": false });
+        archive.call("setSubfolderOverride", settings)["rules"][0]["discoveredSubfolders"][0].clone()
+    };
+    for (typed, custom, effective) in [
+        (" Fête ", "", "Fête"), ("Noël", "Noël", "Noël"), ("Fête", "", "Fête"), ("", "", "Fête"),
+    ] {
+        let folder = choose(typed);
+        assert_eq!([&folder["customPrefix"], &folder["effectivePrefix"]], [custom, effective], "{typed}");
+    }
+    let direct = Archive::with_mode(&["a.jpg"], RuleTargetMode::DirectFolder);
+    direct.call("updateRule", json!({ "customPrefix": "Rome" }));
+    assert_eq!(direct.rule().custom_prefix, "Rome");
+    direct.call("updateRule", json!({ "customPrefix": "Photos" }));
+    assert_eq!(direct.rule().custom_prefix, "");
+}
+
+#[test]
+fn the_files_without_a_number_are_the_ones_that_a_folder_counts() {
+    let archive = Archive::new(&["Lot/Lot-1.jpg", "Lot/a.jpg", "Lot/notes.txt", "Lot/Deep/b.jpg", "c.jpg"]);
+    let shown = |relative: Option<&str>| {
+        let request = json!({ "relativeSubfolderPath": relative, "onlyUnnumbered": true });
+        let sections = archive.call("viewPhotos", request)["sections"].clone();
+        let paths = sections.as_array().unwrap().iter().flat_map(|part| part["filePaths"].as_array().unwrap().clone());
+        paths.map(|path| Path::new(path.as_str().unwrap()).file_name().unwrap().to_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let snapshot = archive.call("getSnapshot", json!({}));
+    assert_eq!(snapshot["rules"][0]["discoveredSubfolders"][0]["unnumberedFileCount"], 1);
+    assert_eq!(shown(Some("Lot")), ["a.jpg"]);
+    assert_eq!(shown(None), ["c.jpg"]);
+    assert!(shown(Some("../Photos")).is_empty());
+}
+
+#[test]
 fn a_paused_subfolder_and_a_protected_library_are_left_alone() {
     let archive = Archive::new(&["Lot/x.txt", "Photos.photoslibrary/originals/x.txt"]);
     archive.add(&["Lot/a.jpg", "Photos.photoslibrary/originals/a.jpg"]);

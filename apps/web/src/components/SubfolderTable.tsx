@@ -77,17 +77,12 @@ function SubfolderRow({
     if (trimmed === sub.effectivePrefix) {
       return;
     }
-    // Clearing the field or restoring the auto-detected / folder default clears customPrefix.
-    const defaultPrefix = sub.detectedPrefix || sub.folderName;
-    const nextCustom = trimmed.length === 0 || trimmed === defaultPrefix ? "" : trimmed;
-    if (nextCustom === sub.customPrefix) {
-      setDraftPrefix(sub.effectivePrefix);
-      return;
-    }
+    // An empty field means "automatic", so the name that Verso finds comes back.
+    if (!trimmed) setDraftPrefix(sub.effectivePrefix);
     onSaveOverride({
       ruleID: rule.id,
       relativePath: sub.relativePath,
-      customPrefix: nextCustom,
+      customPrefix: trimmed,
       isPaused: sub.isPaused,
       counterScopeOverride: sub.counterScopeOverride,
     });
@@ -172,12 +167,10 @@ function SubfolderRow({
                     className={`series-pill ${isActive ? "is-active" : ""}`}
                     title={`${series.prefix} (${series.fileCount})`}
                     onClick={() => {
-                      const defaultPrefix = sub.detectedPrefix || sub.folderName;
-                      const nextCustom = series.prefix === defaultPrefix ? "" : series.prefix;
                       onSaveOverride({
                         ruleID: rule.id,
                         relativePath: sub.relativePath,
-                        customPrefix: nextCustom,
+                        customPrefix: series.prefix,
                         isPaused: sub.isPaused,
                         counterScopeOverride: sub.counterScopeOverride,
                       });

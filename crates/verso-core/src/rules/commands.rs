@@ -622,6 +622,11 @@ impl RuleBook {
             let among: HashSet<&Path> = among.iter().map(Path::new).collect();
             photos.retain(|photo| among.contains(Path::new(&photo.file_path)));
         }
+        if request.only_unnumbered {
+            let relative = request.relative_subfolder_path.as_deref().unwrap_or_default();
+            let unnumbered = self.unnumbered_files(&request.rule_id, relative);
+            photos.retain(|photo| unnumbered.contains(Path::new(&photo.file_path)));
+        }
         if let Some(slice) = &request.slice {
             let lives = self.read(|state| state.lives());
             photos.retain(|photo| slice.holds(photo, &lives));
@@ -659,6 +664,16 @@ impl RuleBook {
     fn current_files(&self, rule_id: &str, relative: &str) -> Vec<String> {
         let folder = self.rule(rule_id).map(|rule| rule.folder(relative));
         folder.and_then(|folder| super::files::read_folder(&folder).ok()).unwrap_or_default()
+    }
+
+    /// The files directly in this folder that have no number, as its row counts them.
+    fn unnumbered_files(&self, rule_id: &str, relative: &str) -> HashSet<PathBuf> {
+        let Some(rule) = self.rule(rule_id).filter(|_| stays_inside(relative) || relative.is_empty()) else {
+            return HashSet::new();
+        };
+        let (folder, files) = (rule.folder(relative), self.current_files(rule_id, relative));
+        let numbering = rule.numbering(relative, &files).numbering;
+        numbering.unnumbered(&files, []).into_iter().map(|name| folder.join(name)).collect()
     }
 
     fn change_rule(&self, request: UpdateRule) {
@@ -721,26 +736,21 @@ impl RuleBook {
 }
 
 impl FolderRule {
-    /// Chooses a prefix, or the name of the folder when it is empty. Files that have the previous
-    /// prefix keep their names.
+    /// Chooses a prefix. An empty one, or the one that Verso finds by itself, makes it automatic.
+    /// Files that have the previous prefix keep their names.
     fn change_prefix(&mut self, relative: &str, prefix: &str, files: Vec<String>) {
         let folder = self.folder(relative);
         let folder_name = folder.file_name().unwrap_or_default().to_string_lossy().to_string();
-        let effective = |chosen: &str| {
-            let chosen = sanitize_prefix(chosen);
-            if chosen.is_empty() { folder_name.clone() } else { chosen }
-        };
-        let current = if relative.is_empty() {
-            self.custom_prefix.clone()
-        } else {
-            self.override_mut(relative).custom_prefix.clone()
-        };
-        let (previous, next) = (effective(&current), effective(prefix));
+        let previous = self.numbering(relative, &files).numbering.prefix;
+        self.prefixes_mut(relative).0.clear();
+        let automatic = self.numbering(relative, &files).numbering.prefix;
+        let chosen = Some(sanitize_prefix(prefix)).filter(|chosen| !chosen.is_empty() && *chosen != automatic);
+        let next = chosen.clone().unwrap_or(automatic);
         if !same_name(&previous, &next) {
             self.protect(relative, files);
         }
         let (custom_prefix, known_prefixes) = self.prefixes_mut(relative);
-        *custom_prefix = sanitize_prefix(prefix);
+        *custom_prefix = chosen.unwrap_or_default();
         known_prefixes.extend([folder_name, previous, next]);
     }
 

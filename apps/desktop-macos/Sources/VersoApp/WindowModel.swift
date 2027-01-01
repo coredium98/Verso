@@ -56,7 +56,6 @@ struct WindowUpdate: Decodable {
     var title: String?
     var subtitle: String?
     var activeTab: WindowTab?
-    var isInspectorVisible: Bool?
     var isEditingText: Bool?
     var selectedFolderID: String?
     var selectionRequest: Int?
@@ -89,12 +88,11 @@ final class WindowModel {
     private(set) var albums: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
     var expandedFolderIDs: Set<String> = []
-    /// The photos that the person opened from the overview, in its place.
+    /// The photos that the person opened from another screen, in its place.
     private(set) var openPart: FolderPart?
 
-    /// The panel beside the photos.
-    var showsPhotoInspector = true
-    private var showsPageInspector = true
+    /// The panel beside the photos and the subfolders.
+    var showsInspector = true
     var text = AppText(language: "fr")
     var isWatchingPaused = false
     var analysis: AIIndexProgressEventDTO?
@@ -120,7 +118,8 @@ final class WindowModel {
     enum Screen {
         case photos
         case overview
-        /// The web interface draws the others.
+        case organize
+        /// Without a folder, the web interface still asks for one.
         case page
     }
 
@@ -128,35 +127,32 @@ final class WindowModel {
         if selectedAlbum != nil { return .photos }
         guard selectedRule != nil else { return .page }
         return switch activeTab {
-        case .overview: openPart == nil ? .overview : .photos
         case .studio: .photos
-        case .organize: .page
+        case .overview: openPart == nil ? .overview : .photos
+        case .organize: openPart == nil ? .organize : .photos
         }
     }
 
     var showsPhotos: Bool { screen == .photos }
 
-    /// The overview has no panel. The web interface draws its own.
-    var isInspectorVisible: Bool {
-        switch screen {
-        case .photos: showsPhotoInspector
-        case .overview: false
-        case .page: showsPageInspector
-        }
-    }
+    var hasInspector: Bool { screen == .photos || screen == .organize }
+    var isInspectorVisible: Bool { hasInspector && showsInspector }
 
-    /// The photos of the screen. The overview describes them, so they are ready when it opens some.
+    /// The subfolder that is chosen in the sidebar.
+    var openSubfolder: String? { selectedFolderID.flatMap { Self.find($0, in: folders)?.relativePath } }
+
+    /// The photos of the screen. The other screens describe them, so they are ready when one opens some.
     var photoSource: PhotoBrowser.Source? {
         guard screen != .page, let open = openItem, let id = selectedFolderID else { return nil }
         let subfolder = Self.find(id, in: folders + albums)?.relativePath
         return .init(
-            ruleID: open.ruleID, relativePath: subfolder, name: open.name, isAlbum: selectedAlbum != nil, part: openPart
+            ruleID: open.ruleID, relativePath: openPart?.subfolder ?? subfolder, name: open.name, isAlbum: selectedAlbum != nil, part: openPart
         )
     }
 
-    /// Shows a part of the folder in the place of its overview, or the overview again.
+    /// Shows a part of the folder in the place of the screen that describes it, or that screen again.
     func open(_ part: FolderPart?) {
-        guard activeTab == .overview, selectedAlbum == nil else { return }
+        guard activeTab != .studio, selectedAlbum == nil else { return }
         openPart = part
     }
 
@@ -168,7 +164,6 @@ final class WindowModel {
             openPart = nil
         }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
-        if let isVisible = update.isInspectorVisible { showsPageInspector = isVisible }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
         if let albums = update.albums, albums != self.albums { self.albums = albums }
         // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.
