@@ -406,6 +406,7 @@ extension AppText {
             ("Mettre # photo à la corbeille", "Mettre # photos à la corbeille")
         )
     }
+    func written(_ detail: WrittenDetail) -> String { detail.kind == .date ? day(detail.text) : detail.text }
     func onlyInTrashed(_ details: [String]) -> String {
         let list = details.joined(separator: ", ")
         return text(

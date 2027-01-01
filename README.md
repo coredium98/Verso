@@ -47,7 +47,7 @@ Designed for both automated media folders and large family photo digitization ar
 
 - **One list, "To do"**: Impossible dates, printed dates, events, faces, birth years, suggestions and touch-ups, the most useful first. Each row opens its tool, and nothing moves while you work.
 - **Photos to date or to locate first**: One photo for each big event without a date or a place, the easiest one to recognize. After your answer, Verso offers it to the other photos of the event, then shows the next one.
-- **Adaptive parent & subfolder analytics**: How many photos have a date, a place, people and a story, with one click to those that have none, then top places, yearly timeline, circular people portraits, biometric face clusters, and visual duplicate groups. On the Mac, choose which duplicates to keep: the others go to the trash.
+- **Adaptive parent & subfolder analytics**: How many photos have a date, a place, people and a story, with one click to those that have none, then top places, yearly timeline, circular people portraits, biometric face clusters, and visual duplicate groups. Choose which duplicates to keep: the others go to the trash.
 - **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no window in memory (0.0% idle CPU).
 - **Recursive subfolder discovery & safe batch stamping**: Automatically discovers nested subfolders, shows which photos have no number yet, supports whitespace trimming, folder capitalization, multi-series organization, smart root inbox routing, and full batch Undo.
 
@@ -92,7 +92,7 @@ Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-m
 - Faces are found by YuNet and compared by AuraFace, two open models that come with the installer. On public photos of 60 people, they find 79 % of the pairs of photos of one person, but 48 % when 20 years or more separate them: a Mac finds more. See [what is known about these models](third-party/local-models/README.md).
 - **Same event** looks at the photos with SigLIP 2, another open model. For photos in order, it finds 22 % of the links between photos of one event, against 30 % on a Mac, and 5 % of its links are wrong. It also points out snow, but not Christmas or Halloween, which only the Mac does.
 - HEIC and camera RAW photos open with the formats installed in Windows, and printed dates are read by the text recognition of Windows.
-- The Contacts app, voice dictation, HEIC export, printing, sorting duplicates and the help window are only on the Mac. A voice recorded on a Mac plays on Windows and follows its photo there too.
+- The Contacts app, voice dictation, HEIC export, printing and the help window are only on the Mac. A voice recorded on a Mac plays on Windows and follows its photo there too.
 
 ## Quickstart
 

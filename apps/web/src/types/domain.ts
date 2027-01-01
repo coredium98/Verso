@@ -273,6 +273,12 @@ export interface AIIndexProgressDTO {
   currentFilename?: string | null;
 }
 
+/** What a person wrote in a photo. A date is a day, such as `1985-07-01`, when it can be. */
+export interface WrittenDetailDTO {
+  kind: "date" | "place" | "person" | "caption";
+  text: string;
+}
+
 export interface DuplicateScanMemberDTO {
   filePath: string;
   filename: string;
@@ -283,6 +289,7 @@ export interface DuplicateScanMemberDTO {
   modifiedAtUnixMs: number;
   isRecommendedMaster: boolean;
   sharpnessScore?: number | null;
+  details: WrittenDetailDTO[];
 }
 
 export interface DuplicateScanGroupDTO {

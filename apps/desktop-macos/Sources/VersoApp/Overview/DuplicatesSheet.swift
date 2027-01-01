@@ -4,19 +4,14 @@ import VersoMetadata
 /// Photos that look the same, side by side. Nothing goes away before the person chose.
 struct DuplicatesSheet: View {
     let group: DuplicateGroup
-    let overview: FolderOverviewModel
     let text: AppText
     let trash: ([String]) async -> Void
     @State private var kept: Set<String>
     @State private var isWorking = false
     @Environment(\.dismiss) private var dismiss
 
-    init(
-        group: DuplicateGroup, overview: FolderOverviewModel, text: AppText,
-        trash: @escaping ([String]) async -> Void
-    ) {
+    init(group: DuplicateGroup, text: AppText, trash: @escaping ([String]) async -> Void) {
         self.group = group
-        self.overview = overview
         self.text = text
         self.trash = trash
         _kept = State(initialValue: Set(group.members.filter(\.isRecommendedMaster).map(\.filePath)))
@@ -28,6 +23,7 @@ struct DuplicatesSheet: View {
         Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: isPair ? 2 : 3)
     }
 
+    private var lost: [WrittenDetail] { group.detailsLost(keeping: kept) }
     private var others: [String] { group.members.map(\.filePath).filter { !kept.contains($0) } }
 
     var body: some View {
@@ -46,7 +42,7 @@ struct DuplicatesSheet: View {
                 }
                 .frame(height: isPair ? 300 : group.members.count > columns.count ? 440 : 250)
                 if !lost.isEmpty {
-                    Label(text.onlyInTrashed(lost), symbol: .exclamationmarkTriangleFill)
+                    Label(text.onlyInTrashed(lost.map(text.written)), symbol: .exclamationmarkTriangleFill)
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -74,29 +70,12 @@ struct DuplicatesSheet: View {
             Group {
                 if photo.isRecommendedMaster { Label(text.bestOriginal, symbol: .checkmarkCircleFill) }
                 Text(text.details(of: photo))
-                let known = details(photo.filePath)
-                if !known.isEmpty { Text(known.joined(separator: " · ")) }
+                if !photo.details.isEmpty { Text(photo.details.map(text.written).joined(separator: " · ")) }
             }
             .font(.callout)
             .foregroundStyle(.secondary)
             .lineLimit(2)
         }
-    }
-
-    /// What a person wrote in the photo.
-    private func details(_ path: String) -> [String] {
-        guard let photo = overview.browser.photo(path) else { return [] }
-        let description = PhotoDescription(photo: photo, text: text)
-        let people = Set(photo.people + photo.faceRegions.map(\.name)).sorted()
-        return ([description.date, description.shortPlace] + people + [photo.caption])
-            .compactMap { $0 }.filter { !$0.isEmpty }
-    }
-
-    /// What none of the photos that stay says.
-    private var lost: [String] {
-        let stays = Set(kept.flatMap(details))
-        var seen = Set<String>()
-        return kept.isEmpty ? [] : others.flatMap(details).filter { !stays.contains($0) && seen.insert($0).inserted }
     }
 
     private func confirm() {

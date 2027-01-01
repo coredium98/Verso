@@ -260,6 +260,8 @@ struct OverviewTests {
     @Test("The copies that the person does not keep go to the trash, and come back")
     func sortsDuplicates() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            try await describe(archive, "a.jpg", people: ["Rose"])
+            try await describe(archive, "b.jpg", date: "1985-07-14", people: ["Rose", "Paul"])
             try saveScan(archive, "a.jpg", hash: 0xF0F0)
             try saveScan(archive, "b.jpg", hash: 0xF0F1)
             try saveScan(archive, "c.jpg", hash: 0xFFFF_FFFF_0000_0000)
@@ -267,6 +269,11 @@ struct OverviewTests {
             try await until { overview.todo?.duplicateGroups.count == 1 }
             let group = try #require(overview.todo?.duplicateGroups.first)
             #expect(group.members.map(\.filename).sorted() == ["a.jpg", "b.jpg"])
+            let a = archive.path("a.jpg"), b = archive.path("b.jpg")
+            let onlyInB = [WrittenDetail(kind: .date, text: "1985-07-14"), .init(kind: .person, text: "Paul")]
+            #expect(group.detailsLost(keeping: [a]) == onlyInB)
+            #expect(group.detailsLost(keeping: [b]).isEmpty)
+            #expect(group.detailsLost(keeping: []).isEmpty)
             overview.sheet = .duplicates(group)
             try await until { archive.controller.window?.attachedSheet != nil }
             overview.sheet = nil
