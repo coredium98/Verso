@@ -271,7 +271,7 @@ export interface DuplicateScanGroupDTO {
 export interface FolderScanAnalysisDTO {
   insights: Record<string, PhotoScanInsightDTO>;
   duplicateGroups: DuplicateScanGroupDTO[];
-  /** Refused date, place and caption predictions, which the interface makes by itself. */
+  /** The suggestions that the person refused. */
   dismissedKeys: string[];
 }
 
@@ -423,6 +423,127 @@ export interface PersonLifeDTO {
   name: string;
   birthYear: number | null;
   deathYear: number | null;
+}
+
+/** What Verso understands of a typed date. */
+export interface TypedDateDTO {
+  precision: "exact" | "monthYear" | "year" | "circa";
+  /** What is written in the photo. */
+  exifDateString: string;
+  displayLabel: string;
+}
+
+export interface PlaceSuggestionDTO {
+  id: string;
+  label: string;
+  city: string;
+  state: string;
+  country: string;
+  sublocation?: string;
+  /** `null` when only the name is known. */
+  latitude: number | null;
+  longitude: number | null;
+  /** `photo`: the place of another photo. */
+  source: "local" | "openstreetmap" | "photo";
+}
+
+/** What a person says about a photo, sorted into its fields. */
+export interface SpokenStoryDTO {
+  storyText: string;
+  dateText: string | null;
+  /** The place that was said, when Verso knows its town. */
+  place: PlaceSuggestionDTO | null;
+  placeText: string | null;
+  people: string[];
+}
+
+/** Why a photo cannot have been taken on its date. */
+export type DateProblemDTO =
+  | { kind: "future" }
+  | { kind: "tooOld" }
+  | { kind: "unreadable" }
+  | { kind: "beforeBirth" | "afterDeath"; person: PersonLifeDTO };
+
+export interface DateSuggestionDTO {
+  filePath: string;
+  dateText: string;
+  /** The other way to read an unclear printed date: 5 7 94 is July 5 or May 7. */
+  otherDateText: string | null;
+  displayLabel: string;
+  exifDateString: string;
+  /** Out of 100. */
+  confidence: number;
+  source: "printed" | "roll" | "filename" | "folder";
+  /** What is printed, or the name of the file or of the folder that tells it. */
+  evidence: string;
+  roll: string | null;
+  dismissKey: string;
+}
+
+export interface CaptionSuggestionDTO {
+  filePath: string;
+  caption: string;
+  confidence: number;
+  /** Someone wrote it on the back of the photo. */
+  isTextOnBack: boolean;
+  dismissKey: string;
+}
+
+/** What could fill the empty fields of some chosen photos. */
+export interface PhotoSuggestionsDTO {
+  date: DateSuggestionDTO | null;
+  textOnBack: CaptionSuggestionDTO | null;
+  /** The rest is only for one photo. */
+  caption: CaptionSuggestionDTO | null;
+  rotation: { filePath: string; degrees: number; dismissKey: string } | null;
+  dateProblem: DateProblemDTO | null;
+  /** The photos just before and after in the folder. */
+  neighborDate: { dateText: string; displayLabel: string; filename: string } | null;
+  neighborPlace: { place: PlaceSuggestionDTO; filename: string } | null;
+}
+
+/** Photos of a folder that can receive the same date. */
+export interface DateGroupDTO {
+  groupID: string;
+  title: string;
+  /** The roll, when the title does not already say it. */
+  otherRoll: string | null;
+  date: DateSuggestionDTO;
+  /** The person wants to check it alone. */
+  isOneByOne: boolean;
+  filePaths: string[];
+  dismissKeys: string[];
+}
+
+/** Photos of a roll that can receive the place of the others. */
+export interface PlaceGroupDTO {
+  groupID: string;
+  roll: string;
+  place: PlaceChoiceDTO;
+  /** A photo that has it. */
+  evidence: string;
+  confidence: number;
+  filePaths: string[];
+  dismissKeys: string[];
+}
+
+export interface FolderSuggestionsDTO {
+  dates: DateGroupDTO[];
+  places: PlaceGroupDTO[];
+  captions: CaptionSuggestionDTO[];
+}
+
+/** The date that the most photos of a group have. */
+export interface SharedDateDTO {
+  displayLabel: string;
+  exifDateString: string;
+  /** The photos without any date. */
+  missing: string[];
+}
+
+export interface SharedDetailsDTO {
+  date: SharedDateDTO | null;
+  place: SharedPlaceDTO | null;
 }
 
 /** The birth years that contacts give to someone. The person who uses Verso confirms one. */
@@ -581,13 +702,18 @@ export interface PhotoAppDTO {
 
 export interface MediaMetadataPatchDTO {
   exifDateString?: string | null;
-  iptcDateString?: string | null;
+  /** A date the way a person writes it. The core reads it, and refuses a text that is no date. */
+  dateText?: string;
+  /** A place the way a person writes it. A town that Verso knows also gets its position. */
+  placeText?: string;
   gps?: GPSCoordinateDTO | null;
   city?: string | null;
   state?: string | null;
   country?: string | null;
   sublocation?: string | null;
   caption?: string | null;
+  /** Texts to keep after the caption, except those that it already has. */
+  addedCaptions?: string[];
   /** From 1 to 5 stars. 0 removes them. */
   rating?: number;
   people?: string[] | null;

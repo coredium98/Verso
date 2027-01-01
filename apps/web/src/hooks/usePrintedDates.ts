@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { versoBridge } from "../bridge/client";
 import type { MediaMetadataDTO, PrintedDatesFolderDTO, PrintedDayDTO } from "../types/domain";
-import type { PrintedDatesPolicy } from "../utils/aiPredictions";
 import { hasPhotoDate } from "../utils/photoFields";
 import { useFolderFindings, type FolderFindingsOptions } from "./useFolderFindings";
 import { useScopedState } from "./useScopedState";
@@ -49,16 +48,5 @@ export function usePrintedDates({ dismissedKeys, ...folder }: PrintedDatesOption
       .filter(({ trust, days }) => trust === "no" || days.length > 0);
   }, [dismissedKeys, found, items]);
 
-  const policy = useMemo<PrintedDatesPolicy>(() => {
-    const pathsOf = (isOneByOne: boolean) =>
-      folders
-        .filter(({ trust }) => (trust === "oneByOne") === isOneByOne)
-        .flatMap(({ days }) => days.flatMap(({ photos }) => photos.map((item) => item.filePath)));
-    return {
-      withFolder: found && new Set(pathsOf(false)),
-      oneByOne: new Set(pathsOf(true)),
-    };
-  }, [folders, found]);
-
-  return { folders, policy, refresh };
+  return { folders, refresh };
 }

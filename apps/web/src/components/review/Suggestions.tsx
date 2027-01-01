@@ -1,17 +1,23 @@
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
-import type { CaptionSuggestion, ReviewSuggestions } from "../../hooks/useReviewSuggestions";
+import type {
+  CaptionSuggestion,
+  DateGroup,
+  ReviewSuggestions,
+} from "../../hooks/useReviewSuggestions";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { ApplyMetadataBatchResultDTO, MediaMetadataPatchDTO } from "../../types/domain";
-import type { BatchEventDateGroup } from "../../utils/aiPredictions";
-import { mergeEditResults } from "../../utils/photoEdits";
+import { describeDateSource } from "../../utils/dateSources";
+import { mergeEditResults, placePatch } from "../../utils/photoEdits";
+import { photoPlace } from "../../utils/photoFields";
 import { SfIcon } from "../SfIcons";
 import { PhotoSamples, PhotoThumb, ReviewBucket, ReviewCard } from "./ReviewCard";
 
 const MAX_DATE_GROUPS = 6;
 const MAX_PLACE_GROUPS = 4;
 const MAX_CAPTIONS = 4;
+const MAX_SAMPLES = 4;
 
 interface SuggestionsProps {
   found: ReviewSuggestions;
@@ -24,8 +30,12 @@ interface SuggestionsProps {
   onError: (message: string) => void;
 }
 
-function datePatch({ exifDateString, iptcDateString }: BatchEventDateGroup): MediaMetadataPatchDTO {
-  return { exifDateString, iptcDateString };
+function datePatch({ date: { exifDateString } }: DateGroup): MediaMetadataPatchDTO {
+  return { exifDateString };
+}
+
+function groupTitle({ title, otherRoll }: DateGroup, t: TranslationCatalog): string {
+  return otherRoll ? `${title} · ${fill(t.rollLabel, { roll: otherRoll })}` : title;
 }
 
 /** The dates, places and captions that Verso proposes, to accept or to refuse. */
@@ -78,7 +88,7 @@ export function Suggestions({
       }
       const edits = [
         ...safe.dates.map((group) => ({ filePaths: group.filePaths, patch: datePatch(group) })),
-        ...safe.places.map(({ filePaths, patch }) => ({ filePaths, patch })),
+        ...safe.places.map(({ filePaths, place }) => ({ filePaths, patch: placePatch(place) })),
         ...safe.captions.map(({ photo, caption }) => ({
           filePaths: [photo.filePath],
           patch: { caption },
@@ -138,24 +148,27 @@ export function Suggestions({
                   key={group.groupID}
                   {...card}
                   applyLabel={applyLabel(group.filePaths.length)}
-                  applyTestID={`apply-event-group-${group.displayLabel}`}
+                  applyTestID={`apply-event-group-${group.date.displayLabel}`}
                   onApply={() =>
                     void applyToGroup(
                       group,
                       datePatch(group),
-                      group.displayLabel,
+                      group.date.displayLabel,
                       t.aiQueueDateAppliedNotice,
                     )
                   }
                   onDismiss={() => onDismiss(group.dismissKeys)}
                 >
-                  <PhotoSamples photos={group.sampleItems} onQuickLook={onQuickLook}>
+                  <PhotoSamples
+                    photos={group.photos.slice(0, MAX_SAMPLES)}
+                    onQuickLook={onQuickLook}
+                  >
                     <div className="ai-queue-card-headline">
-                      <strong title={group.title}>{group.title}</strong>
-                      <span className="ai-queue-confidence-pill">{group.confidence}%</span>
+                      <strong title={groupTitle(group, t)}>{groupTitle(group, t)}</strong>
+                      <span className="ai-queue-confidence-pill">{group.date.confidence}%</span>
                     </div>
-                    <span className="ai-queue-card-value">{group.displayLabel}</span>
-                    <span className="form-row-hint">{group.reason}</span>
+                    <span className="ai-queue-card-value">{group.date.displayLabel}</span>
+                    <span className="form-row-hint">{describeDateSource(group.date, t)}</span>
                   </PhotoSamples>
                 </ReviewCard>
               ))}
@@ -178,19 +191,26 @@ export function Suggestions({
                   onApply={() =>
                     void applyToGroup(
                       group,
-                      group.patch,
-                      group.placeLabel,
+                      placePatch(group.place),
+                      photoPlace(group.place) ?? "",
                       t.aiQueuePlaceAppliedNotice,
                     )
                   }
                   onDismiss={() => onDismiss(group.dismissKeys)}
                 >
-                  <PhotoSamples photos={group.sampleItems} onQuickLook={onQuickLook}>
+                  <PhotoSamples
+                    photos={group.photos.slice(0, MAX_SAMPLES)}
+                    onQuickLook={onQuickLook}
+                  >
                     <div className="ai-queue-card-headline">
-                      <strong title={group.title}>{group.placeLabel}</strong>
+                      <strong title={fill(t.rollLabel, { roll: group.roll })}>
+                        {photoPlace(group.place)}
+                      </strong>
                       <span className="ai-queue-confidence-pill">{group.confidence}%</span>
                     </div>
-                    <span className="form-row-hint">{group.reason}</span>
+                    <span className="form-row-hint">
+                      {fill(t.reasonSameRoll, { roll: group.roll, filename: group.evidence })}
+                    </span>
                   </PhotoSamples>
                 </ReviewCard>
               ))}

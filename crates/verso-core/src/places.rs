@@ -1,6 +1,9 @@
 //! Finds places by name with OpenStreetMap. Only the typed text leaves the computer.
 
+use crate::known_places::find_known_places;
+use crate::naming::search_key;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::time::Duration;
 
 const SEARCH_URL: &str = "https://nominatim.openstreetmap.org/search";
@@ -22,8 +25,10 @@ pub struct PlaceSuggestionDTO {
     pub country: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sublocation: Option<String>,
-    pub latitude: f64,
-    pub longitude: f64,
+    /// Missing when only the name is known.
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    /// `local`, `openstreetmap`, or `photo` for the place of another photo.
     pub source: &'static str,
 }
 
@@ -74,17 +79,27 @@ fn ask(url: &str, query: &str, language: &str) -> Result<Vec<FoundPlace>, ureq::
         .read_json()
 }
 
-/// Places for what the person types. Without a connection, there are none.
+/// Places for what the person types: the towns that Verso knows, then those of OpenStreetMap.
+/// Without a connection, the towns remain.
 pub fn search_places(query: &str, language: &str) -> Vec<PlaceSuggestionDTO> {
     let query = query.trim();
+    let towns = find_known_places(query);
     if query.chars().count() < MIN_QUERY_LENGTH {
-        return Vec::new();
+        return towns;
     }
     let found = ask(SEARCH_URL, query, language).unwrap_or_default();
-    found
-        .into_iter()
-        .filter_map(|place| suggestion(place, query))
-        .collect()
+    with_others(towns, found.into_iter().filter_map(|place| suggestion(place, query)))
+}
+
+/// A museum or a park stays, even when its town is already in the list.
+fn with_others(
+    towns: Vec<PlaceSuggestionDTO>,
+    others: impl Iterator<Item = PlaceSuggestionDTO>,
+) -> Vec<PlaceSuggestionDTO> {
+    let key = |place: &PlaceSuggestionDTO| (search_key(&place.city), search_key(&place.country));
+    let known: HashSet<_> = towns.iter().map(key).collect();
+    let others = others.filter(|place| place.sublocation.is_some() || !known.contains(&key(place)));
+    towns.iter().cloned().chain(others).collect()
 }
 
 fn suggestion(place: FoundPlace, query: &str) -> Option<PlaceSuggestionDTO> {
@@ -118,8 +133,8 @@ fn suggestion(place: FoundPlace, query: &str) -> Option<PlaceSuggestionDTO> {
         state: address.state.clone(),
         country: address.country.clone(),
         sublocation: sublocation.map(str::to_string),
-        latitude: place.lat.parse().ok()?,
-        longitude: place.lon.parse().ok()?,
+        latitude: Some(place.lat.parse().ok()?),
+        longitude: Some(place.lon.parse().ok()?),
         source: "openstreetmap",
         label: place.display_name,
     })
@@ -203,7 +218,7 @@ mod tests {
         assert_eq!(place.id, "osm:7");
         assert_eq!(place.city, "Paris");
         assert_eq!(place.sublocation.as_deref(), Some("Musée du Louvre"));
-        assert_eq!((place.latitude, place.longitude), (48.86, 2.33));
+        assert_eq!((place.latitude, place.longitude), (Some(48.86), Some(2.33)));
     }
 
     #[test]
@@ -227,6 +242,23 @@ mod tests {
 
     #[test]
     fn short_texts_never_leave_the_computer() {
-        assert!(search_places(" ab ", "fr").is_empty());
+        assert!(search_places(" q ", "fr").is_empty());
+        assert!(search_places(" xy ", "fr").is_empty());
+    }
+
+    #[test]
+    fn a_town_is_listed_once_and_its_museums_stay() {
+        let found = |name: &str, town: &str| {
+            suggest(json!({
+                "place_id": 7, "name": name, "display_name": name, "lat": "48.52", "lon": "-64.21",
+                "address": { "town": town, "country": "Canada" }
+            }))
+            .unwrap()
+        };
+        let towns = find_known_places("perce");
+        let others = [found("Percé", "Percé"), found("Musée Le Chafaud", "Percé"), found("Percy", "Percy")];
+        let names = with_others(towns, others.into_iter()).into_iter();
+        let names: Vec<_> = names.map(|place| place.sublocation.unwrap_or(place.city)).collect();
+        assert_eq!(names, ["Percé", "Musée Le Chafaud", "Percy"]);
     }
 }

@@ -1,12 +1,10 @@
 import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
-import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
-import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { UILanguage } from "../../types/domain";
-import { formatExistingExifDate } from "../../utils/dateParser";
-import type { DateProblem } from "../../utils/photoDates";
+import type { DateProblemDTO, PhotoSuggestionsDTO, UILanguage } from "../../types/domain";
+import { describeDateSource } from "../../utils/dateSources";
+import { formatExistingExifDate } from "../../utils/photoDate";
 import { SfIcon } from "../SfIcons";
 import { DateEstimateCard } from "./DateEstimateCard";
 import { DateField } from "./DateField";
@@ -15,15 +13,12 @@ import { SuggestionRow } from "./SuggestionRow";
 
 interface DateCardProps {
   draft: PhotoDraft;
-  suggestions: PhotoSuggestions;
+  suggestions: PhotoSuggestionsDTO;
   dateEstimate: PhotoDateEstimate;
-  /** Why the date of the photo is wrong. */
-  problem: DateProblem | null;
   /** No selected photo has a date. */
   isMissing: boolean;
   language: UILanguage;
   t: TranslationCatalog;
-  onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
   onOpen: (filePath: string) => void;
   onError: (error: unknown) => void;
@@ -34,16 +29,15 @@ export function DateCard({
   draft,
   suggestions,
   dateEstimate: { estimate, births, setLifeYear },
-  problem,
   isMissing,
   language,
   t,
-  onDismissScan,
   onDismiss,
   onOpen,
   onError,
 }: DateCardProps) {
-  const { date, setDate, parsedDate } = draft;
+  const { date, setDate, typedDate } = draft;
+  const { dateProblem: problem } = suggestions;
   const isEmpty = date.trim().length === 0;
 
   return (
@@ -66,7 +60,7 @@ export function DateCard({
           )}
         </div>
       )}
-      <DateField date={date} parsedDate={parsedDate} onChange={setDate} t={t} />
+      <DateField date={date} typedDate={typedDate} onChange={setDate} t={t} />
 
       {isEmpty && isMissing && (
         <DateSuggestion
@@ -74,7 +68,6 @@ export function DateCard({
           language={language}
           t={t}
           onAccept={setDate}
-          onDismissScan={onDismissScan}
           onDismiss={onDismiss}
         />
       )}
@@ -95,7 +88,7 @@ export function DateCard({
   );
 }
 
-function problemText(problem: DateProblem, t: TranslationCatalog): string {
+function problemText(problem: DateProblemDTO, t: TranslationCatalog): string {
   switch (problem.kind) {
     case "future":
       return t.dateInFuture;
@@ -117,45 +110,50 @@ function problemText(problem: DateProblem, t: TranslationCatalog): string {
 }
 
 /** These come from the photo itself, its name or its roll: they are more exact than an estimate. */
-function hasDateSuggestion({ printedDate, predictedDate, neighbor }: PhotoSuggestions): boolean {
-  return Boolean(printedDate || predictedDate || neighbor.neighborDateISO);
+function hasDateSuggestion({ date, neighborDate }: PhotoSuggestionsDTO): boolean {
+  return Boolean(date ?? neighborDate);
 }
 
 interface DateSuggestionProps extends Pick<
   DateCardProps,
-  "suggestions" | "language" | "t" | "onDismissScan" | "onDismiss"
+  "suggestions" | "language" | "t" | "onDismiss"
 > {
   onAccept: (date: string) => void;
 }
 
-/** The most certain date: printed on the photo, then deduced, then from the photos beside it. */
+/** The most certain date, or else the one of the photos beside it. */
 function DateSuggestion({
-  suggestions: { printedDate, predictedDate, neighbor },
+  suggestions: { date, neighborDate },
   language,
   t,
   onAccept,
-  onDismissScan,
   onDismiss,
 }: DateSuggestionProps) {
-  if (printedDate) {
-    const { iso, other, printed } = printedDate;
-    const label = (date: string) => formatExistingExifDate(date, language) ?? date;
+  if (date?.source === "printed") {
+    const { dateText, otherDateText: other, displayLabel, evidence } = date;
     return (
       <SuggestionRow
         t={t}
         testID="ocr-date-suggestion"
         label={other ? t.suggestionUnclearDateLabel : t.suggestionPrintedDateLabel}
-        acceptLabel={other ? label(iso) : t.suggestionVerifyAction}
-        onAccept={() => onAccept(iso)}
-        other={other ? { label: label(other), onAccept: () => onAccept(other) } : undefined}
-        onDismiss={() => onDismissScan(printedDate.filePath, "ocr_date")}
+        acceptLabel={other ? displayLabel : t.suggestionVerifyAction}
+        onAccept={() => onAccept(dateText)}
+        other={
+          other
+            ? {
+                label: formatExistingExifDate(other, language) ?? other,
+                onAccept: () => onAccept(other),
+              }
+            : undefined
+        }
+        onDismiss={() => onDismiss([date.dismissKey])}
       >
-        {!other && <strong>{iso} </strong>}
-        <span className="meta-muted">(« {printed} »)</span>
+        {!other && <strong>{displayLabel} </strong>}
+        <span className="meta-muted">(« {evidence} »)</span>
       </SuggestionRow>
     );
   }
-  if (predictedDate) {
+  if (date) {
     return (
       <SuggestionRow
         t={t}
@@ -163,27 +161,26 @@ function DateSuggestion({
         acceptTestID="verify-predicted-date-btn"
         label={t.suggestionEventDateLabel}
         acceptLabel={t.suggestionVerifyAction}
-        onAccept={() => onAccept(predictedDate.dateInputValue)}
-        onDismiss={() => onDismiss([predictedDate.dismissKey])}
+        onAccept={() => onAccept(date.dateText)}
+        onDismiss={() => onDismiss([date.dismissKey])}
       >
-        <strong>{predictedDate.displayLabel}</strong>{" "}
+        <strong>{date.displayLabel}</strong>{" "}
         <span className="meta-muted">
-          ({predictedDate.confidence}% · {predictedDate.reason})
+          ({date.confidence}% · {describeDateSource(date, t)})
         </span>
       </SuggestionRow>
     );
   }
-  const { neighborDateISO } = neighbor;
-  if (!neighborDateISO) return null;
+  if (!neighborDate) return null;
   return (
     <SuggestionRow
       t={t}
       testID="neighbor-date-suggestion"
       label={t.suggestionNeighborSeriesLabel}
       acceptLabel={t.suggestionVerifyAction}
-      onAccept={() => onAccept(neighborDateISO)}
+      onAccept={() => onAccept(neighborDate.dateText)}
     >
-      <strong>{neighborDateISO}</strong>
+      <strong>{neighborDate.displayLabel}</strong>
     </SuggestionRow>
   );
 }

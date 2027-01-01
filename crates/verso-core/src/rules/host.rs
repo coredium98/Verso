@@ -4,7 +4,11 @@ use super::arrivals::DiskChange;
 use super::commands::{answer, parse, Answer};
 use super::model::Preferences;
 use super::{iso_timestamp, lock, AnswerSource, NewQuestionnaire, Problem, RuleBook};
+use crate::known_places::place_named;
+use crate::metadata::GPSCoordinate;
+use crate::metadata_engine::MetadataEdit;
 use crate::naming::RuleTargetMode;
+use crate::suggestions::TypedDate;
 use crate::photo_library::PhotoLibrary;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -182,6 +186,36 @@ impl RuleBook {
         if bookmark_data.is_some() {
             self.update_rule(rule_id, |rule| rule.bookmark_data = bookmark_data);
         }
+    }
+
+    /// Reads the dates and the places that were typed. An approximate date also leaves its words in
+    /// the caption, unless the person wrote another one: `1962:01:01` alone would look exact.
+    pub fn read_typed_text(&self, edits: &[MetadataEdit]) -> Vec<MetadataEdit> {
+        let language = self.language();
+        let mut edits = edits.to_vec();
+        for MetadataEdit { patch, .. } in &mut edits {
+            if let Some(text) = patch.date_text.take() {
+                let date = TypedDate::read(&text, &language);
+                let is_captioned = patch.caption.as_deref().is_some_and(|text| !text.trim().is_empty());
+                if let Some(note) = date.as_ref().and_then(TypedDate::note).filter(|_| !is_captioned) {
+                    patch.added_captions.push(note.to_string());
+                }
+                // A text that is no date goes on as it is: the photo is refused with the reason.
+                patch.exif_date_string = Some(date.map_or(text, |date| date.exif_date_string));
+            }
+            let Some(text) = patch.place_text.take() else { continue };
+            match place_named(&text) {
+                Some(town) => {
+                    let position = town.latitude.zip(town.longitude);
+                    patch.gps = position.map(|(latitude, longitude)| GPSCoordinate { latitude, longitude, altitude: None });
+                    patch.city = Some(town.city);
+                    patch.state = Some(town.state);
+                    patch.country = Some(town.country);
+                }
+                None => patch.sublocation = Some(text.trim().to_string()),
+            }
+        }
+        edits
     }
 
     /// Changes what photos contain, while no photo is renamed. Refused with a message for the

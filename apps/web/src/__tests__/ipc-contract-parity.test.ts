@@ -2,6 +2,9 @@
 import { describe, expect, it } from "vitest";
 import schema from "../../../../shared/schema/commands.json";
 import swiftSource from "../../../desktop-macos/Sources/VersoApp/BridgeRouter.swift?raw";
+import swiftMetadataSource from "../../../desktop-macos/Sources/VersoMetadata/MediaMetadataInspector.swift?raw";
+import rustMetadataSource from "../../../../crates/verso-core/src/metadata.rs?raw";
+import domainSource from "../types/domain.ts?raw";
 import rustAnalysisSource from "../../../../crates/verso-core/src/daemon/analysis.rs?raw";
 import rustExportsSource from "../../../../crates/verso-core/src/daemon/exports.rs?raw";
 import rustMediaSource from "../../../../crates/verso-core/src/daemon/media.rs?raw";
@@ -51,6 +54,17 @@ function extractRustCommands(...sources: string[]): string[] {
   return Array.from(set).sort();
 }
 
+/** The names of the fields between the line that opens a type and the brace that closes it. */
+function fieldsOf(source: string, opening: string, field: RegExp): string[] {
+  const start = source.indexOf(opening);
+  if (start < 0) throw new Error(`Could not find "${opening}"`);
+  const body = source.slice(start, source.indexOf("\n}", start));
+  const names = Array.from(body.matchAll(field), ([, name]) => name);
+  return names
+    .map((name) => name.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase()))
+    .sort();
+}
+
 describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <-> Rust)", () => {
   it("keeps commands.json, BridgeCommandMap, BridgeRouter.swift, and Tauri Rust host 100% aligned", () => {
     const schemaCommands = [...schema.commands].sort();
@@ -65,7 +79,7 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
       rustLibSource,
     );
 
-    expect(schemaCommands.length).toBe(105);
+    expect(schemaCommands.length).toBe(111);
     expect(tsCommands).toEqual(schemaCommands);
     expect(swiftCommands).toEqual(schemaCommands);
 
@@ -81,5 +95,16 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
       "voiceTranscriptUpdated",
       "aiIndexProgressUpdated",
     ]);
+  });
+
+  it("loses no change to a photo on the way: the three languages have the same fields", () => {
+    const sent = fieldsOf(domainSource, "interface MediaMetadataPatchDTO {", /^ {2}(\w+)\??:/gm);
+    expect(sent).toContain("dateText");
+    expect(
+      fieldsOf(swiftMetadataSource, "struct MediaMetadataPatch:", /^ {4}public var (\w+):/gm),
+    ).toEqual(sent);
+    expect(
+      fieldsOf(rustMetadataSource, "struct MediaMetadataPatch {", /^ {4}pub (\w+):/gm),
+    ).toEqual(sent);
   });
 });

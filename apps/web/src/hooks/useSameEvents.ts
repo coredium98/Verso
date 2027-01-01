@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { EventGroupDTO, EventsDTO, KeyPhotoDTO, MediaMetadataDTO } from "../types/domain";
-import { placeDismissKey } from "../utils/aiPredictions";
 import { hasPhotoDate, hasPhotoPlace } from "../utils/photoFields";
 import { useFolderFindings, type FolderFindingsOptions } from "./useFolderFindings";
 import { useScopedState } from "./useScopedState";
@@ -29,6 +28,9 @@ interface SameEventsOptions extends FolderFindingsOptions {
 const FEWEST_PHOTOS = 3;
 
 const NOTHING: EventsDTO = { groups: [], unclearFolders: [], keyPhotos: [] };
+
+/** Two rules can give a place to a photo. Refusing one refuses both. */
+const placeDismissKey = (filePath: string) => `pred_place:${filePath}`;
 
 const keyPhotoDismissKey = (filePath: string) => `key_photo:${filePath}`;
 

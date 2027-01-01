@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
+import { useAnswer } from "../../hooks/useAnswer";
 import { useDiscardQuestion } from "../../hooks/useDiscardQuestion";
 import type { TranslationCatalog } from "../../i18n";
 import { fill } from "../../i18n/fill";
@@ -39,13 +40,23 @@ export function AnswerReviewDialog({
   const [drafts, setDrafts] = useState(answeredDrafts);
   const { close, question } = useDiscardQuestion(drafts !== answeredDrafts, onClose, t);
   const { running, error, run } = useAction<"save">();
+  const { answer: dates, isReading } = useAnswer(
+    "readDates",
+    { texts: drafts.map(({ when }) => when.value.trim()) },
+    { scope: "drafts" },
+  );
   const edits = useMemo(
     () =>
       answers.photos.flatMap(({ photo }, index) => {
-        const patch = patchOfAnswer(photo, drafts[index], language, t.familyWhenInStory);
+        const patch = patchOfAnswer(
+          photo,
+          drafts[index],
+          dates?.[index] !== null,
+          t.familyWhenInStory,
+        );
         return patch ? [{ filePaths: [photo.filePath], patch }] : [];
       }),
-    [answers, drafts, language, t],
+    [answers, dates, drafts, t],
   );
   const title = answers.from
     ? fill(t.familyAnswersOf, { name: answers.from })
@@ -97,7 +108,7 @@ export function AnswerReviewDialog({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={running !== null || edits.length === 0}
+          disabled={running !== null || isReading || edits.length === 0}
           onClick={() => void save()}
         >
           {fill(t.familySave, { count: edits.length })}

@@ -212,6 +212,27 @@ fn editing_the_caption_keeps_every_other_value() {
 }
 
 #[test]
+fn added_texts_follow_the_caption_of_the_photo_once() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let add = |texts: &[&str]| MediaMetadataPatch {
+        added_captions: texts.iter().map(|text| text.to_string()).collect(),
+        ..Default::default()
+    };
+    let read = || space.text(&path, "XMP-dc:Description-x-default");
+    space.apply(&path, add(&["Vers 1962"]), "1");
+    assert_eq!(read().as_deref(), Some("Vers 1962"));
+    space.apply(&path, caption("Au lac."), "2");
+    space.apply(&path, add(&["Au lac.", " Il pleuvait. ", "Vers 1962"]), "3");
+    assert_eq!(read().as_deref(), Some("Au lac.\nIl pleuvait.\nVers 1962"));
+    space.apply(&path, add(&["Vers 1962"]), "4");
+    assert_eq!(read().as_deref(), Some("Au lac.\nIl pleuvait.\nVers 1962"));
+    // The last one changed nothing: there is nothing to undo in it.
+    assert_success(&space.engine.undo_latest());
+    assert_eq!(read().as_deref(), Some("Au lac."));
+}
+
+#[test]
 fn undo_goes_back_several_actions_and_survives_a_restart() {
     let space = Workspace::new();
     let path = space.photo("a.jpg");

@@ -12,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 /// Shorter texts found on a photo are usually noise.
 const SHORTEST_STORY: usize = 12;
 
-/// Suggestions made by the interface (`aiPredictions.ts`) and not by the core.
-const INTERFACE_SCOPES: [&str; 4] = ["pred_date", "pred_era", "pred_place", "ai_caption"];
+/// Suggestions that do not come from the scans.
+const OTHER_SCOPES: [&str; 4] = ["pred_date", "pred_era", "pred_place", "ai_caption"];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -94,7 +94,7 @@ pub fn analyze_scans(
     let dismissed = index.dismissed()?;
     let scanned = scanned(&photos, &scans);
     let predictions = photos.iter().flat_map(|photo| {
-        INTERFACE_SCOPES.map(|scope| format!("{scope}:{}", photo.file_path))
+        OTHER_SCOPES.map(|scope| format!("{scope}:{}", photo.file_path))
     });
     Ok(ScanAnalysis {
         dismissed_keys: predictions.filter(|key| dismissed.contains(key)).collect(),

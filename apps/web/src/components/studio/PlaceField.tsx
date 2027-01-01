@@ -1,8 +1,7 @@
 import { usePlaceSearch } from "../../hooks/usePlaceSearch";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { UILanguage } from "../../types/domain";
+import type { PlaceSuggestionDTO, UILanguage } from "../../types/domain";
 import type { DraftPlace } from "../../utils/photoDraft";
-import type { PlaceSuggestion } from "../../utils/placeSearch";
 
 interface PlaceFieldProps {
   place: DraftPlace;
@@ -14,13 +13,13 @@ interface PlaceFieldProps {
 /** A place of the list, or any text. */
 export function PlaceField({ place, onChange, language, t }: PlaceFieldProps) {
   const { chosen, query } = place;
-  const search = usePlaceSearch({ query: chosen ? "" : query, language });
-  const sources: Record<PlaceSuggestion["source"], string> = {
+  const search = usePlaceSearch(chosen ? "" : query, language);
+  const sources: Record<PlaceSuggestionDTO["source"], string> = {
     local: t.studioSourceLocal,
     openstreetmap: t.studioSourceOsm,
     photo: t.studioSourcePhoto,
   };
-  const position = ({ latitude, longitude }: PlaceSuggestion) =>
+  const position = ({ latitude, longitude }: PlaceSuggestionDTO) =>
     latitude !== null && longitude !== null
       ? ` · ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
       : "";

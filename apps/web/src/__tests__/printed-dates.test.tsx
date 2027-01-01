@@ -205,6 +205,9 @@ describe("the printed dates of a folder", () => {
   });
 });
 
+const NOTHING_REFUSED = new Set<string>();
+const NO_LIVES = { birthYears: {}, deathYears: {} };
+
 it("shows both readings of an unclear date on one photo", async () => {
   await openBox({ "1.jpg": "5 7 94" });
   const items = [await archive.photo("Boîte/1.jpg")];
@@ -215,23 +218,23 @@ it("shows both readings of an unclear date on one photo", async () => {
   const dates: string[] = [];
   function Card() {
     const suggestions = usePhotoSuggestions({
+      ruleID: archive.ruleID,
+      relativeSubfolderPath: null,
       selectedItems: items,
-      folderItems: items,
+      items,
       insights,
-      dismissedKeys: new Set(),
-      language: "fr",
+      dismissedKeys: NOTHING_REFUSED,
+      lives: NO_LIVES,
     });
-    const draft = { date: "", setDate: (date: string) => dates.push(date), parsedDate: null };
+    const draft = { date: "", setDate: (date: string) => dates.push(date), typedDate: null };
     return (
       <DateCard
         draft={draft as unknown as PhotoDraft}
         suggestions={suggestions}
         dateEstimate={{ estimate: null, setLifeYear: async () => {} } as never}
-        problem={null}
         isMissing
         language="fr"
         t={t}
-        onDismissScan={() => {}}
         onDismiss={() => {}}
         onOpen={() => {}}
         onError={() => {}}
@@ -239,7 +242,7 @@ it("shows both readings of an unclear date on one photo", async () => {
     );
   }
   render(<Card />);
-  fireEvent.click(screen.getByText("5 juillet 1994"));
+  fireEvent.click(await screen.findByText("5 juillet 1994"));
   fireEvent.click(screen.getByText("7 mai 1994"));
   expect(dates).toEqual(["1994-07-05", "1994-05-07"]);
 });

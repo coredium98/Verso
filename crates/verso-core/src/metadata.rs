@@ -83,14 +83,22 @@ impl MediaMetadataDTO {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaMetadataPatch {
+    /// `1978:07:21 12:00:00`.
     pub exif_date_string: Option<String>,
-    pub iptc_date_string: Option<String>,
+    /// A date the way a person writes it. `RuleBook::read_typed_text` turns it into
+    /// `exif_date_string` before the photos change.
+    pub date_text: Option<String>,
+    /// A place the way a person writes it. A town that Verso knows also gets its position.
+    pub place_text: Option<String>,
     pub gps: Option<GPSCoordinate>,
     pub city: Option<String>,
     pub state: Option<String>,
     pub country: Option<String>,
     pub sublocation: Option<String>,
     pub caption: Option<String>,
+    /// Texts to keep after the caption, except those that it already has.
+    #[serde(default)]
+    pub added_captions: Vec<String>,
     /// From 1 to 5 stars. 0 removes them.
     pub rating: Option<u8>,
     pub people: Option<Vec<String>>,

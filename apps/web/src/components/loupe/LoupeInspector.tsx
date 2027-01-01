@@ -2,10 +2,12 @@ import { usePlaceSearch } from "../../hooks/usePlaceSearch";
 import type { StoredPhotoDraft } from "../../hooks/useStoredPhotoDraft";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
-import { formatExistingExifDate } from "../../utils/dateParser";
+import { formatExistingExifDate } from "../../utils/photoDate";
 import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
 import { formatPrimaryShortcut } from "../../utils/platform";
 import { UnsavedNote } from "../studio/UnsavedNote";
+
+const MOST_PLACES = 5;
 
 interface LoupeInspectorProps {
   photo: MediaMetadataDTO;
@@ -27,13 +29,8 @@ export function LoupeInspector({
   t,
   onSave,
 }: LoupeInspectorProps) {
-  const { fields, setField, parsedDate } = draft;
-  const { suggestions } = usePlaceSearch({
-    query: draft.placeQuery,
-    language,
-    localLimit: 4,
-    limit: 5,
-  });
+  const { fields, setField, typedDate, isDateUnreadable } = draft;
+  const { suggestions } = usePlaceSearch(draft.placeQuery, language, MOST_PLACES);
   const canSave = draft.patch !== null && !isSaving;
   const rows = [
     {
@@ -86,7 +83,10 @@ export function LoupeInspector({
             value={fields.date}
             onChange={(event) => setField("date", event.target.value)}
           />
-          {parsedDate && <span className="form-row-hint">✓ {parsedDate.displayLabel}</span>}
+          {typedDate && <span className="form-row-hint">✓ {typedDate.displayLabel}</span>}
+          {isDateUnreadable && (
+            <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
+          )}
         </label>
 
         <label className="loupe-field">

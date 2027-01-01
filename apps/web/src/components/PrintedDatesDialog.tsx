@@ -3,7 +3,7 @@ import type { PrintedDatesFolder, PrintedDay } from "../hooks/usePrintedDates";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { DateDoubtDTO, DayOrder, UILanguage } from "../types/domain";
-import { formatExistingExifDate } from "../utils/dateParser";
+import { formatExistingExifDate } from "../utils/photoDate";
 import { Dialog } from "./Dialog";
 import { PhotoPicker } from "./review/PhotoPicker";
 import { Segmented } from "./Segmented";

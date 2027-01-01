@@ -16,8 +16,12 @@ use crate::photo_view::{PhotoView, PhotoViewRequest};
 use crate::photo_index::{
     scan_insights,
     analyze_scans, estimate_date, find_event_place, find_events, find_printed_dates, find_shared_place,
-    DateEstimate, LifeYears, PrintedDatesChoice, ScanAnalysis, SharedPlace,
+    DateEstimate, LifeYears, PrintedDatesChoice, PrintedDatesTrust, ScanAnalysis, SharedPlace,
 };
+use crate::suggestions::{
+    date_problem, shared_date, DateProblem, Settled, SharedDate, SpokenStory, Suggester, TypedDate,
+};
+use crate::known_places::find_known_places;
 use crate::metadata::MediaMetadataDTO;
 use crate::safe_file::stays_inside;
 use crate::voice;
@@ -144,6 +148,53 @@ struct PhotosRequest {
 #[derive(Deserialize)]
 struct PhotoGroups {
     groups: Vec<Vec<PathBuf>>,
+}
+
+#[derive(Deserialize)]
+struct TextsRequest {
+    texts: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct TextRequest {
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoryRequest {
+    text: String,
+    #[serde(default)]
+    known_people: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SuggestionsRequest {
+    /// An album or a watched folder.
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    relative_subfolder_path: Option<String>,
+    /// The chosen photos, when they are not the whole folder.
+    #[serde(default)]
+    file_paths: Vec<String>,
+    /// The photos that already receive the place of their event.
+    #[serde(default)]
+    placed_with_event: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct SharedDetails {
+    date: Option<SharedDate>,
+    place: Option<SharedPlace>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PhotoDateProblem {
+    file_path: String,
+    #[serde(flatten)]
+    problem: DateProblem,
 }
 
 #[derive(Deserialize)]
@@ -386,8 +437,32 @@ impl RuleBook {
             "findEventPlace" => parse(command, payload).and_then(|r: PhotosRequest| {
                 answer(find_event_place(&self.library.index, &r.file_paths, &self.all_known_photos()?)?)
             }),
-            "findSharedPlaces" => parse(command, payload).and_then(|r: PhotoGroups| {
-                answer(r.groups.into_iter().map(|group| self.shared_place(group)).collect::<Vec<_>>())
+            "findSharedDetails" => parse(command, payload).and_then(|r: PhotoGroups| {
+                answer(r.groups.into_iter().map(|group| self.shared_details(group)).collect::<Vec<_>>())
+            }),
+            "readDates" => parse(command, payload).and_then(|r: TextsRequest| {
+                let language = self.language();
+                answer(r.texts.iter().map(|text| TypedDate::read(text, &language)).collect::<Vec<_>>())
+            }),
+            "readStory" => parse(command, payload).and_then(|r: StoryRequest| {
+                answer(SpokenStory::read(&r.text, &r.known_people, &self.language()))
+            }),
+            "findKnownPlaces" => parse(command, payload).and_then(|r: TextRequest| answer(find_known_places(&r.text))),
+            "suggestPhotoDetails" => parse(command, payload).and_then(|r: SuggestionsRequest| {
+                answer(self.suggest(&r, |suggester, _| Ok(suggester.for_photos(&r.file_paths)))?)
+            }),
+            "suggestFolderDetails" => parse(command, payload).and_then(|r: SuggestionsRequest| {
+                answer(self.suggest(&r, |suggester, photos| {
+                    Ok(suggester.for_folder(&self.settled(photos, &r.placed_with_event)?))
+                })?)
+            }),
+            "findDateProblems" => parse(command, payload).and_then(|r: FindingsRequest| {
+                let lives = self.read(|state| state.lives());
+                let photos = self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref());
+                let problems = photos.iter().filter_map(|photo| {
+                    Some(PhotoDateProblem { file_path: photo.file_path.clone(), problem: date_problem(photo, &lives)? })
+                });
+                answer(problems.collect::<Vec<_>>())
             }),
             "findPrintedDates" => parse(command, payload).and_then(|r: FindingsRequest| {
                 let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
@@ -513,11 +588,43 @@ impl RuleBook {
         self.library.index.known_metadata(&folders)
     }
 
-    /// The place that some chosen photos share.
-    fn shared_place(&self, paths: Vec<PathBuf>) -> Option<SharedPlace> {
+    pub(super) fn language(&self) -> String {
+        self.read(|state| state.ui_language.clone())
+    }
+
+    /// The date and the place that some chosen photos share.
+    fn shared_details(&self, paths: Vec<PathBuf>) -> SharedDetails {
         let files = paths.into_iter().map(|path| (path, String::new())).collect();
         let photos = self.library.recall(files);
-        find_shared_place(&photos.iter().collect::<Vec<_>>())
+        let photos: Vec<&MediaMetadataDTO> = photos.iter().collect();
+        SharedDetails { date: shared_date(&photos, &self.language()), place: find_shared_place(&photos) }
+    }
+
+    /// Looks at all the photos of a folder: each of them can help the others.
+    fn suggest<T>(
+        &self,
+        request: &SuggestionsRequest,
+        find: impl FnOnce(&Suggester, &[MediaMetadataDTO]) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let photos = self.known_photos(&request.rule_id, request.relative_subfolder_path.as_deref());
+        let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
+        let insights = scan_insights(&self.library.index, &photos, &choices)?;
+        let dismissed = self.library.index.dismissed()?;
+        find(&Suggester::new(&photos, &insights, &dismissed, &lives, &self.language()), &photos)
+    }
+
+    /// What is proposed with a whole folder or with an event is not proposed a second time.
+    fn settled(&self, photos: &[MediaMetadataDTO], placed_with_event: &[String]) -> Result<Settled, String> {
+        let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
+        let mut settled = Settled { placed_with_event: placed_with_event.iter().cloned().collect(), ..Settled::default() };
+        for folder in find_printed_dates(&self.library.index, photos, &choices, &lives)? {
+            let paths = folder.days.into_iter().flat_map(|day| day.file_paths);
+            match folder.trust {
+                Some(PrintedDatesTrust::OneByOne) => settled.one_by_one.extend(paths),
+                _ => settled.dated_with_folder.extend(paths),
+            }
+        }
+        Ok(settled)
     }
 
     /// What was already read in the photos of an album or of a folder.

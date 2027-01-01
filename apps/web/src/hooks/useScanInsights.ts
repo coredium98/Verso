@@ -10,15 +10,6 @@ import { useFolderFindings, type FolderFindingsOptions } from "./useFolderFindin
 import { useScopedState } from "./useScopedState";
 
 export type ScanInsights = Record<string, PhotoScanInsightDTO>;
-export type ScanSuggestionKind = "ocr_date" | "ocr_story" | "rotation";
-
-/** What a refused suggestion leaves in the result of the analysis. */
-const REFUSED: Record<ScanSuggestionKind, Partial<PhotoScanInsightDTO>> = {
-  ocr_date: { suggestedDateISO: null, suggestedDateRaw: null },
-  ocr_story: { suggestedStoryText: null },
-  rotation: { suggestedRotationDeg: 0 },
-};
-
 function readScans(folder: { ruleID: string; relativeSubfolderPath: string | null }) {
   return versoBridge.invoke("analyzeFolderScans", { ...folder, forceIndex: false });
 }
@@ -47,19 +38,12 @@ export function useScanInsights(folder: FolderFindingsOptions) {
   /** Hides suggestions, also the next time the app opens. */
   const dismiss = useCallback((keys: string[]) => {
     setDismissedKeys((known) => new Set([...known, ...keys]));
-    void versoBridge.invoke("dismissAISuggestions", { keys }).catch(() => {});
+    void versoBridge
+      .invoke("dismissAISuggestions", { keys })
+      .catch(() => {})
+      // The core knows it now: a new set asks what comes instead.
+      .then(() => setDismissedKeys((known) => new Set(known)));
   }, []);
-
-  const dismissScanSuggestion = useCallback(
-    (filePath: string, kind: ScanSuggestionKind) => {
-      setInsights((current) => {
-        const insight = current[filePath];
-        return insight ? { ...current, [filePath]: { ...insight, ...REFUSED[kind] } } : current;
-      });
-      dismiss([`${kind}:${filePath}`]);
-    },
-    [dismiss, setInsights],
-  );
 
   /** These photos were turned: they need no rotation any more. */
   const forgetRotations = useCallback(
@@ -81,7 +65,6 @@ export function useScanInsights(folder: FolderFindingsOptions) {
     duplicateGroups,
     dismissedKeys,
     dismiss,
-    dismissScanSuggestion,
     forgetRotations,
   };
 }

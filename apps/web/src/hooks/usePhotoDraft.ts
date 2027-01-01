@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UILanguage } from "../types/domain";
-import { parseNaturalDate } from "../utils/dateParser";
 import { carryDraft, forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
 import { buildPatch, draftPlaceLabel, NO_PLACE, type DraftPlace } from "../utils/photoDraft";
+import { useReadDate } from "./useReadDate";
 
 /**
  * The form beside the chosen photos, before it is saved. Each text belongs to the photos it was
@@ -21,13 +21,16 @@ export function usePhotoDraft(language: UILanguage, paths: string[]) {
 
   const fields = useTypedFields(paths);
   const { date = "", place = NO_PLACE, people = "", caption = "" } = fields;
-  const parsedDate = useMemo(() => parseNaturalDate(date, language), [date, language]);
+  const typedDate = useReadDate(date, language);
+  // Saving the rest would lose this text.
+  const isDateUnreadable = date.trim().length > 0 && typedDate === null;
   // The large view can erase the caption of a photo. This form only leaves it as it is.
   const erasesCaption = fields.caption === "";
   const patch = useMemo(() => {
-    const changes = buildPatch({ parsedDate, place, people, caption });
+    if (isDateUnreadable) return null;
+    const changes = buildPatch({ date, place, people, caption });
     return erasesCaption ? { ...changes, caption: "" } : changes;
-  }, [caption, erasesCaption, parsedDate, people, place]);
+  }, [caption, date, erasesCaption, isDateUnreadable, people, place]);
   const setDate = (value: string) => typeFields(paths, { date: value || undefined });
   const setPlace = (value: DraftPlace) =>
     typeFields(paths, { place: value.query || value.chosen ? value : undefined });
@@ -35,7 +38,7 @@ export function usePhotoDraft(language: UILanguage, paths: string[]) {
   return {
     date,
     setDate,
-    parsedDate,
+    typedDate,
     place,
     setPlace,
     people,

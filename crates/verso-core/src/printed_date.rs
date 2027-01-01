@@ -4,6 +4,7 @@
 //! A camera writes the year first, the day first or the month first. `5 7 94` has two readings:
 //! both are kept, and nothing is chosen here.
 
+use crate::calendar::is_day;
 use crate::rules::timestamp::this_year;
 use serde::{Deserialize, Serialize};
 
@@ -214,14 +215,8 @@ fn read_numbers(first: &Number, second: &Number, third: &Number, raw: String) ->
 
 /// `1994-07-05`, when the calendar has this day.
 fn day(year: i32, month: i32, day: i32) -> Option<String> {
-    let is_leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => 28 + i32::from(is_leap),
-        _ => return None,
-    };
-    (1..=last).contains(&day).then(|| format!("{year:04}-{month:02}-{day:02}"))
+    let is_known = is_day(year, month.try_into().ok()?, day.try_into().ok()?);
+    is_known.then(|| format!("{year:04}-{month:02}-{day:02}"))
 }
 
 #[cfg(test)]

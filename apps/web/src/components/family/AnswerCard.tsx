@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
+import { useReadDate } from "../../hooks/useReadDate";
 import type { TranslationCatalog } from "../../i18n";
 import { fill } from "../../i18n/fill";
 import type { AnsweredPhotoDTO, UILanguage } from "../../types/domain";
-import { parseNaturalDate } from "../../utils/dateParser";
 import type { AnswerDraft, AnswerField } from "../../utils/familyAnswers";
 import { buildThumbUrl, faceThumbUrl } from "../../utils/thumbUrl";
 import { NameInput } from "./NameInput";
@@ -28,8 +28,7 @@ export function AnswerCard({
   const { number, photo } = answered;
   const id = (name: string) => `answer-${number}-${name}`;
   const { when, place } = draft;
-  const typedDate = when.value.trim();
-  const date = parseNaturalDate(typedDate, language);
+  const date = useReadDate(when.value, language);
 
   /** What the photo already says, and a way to replace it. */
   const already = ({ current, answer, value }: AnswerField, use: (answer: string) => void) =>
@@ -114,7 +113,7 @@ export function AnswerCard({
           />,
           <>
             {already(when, (value) => onChange({ ...draft, when: { ...when, value } }))}
-            {typedDate && (
+            {when.value.trim() && date !== undefined && (
               <span className="meta-muted">{date ? date.displayLabel : t.familyDateInStory}</span>
             )}
           </>,

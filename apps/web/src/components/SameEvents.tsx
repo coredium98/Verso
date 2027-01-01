@@ -1,12 +1,13 @@
 import { useState } from "react";
+import { useAnswer } from "../hooks/useAnswer";
 import { useEventAnswers } from "../hooks/useEventAnswers";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import type { SameEvent, SameEventsFound } from "../hooks/useSameEvents";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { ApplyMetadataBatchResultDTO, UILanguage } from "../types/domain";
+import type { ApplyMetadataBatchResultDTO } from "../types/domain";
 import { describeClues } from "../utils/eventClues";
-import { eventName, sharedDate } from "../utils/sharedDetails";
+import { eventName } from "../utils/sharedDetails";
 import { PhotoSamples, ReviewCard } from "./review/ReviewCard";
 import { SameEventDialog } from "./SameEventDialog";
 
@@ -16,7 +17,6 @@ const MAX_FOLDERS = 3;
 
 interface SameEventsProps {
   found: SameEventsFound;
-  language: UILanguage;
   t: TranslationCatalog;
   runCommand: RunCommand;
   onQuickLook: (filePath: string) => void;
@@ -36,7 +36,6 @@ function nameFolders(folders: string[], t: TranslationCatalog): string {
 /** Photos that seem to come from the same event, to put together with one date and one place. */
 export function SameEvents({
   found,
-  language,
   t,
   runCommand,
   onQuickLook,
@@ -54,10 +53,16 @@ export function SameEvents({
     onStatusNotice,
     onError,
   });
+  const shown = events.slice(0, MAX_EVENTS);
+  const { answer: details } = useAnswer(
+    "findSharedDetails",
+    { groups: shown.map(({ photos }) => photos.map(({ filePath }) => filePath)) },
+    { change: events },
+  );
   const open = events.find(({ groupID }) => groupID === openID);
   const close = () => setOpenID(null);
 
-  const card = (event: SameEvent) => {
+  const card = (event: SameEvent, index: number) => {
     const { groupID, photos, clues, isConfirmed, place } = event;
     const count = fill(t.photoCountLabel, { count: photos.length });
     const missing = place?.missing ?? [];
@@ -71,7 +76,7 @@ export function SameEvents({
         onDismiss={() => (isConfirmed ? leaveWithoutPlace(missing) : void refuse(event, close))}
       >
         <PhotoSamples photos={photos.slice(0, MAX_SAMPLES)} onQuickLook={onQuickLook}>
-          <strong>{eventName(photos, sharedDate(photos, language), place) || count}</strong>
+          <strong>{eventName(photos, details?.[index]?.date, place) || count}</strong>
           <span className="form-row-hint">
             {isConfirmed
               ? fill(t.sameEventConfirmed, { count: missing.length })
@@ -85,14 +90,13 @@ export function SameEvents({
   return (
     <div className="ai-queue-section" data-testid="same-events-section">
       <span className="form-row-hint">{t.sameEventsSubtitle}</span>
-      <div className="ai-queue-grid">{events.slice(0, MAX_EVENTS).map(card)}</div>
+      <div className="ai-queue-grid">{shown.map(card)}</div>
       {open && (
         <SameEventDialog
           key={open.groupID}
           event={open}
           reasons={describeClues(open.clues, t)}
           busy={isBusy}
-          language={language}
           t={t}
           onConfirm={(choice) => void confirm(open, choice, close)}
           onRefuse={() => void refuse(open, close)}

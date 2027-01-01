@@ -169,13 +169,12 @@ export function VersoStudio({
   const { canUndoMetadata, isSaving, showEditOutcome, runEdit, undoMetadata } = usePhotoEditOutcome(
     { t, applyUpdatedItemsInPlace, reload, onStatusNotice, onError },
   );
-  const { insights, dismissedKeys, dismiss, dismissScanSuggestion, forgetRotations } =
-    useScanInsights({
-      ruleID: rule.id,
-      relativeSubfolderPath: subfolderPath,
-      items,
-      streamingMetadata,
-    });
+  const { insights, dismissedKeys, dismiss, forgetRotations } = useScanInsights({
+    ruleID: rule.id,
+    relativeSubfolderPath: subfolderPath,
+    items,
+    streamingMetadata,
+  });
 
   const folderItems = useMemo(
     () => (subsetFilter ? items.filter(subsetFilter) : items),
@@ -233,11 +232,13 @@ export function VersoStudio({
     return drafts.find(isWaiting) ?? null;
   }, [draftPaths, typedDrafts]);
   const suggestions = usePhotoSuggestions({
+    ruleID: rule.id,
+    relativeSubfolderPath: subfolderPath,
     selectedItems,
-    folderItems,
+    items,
     insights,
     dismissedKeys,
-    language,
+    lives,
   });
   const dateEstimate = useDateEstimate(selection.single, dismissedKeys, runCommand);
   const eventPlace = useEventPlace(selectedItems);
@@ -291,14 +292,14 @@ export function VersoStudio({
   };
 
   const applyDraft = async (thenNext: boolean) => {
-    const { patch, parsedDate, place } = draft;
+    const { patch, typedDate, place } = draft;
     if (!patch || selectedPaths.size === 0) return;
     const saved = new Set(selectedPaths);
     const outcome = await saveMetadata(Array.from(saved), patch, t.savedMetadataNotice);
     if (!outcome) return;
     if (outcome.allSaved) draft.markSaved();
     if (outcome.result.updatedCount > 0) {
-      const label = [parsedDate?.displayLabel, draftPlaceLabel(place)];
+      const label = [typedDate?.displayLabel, draftPlaceLabel(place)];
       void similar.lookFor(saved, patch, label.filter(Boolean).join(" · "));
     }
     if (thenNext && outcome.allSaved && visibleItems.length > 1) selectNext(saved);
@@ -683,7 +684,6 @@ export function VersoStudio({
       suggestions={suggestions}
       dateEstimate={dateEstimate}
       eventPlace={eventPlace}
-      lives={lives}
       knownPeople={knownPeople}
       isSaving={isSaving}
       isSplitting={isSplitting}
@@ -700,7 +700,6 @@ export function VersoStudio({
       onRate={(rating) => rate(selectedItems, rating)}
       onApply={(thenNext) => void applyDraft(thenNext)}
       onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
-      onDismissScan={dismissScanSuggestion}
       onDismiss={dismiss}
       onStatusNotice={onStatusNotice}
       onError={(error) => onError(errorMessage(error))}

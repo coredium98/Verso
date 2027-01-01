@@ -52,7 +52,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
       target: { value: "Montréal" },
     });
     // A place of the app, chosen at once: the online search never starts.
-    fireEvent.click(screen.getByRole("button", { name: /^Montréal/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Montréal/ }));
     fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
 
     const saved = { captureDateRaw: expect.stringMatching(/^1978:07/), city: "Montréal" };

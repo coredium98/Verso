@@ -1,17 +1,19 @@
 import { useMemo } from "react";
+import { versoBridge } from "../../bridge/client";
 import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSelection } from "../../hooks/usePhotoSelection";
-import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
-import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { EventPlaceDTO, Lives, MediaMetadataDTO, UILanguage } from "../../types/domain";
+import type {
+  EventPlaceDTO,
+  MediaMetadataDTO,
+  PhotoSuggestionsDTO,
+  UILanguage,
+} from "../../types/domain";
 import type { TypedDraft } from "../../utils/draftStorage";
-import { dateProblem } from "../../utils/photoDates";
 import { formatPrimaryShortcut } from "../../utils/platform";
 import { commonRating } from "../../utils/rating";
-import { parseSpokenPhotoStory } from "../../utils/storyVoiceParser";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
 import { StarRating } from "../StarRating";
@@ -31,10 +33,9 @@ interface StudioInspectorProps {
   /** A text that waits for a group of photos with this one. */
   groupDraft: TypedDraft | null;
   onOpenGroupDraft: (draft: TypedDraft) => void;
-  suggestions: PhotoSuggestions;
+  suggestions: PhotoSuggestionsDTO;
   dateEstimate: PhotoDateEstimate;
   eventPlace: EventPlaceDTO | null | undefined;
-  lives: Lives;
   knownPeople: string[];
   isSaving: boolean;
   isSplitting: boolean;
@@ -53,7 +54,6 @@ interface StudioInspectorProps {
   onRate: (rating: number) => void;
   onApply: (thenNext: boolean) => void;
   onRemoveVoice: (filePath: string, voicePath: string) => void;
-  onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
   onStatusNotice: (message: string) => void;
   onError: (error: unknown) => void;
@@ -68,7 +68,6 @@ export function StudioInspector({
   suggestions,
   dateEstimate,
   eventPlace,
-  lives,
   knownPeople,
   isSaving,
   isSplitting,
@@ -85,7 +84,6 @@ export function StudioInspector({
   onRate,
   onApply,
   onRemoveVoice,
-  onDismissScan,
   onDismiss,
   onStatusNotice,
   onError,
@@ -107,8 +105,8 @@ export function StudioInspector({
   }
 
   /** Fills the story, and the fields that are still empty. */
-  const fillFromSpeech = (transcript: string) => {
-    const story = parseSpokenPhotoStory(transcript, knownPeople, language);
+  const fillFromSpeech = async (text: string) => {
+    const story = await versoBridge.invoke("readStory", { text, knownPeople });
     if (!story.storyText) return;
     draft.setCaption(story.storyText);
     if (!draft.date.trim() && story.dateText) draft.setDate(story.dateText);
@@ -180,7 +178,7 @@ export function StudioInspector({
             version={filesVersion}
             language={language}
             t={t}
-            onStory={fillFromSpeech}
+            onStory={(text) => void fillFromSpeech(text).catch(onError)}
             onStatusNotice={onStatusNotice}
             onRemove={onRemoveVoice}
             onError={onError}
@@ -209,7 +207,7 @@ export function StudioInspector({
           isPrimary
           disabled={isSaving}
           onAccept={() => onRotate(rotation.degrees)}
-          onDismiss={() => onDismissScan(rotation.filePath, "rotation")}
+          onDismiss={() => onDismiss([rotation.dismissKey])}
         >
           <strong>{rotation.degrees}°</strong>
         </SuggestionRow>
@@ -231,11 +229,9 @@ export function StudioInspector({
         draft={draft}
         suggestions={suggestions}
         dateEstimate={dateEstimate}
-        problem={single && dateProblem(single, lives)}
         isMissing={details.date.status === "missing"}
         language={language}
         t={t}
-        onDismissScan={onDismissScan}
         onDismiss={onDismiss}
         onOpen={onOpenProof}
         onError={onError}
@@ -255,7 +251,6 @@ export function StudioInspector({
         single={single}
         knownPeople={knownPeople}
         t={t}
-        onDismissScan={onDismissScan}
         onDismiss={onDismiss}
         onStatusNotice={onStatusNotice}
       />

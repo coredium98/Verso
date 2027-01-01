@@ -41,8 +41,8 @@ const answered = (extra: Partial<AnsweredPhotoDTO> = {}): AnsweredPhotoDTO => ({
   story: "",
   ...extra,
 });
-const patchFor = (answer: AnsweredPhotoDTO, known: string[] = []) =>
-  patchOfAnswer(answer.photo, draftOfAnswer(answer, known, "fr"), "fr", "Quand :");
+const patchFor = (answer: AnsweredPhotoDTO, known: string[] = [], isDate = true) =>
+  patchOfAnswer(answer.photo, draftOfAnswer(answer, known, "fr"), isDate, "Quand :");
 
 describe("answers of the family", () => {
   it("writes everything in a photo that says nothing yet", () => {
@@ -62,10 +62,9 @@ describe("answers of the family", () => {
     expect(patch).toMatchObject({
       addedFaceRegions: [{ id: "f1", name: "Paul Côté" }],
       people: ["Léo", "Anne", "Jean"],
-      exifDateString: "1962:07:01 12:00:00",
-      city: "Percé",
-      country: "Canada",
-      caption: "Au bord de l'eau.\nÉté 1962",
+      dateText: "été 1962",
+      placeText: "Percé, Québec",
+      addedCaptions: ["Au bord de l'eau."],
     });
   });
 
@@ -89,16 +88,13 @@ describe("answers of the family", () => {
     expect(patchFor(answer)).toBeNull();
     expect(patchFor({ ...answer, others: "Zoé", story: "Il pleuvait." })).toEqual({
       people: ["Léo", "Paul", "Zoé"],
-      caption: "Au lac.\nIl pleuvait.",
+      addedCaptions: ["Il pleuvait."],
     });
   });
 
-  it("keeps a date that is not one, and a place that it does not know", () => {
-    const patch = patchFor(answered({ when: "l'année du verglas", place: "chez mamie" }));
-    expect(patch).toEqual({
-      caption: "Quand : l'année du verglas",
-      sublocation: "chez mamie",
-    });
+  it("keeps a date that is not one among the words of the story", () => {
+    const patch = patchFor(answered({ when: "l'année du verglas" }), [], false);
+    expect(patch).toEqual({ addedCaptions: ["Quand : l'année du verglas"] });
   });
 });
 
@@ -144,6 +140,7 @@ describe("FamilyDialog", () => {
     await call("setGlobalPause", { paused: true });
     const face = { x: 0.3, y: 0.4, width: 0.2, height: 0.2, embedding: [1] };
     await archive.saveAnalysis("Lac/b.jpg", {}, [face]);
+    await archive.write("Lac/a.jpg", { caption: "Au lac." });
     const filePaths = await archive.pathsOf(files);
     await host("writeQuestionnaire", { filePaths, page: true, folder: root });
     const [{ code }] = await call("getQuestionnaires", {});
@@ -167,6 +164,7 @@ describe("FamilyDialog", () => {
       "Réponses de : Zoé",
       "Photo 1",
       "Quand : 1962",
+      "Où : Percé, Québec",
       "Photo 2",
       "Visage 1 : Rose",
       "Histoire : Noël.",
@@ -186,7 +184,7 @@ describe("FamilyDialog", () => {
     expect(screen.getByText(fill(t.familyMissing, { count: 1 }))).toBeTruthy();
     const [when] = screen.getAllByLabelText<HTMLInputElement>(t.familyWhen);
     expect(when.value).toBe("1962");
-    fireEvent.change(when, { target: { value: "1963" } });
+    fireEvent.change(when, { target: { value: "vers 1963" } });
     // Escape asks before the corrections are lost.
     fireEvent.keyDown(when, { key: "Escape" });
     expect(closedCount).toBe(0);
@@ -194,10 +192,19 @@ describe("FamilyDialog", () => {
     expect(screen.queryByText(t.discardChangesTitle)).toBeNull();
     expect((await photoOf("Lac/a.jpg")).captureDateRaw ?? null).toBeNull();
 
-    fireEvent.click(screen.getByText(fill(t.familySave, { count: 2 })));
+    await screen.findByText("Vers 1963");
+    const save = screen.getByText<HTMLButtonElement>(fill(t.familySave, { count: 2 }));
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({ updatedCount: 2, failedCount: 0 });
-    expect((await photoOf("Lac/a.jpg")).captureDateRaw).toBe("1963:01:01 12:00:00");
+    const first = await photoOf("Lac/a.jpg");
+    expect(first).toMatchObject({
+      captureDateRaw: "1963:01:01 12:00:00",
+      caption: "Au lac.\nVers 1963",
+      city: "Percé",
+      country: "Canada",
+    });
     const second = await photoOf("Lac/b.jpg");
     expect(second.caption).toBe("Noël.");
     expect(second.faceRegions).toMatchObject([{ name: "Rose" }]);

@@ -165,7 +165,8 @@ impl VersoDaemon {
         undo_group: Option<String>,
     ) -> ApplyMetadataBatchResultDTO {
         let group = undo_group.unwrap_or_else(|| unique_id("edit"));
-        self.edit_photos(edits.len(), |library| library.apply(edits, &group))
+        let edits = self.rules.read_typed_text(edits);
+        self.edit_photos(edits.len(), |library| library.apply(&edits, &group))
     }
 
     fn undo_metadata(&self) -> ApplyMetadataBatchResultDTO {

@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { PlaceCard } from "../components/studio/PlaceCard";
 import { usePhotoDraft } from "../hooks/usePhotoDraft";
-import type { PhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { getCatalog } from "../i18n";
 import type { EventPlaceDTO, MediaMetadataPatchDTO, PlaceChoiceDTO } from "../types/domain";
 import { forgetAllDrafts } from "../utils/draftStorage";
@@ -25,11 +24,11 @@ function Card({ eventPlace }: { eventPlace: EventPlaceDTO | null | undefined }) 
   useEffect(() => {
     patches.push(draft.patch);
   }, [draft.patch]);
-  const neighbor = { neighborPlace: placeOfPhoto(place("Gaspé")), neighborPlaceText: "Gaspé" };
+  const neighborPlace = { place: placeOfPhoto(place("Gaspé")), filename: "b.jpg" };
   return (
     <PlaceCard
       draft={draft}
-      suggestions={{ neighbor } as unknown as PhotoSuggestions}
+      suggestions={{ neighborPlace }}
       eventPlace={eventPlace}
       isMissing={true}
       language="fr"

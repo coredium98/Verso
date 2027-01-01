@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { replaceLastName, usePeopleSuggestions } from "../../hooks/usePeopleSuggestions";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
-import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
-import type { ScanSuggestionKind } from "../../hooks/useScanInsights";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { MediaMetadataDTO } from "../../types/domain";
+import type { MediaMetadataDTO, PhotoSuggestionsDTO } from "../../types/domain";
 import { hasAppleServices } from "../../utils/platform";
 import { CreateContactModal } from "../CreateContactModal";
 import { SfIcon } from "../SfIcons";
@@ -13,14 +11,13 @@ import { SuggestionRow } from "./SuggestionRow";
 
 interface PeopleStoryCardProps {
   draft: PhotoDraft;
-  suggestions: PhotoSuggestions;
+  suggestions: PhotoSuggestionsDTO;
   /** No selected photo has a caption. */
   isCaptionMissing: boolean;
   /** The photo, when only one is selected. */
   single: MediaMetadataDTO | null;
   knownPeople: string[];
   t: TranslationCatalog;
-  onDismissScan: (filePath: string, kind: ScanSuggestionKind) => void;
   onDismiss: (keys: string[]) => void;
   onStatusNotice: (message: string) => void;
 }
@@ -33,7 +30,6 @@ export function PeopleStoryCard({
   single,
   knownPeople,
   t,
-  onDismissScan,
   onDismiss,
   onStatusNotice,
 }: PeopleStoryCardProps) {
@@ -122,10 +118,10 @@ export function PeopleStoryCard({
             testID="ocr-story-suggestion"
             label={t.suggestionVersoTextLabel}
             acceptLabel={t.suggestionInsertAction}
-            onAccept={() => setCaption(textOnBack.text)}
-            onDismiss={() => onDismissScan(textOnBack.filePath, "ocr_story")}
+            onAccept={() => setCaption(textOnBack.caption)}
+            onDismiss={() => onDismiss([textOnBack.dismissKey])}
           >
-            <strong>« {textOnBack.text} »</strong>
+            <strong>« {textOnBack.caption} »</strong>
           </SuggestionRow>
         ) : !caption.trim() && isCaptionMissing && composedCaption ? (
           <SuggestionRow

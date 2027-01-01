@@ -36,7 +36,6 @@ struct PhotoExportEngineTests {
         // 2. Stamp historical 1964 metadata onto the TIFF master
         let patch = MediaMetadataPatch(
             exifDateString: "1964:08:15 12:00:00",
-            iptcDateString: "19640815",
             gps: GPSCoordinate(latitude: 45.5017, longitude: -73.5673),
             city: "Montréal",
             state: "Québec",

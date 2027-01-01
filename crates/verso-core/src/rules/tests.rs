@@ -1397,3 +1397,100 @@ fn never_says_that_the_originals_are_protected_when_this_was_not_saved() {
     assert_eq!(archive.call("setMasterFilesLocked", lock)["masterFilesLocked"], true);
     assert!(archive.call("getSnapshot", json!({}))["lastError"].is_null());
 }
+
+#[test]
+fn proposes_what_the_photos_of_a_folder_miss() {
+    let files = ["Noël 1997/596295-1.jpg", "Noël 1997/596295-2.jpg", "Noël 1997/596295-3.jpg"];
+    let archive = Archive::new(&files);
+    let mut photos = archive.book.library.recall(archive.book.list_media(&archive.rule_id, None, true));
+    photos[0].city = Some("Percé".into());
+    photos[0].capture_date_raw = Some("1997:12:24 20:00:00".into());
+    photos[0].people = vec!["Rose".into()];
+    photos.iter_mut().for_each(|photo| photo.metadata_loaded = true);
+    archive.book.library.index.save_metadata(&photos).unwrap();
+    let paths: Vec<&String> = photos.iter().map(|photo| &photo.file_path).collect();
+
+    let one = archive.call("suggestPhotoDetails", json!({ "filePaths": [paths[1]] }));
+    assert_eq!((&one["date"]["source"], &one["date"]["dateText"]), (&json!("roll"), &json!("1997-12-24")));
+    assert_eq!(one["neighborPlace"]["place"]["city"], "Percé");
+    assert_eq!(one["dateProblem"], Value::Null);
+
+    let all = archive.call("suggestFolderDetails", json!({}));
+    assert_eq!(all["dates"][0]["filePaths"], json!(paths[1..]));
+    assert_eq!(all["places"][0]["filePaths"], json!(paths[1..]));
+    let placed = json!({ "placedWithEvent": paths[1..] });
+    assert_eq!(archive.call("suggestFolderDetails", placed)["places"], json!([]));
+
+    let shared = archive.call("findSharedDetails", json!({ "groups": [paths, [paths[1]]] }));
+    assert_eq!(shared[0]["date"]["displayLabel"], "December 24, 1997");
+    assert_eq!(shared[0]["place"]["missing"], json!(paths[1..]));
+    assert_eq!(shared[1], json!({ "date": null, "place": null }));
+
+    archive.call("setBirthYear", json!({ "name": "Rose", "year": 2001 }));
+    let problem = json!({ "kind": "beforeBirth", "person": { "name": "Rose", "birthYear": 2001, "deathYear": null } });
+    let first = archive.call("suggestPhotoDetails", json!({ "filePaths": [paths[0]] }));
+    assert_eq!(first["dateProblem"], problem);
+    let found = archive.call("findDateProblems", json!({}));
+    assert_eq!((found.as_array().unwrap().len(), &found[0]["filePath"]), (1, &json!(paths[0])));
+    assert_eq!(found[0]["kind"], "beforeBirth");
+
+    let keys: Vec<String> = paths.iter().map(|path| format!("pred_date:{path}")).collect();
+    archive.book.library.index.dismiss(&keys).unwrap();
+    assert_eq!(archive.call("suggestFolderDetails", json!({}))["dates"], json!([]));
+}
+
+#[test]
+fn a_folder_with_trusted_printed_dates_is_not_proposed_twice() {
+    let archive = Archive::new(&["Lac/1.jpg", "Lac/2.jpg", "Lac/3.jpg"]);
+    let listed = archive.book.list_media(&archive.rule_id, None, true).into_iter();
+    let photos: Vec<PathBuf> = listed.map(|(path, _)| path).collect();
+    let analyses: Vec<PhotoAnalysis> = photos.iter().map(|path| PhotoAnalysis {
+        photo: PhotoStamp::read(path),
+        scan: PhotoScan { ocr_date_raw: Some("25 7 94".into()), ..Default::default() },
+        faces: Vec::new(),
+        look: None,
+        setting: None,
+    }).collect();
+    archive.book.library.index.save("model", &analyses).unwrap();
+
+    let folder = archive.call("findPrintedDates", json!({}))[0]["folderPath"].clone();
+    let sizes = || {
+        let found = archive.call("suggestFolderDetails", json!({}));
+        let groups = found["dates"].as_array().unwrap().clone();
+        groups.iter().map(|group| group["filePaths"].as_array().unwrap().len()).collect::<Vec<_>>()
+    };
+    assert!(sizes().is_empty(), "the folder has its own question");
+    archive.call("setPrintedDatesChoice", json!({ "folderPath": folder, "trust": "oneByOne", "order": null }));
+    assert_eq!(sizes(), [1, 1, 1]);
+}
+
+#[test]
+fn reads_what_a_person_types_or_says() {
+    let archive = Archive::new(&[]);
+    let dates = archive.call("readDates", json!({ "texts": ["summer 1962", "the ice storm"] }));
+    assert_eq!((&dates[0]["exifDateString"], &dates[1]), (&json!("1962:07:01 12:00:00"), &Value::Null));
+    let said = json!({ "text": "Christmas 1974 with Rose in Montréal", "knownPeople": ["Rose"] });
+    let story = archive.call("readStory", said);
+    assert_eq!((&story["people"], &story["place"]["city"]), (&json!(["Rose"]), &json!("Montréal")));
+    assert_eq!(archive.call("findKnownPlaces", json!({ "text": "magog" }))[0]["city"], "Magog");
+
+    let read = |patch: Value| {
+        let patch = serde_json::from_value(patch).unwrap();
+        let edit = crate::metadata_engine::MetadataEdit { path: PathBuf::from("a.jpg"), patch };
+        let read = archive.book.read_typed_text(&[edit]).remove(0).patch;
+        assert_eq!((&read.date_text, &read.place_text), (&None, &None));
+        read
+    };
+    let about = read(json!({ "dateText": "about 1962", "placeText": "Percé, Québec" }));
+    assert_eq!(about.exif_date_string.as_deref(), Some("1962:01:01 12:00:00"));
+    assert_eq!(about.added_captions.len(), 1);
+    assert_eq!((about.city.as_deref(), about.sublocation), (Some("Percé"), None));
+    assert!(about.gps.is_some());
+    // The person wrote something else: nothing is added to it.
+    let written = read(json!({ "dateText": "about 1962", "placeText": " grandma's ", "caption": "At the lake" }));
+    assert!(written.added_captions.is_empty());
+    assert_eq!((written.city, written.sublocation.as_deref()), (None, Some("grandma's")));
+    assert!(read(json!({ "dateText": "1962" })).added_captions.is_empty());
+    // The engine refuses this text, and then changes nothing in the photo.
+    assert_eq!(read(json!({ "dateText": "the ice storm" })).exif_date_string.as_deref(), Some("the ice storm"));
+}

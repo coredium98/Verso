@@ -125,7 +125,7 @@ it("writes in the photo that the person recognizes, then opens its event, then g
   const save = () => screen.getByText<HTMLButtonElement>(t.keyPhotoSave);
   expect(save().disabled).toBe(true);
   typeDate("pas une date");
-  expect(save().disabled).toBe(true);
+  await waitFor(() => expect(save().disabled).toBe(true));
 
   typeDate("12 juillet 1974");
   const strip = within(screen.getByRole("group", { name: t.keyPhotoOthers }));
@@ -138,7 +138,7 @@ it("writes in the photo that the person recognizes, then opens its event, then g
   const day = "1974:07:12 12:00:00";
   expect(await album.datesOf(lake)).toEqual([null, null, null, day]);
   // Only now can the other photos receive the date.
-  dialog.getByText(fill(t.sameEventDateOption, { value: "12 juillet 1974", count: 3 }));
+  await dialog.findByText(fill(t.sameEventDateOption, { value: "12 juillet 1974", count: 3 }));
   const confirm = dialog.getByText(fill(t.sameEventConfirm, { count: 4 }));
   await click(confirm);
 

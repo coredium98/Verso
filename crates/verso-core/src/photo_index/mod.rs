@@ -18,7 +18,8 @@ mod store;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub use dating::{estimate_date, DateEstimate, LifeYears, Lives};
+pub use dating::{estimate_date, DateEstimate, LifeYears, Lives, PersonLife};
+pub(crate) use dating::FIRST_YEAR;
 pub use events::{find_event_place, find_events, EventClue, EventGroup, EventPlace, Events};
 pub use key_photos::KeyPhoto;
 pub use look::Look;

@@ -8,7 +8,7 @@ import type {
   SeasonSign,
   UILanguage,
 } from "../../types/domain";
-import { formatExistingExifDate } from "../../utils/dateParser";
+import { formatExistingExifDate } from "../../utils/photoDate";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { LifeYearsField } from "./LifeYearsField";
 import { SuggestionRow } from "./SuggestionRow";

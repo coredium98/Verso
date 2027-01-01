@@ -4,7 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../types/domain";
-import { formatExistingExifDate } from "../utils/dateParser";
+import { formatExistingExifDate } from "../utils/photoDate";
 import { photoPeople, shortPhotoPlace } from "../utils/photoFields";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import type { FinderViewMode } from "./FinderViewSwitcher";
