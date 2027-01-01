@@ -147,7 +147,7 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
             }
         }
     }
-    if patch.caption.is_some() {
+    if patch.caption.is_some() || !patch.added_captions.is_empty() {
         tags.push(CAPTION_XMP);
         if support.exif {
             tags.push(CAPTION_EXIF);
@@ -194,6 +194,27 @@ fn resulting_faces(patch: &MediaMetadataPatch, before: &TagMap) -> Option<Vec<Fa
         }
     }
     Some(faces)
+}
+
+/// Caption after the edit, or `None` when it stays as it is.
+fn resulting_caption(patch: &MediaMetadataPatch, before: &TagMap) -> Option<String> {
+    if patch.added_captions.is_empty() {
+        return patch.caption.clone();
+    }
+    let kept = patch.caption.clone().or_else(|| {
+        let mut photo = MediaMetadataDTO::default();
+        describe(before, &mut photo);
+        photo.caption
+    });
+    let kept = kept.unwrap_or_default().trim().to_string();
+    let mut caption = kept.clone();
+    for added in patch.added_captions.iter().map(|text| text.trim()) {
+        if !caption.contains(added) {
+            let separator = if caption.is_empty() { "" } else { "\n" };
+            caption = format!("{caption}{separator}{added}");
+        }
+    }
+    if caption == kept { patch.caption.clone() } else { Some(caption) }
 }
 
 fn same_place(a: &FaceRegion, b: &FaceRegion) -> bool {
@@ -404,7 +425,7 @@ pub fn plan_patch(
         }
     }
 
-    if let Some(caption) = &patch.caption {
+    if let Some(caption) = &resulting_caption(patch, before) {
         set(CAPTION_XMP, text(caption));
         if support.exif {
             set(CAPTION_EXIF, text(caption));

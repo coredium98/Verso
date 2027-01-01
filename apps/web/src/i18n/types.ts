@@ -1,6 +1,5 @@
 export interface TranslationCatalog {
   appName: string;
-  appTagline: string;
   statusWatching: string;
   statusPaused: string;
   pauseAll: string;
@@ -40,7 +39,6 @@ export interface TranslationCatalog {
   includeNestedLabel: string;
   autoNormalizeSubfoldersLabel: string;
   directPrefixLabel: string;
-  directPrefixPlaceholder: string;
   counterScopeLabel: string;
   counterScopePerPrefix: string;
   counterScopePerPrefixHint: string;
@@ -129,7 +127,6 @@ export interface TranslationCatalog {
   diffBeforeLabel: string;
   diffAfterLabel: string;
   seriesOrganizeAction: string;
-  seriesDialogTitle: string;
   seriesDialogSubtitle: string;
   seriesContinueAction: string;
   seriesActiveBadge: string;
@@ -138,10 +135,8 @@ export interface TranslationCatalog {
   seriesCombineHint: string;
   seriesCombineAction: string;
   seriesNewNamePlaceholder: string;
-  seriesPreviewHeading: string;
   seriesApplyRenameAction: string;
   closeAction: string;
-  useFolderNamePlaceholder: string;
   inheritRuleCounter: string;
   resetOverride: string;
   priorBatchesLabel: string;
@@ -255,7 +250,6 @@ export interface TranslationCatalog {
   studioPlaceSearchingOsm: string;
   studioSourceLocal: string;
   studioSourceOsm: string;
-  studioSublocationPlaceholder: string;
   studioWhoWhatHeading: string;
   studioPeoplePlaceholder: string;
   studioCaptionPlaceholder: string;
@@ -298,11 +292,8 @@ export interface TranslationCatalog {
   overviewPlacesHeading: string;
   overviewNoPlacesYet: string;
   overviewSuggestionsHeading: string;
-  overviewSuggestionsScanButton: string;
   overviewSuggestionsScanning: string;
-  overviewSuggestionsEmpty: string;
   overviewSuggestionsNeedNamed: string;
-  overviewApproveSelected: string;
   overviewBackToSummary: string;
   smartSearchPlaceholder: string;
   smartSearchAddMore: string;
@@ -396,7 +387,6 @@ export interface TranslationCatalog {
   voiceDictateAppliedNotice: string;
   loupeOpenButton: string;
   loupeShowFacesToggle: string;
-  loupeZoomReset: string;
   exportToolbarButton: string;
   exportDialogTitle: string;
   exportDialogSubtitle: string;
@@ -801,17 +791,11 @@ export interface TranslationCatalog {
   datePrecisionYear: string;
   datePrecisionApproximate: string;
   dateCircaLabel: string;
-  dateDecadeLabel: string;
   reasonPrintedDate: string;
   reasonSameRoll: string;
   reasonFilename: string;
   reasonFolder: string;
   rollLabel: string;
-  captionFamilyMoment: string;
-  captionWithOne: string;
-  captionWithTwo: string;
-  captionWithThree: string;
-  captionWithMany: string;
   numberPhotosAction: string;
   prefixLabel: string;
   nextFileLabel: string;

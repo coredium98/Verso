@@ -1,10 +1,15 @@
 import { useMemo } from "react";
-import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
-import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
+import type {
+  MediaMetadataDTO,
+  MediaMetadataPatchDTO,
+  PlaceSuggestionDTO,
+  UILanguage,
+} from "../types/domain";
+import { formatExistingExifDate } from "../utils/photoDate";
 import { forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
 import { chosenPlacePatch, splitNames } from "../utils/photoDraft";
 import { photoPeople, photoPlaceParts } from "../utils/photoFields";
-import type { PlaceSuggestion } from "../utils/placeSearch";
+import { useReadDate } from "./useReadDate";
 
 export interface StoredFields {
   date: string;
@@ -43,14 +48,15 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
   };
   const { date, place, people, caption } = fields;
 
-  const parsedDate = useMemo(() => parseNaturalDate(date, language), [date, language]);
+  const typedDate = useReadDate(date, language);
+  const isDateTyped = date.trim().length > 0 && date.trim() !== stored.date;
+  const isDateUnreadable = isDateTyped && typedDate === null;
 
   const patch = useMemo(() => {
+    // Saving the rest would lose this text.
+    if (isDateUnreadable) return null;
     const changes: MediaMetadataPatchDTO = {};
-    if (date.trim() !== stored.date && parsedDate) {
-      changes.exifDateString = parsedDate.exifDateString;
-      changes.iptcDateString = parsedDate.iptcDateString;
-    }
+    if (isDateTyped) changes.dateText = date.trim();
     if (chosenPlace) {
       Object.assign(changes, chosenPlacePatch(chosenPlace));
     } else if (place.trim() && place.trim() !== stored.place) {
@@ -61,7 +67,7 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
     // An erased caption is saved too.
     if (caption.trim() !== stored.caption.trim()) changes.caption = caption.trim();
     return Object.keys(changes).length > 0 ? changes : null;
-  }, [caption, chosenPlace, date, parsedDate, people, place, stored]);
+  }, [caption, chosenPlace, date, isDateTyped, isDateUnreadable, people, place, stored]);
 
   return {
     fields,
@@ -72,9 +78,10 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
       else
         typeFields(paths, { place: value === undefined ? value : { query: value, chosen: null } });
     },
-    choosePlace: (chosen: PlaceSuggestion) =>
+    choosePlace: (chosen: PlaceSuggestionDTO) =>
       typeFields(paths, { place: { query: chosen.label, chosen } }),
-    parsedDate,
+    typedDate,
+    isDateUnreadable,
     patch,
     isEmpty: Object.keys(typed).length === 0,
     clear: () => forgetDraft(paths),

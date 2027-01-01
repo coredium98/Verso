@@ -2,6 +2,7 @@
 
 use super::concepts::shows;
 use super::PhotoFilter;
+use crate::calendar::{month_name, month_names};
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::{natural_key, search_key};
 use crate::photo_index::ScanInsight;
@@ -10,22 +11,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 
 const MOST_SUGGESTIONS: usize = 8;
-
-/// The names of the months, French then English, and how people shorten them.
-const MONTHS: [([&str; 2], &[&str]); 12] = [
-    (["Janvier", "January"], &["janv", "jan"]),
-    (["Février", "February"], &["fevr", "fev", "feb"]),
-    (["Mars", "March"], &["mar"]),
-    (["Avril", "April"], &["avr", "apr"]),
-    (["Mai", "May"], &[]),
-    (["Juin", "June"], &["jun"]),
-    (["Juillet", "July"], &["juil", "jul"]),
-    (["Août", "August"], &["aug"]),
-    (["Septembre", "September"], &["sept", "sep"]),
-    (["Octobre", "October"], &["oct"]),
-    (["Novembre", "November"], &["nov"]),
-    (["Décembre", "December"], &["dec"]),
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,7 +48,7 @@ pub struct SearchSuggestion {
 }
 
 /// The year and the month of a date such as `1984:07:14 15:30:00`.
-fn year_and_month(photo: &MediaMetadataDTO) -> (Option<&str>, Option<usize>) {
+fn year_and_month(photo: &MediaMetadataDTO) -> (Option<&str>, Option<u32>) {
     let date = photo.capture_date_raw.as_deref().unwrap_or("").trim();
     let digits = |range| date.get(range).filter(|part: &&str| part.bytes().all(|b| b.is_ascii_digit()));
     let year = digits(0..4);
@@ -73,19 +58,14 @@ fn year_and_month(photo: &MediaMetadataDTO) -> (Option<&str>, Option<usize>) {
     (year, month.filter(|month| (1..=12).contains(month)))
 }
 
-fn month_names(month: usize) -> impl Iterator<Item = String> {
-    let (names, short) = MONTHS[month - 1];
-    names.into_iter().chain(short.iter().copied()).map(search_key)
-}
-
 /// `juil`, `July` or `août`. The first letters are enough, from three.
-fn month_named(word: &str) -> Option<usize> {
+fn month_starting_with(word: &str) -> Option<u32> {
     let begins = |name: &str| name == word || (word.chars().count() >= 3 && name.starts_with(word));
     (1..=12).find(|month| month_names(*month).any(|name| begins(&name)))
 }
 
 /// `1984-07` or `7/1984`.
-fn month_of_year(word: &str) -> Option<(&str, usize)> {
+fn month_of_year(word: &str) -> Option<(&str, u32)> {
     let (first, second) = word.split_once(['-', '/'])?;
     let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     if !is_number(first) || !is_number(second) {
@@ -134,7 +114,7 @@ fn has_word(photo: &MediaMetadataDTO, insight: Option<&ScanInsight>, word: &str)
     }
     let says = |text: &str| search_key(text).contains(word);
     year == Some(word)
-        || (month.is_some() && month == month_named(word))
+        || (month.is_some() && month == month_starting_with(word))
         || photo.everyone().iter().any(|name| says(name))
         || photo.place_names().into_iter().any(says)
         || says(&photo.filename)
@@ -185,10 +165,9 @@ pub(super) fn suggest(
             .map(move |(_, (value, count))| SearchSuggestion { kind, label: value.clone(), value, count })
     });
     let months = months.into_values().filter_map(|(value, count)| {
-        let month: usize = value.parse().ok()?;
+        let month: u32 = value.parse().ok()?;
         month_names(month).any(|name| name.starts_with(typed.as_str())).then_some(())?;
-        let [french, english] = MONTHS[month - 1].0;
-        let label = if language == "en" { english } else { french }.to_string();
+        let label = month_name(month, language).to_string();
         Some(SearchSuggestion { kind: TokenKind::Month, value, label, count })
     });
     let is_new = |found: &SearchSuggestion| !chosen.contains(&(found.kind, search_key(&found.value)));

@@ -1,17 +1,15 @@
-import type { MediaMetadataPatchDTO } from "../types/domain";
-import type { ParsedDateResult } from "./dateParser";
+import type { MediaMetadataPatchDTO, PlaceSuggestionDTO } from "../types/domain";
 import { placePatch } from "./photoEdits";
 import { photoPlace, type PlaceFields } from "./photoFields";
-import type { PlaceSuggestion } from "./placeSearch";
 
 /** A place of the list, or what the person typed. */
 export interface DraftPlace {
   query: string;
-  chosen: PlaceSuggestion | null;
+  chosen: PlaceSuggestionDTO | null;
 }
 
 /** The place of another photo, as if it came from the list. */
-export function placeOfPhoto(place: PlaceFields): PlaceSuggestion {
+export function placeOfPhoto(place: PlaceFields): PlaceSuggestionDTO {
   const label = photoPlace(place) ?? "";
   return {
     id: `photo:${label}`,
@@ -27,7 +25,7 @@ export function placeOfPhoto(place: PlaceFields): PlaceSuggestion {
 }
 
 /** What a chosen place writes in a photo. */
-export function chosenPlacePatch(place: PlaceSuggestion): MediaMetadataPatchDTO {
+export function chosenPlacePatch(place: PlaceSuggestionDTO): MediaMetadataPatchDTO {
   const { latitude, longitude } = place;
   const gps = latitude !== null && longitude !== null ? { latitude, longitude } : undefined;
   const { city, state, country, sublocation } = place;
@@ -51,19 +49,16 @@ export function splitNames(text: string): string[] {
 }
 
 export interface DraftFields {
-  parsedDate: ParsedDateResult | null;
+  date: string;
   place: DraftPlace;
   people: string;
   caption: string;
 }
 
 /** What to write in the photos: only the fields that the person filled. */
-export function buildPatch({ parsedDate, place, people, caption }: DraftFields) {
+export function buildPatch({ date, place, people, caption }: DraftFields) {
   const patch: MediaMetadataPatchDTO = {};
-  if (parsedDate) {
-    patch.exifDateString = parsedDate.exifDateString;
-    patch.iptcDateString = parsedDate.iptcDateString;
-  }
+  if (date.trim()) patch.dateText = date.trim();
   const { chosen, query } = place;
   if (chosen) {
     // An empty name removes the one of the previous place.
@@ -74,6 +69,5 @@ export function buildPatch({ parsedDate, place, people, caption }: DraftFields) 
   }
   if (people.trim()) patch.people = splitNames(people);
   if (caption.trim()) patch.caption = caption.trim();
-  else if (parsedDate?.circaCaption) patch.caption = parsedDate.circaCaption;
   return Object.keys(patch).length > 0 ? patch : null;
 }

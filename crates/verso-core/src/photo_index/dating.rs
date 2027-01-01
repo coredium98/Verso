@@ -30,7 +30,7 @@ pub struct Lives {
 }
 
 /// The first photo of all was taken in this decade.
-const FIRST_YEAR: i32 = 1820;
+pub(crate) const FIRST_YEAR: i32 = 1820;
 /// Part of the likelihood that the proposed period holds.
 /// Measured on real people: with less, the period misses the true year too often.
 const CONFIDENCE: f64 = 0.85;

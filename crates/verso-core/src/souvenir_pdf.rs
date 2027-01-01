@@ -1,3 +1,4 @@
+use crate::calendar::{day_label, is_day, month_label, parts_of};
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_library::PhotoLibrary;
 use image::imageops::FilterType;
@@ -124,73 +125,14 @@ fn pdf_escape_ascii(input: &str) -> String {
 }
 
 fn format_human_date(raw: Option<&str>, is_english: bool) -> Option<String> {
-    let s = raw?.trim();
-    if s.len() < 4 {
-        return None;
-    }
-    let normalized = s.chars().take(10).collect::<String>().replace(':', "-");
-    let parts: Vec<&str> = normalized.split('-').collect();
-    let year: i32 = parts.first()?.parse().ok()?;
-    if !(1800..=2100).contains(&year) {
-        return None;
-    }
-    const MONTHS_FR: [&str; 12] = [
-        "janvier",
-        "fevrier",
-        "mars",
-        "avril",
-        "mai",
-        "juin",
-        "juillet",
-        "aout",
-        "septembre",
-        "octobre",
-        "novembre",
-        "decembre",
-    ];
-    const MONTHS_EN: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-
-    if parts.len() >= 3 {
-        if let (Ok(mo), Ok(day)) = (parts[1].parse::<usize>(), parts[2].parse::<u32>()) {
-            if (1..=12).contains(&mo) && (1..=31).contains(&day) {
-                return Some(if is_english {
-                    format!("{} {}, {}", MONTHS_EN[mo - 1], day, year)
-                } else {
-                    let day_str = if day == 1 {
-                        "1er".to_string()
-                    } else {
-                        day.to_string()
-                    };
-                    format!("{} {} {}", day_str, MONTHS_FR[mo - 1], year)
-                });
-            }
-        }
-    }
-    if parts.len() >= 2 {
-        if let Ok(mo) = parts[1].parse::<usize>() {
-            if (1..=12).contains(&mo) {
-                return Some(if is_english {
-                    format!("{} {}", MONTHS_EN[mo - 1], year)
-                } else {
-                    format!("{} {}", MONTHS_FR[mo - 1], year)
-                });
-            }
-        }
-    }
-    Some(year.to_string())
+    let raw = raw?.trim();
+    let language = if is_english { "en" } else { "fr" };
+    let (year, month, day) = parts_of(raw).filter(|(year, ..)| (1800..=2100).contains(year))?;
+    Some(match raw.len() {
+        10.. if is_day(year, month, day) => day_label(year, month, day, language),
+        7.. if is_day(year, month, 1) => month_label(year, month, language),
+        _ => year.to_string(),
+    })
 }
 
 fn format_place(meta: Option<&MediaMetadataDTO>) -> Option<String> {

@@ -46,7 +46,8 @@ struct WatchedFoldersTests {
             #expect(folders.folder(id)?.name == "Photos")
 
             try Data("new".utf8).write(to: album.appendingPathComponent("IMG_1.jpg"))
-            try await waitUntil { latest?.recentActivity.isEmpty == false }
+            // The list of the added folder can already show the photo, just before the state knows it.
+            try await waitUntil { latest?.recentActivity.isEmpty == false && folders.state.hasRenames }
             #expect(try names(album) == ["Chalet-1.jpg", "Chalet-2.jpg"])
             #expect(latest?.recentActivity.map(\.newFilename) == ["Chalet-2.jpg"])
             #expect(folders.state.hasRenames)

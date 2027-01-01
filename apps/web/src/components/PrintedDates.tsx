@@ -11,7 +11,7 @@ import type {
   PrintedDatesTrust,
   UILanguage,
 } from "../types/domain";
-import { formatExistingExifDate, parseNaturalDate } from "../utils/dateParser";
+import { formatExistingExifDate } from "../utils/photoDate";
 import { mergeEditResults } from "../utils/photoEdits";
 import { PrintedDatesDialog, type DatedPhotos } from "./PrintedDatesDialog";
 import { PhotoSamples, ReviewCard } from "./review/ReviewCard";
@@ -82,10 +82,7 @@ export function PrintedDates({
       const undoGroupID = crypto.randomUUID();
       const results: ApplyMetadataBatchResultDTO[] = [];
       for (const { dateISO, filePaths } of choice) {
-        const parsed = parseNaturalDate(dateISO, language);
-        if (!parsed) continue;
-        const { exifDateString, iptcDateString } = parsed;
-        const patch = { exifDateString, iptcDateString };
+        const patch = { dateText: dateISO };
         results.push(
           await versoBridge.invoke("applyMetadataBatch", { filePaths, patch, undoGroupID }),
         );

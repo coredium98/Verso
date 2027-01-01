@@ -2,6 +2,18 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.44.2] - 2026-12-31
+
+### Changed
+
+- The rules that read what you type, and those that make the suggestions, moved from the web interface to the shared core. The Mac app and the Windows app now give the same answers, and the native screens of the Mac can use them.
+- A date that Verso cannot read blocks "Apply", in place of being left out while the rest is saved.
+- The places of OpenStreetMap are asked by the core only. The window of the Windows app can no longer reach that site by itself.
+
+### Fixed
+
+- An approximate date, such as "around 1962", no longer replaces the caption of a photo. The note is added after the caption.
+
 ## [1.44.1] - 2026-12-31
 
 ### Changed

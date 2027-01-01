@@ -6,7 +6,6 @@ import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
-import { dateProblem } from "../utils/photoDates";
 import { isTodo, type TodoID } from "../utils/todo";
 import { openArchive, type Archive } from "./archive";
 import { openTodoRow } from "./openTodoRow";
@@ -34,26 +33,7 @@ function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetada
   };
 }
 
-describe("dateProblem", () => {
-  const now = new Date(2026, 11, 28);
-  const lives = { birthYears: { rose: 1983 }, deathYears: { paul: 2001 } };
-  const problem = (captureDateRaw: string | null, people: string[] = []) =>
-    dateProblem(photo("a.jpg", { captureDateRaw, people }), lives, now)?.kind;
-
-  it("only reports a date that is certainly wrong", () => {
-    expect(problem(null)).toBeUndefined();
-    expect(problem("1983:01:01 12:00:00", ["Rose"])).toBeUndefined();
-    expect(problem("1962", ["Paul"])).toBeUndefined();
-    expect(problem("2026:12:29 03:00:00")).toBeUndefined();
-    expect(problem("2026:12:30 03:00:00")).toBe("future");
-    expect(problem("1719-05-02")).toBe("tooOld");
-    expect(problem("0000:00:00 00:00:00")).toBe("unreadable");
-    expect(problem("1999:02:31 10:00:00")).toBe("unreadable");
-    expect(problem("1982:12:31 10:00:00", ["Paul", "Rose"])).toBe("beforeBirth");
-    expect(problem("2001:12:31 10:00:00", ["Paul"])).toBeUndefined();
-    expect(problem("2002:01:01 10:00:00", ["Rose", "Paul"])).toBe("afterDeath");
-  });
-
+describe("what a photo misses", () => {
   it("tells what is wrong or missing in a photo", () => {
     const complete = { people: ["Rose"], city: "Percé", caption: "Au bord de l'eau." };
     const all: TodoID[] = [
@@ -63,9 +43,13 @@ describe("dateProblem", () => {
       "missingPlace",
       "missingStory",
     ];
-    const todo = (extra: Partial<MediaMetadataDTO>) =>
-      all.filter((id) => isTodo(id, photo("a.jpg", { ...complete, ...extra }), lives));
-    expect(todo({ captureDateRaw: "1970:01:01 12:00:00" })).toEqual(["impossibleDate"]);
+    const todo = (extra: Partial<MediaMetadataDTO>, impossible: string[] = []) =>
+      all.filter((id) =>
+        isTodo(id, photo("a.jpg", { ...complete, ...extra }), new Set(impossible)),
+      );
+    const captureDateRaw = "1970:01:01 12:00:00";
+    expect(todo({ captureDateRaw }, ["/archive/a.jpg"])).toEqual(["impossibleDate"]);
+    expect(todo({ captureDateRaw }, ["/archive/b.jpg"])).toEqual([]);
     expect(todo({ caption: " " })).toEqual(["missingDate", "missingStory"]);
   });
 });

@@ -1,7 +1,6 @@
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
-import type { PhotoSuggestions } from "../../hooks/usePhotoSuggestions";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { EventPlaceDTO, UILanguage } from "../../types/domain";
+import type { EventPlaceDTO, PhotoSuggestionsDTO, UILanguage } from "../../types/domain";
 import { placeOfPhoto } from "../../utils/photoDraft";
 import { SfIcon } from "../SfIcons";
 import { EventPlaceSuggestion } from "./EventPlaceSuggestion";
@@ -10,7 +9,7 @@ import { SuggestionRow } from "./SuggestionRow";
 
 interface PlaceCardProps {
   draft: PhotoDraft;
-  suggestions: PhotoSuggestions;
+  suggestions: Pick<PhotoSuggestionsDTO, "neighborPlace">;
   /** `undefined` until it is known. */
   eventPlace: EventPlaceDTO | null | undefined;
   /** No selected photo has a place. */
@@ -30,7 +29,7 @@ export function PlaceCard({
 }: PlaceCardProps) {
   const { place, setPlace } = draft;
   const { chosen, query } = place;
-  const { neighborPlace, neighborPlaceText } = suggestions.neighbor;
+  const neighbor = suggestions.neighborPlace?.place;
   const canSuggest = !chosen && !query.trim() && isMissing;
 
   return (
@@ -53,15 +52,15 @@ export function PlaceCard({
         />
       )}
       {/* The name of the files only helps when the event says nothing. */}
-      {canSuggest && eventPlace === null && neighborPlaceText && (
+      {canSuggest && eventPlace === null && neighbor && (
         <SuggestionRow
           t={t}
           testID="neighbor-place-suggestion"
           label={t.suggestionNeighborSeriesLabel}
           acceptLabel={t.suggestionVerifyAction}
-          onAccept={() => setPlace({ query: neighborPlaceText, chosen: neighborPlace })}
+          onAccept={() => setPlace({ query: neighbor.label, chosen: neighbor })}
         >
-          <strong>{neighborPlaceText}</strong>
+          <strong>{neighbor.label}</strong>
         </SuggestionRow>
       )}
     </div>

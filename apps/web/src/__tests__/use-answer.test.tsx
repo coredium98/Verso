@@ -1,6 +1,6 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { useSharedPlaces } from "../hooks/useSharedPlaces";
+import { useAnswer } from "../hooks/useAnswer";
 import { openArchive, type Archive } from "./archive";
 
 let archive: Archive;
@@ -10,15 +10,15 @@ afterEach(async () => {
   await archive.close();
 });
 
-it("keeps the place of the same photos while the engine looks at them again", async () => {
+it("keeps the last answer while the engine reads the same photos again", async () => {
   archive = await openArchive(["a.jpg", "b.jpg"]);
   await archive.write("a.jpg", { city: "Percé" });
   const paths = await archive.pathsOf(["a.jpg", "b.jpg"]);
   const answers: Array<string | undefined> = [];
   const { rerender } = renderHook(
     ({ groups }) => {
-      const places = useSharedPlaces(groups);
-      answers.push(places ? (places[0]?.choices[0]?.city ?? "none") : undefined);
+      const { answer } = useAnswer("findSharedDetails", { groups }, { change: groups });
+      answers.push(answer ? (answer[0].place?.choices[0].city ?? "none") : undefined);
     },
     { initialProps: { groups: [paths] } },
   );

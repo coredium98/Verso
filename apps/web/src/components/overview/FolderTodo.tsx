@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { BirthYearsFound } from "../../hooks/useBirthYears";
+import type { FolderFindingsOptions } from "../../hooks/useFolderFindings";
 import type { PeopleAnalysis } from "../../hooks/usePeopleAnalysis";
 import type { RunCommand } from "../../hooks/usePhotoFiles";
 import type { usePrintedDates } from "../../hooks/usePrintedDates";
@@ -18,7 +19,6 @@ import type {
 import type { FolderStats } from "../../utils/folderStats";
 import { photoPeople } from "../../utils/photoFields";
 import { buildThumbUrl, faceThumbUrl } from "../../utils/thumbUrl";
-import { isTodo } from "../../utils/todo";
 import { firstRows, orderRows, type TodoRowID } from "../../utils/todoRows";
 import { BirthYears } from "../BirthYears";
 import { FaceGroups } from "../people/FaceGroups";
@@ -32,11 +32,11 @@ import { TodoRow, type TodoRowContent } from "./TodoRow";
 const IMAGE_SIZE = 96;
 
 interface FolderTodoProps {
-  items: MediaMetadataDTO[];
-  /** The photos are still being read: what is missing is not known yet. */
-  streamingMetadata: boolean;
+  folder: FolderFindingsOptions;
   stats: FolderStats;
   lives: Lives;
+  /** The photos that cannot have been taken on their date. */
+  impossibleDates: Set<string>;
   progress: TodoProgress;
   scans: ScanFindings;
   printedDates: ReturnType<typeof usePrintedDates>;
@@ -65,10 +65,10 @@ function pathsOf(photos: MediaMetadataDTO[]): string[] {
 
 /** What a folder asks from the person, in one list. Each row opens its tool. */
 export function FolderTodo({
-  items,
-  streamingMetadata,
+  folder,
   stats,
   lives,
+  impossibleDates,
   progress,
   scans,
   printedDates,
@@ -85,19 +85,19 @@ export function FolderTodo({
   onStatusNotice,
   onError,
 }: FolderTodoProps) {
+  const { items, streamingMetadata } = folder;
   const review = useReviewSuggestions({
-    items,
+    ...folder,
     faceGroups: people.groups,
     insights: scans.insights,
     dismissedKeys: scans.dismissedKeys,
     eventPlacedPaths: sameEvents.placedPaths,
-    printedDates: printedDates.policy,
-    language,
+    printedDates: printedDates.folders,
   });
 
   const impossible = streamingMetadata
     ? []
-    : items.filter((photo) => isTodo("impossibleDate", photo, lives));
+    : items.filter(({ filePath }) => impossibleDates.has(filePath));
   const waitingFolders = printedDates.folders.filter(isWaiting);
   const printed = waitingFolders.flatMap(({ days }) => days.flatMap(({ photos }) => photos));
   const inEvents = sameEvents.events.flatMap(({ photos }) => photos);
@@ -209,7 +209,6 @@ export function FolderTodo({
             <SameEvents
               {...shared}
               found={sameEvents}
-              language={language}
               runCommand={runCommand}
               onEdited={onEdited}
               onStatusNotice={onStatusNotice}

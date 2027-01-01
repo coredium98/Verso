@@ -1,18 +1,24 @@
 import { useRef } from "react";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { ParsedDateResult } from "../../utils/dateParser";
+import type { TypedDateDTO } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
 
 interface DateFieldProps {
   date: string;
-  /** What Verso understands. */
-  parsedDate: ParsedDateResult | null;
+  /** What Verso understands. `undefined` while it reads. */
+  typedDate: TypedDateDTO | null | undefined;
   onChange: (date: string) => void;
   t: TranslationCatalog;
 }
 
 /** Any way to write a date, or the calendar, with what Verso understands. */
-export function DateField({ date, parsedDate, onChange, t }: DateFieldProps) {
+export function DateField({ date, typedDate, onChange, t }: DateFieldProps) {
+  const precisions: Record<TypedDateDTO["precision"], string> = {
+    exact: t.datePrecisionExact,
+    monthYear: t.datePrecisionMonth,
+    year: t.datePrecisionYear,
+    circa: t.datePrecisionApproximate,
+  };
   const calendarRef = useRef<HTMLInputElement | null>(null);
   const openCalendar = () => {
     const input = calendarRef.current;
@@ -59,14 +65,14 @@ export function DateField({ date, parsedDate, onChange, t }: DateFieldProps) {
         <span className="form-row-hint" title={t.studioScanPreservedNote}>
           {t.studioDateExamplesHint}
         </span>
-      ) : parsedDate ? (
+      ) : typedDate ? (
         <div className="studio-date-parsed">
-          <span>✓ {parsedDate.displayLabel}</span>
-          <span className="studio-date-precision">{parsedDate.precisionLabel}</span>
+          <span>✓ {typedDate.displayLabel}</span>
+          <span className="studio-date-precision">{precisions[typedDate.precision]}</span>
         </div>
-      ) : (
+      ) : typedDate === null ? (
         <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
-      )}
+      ) : null}
     </>
   );
 }

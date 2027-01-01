@@ -4679,7 +4679,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "verso-core"
-version = "1.44.1"
+version = "1.44.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -4693,6 +4693,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-image-io",
  "ort",
+ "regex",
  "rfd",
  "rusqlite",
  "serde",
@@ -4706,7 +4707,7 @@ dependencies = [
 
 [[package]]
 name = "verso-desktop"
-version = "1.44.1"
+version = "1.44.2"
 dependencies = [
  "notify",
  "serde",
@@ -4720,7 +4721,7 @@ dependencies = [
 
 [[package]]
 name = "verso-ffi"
-version = "1.44.1"
+version = "1.44.2"
 dependencies = [
  "serde",
  "serde_json",

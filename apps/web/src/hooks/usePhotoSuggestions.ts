@@ -1,72 +1,64 @@
 import { useMemo } from "react";
-import type { MediaMetadataDTO, UILanguage } from "../types/domain";
-import { composeLocalPhotoCaption, predictDateForPhoto } from "../utils/aiPredictions";
-import { hasPhotoCaption, hasPhotoDate } from "../utils/photoFields";
-import { computeRollNeighborSuggestions } from "../utils/rollNeighbors";
+import type { Lives, MediaMetadataDTO, PhotoSuggestionsDTO } from "../types/domain";
+import { PAUSE_BETWEEN_PHOTOS_MS, useAnswer } from "./useAnswer";
 import type { ScanInsights } from "./useScanInsights";
 
 interface PhotoSuggestionsOptions {
+  ruleID: string;
+  relativeSubfolderPath: string | null;
   selectedItems: MediaMetadataDTO[];
-  folderItems: MediaMetadataDTO[];
+  /** Another photo of the folder, or a refused suggestion, changes what the core proposes. */
+  items: MediaMetadataDTO[];
   insights: ScanInsights;
   dismissedKeys: Set<string>;
-  language: UILanguage;
+  lives: Lives;
 }
+
+const NOTHING: PhotoSuggestionsDTO = {
+  date: null,
+  textOnBack: null,
+  caption: null,
+  rotation: null,
+  dateProblem: null,
+  neighborDate: null,
+  neighborPlace: null,
+};
 
 /** What could fill the empty fields of the selected photos. The person always checks it first. */
 export function usePhotoSuggestions({
+  ruleID,
+  relativeSubfolderPath,
   selectedItems,
-  folderItems,
+  items,
   insights,
   dismissedKeys,
-  language,
-}: PhotoSuggestionsOptions) {
+  lives,
+}: PhotoSuggestionsOptions): PhotoSuggestionsDTO {
+  const filePaths = selectedItems.map(({ filePath }) => filePath);
+  const { answer } = useAnswer(
+    "suggestPhotoDetails",
+    filePaths.length > 0 ? { ruleID, relativeSubfolderPath, filePaths } : null,
+    {
+      change: useMemo(
+        () => [items, insights, dismissedKeys, lives],
+        [dismissedKeys, insights, items, lives],
+      ),
+      pauseMs: PAUSE_BETWEEN_PHOTOS_MS,
+    },
+  );
   return useMemo(() => {
-    /** The first answer for a photo that misses this field. */
-    const first = <T>(
-      isFilled: (item: MediaMetadataDTO) => boolean,
-      suggest: (item: MediaMetadataDTO) => T | null,
-    ): T | null => {
-      for (const item of selectedItems) {
-        const suggestion = isFilled(item) ? null : suggest(item);
-        if (suggestion) return suggestion;
-      }
-      return null;
-    };
-
-    const printedDate = first(hasPhotoDate, ({ filePath }) => {
-      const insight = insights[filePath];
-      const { suggestedDateISO: iso, suggestedDateRaw, otherDateISO } = insight ?? {};
-      return iso ? { filePath, iso, other: otherDateISO, printed: suggestedDateRaw ?? iso } : null;
-    });
-    const predictedDate = first(hasPhotoDate, (item) => {
-      const insight = insights[item.filePath];
-      const found = predictDateForPhoto(item, folderItems, insight, language, dismissedKeys);
-      return found?.source === "ocr" ? null : found;
-    });
-    const textOnBack = first(hasPhotoCaption, ({ filePath }) => {
-      const text = insights[filePath]?.suggestedStoryText;
-      return text ? { filePath, text } : null;
-    });
-
-    const [single] = selectedItems.length === 1 ? selectedItems : [];
-    const insight = single && insights[single.filePath];
+    const found = answer ?? NOTHING;
+    /** A refused suggestion leaves at once. */
+    const open = <T extends { dismissKey: string }>(suggestion: T | null) =>
+      suggestion && !dismissedKeys.has(suggestion.dismissKey) ? suggestion : null;
+    const rotation = open(found.rotation);
     return {
-      printedDate,
-      predictedDate,
-      textOnBack,
-      caption:
-        single && !hasPhotoCaption(single)
-          ? composeLocalPhotoCaption(single, insight, language, dismissedKeys)
-          : null,
-      rotation:
-        single && insight?.suggestedRotationDeg
-          ? { filePath: single.filePath, degrees: insight.suggestedRotationDeg }
-          : null,
-      /** The photos just before and after on the same roll. */
-      neighbor: computeRollNeighborSuggestions(selectedItems, folderItems),
+      ...found,
+      date: open(found.date),
+      textOnBack: open(found.textOnBack),
+      caption: open(found.caption),
+      // A photo that was just turned needs nothing any more.
+      rotation: rotation && insights[rotation.filePath]?.suggestedRotationDeg ? rotation : null,
     };
-  }, [dismissedKeys, folderItems, insights, language, selectedItems]);
+  }, [answer, dismissedKeys, insights]);
 }
-
-export type PhotoSuggestions = ReturnType<typeof usePhotoSuggestions>;

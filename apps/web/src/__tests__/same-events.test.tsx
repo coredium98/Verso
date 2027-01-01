@@ -10,7 +10,7 @@ import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { AppSnapshot, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
 import { albumSource } from "../utils/albums";
-import { eventName, sharedDate } from "../utils/sharedDetails";
+import { dateDetail, eventName } from "../utils/sharedDetails";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
@@ -41,31 +41,21 @@ function place(city: string, photoCount: number, sublocation: string | null = nu
 }
 
 describe("what the photos of an event share", () => {
-  it("prefers an exact day to a vague one, and names a place only when it is sure", () => {
-    const photos = [
-      photo("1.jpg", { captureDateRaw: "1974:07:01 12:00:00" }),
-      photo("2.jpg", { captureDateRaw: "1974:07:01 12:00:00" }),
-      photo("3.jpg", { captureDateRaw: "1974:07:12 15:20:00" }),
-      photo("4.jpg"),
-    ];
-    const date = sharedDate(photos, "fr");
-    expect(date).toMatchObject({
+  it("names an event from its date and its place, and from the place only when it is sure", () => {
+    const photos = [photo("1.jpg"), photo("2.jpg")];
+    const date = {
+      displayLabel: "12 juillet 1974",
+      exifDateString: "1974:07:12 12:00:00",
+      missing: ["/archive/Boîte/2.jpg"],
+    };
+    expect(dateDetail(date)).toEqual({
       label: "12 juillet 1974",
       patch: { exifDateString: "1974:07:12 12:00:00" },
-      filePaths: ["/archive/Boîte/4.jpg"],
+      filePaths: ["/archive/Boîte/2.jpg"],
     });
     const shared = { choices: [place("Percé", 2)], isSure: true, missing: [] };
     expect(eventName(photos, date, shared)).toBe("Percé, 12 juillet 1974");
     expect(eventName(photos, date, { ...shared, isSure: false })).toBe("12 juillet 1974");
-    // Only the month is known: the photos must not receive a made-up day.
-    const vague = sharedDate(photos.slice(0, 2), "fr");
-    expect(vague?.label).toBe("Juillet 1974");
-    expect(vague?.patch.exifDateString).toBe("1974:07:01 12:00:00");
-  });
-
-  it("has nothing to give without a date or a place", () => {
-    const photos = [photo("1.jpg"), photo("2.jpg")];
-    expect(sharedDate(photos, "fr")).toBeNull();
     expect(eventName(photos, null, null)).toBe("Boîte");
   });
 });
@@ -118,7 +108,6 @@ function Section({ ruleID, start, notices }: SectionProps) {
   return (
     <SameEvents
       found={found}
-      language="fr"
       t={t}
       runCommand={runCommand}
       onQuickLook={() => {}}
@@ -173,7 +162,7 @@ it("groups the photos that the person keeps", async () => {
   const dialog = await openDialog(t.sameEventOpen);
   fireEvent.click(dialog.getByLabelText("3.jpg"));
   expect(dialog.getByLabelText("3.jpg").getAttribute("aria-pressed")).toBe("false");
-  dialog.getByText(fill(t.sameEventDateOption, { value: "12 juillet 1974", count: 2 }));
+  await dialog.findByText(fill(t.sameEventDateOption, { value: "12 juillet 1974", count: 2 }));
   const name = dialog.getByLabelText<HTMLInputElement>(t.albumNameLabel);
   expect(name.value).toBe("12 juillet 1974");
   fireEvent.change(name, { target: { value: " Au lac " } });

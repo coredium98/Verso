@@ -1,6 +1,6 @@
 import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
-import { formatExistingExifDate } from "../../utils/dateParser";
+import { formatExistingExifDate } from "../../utils/photoDate";
 import { hasPhotoCaption, photoPeople, photoPlace } from "../../utils/photoFields";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { RatingBadge } from "../RatingBadge";

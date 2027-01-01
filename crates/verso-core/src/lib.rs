@@ -1,5 +1,6 @@
 pub mod ai_engine;
 pub mod backup;
+pub(crate) mod calendar;
 pub mod contacts;
 pub mod crop;
 pub mod questionnaire;
@@ -9,6 +10,7 @@ pub mod inventory_export;
 pub mod local_faces;
 mod local_models;
 pub mod local_scenes;
+pub(crate) mod known_places;
 pub mod metadata;
 pub mod metadata_engine;
 pub mod naming;
@@ -28,6 +30,7 @@ pub mod scan_restoration;
 pub mod sidecar;
 pub mod souvenir_pdf;
 pub mod state_store;
+pub mod suggestions;
 pub mod system_media;
 pub mod system_trash;
 #[cfg(test)]

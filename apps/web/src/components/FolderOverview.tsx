@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { useBirthYears } from "../hooks/useBirthYears";
+import { useImpossibleDates } from "../hooks/useImpossibleDates";
 import { usePeopleAnalysis } from "../hooks/usePeopleAnalysis";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePrintedDates } from "../hooks/usePrintedDates";
@@ -115,9 +116,10 @@ export function FolderOverview({
     await people.analyze();
   };
 
+  const impossibleDates = useImpossibleDates(folder, lives);
   const isInOpenSlice = useCallback(
-    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, lives),
-    [lives, slice],
+    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, impossibleDates),
+    [impossibleDates, slice],
   );
   const sliceItems = useMemo(() => items.filter(isInOpenSlice), [isInOpenSlice, items]);
 
@@ -226,10 +228,10 @@ export function FolderOverview({
       />
 
       <FolderTodo
-        items={items}
-        streamingMetadata={streamingMetadata}
+        folder={folder}
         stats={stats}
         lives={lives}
+        impossibleDates={impossibleDates}
         progress={progress}
         scans={scans}
         printedDates={printedDates}

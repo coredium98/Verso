@@ -21,12 +21,12 @@ export function useSimilarScenes(ruleID: string, relativeSubfolderPath: string |
   const lookFor = useCallback(
     async (savedPaths: Set<string>, saved: MediaMetadataPatchDTO, label: string) => {
       const [anchorFilePath] = savedPaths;
-      const { exifDateString, iptcDateString, gps, city, sublocation } = saved;
+      const { dateText, gps, city, sublocation } = saved;
       const patch: MediaMetadataPatchDTO = {
-        ...(exifDateString && { exifDateString, iptcDateString }),
+        ...(dateText && { dateText }),
         ...placePatch(saved),
       };
-      const hasDate = Boolean(exifDateString);
+      const hasDate = Boolean(dateText);
       const hasPlace = Boolean(gps || city || sublocation);
       if (!anchorFilePath || (!hasDate && !hasPlace)) return;
       try {

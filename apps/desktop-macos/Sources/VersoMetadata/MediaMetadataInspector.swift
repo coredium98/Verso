@@ -120,13 +120,17 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
 /// Structured metadata patch for writing capture date, GPS, IPTC location, people, face regions, and caption.
 public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     public var exifDateString: String?
-    public var iptcDateString: String?
+    /// A date and a place the way a person writes them. The core reads them.
+    public var dateText: String?
+    public var placeText: String?
     public var gps: GPSCoordinate?
     public var city: String?
     public var state: String?
     public var country: String?
     public var sublocation: String?
     public var caption: String?
+    /// Texts to keep after the caption, except those that it already has.
+    public var addedCaptions: [String]?
     /// From 1 to 5 stars. 0 removes them.
     public var rating: Int?
     public var people: [String]?
@@ -136,26 +140,30 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
 
     public init(
         exifDateString: String? = nil,
-        iptcDateString: String? = nil,
+        dateText: String? = nil,
+        placeText: String? = nil,
         gps: GPSCoordinate? = nil,
         city: String? = nil,
         state: String? = nil,
         country: String? = nil,
         sublocation: String? = nil,
         caption: String? = nil,
+        addedCaptions: [String]? = nil,
         rating: Int? = nil,
         people: [String]? = nil,
         faceRegions: [FaceRegion]? = nil,
         addedFaceRegions: [FaceRegion]? = nil
     ) {
         self.exifDateString = exifDateString
-        self.iptcDateString = iptcDateString
+        self.dateText = dateText
+        self.placeText = placeText
         self.gps = gps
         self.city = city
         self.state = state
         self.country = country
         self.sublocation = sublocation
         self.caption = caption
+        self.addedCaptions = addedCaptions
         self.rating = rating
         self.people = people
         self.faceRegions = faceRegions

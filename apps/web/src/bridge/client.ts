@@ -1,4 +1,11 @@
 import type {
+  TypedDateDTO,
+  SpokenStoryDTO,
+  SharedDetailsDTO,
+  PlaceSuggestionDTO,
+  PhotoSuggestionsDTO,
+  FolderSuggestionsDTO,
+  DateProblemDTO,
   AlbumSearchDTO,
   ApplePhotosResultDTO,
   AIIndexProgressDTO,
@@ -62,7 +69,6 @@ import type {
   PhotoViewDTO,
   PhotoViewPayload,
   PreferencesDTO,
-  SharedPlaceDTO,
 } from "../types/domain";
 import type { CropFrame } from "../utils/cropFrame";
 
@@ -200,19 +206,10 @@ export type BridgeCommandMap = {
     payload?: Record<string, never>;
     result: UndoLatestActionResultDTO;
   };
+  /** The towns that Verso knows, then the places of OpenStreetMap. */
   searchPlaces: {
-    payload: { query: string; language: "fr" | "en" };
-    result: Array<{
-      id: string;
-      label: string;
-      city: string;
-      state: string;
-      country: string;
-      sublocation?: string;
-      latitude: number;
-      longitude: number;
-      source: "local" | "openstreetmap";
-    }>;
+    payload: { query: string; language: UILanguage };
+    result: PlaceSuggestionDTO[];
   };
   detectFaces: {
     payload: { filePath: string };
@@ -271,9 +268,27 @@ export type BridgeCommandMap = {
   answerEvent: { payload: { filePaths: string[]; isSameEvent: boolean }; result: null };
   findEventPlace: { payload: { filePaths: string[] }; result: EventPlaceDTO | null };
   /** One answer for each group. */
-  findSharedPlaces: {
-    payload: { groups: string[][] };
-    result: Array<SharedPlaceDTO | null>;
+  findSharedDetails: { payload: { groups: string[][] }; result: SharedDetailsDTO[] };
+  /** One answer for each text, and `null` for one that is no date. */
+  readDates: { payload: { texts: string[] }; result: Array<TypedDateDTO | null> };
+  readStory: { payload: { text: string; knownPeople: string[] }; result: SpokenStoryDTO };
+  findKnownPlaces: { payload: { text: string }; result: PlaceSuggestionDTO[] };
+  suggestPhotoDetails: {
+    payload: { ruleID: string; relativeSubfolderPath: string | null; filePaths: string[] };
+    result: PhotoSuggestionsDTO;
+  };
+  suggestFolderDetails: {
+    payload: {
+      ruleID: string;
+      relativeSubfolderPath: string | null;
+      /** The photos that already receive the place of their event. */
+      placedWithEvent: string[];
+    };
+    result: FolderSuggestionsDTO;
+  };
+  findDateProblems: {
+    payload: { ruleID: string; relativeSubfolderPath: string | null };
+    result: Array<DateProblemDTO & { filePath: string }>;
   };
   findPrintedDates: {
     payload: { ruleID: string; relativeSubfolderPath?: string | null };

@@ -1,28 +1,27 @@
 import { useMemo } from "react";
-import type { MediaMetadataDTO, PhotoScanInsightDTO, UILanguage } from "../types/domain";
-import {
-  composeLocalPhotoCaption,
-  predictBatchEventGroups,
-  findRollsWithoutPlace,
-  rollPlaceGroups,
-  type PrintedDatesPolicy,
-} from "../utils/aiPredictions";
-import { hasPhotoCaption, isLocalPhoto } from "../utils/photoFields";
+import type {
+  CaptionSuggestionDTO,
+  DateGroupDTO,
+  MediaMetadataDTO,
+  PlaceGroupDTO,
+} from "../types/domain";
+import { hasPhotoCaption, hasPhotoDate, hasPhotoPlace, isLocalPhoto } from "../utils/photoFields";
+import { PAUSE_BETWEEN_PHOTOS_MS, useAnswer } from "./useAnswer";
+import type { FolderFindingsOptions } from "./useFolderFindings";
 import type { FaceGroup } from "./usePeopleAnalysis";
+import type { PrintedDatesFolder } from "./usePrintedDates";
 import type { ScanInsights } from "./useScanInsights";
-import { useSharedPlaces } from "./useSharedPlaces";
 
 /** From this confidence, a suggestion can be accepted with all the others in one click. */
 const SAFE_CONFIDENCE = 88;
-/** The text on the back was written by someone: it is more certain than a composed caption. */
-const TEXT_ON_BACK_CONFIDENCE = 92;
 
-export interface CaptionSuggestion {
+/** The photos of a group that still miss what is proposed. */
+type WithPhotos<T> = T & { photos: MediaMetadataDTO[] };
+export type DateGroup = WithPhotos<DateGroupDTO>;
+export type PlaceGroup = WithPhotos<PlaceGroupDTO>;
+
+export interface CaptionSuggestion extends CaptionSuggestionDTO {
   photo: MediaMetadataDTO;
-  caption: string;
-  confidence: number;
-  isTextOnBack: boolean;
-  dismissKey: string;
 }
 
 export interface RotationGroup {
@@ -35,15 +34,14 @@ export interface FadedPhoto {
   cast: string;
 }
 
-interface ReviewSuggestionsOptions {
-  items: MediaMetadataDTO[];
+interface ReviewSuggestionsOptions extends FolderFindingsOptions {
   faceGroups: FaceGroup[];
   insights: ScanInsights;
   dismissedKeys: Set<string>;
   /** Photos that can receive the place of their event. */
   eventPlacedPaths: Set<string>;
-  printedDates: PrintedDatesPolicy;
-  language: UILanguage;
+  /** What the person said of the printed dates changes which ones are left. */
+  printedDates: PrintedDatesFolder[];
 }
 
 function isSafe({ confidence }: { confidence: number }): boolean {
@@ -53,26 +51,6 @@ function isSafe({ confidence }: { confidence: number }): boolean {
 /** Copies made by the app must not be suggested again. */
 function isDerivedCopy({ filename }: MediaMetadataDTO): boolean {
   return /_restored|_crop_/i.test(filename);
-}
-
-function suggestCaption(
-  photo: MediaMetadataDTO,
-  insight: PhotoScanInsightDTO | undefined,
-  dismissedKeys: Set<string>,
-  language: UILanguage,
-): CaptionSuggestion | null {
-  const textKey = `ocr_story:${photo.filePath}`;
-  if (insight?.suggestedStoryText && !dismissedKeys.has(textKey)) {
-    return {
-      photo,
-      caption: insight.suggestedStoryText,
-      confidence: TEXT_ON_BACK_CONFIDENCE,
-      isTextOnBack: true,
-      dismissKey: textKey,
-    };
-  }
-  const composed = composeLocalPhotoCaption(photo, insight, language, dismissedKeys);
-  return composed && { ...composed, photo, isTextOnBack: false };
 }
 
 function groupRotations(
@@ -106,30 +84,61 @@ function findFaded(
 }
 
 /** Everything the app found in a folder and that waits for the person. */
-export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
-  const { items, faceGroups, insights, dismissedKeys, eventPlacedPaths, printedDates, language } =
-    options;
-  const rolls = useMemo(
-    () => findRollsWithoutPlace(items, eventPlacedPaths),
-    [eventPlacedPaths, items],
-  );
-  const rollPlaces = useSharedPlaces(
-    useMemo(() => rolls.map(({ filePaths }) => filePaths), [rolls]),
+export function useReviewSuggestions({
+  ruleID,
+  relativeSubfolderPath,
+  items,
+  streamingMetadata,
+  faceGroups,
+  insights,
+  dismissedKeys,
+  eventPlacedPaths,
+  printedDates,
+}: ReviewSuggestionsOptions) {
+  const { answer } = useAnswer(
+    "suggestFolderDetails",
+    streamingMetadata
+      ? null
+      : { ruleID, relativeSubfolderPath, placedWithEvent: Array.from(eventPlacedPaths) },
+    {
+      scope: `${ruleID}::${relativeSubfolderPath ?? ""}`,
+      change: useMemo(
+        () => [items, insights, dismissedKeys, printedDates],
+        [dismissedKeys, insights, items, printedDates],
+      ),
+      pauseMs: PAUSE_BETWEEN_PHOTOS_MS,
+    },
   );
 
   const found = useMemo(() => {
-    const photos = items.filter(isLocalPhoto);
+    const byPath = new Map(items.map((item) => [item.filePath, item]));
+    // What was just saved or refused leaves at once, before the next answer.
+    const stillOpen = <T extends { filePaths: string[]; dismissKeys: string[] }>(
+      groups: T[] | undefined,
+      isFilled: (photo: MediaMetadataDTO) => boolean,
+    ): WithPhotos<T>[] =>
+      (groups ?? [])
+        .filter(({ dismissKeys }) => !dismissKeys.some((key) => dismissedKeys.has(key)))
+        .map((group) => {
+          const photos = group.filePaths
+            .flatMap((path) => byPath.get(path) ?? [])
+            .filter((photo) => !isFilled(photo));
+          return { ...group, photos, filePaths: photos.map(({ filePath }) => filePath) };
+        })
+        .filter(({ photos }) => photos.length > 0);
+    const local = items.filter(isLocalPhoto);
     return {
-      dates: predictBatchEventGroups(items, insights, dismissedKeys, language, printedDates),
-      places: rollPlaceGroups(rolls, rollPlaces ?? [], items, dismissedKeys, language),
-      captions: photos.flatMap((photo) => {
-        if (hasPhotoCaption(photo)) return [];
-        return suggestCaption(photo, insights[photo.filePath], dismissedKeys, language) ?? [];
+      dates: stillOpen(answer?.dates, hasPhotoDate),
+      places: stillOpen(answer?.places, hasPhotoPlace),
+      captions: (answer?.captions ?? []).flatMap((entry): CaptionSuggestion[] => {
+        const photo = byPath.get(entry.filePath);
+        const isOpen = photo && !hasPhotoCaption(photo) && !dismissedKeys.has(entry.dismissKey);
+        return isOpen ? [{ ...entry, photo }] : [];
       }),
-      rotations: groupRotations(photos, insights, dismissedKeys),
-      faded: findFaded(photos, insights, dismissedKeys),
+      rotations: groupRotations(local, insights, dismissedKeys),
+      faded: findFaded(local, insights, dismissedKeys),
     };
-  }, [dismissedKeys, insights, items, language, printedDates, rollPlaces, rolls]);
+  }, [answer, dismissedKeys, insights, items]);
 
   const safe = useMemo(() => {
     const faces = faceGroups.flatMap(({ personName, faces: inGroup }) =>
@@ -142,7 +151,7 @@ export function useReviewSuggestions(options: ReviewSuggestionsOptions) {
               faceRegion: { ...faceRegion, name: personName },
             })),
     );
-    const dates = found.dates.filter((group) => isSafe(group) && !group.isOneByOne);
+    const dates = found.dates.filter((group) => isSafe(group.date) && !group.isOneByOne);
     const places = found.places.filter(isSafe);
     const captions = found.captions.filter((entry) => entry.isTextOnBack && isSafe(entry));
     const inGroups = [...dates, ...places].reduce((sum, group) => sum + group.filePaths.length, 0);

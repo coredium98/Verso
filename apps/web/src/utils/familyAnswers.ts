@@ -5,10 +5,9 @@ import type {
   MediaMetadataPatchDTO,
   UILanguage,
 } from "../types/domain";
-import { formatExistingExifDate, parseNaturalDate } from "./dateParser";
-import { buildPatch, splitNames } from "./photoDraft";
+import { formatExistingExifDate } from "./photoDate";
+import { splitNames } from "./photoDraft";
 import { photoPeople, photoPlace, uniqueNames } from "./photoFields";
-import { searchLocalPlaces, type PlaceSuggestion } from "./placeSearch";
 import { foldText } from "./text";
 
 /** One answer beside what the photo already says. */
@@ -70,43 +69,35 @@ export function draftOfAnswer(
   };
 }
 
-/** A city that Verso knows, written alone or with its region. Anything else stays as it is. */
-function knownPlace(text: string): PlaceSuggestion | null {
-  const [city, ...rest] = text.split(",").map(foldText);
-  const isSame = (place: PlaceSuggestion) =>
-    foldText(place.city) === city && rest.every((part) => foldText(place.label).includes(part));
-  return searchLocalPlaces(city).find(isSame) ?? null;
-}
-
-/** What to write in the photo, or `null` when the answers add nothing. */
+/**
+ * What to write in the photo, or `null` when the answers add nothing. `isDate` is false when Verso
+ * cannot read the date.
+ */
 export function patchOfAnswer(
   photo: MediaMetadataDTO,
   draft: AnswerDraft,
-  language: UILanguage,
+  isDate: boolean,
   whenLabel: string,
 ): MediaMetadataPatchDTO | null {
   const when = draft.when.value.trim();
-  const parsedDate = parseNaturalDate(when, language);
+  const placeText = draft.place.value.trim();
   const caption = photo.caption?.trim() ?? "";
   // "The year of the ice storm" is no date for a computer, but it says a lot.
-  const unreadableDate = when && !parsedDate ? `${whenLabel} ${when}` : "";
-  const added = [draft.story.trim(), parsedDate?.circaCaption ?? "", unreadableDate].filter(
+  const addedCaptions = [draft.story.trim(), when && !isDate ? `${whenLabel} ${when}` : ""].filter(
     (text) => text && !caption.includes(text),
   );
   const already = photoPeople(photo);
   const known = new Set(already.map(foldText));
   const others = listOfNames(draft.others).filter((name) => !known.has(foldText(name)));
-  const patch: MediaMetadataPatchDTO =
-    buildPatch({
-      // An approximate date is already among the texts to add.
-      parsedDate: parsedDate && { ...parsedDate, circaCaption: undefined },
-      place: { query: draft.place.value, chosen: knownPlace(draft.place.value) },
-      people: others.length > 0 ? uniqueNames([...already, ...others]).join(",") : "",
-      caption: added.length > 0 ? [caption, ...added].filter(Boolean).join("\n") : "",
-    }) ?? {};
   const named = draft.faces.filter(({ value }) => value.trim());
-  if (named.length > 0) {
-    patch.addedFaceRegions = named.map(({ region, value }) => ({ ...region, name: value.trim() }));
-  }
+  const patch: MediaMetadataPatchDTO = {
+    ...(when && isDate && { dateText: when }),
+    ...(placeText && { placeText }),
+    ...(others.length > 0 && { people: uniqueNames([...already, ...others]) }),
+    ...(addedCaptions.length > 0 && { addedCaptions }),
+    ...(named.length > 0 && {
+      addedFaceRegions: named.map(({ region, value }) => ({ ...region, name: value.trim() })),
+    }),
+  };
   return Object.keys(patch).length > 0 ? patch : null;
 }

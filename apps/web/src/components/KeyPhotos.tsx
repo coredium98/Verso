@@ -3,11 +3,11 @@ import { versoBridge } from "../bridge/client";
 import { useAction } from "../hooks/useAction";
 import { useEventAnswers } from "../hooks/useEventAnswers";
 import type { RunCommand } from "../hooks/usePhotoFiles";
+import { useReadDate } from "../hooks/useReadDate";
 import type { KeyPhoto, SameEventsFound } from "../hooks/useSameEvents";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ApplyMetadataBatchResultDTO, UILanguage } from "../types/domain";
-import { parseNaturalDate } from "../utils/dateParser";
 import { describeClues } from "../utils/eventClues";
 import { buildPatch, NO_PLACE } from "../utils/photoDraft";
 import { buildThumbUrl } from "../utils/thumbUrl";
@@ -78,7 +78,6 @@ export function KeyPhotos({
           event={checked.event}
           reasons={describeClues(checked.event.clues, t)}
           busy={answers.isBusy}
-          language={language}
           t={t}
           onConfirm={(choice) => void answers.confirm(checked.event, choice, goOn)}
           onRefuse={() => void answers.refuse(checked.event, goOn)}
@@ -113,6 +112,8 @@ function KeyPhotoForm({
   const [chosenPath, setChosenPath] = useState(filePath);
   const [date, setDate] = useState("");
   const [place, setPlace] = useState(NO_PLACE);
+  const wantedDate = missesDate ? date : "";
+  const typedDate = useReadDate(wantedDate, language);
   const { running, run } = useAction(onError);
   const isSaving = running !== null;
 
@@ -120,16 +121,13 @@ function KeyPhotoForm({
   const photo = photos.find((item) => item.filePath === chosenPath) ?? photos[0];
   if (!photo) return null;
 
-  const parsedDate = missesDate ? parseNaturalDate(date, language) : null;
-  // "Around 1965" also goes in the story of the photo, after what is already there.
-  const caption = [photo.caption?.trim(), parsedDate?.circaCaption].filter(Boolean).join("\n");
   const patch = buildPatch({
-    parsedDate,
+    date: wantedDate,
     place: missesPlace ? place : NO_PLACE,
     people: "",
-    caption: parsedDate?.circaCaption ? caption : "",
+    caption: "",
   });
-  const isUnclear = missesDate && date.trim().length > 0 && !parsedDate;
+  const isUnclear = wantedDate.trim().length > 0 && typedDate === null;
   const canSave = patch !== null && !isUnclear && !isSaving;
 
   const save = () =>
@@ -198,7 +196,7 @@ function KeyPhotoForm({
         {missesDate && (
           <div className="key-photo-question">
             <span>{t.studioWhenHeading}</span>
-            <DateField date={date} parsedDate={parsedDate} onChange={setDate} t={t} />
+            <DateField date={date} typedDate={typedDate} onChange={setDate} t={t} />
           </div>
         )}
         {missesPlace && (

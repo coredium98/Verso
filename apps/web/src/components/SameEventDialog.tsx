@@ -1,10 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { useAnswer } from "../hooks/useAnswer";
 import type { SameEvent } from "../hooks/useSameEvents";
-import { useSharedPlaces } from "../hooks/useSharedPlaces";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { UILanguage } from "../types/domain";
-import { eventName, placeDetail, sharedDate, type SharedDetail } from "../utils/sharedDetails";
+import { dateDetail, eventName, placeDetail, type SharedDetail } from "../utils/sharedDetails";
 import { Dialog } from "./Dialog";
 import { PhotoPicker } from "./review/PhotoPicker";
 
@@ -25,7 +24,6 @@ interface SameEventDialogProps {
   /** What the photos have in common, in words. */
   reasons: string;
   busy: boolean;
-  language: UILanguage;
   t: TranslationCatalog;
   onConfirm: (choice: EventChoice) => void;
   onRefuse: () => void;
@@ -37,7 +35,6 @@ export function SameEventDialog({
   event,
   reasons,
   busy,
-  language,
   t,
   onConfirm,
   onRefuse,
@@ -57,11 +54,13 @@ export function SameEventDialog({
     [leftOut, photos],
   );
   // Each photo that is taken out can change what the others share.
-  const answers = useSharedPlaces(
-    useMemo(() => [chosen.map(({ filePath }) => filePath)], [chosen]),
+  const { answer, isReading } = useAnswer(
+    "findSharedDetails",
+    { groups: [chosen.map(({ filePath }) => filePath)] },
+    { scope: event.groupID, change: chosen },
   );
-  const isReading = answers === null;
-  const place = answers?.[0] ?? null;
+  const shared = answer?.[0];
+  const place = shared?.place ?? null;
   // In a confirmed event, the person may have left some photos without a place on purpose.
   const waiting = isConfirmed ? new Set(event.place?.missing) : null;
   const missing = (place?.missing ?? []).filter((path) => !waiting || waiting.has(path));
@@ -73,8 +72,8 @@ export function SameEventDialog({
   const wantedPlace = clickedPlace === undefined ? proposedPlace : clickedPlace;
   const givenPlace = places.find(({ label }) => label === wantedPlace) ?? null;
 
-  const date = isConfirmed ? null : sharedDate(chosen, language);
-  const name = typedName ?? eventName(chosen, date, place);
+  const name = typedName ?? eventName(chosen, shared?.date, place);
+  const date = shared?.date && !isConfirmed ? dateDetail(shared.date) : null;
   const details = [wantsDate ? date : null, givenPlace].filter(
     (detail): detail is SharedDetail => detail !== null && detail.filePaths.length > 0,
   );

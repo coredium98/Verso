@@ -169,7 +169,7 @@ impl VersoCore {
                         patch: edit.patch,
                     })
                     .collect();
-                let group = &request.undo_group;
+                let (edits, group) = (self.rules.read_typed_text(&edits), &request.undo_group);
                 answer(self.rules.edit_photos(|library| library.apply(&edits, group))?)
             }
             "rotatePhotos" => {

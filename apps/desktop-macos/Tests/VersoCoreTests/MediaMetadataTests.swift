@@ -67,7 +67,6 @@ struct MediaMetadataTests {
 
         let patch = MediaMetadataPatch(
             exifDateString: "1954:06:15 12:00:00",
-            iptcDateString: "19540615",
             gps: GPSCoordinate(latitude: 46.8139, longitude: -71.2080),
             city: "Québec",
             state: "Québec",
@@ -125,6 +124,28 @@ struct MediaMetadataTests {
         #expect(reader.known([(photo.path, "")]).first?.metadataLoaded == false)
         #expect(reader.readAgain([photo.path]).first?.city == "Québec")
         #expect(reader.known([(photo.path, "")]).first?.city == "Québec")
+    }
+
+    @Test("Passes to the core the texts that a person typed, as the interface sends them")
+    func passesTypedTexts() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VersoTypedTexts-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let core = makeSharedCore(in: folder)
+        let photo = folder.appendingPathComponent("a.jpg")
+        try TestPicture.write(TestPicture.grid(cell: 16), to: photo)
+        try writeMetadata(MediaMetadataPatch(caption: "Au lac."), to: photo, core: core)
+
+        let sent = #"{ "dateText": "vers 1962", "placeText": "Percé", "addedCaptions": ["Il pleuvait."] }"#
+        let patch = try JSONDecoder().decode(MediaMetadataPatch.self, from: Data(sent.utf8))
+        try writeMetadata(patch, to: photo, core: core)
+
+        let written = MediaMetadataInspector.inspect(filePath: photo.path)
+        #expect(written?.captureDateRaw == "1962:01:01 12:00:00")
+        #expect(written?.city == "Percé")
+        #expect(written?.caption?.hasPrefix("Au lac.\nIl pleuvait.\n") == true)
+        #expect(written?.caption?.hasSuffix("1962") == true)
     }
 
     @Test("Reads what the .xmp file of a RAW photo says, and exports it")
