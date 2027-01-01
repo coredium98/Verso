@@ -273,10 +273,19 @@ impl PhotoIndex {
         })
     }
 
-    /// Remembers what was read from these files. Items that were not read are ignored.
+    /// Remembers what was read from these files. Items that were not read are ignored, and those of
+    /// a file that changed since: a slow reading must not replace what an edit wrote.
     pub fn save_metadata(&self, items: &[MediaMetadataDTO]) -> Result<(), String> {
         let is_read = |item: &&MediaMetadataDTO| {
-            item.metadata_loaded && !item.is_cloud_evicted && item.modified_at_unix_ms > 0
+            let has_changed = || {
+                let path = Path::new(&item.file_path);
+                let (file_size, modified_ms) = file_stat_ms(path);
+                path.exists() && !PhotoStamp::from(*item).matches(file_size, modified_ms)
+            };
+            item.metadata_loaded
+                && !item.is_cloud_evicted
+                && item.modified_at_unix_ms > 0
+                && !has_changed()
         };
         self.run(|connection| {
             let transaction = connection.transaction()?;

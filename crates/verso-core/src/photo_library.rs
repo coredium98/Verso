@@ -301,6 +301,18 @@ mod tests {
     }
 
     #[test]
+    fn a_reading_that_ends_after_an_edit_does_not_replace_it() {
+        let test = Fixture::new();
+        let files = || vec![(test.photo.clone(), String::new())];
+        let before = test.library.read(files());
+        test.write_caption("first");
+        assert_eq!(test.caption().as_deref(), Some("first"));
+
+        test.library.remember(before);
+        assert_eq!(test.library.recall(files())[0].caption.as_deref(), Some("first"));
+    }
+
+    #[test]
     fn a_sidecar_changed_by_another_program_is_read_again() {
         let mut test = Fixture::new();
         let photo = test.folder.join("a.nef");

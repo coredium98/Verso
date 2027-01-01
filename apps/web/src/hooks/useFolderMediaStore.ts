@@ -70,34 +70,37 @@ export function clearAllMediaScopeCaches(): void {
   mediaScopeCache.clear();
 }
 
-export function patchCachedMediaItems(updatedItems: MediaMetadataDTO[]): void {
-  if (updatedItems.length === 0) return;
-  const byPath = new Map(updatedItems.map((item) => [item.filePath, item]));
+/**
+ * Puts what was read in the place of what was known. The details of a folder are read in the
+ * background: an edit can be faster, so they only complete the photos that still wait for them.
+ */
+function withDetails(
+  items: MediaMetadataDTO[],
+  read: MediaMetadataDTO[],
+  source: "edit" | "background",
+): MediaMetadataDTO[] {
+  const byPath = new Map(read.map((item) => [item.filePath, item]));
+  let changed = false;
+  const next = items.map((known) => {
+    const found = byPath.get(known.filePath);
+    if (!found || (source === "background" && known.metadataLoaded !== false)) return known;
+    changed = true;
+    return { ...found, relativeFolder: known.relativeFolder ?? found.relativeFolder };
+  });
+  return changed ? next : items;
+}
 
+function patchCachedMediaItems(read: MediaMetadataDTO[], source: "edit" | "background"): void {
   for (const [key, entry] of mediaScopeCache.entries()) {
-    let touched = false;
-    const nextItems = entry.items.map((existing) => {
-      const replacement = byPath.get(existing.filePath);
-      if (!replacement) return existing;
-      touched = true;
-      return {
-        ...replacement,
-        relativeFolder: existing.relativeFolder ?? replacement.relativeFolder,
-      };
-    });
-    if (touched) {
-      const stillPending = nextItems.some((i) => i.metadataLoaded === false);
-      mediaScopeCache.set(key, {
-        items: nextItems,
-        streaming: entry.streaming && stillPending,
-      });
-    }
+    const items = withDetails(entry.items, read, source);
+    if (items === entry.items) continue;
+    mediaScopeCache.set(key, { items, streaming: entry.streaming && !isComplete(items) });
   }
 }
 
 /** Shows edited photos in every mounted view, without reading the folder again. */
 export function publishUpdatedMediaItems(updatedItems: MediaMetadataDTO[]): void {
-  patchCachedMediaItems(updatedItems);
+  patchCachedMediaItems(updatedItems, "edit");
   for (const listener of patchListeners) {
     listener(updatedItems);
   }
@@ -210,25 +213,8 @@ export function useFolderMedia(
         return;
       }
 
-      patchCachedMediaItems(event.items);
-      const byPath = new Map(event.items.map((i) => [i.filePath, i]));
-
-      setItems((prev) => {
-        let changed = false;
-        const next = prev.map((existing) => {
-          const incoming = byPath.get(existing.filePath);
-          if (!incoming) return existing;
-          changed = true;
-          return {
-            ...incoming,
-            relativeFolder: existing.relativeFolder ?? incoming.relativeFolder,
-          };
-        });
-        if (changed && !next.some((i) => i.metadataLoaded === false)) {
-          setStreamingMetadata(false);
-        }
-        return changed ? next : prev;
-      });
+      patchCachedMediaItems(event.items, "background");
+      setItems((prev) => withDetails(prev, event.items, "background"));
 
       if (event.isComplete) {
         const key = makeScopeKey(ruleID, relativeSubfolderPath);
@@ -243,20 +229,7 @@ export function useFolderMedia(
 
   useEffect(() => {
     const onPatched = (updatedItems: MediaMetadataDTO[]) => {
-      const byPath = new Map(updatedItems.map((i) => [i.filePath, i]));
-      setItems((prev) => {
-        let changed = false;
-        const next = prev.map((existing) => {
-          const replacement = byPath.get(existing.filePath);
-          if (!replacement) return existing;
-          changed = true;
-          return {
-            ...replacement,
-            relativeFolder: existing.relativeFolder ?? replacement.relativeFolder,
-          };
-        });
-        return changed ? next : prev;
-      });
+      setItems((prev) => withDetails(prev, updatedItems, "edit"));
     };
     patchListeners.add(onPatched);
     return () => {

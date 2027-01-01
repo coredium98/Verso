@@ -1,8 +1,9 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   clearAllMediaScopeCaches,
   followFiles,
+  publishUpdatedMediaItems,
   useFolderMedia,
 } from "../hooks/useFolderMediaStore";
 import { openArchive, type Archive } from "./archive";
@@ -49,5 +50,22 @@ describe("photo lists follow the disk", () => {
     await waitFor(() =>
       expect(screen.getByTestId("names").textContent?.split(" ")).toHaveLength(2),
     );
+  });
+
+  it("keeps an edit when an older reading of the folder ends after it", async () => {
+    archive = await openArchive(["a.jpg"]);
+    await archive.call("setGlobalPause", { paused: true });
+    const { ruleID } = archive;
+    const { result } = renderHook(() => useFolderMedia(ruleID, null, () => undefined));
+    await waitFor(() => expect(result.current.items[0]?.metadataLoaded).toBe(true));
+    const before = result.current.items;
+
+    const filePaths = before.map((item) => item.filePath);
+    const edit = await archive.call("applyMetadataBatch", { filePaths, patch: { rating: 3 } });
+    act(() => publishUpdatedMediaItems(edit.updatedItems ?? []));
+    expect(result.current.items[0].rating).toBe(3);
+
+    act(() => window.__VERSO_PUSH_MEDIA_BATCH__?.({ ruleID, items: before, isComplete: true }));
+    expect(result.current.items[0].rating).toBe(3);
   });
 });

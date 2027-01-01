@@ -344,6 +344,23 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("An edit stays when an older reading of the folder ends after it")
+    func keepsEdits() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            let browser = archive.browser, path = archive.path("a.jpg")
+            try await until { browser.photo(path)?.metadataLoaded == true }
+            let before = try #require(browser.photo(path))
+            browser.select([path])
+            archive.inspector.toggleFavorite()
+            try await until { browser.photo(path)?.rating == 5 }
+
+            archive.daemon.photos.batches.send(
+                MediaMetadataBatchEventDTO(ruleID: archive.ruleID, items: [before], isComplete: true)
+            )
+            #expect(browser.photo(path)?.rating == 5)
+        }
+    }
+
     @Test("The panel can be hidden, and never covers another screen")
     func hidesPanel() async throws {
         try await withArchive(["a.jpg"]) { archive in

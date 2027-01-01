@@ -18,6 +18,7 @@ All notable changes to Verso are documented in this file.
 
 ### Fixed
 
+- A change made while Verso still reads a large folder stays on the screen. An older reading could end after it and hide it for a while: a person who was just named was asked about again. The photo itself always had the change.
 - A photo that is no longer a favorite has its stars from before again. They were lost.
 - On a Mac, Verso stays in the menu bar when it starts with the session, in place of opening its window.
 
