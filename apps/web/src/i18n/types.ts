@@ -370,6 +370,12 @@ export interface TranslationCatalog {
   rotateRightTooltip: string;
   overviewDuplicatesHeading: string;
   overviewDuplicateMasterBadge: string;
+  duplicatesChooseAction: string;
+  duplicatesKeepTitle: string;
+  duplicatesKeepNote: string;
+  duplicatesKeepPhoto: string;
+  duplicatesLostDetails: string;
+  duplicatesTrashAction: string;
   loupeOpenButton: string;
   loupeShowFacesToggle: string;
   exportToolbarButton: string;

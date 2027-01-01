@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
-import type { RunCommand } from "../hooks/usePhotoFiles";
+import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useFolderSummary } from "../hooks/useFolderSummary";
 import { useFolderTodo } from "../hooks/useFolderTodo";
@@ -94,6 +94,7 @@ export function FolderOverview({
     onStatusNotice,
     onError,
   });
+  const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
   const folder = { ruleID: rule.id, relativeSubfolderPath: selectedSubfolderPath };
   const summary = useFolderSummary(folder, items, onError);
   const found = useFolderTodo({
@@ -290,6 +291,7 @@ export function FolderOverview({
         language={language}
         t={t}
         onQuickLook={onQuickLook}
+        onTrash={async (filePaths) => (await files.trash(filePaths)) !== null}
       />
     </div>
   );

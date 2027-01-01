@@ -261,6 +261,16 @@ struct PrintedDatesFolder: Decodable, Identifiable {
     var knownOrder: Order? { asksOrder && (order == .dayFirst || order == .monthFirst) ? order : nil }
 }
 
+/// What a person wrote in a photo.
+struct WrittenDetail: Decodable, Hashable {
+    enum Kind: String, Decodable {
+        case date, place, person, caption
+    }
+
+    let kind: Kind
+    let text: String
+}
+
 /// Files that show the same picture.
 struct DuplicateGroup: Decodable, Identifiable {
     struct Member: Decodable, Identifiable {
@@ -273,10 +283,19 @@ struct DuplicateGroup: Decodable, Identifiable {
         let modifiedAtUnixMs: Int64
         let isRecommendedMaster: Bool
         let sharpnessScore: Double?
+        let details: [WrittenDetail]
         var id: String { filePath }
     }
 
     let groupID: String
     let members: [Member]
     var id: String { groupID }
+
+    /// What no photo says anymore once only `kept` stay, each once. Nothing to tell when none stays.
+    func detailsLost(keeping kept: Set<String>) -> [WrittenDetail] {
+        let stays = members.filter { kept.contains($0.filePath) }
+        guard !stays.isEmpty else { return [] }
+        var known = Set(stays.flatMap(\.details))
+        return members.flatMap(\.details).filter { known.insert($0).inserted }
+    }
 }

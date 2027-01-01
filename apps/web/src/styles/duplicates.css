@@ -73,3 +73,65 @@
   white-space: nowrap;
   max-width: 180px;
 }
+
+.overview-dup-choose {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.duplicates-dialog {
+  width: 660px;
+}
+
+.duplicates-copies {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-height: calc(100vh - 300px);
+  overflow-y: auto;
+}
+
+.duplicates-copies.is-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.duplicates-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.duplicates-copy img {
+  width: 100%;
+  height: 130px;
+  object-fit: contain;
+  border-radius: 6px;
+  background-color: var(--color-bg-input);
+}
+
+.is-pair .duplicates-copy img {
+  height: 210px;
+}
+
+.duplicates-copy.is-leaving img {
+  opacity: 0.45;
+}
+
+.duplicates-copy .checkbox-label {
+  min-width: 0;
+}
+
+.duplicates-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duplicates-best {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}

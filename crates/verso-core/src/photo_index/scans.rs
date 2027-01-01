@@ -30,6 +30,18 @@ pub struct ScanInsight {
     pub sharpness_score: Option<f64>,
 }
 
+/// What a person wrote in a photo. The trash would take it away with the photo.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "kind", content = "text", rename_all = "camelCase")]
+pub enum WrittenDetail {
+    /// The day, such as `1985-07-01`, or the date as it is written when it is not a day.
+    Date(String),
+    /// The names of the place, or its position when it has no name.
+    Place(String),
+    Person(String),
+    Caption(String),
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DuplicateMember {
@@ -42,6 +54,7 @@ pub struct DuplicateMember {
     pub modified_at_unix_ms: i64,
     pub is_recommended_master: bool,
     pub sharpness_score: Option<f64>,
+    pub details: Vec<WrittenDetail>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -202,6 +215,7 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
                         modified_at_unix_ms: photo.modified_at_unix_ms,
                         is_recommended_master: rank == 0,
                         sharpness_score: *sharpness,
+                        details: written_details(photo),
                     })
                     .collect(),
             }
@@ -209,6 +223,28 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
         .collect();
     groups.sort_by_key(|group| (group.hamming_distance, Reverse(group.members.len())));
     groups
+}
+
+fn written_details(photo: &MediaMetadataDTO) -> Vec<WrittenDetail> {
+    let text = |text: &Option<String>| {
+        text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string)
+    };
+    let date = text(&photo.capture_date_raw).map(|raw| match raw.get(..10) {
+        Some(day) if day.bytes().all(|b| b.is_ascii_digit() || b == b':' || b == b'-') => {
+            day.replace(':', "-")
+        }
+        _ => raw,
+    });
+    let names = photo.place_names().join(", ");
+    let position = || {
+        let gps = photo.gps.as_ref()?;
+        Some(format!("{:.4}, {:.4}", gps.latitude, gps.longitude))
+    };
+    let place = if names.is_empty() { position() } else { Some(names) };
+    let people = photo.everyone().into_iter().map(WrittenDetail::Person);
+
+    let first = date.map(WrittenDetail::Date).into_iter().chain(place.map(WrittenDetail::Place));
+    first.chain(people).chain(text(&photo.caption).map(WrittenDetail::Caption)).collect()
 }
 
 /// Puts the copy worth keeping first: lossless, then as large as the largest one, then sharpest.
@@ -358,6 +394,31 @@ mod tests {
         assert!(members[0].is_recommended_master && !members[1].is_recommended_master);
         let json = serde_json::to_value(&found).unwrap();
         assert_eq!(json["duplicateGroups"][0]["groupID"], "dup-/album/sharp.jpg");
+    }
+
+    #[test]
+    fn tells_what_is_written_in_each_copy() {
+        let empty = photo("/album/a.jpg");
+        assert_eq!(written_details(&empty), []);
+        let written = MediaMetadataDTO {
+            capture_date_raw: Some("1985:07:01 12:00:00".into()),
+            city: Some("Québec".into()),
+            country: Some("Canada".into()),
+            people: vec!["Zoé".into(), " Ana ".into()],
+            caption: Some(" Au chalet ".into()),
+            ..photo("/album/b.jpg")
+        };
+        let found = serde_json::to_value(written_details(&written)).unwrap();
+        let expected = serde_json::json!([
+            { "kind": "date", "text": "1985-07-01" },
+            { "kind": "place", "text": "Québec, Canada" },
+            { "kind": "person", "text": "Zoé" },
+            { "kind": "person", "text": "Ana" },
+            { "kind": "caption", "text": "Au chalet" },
+        ]);
+        assert_eq!(found, expected);
+        let odd = MediaMetadataDTO { capture_date_raw: Some("été 1985".into()), ..empty };
+        assert_eq!(written_details(&odd), [WrittenDetail::Date("été 1985".into())]);
     }
 
     #[test]

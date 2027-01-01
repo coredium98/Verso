@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.52.0] - 2027-01-01
+
+### Added
+
+- **Sort the photos that look the same, on Windows too**: choose which ones to keep in the overview. The best original is already checked, Verso tells what is written only in a photo that would go away, and the others go to the Recycle Bin, where Ctrl+Z finds them.
+
+### Changed
+
+- What is written in each copy now comes from the common core: a Mac and a PC warn about the same details. The full place counts, not only its most precise name.
+
+### Fixed
+
+- On Windows, the panel of the recent activity still said "tu" in French.
+
 ## [1.51.1] - 2027-01-01
 
 ### Fixed

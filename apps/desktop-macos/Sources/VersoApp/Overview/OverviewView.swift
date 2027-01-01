@@ -30,7 +30,7 @@ struct OverviewView: View {
                 case let .event(event): EventSheet(event: event, overview: overview, text: text)
                 case let .printedDates(folder): PrintedDatesSheet(path: folder, overview: overview, text: text)
                 case .map: MapSheet(spots: overview.summary?.map ?? [], text: text, open: actions.open)
-                case let .duplicates(group): DuplicatesSheet(group: group, overview: overview, text: text, trash: actions.trash)
+                case let .duplicates(group): DuplicatesSheet(group: group, text: text, trash: actions.trash)
                 case .births:
                     BirthsSheet(people: overview.todo?.births.people ?? [], overview: overview, text: text)
                 }
@@ -368,7 +368,7 @@ private struct PlacesSection: View {
     }
 }
 
-/// Files that show the same picture. Verso only compares them.
+/// Files that show the same picture.
 private struct DuplicatesSection: View {
     let overview: FolderOverviewModel
     let text: AppText
