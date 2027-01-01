@@ -37,16 +37,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
-
-      - name: Install web dependencies
-        run: npm ci
 
       - name: Build Verso.app, the disk image and the archive
         run: ./scripts/package-dmg.sh dist.noindex

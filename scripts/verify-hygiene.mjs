@@ -4,7 +4,7 @@
  *
  * Mechanically forbids test mocks, spies, stubs, route interceptors, fake drivers,
  * committed `.DS_Store` files, committed AI models, and SemVer version drift across all 5 package manifests.
- * In the Mac app, it also forbids new web pages and icons that are not symbols of Apple.
+ * In the Mac app, it also forbids web pages and icons that are not symbols of Apple.
  */
 
 import fs from "node:fs";
@@ -44,21 +44,10 @@ const FORBIDDEN_MOCK_PATTERNS = [
 const REAL_ENGINE = path.join("apps", "web", "src", "__tests__", "archive.ts");
 const STAND_IN_ENGINE = /\bpostMessage\s*[:(]|__TAURI_INTERNALS__\s*=|\bmessageHandlers\s*:/;
 
-/**
- * The Mac app is becoming native, one screen at a time (docs/adr/0004-native-mac-interface.md).
- * Only these files may still use a web page. A file leaves the list with its web page and never
- * comes back. When the list is empty, the Mac app has no web page.
- */
+/** The Mac app has no web page (docs/adr/0004-native-mac-interface.md), and its bundle no web file. */
 const MAC_SOURCES = path.join("apps", "desktop-macos", "Sources");
-const WEB_LEFT_ON_MAC = new Set(
-  [
-    "VersoApp/BridgeRouter.swift",
-    "VersoApp/WebSheets.swift",
-    "VersoApp/WebWindowController.swift",
-    "VersoSystem/Window/VersoAssetSchemeHandler.swift",
-    "VersoSystem/Window/VersoWebView.swift",
-  ].map((file) => path.join(MAC_SOURCES, ...file.split("/"))),
-);
+const MAC_TESTS = path.join("apps", "desktop-macos", "Tests");
+const MAC_BUNDLE = path.join("scripts", "bundle-app.sh");
 const WEB_PAGE = /\bimport\s+(\w+\s+)?(WebKit|JavaScriptCore)\b|\bWK[A-Z]\w+|\bWebPage\b/;
 
 /** Every icon of the Mac app is a symbol of Apple, named in this file only. */
@@ -113,16 +102,14 @@ for (const file of allFiles) {
 
   const content = fs.readFileSync(file, "utf8");
   const lines = content.split("\n");
-  if (rel.startsWith(MAC_SOURCES + path.sep)) {
+  const isTest = rel.startsWith(MAC_TESTS + path.sep);
+  if (isTest || rel.startsWith(MAC_SOURCES + path.sep)) {
     const code = lines.map((line) => line.replace(/^\s*\/\/.*|\s\/\/ .*/, ""));
-    const webLine = code.findIndex((line) => WEB_PAGE.test(line));
-    if (webLine >= 0 && !WEB_LEFT_ON_MAC.has(rel)) {
-      violations.push(`${rel}:${webLine + 1}: a web page in the Mac app; use AppKit or SwiftUI`);
-    } else if (webLine < 0 && WEB_LEFT_ON_MAC.has(rel)) {
-      violations.push(`${rel}: has no web page anymore; remove it from WEB_LEFT_ON_MAC`);
-    }
     code.forEach((line, idx) => {
-      if (rel !== MAC_SYMBOLS && OTHER_ICON.test(line)) {
+      if (WEB_PAGE.test(line)) {
+        violations.push(`${rel}:${idx + 1}: a web page in the Mac app; use AppKit or SwiftUI`);
+      }
+      if (!isTest && rel !== MAC_SYMBOLS && OTHER_ICON.test(line)) {
         violations.push(`${rel}:${idx + 1}: an icon outside Symbol.swift; use a symbol of Apple`);
       }
     });
@@ -173,10 +160,8 @@ for (const [label, ver] of [
   }
 }
 
-for (const file of WEB_LEFT_ON_MAC) {
-  if (!fs.existsSync(path.join(ROOT, file))) {
-    violations.push(`${file}: is gone; remove it from WEB_LEFT_ON_MAC`);
-  }
+if (/apps\/web|npm/.test(fs.readFileSync(path.join(ROOT, MAC_BUNDLE), "utf8"))) {
+  violations.push(`${MAC_BUNDLE}: the Mac app must not contain the web interface`);
 }
 
 if (violations.length > 0) {
@@ -190,6 +175,4 @@ if (violations.length > 0) {
 console.log(
   `Verified ${allFiles.length} files: 0 mocks, 0 .DS_Store files, and SemVer v${rootVersion} synchronized across all 5 manifests.`,
 );
-console.log(
-  `Mac app: every icon is a symbol of Apple, and ${WEB_LEFT_ON_MAC.size} files still use a web page.`,
-);
+console.log("Mac app: no web page, and every icon is a symbol of Apple.");

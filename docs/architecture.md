@@ -1,6 +1,6 @@
 # Architecture
 
-Verso has one interface (React), one shared core (Rust) and one thin host per system (Swift on macOS, Tauri on Windows). Rules that do not depend on a system are written once, in the core: see [ADR 0003](adr/0003-shared-rust-core.md). The Mac app is moving to its own native interface, one screen at a time: see [ADR 0004](adr/0004-native-mac-interface.md).
+Verso has one shared core (Rust) and one interface per system: AppKit and SwiftUI on the Mac, React in a Tauri window on Windows. Rules that do not depend on a system are written once, in the core: see [ADR 0003](adr/0003-shared-rust-core.md). The Mac app has no web page: see [ADR 0004](adr/0004-native-mac-interface.md).
 
 ## Module boundaries
 
@@ -15,15 +15,16 @@ Verso has one interface (React), one shared core (Rust) and one thin host per sy
    - `DirectoryTreeWatcher`: subscribes to macOS kernel `FSEvents` (`kFSEventStreamCreateFlagFileEvents`) on a utility dispatch queue. Idle CPU usage is 0.0%.
 
 4. **`VersoApp` (`apps/desktop-macos/Sources/VersoApp`)**
-   Runs as a lightweight menu bar accessory (`NSStatusItem`). `WebWindowController` serves the compiled React frontend over an internal `WKURLSchemeHandler` (`verso://app/index.html`) without opening any localhost network port. The toolbar, the sidebar, the menus, the photos, the panel that describes them (`Inspector/`), the overview of a folder (`Overview/`) and its organization (`Organize/`) are native: `WindowModel` holds what the interface publishes with `updateWindow`, and every choice goes back to the interface as a `NativeMenuAction`. The list of actions of a folder is written once, in `apps/web/src/utils/windowState.ts`, for both systems. When the user closes the window, `WebWindowController` unregisters script handlers and releases the `WKWebView`, terminating WebKit content and GPU helper processes immediately.
-   `Photos/` is the Photos screen: `PhotoBrowser` holds what is shown and chosen, asks the core for the order (`viewPhotos`), and tells `PhotoGrid` and `PhotoList`. `MainContentController` shows the photos, the overview, or the web page for the screens that are not native yet. `WindowModel.screen` decides which one.
-   `WebSheets` shows the dialogs of the interface as real sheets of macOS: React opens a page with `window.open` (`apps/web/src/utils/nativeSheet.ts`) and draws the dialog in it. File choosers are sheets too.
+   Runs as a lightweight menu bar accessory (`NSStatusItem`). `MainWindowController` owns the window and the open folder, and asks the core for every change. `WindowModel` is what the sidebar, the toolbar and the menus show. `WatchedLibrary` is what the core answers about the folders and the albums. Closing the window releases all of it.
+   - `Photos/` is the Photos screen: `PhotoBrowser` holds what is shown and chosen, asks the core for the order (`viewPhotos`), and tells `PhotoGrid` and `PhotoList`. `Inspector/` is the panel that describes the photos, `Overview/` the overview of a folder and `Organize/` its organization. `NoFolderView` is shown before the first folder. `WindowModel.screen` decides which one `MainContentController` shows.
+   - `FolderCommands` and `PhotoCommands` run what a person chooses in a menu, the toolbar or the sidebar. What needs an answer opens a sheet of `Dialogs/`. Each sheet has a model that talks to the core, and a view.
+   - Every text is in `AppText` and its extensions, in French and in English. Every icon is a symbol of Apple, in `Symbol.swift`.
 
 5. **Windows host (`apps/desktop-tauri`)**
-   A Tauri 2 window around the same interface and core. `folder_watcher.rs` tells the core what changed in the watched folders, `thumbnail_protocol.rs` answers `verso://thumb` with a few threads that serve the latest request first, and `tray.rs` keeps Verso near the clock after its window is closed. HEIC, camera RAW and text recognition come from Windows itself, in `crates/verso-core/src/system_media.rs`. The words that change on Windows are in `apps/web/src/i18n/windows.ts`.
+   A Tauri 2 window around the React interface and the same core. `folder_watcher.rs` tells the core what changed in the watched folders, `thumbnail_protocol.rs` answers `verso://thumb` with a few threads that serve the latest request first, and `tray.rs` keeps Verso near the clock after its window is closed. HEIC, camera RAW and text recognition come from Windows itself, in `crates/verso-core/src/system_media.rs`. The words that change on Windows are in `apps/web/src/i18n/windows.ts`.
 
 6. **`@verso/web` (`apps/web`)**
-   React 19 + TypeScript workbench styled with named CSS custom properties (`apps/web/src/styles/tokens.css`). Components never access WebKit globals directly; all commands and state subscriptions go through `apps/web/src/bridge/client.ts`. Only `nativeSheet.ts` looks for the `sheet` handler, which exists only in the Mac app. Every dialog uses `components/Dialog.tsx`.
+   React 19 + TypeScript workbench styled with named CSS custom properties (`apps/web/src/styles/tokens.css`). The interface of Windows. All commands and state subscriptions go through `apps/web/src/bridge/client.ts`. Every dialog uses `components/Dialog.tsx`.
 
 ## Watched folders
 

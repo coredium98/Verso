@@ -11,9 +11,6 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
 cd "${ROOT_DIR}"
 
-echo "Building web UI..."
-npm run build
-
 echo "Building the shared Rust core..."
 "${ROOT_DIR}/scripts/build-core.sh"
 
@@ -23,13 +20,12 @@ echo "Building ${APP_NAME} macOS daemon (release)..."
 BIN_PATH="$(swift build -c release --show-bin-path)/${APP_NAME}"
 
 rm -rf "${APP_BUNDLE}"
-mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}/web"
+mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 cp "${ROOT_DIR}/apps/desktop-macos/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
 cp -R "${ROOT_DIR}/apps/desktop-macos/Resources/"*.lproj "${RESOURCES_DIR}/"
-cp -R "${ROOT_DIR}/apps/web/dist/"* "${RESOURCES_DIR}/web/"
 
 cp -R "${ROOT_DIR}/.cache/exiftool/macos" "${RESOURCES_DIR}/exiftool"
 

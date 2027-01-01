@@ -48,7 +48,7 @@ Designed for both automated media folders and large family photo digitization ar
 - **One list, "To do"**: Impossible dates, printed dates, events, faces, birth years, suggestions and touch-ups, the most useful first. Each row opens its tool, and nothing moves while you work.
 - **Photos to date or to locate first**: One photo for each big event without a date or a place, the easiest one to recognize. After your answer, Verso offers it to the other photos of the event, then shows the next one.
 - **Adaptive parent & subfolder analytics**: How many photos have a date, a place, people and a story, with one click to those that have none, then top places, yearly timeline, circular people portraits, biometric face clusters, and visual duplicate groups.
-- **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no `WKWebView` in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU).
+- **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no window in memory (0.0% idle CPU).
 - **Recursive subfolder discovery & safe batch stamping**: Automatically discovers nested subfolders, shows which photos have no number yet, supports whitespace trimming, folder capitalization, multi-series organization, smart root inbox routing, and full batch Undo.
 
 ## Repository Layout
@@ -59,16 +59,16 @@ Verso/
 ├── package.json                       # Workspace scripts (lint, typecheck, test, build, hygiene)
 ├── Makefile                           # Unified developer commands (make check, make install)
 ├── apps/
-│   ├── web/                           # React 19 + TypeScript workbench UI (Vite + Vitest)
-│   │   ├── src/bridge/                # Transport-agnostic IPC client (WKWebView & Tauri)
+│   ├── web/                           # Interface of Windows: React 19 + TypeScript (Vite + Vitest)
+│   │   ├── src/bridge/                # Client of the Tauri host
 │   │   ├── src/components/            # Overview, Studio, People Clusters, Loupe, Export, Settings
 │   │   ├── src/i18n/                  # Bilingual EN / FR catalogs with parity tests
-│   │   ├── src/styles/                # macOS 27 Liquid Glass & Windows 11 Fluent tokens
-│   │   └── src/utils/                 # Date parser, voice story parser, window state
+│   │   ├── src/styles/                # Windows 11 Fluent tokens
+│   │   └── src/utils/                 # Date parser, voice story parser
 │   ├── desktop-macos/                 # Native Swift 6 macOS app & tests
 │   │   ├── Sources/VersoMetadata/     # ImageIO EXIF/IPTC/XMP, Vision and ArcFace analysis, OCR, export
 │   │   ├── Sources/VersoSystem/       # Watched folders (FSEvents, permissions), on-device Speech dictation
-│   │   ├── Sources/VersoApp/          # Menu bar daemon, verso://thumb cache & WKWebView bridge
+│   │   ├── Sources/VersoApp/          # Native interface: window, sheets, menus, menu bar
 │   │   └── Tests/VersoCoreTests/      # Zero-mock Swift Testing unit & integration suite
 │   └── desktop-tauri/                 # Rust + Tauri 2 host (Windows)
 ├── crates/
@@ -114,7 +114,7 @@ make install
 ### Development Commands
 
 ```bash
-npm run dev            # Start Vite UI preview in browser
+npm run dev            # Start the interface of Windows in a browser
 make core              # Build the shared Rust core and fetch ExifTool (needed before swift build)
 make check             # Run hygiene, format, lint, typecheck, web, Rust, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app

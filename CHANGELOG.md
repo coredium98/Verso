@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.50.0] - 2027-01-01
+
+### Changed
+
+- **The Mac app is now entirely made by macOS itself: no web page is left in it.** The last dialogs are sheets of the window: rename, move, albums, export, crop and straighten, colors, faces, "Who is it?" and its answers, sorting the photos of a folder, and joining series. So are the first screen, before any folder, and the search for a new version.
+  - After you add a folder, one sheet offers everything that can be tidied, in place of up to three dialogs in a row.
+  - An export shows how far it is, and can be stopped.
+  - Verso opens with the folder and the tab of the last time.
+  - After a photo goes to the trash, the next one is chosen.
+  - A photo that changes its name stays chosen, also after "Undo".
+  - The menus no longer act on the window while a sheet asks for an answer.
+- Windows keeps its interface, without what was only for the Mac.
+- The message about a new version only opens a page of the Verso project.
+
 ## [1.49.0] - 2026-12-31
 
 ### Changed
