@@ -174,8 +174,10 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item.title = daemon.folders.state.isGloballyPaused ? text.resumeWatching : text.pauseWatching
         case #selector(toggleMenuBarIcon):
             item.state = daemon.folders.state.showMenuBarExtra ? .on : .off
-        case #selector(newSubfolder), #selector(find):
-            return !daemon.folders.state.folders.isEmpty
+        case #selector(newSubfolder):
+            return isOpen && windowController.canCreateSubfolder
+        case #selector(find):
+            return isOpen && (model.showsPhotos || model.screen == .organize || model.screen == .overview)
         case #selector(undo):
             item.title = isEditingText ? text.undo : text.undoLastAction
             return isEditingText || windowController.canUndo
@@ -187,12 +189,12 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             return isOpen
         case #selector(toggleInspector):
             item.title = model.isInspectorVisible ? text.hideInspector : text.showInspector
-            return isOpen
+            return isOpen && model.hasInspector
         case #selector(toggleFullScreen):
             item.title = windowController.isFullScreen ? text.exitFullScreen : text.enterFullScreen
             return isOpen
         case #selector(quickLook):
-            return isOpen && (model.screen == .page || windowController.canRun(.quickLook))
+            return isOpen && windowController.canQuickLook
         case #selector(selectLayout):
             let isShown = item.representedObject as? PhotoBrowser.Layout == windowController.browser.layout
             item.state = isOpen && model.showsPhotos && isShown ? .on : .off
@@ -223,7 +225,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func toggleWatching() { Task { await daemon.togglePause() } }
     @objc private func toggleMenuBarIcon() { Task { await daemon.toggleMenuBarExtra() } }
     @objc private func addFolder() { windowController.addFolder() }
-    @objc private func newSubfolder() { windowController.send(NativeMenuAction(.newSubfolder)) }
+    @objc private func newSubfolder() { windowController.askForSubfolder() }
     @objc private func find() { windowController.find() }
     @objc private func toggleSidebar() { windowController.toggleSidebar() }
     @objc private func toggleInspector() { windowController.toggleInspector() }

@@ -27,7 +27,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         self.windowController = windowController
         folderMenu = FolderMenu(windowController: windowController)
         photoOptions = PhotoOptionsMenu(windowController: windowController)
-        photoSearch = PhotoSearchField(browser: windowController.browser)
+        photoSearch = PhotoSearchField(windowController: windowController)
     }
 
     func beginSearch() { photoSearch.begin() }
@@ -59,7 +59,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
                 group?.selectedIndex = WindowTab.allCases.firstIndex(of: model.activeTab) ?? 0
             case Item.inspector:
                 item.toolTip = model.isInspectorVisible ? text.hideInspector : text.showInspector
-            case Item.layout, Item.options, Item.search:
+            case Item.search:
+                if #available(macOS 15, *) { item.isHidden = !canSearch }
+            case Item.layout, Item.options:
                 if #available(macOS 15, *) { item.isHidden = !canArrangePhotos }
                 let group = item as? NSToolbarItemGroup
                 group?.selectedIndex = PhotoBrowser.Layout.allCases.firstIndex(of: browser.layout) ?? 0
@@ -72,8 +74,10 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     }
 
     private var canArrangePhotos: Bool { model.showsPhotos && !browser.isLarge }
+    private var canSearch: Bool { canArrangePhotos || model.screen == .organize }
     private var backTitle: String {
-        model.openPart != nil && !browser.isLarge ? text.backToOverview : text.closePhoto
+        if browser.isLarge || model.openPart == nil { return text.closePhoto }
+        return model.activeTab == .organize ? text.backToOrganization : text.backToOverview
     }
 
     // MARK: - NSToolbarDelegate
@@ -179,9 +183,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         case Item.scan: model.selectedRule != nil
         case Item.undo: windowController.canUndo
         case Item.back: windowController.canGoBack
-        case Item.layout, Item.options, Item.search: canArrangePhotos
-        // The overview has no panel.
-        case Item.inspector: model.screen != .overview
+        case Item.layout, Item.options: canArrangePhotos
+        case Item.search: canSearch
+        case Item.inspector: model.hasInspector
         default: true
         }
     }

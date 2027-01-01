@@ -188,6 +188,22 @@ describe("the whole interface", () => {
     await waitFor(async () => expect(await archive.names()).toEqual(two));
   });
 
+  it("opens the dialogs of one subfolder for the Mac app", async () => {
+    const series = ["Lake-1", "Lake-2", "Lake-3", "Boat-1", "Boat-2"];
+    await openApp([...series.map((name) => `1978/${name}.jpg`), "1978/c.jpg", "1981/z.jpg"]);
+    const subfolder = {
+      action: "subfolderAction",
+      ruleID: archive.ruleID,
+      relativePath: "1978",
+    } as const;
+    await choose({ ...subfolder, value: "numberExisting" });
+    await screen.findByRole("button", { name: `${t.numberExistingConfirmButton} (1)` });
+    fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
+
+    await choose({ ...subfolder, value: "organizeSeries" });
+    expect(await screen.findAllByText(/Boat/)).not.toEqual([]);
+  });
+
   it("follows the menus and the sidebar of the Mac app", async () => {
     await openApp([...two, "1981/z.jpg"]);
     const { ruleID } = archive;

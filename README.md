@@ -41,7 +41,7 @@ Designed for both automated media folders and large family photo digitization ar
 - **Works with your other photo apps**: Stars and favorites use the standard `xmp:Rating` field, a RAW photo is never modified (its details go in a `.xmp` file beside it), and Photoshop files (`.psd`) are listed with the others. **Open With** lists the installed apps that open the chosen photos, the default one first, like the Finder does, and Verso shows the change as soon as that app saves.
 - **Albums and Apple Photos**: Group photos from any folder in an album without moving the files, or save a search as a smart album that stays up to date. On the Mac, **Send to Apple Photos…** adds copies with their date, place, favorite and album, and updates those that were already sent.
 - **Everyday file actions**: Rename a photo, move it to another folder, or put it in the trash from the context menu, the **Photo** menu or the keyboard (`F2`, `⌘⌫` / `Delete`), always with Undo. Sort by name or date, choose the size of the thumbnails, move with the arrow keys, play videos, and start a slideshow.
-- **All 4 Apple Finder Views**: Switch seamlessly between **Icons**, **List**, **Columns (Miller)**, and **Gallery** views across both Photos and Organization tabs.
+- **All 4 Apple Finder Views**: Switch seamlessly between **Icons**, **List**, **Columns (Miller)**, and **Gallery** views in the Photos tab, and in the Organization tab on Windows.
 
 ### Folder Overview (`Aperçu`) & Automated Organization (`Organisation`)
 
@@ -49,7 +49,7 @@ Designed for both automated media folders and large family photo digitization ar
 - **Photos to date or to locate first**: One photo for each big event without a date or a place, the easiest one to recognize. After your answer, Verso offers it to the other photos of the event, then shows the next one.
 - **Adaptive parent & subfolder analytics**: How many photos have a date, a place, people and a story, with one click to those that have none, then top places, yearly timeline, circular people portraits, biometric face clusters, and visual duplicate groups.
 - **Zero idle overhead**: While running in the macOS menu bar, Verso keeps no `WKWebView` in memory (~12 MB native Swift daemon, 0 GPU helper processes, 0.0% idle CPU).
-- **Recursive subfolder discovery & safe batch stamping**: Automatically discovers nested subfolders, displays individual photo grids with `Numbered` / `Unnumbered` status badges, supports whitespace trimming, folder capitalization, multi-series organization, smart root inbox routing, and full batch Undo.
+- **Recursive subfolder discovery & safe batch stamping**: Automatically discovers nested subfolders, shows which photos have no number yet, supports whitespace trimming, folder capitalization, multi-series organization, smart root inbox routing, and full batch Undo.
 
 ## Repository Layout
 

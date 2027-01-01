@@ -178,8 +178,8 @@ export function RuleWorkbench({
         onOpenRootInbox={onOpenRootInbox}
       />
 
-      {activeTab === "studio" || (activeTab === "overview" && hasNativeToolbar()) ? (
-        // The Mac app draws the overview itself. The dialogs of its photos are still here.
+      {activeTab === "studio" || hasNativeToolbar() ? (
+        // The Mac app draws every screen itself. The dialogs of its photos are still here.
         studio(rule, selectedSubfolderPath)
       ) : activeTab === "overview" ? (
         <FolderOverview

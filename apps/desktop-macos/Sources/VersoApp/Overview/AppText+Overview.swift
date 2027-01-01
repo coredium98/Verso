@@ -3,7 +3,7 @@ import Foundation
 /// The texts of the overview of a folder, and of the tools of its list.
 extension AppText {
     /// `#` is the number. In French, zero is singular.
-    private func count(_ number: Int, _ english: (String, String), _ french: (String, String)) -> String {
+    func count(_ number: Int, _ english: (String, String), _ french: (String, String)) -> String {
         let form = isEnglish ? (number == 1 ? english.0 : english.1) : (number < 2 ? french.0 : french.1)
         return form.replacingOccurrences(of: "#", with: number.formatted(.number.locale(locale)))
     }
@@ -20,6 +20,7 @@ extension AppText {
         }
     }
     var backToOverview: String { text("Back to Overview", "Retour à l'aperçu") }
+    var backToOrganization: String { text("Back to Organization", "Retour à l'organisation") }
 
     // Figures
     var figures: String { text("What the Photos Tell", "Ce que disent les photos") }

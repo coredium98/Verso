@@ -266,7 +266,8 @@ final class PhotoBrowser {
             // The photos of an album come from many folders, and are shown together.
             groupsFolders: layout == .grid && !source.isAlbum,
             slice: source.part?.slice,
-            among: source.part?.among
+            among: source.part?.among,
+            onlyUnnumbered: source.part?.isUnnumbered == true
         )
     }
 

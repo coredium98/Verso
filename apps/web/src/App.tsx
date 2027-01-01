@@ -128,7 +128,6 @@ export function App() {
           ? windowSubtitle(selectedRule, selectedSubfolderPath, t)
           : "",
       activeTab,
-      isInspectorVisible: !inspector.isCollapsed,
       isEditingText,
       selectedFolderID:
         selectedAlbum?.id ??
@@ -137,7 +136,6 @@ export function App() {
     });
   }, [
     activeTab,
-    inspector.isCollapsed,
     isEditingText,
     selectedAlbum,
     selectedRule,
@@ -301,7 +299,7 @@ export function App() {
   };
 
   const hasOpenFolder = Boolean(selectedRule || selectedAlbum);
-  const showsNativeScreen = hasNativeToolbar() && hasOpenFolder && activeTab !== "organize";
+  const showsNativeScreen = hasNativeToolbar() && hasOpenFolder;
   useNativeMessage("error", hasNativeToolbar() ? error : null, () => void dismissError());
   useNativeMessage("notice", showsNativeScreen ? notice?.message : null, () => setNotice(null));
 
@@ -328,22 +326,21 @@ export function App() {
         runFolderAction(action, rule);
       }
     },
+    runSubfolderAction: (action, ruleID, relativePath) => {
+      if (action === "organizeSeries") return setSeriesTarget({ ruleID, relativePath });
+      void cleanups.request(action, ruleID, relativePath);
+    },
     search: focusSearch,
     newSubfolder: () => {
       setActiveTab("organize");
       setSelectedSubfolderPath(null);
       setNewFolderTrigger((count) => count + 1);
     },
-    toggleInspector: inspector.toggle,
     toggleSettings: () => setIsSettingsOpen((isOpen) => !isOpen),
     checkForUpdates: () => void checkForUpdatesNow(),
     undo: () => void undoLatestAction(),
     scanOpenFolder:
       selectedRule && !selectedAlbum ? () => void scanFolder(selectedRule.id) : undefined,
-    quickLook: () => {
-      const record = selectedRecord ?? recentActivity[0];
-      if (record) quickLook(record.destinationPath);
-    },
     // In the studio, Space opens the photo.
     quickLookWithSpace:
       selectedRecord && activeTab !== "studio"
@@ -510,7 +507,7 @@ export function App() {
 
       {/* Beside the photos, the panel on the right describes the chosen photo instead. */}
       {!inspector.isCollapsed &&
-        !showsNativeScreen &&
+        !hasNativeToolbar() &&
         !(hasOpenFolder && activeTab === "studio") && (
           <>
             <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
@@ -601,11 +598,10 @@ export function App() {
           t={t}
           onClose={() => setSeriesTarget(null)}
           onSelectActiveSeries={(prefix) => {
-            const defaultPrefix = seriesFolder.detectedPrefix || seriesFolder.folderName;
             void saveSubfolderSettings({
               ruleID: seriesRule.id,
               relativePath: seriesFolder.relativePath,
-              customPrefix: prefix === defaultPrefix ? "" : prefix,
+              customPrefix: prefix,
               isPaused: seriesFolder.isPaused,
               counterScopeOverride: seriesFolder.counterScopeOverride,
             });

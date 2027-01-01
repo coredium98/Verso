@@ -1,13 +1,17 @@
 import AppKit
 
-/// The search of the toolbar. It proposes the people, the places and the dates of the folder.
+/// The search of the toolbar. For the photos, it proposes the people, the places and the dates of the folder.
 @MainActor
 final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
-    private let browser: PhotoBrowser
+    private unowned let windowController: WebWindowController
+    private var browser: PhotoBrowser { windowController.browser }
+    private var organize: OrganizeModel { windowController.organize }
+    private var findsSubfolders: Bool { windowController.model.screen == .organize }
+    private var words: String { findsSubfolders ? organize.search : browser.search.text }
     private weak var item: NSSearchToolbarItem?
 
-    init(browser: PhotoBrowser) {
-        self.browser = browser
+    init(windowController: WebWindowController) {
+        self.windowController = windowController
     }
 
     func makeItem(_ identifier: NSToolbarItem.Identifier, text: AppText) -> NSToolbarItem {
@@ -17,7 +21,7 @@ final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
         let field = item.searchField
         field.placeholderString = text.search
         field.delegate = self
-        field.stringValue = browser.search.text
+        field.stringValue = words
         if #available(macOS 15, *) { field.suggestionsDelegate = self }
         self.item = item
         return item
@@ -25,15 +29,15 @@ final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
 
     func begin() { item?.beginSearchInteraction() }
 
-    /// Another folder starts without words. A smart album brings its own.
+    /// Another folder starts without words. A smart album brings its own, and each screen has its own.
     func update() {
-        guard let field = item?.searchField, field.stringValue != browser.search.text else { return }
-        field.stringValue = browser.search.text
+        guard let field = item?.searchField, field.stringValue != words else { return }
+        field.stringValue = words
     }
 
     func controlTextDidChange(_ notification: Notification) {
         guard let field = notification.object as? NSSearchField else { return }
-        browser.look(for: field.stringValue)
+        if findsSubfolders { organize.search = field.stringValue } else { browser.look(for: field.stringValue) }
     }
 }
 
@@ -47,7 +51,7 @@ extension PhotoSearchField: NSTextSuggestionsDelegate {
     ) {
         let text = textField.stringValue
         Task {
-            let found = text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : await browser.suggestions(for: text)
+            let found = findsSubfolders || text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : await browser.suggestions(for: text)
             guard textField.stringValue == text else { return }
             respond(NSSuggestionItemResponse(items: found.map { suggestion in
                 var item = NSSuggestionItem(representedValue: suggestion, title: suggestion.label)

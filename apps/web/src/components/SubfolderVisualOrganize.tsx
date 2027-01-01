@@ -84,7 +84,7 @@ export function SubfolderVisualOrganize({
     onSaveOverride({
       ruleID: rule.id,
       relativePath: subfolder.relativePath,
-      customPrefix: cleaned === subfolder.folderName ? "" : cleaned,
+      customPrefix: cleaned,
       isPaused: subfolder.isPaused,
       counterScopeOverride: subfolder.counterScopeOverride,
     });

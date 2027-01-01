@@ -275,7 +275,7 @@ private struct PhotoLegend: View {
     let state: LargePhotoState
 
     var body: some View {
-        if let photo = browser.largePhoto, state.isPlaying || !model.showsPhotoInspector {
+        if let photo = browser.largePhoto, state.isPlaying || !model.showsInspector {
             let details = PhotoDescription(photo: photo, text: model.text)
             let facts = [details.date, details.place, details.people].compactMap { $0 }.filter { !$0.isEmpty }
             let caption = photo.caption?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

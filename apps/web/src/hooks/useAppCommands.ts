@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 import { versoBridge } from "../bridge/client";
-import type { AlbumActionID, FolderActionID, WorkbenchTab } from "../types/domain";
+import type {
+  AlbumActionID,
+  FolderActionID,
+  SubfolderActionID,
+  WorkbenchTab,
+} from "../types/domain";
 import { hasNativeToolbar } from "../utils/platform";
 import { useLatest } from "./useLatest";
 
@@ -10,17 +15,15 @@ export interface AppCommands {
   selectFolder: (ruleID: string, relativePath: string | null, request: number) => void;
   folderAdded: (ruleID: string) => void;
   runFolderAction: (action: FolderActionID | AlbumActionID, ruleID: string) => void;
+  runSubfolderAction: (action: SubfolderActionID, ruleID: string, relativePath: string) => void;
   search: () => void;
   newSubfolder: () => void;
-  toggleInspector: () => void;
   toggleSettings: () => void;
   checkForUpdates: () => void;
   undo: () => void;
   /** Absent when no folder is open. */
   scanOpenFolder?: () => void;
-  /** Shows the renamed photo that is selected. Without a selection, only the menu shows the latest. */
-  quickLook: () => void;
-  /** Absent when Space belongs to something else, or when nothing is selected. */
+  /** Shows the renamed photo that is selected. Absent when Space belongs to something else, or when nothing is selected. */
   quickLookWithSpace?: () => void;
 }
 
@@ -60,8 +63,6 @@ export function useAppCommands(commands: AppCommands) {
     const stopMenu = versoBridge.onMenuAction((event) => {
       const current = latestRef.current;
       switch (event.action) {
-        case "toggleInspector":
-          return current.toggleInspector();
         case "checkForUpdates":
           return current.checkForUpdates();
         case "selectTab":
@@ -70,14 +71,10 @@ export function useAppCommands(commands: AppCommands) {
           return current.runFolderAction(event.value, event.ruleID);
         case "selectFolder":
           return current.selectFolder(event.ruleID, event.relativePath ?? null, event.request);
-        case "quickLookSelected":
-          return current.quickLook();
         case "folderAdded":
           return current.folderAdded(event.ruleID);
-        case "focusSubfolderSearch":
-          return current.search();
-        case "newSubfolder":
-          return current.newSubfolder();
+        case "subfolderAction":
+          return current.runSubfolderAction(event.value, event.ruleID, event.relativePath);
         case "undoLatestAction":
           return current.undo();
       }

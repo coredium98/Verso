@@ -60,6 +60,9 @@ pub struct FolderRuleSnapshot {
     pub auto_normalize_subfolders: bool,
     pub known_prefixes: BTreeSet<String>,
     pub direct_next_sequence_preview: String,
+    /// The files directly inside.
+    pub direct_file_count: usize,
+    pub direct_unnumbered_count: usize,
     pub root_inbox_count: usize,
     /// See `files_key`, for the files directly inside and in the folders that are not listed below.
     pub files_key: String,
@@ -220,6 +223,8 @@ impl RuleBook {
             direct_detected_prefix: root.series.first().map(|series| series.prefix.clone()),
             is_direct_pattern_auto_detected: root.is_detected,
             direct_next_sequence_preview: root.numbering.next_name(&names),
+            direct_file_count: names.iter().filter(|name| rule.media_filter.accepts(name)).count(),
+            direct_unnumbered_count: if rule.numbers("") { root.numbering.unnumbered(&names, []).len() } else { 0 },
             root_inbox_count: waiting.iter().map(|group| group.filenames.len()).sum(),
             id: rule.id,
             folder_path: rule.folder_path,
