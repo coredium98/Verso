@@ -5,6 +5,7 @@ use crate::photo_index::{
 };
 use serde_json::{json, Value};
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct Archive {
     base: PathBuf,
@@ -1538,4 +1539,29 @@ fn a_typed_text_waits_for_its_photos_and_follows_them() {
     save(&["a.jpg"], json!({}));
     save(&["a.jpg", "b.jpg"], json!({}));
     assert_eq!(drafts(), json!([]));
+}
+
+#[test]
+fn a_text_typed_while_its_photo_is_renamed_follows_it() {
+    let archive = Archive::new(&["Lac/0.jpg"]);
+    let (book, folder) = (&archive.book, archive.root.join("Lac"));
+    // The text can arrive at any moment of a rename.
+    for round in 0..40 {
+        let photo = folder.join(format!("{round}.jpg"));
+        let draft = json!({ "filePaths": [photo], "fields": { "caption": round.to_string() } });
+        let is_renamed = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !is_renamed.load(Ordering::Relaxed) {
+                    book.save_draft(serde_json::from_value(draft.clone()).unwrap()).unwrap();
+                }
+            });
+            book.rename_photo(&photo, &(round + 1).to_string());
+            is_renamed.store(true, Ordering::Relaxed);
+        });
+        let kept = serde_json::to_value(book.drafts()).unwrap();
+        let renamed = folder.join(format!("{}.jpg", round + 1));
+        assert_eq!(kept.as_array().unwrap().len(), 1, "{kept}");
+        assert_eq!(kept[0]["filePaths"], json!([renamed]));
+    }
 }

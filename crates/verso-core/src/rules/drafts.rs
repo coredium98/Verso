@@ -91,6 +91,8 @@ impl RuleBook {
 
     /// Takes the place of what was typed before for exactly these photos.
     pub(super) fn save_draft(&self, mut draft: Draft) -> Result<(), String> {
+        // In the middle of a rename, nothing says yet where the photo is: the text would stay behind.
+        let _action = lock(&self.actions);
         for path in &mut draft.file_paths {
             *path = self.place_now(path);
         }

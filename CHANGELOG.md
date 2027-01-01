@@ -18,6 +18,10 @@ All notable changes to Verso are documented in this file.
 - On a Mac, Verso reads the Contacts app only after a click on "Look" in the birth years, no longer as soon as the list opens.
 - On a Mac, the recent activity is only beside the Organization screen.
 
+### Fixed
+
+- A text typed while its photo was being renamed could stay with the old name, and disappear from the photo. It now always follows it.
+
 ## [1.46.0] - 2026-12-31
 
 ### Added
