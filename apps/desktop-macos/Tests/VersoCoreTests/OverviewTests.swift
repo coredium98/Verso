@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MapKit
 import Testing
 @testable import VersoMetadata
 @testable import VersoApp
@@ -203,5 +204,56 @@ struct OverviewTests {
             try await until { archive.browser.allPaths.count == 5 }
             #expect(try Data(contentsOf: URL(fileURLWithPath: archive.path("b.jpg"))) == original)
         }
+    }
+
+    @Test("The large map stays open while the folder changes under it")
+    func keepsLargeMap() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            func locate(_ name: String, _ latitude: Double) async {
+                _ = await archive.daemon.photos.apply(.init(
+                    filePaths: [archive.path(name)],
+                    patch: MediaMetadataPatch(gps: .init(latitude: latitude, longitude: -71.2)), undoGroupID: nil
+                ))
+            }
+            let overview = try showOverview(of: archive)
+            await locate("a.jpg", 46.8)
+            try await until { overview.summary?.map.count == 1 }
+            overview.sheet = .map
+            let window = try #require(archive.controller.window)
+            try await until { window.attachedSheet != nil }
+            let map = window.attachedSheet
+
+            await locate("b.jpg", 48.1)
+            try await until { overview.summary?.map.count == 2 }
+            #expect(window.attachedSheet === map)
+
+            for name in ["a.jpg", "b.jpg"] { try FileManager.default.removeItem(atPath: archive.path(name)) }
+            archive.browser.reload()
+            try await until { overview.summary?.photoCount == 0 && !archive.browser.isLoading }
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(window.attachedSheet === map && overview.sheet != nil)
+
+            overview.sheet = nil
+            try await until { window.attachedSheet == nil }
+        }
+    }
+
+    @Test("The map holds all the places, near the poles and far from each other too")
+    func framesPlaces() throws {
+        func spots(_ places: [(Double, Double)]) throws -> [FolderSummary.Spot] {
+            let list = places.map { ["label": "", "latitude": $0.0, "longitude": $0.1, "filePaths": ["a.jpg"]] as [String: Any] }
+            return try JSONDecoder().decode([FolderSummary.Spot].self, from: JSONSerialization.data(withJSONObject: list))
+        }
+        for places in [[(46.8, -71.2)], [(46.8, -71.2), (48.9, 2.35)], [(90, 0), (-90, 180), (0, -180)], [(85, 179)]] {
+            let spots = try spots(places)
+            let map = MKMapRect.around(spots)
+            #expect(MKMapRect.world.contains(map) && map.width > 0 && map.height > 0)
+            for spot in spots {
+                let point = MKMapPoint(spot.coordinate)
+                #expect(point.x >= map.minX && point.x <= map.maxX && point.y >= map.minY && point.y <= map.maxY)
+            }
+        }
+        // One place shows its surroundings, not the whole world.
+        #expect(MKMapRect.around(try spots([(46.8, -71.2)])).width < MKMapRect.world.width / 300)
     }
 }

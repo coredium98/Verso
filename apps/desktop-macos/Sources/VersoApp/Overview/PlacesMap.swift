@@ -1,61 +1,106 @@
+import MapKit
 import SwiftUI
 
-/// Where the photos were taken, on a drawing of the world. Nothing leaves the Mac.
+/// Where the photos were taken, on a picture of the map of Apple. Apple receives the region, never a
+/// photo. A map that moves would take the scrolling of the page away: that one is in `MapSheet`.
 struct PlacesMap: View {
+    private struct Request: Equatable {
+        let spots: [String]
+        let size: CGSize
+        let isDark: Bool
+        let attempt: Int
+    }
+
+    private enum Drawing {
+        case waiting
+        case ready(MKMapSnapshotter.Snapshot)
+        /// Most of the time, there is no connection.
+        case failed
+    }
+
+    private static let mostNames = 8
+    private static let pauseWhileResizing = Duration.milliseconds(200)
+
     let spots: [FolderSummary.Spot]
     let text: AppText
     let open: (FolderPart) -> Void
-    @State private var showsWorld = false
-    @State private var pointed: String?
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var drawing = Drawing.waiting
+    @State private var attempt = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            GeometryReader { geometry in
-                let frame = showsWorld ? Self.world : Self.frame(around: spots)
-                let scale = geometry.size.width / frame.width
-                ZStack(alignment: .topLeading) {
-                    Canvas { context, _ in
-                        context.scaleBy(x: scale, y: scale)
-                        context.translateBy(x: -frame.minX, y: -frame.minY)
-                        for land in Self.lands {
-                            var outline = Path()
-                            outline.addLines(land)
-                            outline.closeSubpath()
-                            context.fill(outline, with: .style(.quaternary))
+        GeometryReader { geometry in
+            ZStack(alignment: .topLeading) {
+                switch drawing {
+                case .waiting: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .failed:
+                    VStack {
+                        Text(text.noMap).foregroundStyle(.secondary)
+                        Button(text.tryAgain) {
+                            drawing = .waiting
+                            attempt += 1
                         }
                     }
-                    .accessibilityHidden(true)
-                    let places = spots.map { spot in
-                        let point = Self.point(spot)
-                        return (spot, CGPoint(x: (point.x - frame.minX) * scale, y: (point.y - frame.minY) * scale))
-                    }
-                    ForEach(Self.names(of: places, width: geometry.size.width), id: \.id) { name in
-                        Text(name.id).font(.callout).fixedSize().position(name.center).accessibilityHidden(true)
-                    }
-                    ForEach(places, id: \.0.id) { spot, point in pin(spot).position(point) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case let .ready(snapshot): page(snapshot, width: geometry.size.width)
                 }
             }
-            .aspectRatio(2, contentMode: .fit)
-            .background(.quinary)
-            .clipShape(.rect(cornerRadius: 6))
-            .overlay(alignment: .bottomLeading) {
-                if let spot = spots.first(where: { $0.id == pointed }) {
-                    Text("\(spot.name) · \(text.photoCount(spot.filePaths.count))")
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(.regularMaterial, in: .capsule)
-                        .padding(8)
-                }
+            .task(
+                id: Request(
+                    spots: spots.map(\.id), size: geometry.size, isDark: colorScheme == .dark, attempt: attempt
+                )
+            ) {
+                await draw(geometry.size)
             }
-            Picker(text.map, selection: $showsWorld) {
-                Text(text.myPlaces).tag(false)
-                Text(text.wholeWorld).tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
         }
-        .padding(.vertical, 4)
+        .aspectRatio(2, contentMode: .fit)
+        .background(.quinary)
+        .clipShape(.rect(cornerRadius: 6))
+    }
+
+    @ViewBuilder
+    private func page(_ snapshot: MKMapSnapshotter.Snapshot, width: Double) -> some View {
+        Image(nsImage: snapshot.image).accessibilityHidden(true)
+        let places = spots.map { spot in
+            // On the Mac, the picture counts its height from the bottom.
+            let point = snapshot.point(for: spot.coordinate)
+            return (spot, CGPoint(x: point.x, y: snapshot.image.size.height - point.y))
+        }
+        ForEach(Self.names(of: places, width: width), id: \.id) { name in
+            Text(name.id)
+                .font(.callout)
+                .fixedSize()
+                .padding(.horizontal, 3)
+                .background(.background.opacity(0.75), in: .rect(cornerRadius: 4))
+                .position(name.center)
+                .accessibilityHidden(true)
+        }
+        ForEach(places, id: \.0.id) { spot, point in
+            MapPin(spot: spot, text: text, open: open).position(point)
+        }
+    }
+
+    private func draw(_ size: CGSize) async {
+        guard size.width > 0, size.height > 0 else { return }
+        try? await Task.sleep(for: Self.pauseWhileResizing)
+        guard !Task.isCancelled else { return }
+        let options = MKMapSnapshotter.Options()
+        options.mapRect = .around(spots)
+        options.size = size
+        options.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        let configuration = MKStandardMapConfiguration()
+        // The shops and the restaurants of today say nothing about old photos.
+        configuration.pointOfInterestFilter = .excludingAll
+        options.preferredConfiguration = configuration
+        let snapshot = try? await MKMapSnapshotter(options: options).start()
+        guard !Task.isCancelled else { return }
+        if let snapshot {
+            drawing = .ready(snapshot)
+        } else if case .ready = drawing {
+            // The connection was lost: the picture that is there is still good.
+        } else {
+            drawing = .failed
+        }
     }
 
     /// The names with the most photos, beside their pins, where there is room for them.
@@ -63,13 +108,13 @@ struct PlacesMap: View {
         of places: [(FolderSummary.Spot, CGPoint)], width: Double
     ) -> [(id: String, center: CGPoint)] {
         var taken = places.map { spot, point in
-            CGRect(origin: point, size: .zero).insetBy(dx: -side(of: spot) / 2, dy: -side(of: spot) / 2)
+            CGRect(origin: point, size: .zero).insetBy(dx: -spot.pinSide / 2, dy: -spot.pinSide / 2)
         }
         let font = NSFont.preferredFont(forTextStyle: .callout)
         var names: [(id: String, center: CGPoint)] = []
         for (spot, point) in places.sorted(by: { $0.0.filePaths.count > $1.0.filePaths.count }) {
             let size = (spot.name as NSString).size(withAttributes: [.font: font])
-            let distance = side(of: spot) / 2 + 4
+            let distance = spot.pinSide / 2 + 4
             let sides = [point.x + distance, point.x - distance - size.width]
             let boxes = sides.map { CGRect(x: $0, y: point.y - size.height / 2, width: size.width, height: size.height) }
             let free = boxes.first { box in
@@ -82,62 +127,81 @@ struct PlacesMap: View {
         }
         return names
     }
+}
 
-    private static let mostNames = 8
+/// The same places on a map that the person can move and enlarge.
+struct MapSheet: View {
+    let spots: [FolderSummary.Spot]
+    let text: AppText
+    let open: (FolderPart) -> Void
+    @Environment(\.dismiss) private var dismiss
 
-    private static func side(of spot: FolderSummary.Spot) -> Double {
-        min(26, 12 + log2(Double(spot.filePaths.count) + 1) * 3)
+    var body: some View {
+        VStack(spacing: 0) {
+            Map(initialPosition: .rect(.around(spots)), interactionModes: [.pan, .zoom]) {
+                ForEach(spots) { spot in
+                    Annotation(spot.name, coordinate: spot.coordinate) {
+                        MapPin(spot: spot, text: text) { part in
+                            dismiss()
+                            open(part)
+                        }
+                    }
+                }
+            }
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+            .mapControls {
+                MapZoomStepper()
+                MapScaleView()
+            }
+            .accessibilityLabel(text.map)
+            Divider()
+            Button(text.done) { dismiss() }
+                .keyboardShortcut(.defaultAction)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding()
+        }
+        .frame(width: 860, height: 600)
     }
+}
 
-    private func pin(_ spot: FolderSummary.Spot) -> some View {
-        let side = Self.side(of: spot)
-        return Button { open(.spot(name: spot.name, paths: spot.filePaths)) } label: {
+/// Opens the photos of one place.
+private struct MapPin: View {
+    let spot: FolderSummary.Spot
+    let text: AppText
+    let open: (FolderPart) -> Void
+
+    var body: some View {
+        Button { open(.spot(name: spot.name, paths: spot.filePaths)) } label: {
             Circle().fill(.tint)
-                .overlay { Circle().strokeBorder(.background, lineWidth: 2) }
-                .frame(width: side, height: side)
+                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                .shadow(radius: 1)
+                .frame(width: spot.pinSide, height: spot.pinSide)
                 .contentShape(.circle.inset(by: -6))
         }
         .buttonStyle(.plain)
-        .onHover { pointed = $0 ? spot.id : pointed == spot.id ? nil : pointed }
-        .help(spot.name)
+        .help("\(spot.name) · \(text.photoCount(spot.filePaths.count))")
         .accessibilityLabel("\(spot.name), \(text.photoCount(spot.filePaths.count))")
     }
+}
 
-    // MARK: - Drawing: one unit is one degree, from the north-west corner
-
-    private static let world = CGRect(x: 0, y: 0, width: 360, height: 180)
-
-    private static func point(_ spot: FolderSummary.Spot) -> CGPoint {
-        CGPoint(x: spot.longitude + 180, y: 90 - spot.latitude)
+extension FolderSummary.Spot {
+    /// A flat map has no poles.
+    var coordinate: CLLocationCoordinate2D {
+        .init(latitude: min(85, max(-85, latitude)), longitude: min(180, max(-180, longitude)))
     }
+    fileprivate var pinSide: Double { min(26, 12 + log2(Double(filePaths.count) + 1) * 3) }
+}
 
-    /// The part of the world that holds all the places, twice as wide as it is high.
-    private static func frame(around spots: [FolderSummary.Spot]) -> CGRect {
-        let points = spots.map(point)
-        guard let first = points.first else { return world }
-        let box = points.reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
-        let wide = box.insetBy(dx: -max(18, box.width / 4), dy: -max(10, box.height * 0.35))
-        let width = min(world.width, max(60, wide.width, wide.height * 2))
-        let size = CGSize(width: width, height: width / 2)
-        return CGRect(
-            x: min(max(0, wide.midX - size.width / 2), world.width - size.width),
-            y: min(max(0, wide.midY - size.height / 2), world.height - size.height),
-            width: size.width, height: size.height
-        )
-    }
-
-    private static let lands: [[CGPoint]] = [
-        "18 22,55 18,118 20,128 36,112 46,104 58,92 64,84 74,74 74,68 62,56 54,46 42,24 34",
-        "130 10,160 8,165 24,142 30,128 22",
-        "98 80,124 84,146 98,138 128,116 146,106 144,104 114,94 94",
-        "170 24,214 20,222 36,206 48,194 48,182 46,172 44,168 34",
-        "164 52,206 54,226 76,218 112,202 126,188 124,182 96,162 78",
-        "214 20,298 18,328 32,320 56,296 74,278 86,260 76,246 82,228 66,210 50",
-        "294 108,332 108,336 132,316 136,294 126",
-    ].map { outline in
-        outline.split(separator: ",").map { corner in
-            let values = corner.split(separator: " ").compactMap { Double($0) }
-            return CGPoint(x: values[0], y: values[1])
-        }
+extension MKMapRect {
+    /// The part of the world that holds all the places, with room for their names.
+    static func around(_ spots: [FolderSummary.Spot]) -> MKMapRect {
+        let places = spots.map { MKMapRect(origin: MKMapPoint($0.coordinate), size: MKMapSize(width: 0, height: 0)) }
+        guard let first = places.first else { return .world }
+        let box = places.dropFirst().reduce(first) { $0.union($1) }
+        // A single place shows its town and what is around it.
+        let least = MKMapRect.world.width / 1200
+        return box
+            .insetBy(dx: -max(least, box.width / 4), dy: -max(least / 2, box.height / 4))
+            .intersection(.world)
     }
 }

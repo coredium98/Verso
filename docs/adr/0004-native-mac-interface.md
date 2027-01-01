@@ -37,7 +37,7 @@ The Mac app shows a web page inside native windows, menus and sheets. The page c
 - Until step E, the web page stays hidden behind the photos and the overview. It only opens the dialogs. The two sides agree on the selection with `showPhotos`, `selectPhotos` and `updateWindow`, and the native side sends each photo that it changed.
 - The core keeps the texts that are not saved yet (`getDrafts`, `saveDraft`), so the native panel and the web page show the same ones.
 - A group of photos opened from the overview uses the Photos screen itself (`FolderPart`), with its panel, its large view and its menus. The web page no longer chooses photos on the Mac.
-- The map of the overview is a drawing that is part of the app. A map of Apple would send the region on the screen to its servers, so it needs a decision first.
+- The map of the overview is the map of Apple (decided on 2026-12-31, 1.48.0). Apple receives the region that it shows, never a photo, and the overview says so. In the page, it is a picture (`MKMapSnapshotter`), because a map that moves takes the scrolling of the page. The large map moves. Windows keeps its offline drawing.
 - `npm run hygiene` keeps the list of the Mac files that still use a web page (`WEB_LEFT_ON_MAC`). The list only gets shorter: a new web page is refused, and a file that no longer has one must leave the list. Step F is done when it is empty.
 - Every icon of the native screens is a symbol of Apple, listed in `Symbol.swift`. `SymbolTests` compares it with the list of macOS. Until step F, the web page on the Mac still draws its own icons. The icon of the app itself stays ours, because Apple forbids its symbols there.
 - The web tests need Rust and ExifTool, so they run on the Mac and Windows computers of the CI.
