@@ -178,7 +178,10 @@ export function RuleWorkbench({
         onOpenRootInbox={onOpenRootInbox}
       />
 
-      {activeTab === "overview" ? (
+      {activeTab === "studio" || (activeTab === "overview" && hasNativeToolbar()) ? (
+        // The Mac app draws the overview itself. The dialogs of its photos are still here.
+        studio(rule, selectedSubfolderPath)
+      ) : activeTab === "overview" ? (
         <FolderOverview
           rule={rule}
           albums={albums}
@@ -196,8 +199,6 @@ export function RuleWorkbench({
           onStatusNotice={onStatusNotice}
           onError={onError}
         />
-      ) : activeTab === "studio" ? (
-        studio(rule, selectedSubfolderPath)
       ) : activeSubfolder ? (
         <SubfolderVisualOrganize
           rule={rule}

@@ -97,14 +97,18 @@ final class LargePhotoController: NSViewController {
         shown = photo
         showFaces()
         let isOther = previous?.filePath != photo.filePath
-        guard isOther || previous?.modifiedAtUnixMs != photo.modifiedAtUnixMs else { return }
+        guard isOther || previous?.modifiedAtUnixMs != photo.modifiedAtUnixMs else {
+            // A photo is listed before its size is read.
+            stage.allow(longestSide: longestSide)
+            return sharpen()
+        }
         if isOther {
             stage.zoom(to: 1)
             stage.show(nil as AVPlayer?)
             // The small picture of the grid, until the large one is ready.
             let scale = view.window?.backingScaleFactor ?? 2
             let small = PhotoThumbnails.shared.ready(photo, side: Int(browser.tileSize * scale))
-            display(small, of: photo)
+            display(small)
             if previous != nil { announce(photo) }
             planSlide()
         }
@@ -134,15 +138,18 @@ final class LargePhotoController: NSViewController {
             }
             let picture = await PhotoThumbnails.shared.load(photo, side: Self.firstSide)
             guard !Task.isCancelled else { return }
-            if let picture { display(picture, of: photo) }
+            if let picture { display(picture) }
             sharpen()
             await prepareNeighbors(of: photo)
         }
     }
 
-    private func display(_ picture: NSImage?, of photo: MediaMetadataSummary) {
+    /// The one of the file that is open, in pixels. 0 until it is read.
+    private var longestSide: Int { max(shown?.pixelWidth ?? 0, shown?.pixelHeight ?? 0) }
+
+    private func display(_ picture: NSImage?) {
         let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        stage.show(image, longestSide: max(photo.pixelWidth ?? 0, photo.pixelHeight ?? 0))
+        stage.show(image, longestSide: longestSide)
     }
 
     /// So that the arrows show the next photo at once.
@@ -157,7 +164,7 @@ final class LargePhotoController: NSViewController {
     /// Reads more pixels of the file when the picture is enlarged.
     private func sharpen() {
         guard let photo = shown, photo.isLocalPhoto, stage.hasPicture else { return }
-        let most = min(max(photo.pixelWidth ?? 0, photo.pixelHeight ?? 0), Self.mostPixels)
+        let most = min(longestSide, Self.mostPixels)
         guard stage.neededPixels > stage.shownPixels, Double(most) > stage.shownPixels else { return }
         sharpening?.cancel()
         sharpening = Task {
@@ -169,7 +176,7 @@ final class LargePhotoController: NSViewController {
                 ThumbnailEncoder.picture(forFilePath: path, maxPixelSize: side)
             }.value
             guard !Task.isCancelled, let picture else { return }
-            stage.show(picture, longestSide: max(photo.pixelWidth ?? 0, photo.pixelHeight ?? 0))
+            stage.show(picture, longestSide: longestSide)
         }
     }
 

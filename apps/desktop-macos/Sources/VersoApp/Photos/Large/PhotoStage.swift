@@ -112,7 +112,13 @@ final class PhotoStage: NSView, NSMenuItemValidation {
     func show(_ picture: CGImage?, longestSide: Int?) {
         self.picture = picture
         canvas.layer?.contents = picture
-        self.longestSide = max(Double(longestSide ?? 0), shownPixels)
+        allow(longestSide: longestSide ?? 0)
+    }
+
+    /// How far the picture can be enlarged.
+    func allow(longestSide: Int) {
+        let side = max(Double(longestSide), shownPixels)
+        self.longestSide = side
         fit()
     }
 

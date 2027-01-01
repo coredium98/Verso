@@ -12,6 +12,9 @@ use std::sync::Mutex;
 /// The oldest are forgotten after that.
 const MAX_DRAFTS: usize = 300;
 
+/// The app can be late by a few renames, never by that many.
+const MAX_MOVES: usize = 1000;
+
 /// A place of the list, or what the person typed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DraftPlace {
@@ -53,13 +56,15 @@ impl Draft {
 pub(super) struct Drafts {
     store: Option<StateStore>,
     all: Mutex<Vec<Draft>>,
+    /// The latest renames, moves and undos, in their order. The app can still use the names before them.
+    moves: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl Drafts {
     pub fn new(file: Option<PathBuf>) -> Self {
         let store = file.map(StateStore::new);
         let all = store.as_ref().and_then(StateStore::load).unwrap_or_default();
-        Self { store, all: Mutex::new(all) }
+        Self { store, all: Mutex::new(all), moves: Mutex::default() }
     }
 
     fn change(&self, change: impl FnOnce(&mut Vec<Draft>)) -> Result<(), String> {
@@ -72,7 +77,29 @@ impl Drafts {
         }
     }
 
+    /// Verso can rename a photo, or undo that, while the person types.
+    fn place_now(&self, photo: &Path) -> PathBuf {
+        let mut place = photo.to_path_buf();
+        if photo.exists() {
+            return place;
+        }
+        let moves = lock(&self.moves);
+        // Another photo can have had this name before.
+        let last = moves.iter().rposition(|(from, _)| place.starts_with(from));
+        for (from, to) in last.map_or(&[][..], |last| &moves[last..]) {
+            if let Ok(inside) = place.strip_prefix(from) {
+                place = if inside.as_os_str().is_empty() { to.clone() } else { to.join(inside) };
+            }
+        }
+        place
+    }
+
     pub fn follow(&self, moves: &[(PathBuf, PathBuf)]) {
+        let mut latest = lock(&self.moves);
+        latest.extend_from_slice(moves);
+        let too_many = latest.len().saturating_sub(MAX_MOVES);
+        latest.drain(..too_many);
+        drop(latest);
         // The text is still right in memory, and is written again with the next one.
         let _ = self.change(|all| {
             let mut paths: Vec<_> = all.iter().flat_map(|draft| draft.file_paths.clone()).collect();
@@ -91,8 +118,10 @@ impl RuleBook {
 
     /// Takes the place of what was typed before for exactly these photos.
     pub(super) fn save_draft(&self, mut draft: Draft) -> Result<(), String> {
+        // In the middle of a rename, nothing says yet where the photo is: the text would stay behind.
+        let _action = lock(&self.actions);
         for path in &mut draft.file_paths {
-            *path = self.place_now(path);
+            *path = self.drafts.place_now(path);
         }
         self.drafts.change(|all| {
             let photos = draft.file_paths.iter().collect();
@@ -101,17 +130,6 @@ impl RuleBook {
                 all.push(draft);
             }
             all.drain(..all.len().saturating_sub(MAX_DRAFTS));
-        })
-    }
-
-    /// Verso can rename a photo while the person types.
-    fn place_now(&self, photo: &Path) -> PathBuf {
-        if photo.exists() {
-            return photo.to_path_buf();
-        }
-        self.read(|state| {
-            let renamed = state.recent_activity.iter().find(|record| record.original_path() == photo);
-            renamed.map_or_else(|| photo.to_path_buf(), |record| record.current_path())
         })
     }
 }

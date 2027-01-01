@@ -1096,10 +1096,6 @@ export interface WindowStateDTO {
   activeTab?: WorkbenchTab;
   isInspectorVisible?: boolean;
   isEditingText?: boolean;
-  /** How many photos the commands of the Photo menu apply to. */
-  selectedPhotoCount?: number;
-  /** One of these photos for each file format: enough to know which apps open them all. */
-  selectedFormatSamples?: string[];
   /** Empty when no folder is watched. */
   selectedFolderID?: string;
   /** The last `request` of a `selectFolder` action that this selection answers. */

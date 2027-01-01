@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -205,7 +205,15 @@ impl Engine {
         }
         .to_string();
         let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close";
-        write!(stream, "{head}\r\nContent-Length: {}\r\n\r\n{answer}", answer.len())
+        write!(stream, "{head}\r\nContent-Length: {}\r\n\r\n{answer}", answer.len())?;
+        // The test closes first, once it has read everything. Closing here right away can cut the
+        // connection before that, above all on Windows.
+        // The answer is sent: a test that already left is not an error.
+        let _ = stream
+            .shutdown(Shutdown::Write)
+            .and_then(|()| stream.set_read_timeout(Some(Duration::from_secs(5))))
+            .and_then(|()| reader.read_to_end(&mut Vec::new()));
+        Ok(())
     }
 }
 
@@ -221,6 +229,11 @@ fn main() {
     let engine = Arc::new(Engine::default());
     for stream in listener.incoming().flatten() {
         let engine = Arc::clone(&engine);
-        thread::spawn(move || engine.serve(stream));
+        thread::spawn(move || {
+            // Without this, a test only sees that its connection was cut.
+            if let Err(error) = engine.serve(stream) {
+                eprintln!("The test engine could not answer: {error}");
+            }
+        });
     }
 }

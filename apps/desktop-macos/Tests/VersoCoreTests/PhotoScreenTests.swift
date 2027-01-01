@@ -9,107 +9,8 @@ import WebKit
 @Suite("Photos screen", .serialized)
 @MainActor
 struct PhotoScreenTests {
-    private struct Archive {
-        let folder: URL
-        /// Where the core keeps its files.
-        let support: URL
-        let ruleID: String
-        let daemon: DaemonController
-        let controller: WebWindowController
-
-        @MainActor var browser: PhotoBrowser { controller.browser }
-        @MainActor var inspector: PhotoInspector { controller.inspector }
-        @MainActor var names: [String] { browser.shownPaths.map { ($0 as NSString).lastPathComponent } }
-        /// As Verso writes it: macOS has two names for its temporary folder.
-        @MainActor func path(_ name: String) -> String {
-            browser.shownPaths.first { $0.hasSuffix("/Archive/" + name) } ?? folder.path + "/" + name
-        }
-    }
-
-    /// `withPage` also runs the web interface, which still shows the dialogs.
-    private func withArchive(
-        _ files: [String], picture: CGImage = TestPicture.grid(cell: 16), withPage: Bool = false,
-        _ body: (Archive) async throws -> Void
-    ) async throws {
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VersoPhotos-\(UUID().uuidString)", isDirectory: true)
-        let folder = base.appendingPathComponent("Archive", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: base) }
-        for file in files {
-            let url = folder.appendingPathComponent(file)
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
-            )
-            try TestPicture.write(picture, to: url)
-        }
-        let support = base.appendingPathComponent("Support")
-        let daemon = DaemonController(directory: support)
-        defer { daemon.shutdown() }
-        await daemon.folders.change("setLanguage", ["language": "en"])
-        // Verso would give its own names to the photos that arrive.
-        await daemon.folders.change("setGlobalPause", ["paused": true])
-        let id = try #require(await daemon.folders.add([folder]))
-        let controller = WebWindowController(daemon: daemon)
-        withPage ? controller.makeWindow() : controller.makeWindowWithoutPage()
-        defer { controller.window?.close() }
-        controller.window?.orderBack(nil)
-        if withPage {
-            try await showPhotos(of: controller)
-        } else {
-            controller.apply(try update("""
-            { "activeTab": "studio", "selectedFolderID": "\(id)", "folders": [{
-              "id": "\(id)", "ruleID": "\(id)", "relativePath": null, "name": "Archive", "detail": "",
-              "isPaused": false, "actions": [], "children": [{
-                "id": "\(id)/B", "ruleID": "\(id)", "relativePath": "B", "name": "B", "detail": "",
-                "isPaused": false, "actions": [], "children": []
-              }]
-            }] }
-            """))
-        }
-        controller.browser.sort(by: .name, isDescending: false)
-        controller.browser.show(as: .grid)
-        try await until { controller.browser.shownPaths.count == files.count }
-        let root = try #require(daemon.folders.folder(id)?.path)
-        try await body(Archive(
-            folder: URL(fileURLWithPath: root), support: support, ruleID: id, daemon: daemon, controller: controller
-        ))
-    }
-
-    private func showPhotos(of controller: WebWindowController) async throws {
-        try await until { controller.model.selectedFolderID != nil }
-        controller.send(NativeMenuAction(.selectTab, value: "studio"))
-        try await until { controller.model.showsPhotos }
-    }
-
-    private func update(_ json: String) throws -> WindowUpdate {
-        try JSONDecoder().decode(WindowUpdate.self, from: Data(json.utf8))
-    }
-
-    private func until(
-        _ location: SourceLocation = #_sourceLocation, _ condition: () -> Bool
-    ) async throws {
-        for _ in 0..<100 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        Issue.record("It never happened", sourceLocation: location)
-    }
-
     private func isTrue(_ code: String, in page: WKWebView) async throws -> Bool {
         try await page.callAsyncJavaScript("return Boolean(\(code))", contentWorld: .page) as? Bool == true
-    }
-
-    private func find<View: NSView>(_ type: View.Type, in view: NSView?) -> View? {
-        (view as? View) ?? view?.subviews.lazy.compactMap { find(type, in: $0) }.first
-    }
-
-    private func press(_ key: String, in view: NSView) throws {
-        let event = try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: view.window?.windowNumber ?? 0, context: nil,
-            characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0
-        ))
-        view.keyDown(with: event)
     }
 
     @Test("Shows the photos folder by folder, and a list in the order of the names")
@@ -351,9 +252,30 @@ struct PhotoScreenTests {
             await archive.daemon.folders.change("renamePhoto", ["filePath": a, "name": "Rose"])
             let renamed = (a as NSString).deletingLastPathComponent + "/Rose.jpg"
             try await until { drafts.unsavedPaths == [renamed, b] }
+            #expect(drafts.unsavedPaths == [renamed, b], "Says where the text went")
             let later = PhotoDrafts(folders: archive.daemon.folders)
             await later.reload()
             #expect(later.all == drafts.all)
+        }
+    }
+
+    @Test("A text typed for several photos stays theirs when the list is read in the middle of a rename")
+    func keepsGroupTexts() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let browser = archive.browser, panel = archive.inspector, folders = archive.daemon.folders
+            let a = archive.path("a.jpg"), b = archive.path("b.jpg")
+            browser.select([a, b])
+            panel.typedCaption = "At the lake."
+            let names = String(decoding: try JSONEncoder().encode(["filePath": a, "name": "Rose"]), as: UTF8.self)
+            _ = try await folders.forward("renamePhoto", payload: names)
+            // The order is asked again before the app learns the new name.
+            browser.sort(by: .name, isDescending: true)
+            try await until { browser.selection == [b] }
+            folders.pushSnapshot()
+            let renamed = (a as NSString).deletingLastPathComponent + "/Rose.jpg"
+            try await until { archive.daemon.drafts.unsavedPaths == [renamed, b] }
+            #expect(panel.fields.isEmpty)
+            #expect(panel.waitingGroup?.fields.caption == "At the lake.")
         }
     }
 
@@ -558,6 +480,27 @@ struct PhotoScreenTests {
             stage.zoom(to: stage.largestZoom)
             try await until { stage.shownPixels == 6000 }
             #expect(stage.zoom == stage.largestZoom, "The picture changes without moving")
+        }
+    }
+
+    @Test("A photo opened before its size is read can be enlarged as far as the others", .timeLimit(.minutes(1)))
+    func sharpensNewPhoto() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            let browser = archive.browser
+            let stage = try #require(find(PhotoStage.self, in: archive.controller.window?.contentView))
+            for number in 1...3 {
+                let url = archive.folder.appendingPathComponent("scan\(number).jpg")
+                try TestPicture.write(TestPicture.stripes(width: 6000), to: url)
+                browser.reload()
+                // Not `until`: the size is read right after the name.
+                while !archive.names.contains(url.lastPathComponent) { await Task.yield() }
+                browser.select([archive.path(url.lastPathComponent)])
+                browser.enlarge(true)
+                try await until { stage.shownPixels >= 1200 }
+                stage.zoom(to: stage.largestZoom)
+                try await until { stage.shownPixels == 6000 }
+                browser.enlarge(false)
+            }
         }
     }
 

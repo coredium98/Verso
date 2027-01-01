@@ -8,10 +8,6 @@ import WebKit
 @Suite("Native window around the interface")
 @MainActor
 struct MainWindowTests {
-    private func update(_ json: String) throws -> WindowUpdate {
-        try JSONDecoder().decode(WindowUpdate.self, from: Data(json.utf8))
-    }
-
     /// A watched folder "r1" with the subfolders "1990s" and "1990s/Été".
     private let folders = """
     "folders": [{
@@ -77,25 +73,22 @@ struct MainWindowTests {
         #expect(model.selectedRule == nil)
     }
 
-    @Test("The Photo menu follows the photos that the interface chose, and leaves its keys to the text")
+    @Test("The Photo menu needs chosen photos on the screen, and leaves its keys to the text")
     func allowsPhotoActions() async throws {
-        try await withDaemon { daemon in
-            let controller = WebWindowController(daemon: daemon)
-            controller.makeWindowWithoutPage()
-            defer { controller.window?.close() }
-            controller.window?.orderBack(nil)
-            // The web interface shows no path: only the native photos can go to the Finder.
-            let native: [PhotoAction] = [.quickLook, .reveal, .removeFromAlbum, .tagFaces, .restoreColors, .splitScan]
-            let known = PhotoAction.allCases.filter { !native.contains($0) }
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let controller = archive.controller
             @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter { controller.canRun($0) } }
             #expect(allowed().isEmpty)
-            controller.apply(try update(#"{ "activeTab": "overview", "selectedPhotoCount": 1 }"#))
-            #expect(allowed() == known)
-            controller.apply(try update(#"{ "selectedPhotoCount": 2 }"#))
-            #expect(allowed() == known.filter { $0 != .rename && $0 != .crop })
+            archive.browser.select([archive.path("a.jpg")])
+            #expect(allowed() == PhotoAction.allCases.filter { $0 != .removeFromAlbum })
+            archive.browser.select([archive.path("a.jpg"), archive.path("b.jpg")])
+            let forOne: [PhotoAction] = [.rename, .crop, .tagFaces, .restoreColors, .splitScan, .removeFromAlbum]
+            #expect(allowed() == PhotoAction.allCases.filter { !forOne.contains($0) })
             controller.window?.makeFirstResponder(controller.webView)
             controller.apply(try update(#"{ "isEditingText": true }"#))
             #expect(allowed().isEmpty)
+            controller.apply(try update(#"{ "isEditingText": false, "activeTab": "organize" }"#))
+            #expect(allowed().isEmpty, "The photos are behind another screen")
         }
     }
 
@@ -145,9 +138,7 @@ struct MainWindowTests {
             let picture = FileManager.default.temporaryDirectory.appendingPathComponent("Verso-\(UUID().uuidString).jpg")
             try TestPicture.write(TestPicture.grid(cell: 16), to: picture)
             defer { try? FileManager.default.removeItem(at: picture) }
-            controller.apply(try update(
-                #"{ "selectedPhotoCount": 1, "selectedFormatSamples": ["\#(picture.path)"] }"#
-            ))
+            controller.model.choosePhotos(1, [picture.path])
             openWith.delegate?.menuNeedsUpdate?(openWith)
             #expect(validator.validateMenuItem(other))
             #expect(openWith.items.contains { ($0.representedObject as? String)?.hasSuffix("/Preview.app") == true })
@@ -223,7 +214,7 @@ struct MainWindowTests {
             let menu = NSMenu()
             let folderMenu = FolderMenu(windowController: controller)
             folderMenu.menuNeedsUpdate(menu)
-            #expect(menu.items.map(\.title) == ["Scan Now", "", "Stop Watching…"])
+            #expect(menu.items.map(\.title) == ["Scan Now", "", "Stop Watching…"], "No photo for an album")
 
             await daemon.folders.change("setLanguage", ["language": "fr"])
             #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)

@@ -192,7 +192,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item.title = windowController.isFullScreen ? text.exitFullScreen : text.enterFullScreen
             return isOpen
         case #selector(quickLook):
-            return isOpen && (!model.showsPhotos || windowController.canRun(.quickLook))
+            return isOpen && (model.screen == .page || windowController.canRun(.quickLook))
         case #selector(selectLayout):
             let isShown = item.representedObject as? PhotoBrowser.Layout == windowController.browser.layout
             item.state = isOpen && model.showsPhotos && isShown ? .on : .off
@@ -248,7 +248,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     @objc private func selectTab(_ sender: NSMenuItem) {
         guard let tab = sender.representedObject as? WindowTab else { return }
-        windowController.send(NativeMenuAction(.selectTab, value: tab.rawValue))
+        windowController.selectTab(tab)
     }
 
     @objc private func selectLayout(_ sender: NSMenuItem) {

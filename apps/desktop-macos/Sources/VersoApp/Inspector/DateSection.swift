@@ -6,7 +6,6 @@ struct DateSection: View {
     @Bindable var inspector: PhotoInspector
     let text: AppText
     let quickLook: (String) -> Void
-    @State private var isChoosingDay = false
 
     var body: some View {
         Section(text.date) {
@@ -20,36 +19,8 @@ struct DateSection: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    TextField(text.date, text: $inspector.typedDate, prompt: Text(text.datePrompt))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                    Button { isChoosingDay = true } label: { Image(symbol: .calendar) }
-                        .buttonStyle(.borderless)
-                        .help(text.chooseDate)
-                        .accessibilityLabel(text.chooseDate)
-                        .popover(isPresented: $isChoosingDay) {
-                            DayChooser(text: text) { day in
-                                inspector.typedDate = day
-                                isChoosingDay = false
-                            }
-                        }
-                }
-                hint
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            DateField(typed: $inspector.typedDate, answer: inspector.readDate, text: text)
             suggestions
-        }
-    }
-
-    @ViewBuilder private var hint: some View {
-        switch inspector.readDate {
-        case let .date(date): Text("\(date.displayLabel) · \(text.precision(date.precision))")
-        case .unreadable: Label(text.dateUnknown, symbol: .exclamationmarkTriangleFill)
-        case .nothing, .reading: Text(text.dateExamples)
         }
     }
 
@@ -61,7 +32,7 @@ struct DateSection: View {
                     label: text.unclearPrintedDate, note: text.quoted(date.evidence),
                     choices: [
                         .init(title: date.displayLabel) { inspector.typedDate = date.dateText },
-                        .init(title: day(other)) { inspector.typedDate = other },
+                        .init(title: text.day(other)) { inspector.typedDate = other },
                     ],
                     refuse: refuse
                 )
@@ -79,15 +50,48 @@ struct DateSection: View {
                 .init(title: text.use) { inspector.typedDate = neighbor.dateText },
             ])
         } else if let estimate = inspector.proposedEstimate {
-            EstimateRows(estimate: estimate, inspector: inspector, text: text, day: day, quickLook: quickLook)
+            EstimateRows(estimate: estimate, inspector: inspector, text: text, quickLook: quickLook)
+        }
+    }
+}
+
+/// Any way to write a date, or a day of the calendar, and what Verso understands.
+struct DateField: View {
+    @Binding var typed: String
+    let answer: DateReader.Answer
+    let text: AppText
+    @State private var isChoosingDay = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                TextField(text.date, text: $typed, prompt: Text(text.datePrompt))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                Button { isChoosingDay = true } label: { Image(symbol: .calendar) }
+                    .buttonStyle(.borderless)
+                    .help(text.chooseDate)
+                    .accessibilityLabel(text.chooseDate)
+                    .popover(isPresented: $isChoosingDay) {
+                        DayChooser(text: text) { day in
+                            typed = day
+                            isChoosingDay = false
+                        }
+                    }
+            }
+            hint
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// A day as the photos show it.
-    private func day(_ iso: String) -> String {
-        var photo = MediaMetadataSummary(filePath: "", filename: "", mediaKind: .photo, fileSizeBytes: 0)
-        photo.captureDateRaw = iso
-        return PhotoDescription(photo: photo, text: text).date ?? iso
+    @ViewBuilder private var hint: some View {
+        switch answer {
+        case let .date(date): Text("\(date.displayLabel) · \(text.precision(date.precision))")
+        case .unreadable: Label(text.dateUnknown, symbol: .exclamationmarkTriangleFill)
+        case .nothing, .reading: Text(text.dateExamples)
+        }
     }
 }
 
@@ -121,7 +125,6 @@ private struct EstimateRows: View {
     let estimate: DateEstimate
     let inspector: PhotoInspector
     let text: AppText
-    let day: (String) -> String
     let quickLook: (String) -> Void
 
     private static let mostPeople = 4
@@ -130,7 +133,7 @@ private struct EstimateRows: View {
         if let period = estimate.period {
             Proposal(
                 label: text.probably,
-                value: period.eventDateISO.map { text.onDay(day($0)) } ?? text.years(period.earliestYear, period.latestYear),
+                value: period.eventDateISO.map { text.onDay(text.day($0)) } ?? text.years(period.earliestYear, period.latestYear),
                 choices: [.init(title: period.eventDateISO == nil ? text.circa(period.bestYear) : text.use) {
                     inspector.typedDate = period.eventDateISO ?? text.circa(period.bestYear)
                 }],

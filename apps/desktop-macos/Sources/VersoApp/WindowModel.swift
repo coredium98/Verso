@@ -58,9 +58,6 @@ struct WindowUpdate: Decodable {
     var activeTab: WindowTab?
     var isInspectorVisible: Bool?
     var isEditingText: Bool?
-    var selectedPhotoCount: Int?
-    /// One chosen photo of each file format.
-    var selectedFormatSamples: [String]?
     var selectedFolderID: String?
     var selectionRequest: Int?
     var folders: [SidebarFolder]?
@@ -92,6 +89,8 @@ final class WindowModel {
     private(set) var albums: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
     var expandedFolderIDs: Set<String> = []
+    /// The photos that the person opened from the overview, in its place.
+    private(set) var openPart: FolderPart?
 
     /// The panel beside the photos.
     var showsPhotoInspector = true
@@ -117,26 +116,59 @@ final class WindowModel {
     /// What the actions of the toolbar and of the menu bar apply to.
     var openItem: SidebarFolder? { selectedAlbum ?? selectedRule }
 
-    /// The photos of an album, or the Photos tab of a folder.
-    var showsPhotos: Bool { selectedAlbum != nil || (selectedRule != nil && activeTab == .studio) }
+    /// What is between the sidebar and the inspector.
+    enum Screen {
+        case photos
+        case overview
+        /// The web interface draws the others.
+        case page
+    }
 
-    /// The other screens have a panel of their own, which the web interface draws.
-    var isInspectorVisible: Bool { showsPhotos ? showsPhotoInspector : showsPageInspector }
+    var screen: Screen {
+        if selectedAlbum != nil { return .photos }
+        guard selectedRule != nil else { return .page }
+        return switch activeTab {
+        case .overview: openPart == nil ? .overview : .photos
+        case .studio: .photos
+        case .organize: .page
+        }
+    }
 
-    /// What the Photos screen shows.
+    var showsPhotos: Bool { screen == .photos }
+
+    /// The overview has no panel. The web interface draws its own.
+    var isInspectorVisible: Bool {
+        switch screen {
+        case .photos: showsPhotoInspector
+        case .overview: false
+        case .page: showsPageInspector
+        }
+    }
+
+    /// The photos of the screen. The overview describes them, so they are ready when it opens some.
     var photoSource: PhotoBrowser.Source? {
-        guard showsPhotos, let open = openItem, let id = selectedFolderID else { return nil }
+        guard screen != .page, let open = openItem, let id = selectedFolderID else { return nil }
         let subfolder = Self.find(id, in: folders + albums)?.relativePath
-        return .init(ruleID: open.ruleID, relativePath: subfolder, name: open.name, isAlbum: selectedAlbum != nil)
+        return .init(
+            ruleID: open.ruleID, relativePath: subfolder, name: open.name, isAlbum: selectedAlbum != nil, part: openPart
+        )
+    }
+
+    /// Shows a part of the folder in the place of its overview, or the overview again.
+    func open(_ part: FolderPart?) {
+        guard activeTab == .overview, selectedAlbum == nil else { return }
+        openPart = part
     }
 
     func apply(_ update: WindowUpdate) {
         if let title = update.title { self.title = title }
         if let subtitle = update.subtitle { self.subtitle = subtitle }
-        if let activeTab = update.activeTab { self.activeTab = activeTab }
+        if let activeTab = update.activeTab, activeTab != self.activeTab {
+            self.activeTab = activeTab
+            openPart = nil
+        }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
         if let isVisible = update.isInspectorVisible { showsPageInspector = isVisible }
-        if let count = update.selectedPhotoCount { choosePhotos(count, update.selectedFormatSamples ?? []) }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
         if let albums = update.albums, albums != self.albums { self.albums = albums }
         // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.
@@ -170,6 +202,7 @@ final class WindowModel {
     private func select(_ id: String?) {
         guard id != selectedFolderID else { return }
         selectedFolderID = id
+        openPart = nil
         mustReveal = true
     }
 

@@ -24,7 +24,7 @@ The Mac app shows a web page inside native windows, menus and sheets. The page c
 | ---- | ---------------------------------------------------------------------------- |
 | A    | Photos: grid, list, search, filters (1.44.0), the information panel (1.45.0) |
 | B    | One photo in large (1.46.0)                                                  |
-| C    | Overview of a folder and its list "To do"                                    |
+| C    | Overview of a folder and its list "To do" (1.47.0)                           |
 | D    | Organization                                                                 |
 | E    | The other dialogs                                                            |
 | F    | `WKWebView`, `WebSheets`, `BridgeRouter` and the web files leave the Mac app |
@@ -34,9 +34,10 @@ The Mac app shows a web page inside native windows, menus and sheets. The page c
 - A new screen is drawn twice, once for each system. Its rules, its commands and their tests are written once.
 - Each interface follows the habits of its system without exceptions for the other one.
 - The texts of the native screens are in `AppText.swift` and its extensions. Each line has the French and the English, so that neither can be missing.
-- Until step E, the web page stays hidden behind the photos. It only opens the dialogs. The two sides agree on the selection with `showPhotos`, `selectPhotos` and `updateWindow`, and the native side sends each photo that it changed.
+- Until step E, the web page stays hidden behind the photos and the overview. It only opens the dialogs. The two sides agree on the selection with `showPhotos`, `selectPhotos` and `updateWindow`, and the native side sends each photo that it changed.
 - The core keeps the texts that are not saved yet (`getDrafts`, `saveDraft`), so the native panel and the web page show the same ones.
-- A group of photos opened from the overview still uses the web grid and its large view, until step C.
+- A group of photos opened from the overview uses the Photos screen itself (`FolderPart`), with its panel, its large view and its menus. The web page no longer chooses photos on the Mac.
+- The map of the overview is a drawing that is part of the app. A map of Apple would send the region on the screen to its servers, so it needs a decision first.
 - `npm run hygiene` keeps the list of the Mac files that still use a web page (`WEB_LEFT_ON_MAC`). The list only gets shorter: a new web page is refused, and a file that no longer has one must leave the list. Step F is done when it is empty.
 - Every icon of the native screens is a symbol of Apple, listed in `Symbol.swift`. `SymbolTests` compares it with the list of macOS. Until step F, the web page on the Mac still draws its own icons. The icon of the app itself stays ours, because Apple forbids its symbols there.
 - The web tests need Rust and ExifTool, so they run on the Mac and Windows computers of the CI.

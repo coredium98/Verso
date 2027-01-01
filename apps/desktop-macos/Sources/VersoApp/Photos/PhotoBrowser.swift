@@ -16,6 +16,13 @@ final class PhotoBrowser {
         /// The name of the watched folder, or of the album.
         let name: String
         let isAlbum: Bool
+        /// Only these photos of the folder.
+        var part: FolderPart?
+
+        /// Whether both show photos of the same list.
+        fileprivate func hasSameFiles(as other: Source?) -> Bool {
+            ruleID == other?.ruleID && relativePath == other?.relativePath
+        }
     }
 
     enum Layout: String, CaseIterable {
@@ -40,6 +47,8 @@ final class PhotoBrowser {
 
     private(set) var source: Source?
     private(set) var isLoading = false
+    /// The files that are new to Verso are still being read: what they miss is not known.
+    private(set) var isReadingDetails = false
     private(set) var sections: [PhotoView.Section] = []
     private(set) var counts = PhotoView.Counts()
     private(set) var selection: Set<String> = []
@@ -84,6 +93,7 @@ final class PhotoBrowser {
         let library = daemon.libraryChanges.add { [weak self] in self?.follow($0) }
         let batches = daemon.photos.batches.add { [weak self] batch in
             guard let self, batch.ruleID == source?.ruleID else { return }
+            if batch.isComplete { isReadingDetails = false }
             if update(batch.items) { planRefresh() }
         }
         let edits = daemon.photos.edits.add { [weak self] photos in
@@ -119,7 +129,13 @@ final class PhotoBrowser {
     private var folder: LibraryContents.Folder? { contents?.rules.first { $0.id == source?.ruleID } }
     private var album: LibraryContents.Album? { contents?.albums.first { $0.id == source?.ruleID } }
 
+    /// Every photo of the folder, also those that the search hides.
+    var allPaths: [String] { items.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+    var hasLocalPhotos: Bool { items.values.contains(where: \.isLocalPhoto) }
+
     var needsPermission: Bool { folder?.needsPermission == true }
+    /// The photos at the top of a folder that has subfolders.
+    var inboxCount: Int { canMovePhotos ? folder?.rootInboxCount ?? 0 : 0 }
     /// Only the photos of a folder that has subfolders can go somewhere else in it.
     var canMovePhotos: Bool { folder?.targetMode == WatchedFolders.TargetMode.subfolders.rawValue }
     /// A smart album chooses its photos itself.
@@ -134,21 +150,27 @@ final class PhotoBrowser {
             changes.send(.large)
         }
         // The filter helps to go through the folders one after the other.
-        let filter = source?.isAlbum == false && !next.isAlbum ? search.filter : .all
+        let isPart = next.part != nil || source?.part != nil
+        let filter = source?.isAlbum == false && !next.isAlbum && !isPart ? search.filter : .all
+        // A part of the folder, or the whole folder again: its photos are already known.
+        let keepsFiles = isListed && !searchesWholeFolder && next.hasSameFiles(as: source)
         source = next
-        items = [:]
+        if !keepsFiles {
+            items = [:]
+            isListed = false
+        }
         awaited = []
-        isListed = false
         isLoading = true
         searchesWholeFolder = false
         search = PhotoSearch(filter: filter)
         if let saved = album?.search { search = saved }
         show(PhotoView())
         changes.send(.options)
-        reload()
+        keepsFiles ? refresh() : reload()
     }
 
-    private func reload() {
+    /// Reads the files of the folder again.
+    func reload() {
         guard let source else { return }
         reading?.cancel()
         isReading = true
@@ -169,6 +191,7 @@ final class PhotoBrowser {
             )
             guard !Task.isCancelled, source == self.source else { return }
             items = Dictionary(list.map { ($0.filePath, $0) }) { first, _ in first }
+            isReadingDetails = list.contains { !$0.metadataLoaded }
             isListed = true
             isReading = false
             refresh()
@@ -241,7 +264,9 @@ final class PhotoBrowser {
             sort: sort,
             isDescending: isDescending,
             // The photos of an album come from many folders, and are shown together.
-            groupsFolders: layout == .grid && !source.isAlbum
+            groupsFolders: layout == .grid && !source.isAlbum,
+            slice: source.part?.slice,
+            among: source.part?.among
         )
     }
 
