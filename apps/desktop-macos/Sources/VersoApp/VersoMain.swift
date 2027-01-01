@@ -42,6 +42,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.appearance = appearance
         }
         state.preferences.accentColor.apply()
+        state.preferences.accentColor.showLogo()
         // The texts of macOS itself, such as file panels, follow at the next launch.
         if UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first != state.uiLanguage {
             UserDefaults.standard.set([state.uiLanguage], forKey: "AppleLanguages")

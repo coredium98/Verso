@@ -1,8 +1,11 @@
 // Draws the icon of Verso: the back of a print with its handwriting and its year, and a corner that
 // shows the photo.
 //
-//   swift scripts/generate-icon.swift <output.iconset>   the icon of the Mac app, for iconutil
-//   swift scripts/generate-icon.swift --windows <folder>   the icons of the Windows app
+//   swift scripts/generate-icon.swift --mac <folder>   AppIcon.iconset for iconutil, and Logos
+//   swift scripts/generate-icon.swift --windows <folder>   the icons of the Windows app, and accent
+//
+// Logos and accent hold the logo in the other colours that a person can choose. Verso shows them
+// while it is open.
 import AppKit
 import SwiftUI
 
@@ -23,9 +26,19 @@ func fill(_ context: CGContext, _ path: CGPath, _ colors: [CGColor], from start:
     context.restoreGState()
 }
 
+/// What is around the print, from top to bottom. The logo of Verso is rose.
+typealias Background = (top: UInt32, bottom: UInt32)
+let rose: Background = (0xFF8A7A, 0xF0386B)
+/// Their names are those of `AccentColor` in the core. Pink is the rose of Verso.
+let otherColors: [(name: String, background: Background)] = [
+    ("blue", (0x62B4FF, 0x0A62E0)), ("purple", (0xC98BE2, 0x8636A6)), ("red", (0xFF8070, 0xD3222C)),
+    ("orange", (0xFFBA62, 0xEC6A08)), ("yellow", (0xFFE070, 0xEFA400)), ("green", (0x92DC7C, 0x33913A)),
+    ("graphite", (0xB8B8BE, 0x626268)),
+]
+
 /// `margin` is the part of the side that stays empty around the icon. Everything is drawn in a square
 /// of 1024 points.
-func drawIcon(pixels: Int, margin: CGFloat) -> Data {
+func drawIcon(pixels: Int, margin: CGFloat, background: Background = rose) -> Data {
     let bitmap = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
@@ -45,11 +58,11 @@ func drawIcon(pixels: Int, margin: CGFloat) -> Data {
         context.saveGState()
         context.setShadow(offset: CGSize(width: 0, height: -10 * pixel), blur: 22 * pixel, color: color(0x000000, 0.28))
         context.addPath(shape)
-        context.setFillColor(color(0xF0386B))
+        context.setFillColor(color(background.bottom))
         context.fillPath()
         context.restoreGState()
     }
-    fill(context, shape, [color(0xFF8A7A), color(0xF0386B)], from: CGPoint(x: 512, y: tile.maxY), to: CGPoint(x: 512, y: tile.minY))
+    fill(context, shape, [color(background.top), color(background.bottom)], from: CGPoint(x: 512, y: tile.maxY), to: CGPoint(x: 512, y: tile.minY))
 
     context.addPath(shape)
     context.clip()
@@ -171,24 +184,46 @@ func windowsIcon(_ pictures: [(pixels: Int, png: Data)]) -> Data {
 }
 
 let arguments = CommandLine.arguments.dropFirst()
-guard let last = arguments.last, arguments.count == 1 || arguments.first == "--windows" else {
-    fputs("Usage: generate-icon.swift <output.iconset> | --windows <folder>\n", stderr)
+guard arguments.count == 2, let system = arguments.first, ["--mac", "--windows"].contains(system) else {
+    fputs("Usage: generate-icon.swift --mac <folder> | --windows <folder>\n", stderr)
     exit(1)
 }
-let output = URL(fileURLWithPath: last, isDirectory: true)
-if arguments.count == 1 {
+let output = URL(fileURLWithPath: arguments.last!, isDirectory: true)
+func makeFolder(_ name: String) throws -> URL {
+    let folder = output.appendingPathComponent(name, isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}
+
+if system == "--mac" {
+    // The margin that Apple gives to the icons of the Mac: 824 points of 1024.
+    let margin = 100.0 / 1024
+    let iconset = try makeFolder("AppIcon.iconset")
     for points in [16, 32, 128, 256, 512] {
-        // The margin that Apple gives to the icons of the Mac: 824 points of 1024.
-        let draw = { (pixels: Int) in drawIcon(pixels: pixels, margin: 100.0 / 1024) }
-        try draw(points).write(to: output.appendingPathComponent("icon_\(points)x\(points).png"))
-        try draw(points * 2).write(to: output.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
+        let draw = { (pixels: Int) in drawIcon(pixels: pixels, margin: margin) }
+        try draw(points).write(to: iconset.appendingPathComponent("icon_\(points)x\(points).png"))
+        try draw(points * 2).write(to: iconset.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
+    }
+    let logos = try makeFolder("Logos")
+    for (name, background) in otherColors {
+        try drawIcon(pixels: 512, margin: margin, background: background)
+            .write(to: logos.appendingPathComponent("\(name).png"))
     }
 } else {
     // The icons of Windows use all their place.
-    let draw = { (pixels: Int) in drawIcon(pixels: pixels, margin: 0.02) }
+    let margin = 0.02
+    let draw = { (pixels: Int) in drawIcon(pixels: pixels, margin: margin) }
     for (name, pixels) in [("32x32", 32), ("128x128", 128), ("128x128@2x", 256), ("icon", 512)] {
         try draw(pixels).write(to: output.appendingPathComponent("\(name).png"))
     }
     let sizes = [16, 24, 32, 48, 64, 128, 256]
     try windowsIcon(sizes.map { ($0, draw($0)) }).write(to: output.appendingPathComponent("icon.ico"))
+    // The small one for the title bar and near the clock, the other for the taskbar and Alt+Tab.
+    let accent = try makeFolder("accent")
+    for (name, background) in otherColors {
+        for pixels in [32, 64] {
+            try drawIcon(pixels: pixels, margin: margin, background: background)
+                .write(to: accent.appendingPathComponent("\(name)-\(pixels).png"))
+        }
+    }
 }

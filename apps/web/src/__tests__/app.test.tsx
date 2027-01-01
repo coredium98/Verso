@@ -129,6 +129,23 @@ describe("the whole interface", () => {
     expect(window.localStorage.getItem("verso.inspectorWidth")).toBe("300");
   });
 
+  it("changes its color at once, and keeps the text that is not saved yet", async () => {
+    await openApp();
+    press("2");
+    fireEvent.click((await screen.findAllByAltText("a.jpg"))[0]);
+    const date = () => screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
+    await waitFor(date);
+    fireEvent.change(date(), { target: { value: "July 1978" } });
+    press(",");
+    fireEvent.click(await screen.findByRole("radio", { name: t.accentGreen }));
+    await waitFor(() => expect(document.documentElement.dataset.accent).toBe("green"));
+    const settings = screen.getByRole("dialog", { name: t.settingsTitle });
+    fireEvent.click(within(settings).getByRole("button", { name: t.closeAction }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(date().value).toBe("July 1978");
+    expect((await snapshot()).preferences.accentColor).toBe("green");
+  });
+
   it("opens, renames and removes an album from the sidebar", async () => {
     await open([...two, "1981/z.jpg"]);
     await archive.call("createAlbum", { name: "Mamie", filePaths: await archive.pathsOf(two) });

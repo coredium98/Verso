@@ -1,6 +1,7 @@
 //! The Windows app around the shared core: a window, folder watching and the icon near the clock.
 
 mod folder_watcher;
+mod logo;
 mod thumbnail_protocol;
 mod tray;
 
@@ -68,8 +69,9 @@ fn show_window(app: &AppHandle) {
                 })
             })
             .and_then(WebviewWindowBuilder::build);
-        if let Err(error) = opened {
-            eprintln!("The window did not open: {error}");
+        match opened {
+            Ok(_) => follow_logo(&app, &app.state::<Arc<VersoDaemon>>()),
+            Err(error) => eprintln!("The window did not open: {error}"),
         }
     });
 }
@@ -88,6 +90,15 @@ fn follow_settings(app: &AppHandle, daemon: &VersoDaemon) {
 fn follow_theme(app: &AppHandle, daemon: &VersoDaemon) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.set_theme(theme(daemon.appearance()));
+    }
+}
+
+fn follow_logo(app: &AppHandle, daemon: &VersoDaemon) {
+    let Some(window) = app.get_webview_window(WINDOW) else {
+        return;
+    };
+    if let Err(error) = logo::show_on(&window, daemon.rules().host_state().preferences.accent_color) {
+        eprintln!("The logo of the window did not change: {error}");
     }
 }
 
@@ -121,10 +132,14 @@ fn dispatch(
             set_launch_at_login(app, daemon, is_enabled);
             return serde_json::to_value(daemon.rules().snapshot()).map_err(|e| e.to_string());
         }
-        ("setPreferences", _) => follow_theme(app, daemon),
+        ("setPreferences", _) => {
+            follow_theme(app, daemon);
+            follow_logo(app, daemon);
+        }
         // The answer is about the backup, and the albums changed too.
         ("restoreSettings", _) if answer.is_ok() => {
             follow_theme(app, daemon);
+            follow_logo(app, daemon);
             push(app, "__VERSO_PUSH_SNAPSHOT__", &daemon.rules().snapshot());
         }
         _ => {}

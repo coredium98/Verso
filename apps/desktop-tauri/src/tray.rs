@@ -1,13 +1,13 @@
 //! The icon of Verso near the clock. It keeps sorting photos after the window is closed, like
 //! the menu bar icon of the Mac app.
 
-use crate::{run_command, show_window};
+use crate::{logo, run_command, show_window};
 use serde_json::json;
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::AppHandle;
-use verso_core::rules::HostState;
+use verso_core::rules::{AccentColor, HostState};
 
 const ID: &str = "verso";
 
@@ -16,6 +16,7 @@ const ID: &str = "verso";
 struct Shown {
     language: String,
     is_paused: bool,
+    color: AccentColor,
 }
 
 #[derive(Default)]
@@ -52,6 +53,7 @@ impl Tray {
         let wanted = state.show_menu_bar_extra.then(|| Shown {
             language: state.ui_language.clone(),
             is_paused: state.is_globally_paused,
+            color: state.preferences.accent_color,
         });
         let Ok(mut shown) = self.0.lock() else {
             return Ok(());
@@ -64,8 +66,11 @@ impl Tray {
             Some(wanted) => {
                 let menu = menu(app, wanted)?;
                 match app.tray_by_id(ID) {
-                    Some(icon) => icon.set_menu(Some(menu))?,
-                    None => add_icon(app, &menu)?,
+                    Some(icon) => {
+                        icon.set_menu(Some(menu))?;
+                        icon.set_icon(logo::for_tray(app, wanted.color))?;
+                    }
+                    None => add_icon(app, &menu, wanted.color)?,
                 }
             }
         }
@@ -89,7 +94,7 @@ fn menu(app: &AppHandle, shown: &Shown) -> tauri::Result<Menu<tauri::Wry>> {
     )
 }
 
-fn add_icon(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
+fn add_icon(app: &AppHandle, menu: &Menu<tauri::Wry>, color: AccentColor) -> tauri::Result<()> {
     let mut icon = TrayIconBuilder::with_id(ID)
         .tooltip("Verso")
         .menu(menu)
@@ -112,8 +117,8 @@ fn add_icon(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
                 show_window(icon.app_handle());
             }
         });
-    if let Some(picture) = app.default_window_icon() {
-        icon = icon.icon(picture.clone());
+    if let Some(picture) = logo::for_tray(app, color) {
+        icon = icon.icon(picture);
     }
     icon.build(app).map(drop)
 }

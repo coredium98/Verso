@@ -41,7 +41,9 @@ pub use files::is_skipped_folder;
 pub(crate) use commands::answer;
 pub use commands::Answer;
 pub use host::{HostState, LatestAction};
-pub use model::{AppState, Appearance, FolderRule, Preferences, RecordKind, RenameRecord, SubfolderOverride};
+pub use model::{
+    AccentColor, AppState, Appearance, FolderRule, Preferences, RecordKind, RenameRecord, SubfolderOverride,
+};
 pub use problem::Problem;
 pub use questionnaire::{AnswerSource, NewQuestionnaire, WrittenQuestionnaire};
 pub use snapshot::AppSnapshot;
