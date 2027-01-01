@@ -81,7 +81,7 @@ struct MainWindowTests {
     func allowsPhotoActions() async throws {
         try await withDaemon { daemon in
             let controller = WebWindowController(daemon: daemon)
-            controller.makeWindow()
+            controller.makeWindowWithoutPage()
             defer { controller.window?.close() }
             controller.window?.orderBack(nil)
             // The web interface shows no path: only the native photos can go to the Finder.
@@ -129,7 +129,7 @@ struct MainWindowTests {
 
             let view = try #require(NSApp.mainMenu?.items[3].submenu)
             #expect(!menus.validateMenuItem(view.items[1]), "There is no window yet")
-            controller.makeWindow()
+            controller.makeWindowWithoutPage()
             defer { controller.window?.close() }
             controller.apply(try update(#"{ "activeTab": "studio", "selectedFolderID": "r1", \#(folders) }"#))
             controller.window?.orderBack(nil)
@@ -203,7 +203,7 @@ struct MainWindowTests {
     func showsState() async throws {
         try await withDaemon { daemon in
             let controller = WebWindowController(daemon: daemon)
-            controller.makeWindow()
+            controller.makeWindowWithoutPage()
             let window = try #require(controller.window)
             defer { window.close() }
 
@@ -227,5 +227,14 @@ struct MainWindowTests {
             await daemon.folders.change("setLanguage", ["language": "fr"])
             #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)
         }
+    }
+}
+
+extension WebWindowController {
+    /// The web interface also says what the window must show, whenever it is ready. A test that
+    /// says it itself runs without it.
+    func makeWindowWithoutPage() {
+        makeWindow()
+        webView?.loadHTMLString("", baseURL: nil)
     }
 }

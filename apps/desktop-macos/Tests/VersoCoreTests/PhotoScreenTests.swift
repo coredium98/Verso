@@ -45,9 +45,7 @@ struct PhotoScreenTests {
         await daemon.folders.change("setGlobalPause", ["paused": true])
         let id = try #require(await daemon.folders.add([folder]))
         let controller = WebWindowController(daemon: daemon)
-        controller.makeWindow()
-        // The page chooses the open tab itself.
-        if !withPage { controller.webView?.loadHTMLString("", baseURL: nil) }
+        withPage ? controller.makeWindow() : controller.makeWindowWithoutPage()
         defer { controller.window?.close() }
         controller.window?.orderBack(nil)
         if withPage {
