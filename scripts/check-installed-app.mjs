@@ -85,11 +85,13 @@ function lookAt(pid) {
   return JSON.parse(execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }));
 }
 
-/** The page of the window, or nothing while it opens. */
+/** The page of the window, or nothing while it opens: at first, it is empty and cannot reach Verso. */
 async function findPage() {
   const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`).catch(() => undefined);
   if (!response?.ok) return undefined;
-  return (await response.json()).find(({ type }) => type === "page");
+  const page = (await response.json()).find(({ type }) => type === "page");
+  const isReady = `document.readyState === "complete" && "__TAURI_INTERNALS__" in window`;
+  return page && (await inWindow(page, isReady)) ? page : undefined;
 }
 
 /** Runs this in the window, and gives back what it answers. */
