@@ -69,8 +69,6 @@ struct WindowUpdate: Decodable {
     var followsPhotos: Bool?
     /// Photos that the web interface chose, such as the one after a saved date.
     var selectedPhotos: [String]?
-    /// A photo fills the window.
-    var isPhotoOpen: Bool?
     /// What just happened.
     var notice: String?
     /// What went wrong.
@@ -88,7 +86,6 @@ final class WindowModel {
     private(set) var isEditingText = false
     private(set) var selectedPhotoCount = 0
     private(set) var selectedFormatSamples: [String] = []
-    private(set) var isPhotoOpen = false
     /// What just happened, for a few seconds.
     var notice: String?
     private(set) var folders: [SidebarFolder] = []
@@ -139,7 +136,6 @@ final class WindowModel {
         if let activeTab = update.activeTab { self.activeTab = activeTab }
         if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
         if let isVisible = update.isInspectorVisible { showsPageInspector = isVisible }
-        if let isPhotoOpen = update.isPhotoOpen { self.isPhotoOpen = isPhotoOpen }
         if let count = update.selectedPhotoCount { choosePhotos(count, update.selectedFormatSamples ?? []) }
         if let folders = update.folders, folders != self.folders { self.folders = folders }
         if let albums = update.albums, albums != self.albums { self.albums = albums }

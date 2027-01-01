@@ -4,6 +4,7 @@ import AppKit
 @MainActor
 final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation {
     private enum Item {
+        static let back = NSToolbarItem.Identifier("back")
         static let tabs = NSToolbarItem.Identifier("tabs")
         static let layout = NSToolbarItem.Identifier("layout")
         static let options = NSToolbarItem.Identifier("options")
@@ -43,8 +44,15 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
 
     /// Shows the current state of the interface.
     func update(_ toolbar: NSToolbar?) {
+        // The toolbar that a person customized with an earlier version does not have it.
+        if let toolbar, !toolbar.items.contains(where: { $0.itemIdentifier == Item.back }), browser.isLarge {
+            let separator = toolbar.items.firstIndex { $0.itemIdentifier == .sidebarTrackingSeparator }
+            toolbar.insertItem(withItemIdentifier: Item.back, at: separator.map { $0 + 1 } ?? 0)
+        }
         for item in toolbar?.items ?? [] {
             switch item.itemIdentifier {
+            case Item.back:
+                if #available(macOS 15, *) { item.isHidden = !browser.isLarge }
             case Item.tabs:
                 let group = item as? NSToolbarItemGroup
                 group?.selectedIndex = WindowTab.allCases.firstIndex(of: model.activeTab) ?? 0
@@ -62,13 +70,13 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         toolbar?.validateVisibleItems()
     }
 
-    private var canArrangePhotos: Bool { model.showsPhotos && !model.isPhotoOpen }
+    private var canArrangePhotos: Bool { model.showsPhotos && !browser.isLarge }
 
     // MARK: - NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            .toggleSidebar, .sidebarTrackingSeparator, Item.tabs, .flexibleSpace,
+            .toggleSidebar, .sidebarTrackingSeparator, Item.back, Item.tabs, .flexibleSpace,
             Item.layout, Item.options, Item.actions, Item.search, Item.inspector,
         ]
     }
@@ -83,6 +91,10 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
         switch identifier {
+        case Item.back:
+            let item = button(identifier, text.closePhoto, text.closePhoto, .chevronLeft, #selector(closePhoto))
+            item.isNavigational = true
+            return item
         case Item.tabs:
             let group = NSToolbarItemGroup(
                 itemIdentifier: identifier,
@@ -162,10 +174,13 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         switch item.itemIdentifier {
         case Item.scan: model.selectedRule != nil
         case Item.undo: windowController.canUndo
+        case Item.back: browser.isLarge
         case Item.layout, Item.options, Item.search: canArrangePhotos
         default: true
         }
     }
+
+    @objc private func closePhoto() { browser.enlarge(false) }
 
     @objc private func selectTab(_ group: NSToolbarItemGroup) {
         windowController.send(NativeMenuAction(.selectTab, value: WindowTab.allCases[group.selectedIndex].rawValue))

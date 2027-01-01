@@ -12,6 +12,7 @@ enum Symbol: String, CaseIterable {
     case calendar
     case checkmarkCircleFill = "checkmark.circle.fill"
     case chevronDown = "chevron.down"
+    case chevronLeft = "chevron.left"
     case chevronRight = "chevron.right"
     case ellipsisCircle = "ellipsis.circle"
     case exclamationmarkTriangleFill = "exclamationmark.triangle.fill"
@@ -59,6 +60,12 @@ enum Symbol: String, CaseIterable {
 
 extension Image {
     init(symbol: Symbol) { self.init(systemName: symbol.rawValue) }
+}
+
+extension Button where Label == SwiftUI.Label<Text, Image> {
+    init(_ title: String, symbol: Symbol, action: @escaping @MainActor () -> Void) {
+        self.init(title, systemImage: symbol.rawValue, action: action)
+    }
 }
 
 extension Label where Title == Text, Icon == Image {

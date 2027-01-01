@@ -104,6 +104,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             options,
             item(text.largerPictures, #selector(enlarge), "+", target: self),
             item(text.smallerPictures, #selector(reduce), "-", target: self),
+            item(text.showFaceNames, #selector(toggleFaceNames), target: self),
+            item(text.playSlideshow, #selector(toggleSlideshow), target: self),
             .separator(),
             item(text.hideSidebar, #selector(toggleSidebar), "s", [.command, .control], target: self),
             item(text.hideInspector, #selector(toggleInspector), "i", [.command, .option], target: self),
@@ -194,9 +196,15 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         case #selector(selectLayout):
             let isShown = item.representedObject as? PhotoBrowser.Layout == windowController.browser.layout
             item.state = isOpen && model.showsPhotos && isShown ? .on : .off
-            return isOpen && model.showsPhotos
+            return isOpen && model.showsPhotos && !windowController.browser.isLarge
         case #selector(enlarge), #selector(reduce):
-            return isOpen && model.showsPhotos && windowController.browser.layout == .grid
+            return isOpen && windowController.canResizePictures
+        case #selector(toggleFaceNames):
+            item.state = windowController.largePhoto?.showsFaceNames == true ? .on : .off
+            return isOpen && model.showsPhotos
+        case #selector(toggleSlideshow):
+            item.title = windowController.largePhoto?.state.isPlaying == true ? text.stopSlideshow : text.playSlideshow
+            return isOpen && model.showsPhotos && windowController.browser.hasManyPictures
         default:
             break
         }
@@ -220,8 +228,10 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func toggleSidebar() { windowController.toggleSidebar() }
     @objc private func toggleInspector() { windowController.toggleInspector() }
     @objc private func quickLook() { windowController.quickLook() }
-    @objc private func enlarge() { windowController.browser.resizeTiles(to: windowController.browser.tileSize + 40) }
-    @objc private func reduce() { windowController.browser.resizeTiles(to: windowController.browser.tileSize - 40) }
+    @objc private func enlarge() { windowController.resizePictures(larger: true) }
+    @objc private func reduce() { windowController.resizePictures(larger: false) }
+    @objc private func toggleFaceNames() { windowController.largePhoto?.showsFaceNames.toggle() }
+    @objc private func toggleSlideshow() { windowController.toggleSlideshow() }
     @objc private func toggleFullScreen() { windowController.toggleFullScreen() }
     @objc private func openWindow() { windowController.showWindow() }
 

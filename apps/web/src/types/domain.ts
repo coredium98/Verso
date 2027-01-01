@@ -1036,9 +1036,6 @@ export interface WindowStateDTO {
   followsPhotos?: boolean;
   /** Photos that the interface chose, such as the one after a saved date. */
   selectedPhotos?: string[];
-  /** Photos with a text that is not saved. */
-  /** A photo fills the window. */
-  isPhotoOpen?: boolean;
   /** What just happened, and what went wrong. */
   notice?: string;
   error?: string;

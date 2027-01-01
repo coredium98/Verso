@@ -106,7 +106,7 @@ The core reads the texts and makes the suggestions, so the native Mac screens an
 
 A text that is not saved yet waits in the core (`rules/drafts.rs`, `photo-drafts.json`) for the photos it was typed for. It follows them when they are renamed, moved or put back. Each interface keeps a copy, so that a letter never waits for the disk.
 
-On a Mac, `PhotoInspector` is the model of the native panel: it asks the core what is missing in the chosen photos, and `PhotoEditor` writes in the files. The SwiftUI views only show it.
+On a Mac, `PhotoInspector` is the model of the native panel: it asks the core what is missing in the chosen photos, and `PhotoEditor` writes in the files. The SwiftUI views only show it. `LargePhotoController` shows the chosen photo in the place of the others: `PhotoBrowser` holds which one, so the panel, the menus and the keys need nothing more.
 
 ## Photos of the same event
 

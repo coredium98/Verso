@@ -269,14 +269,10 @@ export function VersoStudio({
     return loupe.paths.flatMap((path) => byPath.get(path) ?? []);
   }, [folderItems, loupe]);
   const loupeIndex = loupeItems.findIndex((item) => item.filePath === loupe?.filePath);
-  const isPhotoOpen = loupeIndex !== -1;
-  useEffect(() => {
-    if (isBesideNativePhotos) void versoBridge.invoke("updateWindow", { isPhotoOpen });
-  }, [isBesideNativePhotos, isPhotoOpen]);
   useEffect(() => {
     // The panel of the Mac app also writes the texts that wait.
-    if (isBesideNativePhotos && isPhotoOpen) void reloadDrafts();
-  }, [isBesideNativePhotos, isPhotoOpen]);
+    if (hasNativeToolbar() && !isBesideNativePhotos) void reloadDrafts();
+  }, [isBesideNativePhotos]);
 
   // Edits
 

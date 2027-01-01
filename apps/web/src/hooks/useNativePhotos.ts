@@ -21,7 +21,7 @@ export function useNativePhotos(isActive: boolean, items: MediaMetadataDTO[]) {
     });
     return () => {
       stop();
-      void versoBridge.invoke("updateWindow", { followsPhotos: false, isPhotoOpen: false });
+      void versoBridge.invoke("updateWindow", { followsPhotos: false });
     };
   }, [isActive]);
   return shownItems;
