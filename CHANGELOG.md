@@ -21,6 +21,7 @@ All notable changes to Verso are documented in this file.
 ### Fixed
 
 - A text typed while its photo was being renamed could stay with the old name, and disappear from the photo. It now always follows it.
+- On a Mac, a photo opened in large as soon as it arrived can now be enlarged as far as the others.
 
 ## [1.46.0] - 2026-12-31
 

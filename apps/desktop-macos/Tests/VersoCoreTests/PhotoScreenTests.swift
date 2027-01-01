@@ -462,6 +462,27 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("A photo opened before its size is read can be enlarged as far as the others", .timeLimit(.minutes(1)))
+    func sharpensNewPhoto() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            let browser = archive.browser
+            let stage = try #require(find(PhotoStage.self, in: archive.controller.window?.contentView))
+            for number in 1...3 {
+                let url = archive.folder.appendingPathComponent("scan\(number).jpg")
+                try TestPicture.write(TestPicture.stripes(width: 6000), to: url)
+                browser.reload()
+                // Not `until`: the size is read right after the name.
+                while !archive.names.contains(url.lastPathComponent) { await Task.yield() }
+                browser.select([archive.path(url.lastPathComponent)])
+                browser.enlarge(true)
+                try await until { stage.shownPixels >= 1200 }
+                stage.zoom(to: stage.largestZoom)
+                try await until { stage.shownPixels == 6000 }
+                browser.enlarge(false)
+            }
+        }
+    }
+
     @Test("The slideshow goes from picture to picture, without the panel")
     func playsSlideshow() async throws {
         try await withArchive(["a.jpg", "b.jpg"]) { archive in
