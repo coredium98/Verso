@@ -944,11 +944,15 @@ export interface MediaMetadataBatchEventDTO {
 }
 
 export type AppearanceMode = "system" | "light" | "dark";
+/** The colours that macOS offers. `system` is the rose of Verso on Windows. */
+export type AccentColor =
+  "system" | "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "graphite";
 export type TextScaleMode = "normal" | "large";
 
 /** How a person likes the app to look and behave. */
 export interface PreferencesDTO {
   appearance: AppearanceMode;
+  accentColor: AccentColor;
   textScale: TextScaleMode;
   highContrast: boolean;
   checksForUpdates: boolean;

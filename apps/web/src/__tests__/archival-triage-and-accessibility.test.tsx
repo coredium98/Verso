@@ -88,6 +88,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
       uiLanguage: "fr",
       preferences: {
         appearance: "system",
+        accentColor: "system",
         textScale: "normal",
         highContrast: false,
         checksForUpdates: true,
@@ -132,6 +133,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
           language="fr"
           preferences={{
             appearance: "system",
+            accentColor: "system",
             textScale: "normal",
             highContrast: false,
             checksForUpdates: true,
@@ -156,6 +158,13 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
 
     fireEvent.click(screen.getByTestId("text-scale-large"));
     fireEvent.click(screen.getByTestId("high-contrast-switch"));
-    expect(changes).toEqual([{ textScale: "large" }, { highContrast: true }]);
+    const pink = screen.getByRole<HTMLInputElement>("radio", { name: t.accentPink });
+    expect(pink.checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: t.accentGreen }));
+    expect(changes).toEqual([
+      { textScale: "large" },
+      { highContrast: true },
+      { accentColor: "green" },
+    ]);
   });
 });

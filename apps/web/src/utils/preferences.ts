@@ -1,4 +1,4 @@
-import type { PreferencesDTO } from "../types/domain";
+import type { AccentColor, PreferencesDTO } from "../types/domain";
 
 /** Where the preferences were kept until version 1.11.8, before the shared core stored them. */
 const OLD_KEYS = {
@@ -35,12 +35,18 @@ export function followSystemContrast(onChange: () => void): () => void {
   return () => contrast.removeEventListener("change", onChange);
 }
 
+/** The colour that the page shows. Without a choice, it is the rose of Verso. */
+export function shownAccent(color: AccentColor): Exclude<AccentColor, "system"> {
+  return color === "system" ? "pink" : color;
+}
+
 /**
  * Lets the styles follow what the person chose here and in the settings of the system. The app around
  * the page applies the light or dark appearance itself.
  */
-export function applyPreferences({ textScale, highContrast }: PreferencesDTO): void {
+export function applyPreferences({ accentColor, textScale, highContrast }: PreferencesDTO): void {
   const root = document.documentElement;
+  root.dataset.accent = shownAccent(accentColor);
   const isLarge = textScale === "large";
   root.toggleAttribute("data-text-scale", isLarge);
   if (isLarge) root.dataset.textScale = "large";

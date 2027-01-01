@@ -108,6 +108,105 @@
   }
 }
 
+/* The other colours that the person can choose. A disc of the settings has the colour of macOS, and
+   the interface a darker one, so that white text stays readable on it. */
+[data-accent="pink"] {
+  --color-swatch: #f74f9e;
+}
+
+[data-accent="blue"] {
+  --color-swatch: #007aff;
+  --color-accent: #0170ea;
+  --color-accent-hover: #0163d2;
+  --color-accent-text: #79b0ff;
+}
+
+[data-accent="purple"] {
+  --color-swatch: #953d96;
+  --color-accent: #ab52ab;
+  --color-accent-hover: #9c449d;
+  --color-accent-text: #e494e3;
+}
+
+[data-accent="red"] {
+  --color-swatch: #e0383e;
+  --color-accent: #da3239;
+  --color-accent-hover: #ca1c2c;
+  --color-accent-text: #fd8a84;
+}
+
+[data-accent="orange"] {
+  --color-swatch: #f7821b;
+  --color-accent: #b65c04;
+  --color-accent-hover: #a35100;
+  --color-accent-text: #f69855;
+}
+
+[data-accent="yellow"] {
+  --color-swatch: #ffc726;
+  --color-accent: #916f03;
+  --color-accent-hover: #826200;
+  --color-accent-text: #d7aa31;
+}
+
+[data-accent="green"] {
+  --color-swatch: #62ba46;
+  --color-accent: #2f8501;
+  --color-accent-hover: #297600;
+  --color-accent-text: #7bc067;
+}
+
+[data-accent="graphite"] {
+  --color-swatch: #8c8c8c;
+  --color-accent: #747474;
+  --color-accent-hover: #676767;
+  --color-accent-text: #b0b0b0;
+}
+
+@media (prefers-color-scheme: light) {
+  [data-accent="blue"] {
+    --color-accent: #0067da;
+    --color-accent-hover: #0153b2;
+    --color-accent-text: #0153b2;
+  }
+
+  [data-accent="purple"] {
+    --color-accent: #a048a1;
+    --color-accent-hover: #8a328b;
+    --color-accent-text: #8a328b;
+  }
+
+  [data-accent="red"] {
+    --color-accent: #cf2430;
+    --color-accent-hover: #ae001d;
+    --color-accent-text: #ae001d;
+  }
+
+  [data-accent="orange"] {
+    --color-accent: #a85403;
+    --color-accent-hover: #8a4401;
+    --color-accent-text: #8a4401;
+  }
+
+  [data-accent="yellow"] {
+    --color-accent: #876703;
+    --color-accent-hover: #6f5401;
+    --color-accent-text: #6f5401;
+  }
+
+  [data-accent="green"] {
+    --color-accent: #2b7b02;
+    --color-accent-hover: #226401;
+    --color-accent-text: #226401;
+  }
+
+  [data-accent="graphite"] {
+    --color-accent: #6b6b6b;
+    --color-accent-hover: #575757;
+    --color-accent-text: #575757;
+  }
+}
+
 /* Without transparency, asked in the settings of the system */
 :root[data-reduce-transparency] {
   --color-bg-sidebar: var(--color-bg-elevated);

@@ -307,6 +307,15 @@ export interface TranslationCatalog {
   appearanceSystem: string;
   appearanceLight: string;
   appearanceDark: string;
+  accentColorLabel: string;
+  accentBlue: string;
+  accentPurple: string;
+  accentPink: string;
+  accentRed: string;
+  accentOrange: string;
+  accentYellow: string;
+  accentGreen: string;
+  accentGraphite: string;
   languageLabel: string;
   menuBarIconLabel: string;
   launchAtLoginLabel: string;

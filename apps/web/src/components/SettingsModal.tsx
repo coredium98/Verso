@@ -9,6 +9,7 @@ import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/do
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { BackupSettings } from "./BackupSettings";
 import { ContactSettings } from "./ContactSettings";
+import { AccentColorPicker } from "./AccentColorPicker";
 import { DescriberSettings } from "./DescriberSettings";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
@@ -175,6 +176,12 @@ export function SettingsModal({
                 ))}
               </div>
             </div>
+
+            <AccentColorPicker
+              t={t}
+              color={preferences.accentColor}
+              onChange={(accentColor) => onChangePreferences({ accentColor })}
+            />
 
             <div className="settings-row">
               <span className="settings-row-label">{t.settingsTextScaleLabel}</span>

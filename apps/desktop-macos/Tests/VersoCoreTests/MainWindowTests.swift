@@ -199,6 +199,11 @@ struct MainWindowTests {
             #expect(window.title == "General")
 
             await daemon.folders.change("setPreferences", ["appearance": "dark"])
+            #expect(daemon.folders.state.preferences.accentColor == .system)
+            for color in WatchedFolders.AccentColor.allCases {
+                await daemon.folders.change("setPreferences", ["accentColor": color])
+                #expect(settings.model.state.preferences.accentColor == color)
+            }
             await daemon.folders.change("setMasterFilesLocked", ["locked": true])
             await daemon.folders.change("setLanguage", ["language": "fr"])
             #expect(daemon.folders.state.preferences.appearance == .dark)

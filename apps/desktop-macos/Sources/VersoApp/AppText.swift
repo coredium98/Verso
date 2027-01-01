@@ -163,6 +163,20 @@ struct AppText: Equatable, Sendable {
     var appearanceSystem: String { text("System", "Système") }
     var appearanceLight: String { text("Light", "Clair") }
     var appearanceDark: String { text("Dark", "Sombre") }
+    var accentColor: String { text("Color", "Couleur") }
+    func accentColorName(_ color: WatchedFolders.AccentColor) -> String {
+        switch color {
+        case .system: appearanceSystem
+        case .blue: text("Blue", "Bleu")
+        case .purple: text("Purple", "Violet")
+        case .pink: text("Pink", "Rose")
+        case .red: text("Red", "Rouge")
+        case .orange: text("Orange", "Orange")
+        case .yellow: text("Yellow", "Jaune")
+        case .green: text("Green", "Vert")
+        case .graphite: text("Graphite", "Graphite")
+        }
+    }
     var textSize: String { text("Text size", "Taille du texte") }
     var textSizeNormal: String { text("Standard", "Standard") }
     var textSizeLarge: String { text("Large", "Grande") }

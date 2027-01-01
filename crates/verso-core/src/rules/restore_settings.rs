@@ -134,6 +134,7 @@ fn complete_preferences(current: &mut AppState, saved: &AppState) -> bool {
     let (kept, chosen, usual) = (&mut current.preferences, &saved.preferences, &first.preferences);
     [
         complete(&mut kept.appearance, chosen.appearance, usual.appearance),
+        complete(&mut kept.accent_color, chosen.accent_color, usual.accent_color),
         complete(&mut kept.text_scale, chosen.text_scale, usual.text_scale),
         complete(&mut kept.high_contrast, chosen.high_contrast, usual.high_contrast),
         complete(&mut kept.checks_for_updates, chosen.checks_for_updates, usual.checks_for_updates),

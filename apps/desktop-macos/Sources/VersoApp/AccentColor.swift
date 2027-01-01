@@ -1,0 +1,107 @@
+import AppKit
+import SwiftUI
+import VersoSystem
+
+extension WatchedFolders.AccentColor {
+    private static let setting = "AppleAccentColor"
+
+    /// Gives this colour to every control of Verso, and of no other app.
+    ///
+    /// AppKit has no documented way to do it. macOS keeps the colour of System Settings under this
+    /// name, and an app that has its own value uses it first. If a later macOS ignores it, Verso
+    /// only follows the colour of the Mac again.
+    func apply(to defaults: UserDefaults = .standard) {
+        let own = Bundle.main.bundleIdentifier.flatMap(defaults.persistentDomain(forName:))
+        guard own?[Self.setting] as? Int != number else { return }
+        if let number {
+            defaults.set(number, forKey: Self.setting)
+        } else {
+            defaults.removeObject(forKey: Self.setting)
+        }
+        // What System Settings sends. Each app then reads its own colour again.
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("AppleAquaColorVariantChanged"), object: nil, deliverImmediately: true
+        )
+    }
+
+    /// How macOS writes this colour. Nothing when Verso follows the Mac.
+    private var number: Int? {
+        switch self {
+        case .system: nil
+        case .graphite: -1
+        case .red: 0
+        case .orange: 1
+        case .yellow: 2
+        case .green: 3
+        case .blue: 4
+        case .purple: 5
+        case .pink: 6
+        }
+    }
+
+    /// The disc of this colour in the settings. The system colours with these names are different:
+    /// their pink is almost their red.
+    fileprivate var swatch: AnyShapeStyle {
+        switch self {
+        case .system:
+            AnyShapeStyle(AngularGradient(
+                colors: [.pink, .purple, .blue, .green, .yellow, .orange, .red, .pink], center: .center
+            ))
+        case .blue: Self.disc(0x007AFF)
+        case .purple: Self.disc(0x953D96)
+        case .pink: Self.disc(0xF74F9E)
+        case .red: Self.disc(0xE0383E)
+        case .orange: Self.disc(0xF7821B)
+        case .yellow: Self.disc(0xFFC726)
+        case .green: Self.disc(0x62BA46)
+        case .graphite: Self.disc(0x989898)
+        }
+    }
+
+    private static func disc(_ rgb: Int) -> AnyShapeStyle {
+        let part = { (shift: Int) in Double(rgb >> shift & 0xFF) / 255 }
+        return AnyShapeStyle(Color(red: part(16), green: part(8), blue: part(0)))
+    }
+}
+
+/// The row of discs of System Settings, with the name of the chosen colour below.
+struct AccentColorPicker: View {
+    let chosen: WatchedFolders.AccentColor
+    let text: AppText
+    let choose: (WatchedFolders.AccentColor) -> Void
+
+    var body: some View {
+        LabeledContent(text.accentColor) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(WatchedFolders.AccentColor.allCases, id: \.self) { color in
+                    disc(color)
+                }
+            }
+            .padding(.bottom, 16)
+        }
+    }
+
+    private func disc(_ color: WatchedFolders.AccentColor) -> some View {
+        let isChosen = color == chosen
+        let name = text.accentColorName(color)
+        return Button { choose(color) } label: {
+            Circle()
+                .fill(color.swatch)
+                .strokeBorder(.primary.opacity(0.2), lineWidth: 1)
+                .overlay {
+                    if isChosen { Circle().fill(.white).shadow(radius: 1).frame(width: 6, height: 6) }
+                }
+                .frame(width: 18, height: 18)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            if isChosen {
+                Text(name).font(.caption).foregroundStyle(.secondary).fixedSize().offset(y: 18)
+            }
+        }
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
