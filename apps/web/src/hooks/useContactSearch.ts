@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { versoBridge } from "../bridge/client";
 import { useScopedState } from "./useScopedState";
 
@@ -7,7 +7,7 @@ interface ContactSearchOptions {
   pauseMs?: number;
 }
 
-/** Names for what the person types, from Apple Contacts and from the contacts they imported. */
+/** Names for what the person types, from the contacts they imported. */
 export function useContactSearch(
   text: string,
   { minLength = 2, pauseMs = 180 }: ContactSearchOptions = {},
@@ -34,21 +34,7 @@ export function useContactSearch(
     };
   }, [isLongEnough, pauseMs, query, setContacts]);
 
-  /** Shows a contact that was just created. */
-  const addContact = useCallback(
-    (name: string) => {
-      const isSame = (contact: string) => contact.toLowerCase() === name.toLowerCase();
-      setContacts((current) => (current.some(isSame) ? current : [name, ...current]));
-    },
-    [setContacts],
-  );
-
-  return {
-    contacts,
-    addContact,
-    /** The whole name is already in Contacts. */
-    hasExactContact: contacts.some((name) => name.trim().toLowerCase() === query.toLowerCase()),
-  };
+  return contacts;
 }
 
 /** Contacts, then people of the folder, without the name that is already typed. */

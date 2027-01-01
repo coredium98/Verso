@@ -569,6 +569,32 @@ fn moved_photos_get_the_next_numbers_and_one_undo_brings_them_back() {
     assert_eq!(archive.names("Été"), ["scan10.jpg", "scan2.jpg"]);
 }
 
+#[test]
+fn a_move_can_be_done_again_and_keeps_its_number() {
+    let archive = Archive::new(&["Noël/Noël-1.jpg", "Été/scan2.jpg", "Été/scan10.jpg"]);
+    let paths: Vec<_> = ["scan2.jpg", "scan10.jpg"].map(|name| archive.root.join("Été").join(name)).into();
+    archive.call("movePhotos", json!({
+        "ruleID": archive.rule_id, "filePaths": paths, "relativePath": "Noël"
+    }));
+    let moved = archive.names("Noël");
+    assert_eq!(moved.len(), 3);
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(archive.names("Noël"), ["Noël-1.jpg"]);
+    archive.book.redo_latest_rename();
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Noël"), moved);
+    assert!(archive.names("Été").is_empty());
+
+    // The name is taken in the meantime: the photo stays, and the message says why.
+    archive.call("undoLatestBatch", json!({}));
+    write(&archive.root.join("Noël").join(&moved[1]));
+    write(&archive.root.join("Noël").join(&moved[2]));
+    archive.book.redo_latest_rename();
+    assert_eq!(archive.names("Été"), ["scan10.jpg", "scan2.jpg"]);
+    let snapshot = archive.call("getSnapshot", json!({}));
+    assert!(snapshot["lastError"].as_str().unwrap().contains(&moved[1]));
+}
+
 #[cfg(any(target_os = "macos", windows))]
 #[test]
 fn a_photo_in_the_trash_comes_back_with_undo() {
@@ -586,6 +612,11 @@ fn a_photo_in_the_trash_comes_back_with_undo() {
     archive.call("undoLatestBatch", json!({}));
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
     assert!(!Path::new(&trashed).exists());
+
+    archive.book.redo_latest_rename();
+    assert_eq!(archive.names("Noël"), ["Noël-2.jpg"]);
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
 }
 
 /// The names of the photos in an album, with the folder to show.
@@ -1532,7 +1563,7 @@ fn reads_what_a_person_types_or_says() {
     let read = |patch: Value| {
         let patch = serde_json::from_value(patch).unwrap();
         let edit = crate::metadata_engine::MetadataEdit { path: PathBuf::from("a.jpg"), patch };
-        let read = archive.book.read_typed_text(&[edit]).remove(0).patch;
+        let read = archive.book.read_choices(&[edit]).remove(0).patch;
         assert_eq!((&read.date_text, &read.place_text), (&None, &None));
         read
     };

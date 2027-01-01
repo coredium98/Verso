@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
-import { formatPrimaryShortcut, splitPathSegments } from "../utils/platform";
+import { splitPathSegments } from "../utils/paths";
 import { APP_VERSION } from "../utils/updateChecker";
 import { folderDetail } from "../utils/folderActions";
 import { SfIcon } from "./SfIcons";
@@ -312,7 +312,7 @@ export function Sidebar({
         <button
           type="button"
           className="sidebar-settings-btn"
-          title={`${t.settingsTitle} (${formatPrimaryShortcut(",")})`}
+          title={`${t.settingsTitle} (Ctrl+,)`}
           onClick={onOpenSettings}
         >
           <span className="sidebar-settings-left">

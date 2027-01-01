@@ -30,7 +30,7 @@
   -webkit-user-select: none;
 }
 
-/* macOS 27 Liquid Glass Floating Capsules */
+/* The floating groups of buttons */
 .glass-capsule {
   display: inline-flex;
   align-items: center;

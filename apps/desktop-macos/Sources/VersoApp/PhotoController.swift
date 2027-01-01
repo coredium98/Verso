@@ -122,6 +122,10 @@ final class PhotoController {
         await edit(count: 0) { try $0.undoMetadata() }
     }
 
+    func redo() async -> ApplyMetadataBatchResultDTO {
+        await edit(count: 0) { try $0.redoMetadata() }
+    }
+
     private func apply(
         _ edits: [SharedCore.MetadataEdit],
         undoGroup: String?

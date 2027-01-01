@@ -7,7 +7,7 @@ import type {
   SetSubfolderOverridePayload,
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
-import { joinDisplayPath } from "../utils/platform";
+import { joinDisplayPath } from "../utils/paths";
 import { useChange, useScopedState } from "../hooks/useScopedState";
 
 type SubfolderFilterMode = "all" | "custom" | "paused";

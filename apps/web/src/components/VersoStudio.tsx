@@ -21,7 +21,6 @@ import type {
   FaceRegionDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
-  PhotoActionID,
   PhotoExportFormat,
   PhotoFilterID,
   PhotoSourceDTO,
@@ -41,8 +40,7 @@ import {
   uniqueNames,
 } from "../utils/photoFields";
 import { PHOTO_SORTS } from "../utils/photoSort";
-import { hasAppleServices } from "../utils/platform";
-import { isFavorite, ratingForKey, toggledFavorite } from "../utils/rating";
+import { isFavorite, starsForKey, toggledFavorite, type StarsChange } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FamilyDialog } from "./family/FamilyDialog";
@@ -70,14 +68,14 @@ import { useShownPhotos } from "../hooks/useShownPhotos";
 import { carryDraft, useTypedDrafts } from "../utils/draftStorage";
 
 function isDeleteKey(event: KeyboardEvent): boolean {
-  const hasModifier = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+  const hasModifier = event.ctrlKey || event.altKey || event.shiftKey;
   return !hasModifier && (event.key === "Delete" || event.key === "Backspace");
 }
 
-/** Delete, or Command-Delete on a Mac. */
-function isTrashShortcut(event: KeyboardEvent): boolean {
-  if (event.key === "Delete") return !event.shiftKey;
-  return event.key === "Backspace" && event.metaKey;
+function starsNotice(change: StarsChange, t: TranslationCatalog): string {
+  if ("favorite" in change) return change.favorite ? t.favoriteNotice : t.notFavoriteNotice;
+  if (change.rating === 0) return t.unratedPhotosNotice;
+  return fill(t.ratedPhotosNotice, { stars: change.rating });
 }
 
 interface VersoStudioProps {
@@ -140,7 +138,6 @@ export function VersoStudio({
   const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [movedPaths, setMovedPaths] = useState<string[] | null>(null);
   const [albumPaths, setAlbumPaths] = useState<string[] | null>(null);
-  const [applePhotosPaths, setApplePhotosPaths] = useState<string[] | null>(null);
   const [isSavingSearch, setIsSavingSearch] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(
     null,
@@ -299,13 +296,12 @@ export function VersoStudio({
     await saveMetadata([filePath], { faceRegions }, notice);
   };
 
-  const rate = (photos: MediaMetadataDTO[], rating: number) => {
+  const rate = (photos: MediaMetadataDTO[], change: StarsChange) => {
     // Videos have no field for stars that the other apps read.
     const rated = photos.filter((item) => item.mediaKind === "photo");
     if (rated.length === 0) return;
-    const notice = rating === 0 ? t.unratedPhotosNotice : t.ratedPhotosNotice;
     const paths = rated.map((photo) => photo.filePath);
-    void saveMetadata(paths, { rating }, fill(notice, { stars: rating }));
+    void saveMetadata(paths, change, starsNotice(change, t));
   };
 
   const rotate = async (filePaths: string[], degreesClockwise: number) => {
@@ -385,22 +381,6 @@ export function VersoStudio({
         }
       : null;
 
-  const sendToApplePhotos = async (filePaths: string[], albumName: string) => {
-    onStatusNotice(fill(t.applePhotosSendingNotice, { count: filePaths.length }));
-    try {
-      const album = albumName || null;
-      const result = await versoBridge.invoke("sendToApplePhotos", { filePaths, album });
-      const { addedCount: added, updatedCount: updated, failedCount: failed } = result;
-      if (failed > 0) {
-        const reason = result.firstError ?? "";
-        onError(fill(t.applePhotosFailedNotice, { count: failed, reason }).trim());
-      }
-      if (added + updated > 0) onStatusNotice(fill(t.applePhotosSentNotice, { added, updated }));
-    } catch (error: unknown) {
-      onError(errorMessage(error));
-    }
-  };
-
   const trashPhotos = async (filePaths: string[]) => {
     const removed = new Set(filePaths);
     const isOther = (item: MediaMetadataDTO) => !removed.has(item.filePath);
@@ -432,18 +412,14 @@ export function VersoStudio({
         onError(errorMessage(error));
         return [];
       });
-    const isMac = hasAppleServices();
-    const habits = {
-      setsDefaultApart: isMac,
-      canChooseAnother: isMac || filePaths.length === 1,
-    };
-    return openWithMenu(apps, t, habits, (appID) => openPhotosWith(filePaths, appID));
+    const canChooseAnother = filePaths.length === 1;
+    return openWithMenu(apps, t, canChooseAnother, (appID) => openPhotosWith(filePaths, appID));
   };
 
   const showPhotoMenu = (index: number, filePath: string, event: React.MouseEvent) => {
     event.preventDefault();
     const clicked = visibleItems[index];
-    // Like the Finder: a click outside the selection starts a new one.
+    // Like in Explorer: a click outside the selection starts a new one.
     const isInSelection = selectedPaths.has(filePath);
     if (!isInSelection) selection.moveTo(clicked);
     const photos = isInSelection ? selectedItems : [clicked];
@@ -458,7 +434,6 @@ export function VersoStudio({
       openWith: () => loadOpenWithMenu(paths),
       addToAlbum: () => setAlbumPaths(paths),
       askFamily: photos.some(isLocalPhoto) ? () => setIsAskingFamily(true) : undefined,
-      sendToApplePhotos: hasAppleServices() ? () => setApplePhotosPaths(paths) : undefined,
       removeFromAlbum: removeFromAlbum ? () => removeFromAlbum(paths) : undefined,
       favorite: photos.some((photo) => photo.mediaKind === "photo")
         ? {
@@ -478,48 +453,7 @@ export function VersoStudio({
     setMenu({ x: event.clientX, y: event.clientY, items });
   };
 
-  /** The commands of the Photo menu and their shortcuts. */
-  const runPhotoAction = (action: PhotoActionID) => {
-    const [first] = selectedItems;
-    if (!first) return;
-    const paths = selectedItems.map((item) => item.filePath);
-    switch (action) {
-      case "open":
-        return openLoupe(first.filePath);
-      case "addToAlbum":
-        return setAlbumPaths(paths);
-      case "removeFromAlbum":
-        return removeFromAlbum?.(paths);
-      case "sendToApplePhotos":
-        return setApplePhotosPaths(paths);
-      case "askFamily":
-        return setIsAskingFamily(true);
-      case "export":
-        return setIsExportOpen(true);
-      case "toggleFavorite":
-        return rate(selectedItems, toggledFavorite(selectedItems));
-      case "rename":
-        return selectedItems.length === 1 ? setRenamedPhoto(first) : undefined;
-      case "move":
-        return canMove ? setMovedPaths(paths) : undefined;
-      case "rotateLeft":
-        return rotatePhotos(selectedItems, 270);
-      case "rotateRight":
-        return rotatePhotos(selectedItems, 90);
-      case "crop":
-        return selectedItems.length === 1 && isLocalPhoto(first)
-          ? setCroppedPhoto(first)
-          : undefined;
-      case "tagFaces":
-        return setFaceTagPhoto(first);
-      case "restoreColors":
-        return setRestorePhoto(first);
-      case "trash":
-        return void trashPhotos(paths);
-    }
-  };
-
-  // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return, Delete, F2.
+  // Shortcuts of the contact sheet: Ctrl+A, Space, Escape, Ctrl+Enter, Delete, F2.
 
   const isCovered = Boolean(
     faceTagPhoto ||
@@ -532,12 +466,11 @@ export function VersoStudio({
     renamedPhoto ||
     movedPaths ||
     albumPaths ||
-    applePhotosPaths ||
     isSavingSearch,
   );
   useWindowKeyDown((event) => {
     if (isCovered) return;
-    const hasModifier = event.metaKey || event.ctrlKey;
+    const hasModifier = event.ctrlKey;
     const run = (action: () => void) => {
       event.preventDefault();
       action();
@@ -556,15 +489,15 @@ export function VersoStudio({
     } else if (event.key === "Escape" && selectedPaths.size > 0) {
       run(selection.clear);
     } else if (removeFromAlbum && selectedPaths.size > 0 && isDeleteKey(event)) {
-      // Like in Apple Photos: in an album, this key never touches the files.
+      // In an album, this key never touches the files.
       run(() => removeFromAlbum([...selectedPaths]));
-    } else if (selectedPaths.size > 0 && isTrashShortcut(event)) {
-      run(() => runPhotoAction("trash"));
+    } else if (selectedPaths.size > 0 && event.key === "Delete" && !event.shiftKey) {
+      run(() => void trashPhotos([...selectedPaths]));
     } else if (event.key === "F2" && selectedPaths.size === 1) {
-      run(() => runPhotoAction("rename"));
+      run(() => setRenamedPhoto(selection.single));
     } else {
-      const rating = ratingForKey(event, selectedItems);
-      if (rating !== null) run(() => rate(selectedItems, rating));
+      const stars = starsForKey(event, selectedItems);
+      if (stars) run(() => rate(selectedItems, stars));
     }
   });
 
@@ -639,11 +572,10 @@ export function VersoStudio({
       onRestore={setRestorePhoto}
       onSplit={(filePath) => void splitScan(filePath)}
       onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
-      onRate={(rating) => rate(selectedItems, rating)}
+      onRate={(change) => rate(selectedItems, change)}
       onApply={(thenNext) => void applyDraft(thenNext)}
       onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
       onDismiss={dismiss}
-      onStatusNotice={onStatusNotice}
       onError={(error) => onError(errorMessage(error))}
     />
   );
@@ -856,7 +788,7 @@ export function VersoStudio({
             selection.selectOnly(next.filePath);
           }}
           onRotatePhoto={(filePath, degrees) => void rotate([filePath], degrees)}
-          onRate={(photo, rating) => rate([photo], rating)}
+          onRate={(photo, change) => rate([photo], change)}
           onOpenFaceTagModal={setFaceTagPhoto}
           onApplyMetadata={async (filePath, patch) => {
             const outcome = await saveMetadata([filePath], patch, t.savedMetadataNotice);
@@ -916,24 +848,6 @@ export function VersoStudio({
           onCreate={(name) => {
             setAlbumPaths(null);
             void albumPhotos.create(name, albumPaths);
-          }}
-        />
-      )}
-
-      {applePhotosPaths && (
-        <NameDialog
-          title={fill(t.applePhotosTitle, { count: applePhotosPaths.length })}
-          label={t.applePhotosAlbumLabel}
-          placeholder={t.applePhotosAlbumLabel}
-          hint={t.applePhotosHint}
-          initialName={album?.name ?? ""}
-          isOptional
-          confirmLabel={t.applePhotosConfirm}
-          t={t}
-          onClose={() => setApplePhotosPaths(null)}
-          onConfirm={(name) => {
-            setApplePhotosPaths(null);
-            void sendToApplePhotos(applePhotosPaths, name);
           }}
         />
       )}

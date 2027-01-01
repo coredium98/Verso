@@ -29,7 +29,6 @@
     "clearActivity",
     "dismissError",
     "reauthorizeFolder",
-    "openPrivacySettings",
     "previewWhitespaceCleanup",
     "executeWhitespaceCleanup",
     "previewSeriesAction",
@@ -46,10 +45,10 @@
     "undoRename",
     "undoLatestBatch",
     "undoLatestAction",
+    "redoLatestAction",
     "searchPlaces",
     "detectFaces",
     "searchContacts",
-    "createContact",
     "approveFaceSuggestions",
     "analyzeFolderPeople",
     "dismissAISuggestions",
@@ -63,7 +62,6 @@
     "readDates",
     "getDrafts",
     "saveDraft",
-    "readStory",
     "findKnownPlaces",
     "suggestPhotoDetails",
     "setPrintedDatesChoice",
@@ -76,12 +74,9 @@
     "removeAlbum",
     "addPhotosToAlbum",
     "removePhotosFromAlbum",
-    "sendToApplePhotos",
     "rotateMediaLossless",
     "getPhotoVoice",
     "removePhotoVoice",
-    "startVoiceDictation",
-    "stopVoiceDictation",
     "exportPhotosNormalized",
     "getAIIndexProgress",
     "setAIIndexPaused",
@@ -118,10 +113,5 @@
     "listPhotoApps",
     "openPhotosWith"
   ],
-  "events": [
-    "snapshotUpdated",
-    "mediaBatchUpdated",
-    "voiceTranscriptUpdated",
-    "aiIndexProgressUpdated"
-  ]
+  "events": ["snapshotUpdated", "mediaBatchUpdated", "aiIndexProgressUpdated"]
 }

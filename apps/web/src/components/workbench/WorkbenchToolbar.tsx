@@ -1,6 +1,6 @@
 import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderActionID, FolderRuleDTO, WorkbenchTab } from "../../types/domain";
-import { splitPathSegments } from "../../utils/platform";
+import { splitPathSegments } from "../../utils/paths";
 import { SfIcon, type SfIconName } from "../SfIcons";
 import { FolderActionsMenu } from "./FolderActionsMenu";
 import { PanelToggle } from "./PanelToggle";

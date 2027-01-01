@@ -437,7 +437,10 @@ final class PhotoInspector {
     }
 
     /// Makes every photo a favorite, or none of them when they all are already.
-    func toggleFavorite() { rate(stars == PhotoDescription.mostStars ? 0 : PhotoDescription.mostStars) }
+    func toggleFavorite() {
+        let (photos, areFavorites) = (photos, stars == PhotoDescription.mostStars)
+        Task { await editor.makeFavorites(photos, !areFavorites) }
+    }
 
     func rotate(degreesClockwise: Int) {
         let photos = photos

@@ -9,6 +9,7 @@ export interface AppCommands {
   newSubfolder: () => void;
   toggleSettings: () => void;
   undo: () => void;
+  redo: () => void;
   /** Absent when no folder is open. */
   scanOpenFolder?: () => void;
   /** Shows the renamed photo that is selected. Absent when Space belongs to something else, or when nothing is selected. */
@@ -21,12 +22,14 @@ const TABS: Record<string, WorkbenchTab> = { "1": "overview", "2": "studio", "3"
 function shortcut(event: KeyboardEvent, commands: AppCommands): (() => void) | undefined {
   const tag = (event.target as HTMLElement | null)?.tagName;
   const isInField = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
-  const hasModifier = event.metaKey || event.ctrlKey;
+  const hasModifier = event.ctrlKey;
   if (event.altKey) return undefined;
   if (event.code === "Space" && !hasModifier && !isInField) return commands.quickLookWithSpace;
   if (!hasModifier) return undefined;
 
   const key = event.key.toLowerCase();
+  // In a field, these keys belong to its text.
+  if (key === "y" || (key === "z" && event.shiftKey)) return isInField ? undefined : commands.redo;
   if (event.shiftKey) return key === "n" ? commands.newSubfolder : undefined;
   if (key in TABS) return () => commands.selectTab(TABS[key]);
   switch (key) {

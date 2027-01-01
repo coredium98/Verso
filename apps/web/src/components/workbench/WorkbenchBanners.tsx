@@ -1,12 +1,10 @@
 import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderRuleDTO } from "../../types/domain";
-import { hasAppleServices } from "../../utils/platform";
 
 interface WorkbenchBannersProps {
   rule: FolderRuleDTO;
   t: TranslationCatalog;
   onReauthorizeFolder: (ruleID: string) => void;
-  onOpenPrivacySettings: () => void;
   onOpenRootInbox: (ruleID: string) => void;
 }
 
@@ -15,7 +13,6 @@ export function WorkbenchBanners({
   rule,
   t,
   onReauthorizeFolder,
-  onOpenPrivacySettings,
   onOpenRootInbox,
 }: WorkbenchBannersProps) {
   if (rule.needsPermission) {
@@ -32,11 +29,6 @@ export function WorkbenchBanners({
           >
             {t.reauthorizeFolderAction}
           </button>
-          {hasAppleServices() && (
-            <button type="button" className="btn" onClick={onOpenPrivacySettings}>
-              {t.openPrivacySettingsAction}
-            </button>
-          )}
         </div>
       </div>
     );

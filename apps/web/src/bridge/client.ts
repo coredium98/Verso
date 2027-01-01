@@ -1,7 +1,6 @@
 import type {
   TypedDraftDTO,
   TypedDateDTO,
-  SpokenStoryDTO,
   SharedDetailsDTO,
   PlaceSuggestionDTO,
   PhotoSuggestionsDTO,
@@ -9,7 +8,6 @@ import type {
   FolderTodoDTO,
   TodoKind,
   AlbumSearchDTO,
-  ApplePhotosResultDTO,
   AIIndexProgressDTO,
   AppSnapshot,
   ApplyInboxRoutingPayload,
@@ -31,8 +29,6 @@ import type {
   QuestionnaireResultDTO,
   QuestionnaireSummaryDTO,
   CapitalizationPreviewDTO,
-  CreateContactPayloadDTO,
-  CreateContactResultDTO,
   FaceRegionDTO,
   DateEstimateDTO,
   DayOrder,
@@ -59,13 +55,10 @@ import type {
   SouvenirBookResultDTO,
   SplitFlatbedScanResultDTO,
   UILanguage,
-  UndoLatestActionResultDTO,
+  ReplayedActionDTO,
   UpdateRulePayload,
   VersoIndexStatsDTO,
   PhotoVoiceDTO,
-  VoiceDictationStartResultDTO,
-  VoiceDictationStopResultDTO,
-  VoiceTranscriptEventDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
   PhotoViewDTO,
@@ -131,7 +124,6 @@ export type BridgeCommandMap = {
   clearActivity: { payload?: Record<string, never>; result: AppSnapshot };
   dismissError: { payload?: Record<string, never>; result: AppSnapshot };
   reauthorizeFolder: { payload: { ruleID: string }; result: AppSnapshot };
-  openPrivacySettings: { payload?: Record<string, never>; result: { ok: boolean } };
   previewWhitespaceCleanup: {
     payload: {
       ruleID: string;
@@ -212,10 +204,8 @@ export type BridgeCommandMap = {
     payload?: Record<string, never>;
     result: AppSnapshot;
   };
-  undoLatestAction: {
-    payload?: Record<string, never>;
-    result: UndoLatestActionResultDTO;
-  };
+  undoLatestAction: { payload?: Record<string, never>; result: ReplayedActionDTO };
+  redoLatestAction: { payload?: Record<string, never>; result: ReplayedActionDTO };
   /** The towns that Verso knows, then the places of OpenStreetMap. */
   searchPlaces: {
     payload: { query: string; language: UILanguage };
@@ -228,10 +218,6 @@ export type BridgeCommandMap = {
   searchContacts: {
     payload: { query: string };
     result: string[];
-  };
-  createContact: {
-    payload: CreateContactPayloadDTO;
-    result: CreateContactResultDTO;
   };
   approveFaceSuggestions: {
     payload: {
@@ -275,7 +261,6 @@ export type BridgeCommandMap = {
   readDates: { payload: { texts: string[] }; result: Array<TypedDateDTO | null> };
   getDrafts: { payload?: Record<string, never>; result: TypedDraftDTO[] };
   saveDraft: { payload: TypedDraftDTO; result: null };
-  readStory: { payload: { text: string; knownPeople: string[] }; result: SpokenStoryDTO };
   findKnownPlaces: { payload: { text: string }; result: PlaceSuggestionDTO[] };
   suggestPhotoDetails: {
     payload: { ruleID: string; relativeSubfolderPath: string | null; filePaths: string[] };
@@ -293,22 +278,16 @@ export type BridgeCommandMap = {
   removeAlbum: { payload: { albumID: string }; result: AppSnapshot };
   addPhotosToAlbum: { payload: { albumID: string; filePaths: string[] }; result: AppSnapshot };
   removePhotosFromAlbum: { payload: { albumID: string; filePaths: string[] }; result: AppSnapshot };
-  sendToApplePhotos: {
-    payload: { filePaths: string[]; album: string | null };
-    result: ApplePhotosResultDTO;
-  };
   setBirthYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
   setBirthYears: {
     payload: { people: Array<{ name: string; year: number }> };
     result: AppSnapshot;
   };
   findBirthYears: {
-    /** `ask` lets macOS ask for its contacts. */
     payload: {
       ruleID?: string;
       relativeSubfolderPath?: string | null;
       names?: string[];
-      ask?: boolean;
     };
     result: BirthYearsDTO;
   };
@@ -317,16 +296,8 @@ export type BridgeCommandMap = {
     payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
   };
-  startVoiceDictation: {
-    payload: { language: UILanguage; filePath: string | null };
-    result: VoiceDictationStartResultDTO;
-  };
   getPhotoVoice: { payload: { filePath: string; withSound?: boolean }; result: PhotoVoiceDTO };
   removePhotoVoice: { payload: { filePath: string }; result: AppSnapshot };
-  stopVoiceDictation: {
-    payload?: Record<string, never>;
-    result: VoiceDictationStopResultDTO;
-  };
   exportPhotosNormalized: {
     payload: PhotoExportPayloadDTO;
     result: PhotoExportResultDTO;
@@ -470,14 +441,12 @@ declare global {
     };
     __VERSO_PUSH_SNAPSHOT__?: (snapshot: AppSnapshot) => void;
     __VERSO_PUSH_MEDIA_BATCH__?: (event: MediaMetadataBatchEventDTO) => void;
-    __VERSO_VOICE_TRANSCRIPT__?: (event: VoiceTranscriptEventDTO) => void;
     __VERSO_AI_PROGRESS__?: (event: AIIndexProgressDTO) => void;
   }
 }
 
 type SnapshotListener = (snapshot: AppSnapshot) => void;
 type MediaBatchListener = (event: MediaMetadataBatchEventDTO) => void;
-type VoiceTranscriptListener = (event: VoiceTranscriptEventDTO) => void;
 type AIIndexProgressListener = (event: AIIndexProgressDTO) => void;
 
 /** Reaches the app around this page. Without it there is no answer, and never an invented one. */
@@ -490,7 +459,6 @@ async function askHost(command: BridgeCommandName, payload: unknown): Promise<un
 export class VersoBridgeClient {
   private readonly listeners = new Set<SnapshotListener>();
   private readonly mediaBatchListeners = new Set<MediaBatchListener>();
-  private readonly voiceListeners = new Set<VoiceTranscriptListener>();
   private readonly aiProgressListeners = new Set<AIIndexProgressListener>();
 
   constructor() {
@@ -502,11 +470,6 @@ export class VersoBridgeClient {
       };
       window.__VERSO_PUSH_MEDIA_BATCH__ = (event: MediaMetadataBatchEventDTO) => {
         for (const listener of this.mediaBatchListeners) {
-          listener(event);
-        }
-      };
-      window.__VERSO_VOICE_TRANSCRIPT__ = (event: VoiceTranscriptEventDTO) => {
-        for (const listener of this.voiceListeners) {
           listener(event);
         }
       };
@@ -536,13 +499,6 @@ export class VersoBridgeClient {
     this.mediaBatchListeners.add(listener);
     return () => {
       this.mediaBatchListeners.delete(listener);
-    };
-  }
-
-  onVoiceTranscript(listener: VoiceTranscriptListener): () => void {
-    this.voiceListeners.add(listener);
-    return () => {
-      this.voiceListeners.delete(listener);
     };
   }
 

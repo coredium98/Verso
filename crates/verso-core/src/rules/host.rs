@@ -10,8 +10,10 @@ use crate::metadata_engine::MetadataEdit;
 use crate::naming::RuleTargetMode;
 use crate::suggestions::TypedDate;
 use crate::photo_library::PhotoLibrary;
+use crate::photo_view::MOST_STARS;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -145,6 +147,11 @@ impl RuleBook {
                 .and_then(|r: Recording| answer(self.keep_voice(&r.photo, &r.recording))),
             "lookAgain" => answer(milliseconds(self.look_again())),
             "latestActionKind" => answer(self.latest_action_kind()),
+            "undoneActionKind" => answer(self.undone_action_kind()),
+            "redoRename" => {
+                self.redo_latest_rename();
+                answer(self.snapshot())
+            }
             "reportProblem" => parse(command, payload).and_then(|problem: HostProblem| {
                 self.report(Some(Problem::Other { detail: problem.detail }));
                 answer(())
@@ -190,9 +197,10 @@ impl RuleBook {
 
     /// Reads the dates and the places that were typed. An approximate date also leaves its words in
     /// the caption, unless the person wrote another one: `1962:01:01` alone would look exact.
-    pub fn read_typed_text(&self, edits: &[MetadataEdit]) -> Vec<MetadataEdit> {
+    pub fn read_choices(&self, edits: &[MetadataEdit]) -> Vec<MetadataEdit> {
         let language = self.language();
         let mut edits = edits.to_vec();
+        self.read_favorites(&mut edits);
         for MetadataEdit { patch, .. } in &mut edits {
             if let Some(text) = patch.date_text.take() {
                 let date = TypedDate::read(&text, &language);
@@ -218,6 +226,36 @@ impl RuleBook {
         edits
     }
 
+    /// The other apps only know stars, so a favorite is a photo with all of them.
+    fn read_favorites(&self, edits: &mut [MetadataEdit]) {
+        let chosen = edits.iter().filter(|edit| edit.patch.favorite.is_some());
+        let files: Vec<_> = chosen.map(|edit| (edit.path.clone(), String::new())).collect();
+        if files.is_empty() {
+            return;
+        }
+        let photos = self.library.read(files);
+        let stars: HashMap<PathBuf, u8> =
+            photos.iter().map(|photo| (PathBuf::from(&photo.file_path), photo.rating.unwrap_or(0))).collect();
+        self.update(|state| {
+            for MetadataEdit { path, patch } in edits {
+                let Some(is_favorite) = patch.favorite.take() else { continue };
+                let current = stars.get(path).copied().unwrap_or(0);
+                patch.rating = Some(match is_favorite {
+                    true => {
+                        if (1..MOST_STARS).contains(&current) {
+                            state.earlier_stars.insert(path.clone(), current);
+                        } else if current == 0 {
+                            state.earlier_stars.remove(path);
+                        }
+                        MOST_STARS
+                    }
+                    false if current == MOST_STARS => state.earlier_stars.get(path).copied().unwrap_or(0),
+                    false => current,
+                });
+            }
+        });
+    }
+
     /// Changes what photos contain, while no photo is renamed. Refused with a message for the
     /// person when they protected the original files.
     pub fn edit_photos<T>(&self, edit: impl FnOnce(&PhotoLibrary) -> T) -> Result<T, String> {
@@ -240,5 +278,17 @@ impl RuleBook {
         } else {
             Some(LatestAction::Rename)
         }
+    }
+
+    /// What can be done again: the action undone last, unless another one came since.
+    pub fn undone_action_kind(&self) -> Option<LatestAction> {
+        let date = |millis: u64| iso_timestamp(millis as i64);
+        let latest = self.library.latest_action_at().map(date).max(self.latest_rename_at());
+        let edited = self.library.undone_at().map(|at| (date(at), LatestAction::Metadata));
+        let renamed = self.read(|state| Some(state.undone.last()?.first()?.timestamp.clone()));
+        let renamed = renamed.map(|at| (at, LatestAction::Rename));
+        // The latest one is undone first, so the earliest one was undone last.
+        let (at, kind) = edited.into_iter().chain(renamed).min_by(|a, b| a.0.cmp(&b.0))?;
+        (Some(at) > latest).then_some(kind)
     }
 }

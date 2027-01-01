@@ -68,6 +68,14 @@ extension AppText {
     var renameAlbumTitle: String { text("Rename Album", "Renommer l'album") }
     var nothingToUndo: String { text("Nothing to undo.", "Rien à annuler.") }
     var undone: String { text("Last action undone.", "Dernière action annulée.") }
+    var nothingToRedo: String { text("Nothing to do again.", "Rien à rétablir.") }
+    var redone: String { text("Last action done again.", "Dernière action rétablie.") }
+    func redone(_ photos: Int) -> String {
+        count(
+            photos, ("Changes made again in # photo.", "Changes made again in # photos."),
+            ("Modifications rétablies dans # photo.", "Modifications rétablies dans # photos.")
+        )
+    }
     func undone(_ photos: Int) -> String {
         count(
             photos, ("Changes undone in # photo.", "Changes undone in # photos."),

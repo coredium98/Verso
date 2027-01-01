@@ -21,7 +21,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 /// The other apps only know stars, so a favorite is a photo with all of them.
-const MOST_STARS: u8 = 5;
+pub(crate) const MOST_STARS: u8 = 5;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

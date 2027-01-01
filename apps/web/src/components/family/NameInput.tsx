@@ -12,7 +12,7 @@ interface NameInputProps {
 /** One name, or several with commas, completed with the people that Verso knows. */
 export function NameInput({ id, value, knownPeople, placeholder, onChange }: NameInputProps) {
   const [isTyping, setIsTyping] = useState(false);
-  const { suggestions } = usePeopleSuggestions(isTyping ? value : "", knownPeople);
+  const suggestions = usePeopleSuggestions(isTyping ? value : "", knownPeople);
   return (
     <div className="studio-place-search">
       <input

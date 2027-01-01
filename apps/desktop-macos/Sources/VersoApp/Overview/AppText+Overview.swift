@@ -384,6 +384,35 @@ extension AppText {
     }
     var duplicates: String { text("Pictures That Look the Same", "Images qui se ressemblent") }
     var bestOriginal: String { text("Best original", "Meilleur original") }
+    func details(of photo: DuplicateGroup.Member) -> String {
+        let size = photo.pixelWidth.flatMap { width in photo.pixelHeight.map { "\(width) × \($0)" } }
+        let bytes = photo.fileSizeBytes.formatted(.byteCount(style: .file).locale(locale))
+        let sharpness = photo.sharpnessScore.map { sharpness(Int($0.rounded())) }
+        return [photo.relativeFolder.isEmpty ? nil : photo.relativeFolder, size, bytes, sharpness]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    var chooseDuplicates: String { text("Choose Which to Keep…", "Choisir lesquelles garder…") }
+    var keepTitle: String { text("Which Photos Do You Keep?", "Quelles photos gardez-vous ?") }
+    var keepNote: String {
+        text(
+            "The others go to the Trash. You can undo it.",
+            "Les autres vont à la corbeille. Vous pourrez l'annuler."
+        )
+    }
+    var keep: String { text("Keep", "Garder") }
+    func trashOthers(_ count: Int) -> String {
+        self.count(
+            count, ("Move # Photo to Trash", "Move # Photos to Trash"),
+            ("Mettre # photo à la corbeille", "Mettre # photos à la corbeille")
+        )
+    }
+    func onlyInTrashed(_ details: [String]) -> String {
+        let list = details.joined(separator: ", ")
+        return text(
+            "Written only in a photo that goes to the Trash: \(list).",
+            "Écrit seulement dans une photo qui part à la corbeille : \(list)."
+        )
+    }
     func sharpness(_ score: Int) -> String { text("sharpness \(score)/100", "netteté \(score)/100") }
 
     // PDF album

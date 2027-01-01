@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
 import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/domain";
-import { detectDesktopPlatform, formatPrimaryShortcut } from "../utils/platform";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { BackupSettings } from "./BackupSettings";
 import { ContactSettings } from "./ContactSettings";
@@ -16,9 +15,6 @@ import { SfIcon } from "./SfIcons";
 function formatFaceModelName(activeFaceModel: string | undefined, t: TranslationCatalog): string {
   if (!activeFaceModel || activeFaceModel === "arcface-r100-ane") {
     return t.settingsAIModelArcFace;
-  }
-  if (activeFaceModel.startsWith("vision")) {
-    return t.settingsAIModelVisionFallback;
   }
   if (activeFaceModel.startsWith("yunet-auraface")) {
     return "AuraFace";
@@ -115,24 +111,24 @@ export function SettingsModal({
       );
     });
 
-  const platform = detectDesktopPlatform();
   const shortcuts = [
-    { keys: formatPrimaryShortcut("F", { platform }), label: t.shortcutSearch },
-    { keys: formatPrimaryShortcut(",", { platform }), label: t.shortcutSettings },
+    { keys: "Ctrl+F", label: t.shortcutSearch },
+    { keys: "Ctrl+,", label: t.shortcutSettings },
     {
-      keys: `${formatPrimaryShortcut("1", { platform })} / ${formatPrimaryShortcut("2", { platform })} / ${formatPrimaryShortcut("3", { platform })}`,
+      keys: "Ctrl+1 / Ctrl+2 / Ctrl+3",
       label: t.shortcutTabs,
     },
-    { keys: formatPrimaryShortcut("A", { platform }), label: t.shortcutSelectAll },
+    { keys: "Ctrl+A", label: t.shortcutSelectAll },
     { keys: "Space", label: t.shortcutQuickLook },
-    { keys: formatPrimaryShortcut("Z", { platform }), label: t.shortcutUndo },
+    { keys: "Ctrl+Z", label: t.shortcutUndo },
+    { keys: "Ctrl+Y", label: t.shortcutRedo },
     { keys: "F2", label: t.shortcutRename },
     { keys: "0 – 5", label: t.shortcutRating },
     { keys: ".", label: t.shortcutFavorite },
-    { keys: platform === "macos" ? "⌘⌫" : "Delete", label: t.trashPhotosAction },
-    { keys: formatPrimaryShortcut("↵", { platform }), label: t.shortcutApplyNext },
-    { keys: formatPrimaryShortcut("R", { platform }), label: t.shortcutScan },
-    { keys: formatPrimaryShortcut("N", { shift: true, platform }), label: t.shortcutNewFolder },
+    { keys: "Delete", label: t.trashPhotosAction },
+    { keys: "Ctrl+↵", label: t.shortcutApplyNext },
+    { keys: "Ctrl+R", label: t.shortcutScan },
+    { keys: "Ctrl+Shift+N", label: t.shortcutNewFolder },
   ];
 
   return (

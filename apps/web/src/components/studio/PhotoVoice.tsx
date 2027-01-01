@@ -1,80 +1,32 @@
 import { useRef, useState } from "react";
 import { versoBridge } from "../../bridge/client";
-import { useDictation } from "../../hooks/useDictation";
 import { usePhotoVoice } from "../../hooks/usePhotoVoice";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { UILanguage } from "../../types/domain";
-import { hasAppleServices } from "../../utils/platform";
 import { SfIcon } from "../SfIcons";
 
-interface VoiceStoryProps {
+interface PhotoVoiceProps {
   /** The photo that the voice belongs to, when only one is selected. */
   filePath: string | null;
   /** Changes with the files of the folder. */
   version: unknown;
-  language: UILanguage;
   t: TranslationCatalog;
-  onStory: (transcript: string) => void;
-  onStatusNotice: (message: string) => void;
   onRemove: (filePath: string, voicePath: string) => void;
   onError: (error: unknown) => void;
 }
 
-/** Tells the story of a photo aloud, and plays the voice that stays beside it. */
-export function VoiceStory({
-  filePath,
-  version,
-  language,
-  t,
-  onStory,
-  onStatusNotice,
-  onRemove,
-  onError,
-}: VoiceStoryProps) {
-  const { voicePath, reload, recordings } = usePhotoVoice(filePath, version);
-  const { isListening, keepsVoice, transcript, toggle } = useDictation({
-    language,
-    filePath,
-    unavailableMessage: t.voiceDictateUnavailable,
-    onDone: (story, isVoiceKept) => {
-      if (story) onStory(story);
-      if (!isVoiceKept) return;
-      reload();
-      onStatusNotice(story ? t.voiceKeptWithStoryNotice : t.voiceKeptNotice);
-    },
-    onError,
-  });
-  const canListen = hasAppleServices();
-  if (!canListen && !voicePath) return null;
+/** Plays the voice that stays beside a photo. */
+export function PhotoVoice({ filePath, version, t, onRemove, onError }: PhotoVoiceProps) {
+  const voicePath = usePhotoVoice(filePath, version);
+  if (!filePath || !voicePath) return null;
   return (
     <div className="studio-voice-box">
-      {canListen && (
-        <button
-          type="button"
-          className={`studio-voice-btn ${isListening ? "is-recording" : ""}`}
-          onClick={toggle}
-        >
-          <SfIcon name="mic" size={15} />
-          <span>{isListening ? t.voiceDictateStopButton : t.voiceDictateButton}</span>
-        </button>
-      )}
-      {isListening && (
-        <span className="studio-voice-live">
-          {transcript || t.voiceDictateListeningHint}
-          {keepsVoice &&
-            !transcript &&
-            ` ${voicePath ? t.voiceWillBeReplacedHint : t.voiceWillBeKeptHint}`}
-        </span>
-      )}
-      {filePath && voicePath && !isListening && (
-        <VoicePlayer
-          key={`${voicePath} ${recordings}`}
-          filePath={filePath}
-          t={t}
-          onRemove={() => onRemove(filePath, voicePath)}
-          onError={onError}
-        />
-      )}
+      <VoicePlayer
+        key={voicePath}
+        filePath={filePath}
+        t={t}
+        onRemove={() => onRemove(filePath, voicePath)}
+        onError={onError}
+      />
     </div>
   );
 }

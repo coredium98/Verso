@@ -33,6 +33,7 @@ Verso has one shared core (Rust) and one interface per system: AppKit and SwiftU
 - `shared/fixtures/naming-reference.json` holds names and the answers of the first macOS engine. A Rust test checks that they never change.
 - One action at a time renames files. The state is locked only to read or change it, never during work on the disk.
 - A rename never replaces a file. The renames of one action share a batch and are undone together.
+- An undone action can be redone (`redoLatestAction`) until another one starts.
 - A move and a trip to the trash are records of the same history (`RecordKind`), so one undo reverts them too. Nothing deletes a photo: `system_trash.rs` uses the trash of the system.
 - Numbering waits until new files stop changing, once for all folders. The host reports what changed (`diskChanged`), and the core says when to look again at unfinished files (`lookAgain`).
 - Photos are not renamed while their metadata is edited: both hold the same lock.
@@ -135,7 +136,7 @@ On a Mac, `PhotoInspector` is the model of the native panel: it asks the core wh
 
 The recording of a story is `<name>.m4a`, beside the photo, so it can be found and played without Verso.
 
-- `voice.rs` names, copies and reads it. `sidecar.rs` lists the files that follow a photo, the voice and the `.xmp`, and moves them together or not at all. Both systems share this code and `VoiceStory.tsx`, which plays the voice.
+- `voice.rs` names, copies and reads it. `sidecar.rs` lists the files that follow a photo, the voice and the `.xmp`, and moves them together or not at all. Both systems share this code. `PhotoVoice.tsx` plays the voice on Windows.
 - Only the Mac records: `VoiceStoryController.swift` listens, `VoiceRecorder.swift` writes, and the core puts the file in place (`keepVoice`).
 - Two photos can have the same name, such as a camera RAW and its JPEG. The voice then stays with the one that keeps this name.
 - A new recording replaces the older one, which goes to the trash. Nothing is recorded while the originals are protected, or when several photos are selected.
@@ -190,12 +191,12 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 
 Verso shares what it knows through the files, so it needs no plug-in.
 
-- Stars are `xmp:Rating` (0 to 5). Other rating fields are only updated when a photo already has them, so they never disagree. A favorite is a photo with 5 stars: there is no second field.
+- Stars are `xmp:Rating` (0 to 5). Other rating fields are only updated when a photo already has them, so they never disagree. A favorite is a photo with 5 stars: there is no second field. An edit says `favorite`, not a number, and the core keeps the earlier stars of the photo to give them back.
 - `sidecar.rs` holds everything about `.xmp` files. A camera RAW photo is never rewritten by a metadata edit: its details go in `<name>.xmp`, which follows each rename, move, trip to the trash and undo. Its fields win over those of the photo. Rotating a RAW photo still changes the orientation in the photo itself.
 - When another program changes a photo that Verso already read, or its sidecar, `disk_changed` changes the `filesKey` of the folder and the interface lists it again.
 - `psd.rs` reads the merged picture that Photoshop saves in a PSD, for Windows. macOS shows it by itself, but older versions do not read its details, so the core does.
 - `rules/albums.rs` keeps the albums: paths of chosen photos, or a saved search. `RuleBook::list_media` answers for an album like for a watched folder, so the lists, the suggestions and the exports work the same on both.
-- `ApplePhotosSender.swift` decides what Apple Photos receives and never adds a photo twice: the core remembers the identifier that Apple Photos gave to each path. `ApplePhotosLibrary.swift` is the only file that touches the library of the person; the tests use a stand-in.
+- `ApplePhotosSender.swift` decides what Apple Photos receives and never adds a photo twice: the core remembers the identifier that Apple Photos gave to each path. `ApplePhotosLibrary.swift` is the only file that touches the library of the person, so no test opens it.
 - `PrivacyAccess.swift` is the only file that asks macOS for Photos, Contacts, the microphone and speech recognition. Call `require()` before using one of them: its `PrivacyRefusal` becomes an alert that opens System Settings. The "Permissions" page of the settings shows the same list.
 - "Open With" asks the system which programs open the photos: `open_with.rs` on Windows, `PhotoApps.swift` on macOS. `ContextMenu.tsx` shows them in a submenu on both, and `OpenWithMenu.swift` in the menu bar of the Mac.
 

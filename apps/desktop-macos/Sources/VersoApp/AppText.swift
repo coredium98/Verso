@@ -36,6 +36,7 @@ struct AppText: Equatable, Sendable {
     var file: String { text("File", "Fichier") }
     var addFolder: String { text("Add Watched Folder…", "Ajouter un dossier surveillé…") }
     var newSubfolder: String { text("New Subfolder…", "Nouveau sous-dossier…") }
+    var printPhotos: String { text("Print…", "Imprimer…") }
     var closeWindow: String { text("Close Window", "Fermer la fenêtre") }
 
     // File choosers
@@ -72,6 +73,7 @@ struct AppText: Equatable, Sendable {
     var undo: String { text("Undo", "Annuler") }
     var undoLastAction: String { text("Undo Last Action", "Annuler la dernière action") }
     var redo: String { text("Redo", "Rétablir") }
+    var redoLastAction: String { text("Redo Last Action", "Rétablir la dernière action") }
     var cut: String { text("Cut", "Couper") }
     var copy: String { text("Copy", "Copier") }
     var paste: String { text("Paste", "Coller") }
@@ -130,7 +132,8 @@ struct AppText: Equatable, Sendable {
     var zoom: String { text("Zoom", "Réduire/agrandir") }
     var bringAllToFront: String { text("Bring All to Front", "Tout ramener au premier plan") }
     var help: String { text("Help", "Aide") }
-    var documentation: String { text("Verso Documentation", "Documentation de Verso") }
+    var versoHelp: String { text("Verso Help", "Aide Verso") }
+    var reportProblem: String { text("Report a Problem on GitHub…", "Signaler un problème sur GitHub…") }
 
     // Toolbar
     var sections: String { text("View", "Présentation") }

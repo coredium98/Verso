@@ -84,9 +84,19 @@ final class PhotoEditor {
 
     /// Videos have no field for stars that the other apps read.
     func rate(_ items: [MediaMetadataSummary], stars: Int) async {
+        await saveStars(MediaMetadataPatch(rating: stars), in: items) { text, _ in text.ratedNotice(stars) }
+    }
+
+    func makeFavorites(_ items: [MediaMetadataSummary], _ isFavorite: Bool) async {
+        await saveStars(MediaMetadataPatch(favorite: isFavorite), in: items) { $0.favoriteNotice(isFavorite, $1) }
+    }
+
+    private func saveStars(
+        _ patch: MediaMetadataPatch, in items: [MediaMetadataSummary], notice: (AppText, Int) -> String
+    ) async {
         let paths = items.filter { $0.mediaKind == .photo }.map(\.filePath)
         guard !paths.isEmpty else { return }
-        await save(MediaMetadataPatch(rating: stars), in: paths) { text, _ in text.ratedNotice(stars) }
+        await save(patch, in: paths, notice: notice)
     }
 
     @discardableResult

@@ -91,6 +91,11 @@ public final class SharedCore: @unchecked Sendable {
         try call("undoMetadata", Optional<Int>.none)
     }
 
+    /// Does again the latest metadata action that was undone.
+    public func redoMetadata() throws -> [FileOutcome] {
+        try call("redoMetadata", Optional<Int>.none)
+    }
+
     public var canUndoMetadata: Bool {
         (try? call("canUndoMetadata", Optional<Int>.none)) ?? false
     }

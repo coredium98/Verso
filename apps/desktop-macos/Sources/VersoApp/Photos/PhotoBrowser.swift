@@ -94,7 +94,9 @@ final class PhotoBrowser {
         let batches = daemon.photos.batches.add { [weak self] batch in
             guard let self, batch.ruleID == source?.ruleID else { return }
             if batch.isComplete { isReadingDetails = false }
-            if update(batch.items) { planRefresh() }
+            // An edit can be faster than this reading, and already told what the photo holds now.
+            let missing = batch.items.filter { self.items[$0.filePath]?.metadataLoaded == false }
+            if update(missing) { planRefresh() }
         }
         let edits = daemon.photos.edits.add { [weak self] photos in
             guard let self else { return }

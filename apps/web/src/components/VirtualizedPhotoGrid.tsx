@@ -129,7 +129,7 @@ export function VirtualizedPhotoGrid({
   useWindowKeyDown((event) => {
     const isMove = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
     if (!onMoveCursor || !isMove.includes(event.key) || isTyping(event)) return;
-    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+    if (event.ctrlKey || event.altKey || event.defaultPrevented) return;
     event.preventDefault();
     const target = targetOf(event.key);
     if (target === undefined) return;

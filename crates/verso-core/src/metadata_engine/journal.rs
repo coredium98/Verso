@@ -31,8 +31,48 @@ pub struct JournalGroup {
     pub entries: Vec<JournalEntry>,
 }
 
+#[derive(Debug)]
 pub struct UndoJournal {
     directory: PathBuf,
+}
+
+/// What can be undone, and what was undone since.
+pub struct History {
+    pub done: UndoJournal,
+    /// Forgotten when the app starts, as in the other apps.
+    pub undone: UndoJournal,
+}
+
+impl History {
+    pub fn new(directory: PathBuf) -> Self {
+        let undone = directory.join("undone");
+        let _ = fs::remove_dir_all(&undone);
+        Self { done: UndoJournal::new(directory), undone: UndoJournal::new(undone) }
+    }
+
+    pub fn follow_renames(&self, renames: &[(PathBuf, PathBuf)]) {
+        self.done.follow_renames(renames);
+        self.undone.follow_renames(renames);
+    }
+
+    /// Keeps an action that was just undone.
+    pub fn remember_undone(&self, group: &JournalGroup, entries: &[JournalEntry]) -> Result<(), EditError> {
+        self.undone.forget(|started_at| started_at < group.started_at());
+        self.undone.add(group, entries)
+    }
+
+    /// The action to do again, unless something else was changed inside photos since.
+    pub fn next_undone(&self) -> Option<JournalGroup> {
+        let group = self.undone.earliest_group()?;
+        (Some(group.started_at()) > self.done.latest_started_at()).then_some(group)
+    }
+}
+
+impl JournalGroup {
+    /// In Unix milliseconds.
+    pub fn started_at(&self) -> u64 {
+        started_at(&self.file)
+    }
 }
 
 impl UndoJournal {
@@ -77,7 +117,32 @@ impl UndoJournal {
     }
 
     pub fn latest_group(&self) -> Option<JournalGroup> {
-        let file = self.group_files().pop()?;
+        self.group_files().pop().and_then(Self::read)
+    }
+
+    fn earliest_group(&self) -> Option<JournalGroup> {
+        self.group_files().into_iter().next().and_then(Self::read)
+    }
+
+    /// Drops some actions. Their start is in Unix milliseconds.
+    pub fn forget(&self, is_old: impl Fn(u64) -> bool) {
+        for file in self.group_files().iter().filter(|file| is_old(started_at(file))) {
+            let _ = fs::remove_file(file);
+        }
+    }
+
+    /// Adds entries of a group of another journal, at the same date.
+    pub fn add(&self, group: &JournalGroup, entries: &[JournalEntry]) -> Result<(), EditError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        fs::create_dir_all(&self.directory).map_err(unavailable)?;
+        let name = group.file.file_name().unwrap_or_default();
+        let mut writer = GroupWriter::open(self.directory.join(name))?;
+        entries.iter().try_for_each(|entry| writer.record(entry))
+    }
+
+    fn read(file: PathBuf) -> Option<JournalGroup> {
         let reader = BufReader::new(File::open(&file).ok()?);
         let entries = reader
             .lines()

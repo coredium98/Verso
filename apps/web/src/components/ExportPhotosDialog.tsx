@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { PhotoExportFormat } from "../types/domain";
-import { hasAppleServices } from "../utils/platform";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
@@ -61,7 +60,6 @@ export function ExportPhotosDialog({
             onChange={(e) => setFormat(e.target.value as PhotoExportFormat)}
           >
             <option value="jpeg">{t.exportFormatJpeg}</option>
-            {hasAppleServices() && <option value="heic">{t.exportFormatHeic}</option>}
             <option value="original">{t.exportFormatOriginal}</option>
           </select>
         </label>

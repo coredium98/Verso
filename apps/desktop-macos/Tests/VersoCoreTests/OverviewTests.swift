@@ -256,4 +256,29 @@ struct OverviewTests {
         // One place shows its surroundings, not the whole world.
         #expect(MKMapRect.around(try spots([(46.8, -71.2)])).width < MKMapRect.world.width / 300)
     }
+
+    @Test("The copies that the person does not keep go to the trash, and come back")
+    func sortsDuplicates() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            try saveScan(archive, "a.jpg", hash: 0xF0F0)
+            try saveScan(archive, "b.jpg", hash: 0xF0F1)
+            try saveScan(archive, "c.jpg", hash: 0xFFFF_FFFF_0000_0000)
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.duplicateGroups.count == 1 }
+            let group = try #require(overview.todo?.duplicateGroups.first)
+            #expect(group.members.map(\.filename).sorted() == ["a.jpg", "b.jpg"])
+            overview.sheet = .duplicates(group)
+            try await until { archive.controller.window?.attachedSheet != nil }
+            overview.sheet = nil
+            try await until { archive.controller.window?.attachedSheet == nil }
+
+            let others = group.members.filter { !$0.isRecommendedMaster }.map(\.filePath)
+            await archive.controller.trash(others)
+            #expect(others.allSatisfy { !FileManager.default.fileExists(atPath: $0) })
+            try await until { overview.todo?.duplicateGroups.isEmpty == true }
+            archive.controller.undo()
+            try await until { others.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
+            try await until { overview.todo?.duplicateGroups.count == 1 }
+        }
+    }
 }

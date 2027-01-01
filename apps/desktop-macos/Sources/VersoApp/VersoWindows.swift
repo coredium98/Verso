@@ -5,10 +5,11 @@ extension NSUserInterfaceItemIdentifier {
     /// The window of the interface.
     static let main = NSUserInterfaceItemIdentifier("main")
     static let settings = NSUserInterfaceItemIdentifier("settings")
+    static let help = NSUserInterfaceItemIdentifier("help")
 }
 
 extension NSWindow {
-    var isVersoWindow: Bool { identifier == .main || identifier == .settings }
+    var isVersoWindow: Bool { [.main, .settings, .help].contains(identifier) }
 
     /// The window that can receive a new sheet: a sheet that is already open, or the window itself.
     var frontmostSheet: NSWindow {

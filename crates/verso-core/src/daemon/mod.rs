@@ -48,7 +48,7 @@ pub struct ApplyMetadataBatchResultDTO {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct UndoLatestActionResultDTO {
+pub struct ReplayedActionDTO {
     /// `none`, `rename` or `metadata`.
     pub kind: &'static str,
     pub snapshot: Option<AppSnapshot>,
@@ -151,7 +151,16 @@ impl VersoDaemon {
         file_count: usize,
         edit: impl FnOnce(&PhotoLibrary) -> Vec<FileOutcome>,
     ) -> ApplyMetadataBatchResultDTO {
-        match self.rules.edit_photos(edit) {
+        self.edited(file_count, self.rules.edit_photos(edit))
+    }
+
+    /// What a change of the photos did, or why it was refused.
+    fn edited(
+        &self,
+        file_count: usize,
+        outcomes: Result<Vec<FileOutcome>, String>,
+    ) -> ApplyMetadataBatchResultDTO {
+        match outcomes {
             Ok(outcomes) => self.metadata_result(&outcomes),
             Err(message) => {
                 let can_undo = self.library.can_undo();
@@ -166,16 +175,16 @@ impl VersoDaemon {
         undo_group: Option<String>,
     ) -> ApplyMetadataBatchResultDTO {
         let group = undo_group.unwrap_or_else(|| unique_id("edit"));
-        let edits = self.rules.read_typed_text(edits);
+        let edits = self.rules.read_choices(edits);
         self.edit_photos(edits.len(), |library| library.apply(&edits, &group))
     }
 
     fn undo_metadata(&self) -> ApplyMetadataBatchResultDTO {
-        self.edit_photos(0, PhotoLibrary::undo_latest)
+        self.edited(0, self.rules.undo_metadata())
     }
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    fn undo_latest_action(&self) -> UndoLatestActionResultDTO {
+    fn undo_latest_action(&self) -> ReplayedActionDTO {
         let (kind, snapshot, metadata) = match self.rules.latest_action_kind() {
             None => ("none", None, None),
             Some(LatestAction::Metadata) => ("metadata", None, Some(self.undo_metadata())),
@@ -184,7 +193,22 @@ impl VersoDaemon {
                 ("rename", Some(self.rules.snapshot()), None)
             }
         };
-        UndoLatestActionResultDTO { kind, snapshot, metadata }
+        ReplayedActionDTO { kind, snapshot, metadata }
+    }
+
+    /// Does again the action that was undone last.
+    fn redo_latest_action(&self) -> ReplayedActionDTO {
+        let (kind, snapshot, metadata) = match self.rules.undone_action_kind() {
+            None => ("none", None, None),
+            Some(LatestAction::Metadata) => {
+                ("metadata", None, Some(self.edited(0, self.rules.redo_metadata())))
+            }
+            Some(LatestAction::Rename) => {
+                self.rules.redo_latest_rename();
+                ("rename", Some(self.rules.snapshot()), None)
+            }
+        };
+        ReplayedActionDTO { kind, snapshot, metadata }
     }
 
     /// Summarizes the outcomes and reads the changed photos again.

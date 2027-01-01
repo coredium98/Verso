@@ -1,4 +1,4 @@
-/* Right Inspector Rail (Apple Finder / Photos Inspector style) */
+/* The panel on the right */
 .right-rail {
   display: flex;
   flex-direction: column;

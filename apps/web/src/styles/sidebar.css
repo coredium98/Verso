@@ -1,4 +1,4 @@
-/* macOS 27 Liquid Glass Source List Sidebar */
+/* The sidebar */
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -142,12 +142,4 @@
   gap: 8px;
   padding: 10px 6px 0;
   border-top: 1px solid var(--color-hairline);
-}
-
-.footer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--color-text-secondary);
 }

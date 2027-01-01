@@ -6,10 +6,9 @@ public enum ApplePhotosFailure: Error {
 }
 
 /// The library of the person in Apple Photos.
-public struct ApplePhotosLibrary: PhotosLibrary {
-    public init() {}
-
-    public func find(_ ids: [String]) -> [String: PictureSize?] {
+struct ApplePhotosLibrary: Sendable {
+    /// The photos that are still in the library, by identifier. The size is `nil` when unknown.
+    func find(_ ids: [String]) -> [String: PictureSize?] {
         guard !ids.isEmpty else { return [:] }
         var found: [String: PictureSize?] = [:]
         PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { asset, _, _ in
@@ -19,8 +18,9 @@ public struct ApplePhotosLibrary: PhotosLibrary {
         return found
     }
 
+    /// Adds a photo, or only updates what is known about the one that has `id`. Gives its identifier.
     /// Must stay away from the main thread, as Apple asks for `performChangesAndWait`.
-    public func save(_ photo: OutgoingPhoto, as id: String?, inAlbum name: String?) throws -> String {
+    func save(_ photo: OutgoingPhoto, as id: String?, inAlbum name: String?) throws -> String {
         let known = id.flatMap {
             PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: nil).firstObject
         }

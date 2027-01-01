@@ -129,9 +129,10 @@ export function useTypedFields(paths: string[]): TypedFieldsDTO {
   return useSyncExternalStore(subscribe, () => typedFields(paths));
 }
 
-/** Forgets this copy. The next snapshot reads the core again. */
-export function closeDrafts() {
+/** Forgets this copy, once the core answered about the text it is writing. */
+export async function closeDrafts() {
   unsent.clear();
+  await sending;
   isLoaded = false;
   replaceDrafts([]);
 }

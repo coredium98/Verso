@@ -18,7 +18,7 @@ describe("the suggestions of the panel", () => {
   afterEach(async () => {
     cleanup();
     clearAllMediaScopeCaches();
-    closeDrafts();
+    await closeDrafts();
     await archive?.close();
   });
 

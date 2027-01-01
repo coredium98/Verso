@@ -64,7 +64,7 @@ export function FolderTodo({
 }: FolderTodoProps) {
   const scope = `${folder.ruleID}::${folder.relativeSubfolderPath ?? ""}`;
   const keyPhotos = useKeyPhotos(scope, todo?.keyPhotos);
-  const births = useBirthYears({ ...folder, found: todo?.births, refresh, dismiss, onError });
+  const births = useBirthYears({ found: todo?.births, refresh, dismiss });
 
   const shared = { t, onQuickLook, onError };
   const answers = { t, runCommand, onEdited, onStatusNotice, onError, dismiss, refresh };
@@ -155,8 +155,7 @@ export function FolderTodo({
             matches > 0
               ? fill(t.todoBirthsFoundDetail, { count: matches })
               : fill(t.todoBirthsDetail, { count: births.withoutContact.length }),
-          actionLabel: matches > 0 ? t.todoOpen : t.birthsAskMacAction,
-          onOpen: matches === 0 && births.canAsk ? births.askMac : undefined,
+          actionLabel: matches > 0 ? t.todoOpen : t.birthsAnswerAction,
           panel: (
             <BirthYears
               found={births}

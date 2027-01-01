@@ -1,5 +1,5 @@
 /* ============================================================================
- * Finder 4-View Liquid Glass Switcher & List / Columns / Gallery Views
+ * The four views of the photos, and the buttons that choose one
  * ============================================================================ */
 
 .finder-view-pill {
@@ -48,7 +48,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
-/* 1. Finder List View */
+/* 1. The list */
 .finder-list-view {
   display: flex;
   flex-direction: column;
@@ -168,7 +168,7 @@
   color: var(--color-accent-warning);
 }
 
-/* 2. Finder Miller Columns View */
+/* 2. The columns */
 .finder-columns-view {
   display: grid;
   flex: 1;
@@ -228,15 +228,6 @@
   text-overflow: ellipsis;
 }
 
-.finder-col-row-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-  flex-shrink: 0;
-}
-
 .finder-col-thumb {
   width: 22px;
   height: 22px;
@@ -292,7 +283,7 @@
   font-size: 12px;
 }
 
-/* 3. Finder Gallery View */
+/* 3. The gallery */
 .finder-gallery-view {
   display: flex;
   flex-direction: column;

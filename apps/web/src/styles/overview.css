@@ -1,4 +1,4 @@
-/* Folder Overview Dashboard (stats, Apple Photos People avatars, Vision batch suggestions) */
+/* The overview of a folder: its numbers and its people */
 .overview-container {
   display: flex;
   flex-direction: column;
@@ -248,23 +248,6 @@ button.overview-kpi-card:not(:disabled):hover {
   font-size: 11px;
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
-}
-
-.overview-suggestion-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.overview-suggestion-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.overview-suggestion-group-header {
-  font-size: 12px;
-  color: var(--color-text-primary);
 }
 
 .overview-suggestion-strip {

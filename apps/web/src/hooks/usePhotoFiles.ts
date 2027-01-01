@@ -30,7 +30,7 @@ function isLatestAction(
   );
 }
 
-/** Renames photos, moves them, or puts them in the trash. Command-Z reverts each action. */
+/** Renames photos, moves them, or puts them in the trash. Ctrl+Z reverts each action. */
 export function usePhotoFiles({ rule, t, runCommand, onStatusNotice }: PhotoFilesOptions) {
   const run = async <K extends SnapshotCommand>(
     command: K,

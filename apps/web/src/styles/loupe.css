@@ -31,16 +31,6 @@
   border-color: var(--color-border-accent);
 }
 
-.studio-voice-btn.is-recording {
-  background-color: var(--color-accent);
-  border-color: transparent;
-  color: var(--color-text-on-accent);
-}
-
-.studio-voice-btn.is-recording svg {
-  color: var(--color-text-on-accent);
-}
-
 .studio-voice-player {
   display: flex;
   align-items: center;
@@ -86,16 +76,6 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
-}
-
-.studio-voice-live {
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--color-text-secondary);
-  padding: 5px 8px;
-  border-radius: 7px;
-  background-color: var(--color-bg-input);
-  border: 1px solid var(--color-hairline);
 }
 
 .loupe-backdrop {
@@ -831,7 +811,7 @@
   transform: scale(1.03);
 }
 
-/* PhotoLoupeModal Live Apple-Style Side Inspector Drawer */
+/* The details beside the large photo */
 .loupe-body {
   flex: 1;
   min-height: 0;

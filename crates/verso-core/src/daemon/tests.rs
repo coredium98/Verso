@@ -476,3 +476,75 @@ fn undo_follows_the_order_of_renames_and_edits_and_respects_the_lock() {
     assert_eq!(kinds, ["metadata", "rename", "metadata", "none"]);
     assert!(Path::new(&photo).exists());
 }
+
+#[test]
+fn redo_follows_the_order_of_what_was_undone_and_stops_at_a_new_action() {
+    let archive = Archive::new("redo-order");
+    let photo = archive.photo("  scan.jpg");
+    let renamed = archive.root.join("scan.jpg");
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(5));
+    let edit = |path: &str, caption: &str| {
+        let payload = json!({ "filePaths": [path], "patch": { "caption": caption } });
+        assert_eq!(archive.call("applyMetadataBatch", payload)["updatedCount"], 1);
+        pause();
+    };
+    let kinds = |command: &str, count: usize| -> Vec<Value> {
+        (0..count).map(|_| archive.call(command, json!({}))["kind"].clone()).collect()
+    };
+    let caption = || {
+        let found = archive.call("inspectMedia", json!({ "filePath": renamed }));
+        found["caption"].as_str().map(str::to_string)
+    };
+    edit(&photo, "first");
+    archive.call("executeWhitespaceCleanup", json!({ "ruleID": archive.rule_id }));
+    pause();
+    edit(&renamed.to_string_lossy(), "second");
+
+    assert_eq!(kinds("redoLatestAction", 1), ["none"]);
+    assert_eq!(kinds("undoLatestAction", 3), ["metadata", "rename", "metadata"]);
+    assert!(Path::new(&photo).exists());
+    assert_eq!(kinds("redoLatestAction", 4), ["metadata", "rename", "metadata", "none"]);
+    assert_eq!(caption().as_deref(), Some("second"));
+
+    // What was done again can be undone again.
+    assert_eq!(kinds("undoLatestAction", 2), ["metadata", "rename"]);
+    assert_eq!(kinds("redoLatestAction", 1), ["rename"]);
+    assert_eq!(caption().as_deref(), Some("first"));
+
+    // A new action takes the place of what was undone, also once it is undone itself.
+    edit(&renamed.to_string_lossy(), "third");
+    assert_eq!(kinds("redoLatestAction", 1), ["none"]);
+    assert_eq!(kinds("undoLatestAction", 1), ["metadata"]);
+    assert_eq!(kinds("redoLatestAction", 2), ["metadata", "none"]);
+    assert_eq!(caption().as_deref(), Some("third"));
+
+    archive.call("undoLatestAction", json!({}));
+    archive.call("setMasterFilesLocked", json!({ "locked": true }));
+    assert_eq!(archive.call("redoLatestAction", json!({}))["metadata"]["updatedCount"], 0);
+    assert_eq!(caption().as_deref(), Some("first"));
+}
+
+#[test]
+fn a_photo_that_is_no_longer_a_favorite_has_its_stars_again() {
+    let archive = Archive::new("favorites");
+    let (rated, plain) = (archive.photo("rated.jpg"), archive.photo("plain.jpg"));
+    let edit = |paths: &[&str], patch: Value| {
+        let payload = json!({ "filePaths": paths, "patch": patch });
+        assert_eq!(archive.call("applyMetadataBatch", payload)["failedCount"], 0);
+    };
+    let stars = |path: &str| {
+        archive.call("inspectMedia", json!({ "filePath": path }))["rating"].as_u64().unwrap_or(0)
+    };
+    edit(&[&rated], json!({ "rating": 3 }));
+    edit(&[&rated, &plain], json!({ "favorite": true }));
+    edit(&[&rated], json!({ "favorite": true }));
+    assert_eq!((stars(&rated), stars(&plain)), (5, 5));
+
+    archive.call("renamePhoto", json!({ "filePath": rated, "name": "Rose" }));
+    let renamed = archive.root.join("Rose.jpg").to_string_lossy().to_string();
+    edit(&[&renamed, &plain], json!({ "favorite": false }));
+    assert_eq!((stars(&renamed), stars(&plain)), (3, 0));
+    // It is not a favorite: its stars stay.
+    edit(&[&renamed], json!({ "favorite": false }));
+    assert_eq!(stars(&renamed), 3);
+}

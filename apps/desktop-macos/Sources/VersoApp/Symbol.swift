@@ -18,6 +18,7 @@ enum Symbol: String, CaseIterable {
     case ellipsisCircle = "ellipsis.circle"
     case exclamationmarkTriangleFill = "exclamationmark.triangle.fill"
     case externaldriveBadgeXmark = "externaldrive.badge.xmark"
+    case externaldrive
     case folder
     case gearshape
     case handRaised = "hand.raised"

@@ -17,14 +17,17 @@ export function commonRating(items: MediaMetadataDTO[]): number {
   return first !== undefined && others.every((rating) => rating === first) ? first : 0;
 }
 
+/** What the person chooses: a number of stars, or a favorite. The core keeps the stars from before. */
+export type StarsChange = { rating: number } | { favorite: boolean };
+
 /** Makes every photo a favorite, or none of them when they all are already. */
-export function toggledFavorite(items: MediaMetadataDTO[]): number {
-  return items.every(isFavorite) ? 0 : MAX_STARS;
+export function toggledFavorite(items: MediaMetadataDTO[]): StarsChange {
+  return { favorite: !items.every(isFavorite) };
 }
 
-/** What a key does to the stars: 0 to 5, or a period for the favorites, like in Apple Photos. */
-export function ratingForKey(event: KeyboardEvent, items: MediaMetadataDTO[]): number | null {
-  if (event.metaKey || event.ctrlKey || event.altKey || items.length === 0) return null;
+/** What a key does to the stars: 0 to 5, or a period for the favorites. */
+export function starsForKey(event: KeyboardEvent, items: MediaMetadataDTO[]): StarsChange | null {
+  if (event.ctrlKey || event.altKey || items.length === 0) return null;
   if (event.key === ".") return toggledFavorite(items);
-  return /^[0-5]$/.test(event.key) ? Number(event.key) : null;
+  return /^[0-5]$/.test(event.key) ? { rating: Number(event.key) } : null;
 }

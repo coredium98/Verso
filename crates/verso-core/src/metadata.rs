@@ -85,7 +85,7 @@ impl MediaMetadataDTO {
 pub struct MediaMetadataPatch {
     /// `1978:07:21 12:00:00`.
     pub exif_date_string: Option<String>,
-    /// A date the way a person writes it. `RuleBook::read_typed_text` turns it into
+    /// A date the way a person writes it. `RuleBook::read_choices` turns it into
     /// `exif_date_string` before the photos change.
     pub date_text: Option<String>,
     /// A place the way a person writes it. A town that Verso knows also gets its position.
@@ -101,6 +101,9 @@ pub struct MediaMetadataPatch {
     pub added_captions: Vec<String>,
     /// From 1 to 5 stars. 0 removes them.
     pub rating: Option<u8>,
+    /// Gives or takes away the heart. `RuleBook::read_choices` turns it into `rating`: a photo that
+    /// is no longer a favorite has the stars that it had before.
+    pub favorite: Option<bool>,
     pub people: Option<Vec<String>>,
     pub face_regions: Option<Vec<FaceRegion>>,
     /// Faces to merge with the ones already stored in the photo.

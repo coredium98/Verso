@@ -14,7 +14,7 @@ import type {
 } from "../types/domain";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { albumSource } from "../utils/albums";
-import { joinDisplayPath } from "../utils/platform";
+import { joinDisplayPath } from "../utils/paths";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { FolderOverview } from "./FolderOverview";
 import { SubfolderTable } from "./SubfolderTable";
@@ -59,7 +59,6 @@ interface RuleWorkbenchProps {
   onOpenRootInbox: (ruleID: string) => void;
   onCreateSubfolder: (ruleID: string, folderName: string) => void;
   onReauthorizeFolder: (ruleID: string) => void;
-  onOpenPrivacySettings: () => void;
   onRevealPath: (path: string) => void;
   onCopyPath: (path: string) => void;
   onSaveSubfolderOverride: (payload: SetSubfolderOverridePayload) => void;
@@ -105,7 +104,6 @@ export function RuleWorkbench({
   onOpenRootInbox,
   onCreateSubfolder,
   onReauthorizeFolder,
-  onOpenPrivacySettings,
   onRevealPath,
   onCopyPath,
   onSaveSubfolderOverride,
@@ -172,7 +170,6 @@ export function RuleWorkbench({
         rule={rule}
         t={t}
         onReauthorizeFolder={onReauthorizeFolder}
-        onOpenPrivacySettings={onOpenPrivacySettings}
         onOpenRootInbox={onOpenRootInbox}
       />
 

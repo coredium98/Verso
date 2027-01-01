@@ -52,7 +52,7 @@ export function Dialog({
     const panel = event.currentTarget;
     const target = event.target as HTMLElement;
 
-    if (event.key === "Escape" || (event.metaKey && event.key === ".")) {
+    if (event.key === "Escape") {
       event.preventDefault();
       if (!busy) onClose();
     } else if (event.key === "Enter" && !["BUTTON", "TEXTAREA", "A"].includes(target.tagName)) {

@@ -4,7 +4,6 @@ import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/photoDate";
 import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
-import { formatPrimaryShortcut } from "../../utils/platform";
 import { UnsavedNote } from "../studio/UnsavedNote";
 
 const MOST_PLACES = 5;
@@ -156,7 +155,7 @@ export function LoupeInspector({
           className="btn btn-primary studio-apply-pill-btn"
           data-testid="loupe-apply-next-btn"
           disabled={!canSave && isLast}
-          title={`${t.studioApplyAndNextButton} (${formatPrimaryShortcut("↵")})`}
+          title={`${t.studioApplyAndNextButton} (Ctrl+↵)`}
           onClick={() => onSave(true)}
         >
           {t.studioApplyAndNextButton}

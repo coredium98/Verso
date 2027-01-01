@@ -1,4 +1,4 @@
-/* Face Tagging Modal (Apple Vision + manual circles + Apple Contacts) */
+/* The dialog that names the faces of a photo */
 .face-modal-sheet {
   width: min(980px, 92vw);
   max-width: 980px;

@@ -1,4 +1,4 @@
-/* Native macOS Switch */
+/* The switch */
 .mac-switch {
   position: relative;
   width: 30px;
@@ -30,7 +30,7 @@
   transform: translateX(14px);
 }
 
-/* Native macOS Controls */
+/* The buttons and the fields */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -97,7 +97,7 @@
   outline-offset: 1px;
 }
 
-/* Native macOS Segmented Control */
+/* The choice between a few views */
 .segmented {
   display: inline-flex;
   padding: 2px;

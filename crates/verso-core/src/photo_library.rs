@@ -122,6 +122,21 @@ impl PhotoLibrary {
         outcomes
     }
 
+    /// Does again the edit or the rotation that was undone last.
+    pub fn redo_latest(&self) -> Vec<FileOutcome> {
+        let outcomes = self.metadata.redo_latest();
+        let _ = self.index.forget_metadata(&changed_paths(&outcomes));
+        outcomes
+    }
+
+    pub fn undone_at(&self) -> Option<u64> {
+        self.metadata.undone_at()
+    }
+
+    pub fn forget_undone(&self, is_old: impl Fn(u64) -> bool) {
+        self.metadata.forget_undone(is_old);
+    }
+
     pub fn can_undo(&self) -> bool {
         self.metadata.can_undo()
     }
@@ -283,6 +298,18 @@ mod tests {
         assert_eq!(test.caption().as_deref(), Some("first"));
         test.library.undo_latest();
         assert_eq!(test.caption(), original);
+    }
+
+    #[test]
+    fn a_reading_that_ends_after_an_edit_does_not_replace_it() {
+        let test = Fixture::new();
+        let files = || vec![(test.photo.clone(), String::new())];
+        let before = test.library.read(files());
+        test.write_caption("first");
+        assert_eq!(test.caption().as_deref(), Some("first"));
+
+        test.library.remember(before);
+        assert_eq!(test.library.recall(files())[0].caption.as_deref(), Some("first"));
     }
 
     #[test]

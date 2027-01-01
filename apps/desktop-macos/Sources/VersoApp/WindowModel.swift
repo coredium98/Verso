@@ -54,6 +54,7 @@ enum PhotoAction: String, CaseIterable {
     case sendToApplePhotos
     case askFamily
     case export
+    case print
     case toggleFavorite
     case rename
     case move

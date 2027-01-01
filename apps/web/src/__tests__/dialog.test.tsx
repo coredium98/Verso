@@ -87,7 +87,7 @@ describe("Dialog (real DOM)", () => {
     const listen = (event: KeyboardEvent) => seen.push(event.key);
     window.addEventListener("keydown", listen);
     const dialog = openDialog();
-    fireEvent.keyDown(dialog, { key: "z", metaKey: true });
+    fireEvent.keyDown(dialog, { key: "z", ctrlKey: true });
     fireEvent.click(dialog);
     window.removeEventListener("keydown", listen);
     expect(seen).toEqual([]);

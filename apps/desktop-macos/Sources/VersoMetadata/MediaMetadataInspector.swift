@@ -133,6 +133,8 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     public var addedCaptions: [String]?
     /// From 1 to 5 stars. 0 removes them.
     public var rating: Int?
+    /// Gives or takes away the heart. The core gives back the stars that the photo had before.
+    public var favorite: Bool?
     public var people: [String]?
     public var faceRegions: [FaceRegion]?
     /// Faces to merge with the ones already stored in the photo.
@@ -150,6 +152,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         caption: String? = nil,
         addedCaptions: [String]? = nil,
         rating: Int? = nil,
+        favorite: Bool? = nil,
         people: [String]? = nil,
         faceRegions: [FaceRegion]? = nil,
         addedFaceRegions: [FaceRegion]? = nil
@@ -165,6 +168,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         self.caption = caption
         self.addedCaptions = addedCaptions
         self.rating = rating
+        self.favorite = favorite
         self.people = people
         self.faceRegions = faceRegions
         self.addedFaceRegions = addedFaceRegions

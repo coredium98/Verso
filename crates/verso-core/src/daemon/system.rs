@@ -1,5 +1,5 @@
 //! File choosers, the clipboard and other programs, for the Windows app. The Mac app answers these
-//! commands itself, and offers what is refused here.
+//! commands itself.
 
 use super::request::Request;
 use super::VersoDaemon;
@@ -7,7 +7,7 @@ use crate::naming::RuleTargetMode;
 use crate::open_with;
 use crate::places::search_places;
 use crate::rules::{answer, Answer};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::process::Command;
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ impl VersoDaemon {
     ) -> Option<Answer> {
         Some(match command {
             "ping" => Ok(json!({ "ok": true, "runtime": "tauri-rust" })),
-            "setWindowTitle" | "openPrivacySettings" => Ok(json!({ "ok": true })),
+            "setWindowTitle" => Ok(json!({ "ok": true })),
             "pickAndAddFolder" => self.pick_and_add_folders(request),
             "reauthorizeFolder" => {
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
@@ -52,15 +52,7 @@ impl VersoDaemon {
                 let language = language.as_deref().unwrap_or("fr");
                 answer(search_places(&request.text("query"), language))
             }
-            "sendToApplePhotos" => Err("Apple Photos is only on the Mac.".into()),
             "searchContacts" => answer(self.rules.search_contacts(&request.text("query"))),
-            "createContact" => Ok(refuse_contact(request)),
-            "startVoiceDictation" => Ok(json!({
-                "started": false,
-                "keepsVoice": false,
-                "error": "Native offline voice dictation requires macOS Speech framework or Windows Speech Recognition."
-            })),
-            "stopVoiceDictation" => Ok(json!({ "transcript": "", "isVoiceKept": false })),
             _ => return None,
         })
     }
@@ -79,20 +71,6 @@ impl VersoDaemon {
         }
         answer(self.rules.snapshot())
     }
-}
-
-fn refuse_contact(request: Request) -> Value {
-    let [given, family, nickname] =
-        ["givenName", "familyName", "nickname"].map(|key| request.text(key));
-    let full_name = format!("{} {}", given.trim(), family.trim());
-    let full_name = full_name.trim();
-    json!({
-        "created": false,
-        "alreadyExists": false,
-        "displayName": if full_name.is_empty() { nickname.trim() } else { full_name },
-        "contactIdentifier": null,
-        "error": "Apple Contacts creation is only available on macOS."
-    })
 }
 
 fn start(program: &str, arguments: &[&str]) {

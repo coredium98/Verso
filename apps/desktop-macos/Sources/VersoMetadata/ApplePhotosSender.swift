@@ -42,14 +42,6 @@ public struct PictureSize: Sendable, Equatable {
     }
 }
 
-/// The library of Apple Photos, or a stand-in for the tests.
-public protocol PhotosLibrary: Sendable {
-    /// The photos that are still in the library, by identifier. The size is `nil` when unknown.
-    func find(_ ids: [String]) throws -> [String: PictureSize?]
-    /// Adds a photo, or only updates what is known about the one that has `id`. Gives its identifier.
-    func save(_ photo: OutgoingPhoto, as id: String?, inAlbum album: String?) throws -> String
-}
-
 /// Sends photos to Apple Photos. A photo that was already sent is updated, not added twice.
 public struct ApplePhotosSender: Sendable {
     public struct Outcome: Encodable, Sendable, Equatable {
@@ -59,28 +51,25 @@ public struct ApplePhotosSender: Sendable {
         public var firstError: String?
     }
 
-    private let library: any PhotosLibrary
+    private let library = ApplePhotosLibrary()
     private let core: SharedCore
 
-    public init(library: any PhotosLibrary, core: SharedCore) {
-        self.library = library
+    public init(core: SharedCore) {
         self.core = core
     }
 
     /// Blocks until every photo is sent.
     public func send(_ photos: [OutgoingPhoto], toAlbum album: String?) throws -> Outcome {
         let sent: [String: String] = try core.call("sentToApplePhotos", photos.map(\.path))
-        let found = try library.find(Array(sent.values))
+        let known = Self.stillThere(photos, sent: sent, found: library.find(Array(sent.values)))
         var outcome = Outcome()
         // Apple does not say what happens to the other changes of a group when one of them fails.
         // One by one, no photo is ever sent twice.
         for photo in photos {
-            let known = sent[photo.path].flatMap { id in
-                found[id].flatMap { Self.isSame($0, photo.size) ? id : nil }
-            }
             do {
-                let id = try library.save(photo, as: known, inAlbum: album)
-                if known == nil {
+                let knownID = known[photo.path]
+                let id = try library.save(photo, as: knownID, inAlbum: album)
+                if knownID == nil {
                     // Kept right away: the sending can be interrupted.
                     let _: Int? = try core.call("rememberApplePhoto", ["path": photo.path, "id": id])
                     outcome.addedCount += 1
@@ -95,9 +84,18 @@ public struct ApplePhotosSender: Sendable {
         return outcome
     }
 
-    /// Another photo can have taken the name of the one that was sent.
-    private static func isSame(_ sent: PictureSize?, _ now: PictureSize?) -> Bool {
-        guard let sent, let now else { return true }
-        return sent == now
+    /// The photos to update, with their identifier. The others are added. `sent` is what Verso sent
+    /// before, and `found` what Apple Photos still has of it. Another photo can have taken the name of
+    /// the one that was sent.
+    static func stillThere(
+        _ photos: [OutgoingPhoto], sent: [String: String], found: [String: PictureSize?]
+    ) -> [String: String] {
+        var known: [String: String] = [:]
+        for photo in photos {
+            guard let id = sent[photo.path], let size = found[id] else { continue }
+            if let size, let now = photo.size, size != now { continue }
+            known[photo.path] = id
+        }
+        return known
     }
 }
