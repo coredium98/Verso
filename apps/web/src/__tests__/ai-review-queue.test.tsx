@@ -1,4 +1,4 @@
-import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
@@ -9,9 +9,6 @@ import { findTodo } from "./findTodo";
 import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
-
-// Many photos are written and drawn for real: a busy computer needs some time.
-configure({ asyncUtilTimeout: 10_000 });
 
 let archive: Archive;
 

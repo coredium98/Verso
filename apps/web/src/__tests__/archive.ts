@@ -63,11 +63,14 @@ export async function openArchive(files: string[], targetMode = "subfolders") {
   let isOpen = true;
   /** The commands that the interface sent, in their order. */
   const asked: string[] = [];
+  const delays = new Map<string, Promise<void>>();
   window.__TAURI_INTERNALS__ = {
     invoke: async (_, args) => {
       asked.push(String(args?.command));
       try {
-        return await ask(`call/${id}`, args);
+        const answer = await ask(`call/${id}`, args);
+        await delays.get(String(args?.command));
+        return answer;
       } catch (error) {
         // A closed window never hears the end of what it asked.
         return isOpen ? Promise.reject(error) : new Promise(() => {});
@@ -101,6 +104,8 @@ export async function openArchive(files: string[], targetMode = "subfolders") {
     root,
     ruleID,
     asked,
+    /** The answers of the engine to this command reach the interface later, as on a slow computer. */
+    delay: (command: BridgeCommandName, until: Promise<void>) => void delays.set(command, until),
     call,
     photo,
     names: async () => (await photos()).map(nameOf),

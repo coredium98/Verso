@@ -1,5 +1,6 @@
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { versoBridge } from "../bridge/client";
 import {
   clearAllMediaScopeCaches,
   followFiles,
@@ -67,5 +68,22 @@ describe("photo lists follow the disk", () => {
 
     act(() => window.__VERSO_PUSH_MEDIA_BATCH__?.({ ruleID, items: before, isComplete: true }));
     expect(result.current.items[0].rating).toBe(3);
+  });
+
+  it("keeps the details that arrive before the list of the folder", async () => {
+    archive = await openArchive(["a.jpg", "b.jpg"]);
+    const { ruleID } = archive;
+    const areDetailsHere = new Promise<void>((resolve) => {
+      const stop = versoBridge.onMediaBatch(({ isComplete }) => {
+        if (!isComplete) return;
+        stop();
+        resolve();
+      });
+    });
+    archive.delay("listFolderMedia", areDetailsHere);
+    const { result } = renderHook(() => useFolderMedia(ruleID, null, () => undefined));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    expect(result.current.items.map((item) => item.metadataLoaded)).toEqual([true, true]);
+    expect(result.current.streamingMetadata).toBe(false);
   });
 });
