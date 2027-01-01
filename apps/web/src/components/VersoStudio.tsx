@@ -211,7 +211,11 @@ export function VersoStudio({
   const selection = usePhotoSelection(items, visibleItems, scopeKey, isBesideNativePhotos);
   const { selectedItems, selectedPaths } = selection;
   useNativeSelection(isBesideNativePhotos, selectedPaths, selection.selectPaths);
-  const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
+  // On the Mac, only the native panel keeps and moves the texts.
+  const draftPaths = useMemo(
+    () => (isBesideNativePhotos ? [] : Array.from(selectedPaths)),
+    [isBesideNativePhotos, selectedPaths],
+  );
   const draft = usePhotoDraft(language, draftPaths, items);
   const typedDrafts = useTypedDrafts();
   const unsavedPaths = useMemo(

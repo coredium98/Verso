@@ -319,6 +319,8 @@ describe("photos as files", () => {
 
     fireEvent.click(screen.getByText(t.studioFilterFavorites));
     await waitFor(() => expect(names.filter(findTile)).toEqual(["b.jpg"]));
+    // The same key takes the star back once the screen shows it, not before.
+    await waitFor(() => expect(tile("b.jpg").querySelector(".rating-badge")).toBeTruthy());
     press(".");
     await waitFor(() => expect(findTile("b.jpg")).toBeUndefined());
     await untouched("1978/b.jpg");

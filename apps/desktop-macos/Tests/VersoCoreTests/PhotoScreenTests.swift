@@ -252,9 +252,30 @@ struct PhotoScreenTests {
             await archive.daemon.folders.change("renamePhoto", ["filePath": a, "name": "Rose"])
             let renamed = (a as NSString).deletingLastPathComponent + "/Rose.jpg"
             try await until { drafts.unsavedPaths == [renamed, b] }
+            #expect(drafts.unsavedPaths == [renamed, b], "Says where the text went")
             let later = PhotoDrafts(folders: archive.daemon.folders)
             await later.reload()
             #expect(later.all == drafts.all)
+        }
+    }
+
+    @Test("A text typed for several photos stays theirs when the list is read in the middle of a rename")
+    func keepsGroupTexts() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let browser = archive.browser, panel = archive.inspector, folders = archive.daemon.folders
+            let a = archive.path("a.jpg"), b = archive.path("b.jpg")
+            browser.select([a, b])
+            panel.typedCaption = "At the lake."
+            let names = String(decoding: try JSONEncoder().encode(["filePath": a, "name": "Rose"]), as: UTF8.self)
+            _ = try await folders.forward("renamePhoto", payload: names)
+            // The order is asked again before the app learns the new name.
+            browser.sort(by: .name, isDescending: true)
+            try await until { browser.selection == [b] }
+            folders.pushSnapshot()
+            let renamed = (a as NSString).deletingLastPathComponent + "/Rose.jpg"
+            try await until { archive.daemon.drafts.unsavedPaths == [renamed, b] }
+            #expect(panel.fields.isEmpty)
+            #expect(panel.waitingGroup?.fields.caption == "At the lake.")
         }
     }
 

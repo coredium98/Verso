@@ -1542,6 +1542,32 @@ fn a_typed_text_waits_for_its_photos_and_follows_them() {
 }
 
 #[test]
+fn a_text_changed_after_a_rename_or_its_undo_finds_its_photo() {
+    let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg"]);
+    let path = |name: &str| archive.root.join("Lac").join(name);
+    let save = |names: &[&str], fields: Value| {
+        let paths: Vec<_> = names.iter().map(|name| path(name)).collect();
+        archive.call("saveDraft", json!({ "filePaths": paths, "fields": fields }));
+    };
+    let drafts = || archive.call("getDrafts", json!({}));
+    archive.call("renamePhoto", json!({ "filePath": path("a.jpg"), "name": "c" }));
+    save(&["c.jpg", "b.jpg"], json!({ "caption": "At the lake" }));
+    archive.call("undoLatestBatch", json!({}));
+    assert_eq!(drafts()[0]["filePaths"], json!([path("a.jpg"), path("b.jpg")]));
+    // The screen still has the name that was just taken back.
+    save(&["c.jpg", "b.jpg"], json!({ "caption": "At the cottage" }));
+    assert_eq!(
+        drafts(),
+        json!([{ "filePaths": [path("a.jpg"), path("b.jpg")], "fields": { "caption": "At the cottage" } }])
+    );
+    // Another photo had this name before: the latest one counts.
+    archive.call("renamePhoto", json!({ "filePath": path("b.jpg"), "name": "c" }));
+    archive.call("renamePhoto", json!({ "filePath": path("c.jpg"), "name": "d" }));
+    save(&["a.jpg", "c.jpg"], json!({}));
+    assert_eq!(drafts(), json!([]));
+}
+
+#[test]
 fn a_text_typed_while_its_photo_is_renamed_follows_it() {
     let archive = Archive::new(&["Lac/0.jpg"]);
     let (book, folder) = (&archive.book, archive.root.join("Lac"));

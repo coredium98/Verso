@@ -125,10 +125,11 @@ final class PhotoInspector {
         let (previous, chosen) = (photos, browser.selectedPhotos)
         photos = chosen
         if Set(previous.map(\.filePath)) != Set(paths) {
-            // Choosing one more photo, or one less, keeps the text on the screen. When a photo was renamed
-            // or moved, the core does it.
-            if previous.allSatisfy({ browser.photo($0.filePath) != nil }) {
-                drafts.carry(from: previous.map(\.filePath), to: paths)
+            // Choosing one more photo, or one less, keeps the text on the screen. A photo that left the
+            // screen was not taken out by the person: its text stays, and the core moves it with its name.
+            let before = previous.map(\.filePath)
+            if !drafts.fields(for: before).isEmpty, Set(browser.shownPaths).isSuperset(of: before) {
+                drafts.carry(from: before, to: paths)
             }
             forgetAnswers()
             recorder.choose(single?.mediaKind == .photo ? single?.filePath : nil)
