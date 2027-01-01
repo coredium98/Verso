@@ -15,6 +15,7 @@ export type SfIconName =
   | "sparkles"
   | "chevron.right"
   | "pencil"
+  | "text.bubble"
   | "xmark"
   | "doc.on.doc"
   | "magnifyingglass"
@@ -179,6 +180,14 @@ export function SfIcon({
       return (
         <svg {...common}>
           <path d="M4 16l1-4 8.5-8.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L8 15l-4 1z" />
+        </svg>
+      );
+    case "text.bubble":
+      return (
+        <svg {...common}>
+          <path d="M4.5 3.5h11a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H10l-3.5 3v-3h-2a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2z" />
+          <line x1="6" y1="7.3" x2="14" y2="7.3" />
+          <line x1="6" y1="10.3" x2="11.5" y2="10.3" />
         </svg>
       );
     case "xmark":

@@ -16,32 +16,34 @@ export function placeSource({ source }: PlaceSuggestionDTO, t: TranslationCatalo
   }[source];
 }
 
+/** The name of a place, then all the rest: two museums can have the same name. */
+export function placeLines({ label, sublocation, city }: PlaceSuggestionDTO): [string, string] {
+  const name = sublocation || city || label;
+  const rest = label.startsWith(name) ? label.slice(name.length) : label;
+  return [name, rest.replace(/^[,\s]+/, "")];
+}
+
 /** The places that were found, and the button that looks for more online. */
 export function PlaceResults({ search, t, onChoose }: PlaceResultsProps) {
   const { suggestions, isSearching, hasFailed, isUnknown, searchOnline } = search;
   if (suggestions.length === 0 && !isSearching && !isUnknown && !searchOnline) return null;
   return (
     <div className="studio-place-dropdown">
-      {suggestions.map((found) => (
-        <button
-          key={found.id}
-          type="button"
-          className="studio-place-option"
-          onClick={() => onChoose(found)}
-        >
-          <span className="studio-place-option-label" title={found.label}>
-            {found.sublocation ? (
-              <>
-                <strong>{found.sublocation}</strong> · {found.city}
-                {found.country ? `, ${found.country}` : ""}
-              </>
-            ) : (
-              found.label
-            )}
-          </span>
-          <span className="studio-place-source">{placeSource(found, t)}</span>
-        </button>
-      ))}
+      {suggestions.map((found) => {
+        const [name, rest] = placeLines(found);
+        return (
+          <button
+            key={found.id}
+            type="button"
+            className="studio-place-option"
+            onClick={() => onChoose(found)}
+          >
+            <strong>{name}</strong>
+            {rest && <span>{rest}</span>}
+            <span className="studio-place-source">{placeSource(found, t)}</span>
+          </button>
+        );
+      })}
       <div role="status">
         {isSearching && <div className="studio-place-loading">{t.studioPlaceSearchingOsm}</div>}
         {isUnknown && <div className="studio-place-loading">{t.studioPlaceNotFound}</div>}

@@ -4,7 +4,7 @@ import { formatExistingExifDate } from "../../utils/photoDate";
 import { hasPhotoCaption, photoPeople, photoPlace } from "../../utils/photoFields";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { RatingBadge } from "../RatingBadge";
-import { SfIcon } from "../SfIcons";
+import { SfIcon, type SfIconName } from "../SfIcons";
 
 interface StudioTileProps {
   item: MediaMetadataDTO;
@@ -20,7 +20,7 @@ interface StudioTileProps {
   onContextMenu: (event: React.MouseEvent) => void;
 }
 
-/** A photo of the contact sheet. The dots say which details it already has. */
+/** A photo of the contact sheet. An icon for each detail that it already has. */
 export function StudioTile({
   item,
   tileSize,
@@ -34,20 +34,21 @@ export function StudioTile({
 }: StudioTileProps) {
   const date = formatExistingExifDate(item.captureDateRaw, language);
   const place = photoPlace(item);
-  const dots = [
-    { label: t.studioFieldDate, value: date, missing: t.studioValueMissing },
-    { label: t.studioFieldPlace, value: place, missing: t.studioValueMissing },
+  const details: Array<{ icon: SfIconName; label: string; value: string | null | undefined }> = [
+    { icon: "calendar", label: t.studioFieldDate, value: date },
+    { icon: "mappin.and.ellipse", label: t.studioFieldPlace, value: place },
     {
+      icon: "person.crop.circle",
       label: t.studioFieldPeople,
-      value: photoPeople(item).join(", ") || null,
-      missing: t.studioValueNone,
+      value: photoPeople(item).join(", "),
     },
     {
+      icon: "text.bubble",
       label: t.studioFieldStory,
       value: hasPhotoCaption(item) ? item.caption : null,
-      missing: t.studioValueNone,
     },
   ];
+  const known = details.filter(({ value }) => value);
   return (
     <button
       type="button"
@@ -88,15 +89,19 @@ export function StudioTile({
         <span className={`studio-tile-check ${isSelected ? "is-checked" : ""}`}>
           {isSelected ? "✓" : ""}
         </span>
-        <div className="studio-tile-dots" aria-hidden="true">
-          {dots.map(({ label, value, missing }) => (
-            <span
-              key={label}
-              className={`studio-dot ${value ? "is-filled" : "is-missing"}`}
-              title={`${label}: ${value ?? missing}`}
-            />
-          ))}
-        </div>
+        {known.length > 0 && (
+          <span
+            className="studio-tile-details"
+            role="img"
+            aria-label={known.map(({ label }) => label).join(", ")}
+          >
+            {known.map(({ icon, label, value }) => (
+              <span key={icon} title={`${label}: ${value}`}>
+                <SfIcon name={icon} size={11} />
+              </span>
+            ))}
+          </span>
+        )}
       </div>
       <div className="studio-tile-meta">
         <span className="studio-tile-name" title={item.filename}>
@@ -104,7 +109,7 @@ export function StudioTile({
         </span>
         <span
           className={`studio-tile-sub ${date ? "" : "is-missing-text"}`}
-          title={date ?? t.studioNoDateBadge}
+          title={[date ?? t.studioNoDateBadge, place].filter(Boolean).join(" · ")}
         >
           {date ?? t.studioNoDateBadge}
           {place ? ` · ${item.sublocation ?? item.city ?? place}` : ""}
