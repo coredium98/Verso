@@ -1,4 +1,5 @@
-// Draws the icon of Verso: the back of a print with its handwriting, and a corner that shows the photo.
+// Draws the icon of Verso: the back of a print with its handwriting and its year, and a corner that
+// shows the photo.
 //
 //   swift scripts/generate-icon.swift <output.iconset>   the icon of the Mac app, for iconutil
 //   swift scripts/generate-icon.swift --windows <folder>   the icons of the Windows app
@@ -58,7 +59,7 @@ func drawIcon(pixels: Int, margin: CGFloat) -> Data {
 
     // The print, without the corner that is turned.
     let print = isSmall ? CGRect(x: -280, y: -250, width: 560, height: 500) : CGRect(x: -272, y: -226, width: 544, height: 452)
-    let turned: CGFloat = isSmall ? 260 : 220
+    let turned: CGFloat = isSmall ? 280 : 250
     let round: CGFloat = 26
     let low = CGPoint(x: print.maxX - turned, y: print.minY), high = CGPoint(x: print.maxX, y: print.minY + turned)
     let paper = CGMutablePath()
@@ -98,10 +99,21 @@ func drawIcon(pixels: Int, margin: CGFloat) -> Data {
             )
             pen = next
         }
-        for (y, width) in [(12.0, 300.0), (-64, 190)] {
-            context.move(to: CGPoint(x: -196, y: y))
-            context.addLine(to: CGPoint(x: -196 + width, y: y))
+        context.strokePath()
+        context.setLineWidth(17)
+        // The year, as on so many prints: 1985.
+        func digit(_ x: CGFloat, _ points: [(CGFloat, CGFloat)]) {
+            let all = points.map { CGPoint(x: x + $0.0 * 38, y: -66 + $0.1 * 84) }
+            context.move(to: all[0])
+            for k in 1..<all.count - 1 {
+                let middle = CGPoint(x: (all[k].x + all[k + 1].x) / 2, y: (all[k].y + all[k + 1].y) / 2)
+                context.addQuadCurve(to: k == all.count - 2 ? all[k + 1] : middle, control: all[k])
+            }
         }
+        digit(-194, [(0.1, 0.72), (0.3, 0.8), (0.5, 1), (0.48, 0.5), (0.42, 0)])
+        digit(-155, [(0.95, 0.8), (0.75, 1.08), (0.1, 1.05), (0.02, 0.55), (0.5, 0.35), (0.98, 0.65), (0.95, 0.9), (0.85, 0.4), (0.6, 0)])
+        digit(-102, [(0.9, 0.85), (0.6, 1.12), (0.05, 0.98), (0.15, 0.6), (0.85, 0.42), (0.95, 0.02), (0.4, -0.12), (0.02, 0.15), (0.2, 0.5), (0.85, 0.65), (0.9, 0.85)])
+        digit(-48, [(0.95, 1), (0.6, 1), (0.25, 0.98), (0.2, 0.75), (0.15, 0.52), (0.6, 0.72), (1.02, 0.35), (0.7, -0.08), (0.02, 0.08)])
     }
     context.strokePath()
 
@@ -115,16 +127,26 @@ func drawIcon(pixels: Int, margin: CGFloat) -> Data {
     context.saveGState()
     context.setShadow(offset: CGSize(width: -8 * pixel, height: 8 * pixel), blur: 26 * pixel, color: color(0x3A2A20, 0.4))
     context.addPath(corner)
-    context.setFillColor(color(0x4FB4F5))
+    context.setFillColor(color(0xFFFFFF))
     context.fillPath()
     context.restoreGState()
-    fill(context, corner, [color(0x2F8DE8), color(0x8EDBFF)], from: tip, to: CGPoint(x: (low.x + high.x) / 2, y: (low.y + high.y) / 2))
+    let edge: CGFloat = isSmall ? 44 : 30
+    let picture = CGMutablePath()
+    picture.move(to: CGPoint(x: tip.x + edge, y: tip.y - edge))
+    picture.addLine(to: CGPoint(x: high.x, y: tip.y - edge))
+    picture.addLine(to: CGPoint(x: high.x, y: high.y))
+    picture.addLine(to: CGPoint(x: low.x, y: low.y))
+    picture.addLine(to: CGPoint(x: tip.x + edge, y: low.y))
+    picture.closeSubpath()
     context.saveGState()
     context.addPath(corner)
     context.clip()
+    fill(context, picture, [color(0x2F8DE8), color(0x8EDBFF)], from: tip, to: CGPoint(x: (low.x + high.x) / 2, y: (low.y + high.y) / 2))
+    context.addPath(picture)
+    context.clip()
     if !isSmall {
         context.setFillColor(color(0xFFD84D))
-        context.fillEllipse(in: CGRect(x: tip.x + 34, y: tip.y - 88, width: 54, height: 54))
+        context.fillEllipse(in: CGRect(x: tip.x + 50, y: tip.y - 104, width: 50, height: 50))
     }
     context.setFillColor(color(0x35B46B))
     context.fillEllipse(in: CGRect(x: low.x - 10, y: low.y - 120, width: 330, height: 220))

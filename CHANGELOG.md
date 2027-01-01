@@ -2,6 +2,16 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.57.1] - 2027-01-01
+
+### Changed
+
+- **The icon of Verso** has the year 1985 under the handwriting, and the photo has the white border of an old print.
+
+### Fixed
+
+- On a busy Mac, stopping the copies to share could still make one or two more. They now stop after the current photo.
+
 ## [1.57.0] - 2027-01-01
 
 ### Added
