@@ -43,10 +43,9 @@ fi
 
 ICON_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verso-icon.XXXXXX")"
 trap 'rm -rf "${ICON_WORK_DIR}"' EXIT
-ICONSET_DIR="${ICON_WORK_DIR}/AppIcon.iconset"
-mkdir -p "${ICONSET_DIR}"
-swift "${ROOT_DIR}/scripts/generate-icon.swift" "${ICONSET_DIR}"
-iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns"
+swift "${ROOT_DIR}/scripts/generate-icon.swift" --mac "${ICON_WORK_DIR}"
+iconutil -c icns "${ICON_WORK_DIR}/AppIcon.iconset" -o "${RESOURCES_DIR}/AppIcon.icns"
+cp -R "${ICON_WORK_DIR}/Logos" "${RESOURCES_DIR}/"
 
 SIGN_IDENTITY="${VERSO_SIGN_IDENTITY:-}"
 if [[ -z "${SIGN_IDENTITY}" ]]; then

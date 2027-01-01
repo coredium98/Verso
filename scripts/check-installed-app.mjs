@@ -136,6 +136,27 @@ async function ask(page, command, payload = {}) {
   return answer.data;
 }
 
+/** The colour of the logo of the window, near its top: the print is lower. */
+function readLogo(pid) {
+  const script = `Add-Type -AssemblyName System.Drawing
+    Add-Type -Namespace Check -Name User32 -MemberDefinition '[DllImport("user32.dll")]
+      public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr kind, IntPtr value);'
+    $window = (Get-Process -Id ${pid}).MainWindowHandle
+    $getIcon = 0x7F
+    $icon = [Check.User32]::SendMessageW($window, $getIcon, [IntPtr]::Zero, [IntPtr]::Zero)
+    $picture = [System.Drawing.Icon]::FromHandle($icon).ToBitmap()
+    $color = $picture.GetPixel([int]($picture.Width / 2), [int]($picture.Height * 0.1))
+    @{ red = $color.R; green = $color.G; blue = $color.B } | ConvertTo-Json`;
+  return JSON.parse(execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }));
+}
+
+/** Changes the colour of Verso, and waits for the logo of the window. */
+async function chooseColor(page, accentColor, isShown, isRunning) {
+  await ask(page, "setPreferences", { accentColor });
+  const read = () => [readLogo(verso.pid)].find(isShown);
+  return JSON.stringify(await waitFor(`the ${accentColor} logo`, read, isRunning, 20_000));
+}
+
 /** Starts to listen, then stops. Without a microphone, only its absence may be the problem. */
 async function startStory(page) {
   try {
@@ -237,6 +258,9 @@ try {
     }
     console.log("Its libraries are its own copies:", LIBRARIES.join(", "));
     const page = await waitFor("the page of the window", findPage, isRunning);
+    const blue = await chooseColor(page, "blue", ({ red, blue }) => blue > red + 50, isRunning);
+    const rose = await chooseColor(page, "system", ({ red, blue }) => red > blue + 50, isRunning);
+    console.log("The logo of the window follows the color:", blue, rose);
     const story = await startStory(page);
     if (!/micro/i.test(story)) throw new Error(`The dictation does not start: ${story}`);
     console.log("The dictation has its models:", story);
