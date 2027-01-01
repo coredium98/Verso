@@ -11,7 +11,7 @@ use crate::safe_file::stays_inside;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
@@ -66,6 +66,12 @@ impl Album {
 
 /// Changes the paths of photos that were renamed, or that are in a renamed folder, in the order of
 /// `moves`.
+fn follow_keys<T>(details: &mut BTreeMap<PathBuf, T>, moves: &[(PathBuf, PathBuf)]) {
+    let (mut paths, values): (Vec<_>, Vec<_>) = std::mem::take(details).into_iter().unzip();
+    follow(&mut paths, moves);
+    *details = paths.into_iter().zip(values).collect();
+}
+
 pub(super) fn follow(paths: &mut [PathBuf], moves: &[(PathBuf, PathBuf)]) {
     let mut places: HashMap<PathBuf, Vec<&mut PathBuf>> = HashMap::new();
     for path in paths {
@@ -190,23 +196,21 @@ impl RuleBook {
         }
         let knows_paths = |state: &AppState| {
             !state.apple_photos.is_empty()
+                || !state.earlier_stars.is_empty()
                 || state.albums.iter().any(|album| !album.photos.is_empty())
         };
         if !moves.is_empty() && self.read(knows_paths) {
             self.update(|state| {
                 let in_albums = state.albums.iter().flat_map(|album| &album.photos);
                 let mut paths: Vec<PathBuf> = in_albums.map(PathBuf::from).collect();
-                let (sent, ids): (Vec<_>, Vec<_>) =
-                    std::mem::take(&mut state.apple_photos).into_iter().unzip();
-                paths.extend(sent);
                 follow(&mut paths, moves);
+                follow_keys(&mut state.apple_photos, moves);
+                follow_keys(&mut state.earlier_stars, moves);
 
-                let mut paths = paths.into_iter();
                 let in_albums = state.albums.iter_mut().flat_map(|album| &mut album.photos);
-                for (photo, path) in in_albums.zip(&mut paths) {
+                for (photo, path) in in_albums.zip(paths) {
                     *photo = path.to_string_lossy().to_string();
                 }
-                state.apple_photos = paths.zip(ids).collect();
             });
         }
     }

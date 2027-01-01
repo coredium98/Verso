@@ -50,6 +50,7 @@ impl VersoDaemon {
             }
             "undoMetadataBatch" => answer(self.undo_metadata()),
             "undoLatestAction" => answer(self.undo_latest_action()),
+            "redoLatestAction" => answer(self.redo_latest_action()),
             _ => return None,
         })
     }

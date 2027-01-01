@@ -18,7 +18,8 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
     var updatedItems: [MediaMetadataSummary] = []
 }
 
-enum UndoLatestActionResultDTO {
+/// What was undone, or done again.
+enum ReplayedActionDTO {
     case none
     case rename(WatchedLibrary?)
     case metadata(ApplyMetadataBatchResultDTO)

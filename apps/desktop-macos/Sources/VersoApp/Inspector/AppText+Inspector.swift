@@ -307,6 +307,14 @@ extension AppText {
         default: text("\(stars) stars saved in the photo.", "\(stars) étoiles enregistrées dans la photo.")
         }
     }
+    func favoriteNotice(_ isFavorite: Bool, _ count: Int) -> String {
+        switch (isFavorite, count) {
+        case (true, 1): text("The photo is a favorite.", "La photo est dans les favoris.")
+        case (true, _): text("\(count) photos are favorites.", "\(count) photos sont dans les favoris.")
+        case (false, 1): text("The photo is no longer a favorite.", "La photo n'est plus dans les favoris.")
+        case (false, _): text("\(count) photos are no longer favorites.", "\(count) photos ne sont plus dans les favoris.")
+        }
+    }
     func rotatedNotice(_ count: Int) -> String {
         count == 1
             ? text("1 photo rotated, without losing quality.", "1 photo pivotée, sans perte de qualité.")

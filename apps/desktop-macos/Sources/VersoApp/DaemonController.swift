@@ -17,6 +17,9 @@ final class DaemonController {
     let stateChanges = Observers<Void>()
     /// The folders and the albums after each change, whoever asked for it.
     let libraryChanges = Observers<CoreJSON>()
+    /// Something was undone, and nothing else was done since. The menus read it without waiting.
+    private(set) var canRedo = false
+    private var redoCheck: Task<Void, Never>?
 
     /// Rust core shared with the Windows app. The only writer of photo metadata.
     private let core: SharedCore
@@ -47,6 +50,9 @@ final class DaemonController {
         // A text follows its photos when they are renamed or moved.
         libraryChanges.add { _ in Task { await drafts.reload() } }
         Task { await drafts.reload() }
+        stateChanges.add { [weak self] in self?.checkRedo() }
+        libraryChanges.add { [weak self] _ in self?.checkRedo() }
+        photos.edits.add { [weak self] _ in self?.checkRedo() }
         photoIndex.start()
     }
 
@@ -88,15 +94,37 @@ final class DaemonController {
     }
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    func undoLatestAction() async throws -> UndoLatestActionResultDTO {
-        let kind: String? = try await core.inBackground { try $0.call("latestActionKind", Optional<Int>.none) }
-        switch kind {
-        case "rename":
-            return .rename(WatchedLibrary.read(try await folders.forwardChange("undoLatestBatch", payload: "{}")))
-        case "metadata":
-            return .metadata(await photos.undo())
-        default:
-            return .none
+    func undoLatestAction() async throws -> ReplayedActionDTO {
+        switch try await actionKind("latestActionKind") {
+        case "rename": try await rename("undoLatestBatch")
+        case "metadata": .metadata(await photos.undo())
+        default: .none
+        }
+    }
+
+    /// Does again the action that was undone last.
+    func redoLatestAction() async throws -> ReplayedActionDTO {
+        defer { checkRedo() }
+        return switch try await actionKind("undoneActionKind") {
+        case "rename": try await rename("redoRename")
+        case "metadata": .metadata(await photos.redo())
+        default: .none
+        }
+    }
+
+    private func actionKind(_ command: String) async throws -> String? {
+        try await core.inBackground { try $0.call(command, Optional<Int>.none) }
+    }
+
+    private func rename(_ command: String) async throws -> ReplayedActionDTO {
+        .rename(WatchedLibrary.read(try await folders.forwardChange(command, payload: "{}")))
+    }
+
+    private func checkRedo() {
+        redoCheck?.cancel()
+        redoCheck = Task { [weak self] in
+            let kind = try? await self?.actionKind("undoneActionKind")
+            if !Task.isCancelled { self?.canRedo = kind != nil }
         }
     }
 

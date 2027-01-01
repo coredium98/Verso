@@ -16,7 +16,7 @@ use crate::crop::Framing;
 use crate::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use crate::safe_file::{self, TemporaryFile};
 use crate::sidecar;
-use journal::{GroupWriter, JournalEntry, UndoJournal};
+use journal::{GroupWriter, JournalEntry, History};
 use serde::Serialize;
 use serde_json::Value;
 use session::{ExifToolOutput, ExifToolSession};
@@ -61,7 +61,7 @@ pub fn changed_paths(outcomes: &[FileOutcome]) -> Vec<&Path> {
 
 pub struct MetadataEngine {
     command: Option<ExifToolCommand>,
-    journal: Mutex<UndoJournal>,
+    journal: Mutex<History>,
     /// Renames reported while the history was busy. They are applied before its next use.
     pending_renames: Mutex<Vec<(PathBuf, PathBuf)>>,
     idle_sessions: Mutex<Vec<ExifToolSession>>,
@@ -71,7 +71,7 @@ impl MetadataEngine {
     pub fn new(command: Option<ExifToolCommand>, undo_directory: PathBuf) -> Self {
         Self {
             command,
-            journal: Mutex::new(UndoJournal::new(undo_directory)),
+            journal: Mutex::new(History::new(undo_directory)),
             pending_renames: Mutex::new(Vec::new()),
             idle_sessions: Mutex::new(Vec::new()),
         }
@@ -82,12 +82,22 @@ impl MetadataEngine {
     }
 
     pub fn can_undo(&self) -> bool {
-        !lock(&self.journal).is_empty()
+        !lock(&self.journal).done.is_empty()
     }
 
     /// When the latest action that can be undone started, in Unix milliseconds.
     pub fn latest_action_at(&self) -> Option<u64> {
-        lock(&self.journal).latest_started_at()
+        lock(&self.journal).done.latest_started_at()
+    }
+
+    /// When the action that can be done again started, in Unix milliseconds.
+    pub fn undone_at(&self) -> Option<u64> {
+        lock(&self.journal).next_undone().map(|group| group.started_at())
+    }
+
+    /// Forgets some of the undone actions. Their start is in Unix milliseconds.
+    pub fn forget_undone(&self, is_old: impl Fn(u64) -> bool) {
+        lock(&self.journal).undone.forget(is_old);
     }
 
     /// Applies every edit. Edits that share `group_id` with the latest action are undone with it.
@@ -113,25 +123,53 @@ impl MetadataEngine {
     pub fn undo_latest(&self) -> Vec<FileOutcome> {
         let journal = lock(&self.journal);
         self.apply_pending_renames(&journal);
-        let Some(group) = journal.latest_group() else {
+        let Some(group) = journal.done.latest_group() else {
             return Vec::new();
         };
-        let entries = merge_entries(&group.entries);
-        let results = self.run_parallel(&entries, FILES_PER_SESSION, |session, entry| {
+        self.restore_group(&merge_entries(&group.entries), |restored, remaining| {
+            journal.remember_undone(&group, restored)?;
+            journal.done.finish(&group, remaining)
+        })
+    }
+
+    /// Does again what was undone last. Photos that changed since stay as they are.
+    pub fn redo_latest(&self) -> Vec<FileOutcome> {
+        let journal = lock(&self.journal);
+        self.apply_pending_renames(&journal);
+        let Some(group) = journal.next_undone() else {
+            return Vec::new();
+        };
+        let turned = |entry: &JournalEntry| JournalEntry {
+            before: entry.after.clone(),
+            after: entry.before.clone(),
+            ..entry.clone()
+        };
+        let all = |entries: &[JournalEntry]| entries.iter().map(turned).collect::<Vec<_>>();
+        self.restore_group(&all(&merge_entries(&group.entries)), |restored, remaining| {
+            journal.done.add(&group, &all(restored))?;
+            journal.undone.finish(&group, &all(remaining))
+        })
+    }
+
+    /// Puts back what photos had before, then saves which ones have it.
+    fn restore_group(
+        &self,
+        entries: &[JournalEntry],
+        save: impl FnOnce(&[JournalEntry], &[JournalEntry]) -> Result<(), EditError>,
+    ) -> Vec<FileOutcome> {
+        let results = self.run_parallel(entries, FILES_PER_SESSION, |session, entry| {
             self.restore(session, entry)
         });
-        let remaining: Vec<JournalEntry> = entries
-            .iter()
-            .zip(&results)
-            .filter(|(_, result)| result.is_err())
-            .map(|(entry, _)| entry.clone())
-            .collect();
-        let saved = journal.finish(&group, &remaining);
+        let with = |is_restored: bool| -> Vec<JournalEntry> {
+            let pairs = entries.iter().zip(&results);
+            pairs.filter(|(_, r)| r.is_ok() == is_restored).map(|(entry, _)| entry.clone()).collect()
+        };
+        let saved = save(&with(true), &with(false));
         entries
-            .into_iter()
+            .iter()
             .zip(results)
             .map(|(entry, result)| FileOutcome {
-                path: entry.path,
+                path: entry.path.clone(),
                 error: result.err().or_else(|| saved.clone().err()),
             })
             .collect()
@@ -163,7 +201,7 @@ impl MetadataEngine {
         }
     }
 
-    fn apply_pending_renames(&self, journal: &UndoJournal) {
+    fn apply_pending_renames(&self, journal: &History) {
         let renames = std::mem::take(&mut *lock(&self.pending_renames));
         journal.follow_renames(&renames);
     }
@@ -265,7 +303,7 @@ impl MetadataEngine {
         }
         let journal = lock(&self.journal);
         self.apply_pending_renames(&journal);
-        let writer = match journal.open_group(group_id) {
+        let writer = match journal.done.open_group(group_id) {
             Ok(writer) => Mutex::new(writer),
             Err(error) => {
                 return items

@@ -15,6 +15,7 @@ final class FolderOverviewModel {
         case event(PhotoEvent)
         /// By the path of their folder: the answer to a question changes what is shown.
         case printedDates(String)
+        case duplicates(DuplicateGroup)
         case births
         case map
 
@@ -22,6 +23,7 @@ final class FolderOverviewModel {
             switch self {
             case let .event(event): "event:\(event.groupID)"
             case let .printedDates(folder): "dates:\(folder)"
+            case let .duplicates(group): group.groupID
             case .births: "births"
             case .map: "map"
             }

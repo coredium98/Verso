@@ -575,8 +575,8 @@ impl Workspace {
 impl MetadataEngine {
     fn forget_latest(&self) {
         let journal = lock(&self.journal);
-        let group = journal.latest_group().unwrap();
-        journal.finish(&group, &[]).unwrap();
+        let group = journal.done.latest_group().unwrap();
+        journal.done.finish(&group, &[]).unwrap();
     }
 }
 

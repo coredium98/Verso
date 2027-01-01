@@ -488,8 +488,15 @@ pub struct AppState {
     /// The identifier in Apple Photos of each photo that was sent there, by path.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub apple_photos: BTreeMap<PathBuf, String>,
+    /// The stars that favorites had before they got a heart, by path.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub earlier_stars: BTreeMap<PathBuf, u8>,
     /// The latest first.
     pub recent_activity: Vec<RenameRecord>,
+    /// The actions that were undone, the last one at the end. Each one has its files in order.
+    /// Forgotten when the app closes, as in the other apps.
+    #[serde(skip)]
+    pub undone: Vec<Vec<RenameRecord>>,
 }
 
 impl Default for AppState {
@@ -513,7 +520,9 @@ impl AppState {
             death_years: LifeYears::new(),
             albums: Vec::new(),
             apple_photos: BTreeMap::new(),
+            earlier_stars: BTreeMap::new(),
             recent_activity: Vec::new(),
+            undone: Vec::new(),
         }
     }
 
@@ -593,6 +602,23 @@ impl AppState {
         }
     }
 
+    /// Keeps a file that left its name again from being numbered under the new one.
+    pub fn protect_redone(&mut self, record: &RenameRecord) {
+        let Some(rule) = self.rule_mut(&record.rule_id) else { return };
+        if let Some(relative) = rule.relative_path(record.original_folder()) {
+            rule.rename_protected(&relative, &record.original_filename, None);
+        }
+        if record.kind != RecordKind::Trash {
+            self.protect_chosen_name(record);
+        }
+    }
+
+    /// Forgets the undone actions that came before another one, which was undone too.
+    pub fn forget_undone_before(&mut self, timestamp: &str) {
+        let starts_before = |action: &Vec<RenameRecord>| action.iter().any(|r| r.timestamp.as_str() < timestamp);
+        self.undone.retain(|action| !starts_before(action));
+    }
+
     /// Protects the name that a person gave to a file.
     pub fn protect_chosen_name(&mut self, record: &RenameRecord) {
         if let Some(rule) = self.rule_mut(&record.rule_id) {
@@ -606,7 +632,7 @@ impl AppState {
         for rule in &mut self.rules {
             rule.follow_moved_folders(moves);
         }
-        for record in &mut self.recent_activity {
+        for record in self.recent_activity.iter_mut().chain(self.undone.iter_mut().flatten()) {
             let folder = moved(Path::new(&record.directory_path), moves);
             record.directory_path = folder.to_string_lossy().to_string();
             if let Some(original) = &mut record.original_directory {

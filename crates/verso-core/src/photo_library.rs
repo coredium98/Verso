@@ -122,6 +122,21 @@ impl PhotoLibrary {
         outcomes
     }
 
+    /// Does again the edit or the rotation that was undone last.
+    pub fn redo_latest(&self) -> Vec<FileOutcome> {
+        let outcomes = self.metadata.redo_latest();
+        let _ = self.index.forget_metadata(&changed_paths(&outcomes));
+        outcomes
+    }
+
+    pub fn undone_at(&self) -> Option<u64> {
+        self.metadata.undone_at()
+    }
+
+    pub fn forget_undone(&self, is_old: impl Fn(u64) -> bool) {
+        self.metadata.forget_undone(is_old);
+    }
+
     pub fn can_undo(&self) -> bool {
         self.metadata.can_undo()
     }

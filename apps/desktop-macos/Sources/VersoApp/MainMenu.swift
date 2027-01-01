@@ -7,6 +7,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private let daemon: DaemonController
     private let windowController: MainWindowController
     private let settings: SettingsWindowController
+    private let help: HelpWindowController
     private let folderMenu: FolderMenu
     private let photoOptions: PhotoOptionsMenu
     private var text: AppText { AppText(language: daemon.language) }
@@ -21,8 +22,12 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         self.daemon = daemon
         self.windowController = windowController
         self.settings = settings
+        help = HelpWindowController(daemon: daemon)
         folderMenu = FolderMenu(windowController: windowController)
         photoOptions = PhotoOptionsMenu(windowController: windowController)
+        super.init()
+        // The search field of the Help menu finds the pages too.
+        NSApplication.shared.registerUserInterfaceItemSearchHandler(help)
     }
 
     /// Builds the menus again when the language changed. The rest updates when a menu opens.
@@ -68,6 +73,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item(text.addFolder, #selector(addFolder), "o", target: self),
             item(text.newSubfolder, #selector(newSubfolder), "n", [.command, .shift], target: self),
             .separator(),
+            item(text.printPhotos, #selector(printPhotos), "p", target: self),
+            .separator(),
             item(text.closeWindow, #selector(NSWindow.performClose), "w"),
         ])
     }
@@ -75,7 +82,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private func editMenu() -> NSMenu {
         menu(text.edit, [
             item(text.undo, #selector(undo), "z", target: self),
-            item(text.redo, Selector(("redo:")), "z", [.command, .shift]),
+            item(text.redo, #selector(redo), "z", [.command, .shift], target: self),
             .separator(),
             item(text.cut, #selector(NSText.cut), "x"),
             item(text.copy, #selector(NSText.copy(_:)), "c"),
@@ -141,7 +148,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     private func helpMenu() -> NSMenu {
-        let menu = menu(text.help, [item(text.documentation, #selector(openDocumentation), target: self)])
+        let menu = menu(text.help, [
+            item(text.versoHelp, #selector(openHelp), "?", target: self),
+            .separator(),
+            item(text.reportProblem, #selector(reportProblem), target: self),
+        ])
         NSApp.helpMenu = menu
         return menu
     }
@@ -183,6 +194,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         case #selector(undo):
             item.title = isEditingText ? text.undo : text.undoLastAction
             return isEditingText || windowController.canUndo
+        case #selector(redo):
+            item.title = isEditingText ? text.redo : text.redoLastAction
+            return isEditingText || windowController.canRedo
+        case #selector(printPhotos):
+            return windowController.canRun(.print)
         case #selector(selectTab):
             item.state = isOpen && item.representedObject as? WindowTab == model.activeTab ? .on : .off
             return isOpen && model.selectedRule != nil
@@ -249,6 +265,16 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         }
     }
 
+    @objc private func redo(_ sender: Any?) {
+        if isEditingText {
+            NSApp.sendAction(#selector(redo(_:)), to: nil, from: sender)
+        } else if windowController.isWindowOpen {
+            windowController.redo()
+        } else {
+            Task { _ = try? await daemon.redoLatestAction() }
+        }
+    }
+
     @objc private func selectTab(_ sender: NSMenuItem) {
         guard let tab = sender.representedObject as? WindowTab else { return }
         windowController.selectTab(tab)
@@ -259,8 +285,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         windowController.browser.show(as: layout)
     }
 
-    @objc private func openDocumentation() {
-        guard let url = URL(string: "https://github.com/coredium98/Verso") else { return }
+    @objc private func openHelp() { help.show() }
+    @objc private func printPhotos() { windowController.run(.print) }
+
+    @objc private func reportProblem() {
+        guard let url = URL(string: "https://github.com/coredium98/Verso/issues") else { return }
         NSWorkspace.shared.open(url)
     }
 }

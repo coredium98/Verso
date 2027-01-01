@@ -65,6 +65,53 @@ struct SheetTests {
         }
     }
 
+    @Test("What was undone can be done again, until something new is done")
+    func redoes() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let (controller, browser, daemon) = (archive.controller, archive.browser, archive.daemon)
+            @MainActor func rename(_ photo: String, _ name: String) async throws {
+                _ = try await daemon.change("renamePhoto", ["filePath": archive.path(photo), "name": name])
+                try await until { archive.names.contains(name + ".jpg") }
+            }
+            @MainActor func stars(_ name: String) -> Int? { browser.photo(archive.path(name))?.rating }
+
+            try await rename("a.jpg", "Rose")
+            browser.select([archive.path("Rose.jpg")])
+            controller.inspector.rate(3)
+            try await until { stars("Rose.jpg") == 3 }
+            #expect(!controller.canRedo)
+
+            controller.undo()
+            try await until { stars("Rose.jpg") ?? 0 == 0 && controller.canRedo }
+            controller.undo()
+            try await until { archive.names == ["a.jpg", "b.jpg"] && !controller.canUndo }
+            controller.redo()
+            try await until { browser.selectedPhotos.map(\.filename) == ["Rose.jpg"] }
+            try await until { controller.canRedo }
+            controller.redo()
+            try await until { stars("Rose.jpg") == 3 && !controller.canRedo }
+
+            controller.undo()
+            try await until { controller.canRedo }
+            try await rename("b.jpg", "Paul")
+            try await until { !controller.canRedo }
+        }
+    }
+
+    @Test("A photo that is no longer a favorite has its stars again")
+    func givesStarsBack() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            @MainActor func stars() -> Int? { archive.browser.photo(archive.path("a.jpg"))?.rating }
+            archive.browser.select([archive.path("a.jpg")])
+            archive.inspector.rate(2)
+            try await until { stars() == 2 }
+            archive.controller.run(.toggleFavorite)
+            try await until { stars() == 5 && archive.controller.areFavorites }
+            archive.controller.run(.toggleFavorite)
+            try await until { stars() == 2 }
+        }
+    }
+
     @Test("Puts the names of a folder in order in one sheet, and one undo at a time brings them back")
     func tidiesNames() async throws {
         try await withArchive(["lake/ a  b.jpg", "lake/c.jpg"]) { archive in

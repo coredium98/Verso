@@ -10,6 +10,7 @@ struct OverviewActions {
     let makeBook: () -> Void
     let grantAccess: () -> Void
     let sortInbox: () -> Void
+    let trash: ([String]) async -> Void
 }
 
 /// What a folder holds: who, when, where, and what is still missing.
@@ -29,6 +30,7 @@ struct OverviewView: View {
                 case let .event(event): EventSheet(event: event, overview: overview, text: text)
                 case let .printedDates(folder): PrintedDatesSheet(path: folder, overview: overview, text: text)
                 case .map: MapSheet(spots: overview.summary?.map ?? [], text: text, open: actions.open)
+                case let .duplicates(group): DuplicatesSheet(group: group, overview: overview, text: text, trash: actions.trash)
                 case .births:
                     BirthsSheet(people: overview.todo?.births.people ?? [], overview: overview, text: text)
                 }
@@ -75,7 +77,7 @@ struct OverviewView: View {
                     }
                 }
             }
-            DuplicatesSection(groups: overview.todo?.duplicateGroups ?? [], text: text, actions: actions)
+            DuplicatesSection(overview: overview, text: text, actions: actions)
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -368,18 +370,24 @@ private struct PlacesSection: View {
 
 /// Files that show the same picture. Verso only compares them.
 private struct DuplicatesSection: View {
-    let groups: [DuplicateGroup]
+    let overview: FolderOverviewModel
     let text: AppText
     let actions: OverviewActions
     @State private var showsAll = false
 
     private static let most = 5
 
+    private var groups: [DuplicateGroup] { overview.todo?.duplicateGroups ?? [] }
+
     var body: some View {
         if !groups.isEmpty {
             Section(text.duplicates) {
                 ForEach(showsAll ? groups : Array(groups.prefix(Self.most))) { group in
-                    VStack(alignment: .leading, spacing: 8) { ForEach(group.members, content: member) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(group.members, content: member)
+                        Button(text.chooseDuplicates) { overview.sheet = .duplicates(group) }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
                 if !showsAll, groups.count > Self.most {
                     Button(text.showAll(groups.count)) { showsAll = true }.buttonStyle(.link)
@@ -405,18 +413,10 @@ private struct DuplicatesSection: View {
                         Label(text.bestOriginal, symbol: .checkmarkCircleFill).font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Text(details(photo)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(text.details(of: photo)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button(text.revealInFinder) { actions.reveal(photo.filePath) }.controlSize(.small)
         }
-    }
-
-    private func details(_ photo: DuplicateGroup.Member) -> String {
-        let size = photo.pixelWidth.flatMap { width in photo.pixelHeight.map { "\(width) × \($0)" } }
-        let bytes = photo.fileSizeBytes.formatted(.byteCount(style: .file).locale(text.locale))
-        let sharpness = photo.sharpnessScore.map { text.sharpness(Int($0.rounded())) }
-        return [photo.relativeFolder.isEmpty ? nil : photo.relativeFolder, size, bytes, sharpness]
-            .compactMap { $0 }.joined(separator: " · ")
     }
 }

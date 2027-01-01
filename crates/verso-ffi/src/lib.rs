@@ -169,7 +169,7 @@ impl VersoCore {
                         patch: edit.patch,
                     })
                     .collect();
-                let (edits, group) = (self.rules.read_typed_text(&edits), &request.undo_group);
+                let (edits, group) = (self.rules.read_choices(&edits), &request.undo_group);
                 answer(self.rules.edit_photos(|library| library.apply(&edits, group))?)
             }
             "rotatePhotos" => {
@@ -179,7 +179,8 @@ impl VersoCore {
                     library.rotate(paths, *degrees_clockwise, undo_group)
                 })?)
             }
-            "undoMetadata" => answer(self.rules.edit_photos(PhotoLibrary::undo_latest)?),
+            "undoMetadata" => answer(self.rules.undo_metadata()?),
+            "redoMetadata" => answer(self.rules.redo_metadata()?),
             "canUndoMetadata" => answer(self.library.can_undo()),
             "recallMetadata" => answer(self.recall(parse(payload)?)?),
             "saveMetadata" => {

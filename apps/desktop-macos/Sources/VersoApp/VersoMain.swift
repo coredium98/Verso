@@ -22,7 +22,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         daemon.stateChanges.add { [weak self] in self?.showState() }
         daemon.automaticBackup.start()
 
-        let launchedSilently = CommandLine.arguments.contains("--background")
+        let launchedSilently = CommandLine.arguments.contains("--background") || Self.isLoginItem
         if !launchedSilently {
             windowController.showWindow()
         } else if state.showMenuBarExtra {
@@ -45,6 +45,14 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first != state.uiLanguage {
             UserDefaults.standard.set([state.uiLanguage], forKey: "AppleLanguages")
         }
+    }
+
+    /// macOS says in its first event when it opened the app at login, without anyone asking for it.
+    private static var isLoginItem: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == kAEOpenApplication
+        else { return false }
+        return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+            || event.paramDescriptor(forKeyword: keyAELaunchedAsLogInItem) != nil
     }
 
     /// Earlier versions kept the metadata of the photos in this file. It is now in the photo index.

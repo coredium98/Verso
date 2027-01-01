@@ -46,6 +46,7 @@ extension MainWindowController {
         case .sendToApplePhotos: askAppleAlbum(for: paths)
         case .askFamily: askFamily(about: browser.selectedPhotos.filter { $0.mediaKind == .photo }.map(\.filePath))
         case .export: export(browser.selectedPhotos.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }.map(\.filePath))
+        case .print: printPhotos(browser.selectedPhotos.filter(\.isLocalPhoto))
         case .rename: rename(photo)
         case .move: chooseFolder(for: paths)
         case .crop: crop(photo)
@@ -174,7 +175,7 @@ extension MainWindowController {
     }
 
     /// The next photo is then chosen, so that several can go one after the other.
-    private func trash(_ paths: [String]) async {
+    func trash(_ paths: [String]) async {
         let shown = browser.shownPaths
         let gone = Set(paths)
         let last = shown.lastIndex(where: gone.contains) ?? 0
@@ -182,6 +183,14 @@ extension MainWindowController {
         guard await change("trashPhotos", ["filePaths": paths]) != nil else { return }
         if let next { browser.selectWhenListed([next]) }
         show(model.text.trashedNotice(paths.count))
+    }
+
+    // MARK: - Paper
+
+    private func printPhotos(_ photos: [MediaMetadataSummary]) {
+        guard let window else { return }
+        PhotoPrinting.operation(for: photos, text: model.text)
+            .runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
 
     // MARK: - Copies

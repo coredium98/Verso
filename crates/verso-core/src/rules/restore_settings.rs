@@ -107,6 +107,11 @@ impl RuleBook {
                         current.apple_photos.entry(path).or_insert(identifier);
                     }
                 }
+                for (path, stars) in state.earlier_stars {
+                    if is_here(&path) {
+                        current.earlier_stars.entry(path).or_insert(stars);
+                    }
+                }
             });
         }
         restored.folder_count = completed.len();

@@ -36,7 +36,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     func contextMenu() -> NSMenu {
         let groups: [[PhotoAction]] = [
             [.open, .quickLook, .reveal],
-            [.addToAlbum, .removeFromAlbum, .sendToApplePhotos, .askFamily, .export],
+            [.addToAlbum, .removeFromAlbum, .sendToApplePhotos, .askFamily, .export, .print],
             [.toggleFavorite, .rename, .move],
             [.rotateLeft, .rotateRight, .crop, .restoreColors, .splitScan],
             [.tagFaces],
@@ -108,6 +108,7 @@ extension PhotoAction {
         case .sendToApplePhotos: text.sendToApplePhotos
         case .askFamily: text.askFamily
         case .export: text.exportPhotos
+        case .print: text.printPhotos
         case .toggleFavorite: text.toggleFavorite
         case .rename: text.renamePhoto
         case .move: text.movePhotos
