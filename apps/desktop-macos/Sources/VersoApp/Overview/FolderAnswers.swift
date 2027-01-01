@@ -284,7 +284,8 @@ struct DuplicateGroup: Decodable, Identifiable {
         let pixelHeight: Int?
         let modifiedAtUnixMs: Int64
         let isRecommendedMaster: Bool
-        let sharpnessScore: Double?
+        /// Clearly sharper than the other large copies.
+        let isSharpest: Bool
         let details: [WrittenDetail]
         var id: String { filePath }
     }
@@ -316,5 +317,7 @@ struct MergePlan: Decodable, Sendable {
     let unread: [String]
     /// A photo that leaves may not be a copy: something moved, or it was taken at another moment.
     let mayDiffer: Bool
+    /// Each photo that leaves has the same picture as one that stays, point for point.
+    let isExact: Bool
     let isReady: Bool
 }

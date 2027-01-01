@@ -1,3 +1,4 @@
+import { grouped } from "../i18n/fill";
 import { Segmented } from "./Segmented";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -253,7 +254,7 @@ function SubfolderRow({
       </td>
       <td className="num-cell">
         <div className="files-count-cell">
-          <span>{sub.mediaFileCount}</span>
+          <span>{grouped(sub.mediaFileCount)}</span>
           {(sub.unnumberedFileCount ?? 0) > 0 && onNumberExistingSubfolder && (
             <button
               type="button"

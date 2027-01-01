@@ -98,7 +98,8 @@ struct MergeSheet: View {
     var body: some View {
         let ready = review.ready
         SheetFrame(
-            width: 680, confirm: review.groups.count == 1 ? text.merge : text.mergeGroups(ready.count),
+            width: 680,
+            confirm: review.groups.count == 1 || ready.isEmpty ? text.merge : text.mergeGroups(ready.count),
             canConfirm: !ready.isEmpty, scrolls: true, busy: isWorking ? text.merging : nil, text: text,
             action: { confirm(ready) }, close: { dismiss() }
         ) {
@@ -159,12 +160,13 @@ private struct OneGroup: View {
     private func card(_ photo: DuplicateGroup.Member) -> some View {
         let keeps = Binding { review.kept.contains(photo.filePath) } set: { review.keep(photo.filePath, $0) }
         return VStack(alignment: .leading, spacing: 6) {
-            PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 280, mode: .fit)
-                .frame(maxWidth: .infinity)
-                .frame(height: isPair ? 200 : 130)
-                .opacity(keeps.wrappedValue ? 1 : 0.45)
-                .animation(.easeOut(duration: 0.15), value: keeps.wrappedValue)
-                .accessibilityHidden(true)
+            EnlargeButton(photo: photo, group: group, text: text) {
+                PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 280, mode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: isPair ? 200 : 130)
+            }
+            .opacity(keeps.wrappedValue ? 1 : 0.45)
+            .animation(.easeOut(duration: 0.15), value: keeps.wrappedValue)
             Toggle(isOn: keeps) {
                 Text(photo.filename).lineLimit(1).truncationMode(.middle)
             }
@@ -208,12 +210,12 @@ private struct SeveralGroups: View {
                 .labelsHidden()
             HStack(spacing: 4) {
                 ForEach(pictures.prefix(Self.mostPictures)) { photo in
-                    PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 72)
-                        .frame(width: 72, height: 72)
-                        .clipShape(.rect(cornerRadius: 5))
-                        .opacity(review.kept.contains(photo.filePath) || !isIncluded.wrappedValue ? 1 : 0.45)
-                        .help(photo.filename)
-                        .accessibilityLabel(photo.filename)
+                    EnlargeButton(photo: photo, group: group, text: text) {
+                        PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 72)
+                            .frame(width: 72, height: 72)
+                            .clipShape(.rect(cornerRadius: 5))
+                    }
+                    .opacity(review.kept.contains(photo.filePath) || !isIncluded.wrappedValue ? 1 : 0.45)
                 }
                 if pictures.count > Self.mostPictures {
                     Text("+\(pictures.count - Self.mostPictures)").foregroundStyle(.secondary)
@@ -231,6 +233,25 @@ private struct SeveralGroups: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// A click shows the photo in Quick Look, and the arrows go to its copies.
+private struct EnlargeButton<Picture: View>: View {
+    let photo: DuplicateGroup.Member
+    let group: DuplicateGroup
+    let text: AppText
+    @ViewBuilder let picture: Picture
+
+    var body: some View {
+        Button {
+            QuickLookController.shared.compare(group.members.map(\.filePath), from: photo.filePath)
+        } label: {
+            picture.contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(text.enlarge(photo.filename))
+        .accessibilityLabel(text.enlarge(photo.filename))
     }
 }
 
@@ -254,6 +275,7 @@ private struct MergeResult: View {
         VStack(alignment: .leading, spacing: 6) {
             if let plan = review.plan(of: group) {
                 if plan.mayDiffer { MayDiffer(text: text) }
+                if plan.isExact { Label(text.exactCopy, symbol: .checkmarkCircleFill) }
                 ForEach(plan.questions, id: \.self, content: question)
                 if !plan.added.isEmpty {
                     Text(text.receives(plan.added))

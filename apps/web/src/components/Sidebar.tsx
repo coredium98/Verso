@@ -1,3 +1,4 @@
+import { grouped } from "../i18n/fill";
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import { splitPathSegments } from "../utils/paths";
@@ -164,7 +165,9 @@ export function Sidebar({
               </span>
               <span className="source-name">{node.name}</span>
             </span>
-            {node.mediaFileCount > 0 && <span className="source-count">{node.mediaFileCount}</span>}
+            {node.mediaFileCount > 0 && (
+              <span className="source-count">{grouped(node.mediaFileCount)}</span>
+            )}
           </div>
           {hasChildren && isExpanded && (
             <div className="source-tree-children">
@@ -283,7 +286,7 @@ export function Sidebar({
                   </span>
                 </span>
                 <span className="sidebar-ai-progress-count">
-                  {aiProgress.processedCount} / {aiProgress.totalCount}
+                  {grouped(aiProgress.processedCount)} / {grouped(aiProgress.totalCount)}
                 </span>
               </div>
               <div className="sidebar-ai-progress-track">

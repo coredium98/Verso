@@ -303,8 +303,8 @@ extension AppText {
                 ),
                 steps: [
                     text(
-                        "When you search a place, the text that you type goes to OpenStreetMap.",
-                        "Quand vous cherchez un lieu, le texte que vous tapez va à OpenStreetMap."
+                        "The towns are on your Mac. When you click Search OpenStreetMap, the text of the field is sent there.",
+                        "Les villes sont sur votre Mac. Quand vous cliquez sur Chercher dans OpenStreetMap, le texte du champ y est envoyé."
                     ),
                     text(
                         "The map of the overview comes from Apple, which receives the region that it shows.",

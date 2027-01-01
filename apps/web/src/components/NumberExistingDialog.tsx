@@ -1,3 +1,4 @@
+import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n";
 import type { NumberExistingPreviewDTO } from "../types/domain";
 import { Dialog } from "./Dialog";
@@ -23,9 +24,10 @@ export function NumberExistingDialog({
       <div>
         <h2 className="alert-title">{title}</h2>
         <p className="alert-body" style={{ marginTop: "3px" }}>
-          {t.numberExistingSummary
-            .replace("{files}", String(preview.totalFiles))
-            .replace("{folders}", String(preview.affectedDirectories))}
+          {fill(t.numberExistingSummary, {
+            files: preview.totalFiles,
+            folders: preview.affectedDirectories,
+          })}
         </p>
       </div>
       {preview.samples.length > 0 && (

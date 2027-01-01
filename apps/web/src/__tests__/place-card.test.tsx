@@ -60,7 +60,7 @@ it("shows every place of an event that has several, without choosing", () => {
   show([place("Magog"), place("Percé")], false);
   screen.getByText(t.eventPlacesDiffer);
   expect(patch()).toBeNull();
-  fireEvent.click(screen.getByText("Percé · 1 photo(s)"));
+  fireEvent.click(screen.getByText("Percé · 1 photo"));
   expect(patch()).toMatchObject({ city: "Percé" });
   expect(patch()).not.toHaveProperty("gps");
 });

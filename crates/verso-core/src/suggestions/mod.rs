@@ -13,7 +13,7 @@ pub use shared_date::{shared_date, SharedDate};
 pub use story::SpokenStory;
 pub use typed_date::{DatePrecision, TypedDate};
 
-use crate::calendar::{is_day, parts_of};
+use crate::calendar::known_day;
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::{split_extension, MediaKind};
 use crate::photo_index::{find_shared_place, has_place, Lives, PlaceChoice, ScanInsight};
@@ -178,17 +178,8 @@ fn is_photo(photo: &MediaMetadataDTO) -> bool {
     photo.media_kind == MediaKind::Photo
 }
 
-/// The date of a photo as a person would type it: `1978-07-21`, or `1978-07` and `1978` when Verso
-/// wrote it without the day or the month.
 fn known_date(photo: &MediaMetadataDTO) -> Option<String> {
-    let raw = photo.capture_date_raw.as_deref()?.trim();
-    let (year, month, day) = parts_of(raw).filter(|(year, month, day)| is_day(*year, *month, *day))?;
-    let is_vague = raw.len() < 10 || raw.ends_with("01 12:00:00");
-    Some(match (is_vague, month, day) {
-        (true, 1, 1) => format!("{year:04}"),
-        (true, _, 1) => format!("{year:04}-{month:02}"),
-        _ => format!("{year:04}-{month:02}-{day:02}"),
-    })
+    known_day(photo.capture_date_raw.as_deref()?)
 }
 
 /// Rolls with the same number in two folders are two rolls.

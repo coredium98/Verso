@@ -4,6 +4,7 @@ use crate::ai_engine::compute_dhash64_image;
 use crate::metadata::{capture_date, is_only_in_cloud};
 use crate::naming::is_camera_raw;
 use crate::thumbnails::open_upright;
+use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -37,13 +38,24 @@ const MOST_CHANGED: f32 = 0.3;
 
 /// A small gray picture, to tell a copy from the photo that was taken just after.
 #[derive(Clone)]
-pub struct SmallPicture(Vec<f32>);
+pub struct SmallPicture {
+    points: Vec<f32>,
+    /// The same only for two pictures with the same points, whatever their files say besides.
+    fingerprint: [u8; 32],
+}
 
 impl SmallPicture {
     pub fn of(path: &Path) -> Option<Self> {
         let picture = if is_only_in_cloud(path) { None } else { open_upright(path) }?;
         let small = picture.thumbnail_exact(SIDE as u32, SIDE as u32).to_luma32f();
-        Some(Self(small.into_raw()))
+        let size = [picture.width(), picture.height()].map(u32::to_le_bytes);
+        let fingerprint = Sha256::new().chain_update(size.concat()).chain_update(picture.as_bytes()).finalize().into();
+        Some(Self { points: small.into_raw(), fingerprint })
+    }
+
+    /// True when every point is the same. Two shots never are, even one right after the other.
+    pub fn is_exactly(&self, other: &Self) -> bool {
+        self.fingerprint == other.fingerprint
     }
 
     /// True when nothing moved between the two. The light may be different, as after an edit.
@@ -57,7 +69,7 @@ impl SmallPicture {
         let size = SIDE - 2 * MARGIN;
         let part = |picture: &Self, left: usize, top: usize| -> Vec<f32> {
             let rows = (top..top + size).map(|row| row * SIDE + left);
-            let points: Vec<f32> = rows.flat_map(|at| picture.0[at..at + size].iter().copied()).collect();
+            let points: Vec<f32> = rows.flat_map(|at| picture.points[at..at + size].iter().copied()).collect();
             let mean = points.iter().sum::<f32>() / points.len() as f32;
             points.iter().map(|point| point - mean).collect()
         };
@@ -158,6 +170,10 @@ mod tests {
         assert!(small("again.jpg", &photo).is_copy_of(&original));
         assert!(small("smaller.jpg", &photo.thumbnail(width / 2, height / 2)).is_copy_of(&original));
         assert!(small("lighter.jpg", &photo.brighten(12)).is_copy_of(&original));
+        // The same points in another file are an exact copy. Saving a JPEG again changes them.
+        assert!(small("same.bmp", &photo).is_exactly(&original));
+        assert!(!small("again.jpg", &photo).is_exactly(&original));
+        assert!(!small("turned.png", &photo.rotate90()).is_exactly(&original));
         // A hand that was not there.
         let mut moved = photo.to_rgb8();
         for (x, y) in (0..width / 8).flat_map(|x| (0..height / 8).map(move |y| (x, y))) {

@@ -1,6 +1,7 @@
 import { usePlaceSearch } from "../../hooks/usePlaceSearch";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { DraftPlaceDTO, PlaceSuggestionDTO, UILanguage } from "../../types/domain";
+import { PlaceResults, placeSource } from "./PlaceResults";
 
 interface PlaceFieldProps {
   place: DraftPlaceDTO;
@@ -13,11 +14,6 @@ interface PlaceFieldProps {
 export function PlaceField({ place, onChange, language, t }: PlaceFieldProps) {
   const { chosen, query } = place;
   const search = usePlaceSearch(chosen ? "" : query, language);
-  const sources: Record<PlaceSuggestionDTO["source"], string> = {
-    local: t.studioSourceLocal,
-    openstreetmap: t.studioSourceOsm,
-    photo: t.studioSourcePhoto,
-  };
   const position = ({ latitude, longitude }: PlaceSuggestionDTO) =>
     latitude !== null && longitude !== null
       ? ` · ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
@@ -32,7 +28,7 @@ export function PlaceField({ place, onChange, language, t }: PlaceFieldProps) {
             : chosen.label}
         </span>
         <span className="form-row-hint">
-          {sources[chosen.source]}
+          {placeSource(chosen, t)}
           {position(chosen)}
         </span>
       </div>
@@ -55,33 +51,11 @@ export function PlaceField({ place, onChange, language, t }: PlaceFieldProps) {
         value={query}
         onChange={(event) => onChange({ query: event.target.value, chosen: null })}
       />
-      {(search.suggestions.length > 0 || search.isSearching) && (
-        <div className="studio-place-dropdown">
-          {search.suggestions.map((found) => (
-            <button
-              key={found.id}
-              type="button"
-              className="studio-place-option"
-              onClick={() => onChange({ query: found.label, chosen: found })}
-            >
-              <span className="studio-place-option-label" title={found.label}>
-                {found.sublocation ? (
-                  <>
-                    <strong>{found.sublocation}</strong> · {found.city}
-                    {found.country ? `, ${found.country}` : ""}
-                  </>
-                ) : (
-                  found.label
-                )}
-              </span>
-              <span className="studio-place-source">{sources[found.source]}</span>
-            </button>
-          ))}
-          {search.isSearching && (
-            <div className="studio-place-loading">{t.studioPlaceSearchingOsm}</div>
-          )}
-        </div>
-      )}
+      <PlaceResults
+        search={search}
+        t={t}
+        onChoose={(found) => onChange({ query: found.label, chosen: found })}
+      />
     </div>
   );
 }

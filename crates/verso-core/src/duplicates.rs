@@ -2,6 +2,7 @@
 //!
 //! Nothing is guessed: when two copies contradict each other, the person is asked.
 
+use crate::calendar::known_day;
 use crate::metadata::{FaceRegion, MediaMetadataDTO, MediaMetadataPatch};
 use crate::voice;
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,8 @@ const SAME_SHAPE: f64 = 0.01;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", content = "text", rename_all = "camelCase")]
 pub enum WrittenDetail {
-    /// The day, such as `1985-07-01`, or the date as it is written when it is not a day.
+    /// The day, such as `1985-07-14`, or only `1985-07` or `1985` when nobody knows more. A date that is
+    /// no day is as it is written.
     Date(String),
     /// The names of the place, or its position when it has no name.
     Place(String),
@@ -44,6 +46,8 @@ pub struct MergePlan {
     /// A photo that leaves may not be a copy: something moved, or it was taken at another moment. The
     /// person looks before.
     pub may_differ: bool,
+    /// Each photo that leaves has the same picture as one that stays, point for point.
+    pub is_exact: bool,
     /// Every photo was read, and every question has its answer.
     pub is_ready: bool,
 }
@@ -54,8 +58,7 @@ fn filled(text: &Option<String>) -> Option<&str> {
 
 fn day_of(photo: &MediaMetadataDTO) -> Option<String> {
     let raw = filled(&photo.capture_date_raw)?;
-    let is_day = |day: &&str| day.bytes().all(|b| b.is_ascii_digit() || b == b':' || b == b'-');
-    Some(raw.get(..10).filter(is_day).map_or_else(|| raw.to_string(), |day| day.replace(':', "-")))
+    Some(known_day(raw).unwrap_or_else(|| raw.to_string()))
 }
 
 fn place_of(photo: &MediaMetadataDTO) -> Option<String> {
@@ -77,6 +80,11 @@ pub fn written_details(photo: &MediaMetadataDTO) -> Vec<WrittenDetail> {
     let caption = filled(&photo.caption).map(|text| WrittenDetail::Caption(text.to_string()));
     let stars = stars.map(|stars| WrittenDetail::Stars(stars.to_string()));
     first.chain(people).chain(caption).chain(stars).collect()
+}
+
+/// True when two dates can both be right: `1985` and `1985-07-14`.
+fn is_same_date(a: &MediaMetadataDTO, b: &MediaMetadataDTO) -> bool {
+    day_of(a).zip(day_of(b)).is_some_and(|(a, b)| a.starts_with(&b) || b.starts_with(&a))
 }
 
 /// True when two photos can be at the same place: one says more than the other, or they are close.
@@ -203,7 +211,7 @@ pub fn plan_merge(
     }
     plan.is_ready = true;
 
-    let dates = Choices::of(keep, leave, |a, b| day_of(a) == day_of(b), |photo| day_of(photo).is_some().into());
+    let dates = Choices::of(keep, leave, is_same_date, |photo| day_of(photo).map_or(0, |day| day.len()));
     let date = |photo: &MediaMetadataDTO| day_of(photo).map(WrittenDetail::Date);
     let places = Choices::of(keep, leave, is_same_place, |photo| {
         photo.place_names().len() * 2 + usize::from(photo.gps.is_some())
@@ -305,7 +313,7 @@ mod tests {
             ..dated("/album/b.jpg", "1985:07:01 12:00:00")
         };
         let expected = serde_json::json!([
-            { "kind": "date", "text": "1985-07-01" },
+            { "kind": "date", "text": "1985-07" },
             { "kind": "place", "text": "Québec, Canada" },
             { "kind": "person", "text": "Zoé" },
             { "kind": "person", "text": "Ana" },
@@ -367,6 +375,13 @@ mod tests {
         assert_eq!(patch.exif_date_string.as_deref(), Some("1985:07:14 12:00:00"));
         let (plan, patch) = plan_merge(&keep, &leave, &[Date("2019-03-02".into())]);
         assert!(plan.is_ready && plan.added.is_empty() && patch.exif_date_string.is_none());
+        // A year does not contradict a day of that year, which says more.
+        let year = dated("/album/c.jpg", "1985:01:01 12:00:00");
+        let (plan, patch) = plan_merge(std::slice::from_ref(&year), &leave, &[]);
+        assert!(plan.is_ready && plan.questions.is_empty());
+        assert_eq!(plan.added, [Date("1985-07-14".into())]);
+        assert_eq!(patch.exif_date_string.as_deref(), Some("1985:07:14 12:00:00"));
+        assert!(plan_merge(&leave, &[year], &[]).0.added.is_empty());
         // The answer to another question is no answer.
         assert!(!plan_merge(&keep, &leave, &[Date("1990-01-01".into())]).0.is_ready);
     }

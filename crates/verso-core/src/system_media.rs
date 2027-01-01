@@ -160,7 +160,7 @@ mod windows_media {
                 ColorManagementMode::DoNotColorManage,
             )?;
             let lines = engine.RecognizeAsync(&bitmap.join()?)?.join()?.Lines()?;
-            lines.into_iter().map(|line| Ok(line.Text()?.to_string().trim().to_string())).collect()
+            lines.into_iter().map(|line| Ok(line.Text()?.to_string_lossy().trim().to_string())).collect()
         };
         let mut lines = read().unwrap_or_default();
         lines.retain(|line| !line.is_empty());

@@ -88,16 +88,16 @@ fn ask(url: &str, query: &str, language: &str) -> Result<Vec<FoundPlace>, ureq::
         .read_json()
 }
 
-/// Places for what the person types: the towns that Verso knows, then those of OpenStreetMap.
-/// Without a connection, the towns remain.
-pub fn search_places(query: &str, language: &str) -> Vec<PlaceSuggestionDTO> {
+/// The towns that Verso knows, then the places of OpenStreetMap. Only when the person asks for them:
+/// the text leaves the computer.
+pub fn search_places(query: &str, language: &str) -> Result<Vec<PlaceSuggestionDTO>, String> {
     let query = query.trim();
     let towns = find_known_places(query);
     if query.chars().count() < MIN_QUERY_LENGTH {
-        return towns;
+        return Ok(towns);
     }
-    let found = ask(SEARCH_URL, query, language).unwrap_or_default();
-    with_others(towns, found.into_iter().filter_map(|place| suggestion(place, query)))
+    let found = ask(SEARCH_URL, query, language).map_err(|error| error.to_string())?;
+    Ok(with_others(towns, found.into_iter().filter_map(|place| suggestion(place, query))))
 }
 
 /// A museum or a park stays, even when its town is already in the list.
@@ -251,8 +251,8 @@ mod tests {
 
     #[test]
     fn short_texts_never_leave_the_computer() {
-        assert!(search_places(" q ", "fr").is_empty());
-        assert!(search_places(" xy ", "fr").is_empty());
+        assert_eq!(search_places(" q ", "fr"), Ok(Vec::new()));
+        assert_eq!(search_places(" xy ", "fr"), Ok(Vec::new()));
     }
 
     #[test]

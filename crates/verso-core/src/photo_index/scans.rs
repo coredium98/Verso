@@ -43,7 +43,8 @@ pub struct DuplicateMember {
     pub pixel_height: Option<u32>,
     pub modified_at_unix_ms: i64,
     pub is_recommended_master: bool,
-    pub sharpness_score: Option<f64>,
+    /// Clearly sharper than the other large copies. A small one always looks sharp.
+    pub is_sharpest: bool,
     pub details: Vec<WrittenDetail>,
 }
 
@@ -190,12 +191,13 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
                 .map(|&member| (hashed[member].0, hashed[member].1.sharpness))
                 .collect();
             sort_best_copy_first(&mut copies);
+            let sharpest = sharpest_copy(&copies);
             let members = copies.iter().enumerate();
             DuplicateGroup {
                 group_id: format!("dup-{}", copies[0].0.file_path),
                 hamming_distance: group.min_distance,
                 members: members
-                    .map(|(rank, (photo, sharpness))| DuplicateMember {
+                    .map(|(rank, (photo, _))| DuplicateMember {
                         file_path: photo.file_path.clone(),
                         filename: photo.filename.clone(),
                         relative_folder: photo.relative_folder.clone(),
@@ -204,7 +206,7 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
                         pixel_height: photo.pixel_height,
                         modified_at_unix_ms: photo.modified_at_unix_ms,
                         is_recommended_master: rank == 0,
-                        sharpness_score: *sharpness,
+                        is_sharpest: sharpest == Some(rank),
                         details: written_details(photo),
                     })
                     .collect(),
@@ -215,17 +217,36 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
     groups
 }
 
+fn pixels(photo: &MediaMetadataDTO) -> u64 {
+    u64::from(photo.pixel_width.unwrap_or(0)) * u64::from(photo.pixel_height.unwrap_or(0))
+}
+
+/// True for the copies that are about as large as the largest one.
+fn is_large_among(copies: &[(&MediaMetadataDTO, Option<f64>)]) -> impl Fn(&MediaMetadataDTO) -> bool {
+    let most = copies.iter().map(|(photo, _)| pixels(photo)).max().unwrap_or(0);
+    move |photo| pixels(photo) as f64 >= most as f64 * 0.90
+}
+
+/// Less than this is the same for an eye.
+const SEEN_SHARPER: f64 = 10.0;
+
+/// The place of the copy that an eye sees sharper than the others.
+fn sharpest_copy(copies: &[(&MediaMetadataDTO, Option<f64>)]) -> Option<usize> {
+    let is_large = is_large_among(copies);
+    let large = copies.iter().enumerate().filter(|(_, (photo, _))| is_large(photo));
+    let mut scores: Vec<(usize, f64)> = large.filter_map(|(at, (_, score))| Some((at, (*score)?))).collect();
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let [(best, score), (_, next), ..] = scores[..] else { return None };
+    (score >= next + SEEN_SHARPER).then_some(best)
+}
+
 /// Puts the copy worth keeping first: as large as the largest one, then without loss, then sharpest. A
 /// small PNG, such as a screenshot, never comes before a large JPEG.
 ///
 /// Each copy is compared with the best values of the group, never with its neighbor. Comparing
 /// neighbors with "almost equal" rules has no consistent order, and sorting then panics.
 fn sort_best_copy_first(copies: &mut [(&MediaMetadataDTO, Option<f64>)]) {
-    let pixels = |photo: &MediaMetadataDTO| {
-        u64::from(photo.pixel_width.unwrap_or(0)) * u64::from(photo.pixel_height.unwrap_or(0))
-    };
-    let most_pixels = copies.iter().map(|(photo, _)| pixels(photo)).max().unwrap_or(0);
-    let is_large = |photo: &MediaMetadataDTO| pixels(photo) as f64 >= most_pixels as f64 * 0.90;
+    let is_large = is_large_among(copies);
     let large = || copies.iter().filter(|(photo, _)| is_large(photo));
     let lossless = large().any(|(photo, _)| is_without_loss(&photo.filename));
     let sharpest = large()
@@ -357,6 +378,7 @@ mod tests {
         let members = &found.duplicate_groups[0].members;
         assert_eq!(members[0].filename, "sharp.jpg");
         assert!(members[0].is_recommended_master && !members[1].is_recommended_master);
+        assert!(members[0].is_sharpest && !members[1].is_sharpest);
         let json = serde_json::to_value(&found).unwrap();
         assert_eq!(json["duplicateGroups"][0]["groupID"], "dup-/album/sharp.jpg");
     }
@@ -380,6 +402,22 @@ mod tests {
         assert_eq!(best(&[("sent.jpg", 4_000, 80.0), ("scan.tif", 3_900, 60.0)]), "scan.tif");
         assert_eq!(best(&[("camera.jpg", 4_000, 80.0), ("camera.CR2", 4_000, 60.0)]), "camera.CR2");
         assert_eq!(best(&[("soft.tif", 4_000, 20.0), ("sharp.png", 4_000, 60.0)]), "sharp.png");
+    }
+
+    #[test]
+    fn only_a_difference_that_an_eye_sees_makes_a_copy_the_sharpest() {
+        let sharpest = |copies: &[(u32, Option<f64>)]| {
+            let sized = |&(width, sharpness): &(u32, Option<f64>)| {
+                (MediaMetadataDTO { pixel_width: Some(width), pixel_height: Some(1_000), ..photo("/a.jpg") }, sharpness)
+            };
+            let photos: Vec<_> = copies.iter().map(sized).collect();
+            sharpest_copy(&photos.iter().map(|(photo, sharpness)| (photo, *sharpness)).collect::<Vec<_>>())
+        };
+        assert_eq!(sharpest(&[(4_000, Some(50.0)), (4_000, Some(80.0))]), Some(1));
+        assert_eq!(sharpest(&[(4_000, Some(80.0)), (4_000, Some(78.0))]), None);
+        // The small one only looks sharp, and there is nothing to compare with it.
+        assert_eq!(sharpest(&[(4_000, Some(50.0)), (400, Some(95.0))]), None);
+        assert_eq!(sharpest(&[(4_000, Some(50.0)), (4_000, None)]), None);
     }
 
     #[test]

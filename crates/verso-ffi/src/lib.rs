@@ -266,7 +266,7 @@ impl VersoCore {
             }
             "searchPlaces" => {
                 let request: PlacesRequest = parse(payload)?;
-                answer(search_places(&request.query, &request.language))
+                search_places(&request.query, &request.language).and_then(answer)
             }
             _ => self.call_rules(command, &parse(payload)?),
         }

@@ -67,13 +67,13 @@ struct KeyPhotoForm: View {
         } set: { place in
             guard place != fields.place?.query ?? "" else { return }
             fields.place = place.isEmpty ? nil : DraftPlace(query: place)
-            overview.places.look(for: place, language: text.languageCode)
+            overview.places.look(for: place)
         }
     }
 
     private func choose(_ place: PlaceSuggestion) {
         fields.place = DraftPlace(place)
-        overview.places.look(for: "", language: text.languageCode)
+        overview.places.look(for: "")
     }
 
     private func small(_ path: String) -> some View {

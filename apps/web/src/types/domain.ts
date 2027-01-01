@@ -298,6 +298,8 @@ export interface MergePlanDTO {
   unread: string[];
   /** A photo that leaves may not be a copy: something moved, or it was taken at another moment. */
   mayDiffer: boolean;
+  /** Each photo that leaves has the same picture as one that stays, point for point. */
+  isExact: boolean;
   isReady: boolean;
 }
 
@@ -310,7 +312,8 @@ export interface DuplicateScanMemberDTO {
   pixelHeight?: number | null;
   modifiedAtUnixMs: number;
   isRecommendedMaster: boolean;
-  sharpnessScore?: number | null;
+  /** Clearly sharper than the other large copies. */
+  isSharpest: boolean;
   details: WrittenDetailDTO[];
 }
 

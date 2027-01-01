@@ -131,7 +131,7 @@ it("groups the photos that the person keeps", async () => {
   const album = await openAlbum([{ exifDateString: DAY }]);
   const { call, paths, each } = album;
   const notices = await renderEvents(album);
-  await screen.findByText("4 photo(s) · Même décor, même papier, côte à côte dans le dossier");
+  await screen.findByText("4 photos · Même décor, même papier, côte à côte dans le dossier");
   const dialog = await openDialog(t.sameEventOpen);
   fireEvent.click(dialog.getByLabelText("3.jpg"));
   expect(dialog.getByLabelText("3.jpg").getAttribute("aria-pressed")).toBe("false");
@@ -197,7 +197,7 @@ describe("the place of an event", () => {
     const album = await openAlbum([{ city: "Magog" }, { city: "Percé" }]);
     await renderEvents(album);
     const dialog = await openDialog(t.sameEventOpen);
-    fireEvent.click(await dialog.findByLabelText("Percé · 1 photo(s)"));
+    fireEvent.click(await dialog.findByLabelText("Percé · 1 photo"));
     await click(dialog.getByText(fill(t.sameEventConfirm, { count: 4 })));
     await isDone(album);
     expect(await album.each("city")).toEqual(["Magog", "Percé", "Percé", "Percé"]);
@@ -207,9 +207,9 @@ describe("the place of an event", () => {
     const album = await openAlbum([{ city: "Magog" }, { city: "Magog", sublocation: "Chalet" }]);
     await renderEvents(album);
     const dialog = await openDialog(t.sameEventOpen);
-    const wide = await dialog.findByLabelText<HTMLInputElement>("Magog · 2 photo(s)");
+    const wide = await dialog.findByLabelText<HTMLInputElement>("Magog · 2 photos");
     expect(wide.checked).toBe(true);
-    dialog.getByLabelText("Chalet, Magog · 1 photo(s)");
+    dialog.getByLabelText("Chalet, Magog · 1 photo");
     await click(dialog.getByText(fill(t.sameEventConfirm, { count: 4 })));
     await isDone(album);
     expect(await album.each("city")).toEqual(["Magog", "Magog", "Magog", "Magog"]);

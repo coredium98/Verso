@@ -133,7 +133,7 @@ final class PhotoInspector {
             }
             forgetAnswers()
             recorder.choose(single?.mediaKind == .photo ? single?.filePath : nil)
-            places.look(for: "", language: daemon.language)
+            places.look(for: "")
             names.look(for: "")
             readTypedDate()
         }
@@ -301,13 +301,13 @@ final class PhotoInspector {
         set {
             guard newValue != typedPlace else { return }
             write { $0.place = newValue.isEmpty ? nil : DraftPlace(query: newValue) }
-            places.look(for: newValue, language: daemon.language)
+            places.look(for: newValue)
         }
     }
 
     func choose(_ place: PlaceSuggestion) {
         write { $0.place = DraftPlace(place) }
-        places.look(for: "", language: daemon.language)
+        places.look(for: "")
     }
 
     func clearPlace() { write { $0.place = nil } }

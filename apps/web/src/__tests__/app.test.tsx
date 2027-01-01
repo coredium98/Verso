@@ -60,11 +60,11 @@ describe("the whole interface", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: `${t.trimSpacesConfirmButton} (1)` }),
     );
-    const notice = await screen.findByText("Cleaned 1 filename(s).");
+    const notice = await screen.findByText("Cleaned 1 filename.");
     expect(await archive.names()).toEqual(two);
     fireEvent.click(within(notice.parentElement as HTMLElement).getByText(t.undoRenameAction));
     await waitFor(async () => expect(await archive.names()).toContain("1978/ a.jpg"));
-    await waitFor(() => expect(screen.queryByText("Cleaned 1 filename(s).")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Cleaned 1 filename.")).toBeNull());
   });
 
   it("answers the keyboard shortcuts of Windows", async () => {

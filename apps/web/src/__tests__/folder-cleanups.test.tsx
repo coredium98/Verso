@@ -46,13 +46,13 @@ describe("the cleanups of a folder that was just added", () => {
     await screen.findByRole("heading", { name: t.capitalizeFoldersAutoTitle });
     const cleaned = ["chalet/a.jpg", "chalet/b.jpg", "chalet/c.jpg"];
     expect(await archive.names()).toEqual(cleaned);
-    screen.getByText("Cleaned 2 filename(s).");
+    screen.getByText("Cleaned 2 filenames.");
     fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
 
     await screen.findByRole("heading", { name: t.numberExistingAutoTitle });
     expect(await archive.names()).toEqual(cleaned);
     fireEvent.click(screen.getByRole("button", { name: `${t.numberExistingConfirmButton} (3)` }));
-    await screen.findByText("Numbered 3 existing file(s).");
+    await screen.findByText("Numbered 3 existing files.");
     expect(await archive.names()).toEqual([1, 2, 3].map((number) => `chalet/chalet-${number}.jpg`));
     await waitFor(() => expect(screen.queryByRole("heading")).toBeNull());
   });

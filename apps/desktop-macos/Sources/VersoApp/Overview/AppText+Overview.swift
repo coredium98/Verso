@@ -387,8 +387,7 @@ extension AppText {
     func details(of photo: DuplicateGroup.Member) -> String {
         let size = photo.pixelWidth.flatMap { width in photo.pixelHeight.map { "\(width) × \($0)" } }
         let bytes = photo.fileSizeBytes.formatted(.byteCount(style: .file).locale(locale))
-        let sharpness = photo.sharpnessScore.map { sharpness(Int($0.rounded())) }
-        return [photo.relativeFolder.isEmpty ? nil : photo.relativeFolder, size, bytes, sharpness]
+        return [photo.relativeFolder.isEmpty ? nil : photo.relativeFolder, size, bytes, photo.isSharpest ? sharpest : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
     var mergeCopies: String { text("Merge…", "Fusionner…") }
@@ -447,7 +446,11 @@ extension AppText {
             "Verso ne peut pas lire ce qui est écrit dans \(names). Ce groupe reste comme il est."
         )
     }
-    func sharpness(_ score: Int) -> String { text("sharpness \(score)/100", "netteté \(score)/100") }
+    var sharpest: String { text("the sharpest", "la plus nette") }
+    var exactCopy: String {
+        text("Exact copy: the picture is the same, point for point.", "Copie exacte : l'image est la même, point par point.")
+    }
+    func enlarge(_ name: String) -> String { text("Enlarge \(name)", "Agrandir \(name)") }
 
     // PDF album
     var makeBook: String { text("PDF Album…", "Album PDF…") }

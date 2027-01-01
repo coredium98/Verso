@@ -661,7 +661,7 @@ mod merging {
     #[test]
     fn photos_that_may_be_different_are_pointed_out() {
         let archive = Archive::new("merge-different");
-        let [kept, copy, next] = ["a.jpg", "b.jpg", "c.jpg"].map(|name| archive.photo(name));
+        let [kept, copy] = ["a.jpg", "b.jpg"].map(|name| archive.photo(name));
         let edited = archive.root.join("d.jpg");
         let mut picture = image::open(&kept).unwrap().to_rgb8();
         let (width, height) = picture.dimensions();
@@ -670,18 +670,29 @@ mod merging {
             point.0 = point.0.map(|value| value.wrapping_add(128));
         }
         picture.save(&edited).unwrap();
-        // The same picture, two seconds later: a blink would not be seen in it.
+        // Saved again, the points are not the same any more.
+        let again = |name: &str| {
+            let path = archive.root.join(name);
+            image::open(&kept).unwrap().to_rgb8().save(&path).unwrap();
+            path.to_string_lossy().to_string()
+        };
+        let (saved_again, next) = (again("e.jpg"), again("c.jpg"));
+        // Two seconds later: a blink would not be seen in the picture.
+        archive.describe(&kept, json!({ "exifDateString": "2020:01:02 03:04:05" }));
+        archive.describe(&copy, json!({ "exifDateString": "2020:01:02 03:04:06" }));
         archive.describe(&next, json!({ "exifDateString": "2020:01:02 03:04:07" }));
-        let may_differ = |keep: &[&str], leave: &str| {
+        let likeness = |keep: &[&str], leave: &str| {
             let groups = json!([{ "keep": keep, "leave": [leave] }]);
             let plans = archive.call("planDuplicateMerges", json!({ "groups": groups }));
-            plans[0]["mayDiffer"].as_bool().unwrap()
+            ["isExact", "mayDiffer"].map(|key| plans[0][key].as_bool().unwrap())
         };
-        assert!(!may_differ(&[&kept], &copy));
-        assert!(may_differ(&[&kept], &next));
-        assert!(may_differ(&[&kept], &edited.to_string_lossy()));
+        // The same points are the same photo, whatever the files say.
+        assert_eq!(likeness(&[&kept], &copy), [true, false]);
+        assert_eq!(likeness(&[&kept], &saved_again), [false, false]);
+        assert_eq!(likeness(&[&kept], &next), [false, true]);
+        assert_eq!(likeness(&[&kept], &edited.to_string_lossy()), [false, true]);
         // One of the photos that stay is enough.
-        assert!(!may_differ(&[&next, &kept], &copy));
+        assert_eq!(likeness(&[&next, &kept], &copy), [true, false]);
     }
 
     #[test]

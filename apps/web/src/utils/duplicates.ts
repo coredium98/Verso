@@ -4,19 +4,17 @@ import type { DuplicateScanMemberDTO, UILanguage, WrittenDetailDTO } from "../ty
 import { formatBytes } from "./format";
 import { formatExistingExifDate } from "./photoDate";
 
-/** Where a copy is, its size and how sharp it is. */
+/** The size of a copy, if it is the sharpest, and where it is. */
 export function describeCopy(
   copy: DuplicateScanMemberDTO,
   language: UILanguage,
   t: TranslationCatalog,
 ): string {
-  const { pixelWidth, pixelHeight, sharpnessScore } = copy;
+  const { pixelWidth, pixelHeight, isSharpest } = copy;
   return [
     pixelWidth && pixelHeight ? `${pixelWidth} × ${pixelHeight} px` : null,
     formatBytes(copy.fileSizeBytes, language),
-    typeof sharpnessScore === "number"
-      ? `${t.overviewDuplicateSharpnessLabel} ${Math.round(sharpnessScore)}/100`
-      : null,
+    isSharpest ? t.overviewDuplicateSharpest : null,
     copy.relativeFolder,
   ]
     .filter(Boolean)

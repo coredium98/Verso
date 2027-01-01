@@ -46,45 +46,55 @@ final class DateReader {
     }
 }
 
-/// The places for what the person types: at once the towns that Verso knows, then also the ones of
-/// OpenStreetMap.
+/// The places for what the person types: the towns that Verso knows. The ones of OpenStreetMap come only
+/// when the person asks for them, since the text then leaves the Mac.
 @MainActor
 @Observable
 final class PlaceSearch {
+    enum Online {
+        /// The text is too short to look online.
+        case unavailable
+        case available, searching, done, failed
+    }
+
     private static let most = 8
     /// The core looks online from this length.
     private static let shortestOnline = 3
 
     private(set) var found: [PlaceSuggestion] = []
-    private(set) var isSearching = false
+    private(set) var online = Online.unavailable
 
     @ObservationIgnored private let folders: WatchedFolders
+    @ObservationIgnored private var text = ""
     @ObservationIgnored private var search: Task<Void, Never>?
 
     init(folders: WatchedFolders) {
         self.folders = folders
     }
 
-    func look(for query: String, language: String) {
+    /// Nothing leaves the Mac.
+    func look(for query: String) {
         search?.cancel()
-        isSearching = false
-        let text = query.trimmingCharacters(in: .whitespaces)
+        text = query.trimmingCharacters(in: .whitespaces)
+        online = text.count >= Self.shortestOnline ? .available : .unavailable
         guard !text.isEmpty else { return found = [] }
-        let isOnline = text.count >= Self.shortestOnline
-        search = Task {
+        search = Task { [text] in
             let towns: [PlaceSuggestion] = (try? await folders.ask("findKnownPlaces", ["text": text])) ?? []
-            guard !Task.isCancelled else { return }
-            // The last places stay until the next ones, instead of an empty list after each letter.
-            if !towns.isEmpty || !isOnline { found = Array(towns.prefix(Self.most)) }
-            guard isOnline else { return }
-            isSearching = true
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
+            if !Task.isCancelled { found = Array(towns.prefix(Self.most)) }
+        }
+    }
+
+    /// Sends the text to OpenStreetMap.
+    func lookOnline(language: String) {
+        guard online == .available || online == .failed else { return }
+        search?.cancel()
+        online = .searching
+        search = Task { [text] in
             let request = ["query": text, "language": language]
             let all: [PlaceSuggestion]? = try? await folders.ask("searchPlaces", request)
             guard !Task.isCancelled else { return }
-            isSearching = false
-            found = Array((all ?? towns).prefix(Self.most))
+            online = all == nil ? .failed : .done
+            if let all { found = Array(all.prefix(Self.most)) }
         }
     }
 }

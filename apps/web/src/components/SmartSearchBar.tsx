@@ -1,3 +1,4 @@
+import { fill, grouped } from "../i18n/fill";
 import { useEffect, useRef, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { SearchSuggestion, SearchToken, SearchTokenKind } from "../utils/photoSearch";
@@ -226,7 +227,7 @@ export function SmartSearchBar({
                   <span className="smart-search-option-label">{sug.label}</span>
                   <span className="smart-search-option-kind">{labelForKind(sug.kind, t)}</span>
                 </span>
-                <span className="smart-search-option-count">{sug.count}</span>
+                <span className="smart-search-option-count">{grouped(sug.count)}</span>
               </button>
             ))}
           </div>
@@ -263,7 +264,7 @@ export function SmartSearchBar({
 
           {hasActiveSearch && (
             <span className="finder-scope-count">
-              {resultCount} {resultCount === 1 ? t.searchResultSingular : t.searchResultPlural}
+              {fill(t.searchResultCount, { count: resultCount })}
             </span>
           )}
         </div>

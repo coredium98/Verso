@@ -29,6 +29,8 @@ export function useAppSnapshot() {
   }, []);
 
   const applySnapshot = useCallback((next: AppSnapshot) => {
+    // For screen readers, and for the numbers in the texts.
+    document.documentElement.lang = next.uiLanguage;
     setSnapshot(next);
     followPhotos();
     followFiles(next);
