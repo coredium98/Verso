@@ -52,7 +52,7 @@ extension PhotoSearchField: NSTextSuggestionsDelegate {
             respond(NSSuggestionItemResponse(items: found.map { suggestion in
                 var item = NSSuggestionItem(representedValue: suggestion, title: suggestion.label)
                 item.secondaryTitle = suggestion.count.formatted()
-                item.image = NSImage(systemSymbolName: suggestion.kind.symbol, accessibilityDescription: nil)
+                item.image = suggestion.kind.symbol.image()
                 return item
             }))
         }

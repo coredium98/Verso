@@ -23,7 +23,7 @@ struct PhotoSearchBar: View {
                 part(token.title(text), symbol: token.kind.symbol) { browser.remove(token) }
             }
             if browser.search.filter != .all {
-                part(browser.search.filter.title(text), symbol: "line.3.horizontal.decrease") {
+                part(browser.search.filter.title(text), symbol: .lineHorizontalDecrease) {
                     browser.filter(by: .all)
                 }
             }
@@ -43,12 +43,12 @@ struct PhotoSearchBar: View {
         Binding { browser.searchesWholeFolder } set: { browser.searchWholeFolder($0) }
     }
 
-    private func part(_ title: String, symbol: String, remove: @escaping () -> Void) -> some View {
+    private func part(_ title: String, symbol: Symbol, remove: @escaping () -> Void) -> some View {
         Button(action: remove) {
             HStack(spacing: 4) {
-                Image(systemName: symbol)
+                Image(symbol: symbol)
                 Text(title)
-                Image(systemName: "xmark").foregroundStyle(.secondary)
+                Image(symbol: .xmark).foregroundStyle(.secondary)
             }
         }
         .accessibilityLabel(model.text.removeFromSearch(title))
@@ -73,9 +73,9 @@ struct PhotoStatusBar: View {
                 Slider(value: size, in: PhotoBrowser.tileSizes) {
                     Text(model.text.pictureSize)
                 } minimumValueLabel: {
-                    Image(systemName: "photo").imageScale(.small)
+                    Image(symbol: .photo).imageScale(.small)
                 } maximumValueLabel: {
-                    Image(systemName: "photo").imageScale(.large)
+                    Image(symbol: .photo).imageScale(.large)
                 }
                 .labelsHidden()
                 .controlSize(.mini)
@@ -123,7 +123,7 @@ struct NoPhotos: View {
                 }
             } else if browser.needsPermission {
                 ContentUnavailableView {
-                    Label(text.noAccess, systemImage: "lock")
+                    Label(text.noAccess, symbol: .lock)
                 } description: {
                     Text(text.noAccessNote)
                 } actions: {
@@ -131,7 +131,7 @@ struct NoPhotos: View {
                 }
             } else if browser.search.isActive {
                 ContentUnavailableView {
-                    Label(text.noResult, systemImage: "magnifyingglass")
+                    Label(text.noResult, symbol: .magnifyingglass)
                 } description: {
                     Text(text.noResultNote)
                 } actions: {
@@ -141,11 +141,11 @@ struct NoPhotos: View {
                     Button(text.showEverything) { browser.clearSearch() }
                 }
             } else {
-                ContentUnavailableView(
-                    text.noPhoto,
-                    systemImage: "photo.on.rectangle",
-                    description: Text(browser.source?.isAlbum == true ? text.emptyAlbumNote : text.emptyFolderNote)
-                )
+                ContentUnavailableView {
+                    Label(text.noPhoto, symbol: .photoOnRectangle)
+                } description: {
+                    Text(browser.source?.isAlbum == true ? text.emptyAlbumNote : text.emptyFolderNote)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -153,11 +153,11 @@ struct NoPhotos: View {
 }
 
 extension SearchToken.Kind {
-    var symbol: String {
+    var symbol: Symbol {
         switch self {
-        case .person: "person"
-        case .place: "mappin.and.ellipse"
-        case .year, .month: "calendar"
+        case .person: .person
+        case .place: .mappinAndEllipse
+        case .year, .month: .calendar
         }
     }
 }

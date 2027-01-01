@@ -110,12 +110,12 @@ final class PhotoTileView: NSView {
             ratio = 4 / 3
         }
         starsMark.show(
-            details.stars == 0 ? nil : details.isFavorite ? "heart.fill" : "star.fill",
+            details.stars == 0 ? nil : details.isFavorite ? .heartFill : .starFill,
             details.isFavorite ? "" : String(details.stars)
         )
-        videoMark.show(photo.mediaKind == .video ? "play.fill" : nil)
-        cloudMark.show(photo.isCloudEvicted ? "icloud.and.arrow.down" : nil)
-        unsavedMark.show(isUnsaved ? "pencil" : nil)
+        videoMark.show(photo.mediaKind == .video ? .playFill : nil)
+        cloudMark.show(photo.isCloudEvicted ? .icloudAndArrowDown : nil)
+        unsavedMark.show(isUnsaved ? .pencil : nil)
         toolTip = isUnsaved ? details.text.notSaved : nil
         setAccessibilityLabel(details.spoken + (isUnsaved ? ", \(details.text.notSaved)" : ""))
         needsLayout = true
@@ -200,9 +200,9 @@ private final class PhotoMark: NSStackView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Made in code") }
 
-    func show(_ name: String?, _ text: String = "") {
-        isHidden = name == nil
-        symbol.image = name.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+    func show(_ icon: Symbol?, _ text: String = "") {
+        isHidden = icon == nil
+        symbol.image = icon?.image()
         label.stringValue = text
         label.isHidden = text.isEmpty
     }

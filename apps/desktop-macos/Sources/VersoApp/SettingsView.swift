@@ -183,7 +183,7 @@ private struct PermissionSettings: View {
             Label {
                 Text(text.accessAllowed)
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(symbol: .checkmarkCircleFill).foregroundStyle(.green)
             }
         case .refused:
             HStack {

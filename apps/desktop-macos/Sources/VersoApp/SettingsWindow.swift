@@ -46,7 +46,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             page.sizingOptions = .preferredContentSize
             let item = NSTabViewItem(viewController: page)
             item.identifier = pane.rawValue
-            item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: nil)
+            item.image = pane.symbol.image()
             tabs.addTabViewItem(item)
         }
         let window = NSWindow(contentViewController: tabs)
@@ -94,13 +94,13 @@ enum SettingsPane: String, CaseIterable {
     case protection
     case updates
 
-    var symbol: String {
+    var symbol: Symbol {
         switch self {
-        case .general: "gearshape"
-        case .photos: "sparkles"
-        case .permissions: "hand.raised"
-        case .protection: "lock.shield"
-        case .updates: "arrow.down.circle"
+        case .general: .gearshape
+        case .photos: .sparkles
+        case .permissions: .handRaised
+        case .protection: .lockShield
+        case .updates: .arrowDownCircle
         }
     }
 
