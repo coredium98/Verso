@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
-import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
+import type { AppSnapshot, MediaMetadataBatchEventDTO, MediaMetadataDTO } from "../types/domain";
 import { errorMessage } from "../utils/errors";
 import { useLatest } from "./useLatest";
 import { useChange } from "./useScopedState";
@@ -128,6 +128,8 @@ export function useFolderMedia(
   const activeScopeKeyRef = useLatest(scopeKey);
   const onErrorRef = useLatest(onError);
   const requestSeqRef = useRef<number>(0);
+  /** The details that arrived while the list of the folder was still on its way. */
+  const earlyDetailsRef = useRef<MediaMetadataBatchEventDTO[] | null>(null);
 
   useChange(scopeKey, () => {
     const cached = mediaScopeCache.get(scopeKey);
@@ -140,6 +142,8 @@ export function useFolderMedia(
     const seq = ++requestSeqRef.current;
     const cacheVersion = mediaCacheVersion;
     const isLatest = () => seq === requestSeqRef.current && activeScopeKeyRef.current === scopeKey;
+    const early: MediaMetadataBatchEventDTO[] = [];
+    earlyDetailsRef.current = early;
     return versoBridge
       .invoke("listFolderMedia", {
         ruleID,
@@ -147,14 +151,20 @@ export function useFolderMedia(
         recursive: true,
         fastOnly: true,
       })
-      .then((fastList) => {
-        const streaming = !isComplete(fastList);
+      .then((list) => {
+        if (earlyDetailsRef.current === early) earlyDetailsRef.current = null;
+        const items = withDetails(
+          list,
+          early.flatMap((event) => event.items),
+          "background",
+        );
+        const streaming = !isComplete(items) && !early.some((event) => event.isComplete);
         // An answer that started before the folder changed must not come back later.
         if (cacheVersion === mediaCacheVersion) {
-          mediaScopeCache.set(scopeKey, { items: fastList, streaming });
+          mediaScopeCache.set(scopeKey, { items, streaming });
         }
         if (!isLatest()) return;
-        setItems(fastList);
+        setItems(items);
         setStreamingMetadata(streaming);
       })
       .catch((err: unknown) => {
@@ -198,21 +208,11 @@ export function useFolderMedia(
     };
   }, [ruleID, reload]);
 
-  // Listen to background progressive EXIF/XMP metadata chunks from Swift daemon
+  // The details of the photos that were not known yet, group by group.
   useEffect(() => {
     return versoBridge.onMediaBatch((event) => {
-      if (event.ruleID !== ruleID || event.items.length === 0) {
-        if (event.ruleID === ruleID && event.isComplete) {
-          const key = makeScopeKey(ruleID, relativeSubfolderPath);
-          const current = mediaScopeCache.get(key);
-          if (current) {
-            mediaScopeCache.set(key, { ...current, streaming: false });
-          }
-          setStreamingMetadata(false);
-        }
-        return;
-      }
-
+      if (event.ruleID !== ruleID) return;
+      earlyDetailsRef.current?.push(event);
       patchCachedMediaItems(event.items, "background");
       setItems((prev) => withDetails(prev, event.items, "background"));
 

@@ -1,4 +1,4 @@
-import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
@@ -8,9 +8,6 @@ import { closeDrafts } from "../utils/draftStorage";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
-
-// The engine looks at the pictures for real: a busy computer needs some time.
-configure({ asyncUtilTimeout: 10_000 });
 
 let archive: Archive;
 

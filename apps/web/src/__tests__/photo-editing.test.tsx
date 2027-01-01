@@ -174,6 +174,8 @@ describe("Editing photos", () => {
 
   it("asks once for the faces and the suggestions, even when nothing was found", async () => {
     await open(["1978/a.jpg"]);
+    // Its details are already known: those that arrive later are a good reason to ask again.
+    await archive.photo("1978/a.jpg");
     await renderStudio();
     await selectPhoto("a.jpg");
     const count = (command: string) => archive.asked.filter((asked) => asked === command).length;

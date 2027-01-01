@@ -2,6 +2,12 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.51.1] - 2027-01-01
+
+### Fixed
+
+- On Windows, the details of the photos are no longer lost when they arrive before the list of their folder. The photos then looked undated until the folder changed.
+
 ## [1.51.0] - 2027-01-01
 
 ### Added
