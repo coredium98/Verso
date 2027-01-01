@@ -6,6 +6,7 @@ pub mod crop;
 pub mod crop_frame;
 pub mod questionnaire;
 pub mod daemon;
+pub mod describer;
 mod dictation;
 pub mod duplicates;
 pub mod grouping;

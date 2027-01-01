@@ -12,6 +12,7 @@ import type {
   ArchivalInventoryResultDTO,
   BackupOptionsDTO,
   BackupStatusDTO,
+  DescriberStatusDTO,
   BirthYearsDTO,
   CapitalizationPreviewDTO,
   ContactListDTO,
@@ -40,6 +41,7 @@ import type {
   PhotoSuggestionsDTO,
   PhotoViewDTO,
   PhotoViewPayload,
+  PhotoDescriptionDTO,
   PhotoVoiceDTO,
   PlaceSuggestionDTO,
   PreferencesDTO,
@@ -322,6 +324,16 @@ export type BridgeCommandMap = {
     };
     result: SpokenStoryDTO;
   };
+  getDescriberStatus: { payload: Record<string, never>; result: DescriberStatusDTO };
+  downloadDescriber: { payload: Record<string, never>; result: DescriberStatusDTO };
+  stopDescriberDownload: { payload: Record<string, never>; result: DescriberStatusDTO };
+  removeDescriber: { payload: Record<string, never>; result: DescriberStatusDTO };
+  /** The details that were typed and not saved yet help, and so do the ones of the photo. */
+  describePhoto: {
+    payload: { filePath: string; people: string[]; place: string; caption: string };
+    result: PhotoDescriptionDTO;
+  };
+  stopDescribing: { payload: Record<string, never>; result: null };
   removePhotoVoice: { payload: { filePath: string }; result: AppSnapshot };
   exportPhotosNormalized: {
     payload: PhotoExportPayloadDTO;

@@ -40,6 +40,7 @@ public final class SharedCore: @unchecked Sendable {
         let stateFile: String
         let language: String
         let exiftoolDirectories: [String]
+        let describerDirectories: [String]
     }
 
     private struct Failure: Decodable {
@@ -54,7 +55,8 @@ public final class SharedCore: @unchecked Sendable {
             indexFile: directory.appendingPathComponent("verso-index.sqlite").path,
             stateFile: directory.appendingPathComponent("state.json").path,
             language: language,
-            exiftoolDirectories: Self.exiftoolDirectories
+            exiftoolDirectories: Self.exiftoolDirectories,
+            describerDirectories: Self.fetched("describer")
         )
         guard let json = try? Self.encode(configuration), let handle = verso_core_create(json) else {
             preconditionFailure("The shared core rejected its configuration")
@@ -160,14 +162,19 @@ public final class SharedCore: @unchecked Sendable {
         if let resources = Bundle.main.resourceURL {
             directories.append(resources.appendingPathComponent("exiftool").path)
         }
+        return directories + fetched("exiftool")
+    }
+
+    /// `swift run` and `swift test` use the copies fetched by scripts/build-core.sh.
+    private static func fetched(_ program: String) -> [String] {
         #if DEBUG
-        // `swift run` and `swift test` use the copy fetched by scripts/build-core.sh.
         let repository = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in
             url.deletingLastPathComponent()
         }
-        directories.append(repository.appendingPathComponent(".cache/exiftool/macos").path)
+        return [repository.appendingPathComponent(".cache/\(program)/macos").path]
+        #else
+        return []
         #endif
-        return directories
     }
 }
 

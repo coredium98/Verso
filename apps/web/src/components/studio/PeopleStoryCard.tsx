@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { replaceLastName, usePeopleSuggestions } from "../../hooks/usePeopleSuggestions";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { TranslationCatalog } from "../../i18n/types";
@@ -14,6 +14,8 @@ interface PeopleStoryCardProps {
   knownPeople: string[];
   t: TranslationCatalog;
   onDismiss: (keys: string[]) => void;
+  /** What can write the story. */
+  children?: ReactNode;
 }
 
 /** Who is in the photo, and its story. */
@@ -24,6 +26,7 @@ export function PeopleStoryCard({
   knownPeople,
   t,
   onDismiss,
+  children,
 }: PeopleStoryCardProps) {
   const { people, setPeople, caption, setCaption } = draft;
   const [isListOpen, setIsListOpen] = useState(false);
@@ -108,6 +111,7 @@ export function PeopleStoryCard({
           <strong>« {composedCaption.caption} »</strong>
         </SuggestionRow>
       ) : null}
+      {children}
     </div>
   );
 }

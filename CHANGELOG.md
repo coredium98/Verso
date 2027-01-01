@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.56.0] - 2027-01-01
+
+### Added
+
+- **Describe a photo**, on a Mac and on Windows: Verso proposes one sentence, in French or English, with the names and the place that the photo already has. You use it, add it after the caption that is there, or ignore it. Nothing is written without you.
+- This needs an open model, Qwen3.5-4B, which takes 3.4 GB. Verso asks before it downloads it from Hugging Face, continues after an interruption, and removes it from the settings. Your photos stay on your computer.
+- A sentence with a name or a number that the photo does not have is refused, and the date is left to its own field.
+
 ## [1.55.0] - 2027-01-01
 
 ### Added

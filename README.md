@@ -2,7 +2,7 @@
 
 Verso is a **local-first, zero-telemetry** desktop photo and video organizer, sequential batch stamper, and on-device AI metadata studio for **macOS** (Apple macOS 27 Liquid Glass + Apple Neural Engine) and **Windows** (Windows 11 Fluent / Tauri 2 + Rust).
 
-Photos never leave the computer. Three things use the network: the text of a place goes to OpenStreetMap when you ask for that search, the update check, which can be turned off, asks GitHub for the latest version, and, on a Mac, the map of the overview comes from Apple, which receives the region that it shows.
+Photos never leave the computer. Four things use the network: the text of a place goes to OpenStreetMap when you ask for that search, the update check, which can be turned off, asks GitHub for the latest version, on a Mac, the map of the overview comes from Apple, which receives the region that it shows, and the model that describes photos comes from Hugging Face, only when you ask for it.
 
 Designed for both automated media folders and large family photo digitization archives, Verso combines a lightweight native background watcher with a virtualized visual contact sheet, lossless EXIF/IPTC/XMP metadata editing, 100% offline biometric face clustering, verifiable scan OCR suggestions, natural-language visual search, on-device voice storytelling, and share-ready export.
 
@@ -15,6 +15,7 @@ Designed for both automated media folders and large family photo digitization ar
 - **Roll-Series Neighbor Inference**: Suggests missing dates and places from adjacent numbered frames (`+/- 4` photos in the same scanned roll) for human confirmation before saving.
 - **Bilingual Visual Scene Search (`⌘F`)**: Classifies 1,300+ visual scene concepts locally so searching terms like `plage`, `beach`, `chien`, `montagne`, `neige`, or `mariage` finds matching photos even before a single tag is typed.
 - **On-Device Voice Storyteller**: Dictate the story of a photo naturally in French or English, on a Mac or on Windows, without any connection; Verso extracts the date, place (with offline GPS lookup), people, and story into the side panel for review before clicking `Apply`. What the photo already says stays: the story is added to its caption, and Verso asks before it replaces a date or a place. The voice itself stays beside the photo as an ordinary sound file (`Chalet-1.jpg` and `Chalet-1.m4a`), follows it when it is renamed, moved, put in the trash or restored, and can be heard without Verso.
+- **Describe a Photo**: Proposes one sentence about a photo, in French or English, with the names and the place that it already has. An open model, Qwen3.5-4B, does it on your computer; it takes 3.4 GB, so Verso only downloads it when you ask, and the settings remove it. Verso refuses a sentence with a name or a number that it did not give, and leaves the date to its own field. You use the sentence, add it after the caption that is there, or ignore it: nothing is written without you.
 - **Scan Hygiene, Sharpness & Lossless Orientation**: Probes rotated/upside-down portrait scans for 1-click batch lossless EXIF rotation, classifies yellowed/magenta/faded vintage prints for non-destructive batch restoration (`_restored.jpg`), measures the sharpness of each copy to point out the sharpest one in duplicate groups, and caches visual scene feature prints (`VNGenerateImageFeaturePrintRequest` on macOS, 96-D spatial descriptors in Rust on Windows) for instant same-scene date/location propagation (`findVisuallySimilarPhotos`).
 - **Photos Without a Date**: Proposes when an undated photo was probably taken ("between 1976 and 1979", or the day of the same event) from the other photos of the same event, the same scene, the people seen together, their age, when they were born or died, the folder and the look of the print. On a Mac, it also points out a Christmas tree or decoration, or a carved pumpkin. A face alone gives a longer period, often about 30 years. The dated photos of the same chalet or the same church are shown for information, and never change the answer. It shows the photos that support the answer, says when the clues are too vague, and never writes a date by itself.
 - **Printed Dates**: Reads the orange dates that cameras print on photos, and asks one question for each folder: can they be trusted? The dates are checked day by day and saved together, and those that look wrong are shown first and left out. When `5 7 94` can be July or May, Verso looks at the other photos of the folder, or asks.
@@ -76,9 +77,9 @@ Verso/
 │   └── verso-ffi/                     # C interface that links the engine into the Swift app
 ├── shared/schema/commands.json        # Shared IPC contract: every command and event
 ├── research/                          # Studies behind the suggestions: protocols, trials, failures, scripts
-├── third-party/                       # Notices of the models bundled on Windows
+├── third-party/                       # Notices of the programs and models that come with Verso
 ├── docs/                              # Architecture, IPC protocol, ADRs & measurements
-└── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-local-models.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
+└── scripts/                           # build-core.sh, fetch-exiftool.mjs, fetch-local-models.mjs, fetch-describer.mjs, fetch-models.sh, bundle-app.sh, package-dmg.sh, verify-hygiene.mjs
 ```
 
 ## Download
@@ -116,7 +117,7 @@ make install
 
 ```bash
 npm run dev            # Start the interface of Windows in a browser
-make core              # Build the shared Rust core and fetch ExifTool (needed before swift build)
+make core              # Build the shared Rust core and fetch ExifTool and llama.cpp (needed before swift build)
 make check             # Run hygiene, format, lint, typecheck, web, Rust, and Swift tests
 make app               # Build a local test bundle inside dist.noindex/Verso.app
 npx tauri build        # Build the Windows installers, on Windows, from apps/desktop-tauri
@@ -128,6 +129,6 @@ make install           # Atomically build, bundle ANE model, and install /Applic
 
 MIT
 
-Verso bundles [ExifTool](https://exiftool.org) by Phil Harvey to write photo metadata. ExifTool is free software distributed under the same terms as Perl itself; its own notice is included with the app.
+Verso bundles [ExifTool](https://exiftool.org) by Phil Harvey to write photo metadata. ExifTool is free software distributed under the same terms as Perl itself; its own notice is included with the app. To describe photos, it bundles [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT); the model, Qwen3.5-4B (Apache 2.0), is not bundled. See [`third-party/describer`](third-party/describer/README.md).
 
 On Windows, Verso bundles [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT), [YuNet](https://github.com/opencv/opencv_zoo) (MIT), [AuraFace](https://huggingface.co/fal/AuraFace-v1) (Apache 2.0), [SigLIP 2](https://huggingface.co/google/siglip2-base-patch16-224) (Apache 2.0), [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0) and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). Their notices, and what is not known about the photos they learned from, are in [`third-party/local-models`](third-party/local-models/README.md).

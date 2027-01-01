@@ -5,6 +5,8 @@ interface ConfirmDialogProps {
   body: string;
   cancelLabel: string;
   confirmLabel: string;
+  /** Confirming loses nothing. */
+  isSafe?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -14,6 +16,7 @@ export function ConfirmDialog({
   body,
   cancelLabel,
   confirmLabel,
+  isSafe = false,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -33,7 +36,11 @@ export function ConfirmDialog({
         <button type="button" className="btn btn-secondary" onClick={onCancel} autoFocus>
           {cancelLabel}
         </button>
-        <button type="button" className="btn btn-destructive" onClick={onConfirm}>
+        <button
+          type="button"
+          className={`btn ${isSafe ? "btn-primary" : "btn-destructive"}`}
+          onClick={onConfirm}
+        >
           {confirmLabel}
         </button>
       </div>

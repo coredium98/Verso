@@ -29,6 +29,12 @@ cp -R "${ROOT_DIR}/apps/desktop-macos/Resources/"*.lproj "${RESOURCES_DIR}/"
 
 cp -R "${ROOT_DIR}/.cache/exiftool/macos" "${RESOURCES_DIR}/exiftool"
 
+# macOS only signs programs that are in this folder. Texts must stay out of it.
+HELPERS_DIR="${CONTENTS_DIR}/Helpers"
+mkdir -p "${HELPERS_DIR}" "${RESOURCES_DIR}/licenses"
+cp "${ROOT_DIR}/.cache/describer/macos/"{llama-mtmd-cli,*.dylib} "${HELPERS_DIR}/"
+cp "${ROOT_DIR}/.cache/describer/macos/"LICENSE-* "${RESOURCES_DIR}/licenses/"
+
 "${ROOT_DIR}/scripts/fetch-models.sh"
 if [[ -d "${ROOT_DIR}/.cache/models/FaceEmbedding.mlmodelc" ]]; then
     mkdir -p "${RESOURCES_DIR}/models"

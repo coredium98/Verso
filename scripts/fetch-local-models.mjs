@@ -7,14 +7,20 @@
  * The macOS files only serve to run the tests on a Mac.
  */
 
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
+import {
+  askedPlatform,
+  check,
+  download,
+  prepare,
+  ROOT,
+  sha256,
+  unpack,
+  visualCFiles,
+} from "./lib/bundled-files.mjs";
 
-const ROOT = path.resolve(import.meta.dirname, "..");
-const CACHE = path.join(ROOT, ".cache", "local-models");
 const NOTICES = path.join(ROOT, "third-party", "local-models");
 
 const RUNTIME = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0";
@@ -63,34 +69,6 @@ const DICTATION = {
 };
 /** AuraFace once its numbers are stored on 16 bits. */
 const AURAFACE_16_BITS = "0f752b0dcf677b45a22da0038c8e2035a853748f1a650ccaa7fb6543481ae0cc";
-
-/** ONNX Runtime does not start without them, and a new Windows does not have them. */
-const VISUAL_C = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
-
-const sha256 = (content) => createHash("sha256").update(content).digest("hex");
-
-function check(name, content, expected) {
-  const actual = sha256(content);
-  if (actual !== expected) {
-    throw new Error(`SHA-256 mismatch for ${name} (expected ${expected}, got ${actual})`);
-  }
-  return content;
-}
-
-async function download({ url, sha256: expected }, attemptsLeft = 4) {
-  const name = path.basename(url);
-  try {
-    console.log(`Downloading ${name}...`);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    return check(name, Buffer.from(await response.arrayBuffer()), expected);
-  } catch (error) {
-    if (attemptsLeft <= 1) throw error;
-    console.log(`${error}. Trying again...`);
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
-    return download({ url, sha256: expected }, attemptsLeft - 1);
-  }
-}
 
 // An ONNX file is a list of numbered fields (Protocol Buffers). Only these ones are read here.
 const GRAPH = 7;
@@ -205,77 +183,35 @@ function storeOn16Bits(model) {
   return Buffer.concat(fields);
 }
 
-/** bsdtar ships with macOS and Windows 10+, and reads both tgz and zip archives. */
-function unpack(archive, destination) {
-  const tar =
-    process.platform === "win32"
-      ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
-      : "tar";
-  execFileSync(tar, ["-xf", archive, "-C", destination], { stdio: "inherit" });
-}
-
-/** The folder of Visual Studio whose files may be given with a program. */
-function visualCFolder() {
-  const programs = process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)";
-  const finder = path.join(programs, "Microsoft Visual Studio", "Installer", "vswhere.exe");
-  const options = ["-latest", "-products", "*", "-property", "installationPath"];
-  const studio = execFileSync(finder, options, { encoding: "utf8" }).trim();
-  const versions = path.join(studio, "VC", "Redist", "MSVC");
-  const folders = fs
-    .globSync("*/x64/Microsoft.VC*.CRT", { cwd: versions })
-    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-  if (folders.length === 0) throw new Error(`No Visual C++ runtime in ${versions}`);
-  return path.join(versions, folders.at(-1));
-}
-
-const platform = process.argv[2] ?? (process.platform === "win32" ? "windows" : "macos");
+const platform = askedPlatform(RUNTIMES);
 const runtime = RUNTIMES[platform];
-if (!runtime) {
-  console.error(`Unknown platform "${platform}" (expected macos or windows)`);
-  process.exit(1);
-}
-
-const destination = path.join(CACHE, platform);
-const stamp = path.join(destination, ".sha256");
 const version = sha256(fs.readFileSync(import.meta.filename));
-if (fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === version) {
-  process.exit(0);
-}
 
-fs.mkdirSync(CACHE, { recursive: true });
-const staging = fs.mkdtempSync(path.join(CACHE, "unpack-"));
-try {
+await prepare("local-models", platform, version, async (staging) => {
   const [archive, yunet, auraface, siglip2, ...dictation] = await Promise.all(
     [runtime, YUNET, AURAFACE, SIGLIP2, ...Object.values(DICTATION)].map((file) => download(file)),
   );
-  const archiveFile = path.join(staging, path.basename(runtime.url));
-  fs.writeFileSync(archiveFile, archive);
-  unpack(archiveFile, staging);
+  unpack(archive, path.basename(runtime.url), staging);
+  const written = (name, content) => {
+    const file = path.join(staging, name);
+    fs.writeFileSync(file, content);
+    return [file, name];
+  };
   const unpacked = path.join(staging, runtime.folder);
-
-  fs.rmSync(destination, { recursive: true, force: true });
-  fs.mkdirSync(destination, { recursive: true });
   const [library, libraryName] = runtime.library;
-  const copies = [
+  return [
     [path.join(unpacked, library), libraryName],
     [path.join(unpacked, "LICENSE"), "LICENSE-ONNX-Runtime.txt"],
     [path.join(unpacked, "ThirdPartyNotices.txt"), "NOTICES-ONNX-Runtime.txt"],
     ...fs.readdirSync(NOTICES).map((name) => [path.join(NOTICES, name), name]),
+    // ONNX Runtime does not start without them.
+    ...(platform === "windows" ? visualCFiles() : []),
+    written("yunet.onnx", yunet),
+    written("siglip2.onnx", siglip2),
+    ...Object.keys(DICTATION).map((name, index) => written(name, gunzipSync(dictation[index]))),
+    written(
+      "auraface.onnx",
+      check("AuraFace on 16 bits", storeOn16Bits(auraface), AURAFACE_16_BITS),
+    ),
   ];
-  if (platform === "windows" && process.platform === "win32") {
-    const folder = visualCFolder();
-    copies.push(...VISUAL_C.map((name) => [path.join(folder, name), name]));
-  }
-  for (const [from, name] of copies) fs.copyFileSync(from, path.join(destination, name));
-  fs.writeFileSync(path.join(destination, "yunet.onnx"), yunet);
-  fs.writeFileSync(path.join(destination, "siglip2.onnx"), siglip2);
-  Object.keys(DICTATION).forEach((name, index) => {
-    fs.writeFileSync(path.join(destination, name), gunzipSync(dictation[index]));
-  });
-  const smaller = check("AuraFace on 16 bits", storeOn16Bits(auraface), AURAFACE_16_BITS);
-  fs.writeFileSync(path.join(destination, "auraface.onnx"), smaller);
-  fs.writeFileSync(stamp, version);
-} finally {
-  fs.rmSync(staging, { recursive: true, force: true });
-}
-console.log(`The local models are ready in ${path.relative(ROOT, destination)}`);
+});

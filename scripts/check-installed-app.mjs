@@ -4,7 +4,8 @@
  * photo with the files that came with it, without preparing anything to send. The tests of the code
  * cannot see a file that is missing from the installer.
  *
- * Usage: node scripts/check-installed-app.mjs <Verso.exe>
+ * Usage: node scripts/check-installed-app.mjs <Verso.exe> [--describe]
+ * With --describe, it also downloads the model that describes photos (3.4 GB), and uses it once.
  * It needs an account where Verso was never used: it writes its settings, then removes them.
  */
 
@@ -21,6 +22,7 @@ const RELEASES_PAGE = "https://github.com/coredium98/Verso/releases";
  * in the registry. */
 const DEBUG_PORT = 9333;
 const LONGEST_WAIT_MS = 120_000;
+const LONGEST_DOWNLOAD_MS = 600_000;
 const EXPECTED = { model: "yunet-auraface-2", faces: 1, setting: "siglip2-base-int8-1" };
 /** They must be the copies of Verso: a computer may have none, or older ones. */
 const LIBRARIES = [
@@ -121,22 +123,44 @@ const clickLink = (url, page) =>
     })()`,
   );
 
-/** Starts to listen, then stops. Without a microphone, only its absence may be the problem. */
-const startStory = (page) =>
-  inWindow(
+/** Sends a command as the interface does. */
+async function ask(page, command, payload = {}) {
+  const answer = await inWindow(
     page,
-    `(async () => {
-      const ask = (command, payload) =>
-        window.__TAURI_INTERNALS__.invoke("verso_ipc", { command, payload });
-      try {
-        await ask("startStory", { filePath: null, names: [] });
-        await ask("finishStory", {});
-        return "micro";
-      } catch (error) {
-        return String(error);
-      }
-    })()`,
+    `window.__TAURI_INTERNALS__.invoke("verso_ipc", ${JSON.stringify({ command, payload })})
+      .then((data) => ({ data }), (error) => ({ error: String(error) }))`,
   );
+  if (!answer) throw new Error(`${command} has no answer`);
+  if (answer.error) throw new Error(answer.error);
+  return answer.data;
+}
+
+/** Starts to listen, then stops. Without a microphone, only its absence may be the problem. */
+async function startStory(page) {
+  try {
+    await ask(page, "startStory", { filePath: null, names: [] });
+    await ask(page, "finishStory");
+    return "micro";
+  } catch (error) {
+    return error.message;
+  }
+}
+
+/** Downloads the model, then asks for a sentence with words that have accents. */
+async function describePhoto(page, filePath, isRunning) {
+  await ask(page, "downloadDescriber");
+  const isReady = async () => {
+    const { isInstalled, isDownloading, problem } = await ask(page, "getDescriberStatus");
+    if (!isInstalled && !isDownloading) throw new Error(`The download stopped: ${problem}`);
+    return isInstalled;
+  };
+  await waitFor("the model that describes photos", isReady, isRunning, LONGEST_DOWNLOAD_MS);
+  const start = Date.now();
+  const details = { filePath, people: ["Zoé"], place: "Trois-Rivières", caption: "" };
+  const { caption } = await ask(page, "describePhoto", details);
+  if (!caption) throw new Error("The model proposed nothing");
+  return `${caption} (${Math.round((Date.now() - start) / 1000)} s)`;
+}
 
 /** The browsers that were started with this address. */
 function browsersAt(url) {
@@ -146,17 +170,15 @@ function browsersAt(url) {
   return execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
 }
 
-async function waitFor(what, read, isRunning) {
-  const end = Date.now() + LONGEST_WAIT_MS;
+async function waitFor(what, read, isRunning, longest = LONGEST_WAIT_MS) {
+  const end = Date.now() + longest;
   while (Date.now() < end) {
     if (!isRunning()) throw new Error(`Verso stopped while waiting for ${what}`);
     const found = await read();
     if (found) return found;
     await pause(500);
   }
-  throw new Error(
-    `Nothing after ${LONGEST_WAIT_MS / 1000} s: ${what} ${readIndex.lastError ?? ""}`,
-  );
+  throw new Error(`Nothing after ${longest / 1000} s: ${what} ${readIndex.lastError ?? ""}`);
 }
 
 const program = path.resolve(process.argv[2]);
@@ -167,7 +189,8 @@ for (const used of [settings, indexFile, telemetry]) {
 const temporary = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "verso-check-")));
 const album = path.join(temporary, "Album");
 fs.mkdirSync(path.join(album, "Family"), { recursive: true });
-fs.copyFileSync(PHOTO, path.join(album, "Family", "photo.jpg"));
+const photo = path.join(album, "Family", "photo.jpg");
+fs.copyFileSync(PHOTO, photo);
 fs.mkdirSync(settings, { recursive: true });
 fs.writeFileSync(
   path.join(settings, "state-v1.json"),
@@ -215,6 +238,14 @@ try {
     const story = await startStory(page);
     if (!/micro/i.test(story)) throw new Error(`The dictation does not start: ${story}`);
     console.log("The dictation has its models:", story);
+    const describer = path.join(path.dirname(program), "describer", "llama-mtmd-cli.exe");
+    execFileSync(describer, ["--version"], { stdio: "ignore" });
+    const { isAvailable } = await ask(page, "getDescriberStatus");
+    if (!isAvailable) throw new Error("Verso does not find the program that describes photos");
+    console.log("The program that describes photos starts.");
+    if (process.argv.includes("--describe")) {
+      console.log("It described the photo:", await describePhoto(page, photo, isRunning));
+    }
     await clickLink(RELEASES_PAGE, page);
     const browser = await waitFor("the browser", () => browsersAt(RELEASES_PAGE), isRunning);
     console.log("A link to a new version opens the browser:", browser.split(/\s+/)[0]);

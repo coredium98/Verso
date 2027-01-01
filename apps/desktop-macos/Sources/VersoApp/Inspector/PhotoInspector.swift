@@ -27,6 +27,7 @@ final class PhotoInspector {
     private(set) var lastSaved: (date: String?, place: DraftPlace?)?
     private(set) var refused: Set<String> = []
     private(set) var storyChoices = StoryChoices()
+    private(set) var description: Description?
 
     let drafts: PhotoDrafts
     let editor: PhotoEditor
@@ -35,6 +36,7 @@ final class PhotoInspector {
     let places: PlaceSearch
     let names: NameSearch
     let faces: FaceReview
+    let describer: Describer
 
     @ObservationIgnored private let daemon: DaemonController
     @ObservationIgnored private let browser: PhotoBrowser
@@ -42,6 +44,7 @@ final class PhotoInspector {
     @ObservationIgnored private var observations: [@MainActor () -> Void] = []
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var estimating: Task<Void, Never>?
+    @ObservationIgnored private var describing: Task<Void, Never>?
     /// The photos that were just turned, as they are since then.
     @ObservationIgnored private var turned: [String: Int64] = [:]
     @ObservationIgnored private var lastAnalysis = ContinuousClock.now
@@ -58,6 +61,7 @@ final class PhotoInspector {
         self.browser = browser
         self.text = text
         drafts = daemon.drafts
+        describer = daemon.describer
         editor = PhotoEditor(photos: daemon.photos, text: text, say: say, fail: fail)
         recorder = StoryRecorder(daemon: daemon, fail: fail)
         dates = DateReader(folders: daemon.folders)
@@ -85,6 +89,7 @@ final class PhotoInspector {
         observations.forEach { $0() }
         observations = []
         [asking, estimating].forEach { $0?.cancel() }
+        stopDescribing()
         recorder.close()
         faces.stop()
     }
@@ -156,6 +161,7 @@ final class PhotoInspector {
     private func forgetAnswers() {
         suggestions = PhotoSuggestions()
         storyChoices = StoryChoices()
+        stopDescribing()
         estimate = nil
         births = []
         eventPlace = nil
@@ -485,6 +491,60 @@ final class PhotoInspector {
                 editor.fail(error)
             }
         }
+    }
+
+    // MARK: - Description
+
+    /// A sentence that Verso proposes about the photo, or how far it is.
+    enum Description: Equatable {
+        case working
+        case found(caption: String, completed: String?)
+        /// Verso has nothing sure enough to say.
+        case nothing
+    }
+
+    /// The model looks at one picture at a time, which must be on this Mac.
+    var canDescribe: Bool { single?.isLocalPhoto == true }
+
+    func describe() {
+        guard let photo = single, description != .working else { return }
+        struct Request: Encodable, Sendable {
+            let filePath: String
+            let people: [String]
+            let place: String
+            let caption: String
+        }
+        let request = Request(
+            filePath: photo.filePath, people: DraftFields.names(in: typedPeople),
+            place: fields.place?.label ?? "", caption: typedCaption
+        )
+        description = .working
+        describing = Task {
+            do {
+                let found: DescribedPhoto = try await daemon.folders.ask("describePhoto", request)
+                guard !Task.isCancelled else { return }
+                description = found.caption.map { .found(caption: $0, completed: found.completedCaption) } ?? .nothing
+            } catch {
+                guard !Task.isCancelled else { return }
+                description = nil
+                editor.fail(error)
+            }
+        }
+    }
+
+    /// Also leaves a proposal aside.
+    func stopDescribing() {
+        let isWorking = description == .working
+        describing?.cancel()
+        description = nil
+        guard isWorking else { return }
+        let folders = daemon.folders
+        Task { _ = try? await folders.forward("stopDescribing", payload: "{}") }
+    }
+
+    func useDescription(_ caption: String) {
+        typedCaption = caption
+        description = nil
     }
 
     // MARK: - Voice

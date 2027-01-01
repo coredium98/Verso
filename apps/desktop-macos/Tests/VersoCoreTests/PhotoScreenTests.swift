@@ -264,6 +264,30 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("A photo can only be described once its model is there")
+    func asksForTheModelBeforeDescribing() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let panel = archive.inspector, describer = archive.daemon.describer
+            try await until { describer.status != nil }
+            let status = try #require(describer.status)
+            #expect(status.isAvailable, "The program that runs the model comes with Verso")
+            #expect(!status.isInstalled && !status.isDownloading && status.downloadedBytes == 0)
+            #expect(status.sizeBytes > 3_000_000_000 && describer.problem == nil)
+
+            archive.browser.select([archive.path("a.jpg"), archive.path("b.jpg")])
+            #expect(!panel.canDescribe)
+            archive.browser.select([archive.path("a.jpg")])
+            try await until { panel.canDescribe }
+            panel.describe()
+            #expect(panel.description == .working)
+            try await until { panel.description == nil }
+            #expect(panel.typedCaption.isEmpty)
+
+            panel.useDescription("Two children in the snow.")
+            #expect(panel.typedCaption == "Two children in the snow." && panel.canApply)
+        }
+    }
+
     @Test("A text that is not saved waits with its photos, also after the app closes")
     func keepsTexts() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in

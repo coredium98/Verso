@@ -6,14 +6,11 @@
  * Usage: node scripts/fetch-exiftool.mjs [macos|windows]   (default: the current platform)
  */
 
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { askedPlatform, download, prepare, unpack } from "./lib/bundled-files.mjs";
 
 const VERSION = "13.71";
-const ROOT = path.resolve(import.meta.dirname, "..");
-const CACHE = path.join(ROOT, ".cache", "exiftool");
 
 const BUILDS = {
   macos: {
@@ -48,68 +45,13 @@ function makeWritable(directory) {
   }
 }
 
-/** The site chooses a mirror each time, and one of them is sometimes unreachable. */
-async function download(url, attemptsLeft = 4) {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Download failed: HTTP ${response.status} for ${url}`);
-    }
-    return Buffer.from(await response.arrayBuffer());
-  } catch (error) {
-    if (attemptsLeft <= 1) throw error;
-    console.log(`${error}. Trying again...`);
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
-    return download(url, attemptsLeft - 1);
-  }
-}
-
-const platform = process.argv[2] ?? (process.platform === "win32" ? "windows" : "macos");
+const platform = askedPlatform(BUILDS);
 const build = BUILDS[platform];
-if (!build) {
-  console.error(`Unknown platform "${platform}" (expected macos or windows)`);
-  process.exit(1);
-}
 
-const destination = path.join(CACHE, platform);
-const stamp = path.join(destination, ".sha256");
-if (fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === build.sha256) {
-  process.exit(0);
-}
-
-const archive = path.join(CACHE, build.archive);
-if (!fs.existsSync(archive)) {
-  fs.mkdirSync(CACHE, { recursive: true });
-  console.log(`Downloading ${build.archive}...`);
+await prepare("exiftool", platform, build.sha256, async (staging) => {
   const url = `https://sourceforge.net/projects/exiftool/files/${build.archive}/download`;
-  fs.writeFileSync(archive, await download(url));
-}
-
-const actual = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
-if (actual !== build.sha256) {
-  fs.rmSync(archive);
-  console.error(`SHA-256 mismatch for ${build.archive} (expected ${build.sha256}, got ${actual})`);
-  process.exit(1);
-}
-
-const staging = fs.mkdtempSync(path.join(CACHE, "unpack-"));
-try {
-  // bsdtar ships with macOS and Windows 10+, and reads both tar.gz and zip archives.
-  const tar =
-    process.platform === "win32"
-      ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
-      : "tar";
-  execFileSync(tar, ["-xf", archive, "-C", staging], { stdio: "inherit" });
+  const content = await download({ url, name: build.archive, sha256: build.sha256 });
+  unpack(content, build.archive, staging);
   makeWritable(staging);
-  fs.rmSync(destination, { recursive: true, force: true });
-  fs.mkdirSync(destination, { recursive: true });
-  for (const [from, to] of build.files) {
-    fs.cpSync(path.join(staging, build.folder, from), path.join(destination, to), {
-      recursive: true,
-    });
-  }
-  fs.writeFileSync(stamp, build.sha256);
-} finally {
-  fs.rmSync(staging, { recursive: true, force: true });
-}
-console.log(`ExifTool ${VERSION} is ready in ${path.relative(ROOT, destination)}`);
+  return build.files.map(([from, to]) => [path.join(staging, build.folder, from), to]);
+});

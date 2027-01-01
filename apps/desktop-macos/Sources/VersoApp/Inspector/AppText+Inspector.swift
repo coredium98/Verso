@@ -416,6 +416,40 @@ extension AppText {
         count == 1 ? text("Apply to This Photo", "Appliquer à cette photo") : text("Apply to \(number(count)) Photos", "Appliquer aux \(number(count)) photos")
     }
 
+    // Description
+    var describePhoto: String { text("Describe the Photo", "Décrire la photo") }
+    var describing: String { text("Looking at the photo…", "Verso regarde la photo…") }
+    var proposedDescription: String { text("Proposed description", "Description proposée") }
+    var addAfterCaption: String { text("Add After", "Ajouter à la suite") }
+    var replaceCaption: String { text("Replace", "Remplacer") }
+    var nothingToDescribe: String {
+        text("Verso has nothing sure enough to propose.", "Verso n'a rien d'assez sûr à proposer.")
+    }
+    var photoDescriptions: String { text("Photo descriptions", "Description des photos") }
+    func photoDescriptionsNote(_ size: Int64) -> String {
+        text(
+            "An open model, Qwen3.5, proposes a sentence about a photo, and you decide. It takes \(bytes(size)) and runs on this Mac: no photo is sent.",
+            "Un modèle libre, Qwen3.5, propose une phrase sur une photo, et vous décidez. Il prend \(bytes(size)) et travaille sur ce Mac : aucune photo n'est envoyée."
+        )
+    }
+    var downloadModelQuestion: String {
+        text("Download the model that describes photos?", "Télécharger le modèle qui décrit les photos ?")
+    }
+    func downloadModelNote(_ size: Int64) -> String {
+        text(
+            "Qwen3.5 comes from the site Hugging Face and takes \(bytes(size)) on this Mac. Your photos never leave it. You can remove the model in Settings.",
+            "Qwen3.5 vient du site Hugging Face et prend \(bytes(size)) sur ce Mac. Vos photos n'en sortent jamais. Vous pourrez retirer le modèle dans les réglages."
+        )
+    }
+    var continueDownload: String { text("Continue", "Continuer") }
+    var removeModel: String { text("Remove", "Retirer") }
+    func downloadProgress(_ done: Int64, of total: Int64) -> String {
+        text("\(bytes(done)) of \(bytes(total))", "\(bytes(done)) sur \(bytes(total))")
+    }
+    private func bytes(_ count: Int64) -> String {
+        count.formatted(.byteCount(style: .file).locale(Locale(identifier: languageCode)))
+    }
+
     // Faces
     var facesToName: String { text("Faces to Identify", "Visages à identifier") }
     var facesStayHere: String { text("The analysis stays on this Mac.", "L'analyse reste sur ce Mac.") }

@@ -95,6 +95,12 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `startStory`               | `{ filePath: string \| null, names: string[] }` (Windows)                                                       | `boolean`: the voice is recorded too |
 | `finishStory`              | `{}` (Windows)                                                                                                  | `ToldStoryDTO`                       |
 | `readStory`                | `{ text: string, knownPeople: string[], photo: { people: string[], caption: string } }`                         | `SpokenStoryDTO`                     |
+| `getDescriberStatus`       | `{}`                                                                                                            | `DescriberStatusDTO`                 |
+| `downloadDescriber`        | `{}`                                                                                                            | `DescriberStatusDTO`                 |
+| `stopDescriberDownload`    | `{}`                                                                                                            | `DescriberStatusDTO`                 |
+| `removeDescriber`          | `{}`                                                                                                            | `DescriberStatusDTO`                 |
+| `describePhoto`            | `{ filePath: string, people: string[], place: string, caption: string }`                                        | `PhotoDescriptionDTO`                |
+| `stopDescribing`           | `{}`                                                                                                            | `null`                               |
 | `removePhotoVoice`         | `{ filePath: string }`                                                                                          | `AppSnapshot`                        |
 | `getBackupStatus`          | `{}`                                                                                                            | `BackupStatusDTO`                    |
 | `chooseBackupFolder`       | `{ folderPath?: string }`                                                                                       | `BackupStatusDTO`                    |
