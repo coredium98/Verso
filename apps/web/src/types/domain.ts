@@ -147,6 +147,18 @@ export interface AnswerSourceDTO {
   text?: string;
   /** The person types what they read on paper. */
   code?: string;
+  /** The names that the person already uses. */
+  knownPeople?: string[];
+}
+
+/** What to write in a photo. Empty texts change nothing. */
+export interface AnswerDraftDTO {
+  /** The names of the faces, in the order of the question. */
+  faces: string[];
+  others: string;
+  when: string;
+  place: string;
+  story: string;
 }
 
 export interface AnsweredPhotoDTO {
@@ -154,10 +166,57 @@ export interface AnsweredPhotoDTO {
   photo: MediaMetadataDTO;
   /** All the faces of the question. Those without an answer have no name. */
   faces: FaceRegionDTO[];
+  /** The names that the photo already gives to these faces. */
+  currentNames: string[];
   others: string;
   when: string;
   place: string;
   story: string;
+  /** What Verso proposes to write. An answer never replaces what the photo says. */
+  draft: AnswerDraftDTO;
+}
+
+/** What the answers about a photo would change. */
+export interface AnswerEffectDTO {
+  /** `null` when Verso cannot read the date: its words then go in the caption. */
+  date: TypedDateDTO | null;
+  patch: MediaMetadataPatchDTO | null;
+}
+
+/** A part of a photo, from 0 to 1, in the rectangle that the photo fills before it turns. */
+export interface CropAreaDTO {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A side, a corner or the middle of the frame, moved by a share of the photo. */
+export interface CropDragDTO {
+  /** -1 for the left side, 1 for the right one. */
+  across: -1 | 0 | 1;
+  /** -1 for the top, 1 for the bottom. Without any side, the whole frame moves. */
+  down: -1 | 0 | 1;
+  x: number;
+  y: number;
+}
+
+export interface CropFrameRequestDTO {
+  /** Width divided by height, of the whole photo. */
+  photoRatio: number;
+  degrees: number;
+  /** The proportions to keep, or `null` for any. */
+  ratio: number | null;
+  /** The largest frame without it. */
+  chosen?: CropAreaDTO;
+  drag?: CropDragDTO;
+}
+
+export interface CropFrameDTO {
+  /** What to send again when the photo turns: the frame then grows back. */
+  chosen: CropAreaDTO;
+  /** What the photo allows now. */
+  frame: CropAreaDTO;
 }
 
 export interface AnsweredQuestionnaireDTO {

@@ -13,7 +13,9 @@ use crate::naming::{
 use super::timestamp::this_year;
 use super::contacts::BirthYearsRequest;
 use super::drafts::Draft;
+use super::family_answers::ReviewedAnswers;
 use super::folder_todo::TodoRequest;
+use crate::crop_frame::{CropFrame, FrameRequest};
 use crate::photo_view::{FolderSummary, PhotoView, PhotoViewRequest};
 use crate::photo_index::{
     analyze_scans, estimate_date, find_event_place, find_shared_place, scan_insights, DateEstimate, LifeYears,
@@ -440,6 +442,10 @@ impl RuleBook {
                 let language = self.language();
                 answer(r.texts.iter().map(|text| TypedDate::read(text, &language)).collect::<Vec<_>>())
             }),
+            "reviewAnswers" => parse(command, payload)
+                .and_then(|r: ReviewedAnswers| answer(r.effects(&self.language()))),
+            "frameCrop" => parse(command, payload)
+                .and_then(|r: FrameRequest| answer(CropFrame::new(&r)?)),
             "getDrafts" => answer(self.drafts()),
             "saveDraft" => parse(command, payload).and_then(|draft: Draft| answer(self.save_draft(draft)?)),
             "readStory" => parse(command, payload).and_then(|r: StoryRequest| {

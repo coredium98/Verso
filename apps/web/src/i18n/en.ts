@@ -559,7 +559,6 @@ export const enCatalog: TranslationCatalog = {
   familyFace: "Face {number}",
   familyOthers: "Other people",
   familyWhen: "When",
-  familyWhenInStory: "When:",
   familyWhere: "Where",
   familyStory: "Story",
   familyAlready: "Already: {current}",

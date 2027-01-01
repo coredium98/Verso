@@ -3,12 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FamilyDialog } from "../components/family/FamilyDialog";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type {
-  AnsweredPhotoDTO,
-  ApplyMetadataBatchResultDTO,
-  MediaMetadataDTO,
-} from "../types/domain";
-import { draftOfAnswer, patchOfAnswer } from "../utils/familyAnswers";
+import type { ApplyMetadataBatchResultDTO } from "../types/domain";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
@@ -19,83 +14,6 @@ afterEach(async () => {
   cleanup();
   await archive?.close();
   archive = undefined;
-});
-
-const region = { id: "f1", name: "", x: 0.1, y: 0.2, width: 0.1, height: 0.1, source: "model" };
-const photo: MediaMetadataDTO = {
-  filePath: "/archive/a.jpg",
-  filename: "a.jpg",
-  mediaKind: "photo",
-  fileSizeBytes: 1000,
-  modifiedAtUnixMs: 1,
-  isCloudEvicted: false,
-  metadataLoaded: true,
-};
-const answered = (extra: Partial<AnsweredPhotoDTO> = {}): AnsweredPhotoDTO => ({
-  number: 1,
-  photo,
-  faces: [],
-  others: "",
-  when: "",
-  place: "",
-  story: "",
-  ...extra,
-});
-const patchFor = (answer: AnsweredPhotoDTO, known: string[] = [], isDate = true) =>
-  patchOfAnswer(answer.photo, draftOfAnswer(answer, known, "fr"), isDate, "Quand :");
-
-describe("answers of the family", () => {
-  it("writes everything in a photo that says nothing yet", () => {
-    const patch = patchFor(
-      answered({
-        faces: [
-          { ...region, name: "paul cote" },
-          { ...region, id: "f2", x: 0.7 },
-        ],
-        others: "Léo, Anne et Jean",
-        when: "été 1962",
-        place: "Percé, Québec",
-        story: "Au bord de l'eau.",
-      }),
-      ["Paul Côté"],
-    );
-    expect(patch).toMatchObject({
-      addedFaceRegions: [{ id: "f1", name: "Paul Côté" }],
-      people: ["Léo", "Anne", "Jean"],
-      dateText: "été 1962",
-      placeText: "Percé, Québec",
-      addedCaptions: ["Au bord de l'eau."],
-    });
-  });
-
-  it("replaces nothing by itself, and adds nothing twice", () => {
-    const known: MediaMetadataDTO = {
-      ...photo,
-      captureDateRaw: "1965:01:01 12:00:00",
-      city: "Gaspé",
-      caption: "Au lac.",
-      people: ["Léo"],
-      faceRegions: [{ ...region, name: "Paul" }],
-    };
-    const answer = answered({
-      photo: known,
-      faces: [{ ...region, name: "Pierre" }],
-      others: "léo",
-      when: "1962",
-      place: "Percé",
-      story: "Au lac.",
-    });
-    expect(patchFor(answer)).toBeNull();
-    expect(patchFor({ ...answer, others: "Zoé", story: "Il pleuvait." })).toEqual({
-      people: ["Léo", "Paul", "Zoé"],
-      addedCaptions: ["Il pleuvait."],
-    });
-  });
-
-  it("keeps a date that is not one among the words of the story", () => {
-    const patch = patchFor(answered({ when: "l'année du verglas" }), [], false);
-    expect(patch).toEqual({ addedCaptions: ["Quand : l'année du verglas"] });
-  });
 });
 
 interface DialogProps {

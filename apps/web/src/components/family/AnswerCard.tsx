@@ -1,25 +1,33 @@
 import type { ReactNode } from "react";
-import { useReadDate } from "../../hooks/useReadDate";
 import type { TranslationCatalog } from "../../i18n";
 import { fill } from "../../i18n/fill";
-import type { AnsweredPhotoDTO, UILanguage } from "../../types/domain";
-import type { AnswerDraft, AnswerField } from "../../utils/familyAnswers";
+import type {
+  AnswerDraftDTO,
+  AnsweredPhotoDTO,
+  TypedDateDTO,
+  UILanguage,
+} from "../../types/domain";
+import { formatExistingExifDate } from "../../utils/photoDate";
+import { photoPlace } from "../../utils/photoFields";
 import { buildThumbUrl, faceThumbUrl } from "../../utils/thumbUrl";
 import { NameInput } from "./NameInput";
 
 interface AnswerCardProps {
   answered: AnsweredPhotoDTO;
-  draft: AnswerDraft;
+  draft: AnswerDraftDTO;
+  /** What Verso understands of the date: `undefined` until it is known. */
+  date?: TypedDateDTO | null;
   knownPeople: string[];
   language: UILanguage;
   t: TranslationCatalog;
-  onChange: (draft: AnswerDraft) => void;
+  onChange: (draft: AnswerDraftDTO) => void;
 }
 
 /** The answers about one photo, to correct before they are saved. */
 export function AnswerCard({
   answered,
   draft,
+  date,
   knownPeople,
   language,
   t,
@@ -28,10 +36,14 @@ export function AnswerCard({
   const { number, photo } = answered;
   const id = (name: string) => `answer-${number}-${name}`;
   const { when, place } = draft;
-  const date = useReadDate(when.value, language);
 
   /** What the photo already says, and a way to replace it. */
-  const already = ({ current, answer, value }: AnswerField, use: (answer: string) => void) =>
+  const already = (
+    current: string | null,
+    answer: string,
+    value: string,
+    use: (answer: string) => void,
+  ) =>
     current && (
       <span className="meta-muted">
         {fill(t.familyAlready, { current })}
@@ -67,24 +79,26 @@ export function AnswerCard({
         </figcaption>
       </figure>
       <div className="family-fields">
-        {draft.faces.map((face, index) => {
-          const change = (value: string) => {
-            const faces = draft.faces.map((other) => (other === face ? { ...face, value } : other));
-            onChange({ ...draft, faces });
-          };
+        {answered.faces.map((face, index) => {
+          const name = draft.faces[index];
+          const change = (value: string) =>
+            onChange({
+              ...draft,
+              faces: draft.faces.map((other, at) => (at === index ? value : other)),
+            });
           return (
-            <div key={face.region.id} className="family-face">
-              <img src={faceThumbUrl(photo, face.region, 40)} alt="" />
+            <div key={face.id} className="family-face">
+              <img src={faceThumbUrl(photo, face, 40)} alt="" />
               {row(
                 `face-${index}`,
                 fill(t.familyFace, { number: index + 1 }),
                 <NameInput
                   id={id(`face-${index}`)}
-                  value={face.value}
+                  value={name}
                   knownPeople={knownPeople}
                   onChange={change}
                 />,
-                already(face, change),
+                already(answered.currentNames[index], face.name, name, change),
               )}
             </div>
           );
@@ -106,14 +120,17 @@ export function AnswerCard({
             id={id("when")}
             type="text"
             className="input-field"
-            value={when.value}
-            onChange={(event) =>
-              onChange({ ...draft, when: { ...when, value: event.target.value } })
-            }
+            value={when}
+            onChange={(event) => onChange({ ...draft, when: event.target.value })}
           />,
           <>
-            {already(when, (value) => onChange({ ...draft, when: { ...when, value } }))}
-            {when.value.trim() && date !== undefined && (
+            {already(
+              formatExistingExifDate(photo.captureDateRaw, language),
+              answered.when,
+              when,
+              (value) => onChange({ ...draft, when: value }),
+            )}
+            {when.trim() && date !== undefined && (
               <span className="meta-muted">{date ? date.displayLabel : t.familyDateInStory}</span>
             )}
           </>,
@@ -125,12 +142,12 @@ export function AnswerCard({
             id={id("where")}
             type="text"
             className="input-field"
-            value={place.value}
-            onChange={(event) =>
-              onChange({ ...draft, place: { ...place, value: event.target.value } })
-            }
+            value={place}
+            onChange={(event) => onChange({ ...draft, place: event.target.value })}
           />,
-          already(place, (value) => onChange({ ...draft, place: { ...place, value } })),
+          already(photoPlace(photo), answered.place, place, (value) =>
+            onChange({ ...draft, place: value }),
+          ),
         )}
         {row(
           "story",

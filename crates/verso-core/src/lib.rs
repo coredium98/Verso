@@ -3,6 +3,7 @@ pub mod backup;
 pub(crate) mod calendar;
 pub mod contacts;
 pub mod crop;
+pub mod crop_frame;
 pub mod questionnaire;
 pub mod daemon;
 pub mod grouping;

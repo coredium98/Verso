@@ -1045,6 +1045,10 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     assert_eq!(answered["photo"]["filename"], "Été.jpg");
     assert_eq!((&answered["faces"][0]["name"], &answered["faces"][1]["name"]), (&json!(""), &json!("Paul")));
     assert_eq!((&answered["faces"][1]["x"], &answered["when"]), (&json!(0.6), &json!("1962")));
+    let reviewed = json!({ "photos": [answered] });
+    let effect = &archive.call("reviewAnswers", reviewed)[0];
+    assert_eq!((&effect["date"]["precision"], &effect["patch"]["dateText"]), (&json!("year"), &json!("1962")));
+    assert_eq!(effect["patch"]["addedFaceRegions"][0]["name"], "Paul");
 
     // On paper, every photo of the questionnaire is there to type its answers.
     let reopened = Archive::open(&archive.base);

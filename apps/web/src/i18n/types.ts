@@ -518,7 +518,6 @@ export interface TranslationCatalog {
   familyFace: string;
   familyOthers: string;
   familyWhen: string;
-  familyWhenInStory: string;
   familyWhere: string;
   familyStory: string;
   familyAlready: string;

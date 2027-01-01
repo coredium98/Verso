@@ -18,7 +18,12 @@ import type {
   ArchivalInventoryResultDTO,
   BackupOptionsDTO,
   BackupStatusDTO,
+  AnswerEffectDTO,
   AnswerSourceDTO,
+  AnsweredPhotoDTO,
+  CropAreaDTO,
+  CropFrameDTO,
+  CropFrameRequestDTO,
   AnsweredQuestionnaireDTO,
   BirthYearsDTO,
   ContactListDTO,
@@ -69,7 +74,6 @@ import type {
   PhotoViewPayload,
   PreferencesDTO,
 } from "../types/domain";
-import type { CropFrame } from "../utils/cropFrame";
 
 export type BridgeCommandMap = {
   getSnapshot: { payload?: Record<string, never>; result: AppSnapshot };
@@ -351,8 +355,12 @@ export type BridgeCommandMap = {
   };
   saveCroppedCopy: {
     /** `degrees` is clockwise. The area belongs to the turned photo, from 0 to 1. */
-    payload: { filePath: string; degrees: number; area: CropFrame };
+    payload: { filePath: string; degrees: number; area: CropAreaDTO };
     result: { outputPath: string };
+  };
+  frameCrop: {
+    payload: CropFrameRequestDTO;
+    result: CropFrameDTO;
   };
   exportSouvenirBookPdf: {
     payload: SouvenirBookPayloadDTO;
@@ -426,6 +434,13 @@ export type BridgeCommandMap = {
     payload: AnswerSourceDTO;
     /** Nothing when the person chose no file. */
     result: AnsweredQuestionnaireDTO | null;
+  };
+  reviewAnswers: {
+    payload: {
+      photos: Array<Pick<AnsweredPhotoDTO, "photo" | "faces" | "draft">>;
+    };
+    /** In the same order. */
+    result: AnswerEffectDTO[];
   };
   setBackupOptions: {
     payload: BackupOptionsDTO;

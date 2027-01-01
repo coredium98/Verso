@@ -565,7 +565,6 @@ export const frCatalog: TranslationCatalog = {
   familyFace: "Visage {number}",
   familyOthers: "Autres personnes",
   familyWhen: "Quand",
-  familyWhenInStory: "Quand :",
   familyWhere: "Où",
   familyStory: "Histoire",
   familyAlready: "Déjà : {current}",
