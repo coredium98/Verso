@@ -6,6 +6,7 @@ pub mod crop;
 pub mod crop_frame;
 pub mod questionnaire;
 pub mod daemon;
+pub mod duplicates;
 pub mod grouping;
 pub mod inventory_export;
 pub mod local_faces;

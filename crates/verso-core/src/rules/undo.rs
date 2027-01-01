@@ -1,5 +1,6 @@
 //! Puts files back under their previous names, and under the new ones again.
 
+use super::merge::{first_failure, join_albums, leave_albums};
 use super::model::{RecordKind, RenameRecord};
 use super::problem::Problem;
 use super::timestamp::iso_timestamp;
@@ -74,12 +75,19 @@ impl RuleBook {
         let _action = lock(&self.actions);
         let action = self.read(|state| state.latest_action());
         let Some(timestamp) = action.first().map(|record| record.timestamp.clone()) else { return };
+        let (count, name) = (action.len(), action[0].batch_id.clone());
         let mut restored = self.undo(action);
         if restored.is_empty() {
             return;
         }
+        let is_whole = restored.len() == count;
         restored.reverse();
         self.library.forget_undone(|started_at| iso_timestamp(started_at as i64) < timestamp);
+        // While a copy is still away, the photo that stayed is the only one with its details.
+        if is_whole && self.library.is_latest_action(name.as_deref()) {
+            let failure = first_failure(&self.library.undo_latest());
+            self.report_any(failure.map(|(name, detail)| Problem::NotUndone { name, detail }));
+        }
         self.update(|state| {
             state.forget_undone_before(&timestamp);
             state.undone.push(restored);
@@ -108,7 +116,15 @@ impl RuleBook {
         if self.refuse_when_locked().is_some() {
             return;
         }
-        let Some(action) = self.read(|state| state.undone.last().cloned()) else { return };
+        let Some(mut action) = self.read(|state| state.undone.last().cloned()) else { return };
+        if self.library.is_undone_action(action.first().and_then(|record| record.batch_id.as_deref())) {
+            // Without its details in the photo that stays, no copy leaves again.
+            if let Some((name, detail)) = first_failure(&self.library.redo_latest()) {
+                self.report(Some(Problem::NotRedone { name, detail }));
+                return;
+            }
+        }
+        self.update(|state| join_albums(state, &mut action));
         let (mut problem, mut redone, mut left) = (None, Vec::new(), Vec::new());
         for record in action {
             match redo(record.clone()) {
@@ -174,6 +190,7 @@ impl RuleBook {
         self.update(|state| {
             let done: HashSet<&str> = restored.iter().map(|record| record.id.as_str()).collect();
             state.recent_activity.retain(|record| !done.contains(record.id.as_str()));
+            leave_albums(state, &restored);
             for record in &restored {
                 // The next scan must not number the file again.
                 state.protect_restored(record);

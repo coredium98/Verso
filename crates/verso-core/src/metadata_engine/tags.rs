@@ -126,7 +126,7 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
             tags.extend([DATE_IPTC, TIME_IPTC]);
         }
     }
-    if patch.gps.is_some() {
+    if patch.gps.is_some() || patch.removes_position {
         tags.extend([GPS_XMP_LAT, GPS_XMP_LON, GPS_XMP_ALT]);
         if support.exif {
             tags.extend([
@@ -413,6 +413,12 @@ pub fn plan_patch(
             set(GPS_XMP_LAT, number(gps.latitude));
             set(GPS_XMP_LON, number(gps.longitude));
             set(GPS_XMP_ALT, altitude.map_or(TagValue::Absent, number));
+        }
+    } else if patch.removes_position {
+        let in_exif = [GPS_LAT, GPS_LAT_REF, GPS_LON, GPS_LON_REF, GPS_ALT, GPS_ALT_REF];
+        let in_exif = in_exif.into_iter().filter(|_| support.exif);
+        for tag in [GPS_XMP_LAT, GPS_XMP_LON, GPS_XMP_ALT].into_iter().chain(in_exif) {
+            set(tag, TagValue::Absent);
         }
     }
 

@@ -1,50 +1,42 @@
 //! What a person does with chosen photos: rename one, move them, or put them in the trash.
 
-use super::batch::{keep_protected, RenameBatch};
+use super::batch::{keep_protected, put_in_trash, RenameBatch};
 use super::files::read_folder;
 use super::model::{rule_for_folder, FolderRule, RecordKind};
 use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::{new_folder_name, same_name, split_extension, text::with_extension};
-use crate::sidecar::{companions, free_path, rename_photo};
-use crate::system_trash;
+use crate::sidecar::{free_path, rename_photo};
 use crate::voice;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-fn name_of(path: &Path) -> String {
+pub(super) fn name_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().to_string()
 }
 
-fn put_in_trash(file: &Path) -> Result<Option<PathBuf>, Problem> {
-    system_trash::put(file).map_err(|detail| Problem::NotTrashed { name: name_of(file), detail })
-}
-
-/// Without its place in the trash, only the system can bring a file back.
-fn remember_trashed(
-    batch: &mut RenameBatch,
-    rule: &FolderRule,
-    file: &Path,
-    trashed: Option<PathBuf>,
-) {
-    if let Some(trashed) = trashed {
-        batch.remember(rule, file, &trashed, RecordKind::Trash);
-    }
-}
-
 impl RuleBook {
-    /// Runs an action on the photos that are in a watched folder, unless originals are protected.
-    fn act_on_photos(
+    /// Starts an action on photos, unless originals are protected.
+    fn start_on_photos(
         &self,
         paths: &[PathBuf],
-        mut action: impl FnMut(&mut RenameBatch, &FolderRule, &Path) -> Result<(), Problem>,
+        action: impl FnMut(&mut RenameBatch, &FolderRule, &Path) -> Result<(), Problem>,
     ) -> Option<RenameBatch> {
         if self.refuse_when_locked().is_some() {
             return None;
         }
         self.report(None);
+        Some(self.act_on_photos(RenameBatch::new(), paths, action))
+    }
+
+    /// Runs an action on the photos that are in a watched folder.
+    pub(super) fn act_on_photos(
+        &self,
+        mut batch: RenameBatch,
+        paths: &[PathBuf],
+        mut action: impl FnMut(&mut RenameBatch, &FolderRule, &Path) -> Result<(), Problem>,
+    ) -> RenameBatch {
         let rules = self.read(|state| state.rules.clone());
-        let mut batch = RenameBatch::new();
         for path in paths {
             let rule = path.parent().and_then(|folder| rule_for_folder(&rules, folder));
             let Some((rule, _)) = rule.filter(|_| path.is_file()) else {
@@ -55,13 +47,13 @@ impl RuleBook {
                 batch.problem.get_or_insert(problem);
             }
         }
-        Some(batch)
+        batch
     }
 
     /// Gives a photo the name a person typed. Its extension stays the same.
     pub fn rename_photo(&self, path: &Path, typed: &str) {
         let _action = lock(&self.actions);
-        let batch = self.act_on_photos(&[path.to_path_buf()], |batch, rule, path| {
+        let batch = self.start_on_photos(&[path.to_path_buf()], |batch, rule, path| {
             let name = name_of(path);
             let (_, extension) = split_extension(&name);
             let (typed_stem, typed_extension) = split_extension(typed.trim());
@@ -109,7 +101,7 @@ impl RuleBook {
             return;
         };
         let mut arrived = HashSet::new();
-        let batch = self.act_on_photos(paths, |batch, _, path| {
+        let batch = self.start_on_photos(paths, |batch, _, path| {
             if path.parent() == Some(folder.as_path()) {
                 return Ok(());
             }
@@ -135,19 +127,8 @@ impl RuleBook {
     /// Puts photos in the trash of the system, from where they can come back.
     pub fn trash_photos(&self, paths: &[PathBuf]) {
         let _action = lock(&self.actions);
-        let batch = self.act_on_photos(paths, |batch, rule, path| {
-            let companions = companions(path);
-            let trashed = put_in_trash(path)?;
-            let mut result = Ok(());
-            for file in companions {
-                match put_in_trash(&file) {
-                    Ok(trashed) => remember_trashed(batch, rule, &file, trashed),
-                    Err(problem) => result = Err(problem),
-                }
-            }
-            // The photo comes last: the latest record is the one that the person sees first.
-            remember_trashed(batch, rule, path, trashed);
-            result
+        let batch = self.start_on_photos(paths, |batch, rule, path| {
+            batch.trash(rule, path)
         });
         if let Some(batch) = batch {
             self.commit(batch, |_, _| {});
@@ -157,7 +138,7 @@ impl RuleBook {
     /// Keeps what a person just said beside the photo. An older recording goes to the trash.
     pub fn keep_voice(&self, photo: &Path, recording: &Path) -> bool {
         let _action = lock(&self.actions);
-        let batch = self.act_on_photos(&[photo.to_path_buf()], |_, _, photo| {
+        let batch = self.start_on_photos(&[photo.to_path_buf()], |_, _, photo| {
             if let Some(older) = voice::existing(photo) {
                 put_in_trash(&older)?;
             }
@@ -178,10 +159,10 @@ impl RuleBook {
     /// Puts the voice of a photo in the trash. The photo stays.
     pub fn remove_voice(&self, photo: &Path) {
         let _action = lock(&self.actions);
-        let batch = self.act_on_photos(&[photo.to_path_buf()], |batch, rule, photo| {
+        let batch = self.start_on_photos(&[photo.to_path_buf()], |batch, rule, photo| {
             if let Some(voice) = voice::existing(photo) {
                 let trashed = put_in_trash(&voice)?;
-                remember_trashed(batch, rule, &voice, trashed);
+                batch.remember_trashed(rule, &voice, trashed);
             }
             Ok(())
         });

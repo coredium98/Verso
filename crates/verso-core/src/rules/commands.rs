@@ -15,6 +15,7 @@ use super::contacts::BirthYearsRequest;
 use super::drafts::Draft;
 use super::family_answers::ReviewedAnswers;
 use super::folder_todo::TodoRequest;
+use super::merge::MergeRequest;
 use crate::crop_frame::{CropFrame, FrameRequest};
 use crate::release::ReleaseRequest;
 use crate::photo_view::{FolderSummary, PhotoView, PhotoViewRequest};
@@ -565,6 +566,10 @@ impl RuleBook {
             }),
             "trashPhotos" => run!(|r: TrashRequest| self.trash_photos(&r.file_paths)),
 
+            "planDuplicateMerges" => parse(command, payload)
+                .and_then(|r: MergeRequest| answer(self.plan_merges(&r))),
+            "mergeDuplicates" => run!(|r: MergeRequest| self.merge_duplicates(r)),
+
             "undoRename" => run!(|r: UndoRequest| {
                 self.undo_rename(r.record_id.as_deref().filter(|id| !id.is_empty()));
             }),
@@ -601,7 +606,7 @@ impl RuleBook {
     }
 
     /// Each photo with its place in its watched folder.
-    fn with_folders(&self, paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
+    pub(super) fn with_folders(&self, paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
         self.read(|state| {
             let folder_of = |path: &Path| Some(state.rule_for_folder(path.parent()?)?.1);
             paths.into_iter().map(|path| (folder_of(&path).unwrap_or_default(), path)).map(|(folder, path)| (path, folder)).collect()

@@ -32,7 +32,9 @@ jobs:
           echo "is_new=${IS_NEW}" >> "$GITHUB_OUTPUT"
           echo "Release ${TAG}, new: ${IS_NEW}"
 
-      - name: Publish GitHub Release (notifies all Verso users)
+      # Not the latest release yet: Verso only announces that one, and nobody can install this one
+      # before `release.yml` adds its files and makes it the latest.
+      - name: Prepare the GitHub Release
         if: steps.semver.outputs.is_new == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -41,6 +43,7 @@ jobs:
           gh release create "$TAG" \
             --target "${{ github.sha }}" \
             --title "Verso ${TAG}" \
+            --prerelease \
             --generate-notes
 
   installers:

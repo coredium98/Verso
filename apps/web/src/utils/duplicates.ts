@@ -1,3 +1,4 @@
+import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { DuplicateScanMemberDTO, UILanguage, WrittenDetailDTO } from "../types/domain";
 import { formatBytes } from "./format";
@@ -22,19 +23,12 @@ export function describeCopy(
     .join(" · ");
 }
 
-export function describeDetail({ kind, text }: WrittenDetailDTO, language: UILanguage): string {
+export function describeDetail(
+  { kind, text }: WrittenDetailDTO,
+  language: UILanguage,
+  t: TranslationCatalog,
+): string {
+  if (kind === "stars") return fill(t.ratingStarsLabel, { count: text });
+  if (kind === "voice") return fill(t.duplicatesVoiceOf, { name: text });
   return (kind === "date" && formatExistingExifDate(text, language)) || text;
-}
-
-/** What no photo says anymore once `leaving` are gone, each once. */
-export function detailsLostWithout(
-  leaving: DuplicateScanMemberDTO[],
-  members: DuplicateScanMemberDTO[],
-): WrittenDetailDTO[] {
-  const keyOf = ({ kind, text }: WrittenDetailDTO) => `${kind}:${text}`;
-  const stays = members.filter((copy) => !leaving.includes(copy));
-  const known = new Set(stays.flatMap(({ details }) => details).map(keyOf));
-  const written = leaving.flatMap(({ details }) => details);
-  const lost = new Map(written.map((detail) => [keyOf(detail), detail]));
-  return [...lost].filter(([key]) => !known.has(key)).map(([, detail]) => detail);
 }

@@ -257,8 +257,8 @@ struct OverviewTests {
         #expect(MKMapRect.around(try spots([(46.8, -71.2)])).width < MKMapRect.world.width / 300)
     }
 
-    @Test("The copies that the person does not keep go to the trash, and come back")
-    func sortsDuplicates() async throws {
+    @Test("A copy leaves once the photo that stays says all that it says, and one undo brings both back")
+    func mergesCopies() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
             try await describe(archive, "a.jpg", people: ["Rose"])
             try await describe(archive, "b.jpg", date: "1985-07-14", people: ["Rose", "Paul"])
@@ -270,22 +270,68 @@ struct OverviewTests {
             let group = try #require(overview.todo?.duplicateGroups.first)
             #expect(group.members.map(\.filename).sorted() == ["a.jpg", "b.jpg"])
             let a = archive.path("a.jpg"), b = archive.path("b.jpg")
-            let onlyInB = [WrittenDetail(kind: .date, text: "1985-07-14"), .init(kind: .person, text: "Paul")]
-            #expect(group.detailsLost(keeping: [a]) == onlyInB)
-            #expect(group.detailsLost(keeping: [b]).isEmpty)
-            #expect(group.detailsLost(keeping: []).isEmpty)
-            overview.sheet = .duplicates(group)
+            let review = MergeReview(groups: [group], plan: overview.planMerges)
+            for path in [a, b] { review.keep(path, path == a) }
+            #expect(review.ready.isEmpty, "Nothing is known yet")
+            await review.read()
+            let plan = try #require(review.plan(of: group))
+            #expect(plan.added == [.init(kind: .date, text: "1985-07-14"), .init(kind: .person, text: "Paul")])
+            review.keep(b, true)
+            await review.read()
+            #expect(review.ready.isEmpty, "A merge needs a photo that leaves")
+            review.keep(b, false)
+
+            overview.sheet = .duplicates([group])
             try await until { archive.controller.window?.attachedSheet != nil }
             overview.sheet = nil
             try await until { archive.controller.window?.attachedSheet == nil }
 
-            let others = group.members.filter { !$0.isRecommendedMaster }.map(\.filePath)
-            await archive.controller.trash(others)
-            #expect(others.allSatisfy { !FileManager.default.fileExists(atPath: $0) })
+            await archive.controller.merge(review.ready)
+            #expect(FileManager.default.fileExists(atPath: a) && !FileManager.default.fileExists(atPath: b))
+            try await until { archive.browser.photo(a)?.people == ["Rose", "Paul"] }
+            #expect(date(archive, a) == "1985:07:14")
             try await until { overview.todo?.duplicateGroups.isEmpty == true }
             archive.controller.undo()
-            try await until { others.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
+            try await until { FileManager.default.fileExists(atPath: b) }
+            try await until { archive.browser.photo(a)?.people == ["Rose"] }
             try await until { overview.todo?.duplicateGroups.count == 1 }
+        }
+    }
+
+    @Test("Merges several groups at once, and asks which date is right")
+    func mergesSeveralGroups() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg", "d.jpg"]) { archive in
+            try await describe(archive, "a.jpg", date: "1987-12-25")
+            try await describe(archive, "b.jpg", date: "1985-12-25")
+            for (name, hash) in [("a.jpg", 0xF0F0), ("b.jpg", 0xF0F1), ("c.jpg", 0xFF00_FF00), ("d.jpg", 0xFF00_FF01)] {
+                try saveScan(archive, name, hash: UInt64(hash))
+            }
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.duplicateGroups.count == 2 }
+            let groups = try #require(overview.todo?.duplicateGroups)
+            let review = MergeReview(groups: groups, plan: overview.planMerges)
+            await review.read()
+            #expect(review.ready.count == 1, "The other group waits for an answer")
+            let dated = try #require(groups.first { review.plan(of: $0)?.questions.isEmpty == false })
+            let question = try #require(review.plan(of: dated)?.questions.first)
+            #expect(question.map(\.text).sorted() == ["1985-12-25", "1987-12-25"])
+            review.answer(question, with: .init(kind: .date, text: "1987-12-25"), in: dated)
+            review.answer(question, with: .init(kind: .date, text: "1985-12-25"), in: dated)
+            #expect(review.plan(of: dated)?.questions.first == question, "The questions stay on screen")
+            #expect(review.ready.count == 1, "Not merged before the answer is worked out")
+            await review.read()
+            #expect(review.ready.count == 2)
+            review.include(dated, false)
+            #expect(review.ready.count == 1)
+            review.include(dated, true)
+
+            let leaving = review.ready.flatMap(\.leave), stays = review.copies(of: dated).keep[0]
+            await archive.controller.merge(review.ready)
+            #expect(leaving.count == 2 && !leaving.contains { FileManager.default.fileExists(atPath: $0) })
+            try await until { date(archive, stays) == "1985:12:25" }
+            archive.controller.undo()
+            try await until { leaving.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
+            try await until { overview.todo?.duplicateGroups.count == 2 }
         }
     }
 }

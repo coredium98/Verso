@@ -173,24 +173,28 @@ extension AppText {
         case .duplicates:
             HelpTopic(
                 id: id, symbol: .squareGrid,
-                title: text("Sort the Photos That Look the Same", "Trier les photos qui se ressemblent"),
+                title: text("Merge the Photos That Look the Same", "Fusionner les photos qui se ressemblent"),
                 intro: text(
-                    "Verso finds the copies and the pictures that are almost the same. It never removes one by itself.",
-                    "Verso trouve les copies et les images presque pareilles. Il n'en retire jamais une tout seul."
+                    "Verso finds the copies and the pictures that are almost the same. It never merges them by itself.",
+                    "Verso trouve les copies et les images presque pareilles. Il ne les fusionne jamais tout seul."
                 ),
                 steps: [
                     text(
-                        "At the bottom of the \(overview) tab, click \(chooseDuplicates)",
-                        "Au bas de l'onglet \(overview), cliquez sur \(chooseDuplicates)"
+                        "At the bottom of the \(overview) tab, click \(mergeCopies), or the button that merges all the groups.",
+                        "Au bas de l'onglet \(overview), cliquez sur \(mergeCopies), ou sur le bouton qui fusionne tous les groupes."
                     ),
                     text(
-                        "Check the photos to keep. Verso first checks the best original.",
-                        "Cochez les photos à garder. Verso coche d'abord le meilleur original."
+                        "Check what stays. The best photo receives the names, the date, the place and the story of the others.",
+                        "Vérifiez ce qui reste. La meilleure photo reçoit les noms, la date, le lieu et l'histoire des autres."
+                    ),
+                    text(
+                        "When two copies do not say the same thing, choose what is right. Verso does not guess.",
+                        "Quand deux copies ne disent pas la même chose, choisissez ce qui est juste. Verso ne devine pas."
                     ),
                     text(
                         "The others go to the Trash, and you can undo it.",
                         "Les autres vont à la corbeille, et vous pouvez l'annuler."
-                    ),
+                    )
                 ]
             )
         case .family:

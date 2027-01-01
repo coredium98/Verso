@@ -1,0 +1,270 @@
+import Observation
+import SwiftUI
+import VersoMetadata
+
+/// What the person decides before copies are merged. The shared core says what each choice would do.
+@MainActor
+@Observable
+final class MergeReview {
+    let groups: [DuplicateGroup]
+    private(set) var kept: Set<String>
+    private(set) var answers: [String: [WrittenDetail]] = [:]
+    /// The groups that the person leaves as they are.
+    private(set) var skipped: Set<String> = []
+    private(set) var problem: String?
+    /// By choice: the answer to an earlier one never takes the place of the next.
+    private var plans: [CopiesToMerge: MergePlan] = [:]
+    /// The last plan of the same photos, whatever the answers.
+    private var latest: [CopiesToMerge: MergePlan] = [:]
+    @ObservationIgnored private let plan: ([CopiesToMerge]) async throws -> [MergePlan]
+
+    init(groups: [DuplicateGroup], plan: @escaping ([CopiesToMerge]) async throws -> [MergePlan]) {
+        self.groups = groups
+        self.plan = plan
+        kept = Set(groups.flatMap(\.members).filter(\.isRecommendedMaster).map(\.filePath))
+    }
+
+    func copies(of group: DuplicateGroup) -> CopiesToMerge {
+        let paths = group.members.map(\.filePath)
+        return CopiesToMerge(
+            keep: paths.filter(kept.contains), leave: paths.filter { !kept.contains($0) },
+            answers: answers[group.id] ?? []
+        )
+    }
+
+    /// What to show. Not known while the photos are read for the first time. While an answer is worked
+    /// out, the questions stay on screen: the next click is never lost.
+    func plan(of group: DuplicateGroup) -> MergePlan? {
+        let copies = copies(of: group)
+        return plans[copies] ?? latest[copies.withoutAnswers]
+    }
+
+    var unknown: [CopiesToMerge] { groups.map(copies).filter { plans[$0] == nil } }
+
+    func read() async {
+        let asked = unknown
+        guard !asked.isEmpty else { return }
+        do {
+            let found = try await plan(asked)
+            plans.merge(zip(asked, found)) { $1 }
+            latest.merge(zip(asked.map(\.withoutAnswers), found)) { $1 }
+        } catch is CancellationError {
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    /// The groups that can be merged now.
+    var ready: [CopiesToMerge] {
+        groups.filter { !skipped.contains($0.id) && plans[copies(of: $0)]?.isReady == true }.map(copies)
+    }
+
+    func keep(_ path: String, _ isKept: Bool) {
+        if isKept { kept.insert(path) } else { kept.remove(path) }
+    }
+
+    func include(_ group: DuplicateGroup, _ isIncluded: Bool) {
+        if isIncluded { skipped.remove(group.id) } else { skipped.insert(group.id) }
+    }
+
+    func answer(_ question: [WrittenDetail], with choice: WrittenDetail, in group: DuplicateGroup) {
+        answers[group.id] = (answers[group.id] ?? []).filter { !question.contains($0) } + [choice]
+    }
+}
+
+/// One photo of each group stays and receives what the others say. Nothing is done before the person
+/// confirms.
+struct MergeSheet: View {
+    let text: AppText
+    let merge: ([CopiesToMerge]) async -> Void
+    @State private var review: MergeReview
+    @State private var isWorking = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(
+        groups: [DuplicateGroup], text: AppText, plan: @escaping ([CopiesToMerge]) async throws -> [MergePlan],
+        merge: @escaping ([CopiesToMerge]) async -> Void
+    ) {
+        self.text = text
+        self.merge = merge
+        _review = State(initialValue: MergeReview(groups: groups, plan: plan))
+    }
+
+    var body: some View {
+        let ready = review.ready
+        SheetFrame(
+            width: 680, confirm: review.groups.count == 1 ? text.merge : text.mergeGroups(ready.count),
+            canConfirm: !ready.isEmpty, scrolls: true, busy: isWorking ? text.merging : nil, text: text,
+            action: { confirm(ready) }, close: { dismiss() }
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                SheetTitle(title: text.mergeTitle, note: text.mergeNote)
+                    .font(.headline)
+                    .padding([.horizontal, .top])
+                    .padding(.bottom, 12)
+                if review.groups.count == 1, let group = review.groups.first {
+                    OneGroup(group: group, review: review, text: text)
+                } else {
+                    SeveralGroups(review: review, text: text)
+                }
+                if let problem = review.problem {
+                    Label(problem, symbol: .exclamationmarkTriangleFill).font(.callout).padding()
+                }
+            }
+        }
+        .task(id: review.unknown) { await review.read() }
+    }
+
+    private func confirm(_ copies: [CopiesToMerge]) {
+        isWorking = true
+        Task {
+            await merge(copies)
+            dismiss()
+        }
+    }
+}
+
+/// The photos side by side. The person can keep another one, or several.
+private struct OneGroup: View {
+    let group: DuplicateGroup
+    let review: MergeReview
+    let text: AppText
+
+    private var isPair: Bool { group.members.count == 2 }
+    /// Every copy has the same top, whatever is written under it.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: isPair ? 2 : 3)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(group.members, content: card)
+                }
+                .padding(.vertical, 2)
+            }
+            .frame(height: isPair ? 300 : group.members.count > columns.count ? 420 : 250)
+            MergeResult(group: group, review: review, text: text)
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 12)
+    }
+
+    private func card(_ photo: DuplicateGroup.Member) -> some View {
+        let keeps = Binding { review.kept.contains(photo.filePath) } set: { review.keep(photo.filePath, $0) }
+        return VStack(alignment: .leading, spacing: 6) {
+            PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 280, mode: .fit)
+                .frame(maxWidth: .infinity)
+                .frame(height: isPair ? 200 : 130)
+                .opacity(keeps.wrappedValue ? 1 : 0.45)
+                .animation(.easeOut(duration: 0.15), value: keeps.wrappedValue)
+                .accessibilityHidden(true)
+            Toggle(isOn: keeps) {
+                Text(photo.filename).lineLimit(1).truncationMode(.middle)
+            }
+            .accessibilityLabel(text.keep(photo.filename))
+            Group {
+                if photo.isRecommendedMaster { Label(text.bestOriginal, symbol: .checkmarkCircleFill) }
+                Text(text.details(of: photo))
+                if !photo.details.isEmpty { Text(text.list(photo.details)) }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+        }
+    }
+}
+
+/// One row for each group. All of them are merged, except those that the person takes out.
+private struct SeveralGroups: View {
+    let review: MergeReview
+    let text: AppText
+    private static let mostPictures = 3
+
+    var body: some View {
+        Form {
+            ForEach(review.groups) { group in
+                Section { row(group) }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: review.groups.count > 2 ? 460 : 330)
+    }
+
+    private func row(_ group: DuplicateGroup) -> some View {
+        let isIncluded = Binding { !review.skipped.contains(group.id) } set: { review.include(group, $0) }
+        let stays = group.members.filter { review.kept.contains($0.filePath) }
+        let pictures = stays + group.members.filter { !review.kept.contains($0.filePath) }
+        let name = stays.first?.filename ?? ""
+        return HStack(alignment: .top, spacing: 12) {
+            Toggle(text.mergeGroup(name), isOn: isIncluded)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+            HStack(spacing: 4) {
+                ForEach(pictures.prefix(Self.mostPictures)) { photo in
+                    PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 72)
+                        .frame(width: 72, height: 72)
+                        .clipShape(.rect(cornerRadius: 5))
+                        .opacity(review.kept.contains(photo.filePath) ? 1 : 0.45)
+                        .help(photo.filename)
+                        .accessibilityLabel(photo.filename)
+                }
+                if pictures.count > Self.mostPictures {
+                    Text("+\(pictures.count - Self.mostPictures)").foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 250, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text.keep(name)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                if isIncluded.wrappedValue { MergeResult(group: group, review: review, text: text) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .opacity(isIncluded.wrappedValue ? 1 : 0.6)
+    }
+}
+
+/// What the photo that stays receives, and what the person must decide first.
+private struct MergeResult: View {
+    let group: DuplicateGroup
+    let review: MergeReview
+    let text: AppText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let plan = review.plan(of: group) {
+                ForEach(plan.questions, id: \.self, content: question)
+                if !plan.added.isEmpty {
+                    Text(text.receives(plan.added))
+                } else if plan.isReady {
+                    Text(text.nothingToReceive).foregroundStyle(.secondary)
+                }
+                if !plan.lost.isEmpty {
+                    Label(text.cannotStay(plan.lost), symbol: .exclamationmarkTriangleFill)
+                }
+                if !plan.unread.isEmpty {
+                    Label(text.copiesNotRead(plan.unread), symbol: .exclamationmarkTriangleFill)
+                }
+            } else {
+                Text(text.readingPhotos).foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func question(_ choices: [WrittenDetail]) -> some View {
+        let answer = Binding<WrittenDetail?> {
+            review.answers[group.id]?.first(where: choices.contains)
+        } set: {
+            if let choice = $0 { review.answer(choices, with: choice, in: group) }
+        }
+        return Picker(selection: answer) {
+            ForEach(choices, id: \.self) { Text(text.written($0)).tag(WrittenDetail?.some($0)) }
+        } label: {
+            Text(choices.first?.kind == .date ? text.whichDate : text.whichPlace).fontWeight(.medium)
+        }
+        .pickerStyle(.radioGroup)
+    }
+}

@@ -274,10 +274,13 @@ struct SheetTests {
     func readsRelease() async throws {
         try await withArchive(["a.jpg"]) { archive in
             let check = UpdateCheck(folders: archive.daemon.folders)
-            let release = #"{ "tag_name": "v1.50.0", "html_url": "https://github.com/coredium98/Verso/releases/tag/v1.50.0" }"#
+            let file = "https://github.com/coredium98/Verso/releases/download/v1.50.0/Verso-macOS-arm64.dmg"
+            let release = #"{ "tag_name": "v1.50.0", "assets": [{ "name": "Verso-macOS-arm64.dmg", "browser_download_url": "\#(file)" }] }"#
             let newer = try await check.read(release, current: "1.49.0")
             let same = try await check.read(release, current: "1.50.0")
-            #expect(newer?.version == "1.50.0" && same == nil)
+            #expect(newer == .init(version: "1.50.0", url: try #require(URL(string: file))) && same == nil)
+            let early = try await check.read(#"{ "tag_name": "v1.50.0", "assets": [] }"#, current: "1.49.0")
+            #expect(early == nil, "Its files are not there yet")
         }
     }
 

@@ -73,6 +73,10 @@ impl JournalGroup {
     pub fn started_at(&self) -> u64 {
         started_at(&self.file)
     }
+
+    pub fn name(&self) -> &str {
+        group_name(&self.file)
+    }
 }
 
 impl UndoJournal {

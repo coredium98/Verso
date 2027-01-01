@@ -19,6 +19,7 @@ mod folder_todo;
 mod folder_tree;
 mod host;
 mod inbox;
+mod merge;
 mod model;
 mod photos;
 mod previews;

@@ -10,7 +10,7 @@ struct OverviewActions {
     let makeBook: () -> Void
     let grantAccess: () -> Void
     let sortInbox: () -> Void
-    let trash: ([String]) async -> Void
+    let merge: ([CopiesToMerge]) async -> Void
 }
 
 /// What a folder holds: who, when, where, and what is still missing.
@@ -30,7 +30,8 @@ struct OverviewView: View {
                 case let .event(event): EventSheet(event: event, overview: overview, text: text)
                 case let .printedDates(folder): PrintedDatesSheet(path: folder, overview: overview, text: text)
                 case .map: MapSheet(spots: overview.summary?.map ?? [], text: text, open: actions.open)
-                case let .duplicates(group): DuplicatesSheet(group: group, text: text, trash: actions.trash)
+                case let .duplicates(groups):
+                    MergeSheet(groups: groups, text: text, plan: overview.planMerges, merge: actions.merge)
                 case .births:
                     BirthsSheet(people: overview.todo?.births.people ?? [], overview: overview, text: text)
                 }
@@ -381,16 +382,24 @@ private struct DuplicatesSection: View {
 
     var body: some View {
         if !groups.isEmpty {
-            Section(text.duplicates) {
+            Section {
                 ForEach(showsAll ? groups : Array(groups.prefix(Self.most))) { group in
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(group.members, content: member)
-                        Button(text.chooseDuplicates) { overview.sheet = .duplicates(group) }
+                        Button(text.mergeCopies) { overview.sheet = .duplicates([group]) }
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 if !showsAll, groups.count > Self.most {
                     Button(text.showAll(groups.count)) { showsAll = true }.buttonStyle(.link)
+                }
+            } header: {
+                HStack {
+                    Text(text.duplicates)
+                    Spacer()
+                    if groups.count > 1 {
+                        Button(text.mergeAll(groups.count)) { overview.sheet = .duplicates(groups) }
+                    }
                 }
             }
         }

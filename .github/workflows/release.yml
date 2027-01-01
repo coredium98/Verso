@@ -149,8 +149,14 @@ jobs:
           path: files
           merge-multiple: true
 
-      - name: Add the files to the release
+      - name: Add the files to the release, then publish it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$TAG" files/* --clobber
+        run: |
+          IS_WAITING=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
+          gh release upload "$TAG" files/* --clobber
+          # An older release that gets its files again does not become the latest one.
+          if [ "$IS_WAITING" = true ]; then
+            gh release edit "$TAG" --prerelease=false --latest
+          fi

@@ -25,65 +25,124 @@ const runCommand: RunCommand = async (command, payload) => {
   return next;
 };
 
+/** Opens the overview of a folder whose photos look the same two by two. */
+async function openOverview() {
+  await archive.saveAnalysis("sharp.jpg", { dhash: 0xf0f0, sharpness: 90 });
+  await archive.saveAnalysis("soft.jpg", { dhash: 0xf0f1, sharpness: 20 });
+  await archive.saveAnalysis("lake.jpg", { dhash: 0xff00ff00, sharpness: 80 });
+  await archive.saveAnalysis("lake copy.jpg", { dhash: 0xff00ff01, sharpness: 30 });
+  await archive.saveAnalysis("other.jpg", { dhash: 0xffffffff0000, sharpness: 50 });
+  const notices: string[] = [];
+  const { rules } = await archive.call("getSnapshot", {});
+  render(
+    <FolderOverview
+      rule={rules[0]}
+      albums={[]}
+      lives={{ birthYears: {}, deathYears: {} }}
+      selectedSubfolderPath={null}
+      language="fr"
+      t={t}
+      onQuickLook={() => {}}
+      onOpenStudio={() => {}}
+      runCommand={runCommand}
+      onStatusNotice={(notice) => notices.push(notice)}
+      onError={(message) => notices.push(message)}
+    />,
+  );
+  await waitFor(() => expect(screen.getAllByText(t.duplicatesMergeAction)).toHaveLength(2));
+  return notices;
+}
+
+const files = ["sharp.jpg", "soft.jpg", "lake.jpg", "lake copy.jpg", "other.jpg"];
+const dialog = () => within(screen.getByTestId("merge-dialog"));
+const undo = async () =>
+  followFiles((await archive.call("undoLatestAction", {})).snapshot as AppSnapshot);
+
 describe("the photos that look the same", () => {
-  it("go to the trash when the person does not keep them, and an undo brings them back", async () => {
-    archive = await openArchive(["sharp.jpg", "soft.jpg", "other.jpg"]);
+  it("merge in the photos that the person keeps, with what the others say", async () => {
+    archive = await openArchive(files);
     await archive.call("setGlobalPause", { paused: true });
     await archive.write("sharp.jpg", { people: ["Zoé"] });
-    await archive.write("soft.jpg", { people: ["Zoé", "Ana"], caption: "Au chalet" });
-    await archive.saveAnalysis("sharp.jpg", { dhash: 0xf0f0, sharpness: 90 });
-    await archive.saveAnalysis("soft.jpg", { dhash: 0xf0f1, sharpness: 20 });
-    await archive.saveAnalysis("other.jpg", { dhash: 0xffff0000, sharpness: 50 });
+    await archive.write("soft.jpg", { people: ["Zoé", "Ana"], caption: "Au chalet", rating: 4 });
+    const notices = await openOverview();
 
-    const notices: string[] = [];
-    const { rules } = await archive.call("getSnapshot", {});
-    render(
-      <FolderOverview
-        rule={rules[0]}
-        albums={[]}
-        lives={{ birthYears: {}, deathYears: {} }}
-        selectedSubfolderPath={null}
-        language="fr"
-        t={t}
-        onQuickLook={() => {}}
-        onOpenStudio={() => {}}
-        runCommand={runCommand}
-        onStatusNotice={(notice) => notices.push(notice)}
-        onError={(message) => notices.push(message)}
-      />,
-    );
-    fireEvent.click(await screen.findByText(t.duplicatesChooseAction));
-    const dialog = within(screen.getByTestId("duplicates-dialog"));
+    const groups = [...document.querySelectorAll<HTMLElement>(".overview-dup-group")];
+    const group = groups.find((found) => within(found).queryByText("sharp.jpg"));
+    fireEvent.click(within(group as HTMLElement).getByText(t.duplicatesMergeAction));
     const keeps = (name: string) =>
-      dialog.getByLabelText<HTMLInputElement>(fill(t.duplicatesKeepPhoto, { name }));
-    const confirm = (count: number) =>
-      dialog.getByText<HTMLButtonElement>(fill(t.duplicatesTrashAction, { count }));
-    const warning = () => dialog.queryByRole("status")?.textContent ?? null;
+      dialog().getByLabelText<HTMLInputElement>(fill(t.duplicatesKeepPhoto, { name }));
+    const confirm = () => dialog().getByText<HTMLButtonElement>(t.duplicatesMergeConfirm);
 
-    // The best one is chosen. What only the other one says is told before it leaves.
+    // The best one is chosen, and the person sees what it receives.
     expect([keeps("sharp.jpg").checked, keeps("soft.jpg").checked]).toEqual([true, false]);
-    expect(dialog.queryByText("other.jpg")).toBeNull();
-    expect(warning()).toBe(fill(t.duplicatesLostDetails, { details: "Ana, Au chalet" }));
-    expect(confirm(1).disabled).toBe(false);
+    expect(dialog().queryByText("other.jpg")).toBeNull();
+    const stars = fill(t.ratingStarsLabel, { count: 4 });
+    await dialog().findByText(
+      fill(t.duplicatesReceives, { details: `Ana · Au chalet · ${stars}` }),
+    );
+    expect(confirm().disabled).toBe(false);
 
     // Everything, or nothing, leaves no choice to confirm.
     fireEvent.click(keeps("soft.jpg"));
-    expect([warning(), confirm(0).disabled]).toEqual([null, true]);
+    await waitFor(() => expect(confirm().disabled).toBe(true));
+    fireEvent.click(keeps("sharp.jpg"));
+    // The other one already says all that this one says.
+    await dialog().findByText(t.duplicatesNothingToAdd);
     fireEvent.click(keeps("sharp.jpg"));
     fireEvent.click(keeps("soft.jpg"));
-    expect([warning(), confirm(0).disabled]).toEqual([null, true]);
+    await waitFor(() => expect(confirm().disabled).toBe(false));
 
-    // The other one says all that this one says.
-    fireEvent.click(keeps("soft.jpg"));
-    expect(warning()).toBeNull();
-    fireEvent.click(confirm(1));
-    await waitFor(() => expect(screen.queryByTestId("duplicates-dialog")).toBeNull());
-    expect((await archive.names()).sort()).toEqual(["other.jpg", "soft.jpg"]);
-    expect(notices).toEqual([fill(t.trashedPhotosNotice, { count: 1 })]);
-    await waitFor(() => expect(screen.queryByText(t.duplicatesChooseAction)).toBeNull());
+    fireEvent.click(confirm());
+    await waitFor(() => expect(screen.queryByTestId("merge-dialog")).toBeNull());
+    expect(notices).toEqual([fill(t.mergedPhotosNotice, { count: 1 })]);
+    expect((await archive.names()).sort()).toEqual(files.filter((f) => f !== "soft.jpg").sort());
+    expect((await archive.photo("sharp.jpg")).people).toEqual(["Zoé", "Ana"]);
+    await waitFor(() => expect(screen.getAllByText(t.duplicatesMergeAction)).toHaveLength(1));
 
-    followFiles((await archive.call("undoLatestAction", {})).snapshot as AppSnapshot);
-    await screen.findByText(t.duplicatesChooseAction);
-    expect((await archive.names()).sort()).toEqual(["other.jpg", "sharp.jpg", "soft.jpg"]);
+    await undo();
+    await waitFor(() => expect(screen.getAllByText(t.duplicatesMergeAction)).toHaveLength(2));
+    expect((await archive.names()).sort()).toEqual([...files].sort());
+    expect((await archive.photo("sharp.jpg")).people).toEqual(["Zoé"]);
+  });
+
+  it("merge all at once, and the person says which date is right", async () => {
+    archive = await openArchive(files);
+    await archive.call("setGlobalPause", { paused: true });
+    await archive.write("sharp.jpg", { exifDateString: "1987:12:25 12:00:00" });
+    await archive.write("soft.jpg", { exifDateString: "1985:12:25 12:00:00" });
+    await archive.write("lake copy.jpg", { people: ["Oncle Armand"] });
+    await openOverview();
+
+    fireEvent.click(screen.getByText(fill(t.duplicatesMergeAllAction, { count: 2 })));
+    const confirm = (count: number) =>
+      dialog().findByText<HTMLButtonElement>(fill(t.duplicatesMergeGroupsConfirm, { count }));
+    // The group that waits for an answer is not counted.
+    expect((await confirm(1)).disabled).toBe(false);
+    dialog().getByText(fill(t.duplicatesReceives, { details: "Oncle Armand" }));
+    const dates = within(dialog().getByRole("group", { name: t.duplicatesWhichDate }));
+    const choices = dates.getAllByRole<HTMLInputElement>("radio");
+    expect(choices.map(({ checked }) => checked)).toEqual([false, false]);
+    fireEvent.click(dates.getByLabelText(/1985/));
+    // The questions stay there while the answer is worked out: a quick second click counts too.
+    expect(choices.map(({ isConnected }) => isConnected)).toEqual([true, true]);
+    await confirm(2);
+
+    // A group can be left aside.
+    const lake = dialog().getByLabelText(fill(t.duplicatesMergeGroup, { name: "lake.jpg" }));
+    fireEvent.click(lake);
+    await confirm(1);
+    fireEvent.click(lake);
+
+    fireEvent.click(await confirm(2));
+    await waitFor(() => expect(screen.queryByTestId("merge-dialog")).toBeNull());
+    expect((await archive.names()).sort()).toEqual(["lake.jpg", "other.jpg", "sharp.jpg"]);
+    expect((await archive.photo("sharp.jpg")).captureDateRaw).toMatch(/^1985:12:25/);
+    expect((await archive.photo("lake.jpg")).people).toEqual(["Oncle Armand"]);
+    await waitFor(() => expect(screen.queryByText(t.duplicatesMergeAction)).toBeNull());
+
+    await undo();
+    await waitFor(() => expect(screen.getAllByText(t.duplicatesMergeAction)).toHaveLength(2));
+    expect((await archive.names()).sort()).toEqual([...files].sort());
+    expect((await archive.photo("sharp.jpg")).captureDateRaw).toMatch(/^1987:12:25/);
   });
 });

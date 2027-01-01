@@ -202,4 +202,4 @@ Verso shares what it knows through the files, so it needs no plug-in.
 
 ## Releases
 
-When `main` has a new version in `package.json`, `auto-release.yml` publishes it, then calls `release.yml`, which builds the files of both systems and adds them together. To complete an older release or to try the build, start `release.yml` by hand, with or without a tag.
+When `main` has a new version in `package.json`, `auto-release.yml` prepares a pre-release, then calls `release.yml`, which builds the files of both systems, adds them together and makes it the latest release. Verso only looks at the latest one, and `release.rs` only announces it when it has the installer of this system: the button downloads that file. On Windows, `release::open_in_browser` opens it, since the window itself refuses every link. To complete an older release or to try the build, start `release.yml` by hand, with or without a tag.

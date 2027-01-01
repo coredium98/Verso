@@ -1,7 +1,12 @@
 import type { BridgeCommandMap, SnapshotCommand } from "../bridge/client";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { AppSnapshot, PhotoSourceDTO, RenameRecordDTO } from "../types/domain";
+import type {
+  AppSnapshot,
+  CopiesToMergeDTO,
+  PhotoSourceDTO,
+  RenameRecordDTO,
+} from "../types/domain";
 
 /** Runs a command and shows its new state. Gives `null` when it failed. */
 export type RunCommand = <K extends SnapshotCommand>(
@@ -64,6 +69,12 @@ export function usePhotoFiles({ rule, t, runCommand, onStatusNotice }: PhotoFile
         filePaths,
         "trash",
       ),
+    /** One photo of each group stays, with what the others said. One undo brings everything back. */
+    merge: (groups: CopiesToMergeDTO[]) => {
+      const leaving = groups.flatMap(({ leave }) => leave);
+      const notice = fill(t.mergedPhotosNotice, { count: leaving.length });
+      return run("mergeDuplicates", { groups }, notice, leaving, "trash");
+    },
     /** Only the voice: the photo stays. */
     removeVoice: (filePath: string, voicePath: string) =>
       run("removePhotoVoice", { filePath }, t.voiceRemovedNotice, [voicePath], "trash"),

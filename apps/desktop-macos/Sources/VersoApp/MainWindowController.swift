@@ -129,7 +129,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 makeBook: { [weak self] in self?.makeBook() },
                 grantAccess: { [weak self] in self?.grantAccess() },
                 sortInbox: { [weak self] in self?.sortInbox() },
-                trash: { [weak self] in await self?.trash($0) }
+                merge: { [weak self] in await self?.merge($0) }
             )
         ))
         overviewPage.sizingOptions = []

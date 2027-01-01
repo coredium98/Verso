@@ -291,7 +291,7 @@ export function FolderOverview({
         language={language}
         t={t}
         onQuickLook={onQuickLook}
-        onTrash={async (filePaths) => (await files.trash(filePaths)) !== null}
+        onMerge={files.merge}
       />
     </div>
   );

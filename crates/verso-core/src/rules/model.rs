@@ -402,6 +402,16 @@ pub struct RenameRecord {
     /// The person cleared the list. The record is only kept for the undo and the backups.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_hidden: bool,
+    /// This copy left for another photo, which received what it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<Replacement>,
+}
+
+/// The photo that stayed, and the albums where it took the place of its copy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Replacement {
+    pub photo: String,
+    pub albums: Vec<String>,
 }
 
 impl RenameRecord {

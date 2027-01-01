@@ -4,8 +4,9 @@ use super::model::{AppState, FolderRule, RecordKind, RenameRecord};
 use super::problem::Problem;
 use super::timestamp::{now, unique_id};
 use crate::naming::PlannedRename;
-use crate::sidecar::rename_photo;
-use std::path::Path;
+use crate::sidecar::{companions, rename_photo};
+use crate::system_trash;
+use std::path::{Path, PathBuf};
 
 /// Files renamed together, which are also undone together.
 pub struct RenameBatch {
@@ -18,8 +19,13 @@ pub struct RenameBatch {
 
 impl RenameBatch {
     pub fn new() -> Self {
+        Self::named(unique_id("batch"))
+    }
+
+    /// A batch with the name of the changes inside photos that are undone with it.
+    pub fn named(id: String) -> Self {
         Self {
-            id: unique_id("batch"),
+            id,
             timestamp: now(),
             records: Vec::new(),
             problem: None,
@@ -68,9 +74,33 @@ impl RenameBatch {
             timestamp: self.timestamp.clone(),
             batch_id: Some(self.id.clone()),
             is_hidden: false,
+            replaced_by: None,
         });
         let latest = self.records.len() - 1;
         &mut self.records[latest]
+    }
+
+    /// Puts a photo in the trash, with the files that follow it. Without its place in the trash, only
+    /// the system can bring a file back.
+    pub fn trash(&mut self, rule: &FolderRule, photo: &Path) -> Result<(), Problem> {
+        let companions = companions(photo);
+        let trashed = put_in_trash(photo)?;
+        let mut result = Ok(());
+        for file in companions {
+            match put_in_trash(&file) {
+                Ok(trashed) => self.remember_trashed(rule, &file, trashed),
+                Err(problem) => result = Err(problem),
+            }
+        }
+        // The photo comes last: the latest record is the one that the person sees first.
+        self.remember_trashed(rule, photo, trashed);
+        result
+    }
+
+    pub fn remember_trashed(&mut self, rule: &FolderRule, file: &Path, trashed: Option<PathBuf>) {
+        if let Some(trashed) = trashed {
+            self.remember(rule, file, &trashed, RecordKind::Trash);
+        }
     }
 
     /// Numbers a file that this action just moved. One undo then reverts both.
@@ -92,6 +122,11 @@ impl RenameBatch {
             }
         }
     }
+}
+
+pub fn put_in_trash(file: &Path) -> Result<Option<PathBuf>, Problem> {
+    let name = || file.file_name().unwrap_or_default().to_string_lossy().to_string();
+    system_trash::put(file).map_err(|detail| Problem::NotTrashed { name: name(), detail })
 }
 
 /// Files protected from numbering stay protected under their new name.
