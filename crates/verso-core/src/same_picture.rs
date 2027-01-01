@@ -27,6 +27,54 @@ pub fn is_exact(date: &str) -> bool {
     !date.ends_with("12:00:00") && !date.ends_with("00:00:00")
 }
 
+/// The side of a small picture, and of the squares that are compared in it.
+const SIDE: usize = 64;
+const SQUARE: usize = 4;
+const MARGIN: usize = 2;
+/// The most that one square of a copy differs, where 1 is the contrast of the whole picture. Copies
+/// that were made smaller or saved again stay under 0.15, and a hand that moved gives 0.5 or more.
+const MOST_CHANGED: f32 = 0.3;
+
+/// A small gray picture, to tell a copy from the photo that was taken just after.
+#[derive(Clone)]
+pub struct SmallPicture(Vec<f32>);
+
+impl SmallPicture {
+    pub fn of(path: &Path) -> Option<Self> {
+        let picture = if is_only_in_cloud(path) { None } else { open_upright(path) }?;
+        let small = picture.thumbnail_exact(SIDE as u32, SIDE as u32).to_luma32f();
+        Some(Self(small.into_raw()))
+    }
+
+    /// True when nothing moved between the two. The light may be different, as after an edit.
+    pub fn is_copy_of(&self, other: &Self) -> bool {
+        let moves = [0, 1, 2];
+        moves.iter().any(|&x| moves.iter().any(|&y| self.most_changed(other, x, y) <= MOST_CHANGED))
+    }
+
+    /// How much the most different square changed, with `other` moved by one point at most.
+    fn most_changed(&self, other: &Self, x: usize, y: usize) -> f32 {
+        let size = SIDE - 2 * MARGIN;
+        let part = |picture: &Self, left: usize, top: usize| -> Vec<f32> {
+            let rows = (top..top + size).map(|row| row * SIDE + left);
+            let points: Vec<f32> = rows.flat_map(|at| picture.0[at..at + size].iter().copied()).collect();
+            let mean = points.iter().sum::<f32>() / points.len() as f32;
+            points.iter().map(|point| point - mean).collect()
+        };
+        let (a, b) = (part(self, MARGIN, MARGIN), part(other, MARGIN - 1 + x, MARGIN - 1 + y));
+        let product = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>() / a.len() as f32;
+        let light = product(&a, &b) / product(&b, &b).max(1e-6);
+        let contrast = product(&a, &a).sqrt().max(0.03);
+        let squares = (0..size).step_by(SQUARE).flat_map(|top| (0..size).step_by(SQUARE).map(move |left| (top, left)));
+        let changed = squares.map(|(top, left)| {
+            let points = (top..top + SQUARE).flat_map(|row| (left..left + SQUARE).map(move |column| row * size + column));
+            let sum: f32 = points.map(|at| a[at] - light * b[at]).sum();
+            (sum / (SQUARE * SQUARE) as f32).abs() / contrast
+        });
+        changed.fold(0.0, f32::max)
+    }
+}
+
 /// What two files say about each other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Likeness {
@@ -94,6 +142,33 @@ mod tests {
     use crate::test_pictures::picture;
     use image::DynamicImage;
     use std::fs;
+
+    #[test]
+    fn a_copy_is_told_from_the_photo_taken_just_after() {
+        let folder = temporary_sibling(&std::env::temp_dir().join("small-picture"));
+        fs::create_dir_all(&folder).unwrap();
+        let small = |name: &str, picture: &DynamicImage| {
+            let path = folder.join(name);
+            picture.to_rgb8().save(&path).unwrap();
+            SmallPicture::of(&path).unwrap()
+        };
+        let photo = picture(1);
+        let original = small("a.png", &photo);
+        let (width, height) = (photo.width(), photo.height());
+        assert!(small("again.jpg", &photo).is_copy_of(&original));
+        assert!(small("smaller.jpg", &photo.thumbnail(width / 2, height / 2)).is_copy_of(&original));
+        assert!(small("lighter.jpg", &photo.brighten(12)).is_copy_of(&original));
+        // A hand that was not there.
+        let mut moved = photo.to_rgb8();
+        for (x, y) in (0..width / 8).flat_map(|x| (0..height / 8).map(move |y| (x, y))) {
+            let point = moved.get_pixel_mut(width / 2 + x, height / 2 + y);
+            point.0 = point.0.map(|value| 255 - value);
+        }
+        assert!(!small("moved.jpg", &moved.into()).is_copy_of(&original));
+        assert!(!small("other.jpg", &picture(2)).is_copy_of(&original));
+        assert!(SmallPicture::of(&folder.join("missing.jpg")).is_none());
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn an_edited_photo_is_the_same_and_another_one_is_not() {

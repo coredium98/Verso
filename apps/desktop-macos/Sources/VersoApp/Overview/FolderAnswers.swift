@@ -314,5 +314,7 @@ struct MergePlan: Decodable, Sendable {
     let questions: [[WrittenDetail]]
     /// The names of the photos that could not be read. Their group cannot be merged.
     let unread: [String]
+    /// A photo that leaves may not be a copy: something moved, or it was taken at another moment.
+    let mayDiffer: Bool
     let isReady: Bool
 }

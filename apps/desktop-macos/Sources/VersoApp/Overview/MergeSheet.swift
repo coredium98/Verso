@@ -9,8 +9,8 @@ final class MergeReview {
     let groups: [DuplicateGroup]
     private(set) var kept: Set<String>
     private(set) var answers: [String: [WrittenDetail]] = [:]
-    /// The groups that the person leaves as they are.
-    private(set) var skipped: Set<String> = []
+    /// What the person said about a group: merge it, or leave it as it is.
+    private var included: [String: Bool] = [:]
     private(set) var problem: String?
     /// By choice: the answer to an earlier one never takes the place of the next.
     private var plans: [CopiesToMerge: MergePlan] = [:]
@@ -56,7 +56,7 @@ final class MergeReview {
 
     /// The groups that can be merged now.
     var ready: [CopiesToMerge] {
-        groups.filter { !skipped.contains($0.id) && plans[copies(of: $0)]?.isReady == true }.map(copies)
+        groups.filter { isIncluded($0) && plans[copies(of: $0)]?.isReady == true }.map(copies)
     }
 
     func keep(_ path: String, _ isKept: Bool) {
@@ -64,7 +64,12 @@ final class MergeReview {
     }
 
     func include(_ group: DuplicateGroup, _ isIncluded: Bool) {
-        if isIncluded { skipped.remove(group.id) } else { skipped.insert(group.id) }
+        included[group.id] = isIncluded
+    }
+
+    /// Photos that may be different only leave when the person says so.
+    func isIncluded(_ group: DuplicateGroup) -> Bool {
+        groups.count == 1 || included[group.id] ?? (plan(of: group)?.mayDiffer != true)
     }
 
     func answer(_ question: [WrittenDetail], with choice: WrittenDetail, in group: DuplicateGroup) {
@@ -193,7 +198,7 @@ private struct SeveralGroups: View {
     }
 
     private func row(_ group: DuplicateGroup) -> some View {
-        let isIncluded = Binding { !review.skipped.contains(group.id) } set: { review.include(group, $0) }
+        let isIncluded = Binding { review.isIncluded(group) } set: { review.include(group, $0) }
         let stays = group.members.filter { review.kept.contains($0.filePath) }
         let pictures = stays + group.members.filter { !review.kept.contains($0.filePath) }
         let name = stays.first?.filename ?? ""
@@ -206,7 +211,7 @@ private struct SeveralGroups: View {
                     PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: 72)
                         .frame(width: 72, height: 72)
                         .clipShape(.rect(cornerRadius: 5))
-                        .opacity(review.kept.contains(photo.filePath) ? 1 : 0.45)
+                        .opacity(review.kept.contains(photo.filePath) || !isIncluded.wrappedValue ? 1 : 0.45)
                         .help(photo.filename)
                         .accessibilityLabel(photo.filename)
                 }
@@ -216,12 +221,26 @@ private struct SeveralGroups: View {
             }
             .frame(width: 250, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) {
-                Text(text.keep(name)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                if isIncluded.wrappedValue { MergeResult(group: group, review: review, text: text) }
+                Text(isIncluded.wrappedValue ? text.keep(name) : name)
+                    .fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                if isIncluded.wrappedValue {
+                    MergeResult(group: group, review: review, text: text)
+                } else if review.plan(of: group)?.mayDiffer == true {
+                    MayDiffer(text: text)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .opacity(isIncluded.wrappedValue ? 1 : 0.6)
+    }
+}
+
+private struct MayDiffer: View {
+    let text: AppText
+
+    var body: some View {
+        Label(text.mayDiffer, symbol: .exclamationmarkTriangleFill)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -234,6 +253,7 @@ private struct MergeResult: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let plan = review.plan(of: group) {
+                if plan.mayDiffer { MayDiffer(text: text) }
                 ForEach(plan.questions, id: \.self, content: question)
                 if !plan.added.isEmpty {
                     Text(text.receives(plan.added))

@@ -68,6 +68,8 @@ pub struct RuleBook {
     library: Arc<PhotoLibrary>,
     /// Held for the whole length of an action, so two of them never rename the same files.
     actions: Mutex<()>,
+    /// How the photos of the merges being planned look. Forgotten once they are merged.
+    small_pictures: Mutex<merge::SmallPictures>,
     /// Held only to read or change the state, never while reading or renaming files.
     shared: Mutex<Shared>,
     waiting: Mutex<Waiting>,
@@ -108,6 +110,7 @@ impl RuleBook {
             store,
             library,
             actions: Mutex::new(()),
+            small_pictures: Mutex::default(),
             shared: Mutex::new(Shared { state, problem: None }),
             waiting: Mutex::default(),
             backup,

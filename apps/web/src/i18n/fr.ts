@@ -413,6 +413,8 @@ export const frCatalog: TranslationCatalog = {
   duplicatesKeepPhoto: "Garder {name}",
   duplicatesReceives: "Elle reçoit : {details}",
   duplicatesNothingToAdd: "Elle dit déjà tout.",
+  duplicatesMayDiffer:
+    "Ce sont peut-être des photos différentes. Regardez bien avant de fusionner.",
   duplicatesWhichDate: "Quelle date est la bonne ?",
   duplicatesWhichPlace: "Quel lieu est le bon ?",
   duplicatesVoiceOf: "la voix de {name}",

@@ -383,6 +383,7 @@ export interface TranslationCatalog {
   duplicatesKeepPhoto: string;
   duplicatesReceives: string;
   duplicatesNothingToAdd: string;
+  duplicatesMayDiffer: string;
   duplicatesWhichDate: string;
   duplicatesWhichPlace: string;
   duplicatesVoiceOf: string;

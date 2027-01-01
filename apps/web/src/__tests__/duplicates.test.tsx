@@ -116,6 +116,10 @@ describe("the photos that look the same", () => {
     fireEvent.click(screen.getByText(fill(t.duplicatesMergeAllAction, { count: 2 })));
     const confirm = (count: number) =>
       dialog().findByText<HTMLButtonElement>(fill(t.duplicatesMergeGroupsConfirm, { count }));
+    // These pictures are not copies: nothing leaves before the person says so.
+    await waitFor(() => expect(dialog().getAllByText(t.duplicatesMayDiffer)).toHaveLength(2));
+    expect((await confirm(0)).disabled).toBe(true);
+    for (const group of dialog().getAllByRole("checkbox")) fireEvent.click(group);
     // The group that waits for an answer is not counted.
     expect((await confirm(1)).disabled).toBe(false);
     dialog().getByText(fill(t.duplicatesReceives, { details: "Oncle Armand" }));

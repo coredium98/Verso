@@ -589,7 +589,7 @@ mod merging {
         archive.describe(&worn, json!({ "city": "Magog", "country": "Canada" }));
         archive.call("createAlbum", json!({ "name": "Noëls", "filePaths": [copy] }));
         let album = || archive.call("getSnapshot", json!({}))["albums"][0]["id"].as_str().unwrap().to_string();
-        let in_album = || -> Vec<String> {
+        let in_album = || -> Vec<PathBuf> {
             let listed = archive.call("listFolderMedia", json!({ "ruleID": album() }));
             listed.as_array().unwrap().iter().map(|photo| photo["filePath"].as_str().unwrap().into()).collect()
         };
@@ -612,7 +612,7 @@ mod merging {
             assert_eq!(kept["people"], json!(["Rose", "Paul"]));
             assert_eq!(kept["caption"], "Noël\nChez Paul");
             assert_eq!((&kept["city"], &kept["rating"]), (&json!("Magog"), &json!(4)));
-            assert_eq!(in_album(), [best.clone()]);
+            assert_eq!(in_album(), [Path::new(&best)]);
         };
         check_merged();
 
@@ -622,7 +622,7 @@ mod merging {
         for field in ["people", "caption", "city", "country", "rating"] {
             assert_eq!(after[field], before[field], "{field}");
         }
-        assert_eq!(in_album(), [copy.clone()]);
+        assert_eq!(in_album(), [Path::new(&copy)]);
 
         let redone = archive.call("redoLatestAction", json!({}));
         assert!(redone["snapshot"]["lastError"].is_null(), "{redone}");
@@ -656,6 +656,32 @@ mod merging {
         assert_eq!(found["people"], json!(["Oncle Armand"]));
         archive.undo();
         assert!(archive.inspect(&kept)["captureDateRaw"].as_str().unwrap().starts_with("1987:12:25"));
+    }
+
+    #[test]
+    fn photos_that_may_be_different_are_pointed_out() {
+        let archive = Archive::new("merge-different");
+        let [kept, copy, next] = ["a.jpg", "b.jpg", "c.jpg"].map(|name| archive.photo(name));
+        let edited = archive.root.join("d.jpg");
+        let mut picture = image::open(&kept).unwrap().to_rgb8();
+        let (width, height) = picture.dimensions();
+        for (x, y) in (0..width / 4).flat_map(|x| (0..height / 4).map(move |y| (x, y))) {
+            let point = picture.get_pixel_mut(width / 2 + x, height / 2 + y);
+            point.0 = point.0.map(|value| value.wrapping_add(128));
+        }
+        picture.save(&edited).unwrap();
+        // The same picture, two seconds later: a blink would not be seen in it.
+        archive.describe(&next, json!({ "exifDateString": "2020:01:02 03:04:07" }));
+        let may_differ = |keep: &[&str], leave: &str| {
+            let groups = json!([{ "keep": keep, "leave": [leave] }]);
+            let plans = archive.call("planDuplicateMerges", json!({ "groups": groups }));
+            plans[0]["mayDiffer"].as_bool().unwrap()
+        };
+        assert!(!may_differ(&[&kept], &copy));
+        assert!(may_differ(&[&kept], &next));
+        assert!(may_differ(&[&kept], &edited.to_string_lossy()));
+        // One of the photos that stay is enough.
+        assert!(!may_differ(&[&next, &kept], &copy));
     }
 
     #[test]

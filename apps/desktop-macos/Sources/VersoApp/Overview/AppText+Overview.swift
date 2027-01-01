@@ -426,6 +426,12 @@ extension AppText {
         text("It receives: \(list(details))", "Elle reçoit : \(list(details))")
     }
     var nothingToReceive: String { text("It already says everything.", "Elle dit déjà tout.") }
+    var mayDiffer: String {
+        text(
+            "These may be different photos. Look before you merge.",
+            "Ce sont peut-être des photos différentes. Regardez bien avant de fusionner."
+        )
+    }
     var whichDate: String { text("Which date is right?", "Quelle date est la bonne ?") }
     var whichPlace: String { text("Which place is right?", "Quel lieu est le bon ?") }
     func cannotStay(_ details: [WrittenDetail]) -> String {

@@ -41,6 +41,9 @@ pub struct MergePlan {
     pub questions: Vec<Vec<WrittenDetail>>,
     /// The names of the photos that could not be read. Nobody knows what would be lost with them.
     pub unread: Vec<String>,
+    /// A photo that leaves may not be a copy: something moved, or it was taken at another moment. The
+    /// person looks before.
+    pub may_differ: bool,
     /// Every photo was read, and every question has its answer.
     pub is_ready: bool,
 }

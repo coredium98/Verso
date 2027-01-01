@@ -37,7 +37,7 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
     return new Set(members.filter((copy) => copy.isRecommendedMaster).map((copy) => copy.filePath));
   });
   const [answers, setAnswers] = useState<Record<string, WrittenDetailDTO[]>>({});
-  const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
+  const [included, setIncluded] = useState<Record<string, boolean>>({});
   const [plans, setPlans] = useState<Record<string, MergePlanDTO>>({});
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -90,7 +90,10 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
       return { ...current, [groupID]: [...others, choice] };
     });
 
-  const ready = merges.filter(({ group, plan }) => plan?.isReady && !skipped.has(group.groupID));
+  // Photos that may be different only leave when the person says so.
+  const isIncluded = ({ group, shown }: (typeof merges)[number]) =>
+    isAlone || (included[group.groupID] ?? !shown?.mayDiffer);
+  const ready = merges.filter((merge) => merge.plan?.isReady && isIncluded(merge));
   const result = ({ group, copies, shown }: (typeof merges)[number]) => (
     <MergeResult
       group={group}
@@ -159,19 +162,19 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
         <ul className="merge-groups">
           {merges.map((merge) => {
             const { groupID, members } = merge.group;
-            const isIncluded = !skipped.has(groupID);
+            const isIn = isIncluded(merge);
             const [best, ...others] = [...members].sort(
               (a, b) => Number(kept.has(b.filePath)) - Number(kept.has(a.filePath)),
             );
             return (
-              <li key={groupID} className={`merge-group ${isIncluded ? "" : "is-skipped"}`}>
+              <li key={groupID} className="merge-group">
                 <input
                   type="checkbox"
                   aria-label={fill(t.duplicatesMergeGroup, { name: best.filename })}
-                  checked={isIncluded}
+                  checked={isIn}
                   disabled={busy}
                   onChange={({ target }) =>
-                    setSkipped((current) => toggle(current, groupID, !target.checked))
+                    setIncluded((current) => ({ ...current, [groupID]: target.checked }))
                   }
                 />
                 <div className="merge-pictures">
@@ -181,15 +184,15 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
                       src={buildThumbUrl(filePath, 160, { mtime: modifiedAtUnixMs })}
                       alt={filename}
                       title={filename}
-                      className={filePath === best.filePath ? "" : "is-leaving"}
+                      className={isIn && !kept.has(filePath) ? "is-leaving" : ""}
                     />
                   ))}
                 </div>
                 <div className="merge-text">
                   <strong className="merge-name" title={best.filename}>
-                    {fill(t.duplicatesKeepPhoto, { name: best.filename })}
+                    {isIn ? fill(t.duplicatesKeepPhoto, { name: best.filename }) : best.filename}
                   </strong>
-                  {isIncluded && result(merge)}
+                  {isIn ? result(merge) : merge.shown?.mayDiffer && <MayDiffer t={t} />}
                 </div>
               </li>
             );
@@ -234,6 +237,14 @@ interface MergeResultProps {
   onAnswer: (question: WrittenDetailDTO[], choice: WrittenDetailDTO) => void;
 }
 
+function MayDiffer({ t }: { t: TranslationCatalog }) {
+  return (
+    <p className="merge-warning" role="status">
+      {t.duplicatesMayDiffer}
+    </p>
+  );
+}
+
 /** What the photo that stays receives, and what the person must decide first. */
 function MergeResult({ group, plan, answers, busy, language, t, onAnswer }: MergeResultProps) {
   if (!plan) return <p className="form-row-hint">{t.duplicatesReading}</p>;
@@ -241,6 +252,7 @@ function MergeResult({ group, plan, answers, busy, language, t, onAnswer }: Merg
     details.map((detail) => describeDetail(detail, language, t)).join(" · ");
   return (
     <div className="merge-result">
+      {plan.mayDiffer && <MayDiffer t={t} />}
       {plan.questions.map((question) => {
         const { kind } = question[0];
         const title = kind === "date" ? t.duplicatesWhichDate : t.duplicatesWhichPlace;

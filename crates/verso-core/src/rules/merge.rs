@@ -10,10 +10,12 @@ use crate::duplicates::{plan_merge, MergePlan, WrittenDetail};
 use crate::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use crate::metadata_engine::{FileOutcome, MetadataEdit};
 use crate::safe_file::rename_without_replacing;
+use crate::same_picture::{is_exact, SmallPicture};
 use crate::voice;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::thread;
 
 #[derive(Deserialize)]
 pub(super) struct MergeRequest {
@@ -42,7 +44,26 @@ impl Copies {
         };
         plan_merge(&known(&self.keep), &known(&self.leave), &self.answers)
     }
+
+    /// A blink is too small to be seen in the pictures, but the camera wrote another time.
+    fn may_differ(&self, photos: &HashMap<PathBuf, MediaMetadataDTO>, pictures: &SmallPictures) -> bool {
+        let time = |path: &PathBuf| {
+            photos.get(path)?.capture_date_raw.as_deref().map(str::trim).filter(|date| is_exact(date))
+        };
+        let look = |path: &PathBuf| pictures.get(path)?.1.as_ref();
+        let is_copy = |path: &PathBuf, kept: &PathBuf| {
+            let is_same_time = time(path).zip(time(kept)).is_none_or(|(a, b)| a == b);
+            is_same_time && look(path).zip(look(kept)).is_some_and(|(a, b)| a.is_copy_of(b))
+        };
+        self.leave.iter().any(|path| !self.keep.iter().any(|kept| is_copy(path, kept)))
+    }
 }
+
+/// By path: when the photo was last changed, and how it looks. Nothing when it cannot be opened.
+pub(super) type SmallPictures = HashMap<PathBuf, (i64, Option<SmallPicture>)>;
+
+/// A large photo takes some hundred megabytes while it is open.
+const MOST_OPEN_PHOTOS: usize = 4;
 
 /// The first photo that could not be changed, in words.
 pub(super) fn first_failure(outcomes: &[FileOutcome]) -> Option<(String, String)> {
@@ -84,7 +105,37 @@ impl RuleBook {
     /// What each merge would do. Nothing is written.
     pub(super) fn plan_merges(&self, request: &MergeRequest) -> Vec<MergePlan> {
         let photos = self.read_copies(&request.groups);
-        request.groups.iter().map(|copies| copies.plan(&photos).0).collect()
+        let pictures = self.small_pictures(&photos);
+        let plan = |copies: &Copies| {
+            let may_differ = copies.may_differ(&photos, &pictures);
+            MergePlan { may_differ, ..copies.plan(&photos).0 }
+        };
+        request.groups.iter().map(plan).collect()
+    }
+
+    /// Opens each photo once: the person can answer several questions about the same ones.
+    fn small_pictures(&self, photos: &HashMap<PathBuf, MediaMetadataDTO>) -> SmallPictures {
+        let mut pictures = lock(&self.small_pictures);
+        let version = |photo: &MediaMetadataDTO| photo.modified_at_unix_ms;
+        pictures.retain(|path, (read_at, _)| photos.get(path).is_none_or(|photo| version(photo) == *read_at));
+        let missing: Vec<(&PathBuf, i64)> = photos
+            .iter()
+            .filter(|(path, photo)| photo.metadata_loaded && !pictures.contains_key(*path))
+            .map(|(path, photo)| (path, version(photo)))
+            .collect();
+        let threads = thread::available_parallelism().map_or(1, |count| count.get().min(MOST_OPEN_PHOTOS));
+        let read: Vec<_> = thread::scope(|scope| {
+            let parts = missing.chunks(missing.len().div_ceil(threads).max(1));
+            let workers: Vec<_> = parts
+                .map(|part| {
+                    let open = |&(path, at): &(&PathBuf, i64)| (path.clone(), (at, SmallPicture::of(path)));
+                    scope.spawn(move || part.iter().map(open).collect::<Vec<_>>())
+                })
+                .collect();
+            workers.into_iter().flat_map(|worker| worker.join().unwrap_or_default()).collect()
+        });
+        pictures.extend(read);
+        pictures.clone()
     }
 
     /// A copy only leaves once the photo that stays has all that it says. One undo reverts the whole.
@@ -94,6 +145,7 @@ impl RuleBook {
             return;
         }
         self.report(None);
+        lock(&self.small_pictures).clear();
         let photos = self.read_copies(&request.groups);
         let rules = self.read(|state| state.rules.clone());
         let is_watched = |path: &PathBuf| {

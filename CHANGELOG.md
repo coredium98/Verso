@@ -7,10 +7,12 @@ All notable changes to Verso are documented in this file.
 ### Added
 
 - **Merge the photos that look the same**, on a Mac and on Windows, one group or all of them at once. The best one stays and receives what is written in the others: date, place, people, caption, stars and voice. The others go to the trash, and one undo brings everything back.
+- Photos that only look alike are not copies: when something moved in the picture, or when the camera wrote another time, Verso says so and leaves their group unchecked.
 - When two copies contradict each other, such as 1985 and 1987, Verso asks which one is right. The groups that wait for an answer are left as they are.
 
 ### Changed
 
+- The best original is now the largest photo first, then the one without loss (TIFF, PNG, RAW), then the sharpest. A small PNG, such as a screenshot, no longer comes before a large JPEG.
 - A copy only leaves once its details are written in the photo that stays. A photo that cannot be read blocks its group.
 - A new version is announced once its installer is ready, and the **Download** button gets the installer itself.
 

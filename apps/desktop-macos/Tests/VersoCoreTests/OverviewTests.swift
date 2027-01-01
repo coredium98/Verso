@@ -257,6 +257,26 @@ struct OverviewTests {
         #expect(MKMapRect.around(try spots([(46.8, -71.2)])).width < MKMapRect.world.width / 300)
     }
 
+    @Test("Photos that may be different only leave when the person says so")
+    func keepsDifferentPhotos() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg", "d.jpg"]) { archive in
+            try TestPicture.write(TestPicture.stripes(width: 256), to: URL(fileURLWithPath: archive.path("d.jpg")))
+            for (name, hash) in [("a.jpg", 0xF0F0), ("b.jpg", 0xF0F1), ("c.jpg", 0xFF00_FF00), ("d.jpg", 0xFF00_FF01)] {
+                try saveScan(archive, name, hash: UInt64(hash))
+            }
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.duplicateGroups.count == 2 }
+            let groups = try #require(overview.todo?.duplicateGroups)
+            let review = MergeReview(groups: groups, plan: overview.planMerges)
+            await review.read()
+            let different = try #require(groups.first { $0.members.contains { $0.filename == "d.jpg" } })
+            #expect(groups.map(review.isIncluded) == groups.map { $0.id != different.id })
+            #expect(review.ready.count == 1)
+            review.include(different, true)
+            #expect(review.ready.count == 2)
+        }
+    }
+
     @Test("A copy leaves once the photo that stays says all that it says, and one undo brings both back")
     func mergesCopies() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in

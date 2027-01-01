@@ -6,6 +6,7 @@ use crate::ai_engine::{canonical_photo_stem_key, extract_front_stem_from_verso_f
 use crate::duplicates::{written_details, WrittenDetail};
 use crate::grouping::{group_similar_hashes, similarity};
 use crate::metadata::MediaMetadataDTO;
+use crate::naming::is_without_loss;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -214,32 +215,29 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
     groups
 }
 
-/// Puts the copy worth keeping first: lossless, then as large as the largest one, then sharpest.
+/// Puts the copy worth keeping first: as large as the largest one, then without loss, then sharpest. A
+/// small PNG, such as a screenshot, never comes before a large JPEG.
 ///
 /// Each copy is compared with the best values of the group, never with its neighbor. Comparing
 /// neighbors with "almost equal" rules has no consistent order, and sorting then panics.
 fn sort_best_copy_first(copies: &mut [(&MediaMetadataDTO, Option<f64>)]) {
-    let is_lossless = |photo: &MediaMetadataDTO| {
-        let name = photo.filename.to_lowercase();
-        [".tif", ".tiff", ".png"].iter().any(|e| name.ends_with(e))
-    };
     let pixels = |photo: &MediaMetadataDTO| {
         u64::from(photo.pixel_width.unwrap_or(0)) * u64::from(photo.pixel_height.unwrap_or(0))
     };
-    let lossless = copies.iter().any(|(photo, _)| is_lossless(photo));
-    let best = || copies.iter().filter(|(photo, _)| is_lossless(photo) == lossless);
-    let most_pixels = best().map(|(photo, _)| pixels(photo)).max().unwrap_or(0);
+    let most_pixels = copies.iter().map(|(photo, _)| pixels(photo)).max().unwrap_or(0);
     let is_large = |photo: &MediaMetadataDTO| pixels(photo) as f64 >= most_pixels as f64 * 0.90;
-    let sharpest = best()
-        .filter(|(photo, _)| is_large(photo))
+    let large = || copies.iter().filter(|(photo, _)| is_large(photo));
+    let lossless = large().any(|(photo, _)| is_without_loss(&photo.filename));
+    let sharpest = large()
+        .filter(|(photo, _)| is_without_loss(&photo.filename) == lossless)
         .filter_map(|(_, sharpness)| *sharpness)
         .fold(0.0, f64::max);
 
     copies.sort_by_cached_key(|(photo, sharpness)| {
         let sharpness = sharpness.unwrap_or(0.0);
         Reverse((
-            is_lossless(photo),
             is_large(photo),
+            is_without_loss(&photo.filename),
             sharpness > sharpest - 2.0,
             pixels(photo),
             sharpness > sharpest - 0.5,
@@ -361,6 +359,27 @@ mod tests {
         assert!(members[0].is_recommended_master && !members[1].is_recommended_master);
         let json = serde_json::to_value(&found).unwrap();
         assert_eq!(json["duplicateGroups"][0]["groupID"], "dup-/album/sharp.jpg");
+    }
+
+    #[test]
+    fn recommends_the_largest_copy_before_its_format() {
+        let best = |copies: &[(&str, u32, f64)]| {
+            let photos: Vec<(MediaMetadataDTO, f64)> = copies
+                .iter()
+                .map(|&(name, width, sharpness)| {
+                    let (width, height) = (Some(width), Some(1_000));
+                    let path = format!("/album/{name}");
+                    (MediaMetadataDTO { pixel_width: width, pixel_height: height, ..photo(&path) }, sharpness)
+                })
+                .collect();
+            let mut sorted: Vec<_> = photos.iter().map(|(photo, sharpness)| (photo, Some(*sharpness))).collect();
+            sort_best_copy_first(&mut sorted);
+            sorted[0].0.filename.clone()
+        };
+        assert_eq!(best(&[("screenshot.png", 400, 95.0), ("original.jpg", 4_000, 60.0)]), "original.jpg");
+        assert_eq!(best(&[("sent.jpg", 4_000, 80.0), ("scan.tif", 3_900, 60.0)]), "scan.tif");
+        assert_eq!(best(&[("camera.jpg", 4_000, 80.0), ("camera.CR2", 4_000, 60.0)]), "camera.CR2");
+        assert_eq!(best(&[("soft.tif", 4_000, 20.0), ("sharp.png", 4_000, 60.0)]), "sharp.png");
     }
 
     #[test]

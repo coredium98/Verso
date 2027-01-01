@@ -408,6 +408,7 @@ export const enCatalog: TranslationCatalog = {
   duplicatesKeepPhoto: "Keep {name}",
   duplicatesReceives: "It receives: {details}",
   duplicatesNothingToAdd: "It already says everything.",
+  duplicatesMayDiffer: "These may be different photos. Look before you merge.",
   duplicatesWhichDate: "Which date is right?",
   duplicatesWhichPlace: "Which place is right?",
   duplicatesVoiceOf: "the voice of {name}",
