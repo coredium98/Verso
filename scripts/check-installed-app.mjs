@@ -21,6 +21,7 @@ const RELEASES_PAGE = "https://github.com/coredium98/Verso/releases";
 /** Where the check asks the window to click a link. For an administrator, `release.yml` also writes it
  * in the registry. */
 const DEBUG_PORT = 9333;
+const RULE = "check";
 const LONGEST_WAIT_MS = 120_000;
 const LONGEST_DOWNLOAD_MS = 600_000;
 const EXPECTED = { model: "yunet-auraface-2", faces: 1, setting: "siglip2-base-int8-1" };
@@ -147,7 +148,7 @@ async function startStory(page) {
 }
 
 /** Downloads the model, then asks for a sentence with words that have accents. */
-async function describePhoto(page, filePath, isRunning) {
+async function describePhoto(page, isRunning) {
   await ask(page, "downloadDescriber");
   const isReady = async () => {
     const { isInstalled, isDownloading, problem } = await ask(page, "getDescriberStatus");
@@ -155,11 +156,13 @@ async function describePhoto(page, filePath, isRunning) {
     return isInstalled;
   };
   await waitFor("the model that describes photos", isReady, isRunning, LONGEST_DOWNLOAD_MS);
+  // Verso gave the photo its own name since it arrived.
+  const [{ filePath }] = await ask(page, "listFolderMedia", { ruleID: RULE });
   const start = Date.now();
   const details = { filePath, people: ["Zoé"], place: "Trois-Rivières", caption: "" };
   const { caption } = await ask(page, "describePhoto", details);
   if (!caption) throw new Error("The model proposed nothing");
-  return `${caption} (${Math.round((Date.now() - start) / 1000)} s)`;
+  return `${path.basename(filePath)}: ${caption} (${Math.round((Date.now() - start) / 1000)} s)`;
 }
 
 /** The browsers that were started with this address. */
@@ -189,14 +192,13 @@ for (const used of [settings, indexFile, telemetry]) {
 const temporary = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "verso-check-")));
 const album = path.join(temporary, "Album");
 fs.mkdirSync(path.join(album, "Family"), { recursive: true });
-const photo = path.join(album, "Family", "photo.jpg");
-fs.copyFileSync(PHOTO, photo);
+fs.copyFileSync(PHOTO, path.join(album, "Family", "photo.jpg"));
 fs.mkdirSync(settings, { recursive: true });
 fs.writeFileSync(
   path.join(settings, "state-v1.json"),
   JSON.stringify({
     preferences: { checksForUpdates: false },
-    rules: [{ id: "check", folderPath: album }],
+    rules: [{ id: RULE, folderPath: album }],
   }),
 );
 
@@ -244,7 +246,7 @@ try {
     if (!isAvailable) throw new Error("Verso does not find the program that describes photos");
     console.log("The program that describes photos starts.");
     if (process.argv.includes("--describe")) {
-      console.log("It described the photo:", await describePhoto(page, photo, isRunning));
+      console.log("It described the photo:", await describePhoto(page, isRunning));
     }
     await clickLink(RELEASES_PAGE, page);
     const browser = await waitFor("the browser", () => browsersAt(RELEASES_PAGE), isRunning);

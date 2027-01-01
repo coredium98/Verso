@@ -19,6 +19,7 @@ use crate::thumbnails::open_upright;
 use download::{Download, Interruption, ModelFile};
 use engine::Engine;
 use image::codecs::jpeg::JpegEncoder;
+use image::DynamicImage;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -178,7 +179,9 @@ impl Describer {
         if is_stopped() {
             return Ok(None);
         }
-        let picture = Picture::of(photo, folder).map_err(failed)?;
+        let name = || photo.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let upright = open_upright(photo).ok_or_else(|| Problem::PhotoNotOpened { name: name() })?;
+        let picture = Picture::of(upright, folder).map_err(failed)?;
         let mut refused = Vec::new();
         for _ in 0..2 {
             let question = facts.question(language, &refused);
@@ -204,8 +207,7 @@ impl Describer {
 struct Picture(PathBuf);
 
 impl Picture {
-    fn of(photo: &Path, folder: &Path) -> Result<Self, String> {
-        let picture = open_upright(photo).ok_or("the photo cannot be opened")?;
+    fn of(picture: DynamicImage, folder: &Path) -> Result<Self, String> {
         let is_large = picture.width().max(picture.height()) > LONGEST_SIDE;
         let small = if is_large { picture.thumbnail(LONGEST_SIDE, LONGEST_SIDE) } else { picture };
         let copy = Self(folder.join(PICTURE));

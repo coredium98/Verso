@@ -188,7 +188,7 @@ fn the_program_that_comes_with_verso_runs_here() {
 
     // The program itself says that there is no model.
     fs::create_dir_all(site.model()).unwrap();
-    let picture = Picture::of(&photo, &site.model()).unwrap();
+    let picture = Picture::of(open_upright(&photo).unwrap(), &site.model()).unwrap();
     assert_eq!(image::image_dimensions(&picture.0).unwrap().0, LONGEST_SIDE);
     let question = facts(&["Léo"], None).question("fr", &[]);
     let engine = describer.engine.as_ref().unwrap();

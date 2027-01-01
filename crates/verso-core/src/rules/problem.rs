@@ -45,6 +45,7 @@ pub enum Problem {
     DescriberNotDownloaded { detail: String },
     DescriberNotRemoved { detail: String },
     DescriberMissing,
+    PhotoNotOpened { name: String },
     NotDescribed { detail: String },
     Other { detail: String },
 }
@@ -105,6 +106,7 @@ impl Problem {
             Self::DescriberNotDownloaded { detail } => format!("The description model was not downloaded to the end. What is already here stays: try again to continue. ({detail})"),
             Self::DescriberNotRemoved { detail } => format!("The description model could not be removed: {detail}"),
             Self::DescriberMissing => "Download the description model first. It is in Settings.".into(),
+            Self::PhotoNotOpened { name } => format!("Verso cannot open {name}."),
             Self::NotDescribed { detail } => format!("Verso could not describe this photo: {detail}"),
             Self::Other { detail } => detail.clone(),
         }
@@ -157,6 +159,7 @@ impl Problem {
             Self::DescriberNotDownloaded { detail } => format!("Le modèle de description n'a pas été téléchargé jusqu'au bout. Ce qui est déjà là reste : réessayez pour continuer. ({detail})"),
             Self::DescriberNotRemoved { detail } => format!("Le modèle de description n'a pas pu être retiré : {detail}"),
             Self::DescriberMissing => "Téléchargez d'abord le modèle de description. Il est dans les réglages.".into(),
+            Self::PhotoNotOpened { name } => format!("Verso ne peut pas ouvrir {name}."),
             Self::NotDescribed { detail } => format!("Verso n'a pas pu décrire cette photo : {detail}"),
             Self::Other { detail } => detail.clone(),
         }
