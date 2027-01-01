@@ -57,14 +57,22 @@ extension AppText {
     private static let calendar = Calendar(identifier: .gregorian)
 
     /// A day in words. What is not a day of the calendar stays as it is written.
+    ///
+    /// A photo cannot say that only its year is known. Verso then writes the first day at noon, and only
+    /// shows the year.
     func day(_ raw: String) -> String {
-        let parts = raw.prefix(10).split { ":-/".contains($0) }.compactMap { Int($0) }
-        guard parts.count == 3 else { return raw }
-        let day = DateComponents(
-            calendar: Self.calendar, timeZone: .gmt, year: parts[0], month: parts[1], day: parts[2]
-        )
+        let written = raw.prefix(10).split { ":-/".contains($0) }
+        let parts = written.compactMap { Int($0) }
+        guard (1...3).contains(parts.count), parts.count == written.count, written[0].count == 4 else { return raw }
+        let month = parts.count > 1 ? parts[1] : 1, number = parts.count > 2 ? parts[2] : 1
+        let day = DateComponents(calendar: Self.calendar, timeZone: .gmt, year: parts[0], month: month, day: number)
         guard day.isValidDate, let date = day.date else { return raw }
+        let isVague = number == 1 && (parts.count < 3 || raw.hasSuffix("01 12:00:00"))
+        if isVague, month == 1 { return String(written[0]) }
         var style = Date.FormatStyle(date: .long, time: .omitted, locale: locale, calendar: Self.calendar)
+        if isVague {
+            style = Date.FormatStyle(locale: locale, calendar: Self.calendar).month(.wide).year()
+        }
         style.timeZone = .gmt
         return date.formatted(style)
     }

@@ -51,7 +51,13 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
     fireEvent.change(screen.getByPlaceholderText(t.studioPlacePlaceholder), {
       target: { value: "Mo" },
     });
-    // A town that the app knows. Two letters never start the online search.
+    // A town that the app knows. What is typed only leaves the computer when the person asks.
+    await screen.findByRole("button", { name: /^Montréal/ });
+    expect(screen.queryByText(t.studioPlaceSearchOsm)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(t.studioPlacePlaceholder), {
+      target: { value: "Montr" },
+    });
+    await screen.findByText(t.studioPlaceSearchOsm);
     fireEvent.click(await screen.findByRole("button", { name: /^Montréal/ }));
     fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
 

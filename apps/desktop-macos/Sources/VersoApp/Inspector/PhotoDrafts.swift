@@ -103,6 +103,7 @@ final class PhotoDrafts {
     /// The latest text of each group of photos that the core does not have yet.
     @ObservationIgnored private var unsent: [Draft] = []
     @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var readings = 0
 
     init(folders: WatchedFolders) {
         self.folders = folders
@@ -146,12 +147,15 @@ final class PhotoDrafts {
 
     /// Reads the texts again, with the photos where they are now.
     func reload() async {
+        readings += 1
+        let reading = readings
         while true {
             await sending?.value
             let kept: [Draft]? = try? await folders.ask("getDrafts", [String: String]())
             // The person typed in the meantime: this answer is already old.
             if sending != nil { continue }
-            guard let kept, kept != all else { return }
+            // A later reading knows the latest names, even when its answer comes first.
+            guard reading == readings, let kept, kept != all else { return }
             all = kept
             return changes.send(())
         }

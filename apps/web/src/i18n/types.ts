@@ -239,7 +239,11 @@ export interface TranslationCatalog {
   studioScanPreservedNote: string;
   studioWhereHeading: string;
   studioPlacePlaceholder: string;
+  studioPlaceSearchOsm: string;
+  studioPlaceSearchOsmNote: string;
   studioPlaceSearchingOsm: string;
+  studioPlaceNotFound: string;
+  studioPlaceSearchFailed: string;
   studioSourceLocal: string;
   studioSourceOsm: string;
   studioWhoWhatHeading: string;
@@ -292,8 +296,7 @@ export interface TranslationCatalog {
   searchKindYear: string;
   searchKindMonth: string;
   searchScopeLabel: string;
-  searchResultSingular: string;
-  searchResultPlural: string;
+  searchResultCount: string;
   clearSearchAction: string;
   removeFilterLabel: string;
   searchNoResultsTitle: string;
@@ -384,6 +387,8 @@ export interface TranslationCatalog {
   duplicatesReceives: string;
   duplicatesNothingToAdd: string;
   duplicatesMayDiffer: string;
+  duplicatesExactCopy: string;
+  duplicatesEnlarge: string;
   duplicatesWhichDate: string;
   duplicatesWhichPlace: string;
   duplicatesVoiceOf: string;
@@ -731,7 +736,7 @@ export interface TranslationCatalog {
   aiQueueRestoringProgress: string;
   aiQueueSafeAppliedNotice: string;
   aiQueueRestoredBatchNotice: string;
-  overviewDuplicateSharpnessLabel: string;
+  overviewDuplicateSharpest: string;
   photoEditFailedNotice: string;
   photoEditErrorToolMissing: string;
   photoEditErrorToolFailed: string;

@@ -2,6 +2,27 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.54.0] - 2027-01-01
+
+### Added
+
+- **See each copy in large before a merge**: click a picture, then the arrows go to the other copies in the same place, so that what is different stands out. On a Mac, Quick Look does it.
+- A merge says "Exact copy" when the pictures are the same, point by point, even if their files are not.
+- The place search goes to OpenStreetMap only when the person asks for it. While they type, Verso looks in the towns that it knows without a connection, and it now says when OpenStreetMap did not answer.
+
+### Changed
+
+- **A new icon**: the back of a print, with its handwriting, and a corner that shows the photo.
+- A date that is only a year stays a year: "1985", no longer "January 1, 1985", in the grid, the merge, the captions and the PDF album.
+- "Sharpness 88/100" is replaced by "the sharpest", on the one copy that stands out.
+- On Windows, the texts count properly ("1 photo", "2 photos", no more "photo(s)"), large numbers are separated ("12,345"), and technical words such as EXIF, OCR or index are gone from the screens.
+
+### Fixed
+
+- "1985" no longer contradicts "July 14, 1985" in a merge: the fuller date stays.
+- On a Mac, a text that is not saved could keep the former name of a photo that was just renamed.
+- On Windows, screen readers now know the language of the app.
+
 ## [1.53.0] - 2027-01-01
 
 ### Added

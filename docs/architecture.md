@@ -103,7 +103,7 @@ macOS finds faces and compares pictures with its own tools. Elsewhere, the core 
 
 The core reads the texts and makes the suggestions, so the native Mac screens and the web interface give the same answers. No screen has its own rule.
 
-- `suggestions/typed_date.rs` reads a date ("vers 1962", "été 1974", "12/07/1978") and answers with its precision (`readDates`). `known_places.rs` has the towns that Verso knows without a connection (`findKnownPlaces`); `searchPlaces` adds those of OpenStreetMap. `suggestions/story.rs` sorts a spoken story into the fields (`readStory`).
+- `suggestions/typed_date.rs` reads a date ("vers 1962", "été 1974", "12/07/1978") and answers with its precision (`readDates`). `known_places.rs` has the towns that Verso knows without a connection (`findKnownPlaces`); `searchPlaces` asks OpenStreetMap, only when the person presses its button. `suggestions/story.rs` sorts a spoken story into the fields (`readStory`).
 - A screen sends the typed text itself, as `dateText`, `placeText` and `addedCaptions` in the patch of `applyMetadata`. `rules/host.rs` reads it just before it is written. A text that is no date is refused. An approximate date also leaves a note, such as "Vers 1962", after the caption that the photo already has.
 - `suggestPhotoDetails` answers for the chosen photos, and `findFolderTodo` for a folder: the date that the camera printed, the roll, the name of the file or of the folder, the text on the back, and the photos beside. Each suggestion says where it comes from and has a key. `dismissAISuggestions` keeps the keys that the person refused.
 - In the web interface, `hooks/useAnswer.ts` is the only way to ask one of these questions while the person works. It forgets the answers that come too late.

@@ -45,17 +45,25 @@ impl Copies {
         plan_merge(&known(&self.keep), &known(&self.leave), &self.answers)
     }
 
+    /// True when each photo that leaves is a copy of one that stays, as `is_copy` tells.
+    fn all_leave_a_copy(&self, is_copy: impl Fn(&Path, &Path) -> bool) -> bool {
+        self.leave.iter().all(|path| self.keep.iter().any(|kept| is_copy(path, kept)))
+    }
+
+    /// Whether every photo that leaves is an exact copy, and whether one of them may be another photo.
     /// A blink is too small to be seen in the pictures, but the camera wrote another time.
-    fn may_differ(&self, photos: &HashMap<PathBuf, MediaMetadataDTO>, pictures: &SmallPictures) -> bool {
-        let time = |path: &PathBuf| {
+    fn likeness(&self, photos: &HashMap<PathBuf, MediaMetadataDTO>, pictures: &SmallPictures) -> (bool, bool) {
+        let time = |path: &Path| {
             photos.get(path)?.capture_date_raw.as_deref().map(str::trim).filter(|date| is_exact(date))
         };
-        let look = |path: &PathBuf| pictures.get(path)?.1.as_ref();
-        let is_copy = |path: &PathBuf, kept: &PathBuf| {
-            let is_same_time = time(path).zip(time(kept)).is_none_or(|(a, b)| a == b);
-            is_same_time && look(path).zip(look(kept)).is_some_and(|(a, b)| a.is_copy_of(b))
+        let look = |path: &Path| pictures.get(path)?.1.as_ref();
+        let looks = |a: &Path, b: &Path| look(a).zip(look(b));
+        let is_exactly = |a: &Path, b: &Path| looks(a, b).is_some_and(|(a, b)| a.is_exactly(b));
+        let is_copy = |a: &Path, b: &Path| {
+            let is_same_time = time(a).zip(time(b)).is_none_or(|(a, b)| a == b);
+            is_exactly(a, b) || (is_same_time && looks(a, b).is_some_and(|(a, b)| a.is_copy_of(b)))
         };
-        self.leave.iter().any(|path| !self.keep.iter().any(|kept| is_copy(path, kept)))
+        (self.all_leave_a_copy(is_exactly) && !self.leave.is_empty(), !self.all_leave_a_copy(is_copy))
     }
 }
 
@@ -107,8 +115,8 @@ impl RuleBook {
         let photos = self.read_copies(&request.groups);
         let pictures = self.small_pictures(&photos);
         let plan = |copies: &Copies| {
-            let may_differ = copies.may_differ(&photos, &pictures);
-            MergePlan { may_differ, ..copies.plan(&photos).0 }
+            let (is_exact, may_differ) = copies.likeness(&photos, &pictures);
+            MergePlan { is_exact, may_differ, ..copies.plan(&photos).0 }
         };
         request.groups.iter().map(plan).collect()
     }

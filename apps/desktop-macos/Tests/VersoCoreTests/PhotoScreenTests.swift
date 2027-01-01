@@ -212,6 +212,23 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("The text of a place only leaves the Mac when the person asks")
+    func findsPlacesOnTheMac() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            let panel = archive.inspector
+            archive.browser.select([archive.path("a.jpg")])
+            panel.typedPlace = "Mo"
+            try await until { panel.places.found.contains { $0.city == "Montréal" } }
+            #expect(panel.places.online == .unavailable)
+            panel.typedPlace = "Montr"
+            try await until { panel.places.found.contains { $0.city == "Montréal" } }
+            #expect(panel.places.online == .available)
+            #expect(panel.places.found.allSatisfy { $0.source == .local })
+            panel.choose(try #require(panel.places.found.first))
+            #expect(panel.places.online == .unavailable && panel.fields.place?.chosen != nil)
+        }
+    }
+
     @Test("A text that is not saved waits with its photos, also after the app closes")
     func keepsTexts() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in

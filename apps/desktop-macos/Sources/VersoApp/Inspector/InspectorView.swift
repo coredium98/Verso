@@ -257,15 +257,9 @@ struct PlaceField: View {
                     .accessibilityLabel(text.removePlace)
             }
         } else {
-            HStack {
-                TextField(text.place, text: $typed, prompt: Text(text.placePrompt))
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                if places.isSearching {
-                    ProgressView().controlSize(.small).help(text.searchingPlaces)
-                        .accessibilityLabel(text.searchingPlaces)
-                }
-            }
+            TextField(text.place, text: $typed, prompt: Text(text.placePrompt))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
             if !typed.isEmpty {
                 ForEach(places.found) { place in
                     Button { choose(place) } label: {
@@ -278,8 +272,34 @@ struct PlaceField: View {
                     }
                     .buttonStyle(.plain)
                 }
+                online
             }
         }
+    }
+
+    /// The person decides when the text leaves the Mac.
+    @ViewBuilder private var online: some View {
+        switch places.online {
+        case .unavailable: EmptyView()
+        case .available: askOnline
+        case .searching:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(text.searchingPlaces).foregroundStyle(.secondary)
+            }
+        case .done:
+            if !places.found.contains(where: { $0.source == .openstreetmap }) {
+                Text(text.placeNotFound).font(.callout).foregroundStyle(.secondary)
+            }
+        case .failed:
+            Text(text.placeSearchFailed).font(.callout)
+            askOnline
+        }
+    }
+
+    private var askOnline: some View {
+        Button(text.searchPlacesOnline, symbol: .magnifyingglass) { places.lookOnline(language: text.languageCode) }
+            .help(text.searchPlacesOnlineNote)
     }
 
     private func details(_ place: PlaceSuggestion) -> String {

@@ -17,6 +17,15 @@ final class QuickLookController: NSObject, @preconcurrency QLPreviewPanelDataSou
         return panel
     }
 
+    /// Shows `path` in large. The arrows go to the other `paths`, in the same place: what is different
+    /// then stands out.
+    func compare(_ paths: [String], from path: String) {
+        let paths = paths.filter(FileManager.default.fileExists(atPath:))
+        if panel != nil { urls = [] }
+        toggle(paths)
+        if let start = paths.firstIndex(of: path) { panel?.currentPreviewItemIndex = start }
+    }
+
     /// Closes the panel when it already shows these photos. `keys` receives the arrows, so that they go
     /// from photo to photo, and `frame` says where a photo is on the screen.
     func toggle(_ paths: [String], keys: NSView? = nil, frame: @escaping (String) -> NSRect? = { _ in nil }) {

@@ -43,7 +43,7 @@ struct AppText: Equatable, Sendable {
     var watchFolder: String { text("Watch Folder", "Surveiller") }
     var grantAccess: String { text("Grant Access", "Autoriser l'accès") }
     var exportPDF: String { text("Export PDF", "Exporter PDF") }
-    var exportInventoryHere: String { text("Export Inventory", "Exporter l'inventaire") }
+    var exportInventoryHere: String { text("Export the List", "Exporter la liste") }
     var exportHere: String { text("Export Here", "Exporter ici") }
     var exportPhotosMessage: String {
         text(
@@ -197,7 +197,7 @@ struct AppText: Equatable, Sendable {
             "Verso ne peut ni les renommer ni les modifier. Les exports, les copies restaurées et les albums restent possibles."
         )
     }
-    var inventory: String { text("Inventory of all photos", "Inventaire de toutes les photos") }
+    var inventory: String { text("List of all photos", "Liste de toutes les photos") }
     var inventoryNote: String {
         text(
             "Dates, places, people and stories, in a CSV file for Excel and a JSON file.",

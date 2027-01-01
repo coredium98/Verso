@@ -181,7 +181,20 @@ extension AppText {
     var place: String { text("Place", "Lieu") }
     var placePrompt: String { text("City, museum, address…", "Ville, musée, adresse…") }
     var removePlace: String { text("Remove This Place", "Retirer ce lieu") }
+    var searchPlacesOnline: String { text("Search OpenStreetMap", "Chercher dans OpenStreetMap") }
+    var searchPlacesOnlineNote: String {
+        text("The text of this field is sent to OpenStreetMap.", "Le texte de ce champ est envoyé à OpenStreetMap.")
+    }
     var searchingPlaces: String { text("Searching OpenStreetMap…", "Recherche dans OpenStreetMap…") }
+    var placeNotFound: String {
+        text(
+            "OpenStreetMap does not know this place. You can keep what you typed.",
+            "OpenStreetMap ne connaît pas ce lieu. Vous pouvez garder ce que vous avez tapé."
+        )
+    }
+    var placeSearchFailed: String {
+        text("The search did not work. Check the connection.", "La recherche n'a pas fonctionné. Vérifiez la connexion.")
+    }
     func source(of place: PlaceSuggestion) -> String {
         switch place.source {
         case .local: text("On this Mac", "Sur ce Mac")

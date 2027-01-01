@@ -1,146 +1,172 @@
+// Draws the icon of Verso: the back of a print with its handwriting, and a corner that shows the photo.
+//
+//   swift scripts/generate-icon.swift <output.iconset>   the icon of the Mac app, for iconutil
+//   swift scripts/generate-icon.swift --windows <folder>   the icons of the Windows app
 import AppKit
-import CoreGraphics
-import Foundation
+import SwiftUI
 
-guard CommandLine.arguments.count > 1 else {
-    fputs("Usage: generate-icon.swift <output.iconset>\n", stderr)
+func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
+    let part = { (shift: UInt32) in CGFloat((hex >> shift) & 0xFF) / 255 }
+    return CGColor(srgbRed: part(16), green: part(8), blue: part(0), alpha: alpha)
+}
+
+func fill(_ context: CGContext, _ path: CGPath, _ colors: [CGColor], from start: CGPoint, to end: CGPoint) {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)
+    context.saveGState()
+    context.addPath(path)
+    context.clip()
+    context.drawLinearGradient(
+        CGGradient(colorsSpace: space, colors: colors as CFArray, locations: nil)!,
+        start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+    )
+    context.restoreGState()
+}
+
+/// `margin` is the part of the side that stays empty around the icon. Everything is drawn in a square
+/// of 1024 points.
+func drawIcon(pixels: Int, margin: CGFloat) -> Data {
+    let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    )!
+    let context = NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext
+    context.interpolationQuality = .high
+    context.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
+    // A shadow is measured in pixels, whatever the scale.
+    let pixel = CGFloat(pixels) / 1024
+    /// Thin lines disappear in the small sizes.
+    let isSmall = pixels <= 32
+
+    let side = 1024 * (1 - 2 * margin)
+    let tile = CGRect(x: 1024 * margin, y: 1024 * margin, width: side, height: side)
+    let shape = RoundedRectangle(cornerRadius: side * 0.225, style: .continuous).path(in: tile).cgPath
+    if margin > 0.05 {
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -10 * pixel), blur: 22 * pixel, color: color(0x000000, 0.28))
+        context.addPath(shape)
+        context.setFillColor(color(0xF0386B))
+        context.fillPath()
+        context.restoreGState()
+    }
+    fill(context, shape, [color(0xFF8A7A), color(0xF0386B)], from: CGPoint(x: 512, y: tile.maxY), to: CGPoint(x: 512, y: tile.minY))
+
+    context.addPath(shape)
+    context.clip()
+    context.translateBy(x: 512, y: 512)
+    context.scaleBy(x: side / 824, y: side / 824)
+    context.rotate(by: isSmall ? 0 : 0.1)
+
+    // The print, without the corner that is turned.
+    let print = isSmall ? CGRect(x: -280, y: -250, width: 560, height: 500) : CGRect(x: -272, y: -226, width: 544, height: 452)
+    let turned: CGFloat = isSmall ? 260 : 220
+    let round: CGFloat = 26
+    let low = CGPoint(x: print.maxX - turned, y: print.minY), high = CGPoint(x: print.maxX, y: print.minY + turned)
+    let paper = CGMutablePath()
+    paper.move(to: low)
+    paper.addArc(tangent1End: CGPoint(x: print.minX, y: print.minY), tangent2End: CGPoint(x: print.minX, y: print.maxY), radius: round)
+    paper.addArc(tangent1End: CGPoint(x: print.minX, y: print.maxY), tangent2End: CGPoint(x: print.maxX, y: print.maxY), radius: round)
+    paper.addArc(tangent1End: CGPoint(x: print.maxX, y: print.maxY), tangent2End: high, radius: round)
+    paper.addLine(to: high)
+    paper.closeSubpath()
+    context.saveGState()
+    context.setShadow(offset: CGSize(width: 0, height: -14 * pixel), blur: 40 * pixel, color: color(0x7A0F33, 0.45))
+    context.addPath(paper)
+    context.setFillColor(color(0xFFF8EC))
+    context.fillPath()
+    context.restoreGState()
+    fill(context, paper, [color(0xFFFDF7), color(0xF6EAD6)], from: CGPoint(x: 0, y: print.maxY), to: CGPoint(x: 0, y: print.minY))
+
+    // What someone wrote on the back.
+    context.setStrokeColor(color(0x3A4A7A))
+    context.setLineCap(.round)
+    context.setLineJoin(.round)
+    context.setLineWidth(isSmall ? 62 : 24)
+    if isSmall {
+        context.move(to: CGPoint(x: -185, y: 120))
+        context.addLine(to: CGPoint(x: 185, y: 120))
+        context.move(to: CGPoint(x: -185, y: -20))
+        context.addLine(to: CGPoint(x: -20, y: -20))
+    } else {
+        // The peaks of a quick signature.
+        var pen = CGPoint(x: -196, y: 92)
+        context.move(to: pen)
+        for (rise, step) in [(78.0, 58.0), (40, 50), (40, 50), (84, 58), (40, 50), (40, 50), (30, 66)] {
+            let next = CGPoint(x: pen.x + step, y: 92)
+            context.addCurve(
+                to: next, control1: CGPoint(x: pen.x + step * 0.95, y: 92 + rise),
+                control2: CGPoint(x: pen.x + step * 0.1, y: 92 + rise * 1.15)
+            )
+            pen = next
+        }
+        for (y, width) in [(12.0, 300.0), (-64, 190)] {
+            context.move(to: CGPoint(x: -196, y: y))
+            context.addLine(to: CGPoint(x: -196 + width, y: y))
+        }
+    }
+    context.strokePath()
+
+    // The corner, turned over: a sky, a sun and a hill.
+    let tip = CGPoint(x: low.x, y: high.y)
+    let corner = CGMutablePath()
+    corner.move(to: low)
+    corner.addArc(tangent1End: tip, tangent2End: high, radius: round)
+    corner.addLine(to: high)
+    corner.closeSubpath()
+    context.saveGState()
+    context.setShadow(offset: CGSize(width: -8 * pixel, height: 8 * pixel), blur: 26 * pixel, color: color(0x3A2A20, 0.4))
+    context.addPath(corner)
+    context.setFillColor(color(0x4FB4F5))
+    context.fillPath()
+    context.restoreGState()
+    fill(context, corner, [color(0x2F8DE8), color(0x8EDBFF)], from: tip, to: CGPoint(x: (low.x + high.x) / 2, y: (low.y + high.y) / 2))
+    context.saveGState()
+    context.addPath(corner)
+    context.clip()
+    if !isSmall {
+        context.setFillColor(color(0xFFD84D))
+        context.fillEllipse(in: CGRect(x: tip.x + 34, y: tip.y - 88, width: 54, height: 54))
+    }
+    context.setFillColor(color(0x35B46B))
+    context.fillEllipse(in: CGRect(x: low.x - 10, y: low.y - 120, width: 330, height: 220))
+    context.restoreGState()
+
+    return bitmap.representation(using: .png, properties: [:])!
+}
+
+/// Windows reads PNG pictures in an icon file: a list of sizes, then the pictures.
+func windowsIcon(_ pictures: [(pixels: Int, png: Data)]) -> Data {
+    var file = Data()
+    func append(_ value: Int, bytes: Int) { for byte in 0..<bytes { file.append(UInt8(value >> (8 * byte) & 0xFF)) } }
+    append(0, bytes: 2); append(1, bytes: 2); append(pictures.count, bytes: 2)
+    var place = 6 + 16 * pictures.count
+    for (pixels, png) in pictures {
+        append(pixels % 256, bytes: 1); append(pixels % 256, bytes: 1); append(0, bytes: 2)
+        append(1, bytes: 2); append(32, bytes: 2); append(png.count, bytes: 4); append(place, bytes: 4)
+        place += png.count
+    }
+    pictures.forEach { file.append($0.png) }
+    return file
+}
+
+let arguments = CommandLine.arguments.dropFirst()
+guard let last = arguments.last, arguments.count == 1 || arguments.first == "--windows" else {
+    fputs("Usage: generate-icon.swift <output.iconset> | --windows <folder>\n", stderr)
     exit(1)
 }
-
-let outputDir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-
-func drawIcon(pixelSize: Int) -> Data? {
-    let size = CGFloat(pixelSize)
-    guard let bitmap = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: pixelSize,
-        pixelsHigh: pixelSize,
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0
-    ) else {
-        return nil
+let output = URL(fileURLWithPath: last, isDirectory: true)
+if arguments.count == 1 {
+    for points in [16, 32, 128, 256, 512] {
+        // The margin that Apple gives to the icons of the Mac: 824 points of 1024.
+        let draw = { (pixels: Int) in drawIcon(pixels: pixels, margin: 100.0 / 1024) }
+        try draw(points).write(to: output.appendingPathComponent("icon_\(points)x\(points).png"))
+        try draw(points * 2).write(to: output.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
     }
-
-    NSGraphicsContext.saveGraphicsState()
-    guard let nsContext = NSGraphicsContext(bitmapImageRep: bitmap) else {
-        NSGraphicsContext.restoreGraphicsState()
-        return nil
+} else {
+    // The icons of Windows use all their place.
+    let draw = { (pixels: Int) in drawIcon(pixels: pixels, margin: 0.02) }
+    for (name, pixels) in [("32x32", 32), ("128x128", 128), ("128x128@2x", 256), ("icon", 512)] {
+        try draw(pixels).write(to: output.appendingPathComponent("\(name).png"))
     }
-    NSGraphicsContext.current = nsContext
-    let ctx = nsContext.cgContext
-
-    let inset = size * 0.08
-    let cardRect = CGRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
-    let cornerRadius = cardRect.width * 0.225
-
-    // Obsidian darkroom base (#0D0D0D)
-    let outerPath = CGPath(roundedRect: cardRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
-    ctx.addPath(outerPath)
-    ctx.setFillColor(CGColor(srgbRed: 0.051, green: 0.051, blue: 0.051, alpha: 1.0))
-    ctx.fillPath()
-
-    // Safelight radial glow (#FF2D78 -> transparent)
-    ctx.saveGState()
-    ctx.addPath(outerPath)
-    ctx.clip()
-    let colors = [
-        CGColor(srgbRed: 1.0, green: 0.176, blue: 0.471, alpha: 0.25),
-        CGColor(srgbRed: 0.102, green: 0.039, blue: 0.071, alpha: 0.0)
-    ] as CFArray
-    if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: [0.0, 1.0]) {
-        ctx.drawRadialGradient(
-            gradient,
-            startCenter: CGPoint(x: size * 0.72, y: size * 0.76),
-            startRadius: 0,
-            endCenter: CGPoint(x: size * 0.5, y: size * 0.5),
-            endRadius: size * 0.62,
-            options: []
-        )
-    }
-
-    // Geometric verso print frame (#1A0A12 fill, #FF2D78 border)
-    let frameInset = size * 0.23
-    let frameRect = CGRect(x: frameInset, y: frameInset, width: size - frameInset * 2, height: size - frameInset * 2)
-    let frameRadius = size * 0.055
-    let framePath = CGPath(roundedRect: frameRect, cornerWidth: frameRadius, cornerHeight: frameRadius, transform: nil)
-
-    ctx.addPath(framePath)
-    ctx.setFillColor(CGColor(srgbRed: 0.102, green: 0.039, blue: 0.071, alpha: 0.94))
-    ctx.fillPath()
-
-    ctx.addPath(framePath)
-    ctx.setLineWidth(max(1.5, size * 0.028))
-    ctx.setStrokeColor(CGColor(srgbRed: 1.0, green: 0.176, blue: 0.471, alpha: 1.0))
-    ctx.strokePath()
-
-    // Folded verso corner (#FF6EC7)
-    let foldSize = frameRect.width * 0.27
-    let foldPath = CGMutablePath()
-    foldPath.move(to: CGPoint(x: frameRect.maxX - foldSize, y: frameRect.maxY))
-    foldPath.addLine(to: CGPoint(x: frameRect.maxX, y: frameRect.maxY - foldSize))
-    foldPath.addLine(to: CGPoint(x: frameRect.maxX - foldSize, y: frameRect.maxY - foldSize))
-    foldPath.closeSubpath()
-    ctx.addPath(foldPath)
-    ctx.setFillColor(CGColor(srgbRed: 1.0, green: 0.431, blue: 0.780, alpha: 0.95))
-    ctx.fillPath()
-
-    // Catalog index bars (#F5E6ED and #FF2D78)
-    let barX = frameRect.minX + frameRect.width * 0.15
-    let barHeight = max(1.5, size * 0.038)
-
-    let topBar = CGRect(
-        x: barX,
-        y: frameRect.minY + frameRect.height * 0.36,
-        width: frameRect.width * 0.44,
-        height: barHeight
-    )
-    ctx.addPath(CGPath(roundedRect: topBar, cornerWidth: barHeight / 2, cornerHeight: barHeight / 2, transform: nil))
-    ctx.setFillColor(CGColor(srgbRed: 0.961, green: 0.902, blue: 0.929, alpha: 0.95))
-    ctx.fillPath()
-
-    let bottomBar = CGRect(
-        x: barX,
-        y: frameRect.minY + frameRect.height * 0.20,
-        width: frameRect.width * 0.66,
-        height: barHeight
-    )
-    ctx.addPath(CGPath(roundedRect: bottomBar, cornerWidth: barHeight / 2, cornerHeight: barHeight / 2, transform: nil))
-    ctx.setFillColor(CGColor(srgbRed: 1.0, green: 0.176, blue: 0.471, alpha: 1.0))
-    ctx.fillPath()
-
-    ctx.addPath(outerPath)
-    ctx.setLineWidth(max(1.0, size * 0.016))
-    ctx.setStrokeColor(CGColor(srgbRed: 1.0, green: 0.176, blue: 0.471, alpha: 0.42))
-    ctx.strokePath()
-
-    ctx.restoreGState()
-    NSGraphicsContext.restoreGraphicsState()
-
-    return bitmap.representation(using: .png, properties: [:])
-}
-
-let specs: [(String, Int)] = [
-    ("icon_16x16.png", 16),
-    ("icon_16x16@2x.png", 32),
-    ("icon_32x32.png", 32),
-    ("icon_32x32@2x.png", 64),
-    ("icon_128x128.png", 128),
-    ("icon_128x128@2x.png", 256),
-    ("icon_256x256.png", 256),
-    ("icon_256x256@2x.png", 512),
-    ("icon_512x512.png", 512),
-    ("icon_512x512@2x.png", 1024)
-]
-
-for (filename, pixels) in specs {
-    guard let pngData = drawIcon(pixelSize: pixels) else {
-        fputs("Failed to render \(filename)\n", stderr)
-        exit(1)
-    }
-    try pngData.write(to: outputDir.appendingPathComponent(filename))
+    let sizes = [16, 24, 32, 48, 64, 128, 256]
+    try windowsIcon(sizes.map { ($0, draw($0)) }).write(to: output.appendingPathComponent("icon.ico"))
 }

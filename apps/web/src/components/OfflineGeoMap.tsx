@@ -1,3 +1,4 @@
+import { grouped } from "../i18n/fill";
 import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MapPinDTO } from "../types/domain";
@@ -167,7 +168,7 @@ export function OfflineGeoMap({ pins, t, onOpen }: OfflineGeoMapProps) {
             onClick={() => onOpen(cluster.label, cluster.filePaths)}
           >
             <span>{cluster.label}</span>
-            <span className="studio-filter-count">{cluster.count}</span>
+            <span className="studio-filter-count">{grouped(cluster.count)}</span>
           </button>
         ))}
       </div>

@@ -50,7 +50,7 @@ impl VersoDaemon {
             "searchPlaces" => {
                 let language = request.optional_text("language");
                 let language = language.as_deref().unwrap_or("fr");
-                answer(search_places(&request.text("query"), language))
+                search_places(&request.text("query"), language).and_then(answer)
             }
             "searchContacts" => answer(self.rules.search_contacts(&request.text("query"))),
             _ => return None,

@@ -13,7 +13,7 @@ import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
 import { useSimilarScenes } from "../hooks/useSimilarScenes";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
-import { fill } from "../i18n/fill";
+import { fill, grouped } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   AlbumDTO,
@@ -609,7 +609,7 @@ export function VersoStudio({
               />
             )}
             <span className="studio-count-pill">
-              {visibleItems.length}/{counts.all}
+              {grouped(visibleItems.length)} / {grouped(counts.all)}
               {streamingMetadata ? " …" : ""}
             </span>
           </div>
@@ -677,7 +677,7 @@ export function VersoStudio({
                 onClick={() => setFilter(id)}
               >
                 <span>{label}</span>
-                <span className="studio-filter-count">{count}</span>
+                <span className="studio-filter-count">{grouped(count)}</span>
               </button>
             ))}
             <ViewOptions view={view} hasTiles={viewMode === "icons"} t={t} />

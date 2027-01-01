@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n";
 import type {
   AppSnapshot,
@@ -128,7 +129,7 @@ export function useFolderCleanups({
       applySnapshot(next);
       const batch = latestBatch(next.recentActivity);
       if (batch.length > 0 && batch[0].id !== latestBefore) {
-        const message = doneNotice.replace("{count}", String(batch.length));
+        const message = fill(doneNotice, { count: batch.length });
         onNotice({ message, canUndo: true });
       }
     } catch (error: unknown) {

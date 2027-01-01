@@ -3,6 +3,7 @@ import type { StoredPhotoDraft } from "../../hooks/useStoredPhotoDraft";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
 import { formatExistingExifDate } from "../../utils/photoDate";
+import { PlaceResults } from "../studio/PlaceResults";
 import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
 import { UnsavedNote } from "../studio/UnsavedNote";
 
@@ -29,7 +30,7 @@ export function LoupeInspector({
   onSave,
 }: LoupeInspectorProps) {
   const { fields, setField, typedDate, isDateUnreadable } = draft;
-  const { suggestions } = usePlaceSearch(draft.placeQuery, language, MOST_PLACES);
+  const places = usePlaceSearch(draft.placeQuery, language, MOST_PLACES);
   const canSave = draft.patch !== null && !isSaving;
   const rows = [
     {
@@ -88,31 +89,19 @@ export function LoupeInspector({
           )}
         </label>
 
-        <label className="loupe-field">
+        <div className="loupe-field">
           <span className="loupe-inspector-heading">{t.studioWhereHeading}</span>
           <input
             type="text"
+            aria-label={t.studioWhereHeading}
             className="input-field"
             data-testid="loupe-place-input"
             placeholder={t.studioPlacePlaceholder}
             value={fields.place}
             onChange={(event) => setField("place", event.target.value)}
           />
-          {suggestions.length > 0 && (
-            <div className="studio-place-dropdown">
-              {suggestions.map((place) => (
-                <button
-                  key={place.id}
-                  type="button"
-                  className="studio-place-option"
-                  onClick={() => draft.choosePlace(place)}
-                >
-                  <span>{place.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </label>
+          <PlaceResults search={places} t={t} onChoose={draft.choosePlace} />
+        </div>
 
         <label className="loupe-field">
           <span className="loupe-inspector-heading">{t.studioFieldPeople}</span>

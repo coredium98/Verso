@@ -1,3 +1,4 @@
+import { grouped } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { AlbumDTO } from "../types/domain";
 import { SfIcon } from "./SfIcons";
@@ -58,7 +59,9 @@ export function SidebarAlbums({
               </span>
               <span className="source-name">{album.name}</span>
             </span>
-            {album.photoCount !== null && <span className="source-count">{album.photoCount}</span>}
+            {album.photoCount !== null && (
+              <span className="source-count">{grouped(album.photoCount)}</span>
+            )}
           </div>
         ))}
       </div>

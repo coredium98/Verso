@@ -1,3 +1,4 @@
+import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   ApplyMetadataBatchResultDTO,
@@ -33,9 +34,7 @@ export function describeEditFailure(
     ? reasonFor(result.firstErrorCode, t)
     : (result.firstError ?? "");
   if (result.failedCount === 0) return reason;
-  return t.photoEditFailedNotice
-    .replace("{count}", String(result.failedCount))
-    .replace("{reason}", reason);
+  return fill(t.photoEditFailedNotice, { count: result.failedCount, reason });
 }
 
 /** Gives the place of a photo to others. */

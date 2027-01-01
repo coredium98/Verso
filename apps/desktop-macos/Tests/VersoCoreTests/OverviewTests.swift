@@ -272,6 +272,7 @@ struct OverviewTests {
             let different = try #require(groups.first { $0.members.contains { $0.filename == "d.jpg" } })
             #expect(groups.map(review.isIncluded) == groups.map { $0.id != different.id })
             #expect(review.ready.count == 1)
+            #expect(groups.map { review.plan(of: $0)?.isExact } == groups.map { $0.id != different.id })
             review.include(different, true)
             #expect(review.ready.count == 2)
         }

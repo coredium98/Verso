@@ -1,4 +1,4 @@
-use crate::calendar::{day_label, is_day, month_label, parts_of};
+use crate::calendar::{known_day_label, parts_of};
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_library::PhotoLibrary;
 use image::imageops::FilterType;
@@ -127,12 +127,8 @@ fn pdf_escape_ascii(input: &str) -> String {
 fn format_human_date(raw: Option<&str>, is_english: bool) -> Option<String> {
     let raw = raw?.trim();
     let language = if is_english { "en" } else { "fr" };
-    let (year, month, day) = parts_of(raw).filter(|(year, ..)| (1800..=2100).contains(year))?;
-    Some(match raw.len() {
-        10.. if is_day(year, month, day) => day_label(year, month, day, language),
-        7.. if is_day(year, month, 1) => month_label(year, month, language),
-        _ => year.to_string(),
-    })
+    let (year, ..) = parts_of(raw).filter(|(year, ..)| (1800..=2100).contains(year))?;
+    Some(known_day_label(raw, language).unwrap_or_else(|| year.to_string()))
 }
 
 fn format_place(meta: Option<&MediaMetadataDTO>) -> Option<String> {

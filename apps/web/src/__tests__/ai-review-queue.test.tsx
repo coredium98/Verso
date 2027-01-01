@@ -57,8 +57,8 @@ describe("the suggestions and the touch-ups of a folder", () => {
       />,
     );
 
-    // 1. The list shows what was found, and the duplicates show their sharpness
-    expect(await screen.findByText(/Netteté 86\/100/i)).toBeTruthy();
+    // 1. The list shows what was found, and the duplicates show which one is the sharpest
+    expect(await screen.findByText(new RegExp(t.overviewDuplicateSharpest))).toBeTruthy();
     await openTodoRow("suggestions");
     await screen.findByText(fill(t.aiQueueSafeFaces, { count: 1 }));
 

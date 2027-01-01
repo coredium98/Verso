@@ -632,6 +632,11 @@
   font-size: 12px;
 }
 
+.studio-place-online {
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
 .studio-place-option:hover {
   background-color: var(--color-accent);
   color: #ffffff;

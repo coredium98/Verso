@@ -5,12 +5,14 @@ import type { TranslationCatalog } from "../i18n/types";
 import type {
   CopiesToMergeDTO,
   DuplicateScanGroupDTO,
+  DuplicateScanMemberDTO,
   MergePlanDTO,
   UILanguage,
   WrittenDetailDTO,
 } from "../types/domain";
 import { describeCopy, describeDetail } from "../utils/duplicates";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { CompareDialog } from "./CompareDialog";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
@@ -40,6 +42,7 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
   const [included, setIncluded] = useState<Record<string, boolean>>({});
   const [plans, setPlans] = useState<Record<string, MergePlanDTO>>({});
   const [problem, setProblem] = useState<string | null>(null);
+  const [enlarged, setEnlarged] = useState<DuplicateScanMemberDTO | null>(null);
 
   const isAlone = groups.length === 1;
   const merges = groups.map((group) => {
@@ -123,9 +126,19 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
               const { filePath, filename, modifiedAtUnixMs, isRecommendedMaster, details } = copy;
               const isKept = kept.has(filePath);
               return (
-                <label key={filePath} className={`merge-copy ${isKept ? "" : "is-leaving"}`}>
-                  <img src={buildThumbUrl(filePath, 480, { mtime: modifiedAtUnixMs })} alt="" />
-                  <span className="checkbox-label">
+                <div key={filePath} className={`merge-copy ${isKept ? "" : "is-leaving"}`}>
+                  <button
+                    type="button"
+                    className="merge-enlarge"
+                    title={fill(t.duplicatesEnlarge, { name: filename })}
+                    onClick={() => setEnlarged(copy)}
+                  >
+                    <img
+                      src={buildThumbUrl(filePath, 480, { mtime: modifiedAtUnixMs })}
+                      alt={fill(t.duplicatesEnlarge, { name: filename })}
+                    />
+                  </button>
+                  <label className="checkbox-label">
                     <input
                       type="checkbox"
                       aria-label={fill(t.duplicatesKeepPhoto, { name: filename })}
@@ -138,7 +151,7 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
                     <strong className="merge-name" title={filename}>
                       {filename}
                     </strong>
-                  </span>
+                  </label>
                   {isRecommendedMaster && (
                     <span className="merge-best">
                       <SfIcon name="checkmark" size={12} /> {t.overviewDuplicateMasterBadge}
@@ -150,7 +163,7 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
                       {details.map((detail) => describeDetail(detail, language, t)).join(" · ")}
                     </span>
                   )}
-                </label>
+                </div>
               );
             })}
           </div>
@@ -178,14 +191,20 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
                   }
                 />
                 <div className="merge-pictures">
-                  {[best, ...others].map(({ filePath, filename, modifiedAtUnixMs }) => (
-                    <img
-                      key={filePath}
-                      src={buildThumbUrl(filePath, 160, { mtime: modifiedAtUnixMs })}
-                      alt={filename}
-                      title={filename}
-                      className={isIn && !kept.has(filePath) ? "is-leaving" : ""}
-                    />
+                  {[best, ...others].map((copy) => (
+                    <button
+                      key={copy.filePath}
+                      type="button"
+                      className="merge-enlarge"
+                      title={fill(t.duplicatesEnlarge, { name: copy.filename })}
+                      onClick={() => setEnlarged(copy)}
+                    >
+                      <img
+                        src={buildThumbUrl(copy.filePath, 160, { mtime: copy.modifiedAtUnixMs })}
+                        alt={fill(t.duplicatesEnlarge, { name: copy.filename })}
+                        className={isIn && !kept.has(copy.filePath) ? "is-leaving" : ""}
+                      />
+                    </button>
                   ))}
                 </div>
                 <div className="merge-text">
@@ -204,6 +223,15 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
           {problem}
         </p>
       )}
+      {enlarged && (
+        <CompareDialog
+          copies={groups.find(({ members }) => members.includes(enlarged))?.members ?? [enlarged]}
+          first={enlarged.filePath}
+          language={language}
+          t={t}
+          onClose={() => setEnlarged(null)}
+        />
+      )}
       <div className="alert-buttons">
         <button type="button" className="btn" disabled={busy} onClick={onClose}>
           {t.cancelAction}
@@ -217,7 +245,7 @@ export function MergeDialog({ groups, busy, language, t, onConfirm, onClose }: M
         >
           {busy
             ? t.duplicatesMerging
-            : isAlone
+            : isAlone || ready.length === 0
               ? t.duplicatesMergeConfirm
               : fill(t.duplicatesMergeGroupsConfirm, { count: ready.length })}
         </button>
@@ -253,6 +281,11 @@ function MergeResult({ group, plan, answers, busy, language, t, onAnswer }: Merg
   return (
     <div className="merge-result">
       {plan.mayDiffer && <MayDiffer t={t} />}
+      {plan.isExact && (
+        <p className="merge-best">
+          <SfIcon name="checkmark" size={12} /> {t.duplicatesExactCopy}
+        </p>
+      )}
       {plan.questions.map((question) => {
         const { kind } = question[0];
         const title = kind === "date" ? t.duplicatesWhichDate : t.duplicatesWhichPlace;

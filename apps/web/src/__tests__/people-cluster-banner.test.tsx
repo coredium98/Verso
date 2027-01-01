@@ -83,7 +83,7 @@ describe("PeopleClusterBanner", () => {
 
     fireEvent.click(whoPill);
     giveName("Jeanne");
-    fireEvent.click(screen.getByText("Identifier en lot (2)"));
+    fireEvent.click(screen.getByText("Nommer ces photos (2)"));
     await waitFor(() => expect(notices[0]).toContain("Jeanne"));
     expect(await namesOn(opened, "1985/001.jpg")).toEqual(["Jeanne"]);
     expect(await namesOn(opened, "1985/002.jpg")).toEqual(["Jeanne"]);
@@ -155,7 +155,7 @@ describe("PeopleClusterBanner", () => {
     fireEvent.click(screen.getByLabelText("256368 - Mariage - 040 copy.jpg"));
     fireEvent.click(screen.getByLabelText("256368 - Mariage - 047 copy.jpg"));
     giveName("Julie");
-    fireEvent.click(screen.getByText("Identifier en lot (2)"));
+    fireEvent.click(screen.getByText("Nommer ces photos (2)"));
     await waitFor(() => expect(notices).toHaveLength(1));
     for (const file of [first, second]) expect(await namesOn(opened, file)).toEqual(["Julie"]);
     for (const file of copies) expect(await namesOn(opened, file)).toEqual([]);

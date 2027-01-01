@@ -82,6 +82,17 @@ describe("the photos that look the same", () => {
     );
     expect(confirm().disabled).toBe(false);
 
+    // In large, the arrows put one copy in the place of the other. Escape only closes this view.
+    fireEvent.click(dialog().getByAltText(fill(t.duplicatesEnlarge, { name: "soft.jpg" })));
+    const large = within(screen.getByTestId("compare"));
+    large.getByText("soft.jpg");
+    fireEvent.keyDown(large.getByLabelText(t.nextPhotoAction), { key: "ArrowRight" });
+    large.getByText("sharp.jpg");
+    large.getByText(new RegExp(t.overviewDuplicateSharpest));
+    fireEvent.keyDown(large.getByLabelText(t.nextPhotoAction), { key: "Escape" });
+    expect(screen.queryByTestId("compare")).toBeNull();
+    dialog().getByText(t.duplicatesMergeNote);
+
     // Everything, or nothing, leaves no choice to confirm.
     fireEvent.click(keeps("soft.jpg"));
     await waitFor(() => expect(confirm().disabled).toBe(true));
@@ -118,7 +129,7 @@ describe("the photos that look the same", () => {
       dialog().findByText<HTMLButtonElement>(fill(t.duplicatesMergeGroupsConfirm, { count }));
     // These pictures are not copies: nothing leaves before the person says so.
     await waitFor(() => expect(dialog().getAllByText(t.duplicatesMayDiffer)).toHaveLength(2));
-    expect((await confirm(0)).disabled).toBe(true);
+    expect(dialog().getByText<HTMLButtonElement>(t.duplicatesMergeConfirm).disabled).toBe(true);
     for (const group of dialog().getAllByRole("checkbox")) fireEvent.click(group);
     // The group that waits for an answer is not counted.
     expect((await confirm(1)).disabled).toBe(false);

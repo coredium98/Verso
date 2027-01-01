@@ -76,6 +76,30 @@ pub fn parts_of(raw: &str) -> Option<(i32, u32, u32)> {
     Some((year as i32, month.unwrap_or(1), day.unwrap_or(1)))
 }
 
+/// The date of a photo as a person would type it: `1978-07-21`, or `1978-07` and `1978` when Verso
+/// wrote it without the day or the month. `None` for what is no day.
+pub fn known_day(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let (year, month, day) = parts_of(raw).filter(|(year, month, day)| is_day(*year, *month, *day))?;
+    let is_vague = raw.len() < 10 || raw.ends_with("01 12:00:00");
+    Some(match (is_vague, month, day) {
+        (true, 1, 1) => format!("{year:04}"),
+        (true, _, 1) => format!("{year:04}-{month:02}"),
+        _ => format!("{year:04}-{month:02}-{day:02}"),
+    })
+}
+
+/// The same as a person reads it: `14 juillet 1978`, `Juillet 1978` or `1978`.
+pub fn known_day_label(raw: &str, language: &str) -> Option<String> {
+    let day = known_day(raw)?;
+    let (year, month, number) = parts_of(&day)?;
+    Some(match day.len() {
+        4 => day,
+        7 => month_label(year, month, language),
+        _ => day_label(year, month, number, language),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,5 +126,25 @@ mod tests {
         assert_eq!(parts_of("1978:07"), Some((1978, 7, 1)));
         assert_eq!(parts_of("1978"), Some((1978, 1, 1)));
         assert_eq!((parts_of("été"), parts_of("19"), parts_of("")), (None, None, None));
+    }
+
+    #[test]
+    fn a_day_that_nobody_gave_is_not_shown() {
+        for (raw, known) in [
+            ("1985:01:01 12:00:00", "1985"),
+            ("1985:07:01 12:00:00", "1985-07"),
+            ("1985:07:14 12:00:00", "1985-07-14"),
+            // A camera wrote this one.
+            ("1985:01:01 09:30:00", "1985-01-01"),
+            ("1985-01-01", "1985-01-01"),
+            ("1985:07", "1985-07"),
+        ] {
+            assert_eq!(known_day(raw).as_deref(), Some(known), "{raw}");
+        }
+        let label = |raw: &str| known_day_label(raw, "fr").unwrap();
+        assert_eq!(label("1985:01:01 12:00:00"), "1985");
+        assert_eq!(label("1985:07:01 12:00:00"), "Juillet 1985");
+        assert_eq!(label("1985:07:14 12:00:00"), "14 juillet 1985");
+        assert_eq!((known_day("1985:02:31 12:00:00"), known_day("été 1985")), (None, None));
     }
 }

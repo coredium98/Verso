@@ -1,7 +1,7 @@
 //! A caption made of what Verso knows: the scene, the event, the people, the place and the date.
 
 use super::clues::{date_in, event_title};
-use crate::calendar::{day_label, is_day, parts_of};
+use crate::calendar::known_day_label;
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::{search_key, split_extension};
 
@@ -57,9 +57,9 @@ fn with_people(names: &[String], is_english: bool) -> Option<String> {
 
 /// The day of the photo, or else the date that its name or its folder tells.
 fn date_text(photo: &MediaMetadataDTO, language: &str) -> Option<String> {
-    let written = photo.capture_date_raw.as_deref().and_then(parts_of);
-    if let Some((year, month, day)) = written.filter(|(year, month, day)| is_day(*year, *month, *day)) {
-        return Some(day_label(year, month, day, language));
+    let written = photo.capture_date_raw.as_deref().and_then(|raw| known_day_label(raw, language));
+    if written.is_some() {
+        return written;
     }
     let folder = photo.relative_folder.rsplit('/').next().unwrap_or_default();
     let found = date_in(split_extension(&photo.filename).0, true, language).or_else(|| date_in(folder, false, language));
