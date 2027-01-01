@@ -113,6 +113,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           function Test-Verso($folder) {
             $program = Get-ChildItem $folder -Filter *.exe | Where-Object Name -NotLike "unins*"
+            # The check clicks a link through this port. These machines run as administrator, where
+            # WebView2 only reads it in the registry of the machine.
+            $key = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
+            New-Item -Force $key | Out-Null
+            Set-ItemProperty $key $program.Name "--remote-debugging-port=9333"
             node --no-warnings scripts/check-installed-app.mjs $program.FullName
           }
           $setup = Start-Process -Wait -PassThru installers/Verso-Windows-x64-setup.exe "/S"
