@@ -72,6 +72,9 @@ private struct GeneralSettings: View {
                 Text(text.appearanceLight).tag(WatchedFolders.Appearance.light)
                 Text(text.appearanceDark).tag(WatchedFolders.Appearance.dark)
             }
+            AccentColorPicker(chosen: preferences.accentColor, text: text) {
+                model.change("setPreferences", ["accentColor": $0])
+            }
             Picker(text.textSize, selection: Binding {
                 preferences.textScale
             } set: {

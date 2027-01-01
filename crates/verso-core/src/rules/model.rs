@@ -447,6 +447,23 @@ pub enum Appearance {
     Dark,
 }
 
+/// The colour of buttons, selections and links: those that macOS offers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AccentColor {
+    /// The one of macOS. Windows keeps the rose of Verso.
+    #[default]
+    System,
+    Blue,
+    Purple,
+    Pink,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Graphite,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TextScale {
@@ -460,6 +477,7 @@ pub enum TextScale {
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
     pub appearance: Appearance,
+    pub accent_color: AccentColor,
     pub text_scale: TextScale,
     pub high_contrast: bool,
     pub checks_for_updates: bool,
@@ -469,6 +487,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             appearance: Appearance::System,
+            accent_color: AccentColor::System,
             text_scale: TextScale::Normal,
             high_contrast: false,
             checks_for_updates: true,

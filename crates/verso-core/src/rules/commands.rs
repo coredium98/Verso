@@ -3,7 +3,7 @@
 use super::actions::SeriesRequest;
 use super::restore::RestoreRequest;
 use super::inbox::InboxDecision;
-use super::model::{Appearance, FolderRule, TextScale};
+use super::model::{AccentColor, Appearance, FolderRule, TextScale};
 use super::RuleBook;
 use crate::backup::Options;
 use crate::naming::{
@@ -92,6 +92,7 @@ struct SubfolderRequest {
 #[serde(rename_all = "camelCase")]
 struct ChangedPreferences {
     appearance: Option<Appearance>,
+    accent_color: Option<AccentColor>,
     text_scale: Option<TextScale>,
     high_contrast: Option<bool>,
     checks_for_updates: Option<bool>,
@@ -423,6 +424,7 @@ impl RuleBook {
                 self.update(|state| {
                     let kept = &mut state.preferences;
                     kept.appearance = r.appearance.unwrap_or(kept.appearance);
+                    kept.accent_color = r.accent_color.unwrap_or(kept.accent_color);
                     kept.text_scale = r.text_scale.unwrap_or(kept.text_scale);
                     kept.high_contrast = r.high_contrast.unwrap_or(kept.high_contrast);
                     kept.checks_for_updates =

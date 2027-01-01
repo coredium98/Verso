@@ -23,6 +23,7 @@ describe("Preferences", () => {
     const root = document.documentElement;
     applyPreferences({
       appearance: "light",
+      accentColor: "green",
       textScale: "large",
       highContrast: true,
       checksForUpdates: true,
@@ -30,13 +31,17 @@ describe("Preferences", () => {
     expect({ ...root.dataset }).toMatchObject({
       textScale: "large",
       contrast: "high",
+      accent: "green",
     });
     applyPreferences({
       appearance: "system",
+      accentColor: "system",
       textScale: "normal",
       highContrast: false,
       checksForUpdates: true,
     });
     for (const name of ["textScale", "contrast"]) expect(root.dataset[name]).toBeUndefined();
+    // Without a choice, Windows keeps the rose of Verso.
+    expect(root.dataset.accent).toBe("pink");
   });
 });

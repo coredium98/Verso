@@ -2,6 +2,13 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.57.0] - 2027-01-01
+
+### Added
+
+- **Choose the color of Verso** in the settings, on a Mac and on Windows: blue, purple, pink, red, orange, yellow, green or graphite, with the row of discs of System Settings. Buttons, selections, switches and icons change at once. On a Mac, "System" follows the color of the Mac, as before. Windows starts with the rose of Verso.
+- On Windows, every color is darkened where needed, so that each text stays readable, light and dark.
+
 ## [1.56.0] - 2027-01-01
 
 ### Added

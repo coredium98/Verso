@@ -94,6 +94,15 @@ const FILLS = [
   ["text-on-accent", "destructive-fill"],
 ];
 
+/** The colours that the person can choose, as the styles know them. */
+const ACCENTS = [
+  ...new Set(
+    readBlocks().flatMap(
+      ([, selector]) => /^\[data-accent="(\w+)"\]$/.exec(selector)?.slice(1) ?? [],
+    ),
+  ),
+];
+
 function weakPairs(variables: Variables): string[] {
   const color = (name: string) => colorOf(`var(--color-${name})`, variables);
   const weak: string[] = [];
@@ -123,13 +132,21 @@ function weakPairs(variables: Variables): string[] {
 
 describe("Contrast of the colours", () => {
   const themes = [false, true].flatMap((isLight) =>
-    [false, true].map((isHigh) => ({ isLight, isHigh })),
+    [false, true].flatMap((isHigh) => ACCENTS.map((accent) => ({ isLight, isHigh, accent }))),
   );
 
-  it.each(themes)("stays readable (light: $isLight, high: $isHigh)", ({ isLight, isHigh }) => {
-    const attributes = isHigh ? [':root[data-contrast="high"]'] : [];
-    expect(weakPairs(variablesOf(isLight, attributes))).toEqual([]);
+  it("knows every colour of the settings", () => {
+    expect(ACCENTS).toHaveLength(8);
   });
+
+  it.each(themes)(
+    "stays readable in $accent (light: $isLight, high: $isHigh)",
+    ({ isLight, isHigh, accent }) => {
+      const attributes = [`[data-accent="${accent}"]`];
+      if (isHigh) attributes.push(':root[data-contrast="high"]');
+      expect(weakPairs(variablesOf(isLight, attributes))).toEqual([]);
+    },
+  );
 
   it("measures a known pair", () => {
     const [black, white] = ["#000000", "#ffffff"].map((value) => colorOf(value, new Map()));
