@@ -94,7 +94,13 @@ struct PlacesMap: View {
         options.preferredConfiguration = configuration
         let snapshot = try? await MKMapSnapshotter(options: options).start()
         guard !Task.isCancelled else { return }
-        drawing = snapshot.map(Drawing.ready) ?? .failed
+        if let snapshot {
+            drawing = .ready(snapshot)
+        } else if case .ready = drawing {
+            // The connection was lost: the picture that is there is still good.
+        } else {
+            drawing = .failed
+        }
     }
 
     /// The names with the most photos, beside their pins, where there is room for them.

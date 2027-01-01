@@ -10,6 +10,10 @@ All notable changes to Verso are documented in this file.
   - It needs an internet connection. Apple receives the region that the map shows, never your photos.
   - Windows keeps its offline drawing.
 
+### Fixed
+
+- On a Mac, a sheet opened from the overview, such as the birth years, closed by itself when the folder became empty or could no longer be read. It now stays until you close it or choose another folder.
+
 ## [1.47.0] - 2026-12-31
 
 ### Added

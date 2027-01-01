@@ -377,8 +377,8 @@ extension AppText {
     var tryAgain: String { text("Try Again", "Réessayer") }
     var mapNote: String {
         text(
-            "Apple receives the region on the screen to draw the map, never your photos.",
-            "Apple reçoit la région affichée pour dessiner la carte, jamais vos photos."
+            "Map from Apple Maps. Apple receives the region it shows, never your photos.",
+            "Carte de Plans, d'Apple. Apple reçoit la région affichée, jamais vos photos."
         )
     }
     var duplicates: String { text("Pictures That Look the Same", "Images qui se ressemblent") }

@@ -206,6 +206,38 @@ struct OverviewTests {
         }
     }
 
+    @Test("The large map stays open while the folder changes under it")
+    func keepsLargeMap() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            func locate(_ name: String, _ latitude: Double) async {
+                _ = await archive.daemon.photos.apply(.init(
+                    filePaths: [archive.path(name)],
+                    patch: MediaMetadataPatch(gps: .init(latitude: latitude, longitude: -71.2)), undoGroupID: nil
+                ))
+            }
+            let overview = try showOverview(of: archive)
+            await locate("a.jpg", 46.8)
+            try await until { overview.summary?.map.count == 1 }
+            overview.sheet = .map
+            let window = try #require(archive.controller.window)
+            try await until { window.attachedSheet != nil }
+            let map = window.attachedSheet
+
+            await locate("b.jpg", 48.1)
+            try await until { overview.summary?.map.count == 2 }
+            #expect(window.attachedSheet === map)
+
+            for name in ["a.jpg", "b.jpg"] { try FileManager.default.removeItem(atPath: archive.path(name)) }
+            archive.browser.reload()
+            try await until { overview.summary?.photoCount == 0 && !archive.browser.isLoading }
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(window.attachedSheet === map && overview.sheet != nil)
+
+            overview.sheet = nil
+            try await until { window.attachedSheet == nil }
+        }
+    }
+
     @Test("The map holds all the places, near the poles and far from each other too")
     func framesPlaces() throws {
         func spots(_ places: [(Double, Double)]) throws -> [FolderSummary.Spot] {
