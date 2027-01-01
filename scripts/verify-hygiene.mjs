@@ -4,6 +4,7 @@
  *
  * Mechanically forbids test mocks, spies, stubs, route interceptors, fake drivers,
  * committed `.DS_Store` files, committed AI models, and SemVer version drift across all 5 package manifests.
+ * In the Mac app, it also forbids new web pages and icons that are not symbols of Apple.
  */
 
 import fs from "node:fs";
@@ -42,6 +43,28 @@ const FORBIDDEN_MOCK_PATTERNS = [
  */
 const REAL_ENGINE = path.join("apps", "web", "src", "__tests__", "archive.ts");
 const STAND_IN_ENGINE = /\bpostMessage\s*[:(]|__TAURI_INTERNALS__\s*=|\bmessageHandlers\s*:/;
+
+/**
+ * The Mac app is becoming native, one screen at a time (docs/adr/0004-native-mac-interface.md).
+ * Only these files may still use a web page. A file leaves the list with its web page and never
+ * comes back. When the list is empty, the Mac app has no web page.
+ */
+const MAC_SOURCES = path.join("apps", "desktop-macos", "Sources");
+const WEB_LEFT_ON_MAC = new Set(
+  [
+    "VersoApp/BridgeRouter.swift",
+    "VersoApp/WebSheets.swift",
+    "VersoApp/WebWindowController.swift",
+    "VersoSystem/Window/VersoAssetSchemeHandler.swift",
+    "VersoSystem/Window/VersoWebView.swift",
+  ].map((file) => path.join(MAC_SOURCES, ...file.split("/"))),
+);
+const WEB_PAGE = /\bimport\s+(\w+\s+)?(WebKit|JavaScriptCore)\b|\bWK[A-Z]\w+|\bWebPage\b/;
+
+/** Every icon of the Mac app is a symbol of Apple, named in this file only. */
+const MAC_SYMBOLS = path.join(MAC_SOURCES, "VersoApp", "Symbol.swift");
+const OTHER_ICON =
+  /\bsystem(SymbolName|Name|Image)\s*:|\bNSImage\(\s*(named|resource|contentsOf\w*|byReferencing\w*|size|data)\s*:|\b(NS)?Image\(\s*(\.|")|\bImage\(\s*decorative\s*:/;
 
 function walk(dir) {
   const results = [];
@@ -90,6 +113,20 @@ for (const file of allFiles) {
 
   const content = fs.readFileSync(file, "utf8");
   const lines = content.split("\n");
+  if (rel.startsWith(MAC_SOURCES + path.sep)) {
+    const code = lines.map((line) => line.replace(/^\s*\/\/.*|\s\/\/ .*/, ""));
+    const webLine = code.findIndex((line) => WEB_PAGE.test(line));
+    if (webLine >= 0 && !WEB_LEFT_ON_MAC.has(rel)) {
+      violations.push(`${rel}:${webLine + 1}: a web page in the Mac app; use AppKit or SwiftUI`);
+    } else if (webLine < 0 && WEB_LEFT_ON_MAC.has(rel)) {
+      violations.push(`${rel}: has no web page anymore; remove it from WEB_LEFT_ON_MAC`);
+    }
+    code.forEach((line, idx) => {
+      if (rel !== MAC_SYMBOLS && OTHER_ICON.test(line)) {
+        violations.push(`${rel}:${idx + 1}: an icon outside Symbol.swift; use a symbol of Apple`);
+      }
+    });
+  }
   if (rel.includes(`${path.sep}__tests__${path.sep}`) && rel !== REAL_ENGINE) {
     lines.forEach((line, idx) => {
       if (STAND_IN_ENGINE.test(line)) {
@@ -136,6 +173,12 @@ for (const [label, ver] of [
   }
 }
 
+for (const file of WEB_LEFT_ON_MAC) {
+  if (!fs.existsSync(path.join(ROOT, file))) {
+    violations.push(`${file}: is gone; remove it from WEB_LEFT_ON_MAC`);
+  }
+}
+
 if (violations.length > 0) {
   console.error("Verso hygiene & zero-mock check failed:");
   for (const v of violations) {
@@ -146,4 +189,7 @@ if (violations.length > 0) {
 
 console.log(
   `Verified ${allFiles.length} files: 0 mocks, 0 .DS_Store files, and SemVer v${rootVersion} synchronized across all 5 manifests.`,
+);
+console.log(
+  `Mac app: every icon is a symbol of Apple, and ${WEB_LEFT_ON_MAC.size} files still use a web page.`,
 );

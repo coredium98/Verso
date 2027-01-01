@@ -1,0 +1,55 @@
+import AppKit
+import SwiftUI
+
+/// Every icon of the app: a symbol of Apple, by its name in SF Symbols.
+///
+/// This is the only file that gives the name of a symbol to macOS. A test compares the list with
+/// the one of macOS, and `npm run hygiene` refuses an icon that comes from anywhere else.
+enum Symbol: String, CaseIterable {
+    case arrowClockwise = "arrow.clockwise"
+    case arrowDownCircle = "arrow.down.circle"
+    case arrowUturnBackward = "arrow.uturn.backward"
+    case calendar
+    case checkmarkCircleFill = "checkmark.circle.fill"
+    case ellipsisCircle = "ellipsis.circle"
+    case exclamationmarkTriangleFill = "exclamationmark.triangle.fill"
+    case externaldriveBadgeXmark = "externaldrive.badge.xmark"
+    case folder
+    case gearshape
+    case handRaised = "hand.raised"
+    case heartFill = "heart.fill"
+    case icloudAndArrowDown = "icloud.and.arrow.down"
+    case lineHorizontalDecrease = "line.3.horizontal.decrease"
+    case listBullet = "list.bullet"
+    case lock
+    case lockShield = "lock.shield"
+    case magnifyingglass
+    case mappinAndEllipse = "mappin.and.ellipse"
+    case pauseFill = "pause.fill"
+    case pencil
+    case person
+    case photo
+    case photoOnRectangle = "photo.on.rectangle"
+    case photoStack = "photo.stack"
+    case playFill = "play.fill"
+    case plus
+    case rectangleStack = "rectangle.stack"
+    case sidebarTrailing = "sidebar.trailing"
+    case sparkles
+    case squareGrid = "square.grid.2x2"
+    case starFill = "star.fill"
+    case xmark
+
+    /// `label` is what VoiceOver says, when no text next to the icon says it.
+    func image(_ label: String? = nil) -> NSImage? {
+        NSImage(systemSymbolName: rawValue, accessibilityDescription: label)
+    }
+}
+
+extension Image {
+    init(symbol: Symbol) { self.init(systemName: symbol.rawValue) }
+}
+
+extension Label where Title == Text, Icon == Image {
+    init(_ title: String, symbol: Symbol) { self.init(title, systemImage: symbol.rawValue) }
+}

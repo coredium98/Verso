@@ -100,7 +100,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
             let group = NSToolbarItemGroup(
                 itemIdentifier: identifier,
                 images: layouts.compactMap {
-                    NSImage(systemSymbolName: $0.symbol, accessibilityDescription: $0.title(text))
+                    $0.symbol.image($0.title(text))
                 },
                 selectionMode: .selectOne,
                 labels: layouts.map { $0.title(text) },
@@ -114,27 +114,25 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.label = text.filterAndSort
             item.toolTip = text.filterAndSort
-            item.image = NSImage(
-                systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: text.filterAndSort
-            )
+            item.image = Symbol.lineHorizontalDecrease.image(text.filterAndSort)
             item.menu.delegate = photoOptions
             return item
         case Item.search:
             return photoSearch.makeItem(identifier, text: text)
         case Item.scan:
-            return button(identifier, text.scan, text.scanHint, "arrow.clockwise", #selector(scan))
+            return button(identifier, text.scan, text.scanHint, .arrowClockwise, #selector(scan))
         case Item.undo:
-            return button(identifier, text.undo, text.undoLastAction, "arrow.uturn.backward", #selector(undo))
+            return button(identifier, text.undo, text.undoLastAction, .arrowUturnBackward, #selector(undo))
         case Item.actions:
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.label = text.folderActions
             item.toolTip = text.folderActionsHint
-            item.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: text.folderActionsHint)
+            item.image = Symbol.ellipsisCircle.image(text.folderActionsHint)
             item.menu.delegate = folderMenu
             return item
         case Item.inspector:
             let hint = model.isInspectorVisible ? text.hideInspector : text.showInspector
-            return button(identifier, text.inspector, hint, "sidebar.trailing", #selector(toggleInspector))
+            return button(identifier, text.inspector, hint, .sidebarTrailing, #selector(toggleInspector))
         default:
             return nil
         }
@@ -144,14 +142,14 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         _ identifier: NSToolbarItem.Identifier,
         _ label: String,
         _ hint: String,
-        _ symbol: String,
+        _ symbol: Symbol,
         _ action: Selector
     ) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: identifier)
         item.label = label
         item.paletteLabel = label
         item.toolTip = hint
-        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        item.image = symbol.image(label)
         item.isBordered = true
         item.target = self
         item.action = action
@@ -192,10 +190,10 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
 }
 
 extension PhotoBrowser.Layout {
-    var symbol: String {
+    var symbol: Symbol {
         switch self {
-        case .grid: "square.grid.2x2"
-        case .list: "list.bullet"
+        case .grid: .squareGrid
+        case .list: .listBullet
         }
     }
 

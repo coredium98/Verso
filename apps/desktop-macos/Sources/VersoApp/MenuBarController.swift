@@ -38,13 +38,14 @@ final class MenuBarController: NSObject {
 
     private func configureStatusButton() {
         guard let button = statusItem?.button else { return }
-        button.image = makeMenuBarIcon(isPaused: state.isGloballyPaused)
-        button.imagePosition = .imageLeading
+        button.image = Symbol.photoStack.image("Verso")
         button.toolTip = "Verso"
+        updateStatusAppearance()
     }
 
     private func updateStatusAppearance() {
-        statusItem?.button?.image = makeMenuBarIcon(isPaused: state.isGloballyPaused)
+        // macOS dims the icon of an app that is paused.
+        statusItem?.button?.appearsDisabled = state.isGloballyPaused
     }
 
     private func rebuildMenu() {
@@ -126,40 +127,5 @@ final class MenuBarController: NSObject {
 
     @objc private func handleQuit() {
         NSApp.terminate(nil)
-    }
-
-    private func makeMenuBarIcon(isPaused: Bool) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let frameRect = rect.insetBy(dx: 2.5, dy: 2.5)
-            let path = NSBezierPath(roundedRect: frameRect, xRadius: 3, yRadius: 3)
-            path.lineWidth = 1.5
-            NSColor.labelColor.withAlphaComponent(isPaused ? 0.45 : 1.0).setStroke()
-            path.stroke()
-
-            if isPaused {
-                let leftBar = NSBezierPath(rect: NSRect(x: 7.0, y: 6.2, width: 1.5, height: 5.6))
-                let rightBar = NSBezierPath(rect: NSRect(x: 9.7, y: 6.2, width: 1.5, height: 5.6))
-                NSColor.labelColor.withAlphaComponent(0.55).setFill()
-                leftBar.fill()
-                rightBar.fill()
-            } else {
-                let fold = NSBezierPath()
-                fold.move(to: NSPoint(x: frameRect.maxX - 4.2, y: frameRect.maxY))
-                fold.line(to: NSPoint(x: frameRect.maxX, y: frameRect.maxY - 4.2))
-                fold.line(to: NSPoint(x: frameRect.maxX - 4.2, y: frameRect.maxY - 4.2))
-                fold.close()
-                NSColor.labelColor.setFill()
-                fold.fill()
-
-                let line1 = NSBezierPath(roundedRect: NSRect(x: 5.2, y: 8.4, width: 5.2, height: 1.4), xRadius: 0.7, yRadius: 0.7)
-                let line2 = NSBezierPath(roundedRect: NSRect(x: 5.2, y: 5.6, width: 7.6, height: 1.4), xRadius: 0.7, yRadius: 0.7)
-                line1.fill()
-                line2.fill()
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 }

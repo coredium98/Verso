@@ -18,7 +18,7 @@ struct SidebarView: View {
                     ForEach(model.albums) { album in
                         SidebarLabel(
                             item: album,
-                            symbol: album.isSmart == true ? "gearshape" : "rectangle.stack",
+                            symbol: album.isSmart == true ? .gearshape : .rectangleStack,
                             actions: actions
                         )
                     }
@@ -65,7 +65,7 @@ private struct FolderRow: View {
     let actions: SidebarActions
 
     var body: some View {
-        let label = SidebarLabel(item: folder, symbol: "folder", actions: actions)
+        let label = SidebarLabel(item: folder, symbol: .folder, actions: actions)
         if folder.children.isEmpty {
             label
         } else {
@@ -94,11 +94,11 @@ private struct FolderRow: View {
 
 private struct SidebarLabel: View {
     let item: SidebarFolder
-    let symbol: String
+    let symbol: Symbol
     let actions: SidebarActions
 
     var body: some View {
-        Label(item.name, systemImage: symbol)
+        Label(item.name, symbol: symbol)
             .badge(item.detail.isEmpty ? nil : Text(item.detail))
             .foregroundStyle(item.isPaused ? .secondary : .primary)
             .help(item.relativePath ?? item.name)
@@ -139,20 +139,20 @@ private struct SidebarFooter: View {
                     .controlSize(.small)
                     button(
                         analysis.isPaused ? model.text.resumeAnalysis : model.text.pauseAnalysis,
-                        symbol: analysis.isPaused ? "play.fill" : "pause.fill",
+                        symbol: analysis.isPaused ? .playFill : .pauseFill,
                         action: actions.toggleAnalysis
                     )
                 }
             }
             HStack {
-                button(model.text.addFolder, symbol: "plus", action: actions.addFolder)
+                button(model.text.addFolder, symbol: .plus, action: actions.addFolder)
                 Text(model.isWatchingPaused ? model.text.watchingPaused : model.text.watching)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
                 button(
                     model.isWatchingPaused ? model.text.resumeWatching : model.text.pauseWatching,
-                    symbol: model.isWatchingPaused ? "play.fill" : "pause.fill",
+                    symbol: model.isWatchingPaused ? .playFill : .pauseFill,
                     action: actions.toggleWatching
                 )
             }
@@ -161,8 +161,8 @@ private struct SidebarFooter: View {
         .padding(12)
     }
 
-    private func button(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: symbol, action: action)
+    private func button(_ title: String, symbol: Symbol, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, symbol: symbol) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .help(title)

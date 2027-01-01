@@ -2,6 +2,17 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.44.1] - 2026-12-31
+
+### Changed
+
+- On a Mac, the icon of the menu bar is now a symbol of Apple, which macOS dims while Verso is paused. Before, it was drawn by Verso.
+
+### Tests
+
+- Every icon of the native Mac screens is a symbol of Apple, in one list (`Symbol.swift`). A test compares the list with the one of macOS, and checks that each symbol exists on macOS 14.
+- `npm run hygiene` refuses a new web page in the Mac app, and an icon that is not a symbol of Apple. It counts the files that still use a web page: 5.
+
 ## [1.44.0] - 2026-12-31
 
 ### Added

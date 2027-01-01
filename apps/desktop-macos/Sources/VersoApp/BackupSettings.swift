@@ -67,7 +67,7 @@ struct BackupSettings: View {
                     Label {
                         Text(restored).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     } icon: {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Image(symbol: .checkmarkCircleFill).foregroundStyle(.green)
                     }
                 }
                 ForEach(backup.notices, id: \.self, content: notice)
@@ -107,7 +107,7 @@ struct BackupSettings: View {
     @ViewBuilder private func waiting(_ backup: BackupStatus) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !backup.isConnected {
-                Label(text.backupDisconnected, systemImage: "externaldrive.badge.xmark")
+                Label(text.backupDisconnected, symbol: .externaldriveBadgeXmark)
             }
             Text(backup.completionDate.map { text.backupDone($0, count: backup.safeCount) } ?? text.backupNever)
                 .foregroundStyle(.secondary)
@@ -146,7 +146,7 @@ struct BackupSettings: View {
         let title = Label {
             Text(notice.text).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            Image(symbol: .exclamationmarkTriangleFill).foregroundStyle(.yellow)
         }
         if notice.files.isEmpty {
             title

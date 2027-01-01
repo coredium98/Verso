@@ -76,7 +76,7 @@ struct RestoreSheet: View {
 
     @ViewBuilder private var found: some View {
         if let problem {
-            Label(problem, systemImage: "exclamationmark.triangle.fill")
+            Label(problem, symbol: .exclamationmarkTriangleFill)
         } else if let lost {
             if lost.moments.isEmpty {
                 Text(text.restoreNothing)
