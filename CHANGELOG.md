@@ -16,7 +16,6 @@ All notable changes to Verso are documented in this file.
 - A date that is only a year stays a year: "1985", no longer "January 1, 1985", in the grid, the merge, the captions and the PDF album.
 - "Sharpness 88/100" is replaced by "the sharpest", on the one copy that stands out.
 - On Windows, the texts count properly ("1 photo", "2 photos", no more "photo(s)"), large numbers are separated ("12,345"), and technical words such as EXIF, OCR or index are gone from the screens.
-
 - On Windows, small icons say which details a photo already has (date, place, people, story), instead of green and grey dots that needed good color vision.
 - On Windows, the places that were found are written in full, so that two with the same name can be told apart.
 
