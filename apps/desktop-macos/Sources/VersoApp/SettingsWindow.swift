@@ -31,6 +31,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         Task { await model.readStatistics() }
         Task { await model.followBackup() }
         Task { await model.readContacts() }
+        Task { await model.describer.read() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -145,6 +146,7 @@ final class SettingsModel {
         readAccess()
     }
 
+    var describer: Describer { daemon.describer }
     var text: AppText { AppText(language: state.uiLanguage) }
 
     func change(_ command: String, _ payload: some Encodable & Sendable) {

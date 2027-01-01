@@ -9,3 +9,4 @@ cd "${ROOT_DIR}"
 export MACOSX_DEPLOYMENT_TARGET=14.0
 cargo build --release --locked -p verso-ffi
 node scripts/fetch-exiftool.mjs macos
+node scripts/fetch-describer.mjs macos

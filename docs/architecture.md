@@ -144,6 +144,17 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 - A new recording replaces the older one, which goes to the trash. Nothing is recorded while the originals are protected, or when several photos are selected.
 - Exports do not contain the voice.
 
+## The description of a photo
+
+`crates/verso-core/src/describer/` proposes a sentence about a photo, with Qwen3.5-4B, on both systems. [Study 11](../research/11-photo-descriptions/README.md) says why this model.
+
+- `engine.rs` runs `llama-mtmd-cli` of llama.cpp once for each photo, without any connection, so its 6 GB of memory are free again after each answer. `scripts/fetch-describer.mjs` fetches this program with its checksum. It is in `Contents/Helpers` on the Mac and in `describer` beside the program on Windows, where it uses the graphics card through Vulkan when there is one.
+- `download.rs` gets the two files of the model (3.4 GB) from Hugging Face, at a fixed version, only when the person asks. It continues an interrupted download, checks the free space first and the SHA-256 at the end. The files are in `describer`, beside the settings on a Mac and in the local folder of the app on Windows, which a company does not copy to other computers.
+- `caption.rs` gives the model the names and the place that the photo already has, or that were just typed. It refuses an answer with a number or a name that it did not give, then asks once more with the refused words. The date stays in its own field. The name of the folder is left out on purpose: with it, the model saw a family in an empty dining room.
+- `describePhoto` also answers with the caption that the photo has and the description after it. `DescriptionRow` in `Describer.swift` and `PhotoDescriber.tsx` offer both, and write nothing by themselves.
+- The latest request wins. Another photo, or **Stop**, ends the program at once.
+- The tests start the real program, and download from a server on the same computer. They never use the network, so no test runs the model itself: `scripts/check-installed-app.mjs --describe` does it on Windows, when the release workflow is started by hand.
+
 ## The backup
 
 `crates/verso-core/src/backup/` keeps a second copy of the watched folders in `Verso Backup`, in the folder that the person chose. Both apps share it. Each one only has its own folder chooser and its own screen: `BackupSettings.swift` on the Mac, `BackupSettings.tsx` on Windows.

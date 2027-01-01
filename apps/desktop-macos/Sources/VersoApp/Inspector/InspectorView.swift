@@ -385,6 +385,7 @@ private struct StorySection: View {
             } else if let found = inspector.proposedCaption {
                 proposal(found, text.suggestedCaption)
             }
+            DescriptionRow(inspector: inspector, describer: inspector.describer, text: text)
         } header: {
             Text(text.story)
         } footer: {

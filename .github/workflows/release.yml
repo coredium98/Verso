@@ -84,6 +84,9 @@ jobs:
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs windows
 
+      - name: Fetch the program that describes photos
+        run: node scripts/fetch-describer.mjs windows
+
       - name: Fetch the bundled local models
         run: node scripts/fetch-local-models.mjs windows
 
@@ -107,22 +110,23 @@ jobs:
       # A release only takes installers that passed this step.
       - name: Install Verso and check that it reads a photo
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          function Test-Verso($folder) {
+          function Test-Verso($folder, [string[]]$options = @()) {
             $program = Get-ChildItem $folder -Filter *.exe | Where-Object Name -NotLike "unins*"
             # The check clicks a link through this port. These machines run as administrator, where
             # WebView2 only reads it in the registry of the machine.
             $key = "HKLM:/SOFTWARE/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
             New-Item -Force $key | Out-Null
             Set-ItemProperty $key $program.Name "--remote-debugging-port=9333"
-            node --no-warnings scripts/check-installed-app.mjs $program.FullName
+            node --no-warnings scripts/check-installed-app.mjs $program.FullName @options
           }
           $setup = Start-Process -Wait -PassThru installers/Verso-Windows-x64-setup.exe "/S"
           if ($setup.ExitCode -ne 0) { throw "The installer stopped with $($setup.ExitCode)" }
-          Test-Verso "$env:LOCALAPPDATA/Verso"
+          # A trial by hand also downloads the model that describes photos. A release does not wait for it.
+          Test-Verso "$env:LOCALAPPDATA/Verso" @(if (!$env:TAG) { "--describe" })
           Start-Process -Wait "$env:LOCALAPPDATA/Verso/uninstall.exe" "/S"
           if (Test-Path "$env:LOCALAPPDATA/Verso/local-models") { throw "Verso was not removed" }
           $msi = Resolve-Path installers/Verso-Windows-x64.msi

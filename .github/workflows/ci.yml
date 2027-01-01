@@ -91,13 +91,16 @@ jobs:
       - name: Fetch the bundled ExifTool
         run: node scripts/fetch-exiftool.mjs
 
+      - name: Fetch the program that describes photos
+        run: node scripts/fetch-describer.mjs
+
       - name: Cache the local models
         uses: actions/cache@v6
         with:
           path: |
             .cache/local-models/macos
             .cache/local-models/windows
-          key: local-models-${{ runner.os }}-${{ hashFiles('scripts/fetch-local-models.mjs', 'third-party/local-models/**') }}
+          key: local-models-${{ runner.os }}-${{ hashFiles('scripts/fetch-local-models.mjs', 'scripts/lib/**', 'third-party/local-models/**') }}
 
       - name: Fetch the bundled local models
         run: node scripts/fetch-local-models.mjs

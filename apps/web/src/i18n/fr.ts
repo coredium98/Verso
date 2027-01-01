@@ -594,6 +594,23 @@ export const frCatalog: TranslationCatalog = {
   contactsAdded: "Nouveaux dans ce fichier : {count}",
   contactsBirthYears: "Avec une année de naissance : {count}",
   contactsForget: "Retirer",
+  describerLabel: "Description des photos",
+  describerNote:
+    "Un modèle libre, Qwen3.5, propose une phrase sur une photo, et vous décidez. Il prend {size} et travaille sur cet ordinateur : aucune photo n'est envoyée.",
+  describerDownload: "Télécharger",
+  describerContinue: "Continuer",
+  describerRemove: "Retirer",
+  describerStop: "Arrêter",
+  describerProgress: "{done} sur {total}",
+  describerButton: "Décrire la photo",
+  describerWorking: "Verso regarde la photo…",
+  describerProposal: "Description proposée :",
+  describerAddAfter: "Ajouter à la suite",
+  describerReplace: "Remplacer",
+  describerNothing: "Verso n'a rien d'assez sûr à proposer.",
+  describerQuestion: "Télécharger le modèle qui décrit les photos ?",
+  describerQuestionNote:
+    "Qwen3.5 vient du site Hugging Face et prend {size} sur cet ordinateur. Vos photos n'en sortent jamais. Vous pourrez retirer le modèle dans les réglages.",
   backupLabel: "Sauvegarde sur un autre disque",
   backupNote:
     "Une deuxième copie des dossiers surveillés, comparée aux originaux et tenue à jour. Rien n'y est jamais effacé. Les photothèques d'autres apps ne sont pas copiées.",

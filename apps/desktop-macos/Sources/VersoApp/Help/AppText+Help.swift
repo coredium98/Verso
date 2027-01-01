@@ -48,6 +48,10 @@ extension AppText {
                         "Dans l'inspecteur, écrivez la date comme vous la diriez : juillet 1978, ou vers 1965."
                     ),
                     text(
+                        "Click \(describePhoto) to get a sentence for the story. Read it before you use it: Verso can be wrong.",
+                        "Cliquez sur \(describePhoto) pour obtenir une phrase pour l'histoire. Lisez-la avant de l'utiliser : Verso peut se tromper."
+                    ),
+                    text(
                         "What Verso suggests is never saved before you accept it.",
                         "Ce que Verso suggère n'est jamais enregistré avant que vous l'acceptiez."
                     ),

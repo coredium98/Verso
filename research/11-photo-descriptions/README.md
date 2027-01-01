@@ -2,7 +2,7 @@
 
 Can a model that stays on the computer write a caption in French, and use what Verso already knows about the photo? Number 10 is kept for the study on family photos.
 
-**A first look, on 2027-01-01, not an exam.** Nothing was decided before, one reader (the agent who wrote the scripts) judged the answers, and nothing is in the app.
+**A first look, on 2027-01-01, not an exam.** Nothing was decided before, one reader (the agent who wrote the scripts) judged the answers. Qwen3.5-4B is in Verso since 1.56.0: see [below](#in-verso).
 
 ## What was compared
 
@@ -36,6 +36,18 @@ Without a graphics card, with 4 threads of the same Mac, Qwen3.5-4B takes 13 to 
 - **Instructions in French made things worse**, with the date left out: with facts, Apple 3 / 2 / 7, Qwen 6 / 3 / 3, CapRL 8 / 1 / 3, MiniCPM 1 / 3 / 8. Apple added first names that nobody gave, and two models put a family in an empty dining room. These two changes were made together, so their effects cannot be told apart.
 
 So a caption should be a proposal that a person accepts, Verso should write the date itself, and it should refuse an answer that holds a name or a number that it did not give.
+
+## In Verso
+
+Trials on a few of the same photos, while the feature was written, changed the instructions. They were not graded, so they are only observations.
+
+- **The event is not given any more.** An empty dining room with the event "Famille Tremblay" got a family that poses. Said to be only a hint, the event was ignored. The people and the place are still given.
+- **The date is not given either**: Verso has its own field for it.
+- **At most 25 words.** Longer answers held more mistakes, and one photo lost both of its tries to them.
+- Names and numbers that were not given are refused, then the model tries once more with the refused words. "Corvette" became "classic car".
+- On the same Mac, an answer takes 5 to 8 seconds, and 12 while other photos are analyzed. No ordinary PC was tried.
+
+A false thing without a name or a number, such as a baby who is not there, is not caught: the person must read the sentence.
 
 ## Limits
 

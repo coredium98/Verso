@@ -3,7 +3,7 @@
 dev:
 	npm run dev
 
-# Rust core linked by the Swift app, and the bundled ExifTool.
+# Rust core linked by the Swift app, with the bundled ExifTool and llama.cpp.
 core:
 	./scripts/build-core.sh
 

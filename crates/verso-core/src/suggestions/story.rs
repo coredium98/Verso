@@ -67,8 +67,8 @@ impl SpokenStory {
     }
 }
 
-/// `None` when the story says all that the caption said.
-fn completed(caption: &str, story: &str) -> Option<String> {
+/// A caption with what a story adds to it. `None` when the story says all that the caption said.
+pub(crate) fn completed(caption: &str, story: &str) -> Option<String> {
     let known = words(caption);
     if caption.is_empty() || words(story).contains(&known) {
         return None;

@@ -764,6 +764,24 @@ export interface SpokenStoryDTO {
   completedCaption: string | null;
 }
 
+/** The model that describes photos. The person downloads it, and can give its space back. */
+export interface DescriberStatusDTO {
+  isAvailable: boolean;
+  isInstalled: boolean;
+  isDownloading: boolean;
+  sizeBytes: number;
+  downloadedBytes: number;
+  /** Why the last download ended too early, in the language of the person. */
+  problem: string | null;
+}
+
+/** What Verso proposes about a photo. Nothing when it is not sure enough. */
+export interface PhotoDescriptionDTO {
+  caption: string | null;
+  /** The caption that the photo already has, with the description after it. */
+  completedCaption: string | null;
+}
+
 /** The recording beside a photo. */
 export interface PhotoVoiceDTO {
   path: string | null;

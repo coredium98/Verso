@@ -13,6 +13,7 @@ import type {
   UILanguage,
 } from "../../types/domain";
 import { commonRating, type StarsChange } from "../../utils/rating";
+import { isLocalPhoto } from "../../utils/photoFields";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
 import { StarRating } from "../StarRating";
@@ -20,6 +21,7 @@ import { CurrentDetailsCard } from "./CurrentDetailsCard";
 import { describeSelection } from "./currentDetails";
 import { DateCard } from "./DateCard";
 import { PeopleStoryCard } from "./PeopleStoryCard";
+import { PhotoDescriber } from "./PhotoDescriber";
 import { PhotoTools } from "./PhotoTools";
 import { PlaceCard } from "./PlaceCard";
 import { SuggestionRow } from "./SuggestionRow";
@@ -257,7 +259,18 @@ export function StudioInspector({
         knownPeople={knownPeople}
         t={t}
         onDismiss={onDismiss}
-      />
+      >
+        {single && isLocalPhoto(single) && (
+          <PhotoDescriber
+            key={single.filePath}
+            photo={single}
+            draft={draft}
+            language={language}
+            t={t}
+            onError={onError}
+          />
+        )}
+      </PeopleStoryCard>
 
       {count > 1 && <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>}
 

@@ -581,6 +581,23 @@ export const enCatalog: TranslationCatalog = {
   contactsAdded: "New in this file: {count}",
   contactsBirthYears: "With a birth year: {count}",
   contactsForget: "Remove",
+  describerLabel: "Photo descriptions",
+  describerNote:
+    "An open model, Qwen3.5, proposes a sentence about a photo, and you decide. It takes {size} and runs on this computer: no photo is sent.",
+  describerDownload: "Download",
+  describerContinue: "Continue",
+  describerRemove: "Remove",
+  describerStop: "Stop",
+  describerProgress: "{done} of {total}",
+  describerButton: "Describe the photo",
+  describerWorking: "Looking at the photo…",
+  describerProposal: "Proposed description:",
+  describerAddAfter: "Add after",
+  describerReplace: "Replace",
+  describerNothing: "Verso has nothing sure enough to propose.",
+  describerQuestion: "Download the model that describes photos?",
+  describerQuestionNote:
+    "Qwen3.5 comes from the site Hugging Face and takes {size} on this computer. Your photos never leave it. You can remove the model in the settings.",
   backupLabel: "Backup on another disk",
   backupNote:
     "A second copy of the watched folders, compared with the originals and kept up to date. Nothing in it is ever deleted. The libraries of other apps are not copied.",

@@ -9,6 +9,7 @@ import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/do
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { BackupSettings } from "./BackupSettings";
 import { ContactSettings } from "./ContactSettings";
+import { DescriberSettings } from "./DescriberSettings";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
@@ -325,6 +326,7 @@ export function SettingsModal({
                 </span>
               </button>
             </div>
+            <DescriberSettings t={t} language={language} />
             <ContactSettings t={t} language={language} />
           </div>
         </section>

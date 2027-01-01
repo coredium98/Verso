@@ -10,6 +10,7 @@ mod backup;
 mod batch;
 mod commands;
 mod contacts;
+mod describe;
 mod drafts;
 mod family_answers;
 mod files;
@@ -48,6 +49,7 @@ pub use timestamp::{iso_timestamp, now as iso_now, now_ms, unique_id};
 
 use crate::backup::Backup;
 use crate::contacts::Contacts;
+use crate::describer::Describer;
 use crate::naming::{same_name, MediaFilterMode, RuleTargetMode};
 use crate::photo_library::PhotoLibrary;
 use crate::questionnaire::Questionnaires;
@@ -77,6 +79,7 @@ pub struct RuleBook {
     contacts: Contacts,
     questionnaires: Questionnaires,
     drafts: Drafts,
+    describer: Arc<Describer>,
     looks: find_photo::KnownLooks,
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
@@ -97,11 +100,22 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl RuleBook {
     pub fn new(state_file: Option<PathBuf>, library: Arc<PhotoLibrary>, language: &str) -> Self {
+        Self::with_programs(state_file, library, language, &[])
+    }
+
+    /// `programs` are more folders where the programs that come with Verso can be.
+    pub fn with_programs(
+        state_file: Option<PathBuf>,
+        library: Arc<PhotoLibrary>,
+        language: &str,
+        programs: &[PathBuf],
+    ) -> Self {
         let beside = |name: &str| state_file.as_ref().map(|file| file.with_file_name(name));
         let backup = Arc::new(Backup::new(beside("photo-backup.json")));
         let contacts = Contacts::new(beside("contacts.json"));
         let questionnaires = Questionnaires::new(beside("questionnaires.json"));
         let drafts = Drafts::new(beside("photo-drafts.json"));
+        let describer = Arc::new(Describer::new(beside("describer").map(describe::local_folder), programs));
         let store = state_file.map(StateStore::new);
         let loaded: Option<AppState> = store.as_ref().and_then(StateStore::load);
         let mut state = loaded.unwrap_or_else(|| AppState::new(language));
@@ -117,6 +131,7 @@ impl RuleBook {
             contacts,
             questionnaires,
             drafts,
+            describer,
             looks: find_photo::KnownLooks::default(),
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),

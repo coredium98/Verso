@@ -10,6 +10,8 @@ mod typed_date;
 
 pub use date_problem::{date_problem, DateProblem};
 pub use shared_date::{shared_date, SharedDate};
+pub(crate) use clues::capitalized;
+pub(crate) use story::completed;
 pub use story::{KnownDetails, SpokenStory};
 pub use typed_date::{DatePrecision, TypedDate};
 

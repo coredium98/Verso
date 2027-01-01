@@ -10,6 +10,7 @@ final class DaemonController {
     let photos: PhotoController
     let photoIndex: PhotoIndexController
     let drafts: PhotoDrafts
+    let describer: Describer
     let exports: ExportController
     let applePhotos: ApplePhotosController
     let automaticBackup: AutomaticBackup
@@ -34,6 +35,8 @@ final class DaemonController {
         photoIndex = PhotoIndexController(core: core) { folders.state.folders }
         let drafts = PhotoDrafts(folders: folders)
         self.drafts = drafts
+        let describer = Describer(folders: folders)
+        self.describer = describer
         exports = ExportController(core: core, folders: folders)
         applePhotos = ApplePhotosController(core: core)
         automaticBackup = AutomaticBackup(folders: folders)
@@ -50,6 +53,7 @@ final class DaemonController {
         // A text follows its photos when they are renamed or moved.
         libraryChanges.add { _ in Task { await drafts.reload() } }
         Task { await drafts.reload() }
+        Task { await describer.read() }
         stateChanges.add { [weak self] in self?.checkRedo() }
         libraryChanges.add { [weak self] _ in self?.checkRedo() }
         photos.edits.add { [weak self] _ in self?.checkRedo() }

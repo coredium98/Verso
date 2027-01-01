@@ -38,6 +38,8 @@ struct Config {
     language: String,
     #[serde(default)]
     exiftool_directories: Vec<PathBuf>,
+    #[serde(default)]
+    describer_directories: Vec<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -145,7 +147,12 @@ impl VersoCore {
         let library = PhotoLibrary::new(exiftool, config.undo_directory, config.index_file);
         let library = Arc::new(library);
         Self {
-            rules: RuleBook::new(Some(config.state_file), Arc::clone(&library), &config.language),
+            rules: RuleBook::with_programs(
+                Some(config.state_file),
+                Arc::clone(&library),
+                &config.language,
+                &config.describer_directories,
+            ),
             library,
         }
     }

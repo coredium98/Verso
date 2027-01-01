@@ -12,6 +12,7 @@ use crate::naming::{
 };
 use super::timestamp::this_year;
 use super::contacts::BirthYearsRequest;
+use super::describe::DescribeRequest;
 use super::drafts::Draft;
 use super::family_answers::ReviewedAnswers;
 use super::folder_todo::TodoRequest;
@@ -473,6 +474,12 @@ impl RuleBook {
             "readStory" => parse(command, payload).and_then(|r: StoryRequest| {
                 answer(SpokenStory::read(&r.text, &r.known_people, &self.language()).completing(&r.photo))
             }),
+            "getDescriberStatus" => answer(self.describer_status()),
+            "downloadDescriber" => answer(self.download_describer()),
+            "stopDescriberDownload" => answer(self.stop_describer_download()),
+            "removeDescriber" => self.remove_describer().and_then(answer),
+            "describePhoto" => parse(command, payload).and_then(|r: DescribeRequest| answer(self.describe_photo(r)?)),
+            "stopDescribing" => answer(self.stop_describing()),
             "findKnownPlaces" => parse(command, payload).and_then(|r: TextRequest| answer(find_known_places(&r.text))),
             "suggestPhotoDetails" => parse(command, payload).and_then(|r: SuggestionsRequest| {
                 answer(self.suggest_details(&r)?)

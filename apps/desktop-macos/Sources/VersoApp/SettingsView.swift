@@ -139,6 +139,7 @@ private struct AnalysisSettings: View {
         } message: {
             Text(text.clearAnalysisNote)
         }
+        DescriberSettings(describer: model.describer, text: text)
         ContactSettings(model: model)
     }
 

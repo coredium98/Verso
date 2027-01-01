@@ -41,6 +41,12 @@ pub enum Problem {
     TooManyQuestions { most: usize },
     NoAnswers { name: String },
     UnknownQuestionnaire { code: String },
+    NoSpaceForDescriber { missing: u64 },
+    DescriberNotDownloaded { detail: String },
+    DescriberNotRemoved { detail: String },
+    DescriberMissing,
+    PhotoNotOpened { name: String },
+    NotDescribed { detail: String },
     Other { detail: String },
 }
 
@@ -96,6 +102,12 @@ impl Problem {
             Self::NoAnswers { name } => format!("Verso found no answers in {name}."),
             Self::UnknownQuestionnaire { code } if code.is_empty() => "The code of the questionnaire is missing. It is at the end of the answers, after “Code”.".into(),
             Self::UnknownQuestionnaire { code } => format!("This copy of Verso does not know the questionnaire {code}. Open the page or the PDF that you sent first, then these answers again."),
+            Self::NoSpaceForDescriber { missing } => format!("This disk needs {} GB more free space for the description model.", gigabytes(*missing)),
+            Self::DescriberNotDownloaded { detail } => format!("The description model was not downloaded to the end. What is already here stays: try again to continue. ({detail})"),
+            Self::DescriberNotRemoved { detail } => format!("The description model could not be removed: {detail}"),
+            Self::DescriberMissing => "Download the description model first. It is in Settings.".into(),
+            Self::PhotoNotOpened { name } => format!("Verso cannot open {name}."),
+            Self::NotDescribed { detail } => format!("Verso could not describe this photo: {detail}"),
             Self::Other { detail } => detail.clone(),
         }
     }
@@ -143,7 +155,18 @@ impl Problem {
             Self::NoAnswers { name } => format!("Verso n'a trouvé aucune réponse dans {name}."),
             Self::UnknownQuestionnaire { code } if code.is_empty() => "Il manque le code du questionnaire. Il est à la fin des réponses, après « Code ».".into(),
             Self::UnknownQuestionnaire { code } => format!("Ce Verso ne connaît pas le questionnaire {code}. Ouvrez d'abord la page ou le PDF que vous avez envoyé, puis reprenez ces réponses."),
+            Self::NoSpaceForDescriber { missing } => format!("Il manque {} Go d'espace libre sur ce disque pour le modèle de description.", gigabytes(*missing).replace('.', ",")),
+            Self::DescriberNotDownloaded { detail } => format!("Le modèle de description n'a pas été téléchargé jusqu'au bout. Ce qui est déjà là reste : réessayez pour continuer. ({detail})"),
+            Self::DescriberNotRemoved { detail } => format!("Le modèle de description n'a pas pu être retiré : {detail}"),
+            Self::DescriberMissing => "Téléchargez d'abord le modèle de description. Il est dans les réglages.".into(),
+            Self::PhotoNotOpened { name } => format!("Verso ne peut pas ouvrir {name}."),
+            Self::NotDescribed { detail } => format!("Verso n'a pas pu décrire cette photo : {detail}"),
             Self::Other { detail } => detail.clone(),
         }
     }
+}
+
+/// Never too little: rounded up to a tenth.
+fn gigabytes(bytes: u64) -> String {
+    format!("{:.1}", bytes.div_ceil(100_000_000) as f64 / 10.0)
 }
