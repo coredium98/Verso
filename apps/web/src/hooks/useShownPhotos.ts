@@ -11,14 +11,15 @@ const NO_PHOTO: PhotoViewDTO = {
 
 /**
  * The photos of a folder that the search, the filter and the order leave on the screen. The shared
- * core decides. It is asked again when the photos or the request change, once at a time.
+ * core decides. It is asked again when the photos or the request change, once at a time. Nothing is
+ * asked without a request: the Mac app has its own screen for the photos.
  */
 export function useShownPhotos(
   items: MediaMetadataDTO[],
-  request: PhotoViewPayload,
+  request: PhotoViewPayload | null,
   onError: (error: unknown) => void,
 ) {
-  const scopeKey = `${request.ruleID}::${request.relativeSubfolderPath ?? ""}`;
+  const scopeKey = `${request?.ruleID}::${request?.relativeSubfolderPath ?? ""}`;
   const [answer, setAnswer] = useState<{ scopeKey: string; view: PhotoViewDTO } | null>(null);
   const latestRef = useLatest({ scopeKey, request, onError });
   const stateRef = useRef({ isAsking: false, isOutdated: false, isClosed: false });
@@ -34,6 +35,7 @@ export function useShownPhotos(
       while (state.isOutdated && !state.isClosed) {
         state.isOutdated = false;
         const { scopeKey, request, onError } = latestRef.current;
+        if (!request) continue;
         try {
           const view = await versoBridge.invoke("viewPhotos", request);
           if (!state.isClosed) setAnswer({ scopeKey, view });

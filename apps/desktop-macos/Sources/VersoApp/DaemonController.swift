@@ -15,6 +15,8 @@ final class DaemonController {
 
     let snapshots = Observers<CoreJSON>()
     let stateChanges = Observers<Void>()
+    /// The folders and the albums after each change, whoever asked for it.
+    let libraryChanges = Observers<CoreJSON>()
 
     /// Rust core shared with the Windows app. The only writer of photo metadata.
     private let core: SharedCore
@@ -38,7 +40,11 @@ final class DaemonController {
             }
             stateChanges.send(())
         }
-        folders.onSnapshot = { [snapshots] in snapshots.send($0) }
+        folders.onSnapshot = { [snapshots, libraryChanges] in
+            snapshots.send($0)
+            libraryChanges.send($0)
+        }
+        folders.onAnswer = { [libraryChanges] in libraryChanges.send($0) }
         photoIndex.start()
     }
 

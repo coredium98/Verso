@@ -161,6 +161,21 @@ fn keeps_the_photos_of_a_folder_together() {
 }
 
 #[test]
+fn a_list_without_folders_follows_the_names_of_the_photos() {
+    let mut photos = family();
+    photos[0].filename = "scan 10.jpg".into();
+    photos[1].filename = "scan 9.jpg".into();
+    photos[2].filename = "1.jpg".into();
+    photos[3].filename = "zoo.jpg".into();
+    let list = |groups_folders| {
+        let request = PhotoViewRequest { groups_folders, ..Default::default() };
+        letters(&request.view(&photos, &HashMap::new(), "fr"))
+    };
+    assert_eq!(list(false), "cbad");
+    assert_eq!(list(true), "acbd", "each folder keeps its own order");
+}
+
+#[test]
 fn suggests_the_details_of_the_photos_that_are_not_chosen_yet() {
     let suggest = |text: &str, tokens: &[SearchToken], language: &str| -> Vec<(String, usize)> {
         let search = PhotoSearch { text: text.into(), tokens: tokens.to_vec(), ..Default::default() };

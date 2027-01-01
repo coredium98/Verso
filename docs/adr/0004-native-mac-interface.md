@@ -22,7 +22,7 @@ The Mac app shows a web page inside native windows, menus and sheets. The page c
 
 | Step | Screen                                                                       |
 | ---- | ---------------------------------------------------------------------------- |
-| A    | Photos: grid, list, search, filters, then the information panel              |
+| A    | Photos: grid, list, search, filters (done in 1.44.0), the information panel  |
 | B    | One photo in large                                                           |
 | C    | Overview of a folder and its list "To do"                                    |
 | D    | Organization                                                                 |
@@ -33,5 +33,7 @@ The Mac app shows a web page inside native windows, menus and sheets. The page c
 
 - A new screen is drawn twice, once for each system. Its rules, its commands and their tests are written once.
 - Each interface follows the habits of its system without exceptions for the other one.
-- The texts of the native screens are in `AppText.swift`, in French and in English, with the same check of parity as the web catalogs.
+- The texts of the native screens are in `AppText.swift` and its extensions. Each line has the French and the English, so that neither can be missing.
+- Until the information panel is native, the web page beside the photos describes the chosen ones and opens the dialogs. The two sides agree on the selection with `showPhotos`, `selectPhotos` and `updateWindow`.
+- A group of photos opened from the overview still uses the web grid, until step C.
 - The web tests need Rust and ExifTool, so they run on the Mac and Windows computers of the CI.

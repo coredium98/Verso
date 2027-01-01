@@ -27,13 +27,15 @@ function copyRootAttributes(from: HTMLElement, to: HTMLElement) {
   }
 }
 
-function copyLook(from: Document, to: Document): Promise<unknown> {
+function copyLook(from: Document, page: Window): Promise<unknown> {
+  const to = page.document;
   copyRootAttributes(from.documentElement, to.documentElement);
   const root = to.documentElement;
   root.dataset.nativeSheet = "true";
-  // In a sheet, `vw` and `vh` measure the sheet itself. Dialogs are sized from the main window.
-  root.style.setProperty("--window-width", `${window.innerWidth}px`);
-  root.style.setProperty("--window-height", `${window.innerHeight}px`);
+  // In a sheet, `vw` and `vh` measure the sheet itself. Dialogs are sized from the main window: the
+  // sheet opens with its size, while the main page can be only a panel of it.
+  root.style.setProperty("--window-width", `${page.innerWidth || window.innerWidth}px`);
+  root.style.setProperty("--window-height", `${page.innerHeight || window.innerHeight}px`);
 
   const loading: Promise<unknown>[] = [];
   for (const node of from.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style')) {
@@ -82,7 +84,7 @@ export function openNativeSheet(title: string): NativeSheet | null {
   );
   look.observe(document.documentElement, { attributes: true });
   let isOpen = true;
-  void copyLook(document, page.document).then(() => {
+  void copyLook(document, page).then(() => {
     if (isOpen) sizes.observe(container);
   });
 

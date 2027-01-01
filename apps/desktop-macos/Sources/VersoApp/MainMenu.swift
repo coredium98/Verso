@@ -8,7 +8,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private let windowController: WebWindowController
     private let settings: SettingsWindowController
     private let folderMenu: FolderMenu
-    private let openWithMenu: OpenWithMenu
+    private let photoOptions: PhotoOptionsMenu
     private var text: AppText { AppText(language: daemon.language) }
     private var installedText: AppText?
     private var model: WindowModel { windowController.model }
@@ -22,7 +22,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         self.windowController = windowController
         self.settings = settings
         folderMenu = FolderMenu(windowController: windowController)
-        openWithMenu = OpenWithMenu(windowController: windowController)
+        photoOptions = PhotoOptionsMenu(windowController: windowController)
     }
 
     /// Builds the menus again when the language changed. The rest updates when a menu opens.
@@ -92,7 +92,18 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             tabItem.representedObject = tab
             return tabItem
         }
-        return menu(text.view, tabs + [
+        let layouts = PhotoBrowser.Layout.allCases.map { layout in
+            let layoutItem = item(layout.title(text), #selector(selectLayout), target: self)
+            layoutItem.representedObject = layout
+            return layoutItem
+        }
+        let options = item(text.filterAndSort, nil)
+        options.submenu = NSMenu(title: text.filterAndSort)
+        options.submenu?.delegate = photoOptions
+        return menu(text.view, tabs + [.separator()] + layouts + [
+            options,
+            item(text.largerPictures, #selector(enlarge), "+", target: self),
+            item(text.smallerPictures, #selector(reduce), "-", target: self),
             .separator(),
             item(text.hideSidebar, #selector(toggleSidebar), "s", [.command, .control], target: self),
             item(text.hideInspector, #selector(toggleInspector), "i", [.command, .option], target: self),
@@ -105,33 +116,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     private func photoMenu() -> NSMenu {
-        func photoItem(
-            _ action: PhotoAction, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
-        ) -> NSMenuItem {
-            let photoItem = item(action.title(text), #selector(runPhotoAction), key, modifiers, target: self)
-            photoItem.representedObject = action
-            return photoItem
-        }
-        let openWith = item(text.openPhotosWith, nil)
-        openWith.submenu = NSMenu(title: text.openPhotosWith)
-        openWith.submenu?.delegate = openWithMenu
-        return menu(text.photo, [
-            photoItem(.open),
-            openWith,
-            photoItem(.addToAlbum),
-            photoItem(.askFamily),
-            .separator(),
-            photoItem(.toggleFavorite),
-            .separator(),
-            photoItem(.rename),
-            photoItem(.move, "m", [.command, .shift]),
-            .separator(),
-            photoItem(.rotateLeft, "r", [.command, .shift]),
-            photoItem(.rotateRight, "r", [.command, .option]),
-            photoItem(.crop, "k"),
-            .separator(),
-            photoItem(.trash, "\u{8}"),
-        ])
+        menu(text.photo, windowController.photoMenu.barItems())
     }
 
     private func actionsMenu() -> NSMenu {
@@ -205,10 +190,13 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item.title = windowController.isFullScreen ? text.exitFullScreen : text.enterFullScreen
             return isOpen
         case #selector(quickLook):
-            return isOpen
-        case #selector(runPhotoAction):
-            guard isOpen, !isEditingText, let action = item.representedObject as? PhotoAction else { return false }
-            return model.canRun(action)
+            return isOpen && (!model.showsPhotos || windowController.canRun(.quickLook))
+        case #selector(selectLayout):
+            let isShown = item.representedObject as? PhotoBrowser.Layout == windowController.browser.layout
+            item.state = isOpen && model.showsPhotos && isShown ? .on : .off
+            return isOpen && model.showsPhotos
+        case #selector(enlarge), #selector(reduce):
+            return isOpen && model.showsPhotos && windowController.browser.layout == .grid
         default:
             break
         }
@@ -217,7 +205,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     /// Text is undone by macOS. Elsewhere, the same item undoes the last rename or photo edit.
     private var isEditingText: Bool {
-        model.isEditingText || (windowController.isWindowOpen && !windowController.isFrontmost)
+        windowController.isEditingText || (windowController.isWindowOpen && !windowController.isFrontmost)
     }
 
     // MARK: - Actions
@@ -228,10 +216,12 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func toggleMenuBarIcon() { Task { await daemon.toggleMenuBarExtra() } }
     @objc private func addFolder() { windowController.addFolder() }
     @objc private func newSubfolder() { windowController.send(NativeMenuAction(.newSubfolder)) }
-    @objc private func find() { windowController.send(NativeMenuAction(.focusSubfolderSearch)) }
+    @objc private func find() { windowController.find() }
     @objc private func toggleSidebar() { windowController.toggleSidebar() }
     @objc private func toggleInspector() { windowController.send(NativeMenuAction(.toggleInspector)) }
-    @objc private func quickLook() { windowController.send(NativeMenuAction(.quickLookSelected)) }
+    @objc private func quickLook() { windowController.quickLook() }
+    @objc private func enlarge() { windowController.browser.resizeTiles(to: windowController.browser.tileSize + 40) }
+    @objc private func reduce() { windowController.browser.resizeTiles(to: windowController.browser.tileSize - 40) }
     @objc private func toggleFullScreen() { windowController.toggleFullScreen() }
     @objc private func openWindow() { windowController.showWindow() }
 
@@ -251,30 +241,13 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         windowController.send(NativeMenuAction(.selectTab, value: tab.rawValue))
     }
 
-    @objc private func runPhotoAction(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? PhotoAction else { return }
-        windowController.send(NativeMenuAction(.photoAction, value: action.rawValue))
+    @objc private func selectLayout(_ sender: NSMenuItem) {
+        guard let layout = sender.representedObject as? PhotoBrowser.Layout else { return }
+        windowController.browser.show(as: layout)
     }
 
     @objc private func openDocumentation() {
         guard let url = URL(string: "https://github.com/coredium98/Verso") else { return }
         NSWorkspace.shared.open(url)
-    }
-}
-
-extension PhotoAction {
-    fileprivate func title(_ text: AppText) -> String {
-        switch self {
-        case .open: text.openPhoto
-        case .addToAlbum: text.addPhotosToAlbum
-        case .askFamily: text.askFamily
-        case .toggleFavorite: text.toggleFavorite
-        case .rename: text.renamePhoto
-        case .move: text.movePhotos
-        case .rotateLeft: text.rotateLeft
-        case .rotateRight: text.rotateRight
-        case .crop: text.cropPhoto
-        case .trash: text.trashPhotos
-        }
     }
 }

@@ -40,6 +40,7 @@ import { sidebarAlbums } from "./utils/albums";
 import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
 import { readLayout, saveLayout } from "./utils/layoutStorage";
 import { describeEditFailure } from "./utils/photoEdits";
+import { useNativeMessage } from "./hooks/useNativePhotos";
 import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
 import { applyPreferences, followSystemContrast } from "./utils/preferences";
 import { sidebarFolderID, sidebarFolders, windowSubtitle } from "./utils/windowState";
@@ -303,6 +304,11 @@ export function App() {
     setNotice({ message: isCurrent ? t.settingsUpToDateLabel : t.settingsUpdateErrorLabel });
   };
 
+  const showsNativePhotos =
+    hasNativeToolbar() && Boolean(selectedRule || selectedAlbum) && activeTab === "studio";
+  useNativeMessage("error", hasNativeToolbar() ? error : null, () => void dismissError());
+  useNativeMessage("notice", showsNativePhotos ? notice?.message : null, () => setNotice(null));
+
   const selectedRecord = recentActivity.find((record) => record.id === activity.selectedID);
 
   useAppCommands({
@@ -398,8 +404,8 @@ export function App() {
     <div className={`workbench-shell ${isActive ? "" : "is-window-inactive"}`}>
       <AppNotices
         t={t}
-        error={error}
-        notice={notice}
+        error={hasNativeToolbar() ? null : error}
+        notice={showsNativePhotos ? null : notice}
         update={updates.showsBanner ? updates.result : null}
         canUndo={(snapshot?.undoableCount ?? 0) > 0}
         onDismissError={() => void dismissError()}

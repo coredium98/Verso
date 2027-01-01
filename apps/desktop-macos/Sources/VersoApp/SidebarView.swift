@@ -53,6 +53,8 @@ struct SidebarActions {
     let run: (FolderAction, SidebarFolder) -> Void
     let addFolder: () -> Void
     let addFolders: ([URL]) -> Void
+    /// Photos dropped on an album join it. On a folder, they move there.
+    let dropPhotos: ([URL], SidebarFolder) -> Bool
     let toggleWatching: () -> Void
     let toggleAnalysis: () -> Void
 }
@@ -101,6 +103,14 @@ private struct SidebarLabel: View {
             .foregroundStyle(item.isPaused ? .secondary : .primary)
             .help(item.relativePath ?? item.name)
             .tag(item.id)
+            .dropDestination(for: URL.self) { urls, _ in
+                let folders = urls.filter(\.isFolder)
+                guard folders.isEmpty else {
+                    actions.addFolders(folders)
+                    return true
+                }
+                return actions.dropPhotos(urls, item)
+            }
             .contextMenu {
                 ForEach(item.actions) { action in
                     if action.isDestructive == true { Divider() }

@@ -63,6 +63,8 @@ public final class WatchedFolders {
     public var onStateChange: (State) -> Void = { _ in }
     /// Receives everything the interface shows, after a change that it did not ask for.
     public var onSnapshot: (CoreJSON) -> Void = { _ in }
+    /// Receives the answer of each command that changed something.
+    public var onAnswer: (CoreJSON) -> Void = { _ in }
 
     private let core: SharedCore
     private let watcher = DirectoryTreeWatcher(latencySeconds: 0.35)
@@ -115,7 +117,17 @@ public final class WatchedFolders {
             answer = .failure(error)
         }
         await refresh()
-        return try answer.get()
+        let result = try answer.get()
+        onAnswer(result)
+        return result
+    }
+
+    /// Asks the core something that changes nothing.
+    public func ask<Answer: Decodable & Sendable>(
+        _ command: String,
+        _ payload: some Encodable & Sendable
+    ) async throws -> Answer {
+        try await core.inBackground { try $0.call(command, payload) }
     }
 
     /// A change that comes from a menu: the interface learns about it.

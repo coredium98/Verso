@@ -1,0 +1,375 @@
+import Foundation
+import Observation
+import VersoMetadata
+import VersoSystem
+
+/// The photos of the open folder or album, as the window shows them, and the ones that are chosen.
+///
+/// The shared core filters and sorts them. The views only show this state and send back what a
+/// person chose.
+@MainActor
+@Observable
+final class PhotoBrowser {
+    struct Source: Equatable {
+        let ruleID: String
+        let relativePath: String?
+        /// The name of the watched folder, or of the album.
+        let name: String
+        let isAlbum: Bool
+    }
+
+    enum Layout: String, CaseIterable {
+        case grid
+        case list
+    }
+
+    enum Change: Equatable {
+        /// Other photos, or another order.
+        case photos
+        /// The same photos, with other details.
+        case details
+        /// `reveals` when the choice was not made in the photos themselves.
+        case selection(reveals: Bool)
+        /// The layout, the size, the search or the order.
+        case options
+    }
+
+    static let tileSizes = 100.0...300.0
+
+    private(set) var source: Source?
+    private(set) var isLoading = false
+    private(set) var sections: [PhotoView.Section] = []
+    private(set) var counts = PhotoView.Counts()
+    private(set) var selection: Set<String> = []
+    private(set) var search = PhotoSearch()
+    /// The search also looks around the open subfolder.
+    private(set) var searchesWholeFolder = false
+    private(set) var sort: PhotoSort
+    private(set) var isDescending: Bool
+    private(set) var layout: Layout
+    private(set) var tileSize: Double
+    /// Something was typed for these photos and is not saved.
+    private(set) var unsavedPaths: Set<String> = []
+    private(set) var contents: LibraryContents?
+    /// The photos in the order of the screen.
+    private(set) var shownPaths: [String] = []
+
+    @ObservationIgnored let changes = Observers<Change>()
+    @ObservationIgnored private var items: [String: MediaMetadataSummary] = [:]
+    @ObservationIgnored private let daemon: DaemonController
+    @ObservationIgnored private let settings: UserDefaults
+    @ObservationIgnored private var observations: [@MainActor () -> Void] = []
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var viewing: Task<Void, Never>?
+    @ObservationIgnored private var isOutdated = false
+    @ObservationIgnored private var isRefreshPlanned = false
+    @ObservationIgnored private var isListed = false
+    @ObservationIgnored private var isReading = false
+    /// Photos to choose as soon as they are listed, such as one that just changed its name.
+    @ObservationIgnored private(set) var awaited: Set<String> = []
+
+    init(daemon: DaemonController, settings: UserDefaults = .standard) {
+        self.daemon = daemon
+        self.settings = settings
+        sort = settings.string(forKey: "PhotoSort").flatMap(PhotoSort.init) ?? .name
+        isDescending = settings.bool(forKey: "PhotoSortIsDescending")
+        layout = settings.string(forKey: "PhotoLayout").flatMap(Layout.init) ?? .grid
+        let size = settings.double(forKey: "PhotoTileSize")
+        tileSize = Self.tileSizes.contains(size) ? size : 150
+
+        let library = daemon.libraryChanges.add { [weak self] in self?.follow($0) }
+        let batches = daemon.photos.batches.add { [weak self] batch in
+            guard let self, batch.ruleID == source?.ruleID else { return }
+            if update(batch.items) { planRefresh() }
+        }
+        let edits = daemon.photos.edits.add { [weak self] photos in
+            guard let self else { return }
+            if update(photos) { refresh() }
+        }
+        observations = [library.cancel, batches.cancel, edits.cancel]
+    }
+
+    func close() {
+        observations.forEach { $0() }
+        observations = []
+        reading?.cancel()
+        viewing?.cancel()
+    }
+
+    // MARK: - What is shown
+
+    func photo(_ path: String) -> MediaMetadataSummary? { items[path] }
+
+    /// In the order of the screen.
+    var selectedPhotos: [MediaMetadataSummary] {
+        guard !selection.isEmpty else { return [] }
+        return shownPaths.filter(selection.contains).compactMap { items[$0] }
+    }
+
+    private var folder: LibraryContents.Folder? { contents?.rules.first { $0.id == source?.ruleID } }
+    private var album: LibraryContents.Album? { contents?.albums.first { $0.id == source?.ruleID } }
+
+    var needsPermission: Bool { folder?.needsPermission == true }
+    /// Only the photos of a folder that has subfolders can go somewhere else in it.
+    var canMovePhotos: Bool { folder?.targetMode == WatchedFolders.TargetMode.subfolders.rawValue }
+    /// A smart album chooses its photos itself.
+    var canRemoveFromAlbum: Bool { source?.isAlbum == true && album?.search == nil }
+
+    // MARK: - Folder
+
+    func open(_ next: Source) {
+        guard next != source else { return }
+        // The filter helps to go through the folders one after the other.
+        let filter = source?.isAlbum == false && !next.isAlbum ? search.filter : .all
+        source = next
+        items = [:]
+        awaited = []
+        isListed = false
+        isLoading = true
+        searchesWholeFolder = false
+        search = PhotoSearch(filter: filter)
+        if let saved = album?.search { search = saved }
+        show(PhotoView())
+        changes.send(.options)
+        reload()
+    }
+
+    private func reload() {
+        guard let source else { return }
+        reading?.cancel()
+        isReading = true
+        reading = Task {
+            if contents == nil, let snapshot = try? await daemon.folders.snapshot() {
+                contents = Self.decode(snapshot)
+            }
+            // The first time, the album is only known now.
+            if !isListed, source == self.source, !search.isActive, let saved = album?.search {
+                search = saved
+                changes.send(.options)
+            }
+            let list = await daemon.photos.list(
+                ruleID: source.ruleID,
+                subfolder: subfolder,
+                recursive: true,
+                fastOnly: true
+            )
+            guard !Task.isCancelled, source == self.source else { return }
+            items = Dictionary(list.map { ($0.filePath, $0) }) { first, _ in first }
+            isListed = true
+            isReading = false
+            refresh()
+        }
+    }
+
+    private var subfolder: String? { searchesWholeFolder ? nil : source?.relativePath }
+
+    private static func decode(_ snapshot: CoreJSON) -> LibraryContents? {
+        try? JSONDecoder().decode(LibraryContents.self, from: Data(snapshot.text.utf8))
+    }
+
+    /// Reads the photos again when files came, left or changed their name.
+    private func follow(_ snapshot: CoreJSON) {
+        guard let latest = Self.decode(snapshot), latest != contents else { return }
+        contents = latest
+        reload()
+    }
+
+    /// True when one of the photos is in the folder.
+    private func update(_ photos: [MediaMetadataSummary]) -> Bool {
+        var isChanged = false
+        for var photo in photos {
+            guard let known = items[photo.filePath] else { continue }
+            if photo.relativeFolder.isEmpty { photo.relativeFolder = known.relativeFolder }
+            items[photo.filePath] = photo
+            isChanged = true
+        }
+        if isChanged { changes.send(.details) }
+        return isChanged
+    }
+
+    // MARK: - Order given by the shared core
+
+    /// The details of a large folder arrive in many small groups.
+    private func planRefresh() {
+        guard !isRefreshPlanned else { return }
+        isRefreshPlanned = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            isRefreshPlanned = false
+            refresh()
+        }
+    }
+
+    /// Asks once at a time. What changes in the meantime is asked right after.
+    private func refresh() {
+        guard isListed else { return }
+        isOutdated = true
+        guard viewing == nil else { return }
+        viewing = Task {
+            while isOutdated, !Task.isCancelled, let source, let request = request(for: search) {
+                isOutdated = false
+                let view: PhotoView? = try? await daemon.folders.ask("viewPhotos", request)
+                guard let view, source == self.source, isListed, !Task.isCancelled else { continue }
+                isLoading = false
+                show(view)
+            }
+            viewing = nil
+        }
+    }
+
+    private func request(for search: PhotoSearch) -> PhotoViewRequest? {
+        guard let source else { return nil }
+        return PhotoViewRequest(
+            ruleID: source.ruleID,
+            relativeSubfolderPath: subfolder,
+            search: search,
+            sort: sort,
+            isDescending: isDescending,
+            // The photos of an album come from many folders, and are shown together.
+            groupsFolders: layout == .grid && !source.isAlbum
+        )
+    }
+
+    private func show(_ view: PhotoView) {
+        counts = view.counts
+        let known = view.sections.compactMap { section -> PhotoView.Section? in
+            var section = section
+            section.filePaths.removeAll { items[$0] == nil }
+            return section.filePaths.isEmpty ? nil : section
+        }
+        let isSame = known == sections
+        if !isSame {
+            sections = known
+            shownPaths = known.flatMap(\.filePaths)
+        }
+        changes.send(isSame ? .details : .photos)
+        if !awaited.isEmpty {
+            // An answer about the photos before their last change cannot tell.
+            guard !isReading, !isOutdated else { return }
+            select(awaited, reveals: true)
+            // Also when none was found: whoever chose them must know.
+            changes.send(.selection(reveals: false))
+        } else if !selection.isEmpty {
+            // A photo that left the screen must not be changed by mistake.
+            select(selection)
+        }
+    }
+
+    // MARK: - Selection
+
+    func select(_ paths: Set<String>, reveals: Bool = false) {
+        awaited = []
+        let shown = paths.isEmpty ? [] : paths.intersection(shownPaths)
+        guard shown != selection else { return }
+        selection = shown
+        changes.send(.selection(reveals: reveals))
+    }
+
+    func selectAll() { select(Set(shownPaths)) }
+
+    /// Like `select`, for photos that the list may not know yet.
+    func selectWhenListed(_ paths: Set<String>) {
+        guard !paths.isSubset(of: shownPaths) else { return select(paths, reveals: true) }
+        awaited = paths
+        reload()
+    }
+
+    // MARK: - Options
+
+    func look(for text: String) {
+        guard text != search.text else { return }
+        search.text = text
+        searchChanged()
+    }
+
+    func add(_ token: SearchToken) {
+        search.text = ""
+        if !search.tokens.contains(token) { search.tokens.append(token) }
+        searchChanged()
+    }
+
+    func remove(_ token: SearchToken) {
+        search.tokens.removeAll { $0 == token }
+        searchChanged()
+    }
+
+    func filter(by filter: PhotoFilter) {
+        guard filter != search.filter else { return }
+        search.filter = filter
+        searchChanged()
+    }
+
+    func clearSearch() {
+        guard search.isActive else { return }
+        search = PhotoSearch()
+        searchChanged()
+    }
+
+    private func searchChanged() {
+        changes.send(.options)
+        if searchesWholeFolder, !search.hasWords {
+            searchesWholeFolder = false
+            reload()
+        } else {
+            refresh()
+        }
+    }
+
+    func searchWholeFolder(_ isWhole: Bool) {
+        guard isWhole != searchesWholeFolder else { return }
+        searchesWholeFolder = isWhole
+        changes.send(.options)
+        reload()
+    }
+
+    func sort(by sort: PhotoSort, isDescending: Bool) {
+        guard sort != self.sort || isDescending != self.isDescending else { return }
+        self.sort = sort
+        self.isDescending = isDescending
+        settings.set(sort.rawValue, forKey: "PhotoSort")
+        settings.set(isDescending, forKey: "PhotoSortIsDescending")
+        changes.send(.options)
+        refresh()
+    }
+
+    func show(as layout: Layout) {
+        guard layout != self.layout else { return }
+        self.layout = layout
+        settings.set(layout.rawValue, forKey: "PhotoLayout")
+        changes.send(.options)
+        refresh()
+    }
+
+    func resizeTiles(to size: Double) {
+        let size = min(max(size, Self.tileSizes.lowerBound), Self.tileSizes.upperBound)
+        guard size != tileSize else { return }
+        tileSize = size
+        settings.set(size, forKey: "PhotoTileSize")
+        changes.send(.options)
+    }
+
+    func markUnsaved(_ paths: Set<String>) {
+        guard paths != unsavedPaths else { return }
+        unsavedPaths = paths
+        changes.send(.details)
+    }
+
+    // MARK: - Search
+
+    /// The people, the places and the dates of this folder that look like what is typed.
+    func suggestions(for text: String) async -> [SearchSuggestion] {
+        var search = search
+        search.text = text
+        guard let request = request(for: search) else { return [] }
+        let view: PhotoView? = try? await daemon.folders.ask("viewPhotos", request)
+        return view?.suggestions ?? []
+    }
+
+    func saveSearch(as name: String) async {
+        struct SmartAlbum: Encodable, Sendable {
+            let name: String
+            let search: PhotoSearch
+        }
+        await daemon.folders.change("createAlbum", SmartAlbum(name: name, search: search))
+    }
+}

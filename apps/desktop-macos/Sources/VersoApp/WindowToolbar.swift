@@ -5,6 +5,9 @@ import AppKit
 final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation {
     private enum Item {
         static let tabs = NSToolbarItem.Identifier("tabs")
+        static let layout = NSToolbarItem.Identifier("layout")
+        static let options = NSToolbarItem.Identifier("options")
+        static let search = NSToolbarItem.Identifier("search")
         static let scan = NSToolbarItem.Identifier("scan")
         static let undo = NSToolbarItem.Identifier("undo")
         static let actions = NSToolbarItem.Identifier("actions")
@@ -13,17 +16,24 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
 
     private unowned let windowController: WebWindowController
     private let folderMenu: FolderMenu
+    private let photoOptions: PhotoOptionsMenu
+    private let photoSearch: PhotoSearchField
+    private var browser: PhotoBrowser { windowController.browser }
     private var model: WindowModel { windowController.model }
     private var text: AppText { model.text }
 
     init(windowController: WebWindowController) {
         self.windowController = windowController
         folderMenu = FolderMenu(windowController: windowController)
+        photoOptions = PhotoOptionsMenu(windowController: windowController)
+        photoSearch = PhotoSearchField(browser: windowController.browser)
     }
+
+    func beginSearch() { photoSearch.begin() }
 
     /// A new toolbar in the current language. macOS keeps what the person customized.
     func make() -> NSToolbar {
-        let toolbar = NSToolbar(identifier: "VersoMainToolbar")
+        let toolbar = NSToolbar(identifier: "VersoWindowToolbar")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
@@ -40,24 +50,31 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
                 group?.selectedIndex = WindowTab.allCases.firstIndex(of: model.activeTab) ?? 0
             case Item.inspector:
                 item.toolTip = model.isInspectorVisible ? text.hideInspector : text.showInspector
+            case Item.layout, Item.options, Item.search:
+                if #available(macOS 15, *) { item.isHidden = !canArrangePhotos }
+                let group = item as? NSToolbarItemGroup
+                group?.selectedIndex = PhotoBrowser.Layout.allCases.firstIndex(of: browser.layout) ?? 0
             default:
                 break
             }
         }
+        photoSearch.update()
         toolbar?.validateVisibleItems()
     }
+
+    private var canArrangePhotos: Bool { model.showsPhotos && !model.isPhotoOpen }
 
     // MARK: - NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
             .toggleSidebar, .sidebarTrackingSeparator, Item.tabs, .flexibleSpace,
-            Item.scan, Item.undo, Item.actions, Item.inspector,
+            Item.layout, Item.options, Item.actions, Item.search, Item.inspector,
         ]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.space]
+        toolbarDefaultItemIdentifiers(toolbar) + [Item.scan, Item.undo, .space]
     }
 
     func toolbar(
@@ -78,6 +95,32 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
             group.label = text.sections
             group.selectedIndex = WindowTab.allCases.firstIndex(of: model.activeTab) ?? 0
             return group
+        case Item.layout:
+            let layouts = PhotoBrowser.Layout.allCases
+            let group = NSToolbarItemGroup(
+                itemIdentifier: identifier,
+                images: layouts.compactMap {
+                    NSImage(systemSymbolName: $0.symbol, accessibilityDescription: $0.title(text))
+                },
+                selectionMode: .selectOne,
+                labels: layouts.map { $0.title(text) },
+                target: self,
+                action: #selector(selectLayout)
+            )
+            group.label = text.layout
+            group.selectedIndex = layouts.firstIndex(of: browser.layout) ?? 0
+            return group
+        case Item.options:
+            let item = NSMenuToolbarItem(itemIdentifier: identifier)
+            item.label = text.filterAndSort
+            item.toolTip = text.filterAndSort
+            item.image = NSImage(
+                systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: text.filterAndSort
+            )
+            item.menu.delegate = photoOptions
+            return item
+        case Item.search:
+            return photoSearch.makeItem(identifier, text: text)
         case Item.scan:
             return button(identifier, text.scan, text.scanHint, "arrow.clockwise", #selector(scan))
         case Item.undo:
@@ -121,12 +164,17 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         switch item.itemIdentifier {
         case Item.scan: model.selectedRule != nil
         case Item.undo: windowController.canUndo
+        case Item.layout, Item.options, Item.search: canArrangePhotos
         default: true
         }
     }
 
     @objc private func selectTab(_ group: NSToolbarItemGroup) {
         windowController.send(NativeMenuAction(.selectTab, value: WindowTab.allCases[group.selectedIndex].rawValue))
+    }
+
+    @objc private func selectLayout(_ group: NSToolbarItemGroup) {
+        browser.show(as: PhotoBrowser.Layout.allCases[group.selectedIndex])
     }
 
     @objc private func scan() {
@@ -140,6 +188,22 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
 
     @objc private func toggleInspector() {
         windowController.send(NativeMenuAction(.toggleInspector))
+    }
+}
+
+extension PhotoBrowser.Layout {
+    var symbol: String {
+        switch self {
+        case .grid: "square.grid.2x2"
+        case .list: "list.bullet"
+        }
+    }
+
+    func title(_ text: AppText) -> String {
+        switch self {
+        case .grid: text.asGrid
+        case .list: text.asList
+        }
     }
 }
 

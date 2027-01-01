@@ -77,17 +77,25 @@ struct MainWindowTests {
         #expect(model.selectedRule == nil)
     }
 
-    @Test("The Photo menu follows the chosen photos, and leaves its keys to the text")
-    func allowsPhotoActions() throws {
-        let model = WindowModel()
-        func allowed() -> [PhotoAction] { PhotoAction.allCases.filter(model.canRun) }
-        #expect(allowed().isEmpty)
-        model.apply(try update(#"{ "selectedPhotoCount": 1 }"#))
-        #expect(allowed() == PhotoAction.allCases)
-        model.apply(try update(#"{ "selectedPhotoCount": 2 }"#))
-        #expect(allowed() == PhotoAction.allCases.filter { $0 != .rename && $0 != .crop })
-        model.apply(try update(#"{ "isEditingText": true }"#))
-        #expect(allowed().isEmpty)
+    @Test("The Photo menu follows the photos that the interface chose, and leaves its keys to the text")
+    func allowsPhotoActions() async throws {
+        try await withDaemon { daemon in
+            let controller = WebWindowController(daemon: daemon)
+            controller.makeWindowWithoutPage()
+            defer { controller.window?.close() }
+            controller.window?.orderBack(nil)
+            // The web interface shows no path: only the native photos can go to the Finder.
+            let known = PhotoAction.allCases.filter { ![.quickLook, .reveal, .removeFromAlbum].contains($0) }
+            @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter(controller.canRun) }
+            #expect(allowed().isEmpty)
+            controller.apply(try update(#"{ "activeTab": "overview", "selectedPhotoCount": 1 }"#))
+            #expect(allowed() == known)
+            controller.apply(try update(#"{ "selectedPhotoCount": 2 }"#))
+            #expect(allowed() == known.filter { $0 != .rename && $0 != .crop })
+            controller.window?.makeFirstResponder(controller.webView)
+            controller.apply(try update(#"{ "isEditingText": true }"#))
+            #expect(allowed().isEmpty)
+        }
     }
 
     /// The app with an empty state in its own folder.
@@ -121,7 +129,7 @@ struct MainWindowTests {
 
             let view = try #require(NSApp.mainMenu?.items[3].submenu)
             #expect(!menus.validateMenuItem(view.items[1]), "There is no window yet")
-            controller.makeWindow()
+            controller.makeWindowWithoutPage()
             defer { controller.window?.close() }
             controller.apply(try update(#"{ "activeTab": "studio", "selectedFolderID": "r1", \#(folders) }"#))
             controller.window?.orderBack(nil)
@@ -195,7 +203,7 @@ struct MainWindowTests {
     func showsState() async throws {
         try await withDaemon { daemon in
             let controller = WebWindowController(daemon: daemon)
-            controller.makeWindow()
+            controller.makeWindowWithoutPage()
             let window = try #require(controller.window)
             defer { window.close() }
 
@@ -219,5 +227,14 @@ struct MainWindowTests {
             await daemon.folders.change("setLanguage", ["language": "fr"])
             #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)
         }
+    }
+}
+
+extension WebWindowController {
+    /// The web interface also says what the window must show, whenever it is ready. A test that
+    /// says it itself runs without it.
+    func makeWindowWithoutPage() {
+        makeWindow()
+        webView?.loadHTMLString("", baseURL: nil)
     }
 }

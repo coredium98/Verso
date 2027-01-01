@@ -33,7 +33,7 @@ final class OpenWithMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool { canOpen }
 
     private var canOpen: Bool {
-        windowController.isWindowOpen && windowController.model.canRun(.open)
+        windowController.isWindowOpen && windowController.canRun(.open)
     }
 
     private func item(_ title: String, app: String?) -> NSMenuItem {

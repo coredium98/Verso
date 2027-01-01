@@ -7,6 +7,12 @@ struct NativeMenuAction: Encodable, Sendable {
         case toggleInspector
         case quickLookSelected
         case photoAction
+        /// `value` is a number of stars.
+        case ratePhotos
+        /// Every photo on the screen, in its order.
+        case showPhotos
+        /// The chosen ones.
+        case selectPhotos
         case openPhotosWith
         case focusSubfolderSearch
         case newSubfolder
@@ -23,19 +29,22 @@ struct NativeMenuAction: Encodable, Sendable {
     var relativePath: String?
     var value: String?
     var request: Int?
+    var paths: [String]?
 
     init(
         _ action: Kind,
         ruleID: String? = nil,
         relativePath: String? = nil,
         value: String? = nil,
-        request: Int? = nil
+        request: Int? = nil,
+        paths: [String]? = nil
     ) {
         self.action = action
         self.ruleID = ruleID
         self.relativePath = relativePath
         self.value = value
         self.request = request
+        self.paths = paths
     }
 }
 

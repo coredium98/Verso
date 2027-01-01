@@ -13,7 +13,7 @@ struct AppText: Equatable, Sendable {
         isEnglish = language == "en"
     }
 
-    private func text(_ english: String, _ french: String) -> String {
+    func text(_ english: String, _ french: String) -> String {
         isEnglish ? english : french
     }
 
