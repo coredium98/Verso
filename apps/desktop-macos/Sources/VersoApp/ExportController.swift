@@ -134,12 +134,15 @@ final class ExportController {
     func exportPhotos(
         _ paths: [String], to destination: URL, options: PhotoExportOptions, progress: @escaping @Sendable (Int) -> Void
     ) async -> PhotoExportResult {
-        let work = Task.detached(priority: .userInitiated) { [core] in
-            PhotoExportEngine.export(
-                paths, to: destination.standardizedFileURL, options: options, core: core, progress: progress
-            )
-        }
-        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        await Self.copy(paths, to: destination.standardizedFileURL, options: options, core: core, progress: progress)
+    }
+
+    /// Leaves the main thread, but stays in the task of the caller: stopping it stops the copies at once.
+    private nonisolated static func copy(
+        _ paths: [String], to folder: URL, options: PhotoExportOptions, core: SharedCore,
+        progress: @Sendable (Int) -> Void
+    ) async -> PhotoExportResult {
+        PhotoExportEngine.export(paths, to: folder, options: options, core: core, progress: progress)
     }
 
     /// Reads the names in the file that Google, Outlook or another service made.
