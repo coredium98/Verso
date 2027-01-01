@@ -48,7 +48,17 @@ struct OverviewView: View {
             DatesSection(summary: summary, text: text, open: actions.open)
             PlacesSection(places: summary.places, text: text, open: actions.open)
             if !summary.map.isEmpty {
-                Section(text.map) { PlacesMap(spots: summary.map, text: text) { actions.open($0) } }
+                Section(text.map) {
+                    PlacesMap(spots: summary.map, text: text, open: actions.open)
+                        // Another folder has other places.
+                        .id(summary.map.map(\.id))
+                        .padding(.vertical, 4)
+                    HStack {
+                        Text(text.mapNote).font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(text.enlargeMap) { overview.sheet = .map }
+                    }
+                }
             }
             DuplicatesSection(groups: overview.todo?.duplicateGroups ?? [], text: text, actions: actions)
         }
@@ -67,6 +77,7 @@ struct OverviewView: View {
             switch sheet {
             case let .event(event): EventSheet(event: event, overview: overview, text: text)
             case let .printedDates(folder): PrintedDatesSheet(path: folder, overview: overview, text: text)
+            case .map: MapSheet(spots: overview.summary?.map ?? [], text: text, open: actions.open)
             case .births: BirthsSheet(people: overview.todo?.births.people ?? [], overview: overview, text: text)
             }
         }

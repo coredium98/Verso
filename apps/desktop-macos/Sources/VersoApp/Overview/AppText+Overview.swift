@@ -369,8 +369,18 @@ extension AppText {
     var places: String { text("Places", "Lieux") }
     var noPlacesYet: String { text("No photo has a place yet.", "Aucune photo n'a encore de lieu.") }
     var map: String { text("Map", "Carte") }
-    var wholeWorld: String { text("Whole World", "Monde entier") }
-    var myPlaces: String { text("My Places", "Mes lieux") }
+    var enlargeMap: String { text("Enlarge the Map", "Agrandir la carte") }
+    var done: String { text("Done", "Terminé") }
+    var noMap: String {
+        text("The map needs an internet connection.", "La carte a besoin d'une connexion Internet.")
+    }
+    var tryAgain: String { text("Try Again", "Réessayer") }
+    var mapNote: String {
+        text(
+            "Apple receives the region on the screen to draw the map, never your photos.",
+            "Apple reçoit la région affichée pour dessiner la carte, jamais vos photos."
+        )
+    }
     var duplicates: String { text("Pictures That Look the Same", "Images qui se ressemblent") }
     var bestOriginal: String { text("Best original", "Meilleur original") }
     func sharpness(_ score: Int) -> String { text("sharpness \(score)/100", "netteté \(score)/100") }

@@ -43,4 +43,4 @@ Verso follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** driven automatically
 
 - Never commit personal file paths, sample personal photos, API keys, or email addresses.
 - All file renaming, watching, metadata reading/writing, and face detection must remain 100% local.
-- External network requests are strictly opt-in (such as OpenStreetMap Nominatim place search when the user types in the Studio location bar).
+- Every network request is listed in `SECURITY.md`, with what it sends. A new one needs a decision of the maintainer first.

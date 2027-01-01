@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MapKit
 import Testing
 @testable import VersoMetadata
 @testable import VersoApp
@@ -203,5 +204,24 @@ struct OverviewTests {
             try await until { archive.browser.allPaths.count == 5 }
             #expect(try Data(contentsOf: URL(fileURLWithPath: archive.path("b.jpg"))) == original)
         }
+    }
+
+    @Test("The map holds all the places, near the poles and far from each other too")
+    func framesPlaces() throws {
+        func spots(_ places: [(Double, Double)]) throws -> [FolderSummary.Spot] {
+            let list = places.map { ["label": "", "latitude": $0.0, "longitude": $0.1, "filePaths": ["a.jpg"]] as [String: Any] }
+            return try JSONDecoder().decode([FolderSummary.Spot].self, from: JSONSerialization.data(withJSONObject: list))
+        }
+        for places in [[(46.8, -71.2)], [(46.8, -71.2), (48.9, 2.35)], [(90, 0), (-90, 180), (0, -180)], [(85, 179)]] {
+            let spots = try spots(places)
+            let map = MKMapRect.around(spots)
+            #expect(MKMapRect.world.contains(map) && map.width > 0 && map.height > 0)
+            for spot in spots {
+                let point = MKMapPoint(spot.coordinate)
+                #expect(point.x >= map.minX && point.x <= map.maxX && point.y >= map.minY && point.y <= map.maxY)
+            }
+        }
+        // One place shows its surroundings, not the whole world.
+        #expect(MKMapRect.around(try spots([(46.8, -71.2)])).width < MKMapRect.world.width / 300)
     }
 }

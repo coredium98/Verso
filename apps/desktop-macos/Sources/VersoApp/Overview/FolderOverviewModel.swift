@@ -16,12 +16,14 @@ final class FolderOverviewModel {
         /// By the path of their folder: the answer to a question changes what is shown.
         case printedDates(String)
         case births
+        case map
 
         var id: String {
             switch self {
             case let .event(event): "event:\(event.groupID)"
             case let .printedDates(folder): "dates:\(folder)"
             case .births: "births"
+            case .map: "map"
             }
         }
     }

@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.48.0] - 2026-12-31
+
+### Changed
+
+- **On a Mac, the map of the overview is now the map of Apple**, in place of a drawing. "Enlarge the Map" opens it in large, to move it and to zoom in to a street.
+  - It needs an internet connection. Apple receives the region that the map shows, never your photos.
+  - Windows keeps its offline drawing.
+
 ## [1.47.0] - 2026-12-31
 
 ### Added
