@@ -51,7 +51,7 @@ mod windows_audio {
     use std::sync::Arc;
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
-    use windows::core::{Error, Result, HRESULT, HSTRING};
+    use windows::core::{Error, Result, HSTRING};
     use windows::Media::MediaProperties::{AudioEncodingQuality, MediaEncodingProfile};
     use windows::Media::Transcoding::MediaTranscoder;
     use windows::Storage::StorageFile;
@@ -75,7 +75,7 @@ mod windows_audio {
     impl From<Error> for MicrophoneError {
         fn from(error: Error) -> Self {
             match error.code() {
-                code if code == HRESULT::from_win32(ERROR_NOT_FOUND.0) => Self::Missing,
+                code if code == ERROR_NOT_FOUND.to_hresult() => Self::Missing,
                 E_ACCESSDENIED => Self::Refused,
                 _ => Self::Other(error.to_string()),
             }
