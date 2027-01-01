@@ -264,9 +264,13 @@ struct SheetTests {
             #expect(made.exportedCount == 2 && made.failedCount == 1)
             #expect(made.firstFailure == .missing("gone.jpg"))
 
-            let stopped = Task { await archive.daemon.exports.exportPhotos(paths, to: out, options: .init()) { _ in } }
-            stopped.cancel()
-            #expect(await stopped.value.exportedCount < 2)
+            let stopped = Task {
+                await archive.daemon.exports.exportPhotos(paths, to: out, options: .init()) { _ in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }
+            let partial = await stopped.value
+            #expect(partial.exportedCount == 1 && partial.failedCount == 0, "It stops after the first photo")
         }
     }
 
