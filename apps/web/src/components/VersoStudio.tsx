@@ -195,6 +195,10 @@ export function VersoStudio({
     () => uniqueNames(items.flatMap(photoPeople)).sort((a, b) => a.localeCompare(b)),
     [items],
   );
+  const knownPlaces = useMemo(
+    () => uniqueNames(items.flatMap((item) => [item.sublocation ?? "", item.city ?? ""])),
+    [items],
+  );
 
   const selection = usePhotoSelection(items, visibleItems, scopeKey);
   const { selectedItems, selectedPaths } = selection;
@@ -560,6 +564,7 @@ export function VersoStudio({
       dateEstimate={dateEstimate}
       eventPlace={eventPlace}
       knownPeople={knownPeople}
+      knownPlaces={knownPlaces}
       isSaving={isSaving}
       isSplitting={isSplitting}
       filesVersion={rule}
@@ -575,6 +580,8 @@ export function VersoStudio({
       onRate={(change) => rate(selectedItems, change)}
       onApply={(thenNext) => void applyDraft(thenNext)}
       onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
+      onVoiceLost={() => void runCommand("getSnapshot", {})}
+      onNotice={onStatusNotice}
       onDismiss={dismiss}
       onError={(error) => onError(errorMessage(error))}
     />

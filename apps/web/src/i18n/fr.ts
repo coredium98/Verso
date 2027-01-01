@@ -908,6 +908,27 @@ export const frCatalog: TranslationCatalog = {
   redoMetadataNotice: "Modifications rétablies sur {count} {count:photo|photos}.",
   undoNothingNotice: "Rien à annuler.",
   redoNothingNotice: "Rien à rétablir.",
+  voiceTellButton: "Raconter la photo",
+  voiceStopButton: "Arrêter",
+  voiceSpeakHint:
+    "Parlez naturellement, par exemple : « Juillet 1978 à Montréal avec Jeanne et Paul ». Rien ne quitte cet ordinateur.",
+  voiceWillStayHint: "Votre voix sera gardée à côté de la photo.",
+  voiceWillReplaceHint:
+    "Votre voix sera gardée à côté de la photo, et l'ancienne ira à la Corbeille.",
+  voiceWritingLabel: "Verso écrit votre récit…",
+  voiceKeptNotice: "Voix gardée à côté de la photo.",
+  voiceKeptWithStoryNotice:
+    "Voix gardée à côté de la photo. Vérifiez le récit, puis cliquez sur Appliquer.",
+  storyReadyNotice: "Vérifiez le récit, puis cliquez sur Appliquer.",
+  storyNothingHeardNotice: "Verso n'a rien entendu. Vérifiez le micro, puis réessayez.",
+  storyCompletedCaptionLabel:
+    "Cette photo avait déjà une légende. Le récit a été ajouté à la suite.",
+  storyOnlyAction: "Seulement le récit",
+  storyOldCaptionAction: "Garder l'ancienne",
+  storyOtherDateLabel: "La photo a une autre date. Vous avez dit :",
+  storyReplaceDateAction: "Remplacer la date",
+  storyOtherPlaceLabel: "La photo a un autre lieu. Vous avez dit :",
+  storyReplacePlaceAction: "Remplacer le lieu",
   voicePauseButton: "Mettre la voix en pause",
   voicePositionLabel: "Position dans l'enregistrement",
   voiceNotPlayable: "Cet enregistrement ne peut pas être lu.",

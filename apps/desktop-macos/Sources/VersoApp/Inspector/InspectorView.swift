@@ -124,6 +124,39 @@ private struct PictureHeader: View {
     }
 }
 
+/// The story speaks of details that the photo already had: nothing is replaced without the person.
+private struct StoryQuestions: View {
+    let inspector: PhotoInspector
+    let text: AppText
+
+    var body: some View {
+        let story = inspector.storyChoices
+        if story.caption != nil {
+            Proposal(
+                label: text.storyCompletedCaption,
+                choices: [
+                    .init(title: text.useStoryOnly, choose: inspector.useStoryOnly),
+                    .init(title: text.keepCaptionFromBefore, choose: inspector.keepCaptionFromBefore),
+                ]
+            )
+        }
+        if let date = story.date {
+            Proposal(
+                label: text.storySaysDate, value: date,
+                choices: [.init(title: text.replaceDate, choose: inspector.useStoryDate)],
+                refuse: .init(title: text.dismiss, choose: inspector.ignoreStoryDate)
+            )
+        }
+        if let place = story.place {
+            Proposal(
+                label: text.storySaysPlace, value: place.label,
+                choices: [.init(title: text.replacePlace, choose: inspector.useStoryPlace)],
+                refuse: .init(title: text.dismiss, choose: inspector.ignoreStoryPlace)
+            )
+        }
+    }
+}
+
 /// Tells the story of a photo aloud, and plays the voice that stays beside it.
 private struct VoiceRow: View {
     let inspector: PhotoInspector
@@ -167,6 +200,7 @@ private struct VoiceRow: View {
                 }
                 .buttonStyle(.borderless)
             }
+            if !recorder.isListening, !inspector.fields.isEmpty { StoryQuestions(inspector: inspector, text: text) }
         }
     }
 

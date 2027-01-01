@@ -147,13 +147,14 @@ impl RuleBook {
         });
         let refusal = batch.map_or(Some(Problem::MasterFilesLocked), |batch| batch.problem);
         let Some(refusal) = refusal else { return true };
-        // Nobody can say the same thing twice: the person must know where the recording is.
-        self.report(Some(Problem::VoiceNotKept {
-            name: name_of(photo),
-            recording: recording.display().to_string(),
-            detail: self.read(|state| refusal.message(&state.ui_language)),
-        }));
+        self.report_voice_not_kept(photo, recording, self.read(|state| refusal.message(&state.ui_language)));
         false
+    }
+
+    /// Nobody can say the same thing twice: the person must know where the recording is.
+    pub fn report_voice_not_kept(&self, photo: &Path, recording: &Path, detail: String) {
+        let (name, recording) = (name_of(photo), recording.display().to_string());
+        self.report(Some(Problem::VoiceNotKept { name, recording, detail }));
     }
 
     /// Puts the voice of a photo in the trash. The photo stays.

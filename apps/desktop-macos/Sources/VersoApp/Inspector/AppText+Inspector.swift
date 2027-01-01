@@ -288,6 +288,18 @@ extension AppText {
     var storyReady: String {
         text("Check the story, then click Apply.", "Vérifiez le récit, puis cliquez sur Appliquer.")
     }
+    var storyCompletedCaption: String {
+        text(
+            "This photo already had a caption. The story was added to it.",
+            "Cette photo avait déjà une légende. Le récit a été ajouté à la suite."
+        )
+    }
+    var useStoryOnly: String { text("Only the Story", "Seulement le récit") }
+    var keepCaptionFromBefore: String { text("Keep the Old One", "Garder l'ancienne") }
+    var storySaysDate: String { text("The photo has another date. You said:", "La photo a une autre date. Vous avez dit :") }
+    var replaceDate: String { text("Replace the Date", "Remplacer la date") }
+    var storySaysPlace: String { text("The photo has another place. You said:", "La photo a un autre lieu. Vous avez dit :") }
+    var replacePlace: String { text("Replace the Place", "Remplacer le lieu") }
     var voiceRemoved: String {
         text("Voice moved to the Trash. The photo did not change.", "Voix mise à la corbeille. La photo n'a pas changé.")
     }

@@ -229,6 +229,41 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("A story completes what the photo already says, and never replaces it alone")
+    func storyCompletesThePhoto() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let panel = archive.inspector
+            archive.browser.select([archive.path("a.jpg")])
+            panel.typedCaption = "Christmas at Mamie's"
+            panel.typedPeople = "Rose"
+            panel.typedDate = "1985"
+            try await until { panel.canApply }
+            await panel.apply(thenNext: false)
+            try await until { panel.caption.only == "Christmas at Mamie's" && panel.fields.isEmpty }
+
+            panel.recorder.onStory("It was July 1978 in Montréal with Paul", false)
+            try await until { !panel.storyChoices.isEmpty }
+            let completed = "Christmas at Mamie's. It was July 1978 in Montréal with Paul"
+            #expect(panel.typedCaption == completed)
+            #expect(panel.typedPeople == "Rose, Paul")
+            #expect(panel.fields.place?.chosen?.city == "Montréal", "The photo had no place")
+            #expect(panel.fields.date == nil && panel.storyChoices.date == "July 1978")
+
+            panel.useStoryDate()
+            #expect(panel.typedDate == "July 1978" && panel.storyChoices.date == nil)
+            panel.keepCaptionFromBefore()
+            #expect(panel.typedCaption == "Christmas at Mamie's" && panel.fields.caption == nil)
+
+            // A photo that says nothing takes the whole story, without any question.
+            archive.browser.select([archive.path("b.jpg")])
+            #expect(panel.storyChoices.isEmpty)
+            panel.recorder.onStory("July 1978 in Montréal with Paul", false)
+            try await until { !panel.typedCaption.isEmpty }
+            #expect(panel.typedDate == "July 1978" && panel.typedPeople == "Paul")
+            #expect(panel.storyChoices.isEmpty)
+        }
+    }
+
     @Test("A text that is not saved waits with its photos, also after the app closes")
     func keepsTexts() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in

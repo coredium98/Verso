@@ -38,6 +38,7 @@
 }
 
 .studio-ai-suggestion-actions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: flex-end;

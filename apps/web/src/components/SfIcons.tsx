@@ -26,6 +26,7 @@ export type SfIconName =
   | "rectangle.split.3x1"
   | "squares.below.rectangle"
   | "mic"
+  | "stop.fill"
   | "square.and.arrow.up"
   | "trash"
   | "play.fill"
@@ -301,6 +302,12 @@ export function SfIcon({
           <path d="M4.8 9.2a5.2 5.2 0 0 0 10.4 0" />
           <line x1="10" y1="14.5" x2="10" y2="17.5" />
           <line x1="7.2" y1="17.5" x2="12.8" y2="17.5" />
+        </svg>
+      );
+    case "stop.fill":
+      return (
+        <svg {...common}>
+          <rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor" />
         </svg>
       );
     case "checkmark":

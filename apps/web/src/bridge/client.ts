@@ -57,6 +57,7 @@ import type {
   SimilarPhotosResultDTO,
   SouvenirBookPayloadDTO,
   SouvenirBookResultDTO,
+  SpokenStoryDTO,
   SplitFlatbedScanResultDTO,
   TodoKind,
   TypedDateDTO,
@@ -66,6 +67,8 @@ import type {
   VersoIndexStatsDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
+  StoryProgressDTO,
+  ToldStoryDTO,
 } from "../types/domain";
 
 export type BridgeCommandMap = {
@@ -308,6 +311,17 @@ export type BridgeCommandMap = {
     result: ApplyMetadataBatchResultDTO;
   };
   getPhotoVoice: { payload: { filePath: string; withSound?: boolean }; result: PhotoVoiceDTO };
+  /** Listens, and tells whether the voice will stay beside the photo. */
+  startStory: { payload: { filePath: string | null; names: string[] }; result: boolean };
+  finishStory: { payload: Record<string, never>; result: ToldStoryDTO };
+  readStory: {
+    payload: {
+      text: string;
+      knownPeople: string[];
+      photo: { people: string[]; caption: string };
+    };
+    result: SpokenStoryDTO;
+  };
   removePhotoVoice: { payload: { filePath: string }; result: AppSnapshot };
   exportPhotosNormalized: {
     payload: PhotoExportPayloadDTO;
@@ -453,12 +467,14 @@ declare global {
     __VERSO_PUSH_SNAPSHOT__?: (snapshot: AppSnapshot) => void;
     __VERSO_PUSH_MEDIA_BATCH__?: (event: MediaMetadataBatchEventDTO) => void;
     __VERSO_AI_PROGRESS__?: (event: AIIndexProgressDTO) => void;
+    __VERSO_STORY_PROGRESS__?: (event: StoryProgressDTO) => void;
   }
 }
 
 type SnapshotListener = (snapshot: AppSnapshot) => void;
 type MediaBatchListener = (event: MediaMetadataBatchEventDTO) => void;
 type AIIndexProgressListener = (event: AIIndexProgressDTO) => void;
+type StoryProgressListener = (event: StoryProgressDTO) => void;
 
 /** Reaches the app around this page. Without it there is no answer, and never an invented one. */
 async function askHost(command: BridgeCommandName, payload: unknown): Promise<unknown> {
@@ -471,6 +487,7 @@ export class VersoBridgeClient {
   private readonly listeners = new Set<SnapshotListener>();
   private readonly mediaBatchListeners = new Set<MediaBatchListener>();
   private readonly aiProgressListeners = new Set<AIIndexProgressListener>();
+  private readonly storyProgressListeners = new Set<StoryProgressListener>();
 
   constructor() {
     if (typeof window !== "undefined") {
@@ -486,6 +503,11 @@ export class VersoBridgeClient {
       };
       window.__VERSO_AI_PROGRESS__ = (event: AIIndexProgressDTO) => {
         for (const listener of this.aiProgressListeners) {
+          listener(event);
+        }
+      };
+      window.__VERSO_STORY_PROGRESS__ = (event: StoryProgressDTO) => {
+        for (const listener of this.storyProgressListeners) {
           listener(event);
         }
       };
@@ -510,6 +532,13 @@ export class VersoBridgeClient {
     this.mediaBatchListeners.add(listener);
     return () => {
       this.mediaBatchListeners.delete(listener);
+    };
+  }
+
+  onStoryProgress(listener: StoryProgressListener): () => void {
+    this.storyProgressListeners.add(listener);
+    return () => {
+      this.storyProgressListeners.delete(listener);
     };
   }
 

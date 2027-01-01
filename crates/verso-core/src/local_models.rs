@@ -124,7 +124,7 @@ pub fn start_runtime() -> Result<&'static Runtime, String> {
 
 const RUNTIME: &str = if cfg!(windows) { "onnxruntime.dll" } else { "libonnxruntime.dylib" };
 
-fn bundled_folders() -> Vec<PathBuf> {
+pub fn bundled_folders() -> Vec<PathBuf> {
     let program = std::env::current_exe().ok();
     let mut folders: Vec<PathBuf> =
         program.as_deref().and_then(Path::parent).map(|f| f.join("local-models")).into_iter().collect();

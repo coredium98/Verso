@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { PhotoDateEstimate } from "../../hooks/useDateEstimate";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import type { PhotoSelection } from "../../hooks/usePhotoSelection";
+import { usePhotoVoice } from "../../hooks/usePhotoVoice";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type {
@@ -24,6 +25,7 @@ import { PlaceCard } from "./PlaceCard";
 import { SuggestionRow } from "./SuggestionRow";
 import { UnsavedNote } from "./UnsavedNote";
 import { PhotoVoice } from "./PhotoVoice";
+import { StoryTeller } from "./StoryTeller";
 
 interface StudioInspectorProps {
   selection: PhotoSelection;
@@ -35,6 +37,7 @@ interface StudioInspectorProps {
   dateEstimate: PhotoDateEstimate;
   eventPlace: EventPlaceDTO | null | undefined;
   knownPeople: string[];
+  knownPlaces: string[];
   isSaving: boolean;
   isSplitting: boolean;
   /** Changes with the files of the folder. */
@@ -52,6 +55,9 @@ interface StudioInspectorProps {
   onRate: (change: StarsChange) => void;
   onApply: (thenNext: boolean) => void;
   onRemoveVoice: (filePath: string, voicePath: string) => void;
+  /** The voice could not stay beside its photo. */
+  onVoiceLost: () => void;
+  onNotice: (message: string) => void;
   onDismiss: (keys: string[]) => void;
   onError: (error: unknown) => void;
 }
@@ -66,6 +72,7 @@ export function StudioInspector({
   dateEstimate,
   eventPlace,
   knownPeople,
+  knownPlaces,
   isSaving,
   isSplitting,
   filesVersion,
@@ -81,6 +88,8 @@ export function StudioInspector({
   onRate,
   onApply,
   onRemoveVoice,
+  onVoiceLost,
+  onNotice,
   onDismiss,
   onError,
 }: StudioInspectorProps) {
@@ -91,6 +100,9 @@ export function StudioInspector({
     [language, selectedItems, t],
   );
   const { rotation } = suggestions;
+  const [recordings, setRecordings] = useState(0);
+  const recordedPath = single?.mediaKind === "photo" ? single.filePath : null;
+  const voicePath = usePhotoVoice(recordedPath, filesVersion, recordings);
 
   if (count === 0) {
     return (
@@ -153,9 +165,26 @@ export function StudioInspector({
             onRestore={onRestore}
             onSplit={onSplit}
           />
+          <StoryTeller
+            key={selectedItems.map((item) => item.filePath).join("\n")}
+            draft={draft}
+            details={details}
+            filePath={recordedPath}
+            hasVoice={voicePath !== null}
+            knownPeople={knownPeople}
+            knownPlaces={knownPlaces}
+            t={t}
+            onRecorded={(isVoiceKept) => {
+              if (isVoiceKept) setRecordings((count) => count + 1);
+              else onVoiceLost();
+            }}
+            onNotice={onNotice}
+            onError={onError}
+          />
           <PhotoVoice
-            filePath={single?.mediaKind === "photo" ? single.filePath : null}
-            version={filesVersion}
+            key={`${voicePath}-${recordings}`}
+            filePath={recordedPath}
+            voicePath={voicePath}
             t={t}
             onRemove={onRemoveVoice}
             onError={onError}

@@ -2,8 +2,15 @@ import { useEffect } from "react";
 import { versoBridge } from "../bridge/client";
 import { useScopedState } from "./useScopedState";
 
-/** Where the recording beside a photo is, if there is one. `version` changes when files change. */
-export function usePhotoVoice(filePath: string | null, version: unknown): string | null {
+/**
+ * Where the recording beside a photo is, if there is one. `version` changes when files change, and
+ * `recordings` when this window records one.
+ */
+export function usePhotoVoice(
+  filePath: string | null,
+  version: unknown,
+  recordings: number,
+): string | null {
   const [voicePath, setVoicePath] = useScopedState<string | null>(filePath, null);
 
   useEffect(() => {
@@ -19,7 +26,7 @@ export function usePhotoVoice(filePath: string | null, version: unknown): string
     return () => {
       isWanted = false;
     };
-  }, [filePath, setVoicePath, version]);
+  }, [filePath, recordings, setVoicePath, version]);
 
   return voicePath;
 }

@@ -4,6 +4,7 @@ mod analysis;
 mod exports;
 mod media;
 mod request;
+mod story;
 mod system;
 
 #[cfg(test)]
@@ -15,6 +16,7 @@ use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEd
 use crate::photo_index::PhotoIndex;
 use crate::photo_indexer::PhotoIndexer;
 use crate::photo_library::PhotoLibrary;
+use crate::storyteller::Storyteller;
 use crate::rules::{unique_id, Answer, AppSnapshot, Appearance, LatestAction, RuleBook};
 use request::Request;
 use serde::{Deserialize, Serialize};
@@ -72,6 +74,7 @@ pub struct VersoDaemon {
     rules: RuleBook,
     library: Arc<PhotoLibrary>,
     pub photo_indexer: Arc<PhotoIndexer>,
+    storyteller: Storyteller,
 }
 
 impl VersoDaemon {
@@ -89,6 +92,7 @@ impl VersoDaemon {
             rules: RuleBook::new(state_file, Arc::clone(&library), "fr"),
             photo_indexer: Arc::new(PhotoIndexer::new(Arc::clone(&library.index))),
             library,
+            storyteller: Storyteller::default(),
         }
     }
 
@@ -262,6 +266,7 @@ impl VersoDaemon {
             .or_else(|| self.media_command(command, request, push_media_batch))
             .or_else(|| self.analysis_command(command, request))
             .or_else(|| self.export_command(command, request))
+            .or_else(|| self.story_command(command, request))
             .or_else(|| self.system_command(command, request))
             .unwrap_or_else(|| Err(format!("Unknown command: {command}")))
     }

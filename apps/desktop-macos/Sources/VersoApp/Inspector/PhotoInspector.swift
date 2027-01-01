@@ -26,6 +26,7 @@ final class PhotoInspector {
     /// The date and the place saved last, to use them again on other photos.
     private(set) var lastSaved: (date: String?, place: DraftPlace?)?
     private(set) var refused: Set<String> = []
+    private(set) var storyChoices = StoryChoices()
 
     let drafts: PhotoDrafts
     let editor: PhotoEditor
@@ -154,6 +155,7 @@ final class PhotoInspector {
 
     private func forgetAnswers() {
         suggestions = PhotoSuggestions()
+        storyChoices = StoryChoices()
         estimate = nil
         births = []
         eventPlace = nil
@@ -494,17 +496,23 @@ final class PhotoInspector {
             return
         }
         let chosen = paths
+        let known = KnownDetails(people: DraftFields.names(in: typedPeople), caption: typedCaption)
+        let present = (date: date, place: place, people: people)
         Task {
             struct Request: Encodable, Sendable {
                 let text: String
                 let knownPeople: [String]
+                let photo: KnownDetails
             }
             do {
-                let request = Request(text: story, knownPeople: browser.people)
+                let request = Request(text: story, knownPeople: browser.people, photo: known)
                 let sorted: SortedStory = try await daemon.folders.ask("readStory", request)
                 // The story belongs to the photo that it is about, even when another one is chosen now.
-                fill(chosen, with: sorted)
-                if chosen == paths { readTypedDate() }
+                let choices = fill(chosen, with: sorted, present, caption: known.caption)
+                if chosen == paths {
+                    storyChoices = choices
+                    readTypedDate()
+                }
                 editor.say(isVoiceKept ? text.voiceKeptWithStory : text.storyReady)
             } catch {
                 editor.fail(error)
@@ -512,16 +520,61 @@ final class PhotoInspector {
         }
     }
 
-    /// Fills the story, and the fields that are still empty.
-    private func fill(_ paths: [String], with story: SortedStory) {
-        guard !story.storyText.isEmpty else { return }
-        var fields = drafts.fields(for: paths)
-        fields.caption = story.storyText
-        if isBlank(fields.date) { fields.date = story.dateText }
-        if fields.place == nil {
-            fields.place = story.place.map { DraftPlace($0) } ?? story.placeText.map { DraftPlace(query: $0) }
-        }
-        if isBlank(fields.people), !story.people.isEmpty { fields.people = story.people.joined(separator: ", ") }
-        drafts.set(fields, for: paths)
+    private struct KnownDetails: Encodable, Sendable {
+        let people: [String]
+        let caption: String
     }
+
+    /// Fills the story and what the photos do not say yet. Returns what the person must decide.
+    private func fill(
+        _ paths: [String], with story: SortedStory,
+        _ present: (date: SharedValue, place: SharedValue, people: SharedValue), caption: String
+    ) -> StoryChoices {
+        var choices = StoryChoices(story: story.storyText)
+        guard !story.storyText.isEmpty else { return choices }
+        var fields = drafts.fields(for: paths)
+        fields.caption = story.completedCaption ?? story.storyText
+        if story.completedCaption != nil { choices.caption = caption }
+        if isBlank(fields.date), let date = story.dateText {
+            if present.date == .missing { fields.date = date } else if date != present.date.only { choices.date = date }
+        }
+        if fields.place == nil, let place = story.draftPlace {
+            if present.place == .missing {
+                fields.place = place
+            } else if place.label != present.place.only {
+                choices.place = place
+            }
+        }
+        // Different people in each photo stay there: one list would replace them all.
+        var haveSamePeople = true
+        if case .mixed = present.people { haveSamePeople = false }
+        if haveSamePeople, !story.people.isEmpty {
+            fields.people = Self.typed(story.people.joined(separator: ", "), over: present.people)
+        }
+        drafts.set(fields, for: paths)
+        return choices
+    }
+
+    func useStoryOnly() {
+        typedCaption = storyChoices.story
+        storyChoices.caption = nil
+    }
+
+    func keepCaptionFromBefore() {
+        typedCaption = storyChoices.caption ?? typedCaption
+        storyChoices.caption = nil
+    }
+
+    func useStoryDate() {
+        typedDate = storyChoices.date ?? typedDate
+        storyChoices.date = nil
+    }
+
+    func useStoryPlace() {
+        write { $0.place = storyChoices.place }
+        storyChoices.place = nil
+    }
+
+    func ignoreStoryDate() { storyChoices.date = nil }
+    func ignoreStoryPlace() { storyChoices.place = nil }
 }

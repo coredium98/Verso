@@ -63,9 +63,10 @@ macOS finds faces and compares pictures with its own tools. Elsewhere, the core 
 - `finder.rs` finds faces and the places of the eyes, the nose and the mouth with YuNet. The mouth also tells which way is up, for the photos that were scanned on their side.
 - `straighten.rs` puts each face upright in a square of 112 pixels, and AuraFace turns it into 512 numbers that are close for the same person.
 - `local_scenes.rs` gives a photo to SigLIP 2 once. Its numbers for the whole photo and for nine parts go in the table `settings`, like those of Apple Vision on a Mac.
+- `dictation.rs` shows a text while the person speaks, then reads the whole recording again for the final one, which has fewer mistakes. The names of people and places of the folder help to spell it. TinyASR is in `third-party/tinyasr`, because the package of the same name on crates.io has another license (GPL). Its models are only open while someone speaks.
 - The models are closed after a minute without use, because they take several hundred megabytes. The telemetry of ONNX Runtime, which its official files have on by default, is turned off before they start, with `ORT_DISABLE_TELEMETRY`: [its call to turn it off comes too late](https://github.com/microsoft/onnxruntime/blob/v1.32.0/docs/Privacy.md) for the first message.
 - Each model has its own name in the index and its own limits in `Limits::of`. When the model changes, the photos are analyzed again. The names that the person gave are in the photos, so they stay.
-- `scripts/check-installed-app.mjs` starts the Verso that was installed and checks that it reads a photo with its own files. The release workflow runs it on both installers before it keeps them.
+- `scripts/check-installed-app.mjs` starts the Verso that was installed and checks that it reads a photo with its own files, and that the dictation finds its models. The release workflow runs it on both installers before it keeps them.
 - Without these files, Verso finds no face and says so in the settings. The Rust tests need them: run `node scripts/fetch-local-models.mjs` once.
 
 **A model that the person adds.** When `arcfaceresnet100-11-int8.onnx` is in `%APPDATA%\io.github.coredium98.Verso\models`, Verso uses it in place of AuraFace, if its SHA-256 is the one of the file that was measured. The license of its training photos is not clear enough, so Verso never shares or downloads this file, and `verify-hygiene.mjs` checks it.
@@ -137,7 +138,8 @@ On a Mac, `PhotoInspector` is the model of the native panel: it asks the core wh
 The recording of a story is `<name>.m4a`, beside the photo, so it can be found and played without Verso.
 
 - `voice.rs` names, copies and reads it. `sidecar.rs` lists the files that follow a photo, the voice and the `.xmp`, and moves them together or not at all. Both systems share this code. `PhotoVoice.tsx` plays the voice on Windows.
-- Only the Mac records: `VoiceStoryController.swift` listens, `VoiceRecorder.swift` writes, and the core puts the file in place (`keepVoice`).
+- On the Mac, `VoiceStoryController.swift` listens and writes with the speech recognition of Apple, and `VoiceRecorder.swift` records. On Windows, the core does it (`startStory`, `finishStory`): `microphone.rs` listens, `dictation.rs` writes with TinyASR, and `storyteller.rs` joins both and records. Both end with `keepVoice`, which puts the file in place.
+- `suggestions/story.rs` sorts the text into the fields for both systems (`readStory`). It receives the people and the caption that the photo already has: it adds to them, and leaves out the sentences that are already there. The forms only fill what is empty. When the photo has another date or another place, or when its caption was completed, they ask (`StoryQuestions` in `InspectorView.swift`, `StoryTeller.tsx`).
 - Two photos can have the same name, such as a camera RAW and its JPEG. The voice then stays with the one that keeps this name.
 - A new recording replaces the older one, which goes to the trash. Nothing is recorded while the originals are protected, or when several photos are selected.
 - Exports do not contain the voice.

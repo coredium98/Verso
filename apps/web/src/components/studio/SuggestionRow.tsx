@@ -6,7 +6,7 @@ interface SuggestionRowProps {
   t: TranslationCatalog;
   label: string;
   /** What is suggested. */
-  children: ReactNode;
+  children?: ReactNode;
   acceptLabel: string;
   onAccept: () => void;
   /** A second value that is as likely as the first. */

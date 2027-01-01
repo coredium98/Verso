@@ -23,7 +23,7 @@ use crate::photo_index::{
     analyze_scans, estimate_date, find_event_place, find_shared_place, is_same_region, scan_insights, DateEstimate, LifeYears,
     PrintedDatesChoice, ScanAnalysis, SharedPlace,
 };
-use crate::suggestions::{shared_date, PhotoSuggestions, SharedDate, SpokenStory, Suggester, TypedDate};
+use crate::suggestions::{shared_date, KnownDetails, PhotoSuggestions, SharedDate, SpokenStory, Suggester, TypedDate};
 use crate::known_places::find_known_places;
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::safe_file::stays_inside;
@@ -177,6 +177,9 @@ struct StoryRequest {
     text: String,
     #[serde(default)]
     known_people: Vec<String>,
+    /// What the photo says before.
+    #[serde(default)]
+    photo: KnownDetails,
 }
 
 #[derive(Deserialize)]
@@ -468,7 +471,7 @@ impl RuleBook {
             "getDrafts" => answer(self.drafts()),
             "saveDraft" => parse(command, payload).and_then(|draft: Draft| answer(self.save_draft(draft)?)),
             "readStory" => parse(command, payload).and_then(|r: StoryRequest| {
-                answer(SpokenStory::read(&r.text, &r.known_people, &self.language()))
+                answer(SpokenStory::read(&r.text, &r.known_people, &self.language()).completing(&r.photo))
             }),
             "findKnownPlaces" => parse(command, payload).and_then(|r: TextRequest| answer(find_known_places(&r.text))),
             "suggestPhotoDetails" => parse(command, payload).and_then(|r: SuggestionsRequest| {
