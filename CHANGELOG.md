@@ -6,7 +6,7 @@ All notable changes to Verso are documented in this file.
 
 ### Added
 
-- **The logo follows the color of Verso** while it is open: in the Dock on a Mac; on Windows, in the title bar, in the taskbar and near the clock. It changes at once, without a restart, and a text that is not saved yet stays. The file of the app and its shortcuts keep the rose logo.
+- **The logo follows the color of Verso** while it is open: in the Dock and in "About Verso" on a Mac; on Windows, in the title bar, in the taskbar and near the clock. It changes at once, without a restart, and a text that is not saved yet stays. With "System", it follows the color of the Mac, also when that one changes. The file of the app and its shortcuts keep the rose logo.
 
 ## [1.57.1] - 2027-01-01
 

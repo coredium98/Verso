@@ -20,6 +20,9 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         mainMenu = MainMenu(daemon: daemon, windowController: windowController, settings: settings)
         showState()
         daemon.stateChanges.add { [weak self] in self?.showState() }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(showLogo), name: NSColor.systemColorsDidChangeNotification, object: nil
+        )
         daemon.automaticBackup.start()
 
         let launchedSilently = CommandLine.arguments.contains("--background") || Self.isLoginItem
@@ -42,11 +45,16 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.appearance = appearance
         }
         state.preferences.accentColor.apply()
-        state.preferences.accentColor.showLogo()
+        showLogo()
         // The texts of macOS itself, such as file panels, follow at the next launch.
         if UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first != state.uiLanguage {
             UserDefaults.standard.set([state.uiLanguage], forKey: "AppleLanguages")
         }
+    }
+
+    /// Also when the person changes the colour of the Mac.
+    @objc private func showLogo() {
+        state.preferences.accentColor.showLogo()
     }
 
     /// macOS says in its first event when it opened the app at login, without anyone asking for it.

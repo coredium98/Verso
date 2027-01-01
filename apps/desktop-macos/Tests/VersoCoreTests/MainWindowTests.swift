@@ -186,6 +186,22 @@ struct MainWindowTests {
         }
     }
 
+    @Test("The logo knows the colour that System Settings wrote")
+    func readsColorOfMac() throws {
+        let name = "VersoTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let written: [(Int, WatchedFolders.AccentColor)] = [
+            (-1, .graphite), (0, .red), (1, .orange), (2, .yellow), (3, .green), (4, .blue), (5, .purple), (6, .pink),
+            // A colour that a later macOS could add.
+            (42, .system),
+        ]
+        for (number, color) in written {
+            defaults.set(number, forKey: "AppleAccentColor")
+            #expect(WatchedFolders.AccentColor.ofMac(defaults) == color)
+        }
+    }
+
     @Test("The settings window follows the language and the settings changed elsewhere")
     func showsSettings() async throws {
         try await withDaemon { daemon in

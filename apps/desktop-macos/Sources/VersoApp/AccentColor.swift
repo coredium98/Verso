@@ -26,14 +26,21 @@ extension WatchedFolders.AccentColor {
 
     @MainActor private static var shownLogo = Self.system
 
-    /// Gives this colour to the logo in the Dock while Verso is open. The file of the app keeps the
-    /// rose one, which "About Verso" shows: an app that changes its own file damages its signature.
+    /// Gives this colour to the logo while Verso is open. The file of the app keeps the rose one: an
+    /// app that changes its own file damages its signature.
     @MainActor func showLogo() {
-        guard Self.shownLogo != self else { return }
-        Self.shownLogo = self
-        // Nothing for the colour of the Mac and for pink: macOS then shows the logo of the app.
-        let file = Bundle.main.url(forResource: rawValue, withExtension: "png", subdirectory: "Logos")
+        let color = self == .system ? Self.ofMac() : self
+        guard Self.shownLogo != color else { return }
+        Self.shownLogo = color
+        // There is none for pink, nor for a Mac with many colours: macOS then shows the logo of the app.
+        let file = Bundle.main.url(forResource: color.rawValue, withExtension: "png", subdirectory: "Logos")
         NSApp.applicationIconImage = file.flatMap(NSImage.init(contentsOf:))
+    }
+
+    /// The colour chosen in System Settings, or `system` when the Mac leaves it to each app.
+    static func ofMac(_ defaults: UserDefaults = .standard) -> Self {
+        let number = defaults.object(forKey: setting) as? Int
+        return allCases.first { $0.number == number } ?? .system
     }
 
     /// How macOS writes this colour. Nothing when Verso follows the Mac.

@@ -50,7 +50,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         services.submenu = NSMenu(title: text.services)
         NSApp.servicesMenu = services.submenu
         return menu("Verso", [
-            item(text.about, #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item(text.about, #selector(openAbout), target: self),
             .separator(),
             item(text.settings, #selector(openSettings), ",", target: self),
             item(text.checkForUpdates, #selector(checkForUpdates), target: self),
@@ -237,6 +237,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     // MARK: - Actions
+
+    /// With the logo of the Dock. Without it, macOS shows the one of the file of the app.
+    @objc private func openAbout() {
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationIcon: NSApp.applicationIconImage as Any])
+    }
 
     @objc private func openSettings() { settings.show() }
     @objc private func checkForUpdates() { windowController.checkForUpdates() }
