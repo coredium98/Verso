@@ -3,13 +3,13 @@ import AppKit
 /// What can be done with the chosen photos: the Photo menu, and the menu of a right click.
 @MainActor
 final class PhotoMenu: NSObject, NSMenuItemValidation {
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
     private let openWith: OpenWithMenu
     /// macOS shows its services as long as this exists.
     private var sharing: NSSharingServicePicker?
     private var text: AppText { windowController.model.text }
 
-    init(windowController: WebWindowController) {
+    init(windowController: MainWindowController) {
         self.windowController = windowController
         openWith = OpenWithMenu(windowController: windowController)
     }
@@ -125,10 +125,10 @@ extension PhotoAction {
 /// Which photos to show and in which order, in the toolbar and in the View menu.
 @MainActor
 final class PhotoOptionsMenu: NSObject, NSMenuDelegate {
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
     private var browser: PhotoBrowser { windowController.browser }
 
-    init(windowController: WebWindowController) {
+    init(windowController: MainWindowController) {
         self.windowController = windowController
     }
 

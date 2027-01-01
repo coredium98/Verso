@@ -35,7 +35,6 @@ final class FolderOverviewModel {
 
     private static let pause = Duration.milliseconds(250)
     private static let pauseBetweenAnalyses = Duration.seconds(5)
-    private static let restoreStrength = 0.75
 
     private(set) var summary: FolderSummary?
     private(set) var todo: FolderTodo?
@@ -460,7 +459,7 @@ final class FolderOverviewModel {
             defer { restored = nil }
             for (index, photo) in photos.enumerated() {
                 restored = (index, photos.count)
-                _ = try await daemon.photos.saveRestoredCopy(of: photo.filePath, strength: Self.restoreStrength)
+                _ = try await daemon.photos.saveRestoredCopy(of: photo.filePath, strength: ScanRestorationEngine.usualStrength)
                 // One by one: after a failure, the others can be tried again alone.
                 _ = try await daemon.photoIndex.dismissSuggestions([Self.castKey(photo)])
             }

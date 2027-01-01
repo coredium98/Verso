@@ -5,11 +5,11 @@ import VersoSystem
 @MainActor
 final class MenuBarController: NSObject {
     private unowned let daemon: DaemonController
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
     private var statusItem: NSStatusItem?
     private var state: WatchedFolders.State { daemon.folders.state }
 
-    init(daemon: DaemonController, windowController: WebWindowController) {
+    init(daemon: DaemonController, windowController: MainWindowController) {
         self.daemon = daemon
         self.windowController = windowController
         super.init()

@@ -4,9 +4,9 @@ import AppKit
 /// others by name, then any other app.
 @MainActor
 final class OpenWithMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
 
-    init(windowController: WebWindowController) {
+    init(windowController: MainWindowController) {
         self.windowController = windowController
     }
 
@@ -33,7 +33,7 @@ final class OpenWithMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool { canOpen }
 
     private var canOpen: Bool {
-        windowController.isWindowOpen && windowController.canRun(.open)
+        windowController.canRun(.open)
     }
 
     private func item(_ title: String, app: String?) -> NSMenuItem {
@@ -50,8 +50,7 @@ final class OpenWithMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         item.setValue(1, forKey: "preferredImageVisibility")
     }
 
-    /// The interface knows every chosen photo.
     @objc private func open(_ sender: NSMenuItem) {
-        windowController.send(NativeMenuAction(.openPhotosWith, value: sender.representedObject as? String))
+        windowController.openPhotos(with: sender.representedObject as? String)
     }
 }

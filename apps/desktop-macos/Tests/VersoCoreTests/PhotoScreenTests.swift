@@ -2,17 +2,12 @@ import AppKit
 import Foundation
 import Testing
 @testable import VersoMetadata
-import WebKit
 @testable import VersoApp
 
 /// Real photos in a real folder, in the window of the app.
 @Suite("Photos screen", .serialized)
 @MainActor
 struct PhotoScreenTests {
-    private func isTrue(_ code: String, in page: WKWebView) async throws -> Bool {
-        try await page.callAsyncJavaScript("return Boolean(\(code))", contentWorld: .page) as? Bool == true
-    }
-
     @Test("Shows the photos folder by folder, and a list in the order of the names")
     func showsFolders() async throws {
         try await withArchive(["scan 10.jpg", "scan 9.jpg", "B/1.jpg"]) { archive in
@@ -68,8 +63,8 @@ struct PhotoScreenTests {
             let dragged = grid.delegate?.collectionView?(grid, pasteboardWriterForItemAt: IndexPath(item: 1, section: 0))
             #expect((dragged as? NSURL)?.path == archive.path("b.jpg"))
 
-            // The interface chooses the next photo after a saved date.
-            controller.apply(try update(#"{ "selectedPhotos": ["\#(archive.path("c.jpg"))"] }"#))
+            // The next photo is chosen after a saved date.
+            browser.selectWhenListed([archive.path("c.jpg")])
             #expect(grid.selectionIndexPaths == [IndexPath(item: 2, section: 0)])
         }
     }
@@ -118,26 +113,15 @@ struct PhotoScreenTests {
                 let name: String
                 let filePaths: [String]
             }
-            struct Answer: Decodable {
-                struct Album: Decodable { let id: String }
-                let albums: [Album]
-            }
             await archive.daemon.folders.change("createAlbum", NewAlbum(name: "Rose", filePaths: []))
-            let snapshot = try JSONDecoder().decode(
-                Answer.self, from: Data(try await archive.daemon.folders.snapshot().text.utf8)
-            )
-            let id = try #require(snapshot.albums.first?.id)
-            controller.apply(try update("""
-            { "albums": [{ "id": "\(id)", "ruleID": "\(id)", "relativePath": null, "name": "Rose", "detail": "",
-              "isPaused": false, "isSmart": false, "actions": [], "children": [] }] }
-            """))
+            try await until { !controller.model.albums.isEmpty }
             let album = try #require(controller.model.albums.first)
             let subfolder = try #require(controller.model.folders.first?.children.first)
             let photo = URL(fileURLWithPath: archive.path("a.jpg"))
 
             #expect(!controller.dropPhotos([URL(fileURLWithPath: "/elsewhere/z.jpg")], on: album))
             #expect(controller.dropPhotos([photo], on: album))
-            controller.selectFolder(id)
+            controller.selectFolder(album.id)
             try await until { archive.names == ["a.jpg"] }
             browser.selectAll()
             #expect(controller.canRun(.removeFromAlbum))
@@ -158,14 +142,13 @@ struct PhotoScreenTests {
             let new = (old as NSString).deletingLastPathComponent + "/Rose.jpg"
             browser.select([old])
             await archive.daemon.folders.change("renamePhoto", ["filePath": old, "name": "Rose"])
-            // The interface knows the new name before the photos are listed again, and while the
-            // window still waits for an answer about the old names.
+            // The new name is known before the photos are listed again, and while the window still waits for an answer about the old names.
             browser.sort(by: .name, isDescending: true)
-            archive.controller.apply(try update(#"{ "selectedPhotos": ["\#(new)"] }"#))
+            browser.selectWhenListed([new])
             try await until { browser.selection == [new] }
             #expect(archive.names == ["Rose.jpg", "b.jpg"])
 
-            archive.controller.apply(try update(#"{ "selectedPhotos": ["/gone.jpg"] }"#))
+            browser.selectWhenListed(["/gone.jpg"])
             try await until { browser.selection.isEmpty && browser.awaited.isEmpty }
         }
     }
@@ -180,7 +163,7 @@ struct PhotoScreenTests {
                 controller.window?.toolbar?.items.first { $0 is NSSearchToolbarItem }
             }
             if #available(macOS 15, *) { #expect(search()?.isHidden == false) }
-            controller.apply(try update(#"{ "activeTab": "overview" }"#))
+            controller.selectTab(.overview)
             #expect(screen.isHiddenOrHasHiddenAncestor)
             if #available(macOS 15, *) { #expect(search()?.isHidden == true) }
         }
@@ -374,7 +357,7 @@ struct PhotoScreenTests {
             #expect(controller.model.isInspectorVisible == !isVisible)
             try await until { item.isCollapsed == isVisible }
             controller.toggleInspector()
-            controller.apply(try update(#"{ "activeTab": "overview" }"#))
+            controller.selectTab(.overview)
             #expect(item.isCollapsed)
         }
     }
@@ -527,12 +510,11 @@ struct PhotoScreenTests {
         }
     }
 
-    @Test("The dialogs of the web interface work on the photo of the window")
-    func worksWithPage() async throws {
-        try await withArchive(["a.jpg", "b.jpg"], withPage: true) { archive in
+    @Test("The keys give stars to the photo of the window")
+    func ratesWithKeys() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
             let controller = archive.controller, browser = archive.browser
-            let page = try #require(controller.webView)
-            let a = archive.path("a.jpg"), b = archive.path("b.jpg")
+            let a = archive.path("a.jpg")
             browser.select([a])
             let grid = try #require(find(PhotoCollectionView.self, in: controller.window?.contentView))
             try press("4", in: grid)
@@ -543,21 +525,7 @@ struct PhotoScreenTests {
 
             try press(" ", in: grid)
             browser.step(1)
-            #expect(browser.selection == [b])
-            #expect(
-                try await !isTrue("document.querySelector('.studio-tile, .studio-editor-form, .loupe-shell')", in: page),
-                "Only shown once"
-            )
-            // The page hears the choice a moment later.
-            try await Task.sleep(for: .milliseconds(200))
-            controller.run(.rename)
-            try await until { controller.window?.attachedSheet != nil }
-            let sheet = try #require(find(WKWebView.self, in: controller.window?.attachedSheet?.contentView))
-            let name = "[...document.querySelectorAll('input')].some((field) => field.value.startsWith('b'))"
-            for _ in 0..<100 where try await !isTrue(name, in: sheet) {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            #expect(try await isTrue(name, in: sheet))
+            #expect(browser.selection == [archive.path("b.jpg")])
         }
     }
 }

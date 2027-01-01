@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct OrganizeTests {
     private func showOrganization(of archive: Archive) async throws -> OrganizeModel {
-        archive.controller.apply(try update(#"{ "activeTab": "organize" }"#))
+        archive.controller.selectTab(.organize)
         let organize = archive.controller.organize
         try await until { organize.folder != nil }
         return organize
@@ -26,7 +26,6 @@ struct OrganizeTests {
             let organize = try await showOrganization(of: archive)
             let split = try #require(controller.window?.contentViewController as? NSSplitViewController)
             #expect(controller.model.screen == .organize)
-            #expect(controller.webView?.isHiddenOrHasHiddenAncestor == true, "Nothing comes from the web page")
             #expect(split.splitViewItems.last?.isCollapsed == !controller.model.showsInspector)
             #expect(archive.browser.selection.isEmpty && !controller.canRun(.trash))
             #expect(organize.shown.map(\.relativePath) == ["B", "C", "C/Deep"])
@@ -42,7 +41,7 @@ struct OrganizeTests {
             #expect(organize.shown.map(\.relativePath) == ["B"])
 
             // The sidebar keeps one subfolder, and the panel describes it.
-            controller.apply(try update(#"{ "selectedFolderID": "\#(archive.ruleID)/B", "selectionRequest": 1 }"#))
+            controller.selectFolder("\(archive.ruleID)/B")
             organize.filter = .all
             #expect(organize.shown.map(\.relativePath) == ["B"])
             #expect(organize.subfolder?.relativePath == "B")

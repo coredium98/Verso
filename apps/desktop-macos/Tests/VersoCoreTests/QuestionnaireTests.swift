@@ -17,7 +17,7 @@ struct QuestionnaireTests {
 
         let request = QuestionnaireRequest(filePaths: [photo.path], page: true, pdf: true, folder: folder.path)
         let made = try await daemon.exports.createQuestionnaire(request)
-        #expect(made.text.contains("\"photoCount\":1"))
+        #expect(made.photoCount == 1)
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         #expect(Set(files.map(\.pathExtension)) == ["html", "pdf"])
 
@@ -25,6 +25,6 @@ struct QuestionnaireTests {
         let code = try #require(name.split(separator: " ").last)
         let answers = AnswerSource(text: "Photo 1\nQuand : 1962\nCode : \(code)")
         let read = try await daemon.exports.readQuestionnaire(answers)
-        #expect(read.text.contains("\"when\":\"1962\""))
+        #expect(read?.photos.first?.when == "1962")
     }
 }

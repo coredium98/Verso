@@ -14,7 +14,6 @@ final class DaemonController {
     let applePhotos: ApplePhotosController
     let automaticBackup: AutomaticBackup
 
-    let snapshots = Observers<CoreJSON>()
     let stateChanges = Observers<Void>()
     /// The folders and the albums after each change, whoever asked for it.
     let libraryChanges = Observers<CoreJSON>()
@@ -43,10 +42,7 @@ final class DaemonController {
             }
             stateChanges.send(())
         }
-        folders.onSnapshot = { [snapshots, libraryChanges] in
-            snapshots.send($0)
-            libraryChanges.send($0)
-        }
+        folders.onSnapshot = { [libraryChanges] in libraryChanges.send($0) }
         folders.onAnswer = { [libraryChanges] in libraryChanges.send($0) }
         // A text follows its photos when they are renamed or moved.
         libraryChanges.add { _ in Task { await drafts.reload() } }
@@ -83,10 +79,12 @@ final class DaemonController {
     var hasUndoableActivity: Bool { folders.state.hasRenames || photos.canUndo }
 
     /// A change that a person waits for: a refusal of the core is thrown.
-    func change(_ command: String, _ payload: some Encodable & Sendable) async throws {
+    @discardableResult
+    func change(_ command: String, _ payload: some Encodable & Sendable) async throws -> CoreJSON {
         let json = String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
-        _ = try await folders.forwardChange(command, payload: json)
+        let answer = try await folders.forwardChange(command, payload: json)
         folders.pushSnapshot()
+        return answer
     }
 
     /// Reverts the most recent action, whether it renamed photos or changed their metadata.
@@ -94,7 +92,7 @@ final class DaemonController {
         let kind: String? = try await core.inBackground { try $0.call("latestActionKind", Optional<Int>.none) }
         switch kind {
         case "rename":
-            return .rename(snapshot: try await folders.forwardChange("undoLatestBatch", payload: "{}"))
+            return .rename(WatchedLibrary.read(try await folders.forwardChange("undoLatestBatch", payload: "{}")))
         case "metadata":
             return .metadata(await photos.undo())
         default:
@@ -166,12 +164,6 @@ final class DaemonController {
 
     func toggleMenuBarExtra() async {
         await folders.change("setShowMenuBarExtra", ["visible": !folders.state.showMenuBarExtra])
-    }
-
-    func openFullDiskAccessSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-            NSWorkspace.shared.open(url)
-        }
     }
 
     func revealInFinder(path: String) {

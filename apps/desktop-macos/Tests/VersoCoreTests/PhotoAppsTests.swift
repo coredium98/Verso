@@ -27,7 +27,6 @@ struct PhotoAppsTests {
 
         // At most one app is the default, and it comes first.
         #expect(forBoth.dropFirst().filter(\.isDefault).isEmpty)
-        let icons = PhotoApps.withIcons(forBoth).compactMap(\.icon)
-        #expect(icons.filter { $0.hasPrefix("data:image/png;base64,") }.count == forBoth.count)
+        #expect(forBoth.allSatisfy { PhotoApps.icon(of: $0).isValid })
     }
 }

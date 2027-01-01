@@ -125,6 +125,15 @@ struct LibraryContents: Decodable, Equatable, Sendable {
 
     struct Rename: Decodable, Equatable, Sendable {
         let id: String
+        /// Only when the file left its folder.
+        let originalDirectory: String?
+        let originalFilename: String
+        let destinationPath: String
+
+        var originalPath: String {
+            let folder = originalDirectory ?? (destinationPath as NSString).deletingLastPathComponent
+            return (folder as NSString).appendingPathComponent(originalFilename)
+        }
     }
 
     let rules: [Folder]

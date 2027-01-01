@@ -3,91 +3,94 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-public struct PhotoExportRequestDTO: Codable, Sendable {
-    public let filePaths: [String]
-    public let destinationDirectory: String?
-    public let format: String // "jpeg" | "heic" | "original"
-    public let maxDimensionPx: Int?
-    public let alignFilesystemDates: Bool
+/// How the copies are made.
+public struct PhotoExportOptions: Equatable, Sendable {
+    public enum Format: CaseIterable, Sendable {
+        case jpeg
+        case heic
+        /// The same file, without any conversion.
+        case original
+    }
 
-    public init(
-        filePaths: [String],
-        destinationDirectory: String? = nil,
-        format: String = "jpeg",
-        maxDimensionPx: Int? = nil,
-        alignFilesystemDates: Bool = true
-    ) {
-        self.filePaths = filePaths
-        self.destinationDirectory = destinationDirectory
+    public var format: Format
+    /// The longest side, in pixels. The size of the photo without it.
+    public var longestSide: Int?
+    /// The date of the file becomes the one of the photo.
+    public var datesFiles: Bool
+
+    public init(format: Format = .jpeg, longestSide: Int? = nil, datesFiles: Bool = true) {
         self.format = format
-        self.maxDimensionPx = maxDimensionPx
-        self.alignFilesystemDates = alignFilesystemDates
+        self.longestSide = longestSide
+        self.datesFiles = datesFiles
     }
 }
 
-public struct PhotoExportResultDTO: Codable, Sendable, Equatable {
+public struct PhotoExportResult: Equatable, Sendable {
     public let exportedCount: Int
     public let failedCount: Int
-    public let destinationDirectory: String?
-    public let firstError: String?
+    public let destinationDirectory: String
+    public let firstFailure: PhotoExportFailure?
 
     public init(
         exportedCount: Int,
         failedCount: Int,
-        destinationDirectory: String?,
-        firstError: String?
+        destinationDirectory: String,
+        firstFailure: PhotoExportFailure?
     ) {
         self.exportedCount = exportedCount
         self.failedCount = failedCount
         self.destinationDirectory = destinationDirectory
-        self.firstError = firstError
+        self.firstFailure = firstFailure
     }
 }
 
-private struct PhotoExportError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
+/// Why a photo has no copy. The name is the one of its file.
+public enum PhotoExportFailure: Error, Equatable, Sendable {
+    case missing(String)
+    case unreadable(String)
+    case notWritten(String)
+    /// What macOS says.
+    case other(String)
 }
 
-/// Exports share-ready or Apple-Photos-ready copies (JPEG, HEIC, or lossless original copy)
-/// while preserving 100% of embedded EXIF/IPTC/XMP/GPS/People/FaceRegions metadata and optionally
-/// aligning the exported file's APFS Creation & Modification timestamps to `EXIF:DateTimeOriginal` (including pre-1970 dates).
+/// Makes copies to share. They keep everything that the photos say: dates, places, people and captions.
 public enum PhotoExportEngine {
-    public static func exportBatch(
-        filePaths: [String],
-        toDirectory destinationDirURL: URL,
-        format: String,
-        maxDimensionPx: Int?,
-        alignFilesystemDates: Bool,
-        core: SharedCore
-    ) -> PhotoExportResultDTO {
+    /// Stops after the current photo when its task is cancelled. `progress` tells how many photos are done.
+    public static func export(
+        _ filePaths: [String],
+        to destinationDirURL: URL,
+        options: PhotoExportOptions,
+        core: SharedCore,
+        progress: @Sendable (Int) -> Void = { _ in }
+    ) -> PhotoExportResult {
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: destinationDirURL, withIntermediateDirectories: true)
         } catch {
-            return PhotoExportResultDTO(
+            return PhotoExportResult(
                 exportedCount: 0,
                 failedCount: filePaths.count,
                 destinationDirectory: destinationDirURL.path,
-                firstError: error.localizedDescription
+                firstFailure: .other(error.localizedDescription)
             )
         }
 
         var exported = 0
         var failed = 0
-        var firstErr: String?
-        let normalizedFormat = format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var firstFailure: PhotoExportFailure?
 
-        for rawPath in filePaths where !rawPath.isEmpty {
+        for (index, rawPath) in filePaths.enumerated() {
+            if Task.isCancelled { break }
+            defer { progress(index + 1) }
             let srcURL = URL(fileURLWithPath: rawPath)
             guard fm.fileExists(atPath: srcURL.path) else {
                 failed += 1
-                if firstErr == nil { firstErr = "File not found: \(srcURL.lastPathComponent)" }
+                firstFailure = firstFailure ?? .missing(srcURL.lastPathComponent)
                 continue
             }
 
             let inspected = MetadataReader(core: core).readAgain([srcURL.path]).first
-            let historicalDate = alignFilesystemDates
+            let historicalDate = options.datesFiles
                 ? Self.parseEXIFDateToFoundationDate(inspected?.captureDateRaw)
                 : nil
 
@@ -95,8 +98,7 @@ public enum PhotoExportEngine {
                 let outURL = try exportSingleFile(
                     sourceURL: srcURL,
                     destinationDirURL: destinationDirURL,
-                    format: normalizedFormat,
-                    maxDimensionPx: maxDimensionPx
+                    options: options
                 )
                 try core.carrySidecar(from: srcURL, to: outURL)
                 if let historicalDate {
@@ -105,30 +107,27 @@ public enum PhotoExportEngine {
                 exported += 1
             } catch {
                 failed += 1
-                if firstErr == nil {
-                    firstErr = error.localizedDescription
-                }
+                firstFailure = firstFailure ?? error as? PhotoExportFailure ?? .other(error.localizedDescription)
             }
         }
 
-        return PhotoExportResultDTO(
+        return PhotoExportResult(
             exportedCount: exported,
             failedCount: failed,
             destinationDirectory: destinationDirURL.path,
-            firstError: firstErr
+            firstFailure: firstFailure
         )
     }
 
     private static func exportSingleFile(
         sourceURL: URL,
         destinationDirURL: URL,
-        format: String,
-        maxDimensionPx: Int?
+        options: PhotoExportOptions
     ) throws -> URL {
         let stem = sourceURL.deletingPathExtension().lastPathComponent
         let srcExt = sourceURL.pathExtension.isEmpty ? "jpg" : sourceURL.pathExtension
 
-        if format == "original" {
+        if options.format == .original {
             let outURL = collisionSafeURL(in: destinationDirURL, stem: stem, ext: srcExt)
             try FileManager.default.copyItem(at: sourceURL, to: outURL)
             return outURL
@@ -138,7 +137,7 @@ public enum PhotoExportEngine {
         let targetExt: String
         let compressionQuality: Double
 
-        if format == "heic" {
+        if options.format == .heic {
             targetUTI = UTType.heic.identifier as CFString
             targetExt = "heic"
             compressionQuality = 0.88
@@ -149,14 +148,14 @@ public enum PhotoExportEngine {
         }
 
         guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil) else {
-            throw PhotoExportError(message: "Unsupported format: \(srcExt)")
+            throw PhotoExportFailure.unreadable(sourceURL.lastPathComponent)
         }
 
         let existingMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
         let existingProperties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]) ?? [:]
 
         let decodedCGImage: CGImage
-        if let maxPx = maxDimensionPx, maxPx >= 400 {
+        if let maxPx = options.longestSide {
             let thumbOpts: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
@@ -164,7 +163,7 @@ public enum PhotoExportEngine {
                 kCGImageSourceShouldCacheImmediately: true,
             ]
             guard let img = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) else {
-                throw PhotoExportError(message: "Could not decode \(sourceURL.lastPathComponent)")
+                throw PhotoExportFailure.unreadable(sourceURL.lastPathComponent)
             }
             decodedCGImage = img
         } else {
@@ -180,12 +179,12 @@ public enum PhotoExportEngine {
                     kCGImageSourceShouldCacheImmediately: true,
                 ]
                 guard let img = CGImageSourceCreateThumbnailAtIndex(source, 0, uprightOpts as CFDictionary) else {
-                    throw PhotoExportError(message: "Could not decode \(sourceURL.lastPathComponent)")
+                    throw PhotoExportFailure.unreadable(sourceURL.lastPathComponent)
                 }
                 decodedCGImage = img
             } else {
                 guard let img = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                    throw PhotoExportError(message: "Could not decode \(sourceURL.lastPathComponent)")
+                    throw PhotoExportFailure.unreadable(sourceURL.lastPathComponent)
                 }
                 decodedCGImage = img
             }
@@ -193,7 +192,7 @@ public enum PhotoExportEngine {
 
         let outURL = collisionSafeURL(in: destinationDirURL, stem: stem, ext: targetExt)
         guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, targetUTI, 1, nil) else {
-            throw PhotoExportError(message: "Could not create destination \(outURL.lastPathComponent)")
+            throw PhotoExportFailure.notWritten(outURL.lastPathComponent)
         }
 
         // Preserve all EXIF/IPTC/GPS dictionaries while resetting orientation to 1 (pixels are already upright)
@@ -215,7 +214,7 @@ public enum PhotoExportEngine {
 
         guard CGImageDestinationFinalize(dest) else {
             try? FileManager.default.removeItem(at: outURL)
-            throw PhotoExportError(message: "Could not finalize \(outURL.lastPathComponent)")
+            throw PhotoExportFailure.notWritten(outURL.lastPathComponent)
         }
 
         return outURL

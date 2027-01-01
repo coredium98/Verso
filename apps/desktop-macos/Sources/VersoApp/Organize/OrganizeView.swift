@@ -15,7 +15,7 @@ struct OrganizeActions {
 }
 
 /// What a dialog does to the names of one subfolder.
-enum SubfolderTask: String {
+enum SubfolderTask {
     case organizeSeries
     case trimSpaces
     case numberExisting
@@ -247,38 +247,5 @@ private struct SubfolderMenu: View {
         Button(text.resetSettings) { organize.reset(id) }.disabled(subfolder.own.isDefault)
         Divider()
         Button(text.newSubfolder, action: actions.newSubfolder)
-    }
-}
-
-/// Asks for the name of a new subfolder.
-struct NewSubfolderSheet: View {
-    let folder: String
-    let text: AppText
-    let create: (String) -> Void
-    let close: () -> Void
-    @State private var name = ""
-
-    private var typed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                Section(text.newSubfolderTitle(in: folder)) { TextField(text.subfolderName, text: $name) }
-            }
-            .formStyle(.grouped)
-            HStack {
-                Spacer()
-                Button(text.cancel, role: .cancel, action: close).keyboardShortcut(.cancelAction)
-                Button(text.createHere) {
-                    create(typed)
-                    close()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(typed.isEmpty)
-            }
-            .padding([.horizontal, .bottom])
-        }
-        .frame(width: 400)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

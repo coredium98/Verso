@@ -1,49 +1,6 @@
 import Foundation
 import VersoMetadata
 
-/// What a person chose in the menus, the toolbar or the sidebar. The interface runs it.
-struct NativeMenuAction: Encodable, Sendable {
-    enum Kind: String, Encodable {
-        case photoAction
-        /// Every photo on the screen, in its order.
-        case showPhotos
-        /// The chosen ones.
-        case selectPhotos
-        case openPhotosWith
-        case undoLatestAction
-        case checkForUpdates
-        case selectTab
-        case folderAdded
-        case folderAction
-        /// A dialog about the names of one subfolder.
-        case subfolderAction
-        case selectFolder
-    }
-
-    let action: Kind
-    var ruleID: String?
-    var relativePath: String?
-    var value: String?
-    var request: Int?
-    var paths: [String]?
-
-    init(
-        _ action: Kind,
-        ruleID: String? = nil,
-        relativePath: String? = nil,
-        value: String? = nil,
-        request: Int? = nil,
-        paths: [String]? = nil
-    ) {
-        self.action = action
-        self.ruleID = ruleID
-        self.relativePath = relativePath
-        self.value = value
-        self.request = request
-        self.paths = paths
-    }
-}
-
 struct ApplyMetadataBatchPayloadDTO: Codable, Sendable {
     let filePaths: [String]
     let patch: MediaMetadataPatch
@@ -63,7 +20,7 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
 
 enum UndoLatestActionResultDTO {
     case none
-    case rename(snapshot: CoreJSON)
+    case rename(WatchedLibrary?)
     case metadata(ApplyMetadataBatchResultDTO)
 }
 

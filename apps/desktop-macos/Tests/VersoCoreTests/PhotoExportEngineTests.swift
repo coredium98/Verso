@@ -59,14 +59,8 @@ struct PhotoExportEngineTests {
         try writeMetadata(patch, to: masterTiff, core: core)
 
         // 3. Export lightweight JPEG (max 1000px) with filesystem date alignment enabled
-        let res = PhotoExportEngine.exportBatch(
-            filePaths: [masterTiff.path],
-            toDirectory: exportDir,
-            format: "jpeg",
-            maxDimensionPx: 1000,
-            alignFilesystemDates: true,
-            core: core
-        )
+        let options = PhotoExportOptions(format: .jpeg, longestSide: 1000, datesFiles: true)
+        let res = PhotoExportEngine.export([masterTiff.path], to: exportDir, options: options, core: core) { _ in }
         #expect(res.exportedCount == 1)
         #expect(res.failedCount == 0)
 

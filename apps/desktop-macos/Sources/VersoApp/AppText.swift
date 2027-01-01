@@ -384,7 +384,7 @@ struct AppText: Equatable, Sendable {
     }
 
     var accessAdvice: String {
-        text("Turn on Verso in System Settings, then try again.", "Active Verso dans Réglages Système, puis réessaie.")
+        text("Turn on Verso in System Settings, then try again.", "Activez Verso dans Réglages Système, puis réessayez.")
     }
 
     // Icon in the menu bar

@@ -125,29 +125,21 @@ final class ExportController {
         }.value
     }
 
-    /// Makes copies that are ready to share. The originals do not change.
-    func exportPhotos(_ request: PhotoExportRequestDTO) async -> PhotoExportResultDTO {
-        let paths = request.filePaths.filter { !$0.isEmpty }
-        let directory = request.destinationDirectory?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !paths.isEmpty,
-              let destination = await folder(
-                  directory, prompt: text.exportHere, message: text.exportPhotosMessage
-              )
-        else {
-            return PhotoExportResultDTO(
-                exportedCount: 0, failedCount: 0, destinationDirectory: nil, firstError: nil
+    /// Nothing when the person cancels.
+    func chooseExportFolder() async -> URL? {
+        await folder(nil, prompt: text.exportHere, message: text.exportPhotosMessage)
+    }
+
+    /// Makes copies that are ready to share. The originals do not change. Cancelling the task stops it.
+    func exportPhotos(
+        _ paths: [String], to destination: URL, options: PhotoExportOptions, progress: @escaping @Sendable (Int) -> Void
+    ) async -> PhotoExportResult {
+        let work = Task.detached(priority: .userInitiated) { [core] in
+            PhotoExportEngine.export(
+                paths, to: destination.standardizedFileURL, options: options, core: core, progress: progress
             )
         }
-        return await Task.detached(priority: .userInitiated) { [core] in
-            PhotoExportEngine.exportBatch(
-                filePaths: paths,
-                toDirectory: destination.standardizedFileURL,
-                format: request.format,
-                maxDimensionPx: request.maxDimensionPx,
-                alignFilesystemDates: request.alignFilesystemDates,
-                core: core
-            )
-        }.value
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
     /// Reads the names in the file that Google, Outlook or another service made.
@@ -169,29 +161,29 @@ final class ExportController {
     // MARK: - Questions for the family
 
     /// The person chooses where the core writes the files.
-    func createQuestionnaire(_ request: QuestionnaireRequest) async throws -> CoreJSON {
+    func createQuestionnaire(_ request: QuestionnaireRequest) async throws -> QuestionnaireFiles {
         guard let destination = await folder(
             request.folder, prompt: text.createHere, message: text.questionnaireFolder
         ) else {
-            return CoreJSON(text: #"{"files":[],"photoCount":0,"skippedCount":0}"#)
+            return QuestionnaireFiles(files: [], photoCount: 0, skippedCount: 0)
         }
         var request = request
         request.folder = destination.path
-        return try await core.inBackground { [request] in try $0.callJSON("writeQuestionnaire", request) }
+        return try await core.inBackground { [request] in try $0.call("writeQuestionnaire", request) }
     }
 
     /// Without a text, a file or a code, the person chooses the file. Nothing when they cancel.
-    func readQuestionnaire(_ source: AnswerSource) async throws -> CoreJSON {
+    func readQuestionnaire(_ source: AnswerSource) async throws -> FamilyAnswers? {
         var source = source
         if source.isMissing {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.plainText, .pdf, .html]
             panel.prompt = text.openAnswers
             panel.message = text.openAnswersMessage
-            guard await panel.ask(), let file = panel.url else { return CoreJSON(text: "null") }
+            guard await panel.ask(), let file = panel.url else { return nil }
             source.filePath = file.path
         }
-        return try await core.inBackground { [source] in try $0.callJSON("readQuestionnaire", source) }
+        return try await core.inBackground { [source] in try $0.call("readQuestionnaire", source) }
     }
 
     // MARK: - Contacts

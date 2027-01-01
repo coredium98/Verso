@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct OverviewTests {
     private func showOverview(of archive: Archive) throws -> FolderOverviewModel {
-        archive.controller.apply(try update(#"{ "activeTab": "overview" }"#))
+        archive.controller.selectTab(.overview)
         return archive.controller.overview
     }
 
@@ -89,7 +89,7 @@ struct OverviewTests {
             controller.open(.person("Paul"))
             controller.selectTab(.overview)
             #expect(controller.model.openPart == nil)
-            controller.apply(try update(#"{ "activeTab": "studio" }"#))
+            controller.selectTab(.studio)
             try await until { archive.names.count == 3 }
         }
     }

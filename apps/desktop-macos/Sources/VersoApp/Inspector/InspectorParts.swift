@@ -13,6 +13,12 @@ struct PhotoPicture: View {
     @State private var picture: NSImage?
     @Environment(\.displayScale) private var scale
 
+    private var crop: String? {
+        face.map { face in
+            [face.x, face.y, face.width, face.height].map { String(format: "%.4f", $0) }.joined(separator: ",")
+        }
+    }
+
     var body: some View {
         ZStack {
             if let picture {
@@ -21,10 +27,7 @@ struct PhotoPicture: View {
                 Rectangle().fill(.quaternary)
             }
         }
-        .task(id: [path, String(modified), face?.id ?? ""]) {
-            let crop = face.map { face in
-                [face.x, face.y, face.width, face.height].map { String(format: "%.4f", $0) }.joined(separator: ",")
-            }
+        .task(id: [path, String(modified), crop ?? ""]) {
             let loaded = await PhotoThumbnails.shared.load(
                 path: path, modified: modified, side: Int(side * scale), crop: crop
             )

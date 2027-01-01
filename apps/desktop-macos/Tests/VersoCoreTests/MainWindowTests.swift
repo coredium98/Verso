@@ -2,75 +2,97 @@ import AppKit
 import Foundation
 import Testing
 import VersoSystem
-import WebKit
 @testable import VersoApp
 
-@Suite("Native window around the interface")
+@Suite("The window of Verso", .serialized)
 @MainActor
 struct MainWindowTests {
-    /// A watched folder "r1" with the subfolders "1990s" and "1990s/Été".
-    private let folders = """
-    "folders": [{
-      "id": "r1", "ruleID": "r1", "relativePath": null, "name": "Photos", "detail": "2", "isPaused": false,
-      "actions": [
-        { "id": "scan", "title": "Scan Now" },
-        { "id": "remove", "title": "Stop Watching…", "isDestructive": true }
-      ],
-      "children": [{
-        "id": "r1/1990s", "ruleID": "r1", "relativePath": "1990s", "name": "1990s", "detail": "",
-        "isPaused": false, "actions": [], "children": [{
-          "id": "r1/1990s/Été", "ruleID": "r1", "relativePath": "1990s/Été", "name": "Été", "detail": "3",
-          "isPaused": false, "actions": [], "children": []
-        }]
-      }]
-    }]
-    """
+    @Test("Opens the folders above the selection once, and keeps what is open when the folders change")
+    func revealsSelection() async throws {
+        try await withArchive(["1990s/Lake/a.jpg"]) { archive in
+            let (model, id) = (archive.controller.model, archive.ruleID)
+            archive.controller.selectFolder("\(id)/1990s/Lake")
+            #expect(model.expandedFolderIDs == [id, "\(id)/1990s"])
+            #expect(model.selectedRule?.id == id && model.openSubfolder == "1990s/Lake")
+            #expect(archive.controller.window?.subtitle.hasSuffix("Archive / 1990s / Lake") == true)
 
-    @Test("Opens the folders above the selection, even when the list arrives later")
-    func revealsSelection() throws {
-        let model = WindowModel()
-        model.apply(try update(#"{ "selectedFolderID": "r1/1990s/Été", "selectionRequest": 0 }"#))
-        #expect(model.expandedFolderIDs.isEmpty)
-        model.apply(try update("{ \(folders) }"))
-        #expect(model.expandedFolderIDs == ["r1", "r1/1990s"])
-        #expect(model.selectedRule?.id == "r1")
+            model.expandedFolderIDs = []
+            await archive.controller.readLibrary()
+            #expect(model.expandedFolderIDs.isEmpty, "A folder that the person closed stays closed")
+            #expect(model.selectedFolderID == "\(id)/1990s/Lake")
 
-        model.expandedFolderIDs = []
-        model.apply(try update("{ \(folders) }"))
-        #expect(model.expandedFolderIDs.isEmpty, "A folder that the person closed stays closed")
+            try FileManager.default.removeItem(at: archive.folder.appendingPathComponent("1990s/Lake"))
+            await archive.daemon.folders.change("scanRuleNow", ["ruleID": id])
+            await archive.controller.readLibrary()
+            #expect(model.selectedFolderID == id, "The watched folder stays when its subfolder is gone")
+        }
     }
 
-    @Test("Ignores a late answer to an earlier choice")
-    func keepsNewestChoice() throws {
-        let model = WindowModel()
-        model.apply(try update(#"{ "selectedFolderID": "r1", "selectionRequest": 0, \#(folders) }"#))
-        #expect(model.choose("r1") == nil)
-        #expect(model.choose("r1/1990s")?.request == 1)
-        let newest = try #require(model.choose("r1/1990s/Été"))
-        #expect(newest.request == 2)
-        #expect(newest.folder.relativePath == "1990s/Été")
-
-        model.apply(try update(#"{ "selectedFolderID": "r1/1990s", "selectionRequest": 1 }"#))
-        #expect(model.selectedFolderID == "r1/1990s/Été")
-        model.apply(try update(#"{ "selectedFolderID": "r1", "selectionRequest": 2 }"#))
-        #expect(model.selectedFolderID == "r1")
+    @Test("An album is chosen like a folder, with its own actions, and its tabs go back to the folder")
+    func choosesAlbum() async throws {
+        struct NewAlbum: Encodable, Sendable {
+            let name: String
+            let filePaths: [String]
+        }
+        try await withArchive(["a.jpg"]) { archive in
+            let (controller, model) = (archive.controller, archive.controller.model)
+            controller.selectTab(.organize)
+            await controller.change("createAlbum", NewAlbum(name: "Rose", filePaths: [archive.path("a.jpg")]))
+            await controller.readLibrary()
+            let album = try #require(model.albums.first)
+            controller.selectFolder(album.id)
+            #expect(model.openItem?.name == "Rose" && model.subtitle == "Album")
+            #expect(model.openItem?.actions == [.renameAlbum, .removeAlbum])
+            // The commands of a watched folder, such as looking for new photos, do not apply.
+            #expect(model.selectedRule == nil && model.activeTab == .studio)
+            controller.selectTab(.overview)
+            #expect(model.selectedFolderID == archive.ruleID && model.screen == .overview)
+        }
     }
 
-    @Test("An album is chosen like a folder, with its own actions")
-    func choosesAlbum() throws {
-        let model = WindowModel()
-        let albums = """
-        "albums": [{
-          "id": "a1", "ruleID": "a1", "relativePath": null, "name": "Mamie", "detail": "2", "isPaused": false,
-          "isSmart": false, "actions": [{ "id": "renameAlbum", "title": "Rename Album…" }], "children": []
-        }]
-        """
-        model.apply(try update(#"{ "selectedFolderID": "r1", \#(folders), \#(albums) }"#))
-        #expect(model.openItem?.id == "r1")
-        #expect(model.choose("a1")?.folder.name == "Mamie")
-        #expect(model.openItem?.actions.map(\.id) == ["renameAlbum"])
-        // The commands of a watched folder, such as looking for new photos, do not apply.
-        #expect(model.selectedRule == nil)
+    @Test("Without a folder, the window asks for one. It opens the folder of the last time")
+    func remembersFolder() async throws {
+        let name = "VersoTests-\(UUID().uuidString)"
+        let settings = try #require(UserDefaults(suiteName: name))
+        defer { settings.removePersistentDomain(forName: name) }
+        try await withDaemon { daemon in
+            let controller = MainWindowController(daemon: daemon, settings: settings)
+            controller.makeWindow()
+            try await until { controller.model.isReady }
+            #expect(controller.model.screen == .noFolder)
+            let base = FileManager.default.temporaryDirectory.appendingPathComponent("VersoFolders-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: base) }
+            let folders = ["One", "Two"].map { base.appendingPathComponent($0, isDirectory: true) }
+            for folder in folders {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
+            let id = try #require(await daemon.folders.add(folders))
+            try await until { controller.model.folders.count == 2 }
+            #expect(controller.model.screen == .overview)
+            controller.selectFolder(id)
+            controller.selectTab(.organize)
+            controller.window?.close()
+
+            controller.makeWindow()
+            defer { controller.window?.close() }
+            try await until { controller.model.isReady }
+            #expect(controller.model.selectedFolderID == id && controller.model.screen == .organize)
+        }
+    }
+
+    @Test("A refusal of the core is shown once")
+    func showsRefusal() async throws {
+        try await withArchive(["scan.jpg"]) { archive in
+            await archive.daemon.folders.change("setMasterFilesLocked", ["locked": true])
+            let refused = await archive.controller.change("executeNumberExisting", ["ruleID": archive.ruleID])
+            #expect(refused == nil)
+            try await until { archive.controller.window?.attachedSheet != nil }
+            let alert = try #require(archive.controller.window?.attachedSheet)
+            archive.controller.window?.endSheet(alert)
+            try await until { archive.controller.library?.lastError == nil }
+            #expect(archive.controller.window?.attachedSheet == nil)
+            #expect(archive.names == ["scan.jpg"])
+        }
     }
 
     @Test("The Photo menu needs chosen photos on the screen, and leaves its keys to the text")
@@ -84,10 +106,12 @@ struct MainWindowTests {
             archive.browser.select([archive.path("a.jpg"), archive.path("b.jpg")])
             let forOne: [PhotoAction] = [.rename, .crop, .tagFaces, .restoreColors, .splitScan, .removeFromAlbum]
             #expect(allowed() == PhotoAction.allCases.filter { !forOne.contains($0) })
-            controller.window?.makeFirstResponder(controller.webView)
-            controller.apply(try update(#"{ "isEditingText": true }"#))
+            let field = NSTextField(string: "Rose")
+            controller.window?.contentView?.addSubview(field)
+            controller.window?.makeFirstResponder(field)
             #expect(allowed().isEmpty)
-            controller.apply(try update(#"{ "isEditingText": false, "activeTab": "organize" }"#))
+            field.removeFromSuperview()
+            controller.selectTab(.organize)
             #expect(allowed().isEmpty, "The photos are behind another screen")
         }
     }
@@ -106,7 +130,7 @@ struct MainWindowTests {
     @Test("The menus follow the language, the tab and the selected folder")
     func buildsMenus() async throws {
         try await withDaemon { daemon in
-            let controller = WebWindowController(daemon: daemon)
+            let controller = MainWindowController(daemon: daemon)
             let settings = SettingsWindowController(daemon: daemon, windowController: controller)
             let menus = MainMenu(daemon: daemon, windowController: controller, settings: settings)
             let previous = NSApp.mainMenu
@@ -123,9 +147,14 @@ struct MainWindowTests {
 
             let view = try #require(NSApp.mainMenu?.items[3].submenu)
             #expect(!menus.validateMenuItem(view.items[1]), "There is no window yet")
-            controller.makeWindowWithoutPage()
+            let photos = FileManager.default.temporaryDirectory.appendingPathComponent("VersoMenu-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: photos) }
+            _ = await daemon.folders.add([photos])
+            controller.makeWindow()
             defer { controller.window?.close() }
-            controller.apply(try update(#"{ "activeTab": "studio", "selectedFolderID": "r1", \#(folders) }"#))
+            try await until { controller.model.selectedRule != nil }
+            controller.selectTab(.studio)
             controller.window?.orderBack(nil)
             #expect(menus.validateMenuItem(view.items[1]))
             let photo = try #require(NSApp.mainMenu?.items[4].submenu)
@@ -157,22 +186,10 @@ struct MainWindowTests {
         }
     }
 
-    @Test("Gives the page the accent colour of macOS")
-    func givesSystemColours() async throws {
-        let page = WKWebView()
-        _ = try await page.evaluateJavaScript(SystemLook.script)
-        let accent = try await page.evaluateJavaScript(
-            "document.documentElement.style.getPropertyValue('--system-accent-dark')"
-        ) as? String
-        #expect(accent?.wholeMatch(of: /#[0-9a-f]{6}/) != nil)
-        #expect(WatchedFolders.Appearance.system.forWindows == nil)
-        #expect(WatchedFolders.Appearance.dark.forWindows?.name == .darkAqua)
-    }
-
     @Test("The settings window follows the language and the settings changed elsewhere")
     func showsSettings() async throws {
         try await withDaemon { daemon in
-            let main = WebWindowController(daemon: daemon)
+            let main = MainWindowController(daemon: daemon)
             let settings = SettingsWindowController(daemon: daemon, windowController: main)
             settings.makeWindow()
             let window = try #require(settings.window)
@@ -185,26 +202,21 @@ struct MainWindowTests {
             await daemon.folders.change("setMasterFilesLocked", ["locked": true])
             await daemon.folders.change("setLanguage", ["language": "fr"])
             #expect(daemon.folders.state.preferences.appearance == .dark)
+            #expect(WatchedFolders.Appearance.dark.forWindows?.name == .darkAqua)
+            #expect(WatchedFolders.Appearance.system.forWindows == nil)
             #expect(daemon.folders.state.preferences.checksForUpdates)
             #expect(daemon.folders.state.masterFilesLocked)
             #expect(window.title == "Général")
         }
     }
 
-    @Test("Shows the state of the interface in the title, the toolbar and the menus")
+    @Test("The title, the toolbar and the menus describe the open folder")
     func showsState() async throws {
-        try await withDaemon { daemon in
-            let controller = WebWindowController(daemon: daemon)
-            controller.makeWindowWithoutPage()
+        try await withArchive(["a.jpg", "B/b.jpg"]) { archive in
+            let controller = archive.controller
             let window = try #require(controller.window)
-            defer { window.close() }
-
-            controller.apply(try update("""
-            { "title": "Photos", "subtitle": "Archive / Photos", "activeTab": "overview", "isInspectorVisible": false,
-              "selectedFolderID": "r1", "selectionRequest": 0, \(folders) }
-            """))
-            #expect(window.title == "Photos")
-            #expect(window.subtitle == "Archive / Photos")
+            controller.selectTab(.overview)
+            #expect(window.title == "Archive" && window.subtitle.hasSuffix(" / Archive"))
             let items = try #require(window.toolbar?.items)
             let tabs = try #require(items.compactMap { $0 as? NSToolbarItemGroup }.first)
             #expect(tabs.subitems.map(\.label) == ["Overview", "Photos", "Organization"])
@@ -212,21 +224,14 @@ struct MainWindowTests {
             #expect(items.contains { $0.toolTip == "Show Inspector" })
 
             let menu = NSMenu()
-            let folderMenu = FolderMenu(windowController: controller)
-            folderMenu.menuNeedsUpdate(menu)
-            #expect(menu.items.map(\.title) == ["Scan Now", "", "Stop Watching…"], "No photo for an album")
+            FolderMenu(windowController: controller).menuNeedsUpdate(menu)
+            #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
+                controller.model.text.makeBook, "Scan", "Clean Up Spaces…", "Capitalize Subfolders…", "Number the Files…",
+                "Copy Path", "Show in Finder", "Pause Watching", "Stop Watching…",
+            ])
 
-            await daemon.folders.change("setLanguage", ["language": "fr"])
+            await archive.daemon.folders.change("setLanguage", ["language": "fr"])
             #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)
         }
-    }
-}
-
-extension WebWindowController {
-    /// The web interface also says what the window must show, whenever it is ready. A test that
-    /// says it itself runs without it.
-    func makeWindowWithoutPage() {
-        makeWindow()
-        webView?.loadHTMLString("", baseURL: nil)
     }
 }

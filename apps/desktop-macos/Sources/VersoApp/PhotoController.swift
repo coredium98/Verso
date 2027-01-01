@@ -175,9 +175,27 @@ final class PhotoController {
         }
     }
 
-    func previewRestoration(of path: String, strength: Double) async throws -> PhotoRestorationPreviewDTO {
+    /// The mouse waits for the answer: it only takes a little arithmetic.
+    func frameCrop(_ request: CropFrame.Request) -> CropFrame? { try? core.call("frameCrop", request) }
+
+    /// Returns where the copy is.
+    func saveCroppedCopy(of path: String, degrees: Double, area: CropFrame.Area) async throws -> String {
+        struct Request: Encodable, Sendable {
+            let filePath: String
+            let degrees: Double
+            let area: CropFrame.Area
+        }
+        struct Copy: Decodable, Sendable {
+            let outputPath: String
+        }
+        let request = Request(filePath: path, degrees: degrees, area: area)
+        let copy: Copy = try await core.inBackground { try $0.call("saveCroppedCopy", request) }
+        return copy.outputPath
+    }
+
+    func previewRestoration(of path: String, strength: Double) async throws -> RestorationPreview {
         try await Task.detached(priority: .userInitiated) {
-            try ScanRestorationEngine.previewRestoration(filePath: path, strength: strength)
+            try ScanRestorationEngine.preview(filePath: path, strength: strength)
         }.value
     }
 

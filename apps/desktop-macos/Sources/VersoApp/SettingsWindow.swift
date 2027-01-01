@@ -7,13 +7,13 @@ import VersoSystem
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let daemon: DaemonController
-    private let windowController: WebWindowController
+    private let windowController: MainWindowController
     let model: SettingsModel
     private(set) var window: NSWindow?
     private var tabs: NSTabViewController?
     private var shownLanguage = ""
 
-    init(daemon: DaemonController, windowController: WebWindowController) {
+    init(daemon: DaemonController, windowController: MainWindowController) {
         self.daemon = daemon
         self.windowController = windowController
         model = SettingsModel(daemon: daemon)
@@ -41,7 +41,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         tabs.tabStyle = .toolbar
         for pane in SettingsPane.allCases {
             let page = NSHostingController(rootView: SettingsPaneView(pane: pane, model: model) { [weak self] in
-                self?.windowController.send(NativeMenuAction(.checkForUpdates))
+                self?.windowController.checkForUpdates()
             })
             page.sizingOptions = .preferredContentSize
             let item = NSTabViewItem(viewController: page)

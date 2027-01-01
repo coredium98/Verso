@@ -1,29 +1,44 @@
 import Foundation
 import Observation
 
-/// Something a person can do with a watched folder or an album. The interface decides the list and runs it.
-struct FolderAction: Decodable, Equatable, Identifiable {
-    let id: String
-    let title: String
-    let isDestructive: Bool?
+/// What a person can do with a watched folder or an album, in the order of the menus.
+enum FolderAction: CaseIterable, Identifiable {
+    case scan
+    case trimSpaces
+    case capitalizeFolders
+    case numberExisting
+    case copyPath
+    case reveal
+    case togglePause
+    case remove
+    case renameAlbum
+    case removeAlbum
+
+    var id: Self { self }
+    var isForAlbum: Bool { self == .renameAlbum || self == .removeAlbum }
+    var isDestructive: Bool { self == .remove || self == .removeAlbum }
 }
 
 /// A row of the sidebar: a folder or an album.
-struct SidebarFolder: Decodable, Equatable, Identifiable {
+struct SidebarFolder: Equatable, Identifiable {
     let id: String
     let ruleID: String
     /// `nil` for a watched folder itself.
-    let relativePath: String?
+    var relativePath: String?
     let name: String
-    let detail: String
-    let isPaused: Bool
-    /// For an album that looks for its photos itself.
-    let isSmart: Bool?
-    let actions: [FolderAction]
-    let children: [SidebarFolder]
+    var detail = ""
+    var isPaused = false
+    /// For an album that looks for its photos itself. `nil` for a folder.
+    var isSmart: Bool?
+    /// Where the folder is. An album is nowhere.
+    var path: String?
+    /// The name that the next photo of this folder gets.
+    var nextName: String?
+    var actions: [FolderAction] = []
+    var children: [SidebarFolder] = []
 }
 
-enum WindowTab: String, CaseIterable, Decodable {
+enum WindowTab: String, CaseIterable {
     case overview
     case studio
     case organize
@@ -51,39 +66,18 @@ enum PhotoAction: String, CaseIterable {
     case trash
 }
 
-/// What the interface wants its window to show. A field that is left out keeps its value.
-struct WindowUpdate: Decodable {
-    var title: String?
-    var subtitle: String?
-    var activeTab: WindowTab?
-    var isEditingText: Bool?
-    var selectedFolderID: String?
-    var selectionRequest: Int?
-    var folders: [SidebarFolder]?
-    var albums: [SidebarFolder]?
-    /// The web interface starts or stops describing the photos chosen in the native screen.
-    var followsPhotos: Bool?
-    /// Photos that the web interface chose, such as the one after a saved date.
-    var selectedPhotos: [String]?
-    /// What just happened.
-    var notice: String?
-    /// What went wrong.
-    var error: String?
-}
-
-/// The state of the window, for the toolbar, the sidebar and the menus. The web interface still owns the
-/// part that it publishes.
+/// The state of the window, for its screens, its toolbar and the menus.
 @MainActor
 @Observable
 final class WindowModel {
-    private(set) var title = ""
-    private(set) var subtitle = ""
-    private(set) var activeTab = WindowTab.overview
-    private(set) var isEditingText = false
+    /// The tab of the folders. An album only has photos.
+    private var folderTab = WindowTab.overview
     private(set) var selectedPhotoCount = 0
     private(set) var selectedFormatSamples: [String] = []
     /// What just happened, for a few seconds.
     var notice: String?
+    /// The core listed the folders.
+    private(set) var isReady = false
     private(set) var folders: [SidebarFolder] = []
     private(set) var albums: [SidebarFolder] = []
     private(set) var selectedFolderID: String?
@@ -97,9 +91,8 @@ final class WindowModel {
     var isWatchingPaused = false
     var analysis: AIIndexProgressEventDTO?
 
-    @ObservationIgnored private var lastRequest = 0
-    /// The folders above the selection are still to open: the list can arrive after the selection.
-    @ObservationIgnored private var mustReveal = false
+    /// Where the person comes back from an album.
+    @ObservationIgnored private var lastFolderID: String?
 
     /// The watched folder that holds the selection.
     var selectedRule: SidebarFolder? {
@@ -114,18 +107,30 @@ final class WindowModel {
     /// What the actions of the toolbar and of the menu bar apply to.
     var openItem: SidebarFolder? { selectedAlbum ?? selectedRule }
 
+    var activeTab: WindowTab { selectedAlbum == nil ? folderTab : .studio }
+
+    var title: String { openItem?.name ?? "" }
+
+    /// The end of the path, and the name of the next photo of a folder that holds its photos itself.
+    var subtitle: String {
+        if let selectedAlbum { return selectedAlbum.isSmart == true ? text.smartAlbum : text.album }
+        guard let rule = selectedRule, let id = selectedFolderID else { return "" }
+        let path = Self.find(id, in: folders)?.path ?? rule.path ?? ""
+        let end = path.split(separator: "/").suffix(4).joined(separator: " / ")
+        return rule.nextName.map { "\(end) · \(text.nextName) : \($0)" } ?? end
+    }
+
     /// What is between the sidebar and the inspector.
     enum Screen {
         case photos
         case overview
         case organize
-        /// Without a folder, the web interface still asks for one.
-        case page
+        case noFolder
     }
 
     var screen: Screen {
         if selectedAlbum != nil { return .photos }
-        guard selectedRule != nil else { return .page }
+        guard selectedRule != nil else { return .noFolder }
         return switch activeTab {
         case .studio: .photos
         case .overview: openPart == nil ? .overview : .photos
@@ -143,7 +148,7 @@ final class WindowModel {
 
     /// The photos of the screen. The other screens describe them, so they are ready when one opens some.
     var photoSource: PhotoBrowser.Source? {
-        guard screen != .page, let open = openItem, let id = selectedFolderID else { return nil }
+        guard screen != .noFolder, let open = openItem, let id = selectedFolderID else { return nil }
         let subfolder = Self.find(id, in: folders + albums)?.relativePath
         return .init(
             ruleID: open.ruleID, relativePath: openPart?.subfolder ?? subfolder, name: open.name, isAlbum: selectedAlbum != nil, part: openPart
@@ -156,21 +161,23 @@ final class WindowModel {
         openPart = part
     }
 
-    func apply(_ update: WindowUpdate) {
-        if let title = update.title { self.title = title }
-        if let subtitle = update.subtitle { self.subtitle = subtitle }
-        if let activeTab = update.activeTab, activeTab != self.activeTab {
-            self.activeTab = activeTab
-            openPart = nil
+    func show(_ library: WatchedLibrary) {
+        let (folders, albums) = (library.folderRows(text), library.albumRows)
+        if folders != self.folders { self.folders = folders }
+        if albums != self.albums { self.albums = albums }
+        isReady = true
+        // What was open can be gone: the watched folder around it stays, or the first one.
+        if selectedFolderID.flatMap({ Self.find($0, in: folders + albums) }) == nil {
+            choose(selectedRule?.id ?? lastFolderID.flatMap { Self.find($0, in: folders)?.id } ?? folders.first?.id)
         }
-        if let isEditingText = update.isEditingText { self.isEditingText = isEditingText }
-        if let folders = update.folders, folders != self.folders { self.folders = folders }
-        if let albums = update.albums, albums != self.albums { self.albums = albums }
-        // An answer to an earlier choice must not undo a newer one, for example with the arrow keys.
-        if let id = update.selectedFolderID, (update.selectionRequest ?? 0) >= lastRequest {
-            select(id.isEmpty ? nil : id)
-        }
-        revealSelection()
+    }
+
+    /// Opens a tab of the folder. From an album, it goes back to the last folder.
+    func choose(_ tab: WindowTab) {
+        guard tab != activeTab else { return }
+        if selectedAlbum != nil { choose(lastFolderID ?? folders.first?.id) }
+        folderTab = tab
+        openPart = nil
     }
 
     /// `samples` holds one photo of each file format.
@@ -185,26 +192,27 @@ final class WindowModel {
         return forOne.contains(action) ? selectedPhotoCount == 1 : selectedPhotoCount > 0
     }
 
-    /// Shows a choice of the person right away. Returns what the interface must open.
-    func choose(_ id: String) -> (folder: SidebarFolder, request: Int)? {
-        guard id != selectedFolderID, let folder = Self.find(id, in: folders + albums) else { return nil }
-        lastRequest += 1
-        select(id)
-        revealSelection()
-        return (folder, lastRequest)
-    }
+    func has(_ id: String) -> Bool { Self.find(id, in: folders + albums) != nil }
 
-    private func select(_ id: String?) {
-        guard id != selectedFolderID else { return }
+    /// Opens a folder or an album. False when it is already open, or not there anymore.
+    @discardableResult
+    func choose(_ id: String?) -> Bool {
+        guard id != selectedFolderID else { return false }
+        guard let id else {
+            selectedFolderID = nil
+            return true
+        }
+        guard has(id) else { return false }
         selectedFolderID = id
         openPart = nil
-        mustReveal = true
+        reveal(id)
+        return true
     }
 
     /// Opens the folders above the selection, once: the person can close them again.
-    private func revealSelection() {
-        guard mustReveal, let id = selectedFolderID, let rule = selectedRule else { return }
-        mustReveal = false
+    private func reveal(_ id: String) {
+        guard let rule = selectedRule else { return }
+        lastFolderID = id
         var parent = rule.id
         expandedFolderIDs.insert(parent)
         for name in id.dropFirst(rule.id.count).split(separator: "/").dropLast() {

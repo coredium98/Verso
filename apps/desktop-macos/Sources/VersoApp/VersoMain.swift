@@ -6,14 +6,14 @@ import VersoSystem
 final class VersoAppDelegate: NSObject, NSApplicationDelegate {
     private var daemon: DaemonController!
     private var state: WatchedFolders.State { daemon.folders.state }
-    private var windowController: WebWindowController!
+    private var windowController: MainWindowController!
     private var menuBarController: MenuBarController!
     private var mainMenu: MainMenu!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.removeOldMetadataCache()
         daemon = DaemonController()
-        windowController = WebWindowController(daemon: daemon)
+        windowController = MainWindowController(daemon: daemon)
         menuBarController = MenuBarController(daemon: daemon, windowController: windowController)
 
         let settings = SettingsWindowController(daemon: daemon, windowController: windowController)
@@ -30,6 +30,8 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         } else {
             windowController.showWindow()
         }
+        // Not from the window itself: the tests open it too, and they never use the network.
+        if state.preferences.checksForUpdates { windowController.checkForUpdates(isAutomatic: true) }
     }
 
     /// Follows the language and the appearance that the person chose.

@@ -93,11 +93,10 @@ struct ScanRestorationEngineTests {
         }
 
         let originalBytes = try Data(contentsOf: vintageURL)
-        let preview = try ScanRestorationEngine.previewRestoration(filePath: vintageURL.path, strength: 0.8)
+        let preview = try ScanRestorationEngine.preview(filePath: vintageURL.path, strength: 0.8)
         #expect(preview.detectedCast == "warm_yellow")
-        #expect(preview.beforeDataUrl.hasPrefix("data:image/jpeg;base64,"))
-        #expect(preview.afterDataUrl.hasPrefix("data:image/jpeg;base64,"))
-        #expect(preview.beforeDataUrl != preview.afterDataUrl)
+        #expect(preview.before.width == preview.after.width)
+        #expect(preview.before.dataProvider?.data != preview.after.dataProvider?.data)
 
         let saved = try ScanRestorationEngine.saveRestoredCopy(
             filePath: vintageURL.path,

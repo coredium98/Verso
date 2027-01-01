@@ -5,7 +5,7 @@ import VersoSystem
 @MainActor
 final class MainMenu: NSObject, NSMenuItemValidation {
     private let daemon: DaemonController
-    private let windowController: WebWindowController
+    private let windowController: MainWindowController
     private let settings: SettingsWindowController
     private let folderMenu: FolderMenu
     private let photoOptions: PhotoOptionsMenu
@@ -15,7 +15,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     init(
         daemon: DaemonController,
-        windowController: WebWindowController,
+        windowController: MainWindowController,
         settings: SettingsWindowController
     ) {
         self.daemon = daemon
@@ -168,12 +168,14 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     // MARK: - State of the items
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        let isOpen = windowController.isWindowOpen
+        let isOpen = windowController.takesCommands
         switch item.action {
         case #selector(toggleWatching):
             item.title = daemon.folders.state.isGloballyPaused ? text.resumeWatching : text.pauseWatching
         case #selector(toggleMenuBarIcon):
             item.state = daemon.folders.state.showMenuBarExtra ? .on : .off
+        case #selector(addFolder):
+            return !windowController.hasSheet
         case #selector(newSubfolder):
             return isOpen && windowController.canCreateSubfolder
         case #selector(find):
@@ -221,7 +223,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     // MARK: - Actions
 
     @objc private func openSettings() { settings.show() }
-    @objc private func checkForUpdates() { windowController.send(NativeMenuAction(.checkForUpdates)) }
+    @objc private func checkForUpdates() { windowController.checkForUpdates() }
     @objc private func toggleWatching() { Task { await daemon.togglePause() } }
     @objc private func toggleMenuBarIcon() { Task { await daemon.toggleMenuBarExtra() } }
     @objc private func addFolder() { windowController.addFolder() }
@@ -241,8 +243,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         if isEditingText {
             NSApp.sendAction(#selector(undo(_:)), to: nil, from: sender)
         } else if windowController.isWindowOpen {
-            // The interface runs it, so the photos it shows are updated too.
-            windowController.send(NativeMenuAction(.undoLatestAction))
+            windowController.undo()
         } else {
             Task { _ = try? await daemon.undoLatestAction() }
         }
