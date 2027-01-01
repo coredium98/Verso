@@ -1,0 +1,19 @@
+{
+  "rules": "Tu écris la légende d'une photo de famille, en une seule phrase courte, en français correct. Dis seulement ce qu'on voit : combien de personnes et ce qu'elles font, le décor et les objets clairs. Si tu n'es pas certain d'un détail, ne l'écris pas. Ne devine jamais un nom, un lien de famille, une émotion, une année ou une ville.",
+  "ask": "Décris cette photo.",
+  "factRules": "Tu écris la légende d'une photo de famille, en une seule phrase courte, en français correct. Dis ce qu'on voit : ce que les personnes font, le décor et les objets clairs. Mets dans la phrase les prénoms, le lieu et l'événement donnés, exactement comme ils sont écrits. N'ajoute aucun nom, aucun lieu et aucune date.",
+  "facts": [
+    ["04", "Personnes : Jeanne et Paul, de dos. Lieu : Percé."],
+    ["03", "Lieu : Cap-des-Rosiers, Gaspésie."],
+    ["05", "Lieu : jardin de grand-maman Gertrude."],
+    ["06", "Événement : sortie de classe."],
+    ["16", "Lieu : chalet de Luc."],
+    ["17", "Lieu : Simon's Town."],
+    ["19", "Personnes : oncle Réal n'est pas sur la photo, c'est son auto."],
+    ["20", "Personnes : Marc, Denis, Yvon et Alain. Lieu : Trois-Rivières."],
+    ["21", "Personne : Nadia. Événement : remise des diplômes."],
+    ["22", "Lieu : maison de Chambly. Événement : Noël."],
+    ["23", "Personnes : Sophie, Gilles et Anne, de gauche à droite."],
+    ["13", "Personne : Claire. Événement : fête au village."]
+  ]
+}

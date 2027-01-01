@@ -1,0 +1,218 @@
+Instructions in english. One answer per model, with nothing corrected.
+
+
+plain 01
+  apple: Un camion avec un réservoir se positionne devant un bâtiment, avec des personnes travaillant autour.
+  minicpm: Un camion d'infusion d'eau s'arrête devant une building, qui a desWindow et uniment de texte en latin, et une personne en orange vêtue s'engage dans l'infusion d'eau qui s'écoule.
+  qwen: Trois hommes en vestes de travail orange et un homme en tenue civile sont autour d'un camion de lavage de rue qui verse de l'eau sur le trottoir devant un bâtiment moderne.
+  caprl: Un camion à eau blanc et jaune arrose le sol devant un bâtiment avec des travailleurs en tenue orange, un homme en t-shirt noir marche à côté, et un enfant marche à gauche, avec une réflexion dans un canal d'eau.
+
+plain 02
+  apple: Un avion vole au-dessus d'un tas de déchets.
+  minicpm: Une colline remplie de plastes et de déchets en couleurs variées sous un ciel plat, avec un avion en train de passer au-dessus.
+  qwen: Un grand tas de déchets avec un oiseau en vol dans le ciel.
+  caprl: Un oiseau vole au-dessus d'une colline de déchets colorés.
+
+plain 03
+  apple: Un tour de pierre sous un ciel couvert.
+  minicpm: Une tour de pierre avec des fenêtres, s'raise vers le ciel ombragé, en noir et blanc.
+  qwen: Une tour de phare en noir et blanc avec des fenêtres et un ciel nuageux.
+  caprl: Un phare en pierre avec trois fenêtres, photographié en noir et blanc sous un ciel nuageux.
+
+plain 04
+  apple: Deux personnes marchent sur un sentier près de l'eau.
+  minicpm: Une plage avec des vagues violentes qui s’engagent, une pierre avec des两个人s marchant en bas, un ciel bleu et blanc, des structures de pierre et une tree au fond.
+  qwen: Deux personnes marchent sur un ponton humide face à une grande vague qui s'abat contre le mur de brise.
+  caprl: Un couple, un homme et une femme, marche sur un quai mouillé où une vague s'éclabousse fortement, sous un ciel nuageux.
+
+plain 05
+  apple: Une clôture avec des fleurs.
+  minicpm: Une collection de pots de fleurs colorées, including des rubans rouges, blancs et violets, est située devant une nature verdoyante avec des montagnes enneigées en l'horizon.
+  qwen: Des pots de fleurs colorés en rangées, avec des montagnes enneigées et un ciel bleu en arrière-plan.
+  caprl: Un mur de fleurs colorées en pots noirs, avec des fleurs roses, rouges, blanches et violettes, devant un jardin et des montagnes enneigées sous un ciel bleu.
+
+plain 06
+  apple: Un intérieur avec des bibliothèques et des arbres.
+  minicpm: Une grande salle d'air en cour avec des书cases de livres sur le mur, des arbres et des plantes, des personnes assises sur des bancs, et une architecture moderne.
+  qwen: Une bibliothèque moderne avec des étagères remplies de livres, des arbres artificiels et des personnes assises sur des bancs en forme de courbe.
+  caprl: Un bébé, un enfant et une femme sont assis sur des bancs en bois dans une cour intérieure avec des arbres et des étagères de livres en bois.
+
+plain 07
+  apple: Une femme assise à une table avec des papiers et des microphones, une autre femme se penche vers elle, et plusieurs hommes debout derrière elles.
+  minicpm: Une scène d'histoire en noir et blanc showing une femme en robe light writing a document at a desk, while a woman in a light coat bows slightly, surrounded by men in suits observing the event.
+  qwen: Une femme signe un document à un bureau orné, tandis qu'un homme se penche pour regarder, et plusieurs autres hommes en costumes observent la scène dans une salle avec des peintures murales.
+  caprl: Une femme écrit à un bureau tandis qu’une autre femme et un homme en costume observent, entourés de plusieurs hommes en costume dans une salle ornée d’un grand tableau.
+
+plain 08
+  apple: Une femme et un homme posent ensemble dans un cadre blanc.
+  minicpm: Une photographie en noir et blanc showing un homme et une femme se tenant clos, l’ femme en robe délicate et la homme en maillot et chemise.
+  qwen: Une femme et un homme en costume se tiennent côte à côte sur fond blanc.
+  caprl: Une femme en robe blanche à volants et un homme en costume sombre, l'homme a la main sur l'épaule de la femme, tous deux regardent vers la droite.
+
+plain 09
+  apple: Un homme et une femme se font rencontrer à un événement.
+  minicpm: Une scène de ceremonie avec des personnes en mausole de costume, une femme au centre持着 un document, des hommes en suits et des lunettes, un podium et un fond rouge.
+  qwen: Cinq adultes, quatre hommes et une femme, sont réunis dans une salle avec un fond rouge vif; deux hommes se tiennent debout en se serrant la main tandis qu'une femme tient un grand papier blanc, et d'autres personnes sont assises ou partiellement visibles en arrière-plan.
+  caprl: Un homme en costume gris serre la main d’une femme âgée en veste claire, tandis qu’un autre homme en costume noir la serre aussi, devant un fond rouge.
+
+plain 10
+  apple: Un homme regarde des photos sur un mur.
+  minicpm: Un homme en profile regardant une collection de portraits sur un mur, dont des figures females et un homme, dans une pièce éclairée.
+  qwen: Un homme se tient devant un mur couvert de portraits en noir et blanc de femmes.
+  caprl: Un homme regardant des photos en noir et blanc de femmes accrochées au mur.
+
+plain 11
+  apple: Un homme en vesture se tient à la porte tandis qu'une petite fille en uniforme se tient près de lui.
+  minicpm: Une photo en noir et blanc showing un homme en costume et un enfant en costume traditionnel regardant un document, avec d'autres personnes en arrière-plan dans une pièce d’interieur.
+  qwen: Un homme en costume regarde un enfant portant un bonnet et une robe brodée, dans un intérieur sombre avec d'autres personnes en arrière-plan.
+  caprl: Un homme en costume et un enfant en tenue traditionnelle avec un chapeau, tenant un bouquet, se font face devant une porte en bois.
+
+plain 12
+  apple: Un groupe de personnes en uniforme avec des chevaux et une calèche dans un arène.
+  minicpm: Une procession formée d’hommes en uniformes rouge et têtes de bulouche, avec des chevaux, conduisant une charrette à deux chevaux, devant une audience large et des arbres en arrière-plan.
+  qwen: Une femme en costume bleu et un enfant en costume bleu sont assis dans un carrosse tiré par des chevaux blancs, entourés de cavaliers en uniforme rouge sur un terrain de sable avec un public en arrière-plan.
+  caprl: Un groupe de soldats à cheval en uniforme rouge et noir, un homme en carrosse avec une femme en manteau bleu, et un homme en uniforme jaune à cheval, devant une foule dans un espace en terre.
+
+plain 13
+  apple: Une femme danse dans un bois, tenant un objet coloré.
+  minicpm: Une femme en costume rouge et noir danse en l’outer, tenant une masque décorée et souriant.
+  qwen: Une femme souriante, vêtue de rouge et de noir, danse en extérieur en tenant un objet décoratif coloré.
+  caprl: Une femme sourit en dansant en plein air, vêtue d’un costume rouge et noir, tenant un instrument de musique coloré et levant un bras.
+
+plain 14
+  apple: Un homme tient un enfant devant un bâtiment.
+  minicpm: Une famille ou des genssemblables se tiennent devant une building avec un signalement "ALIPALACE", un homme en chemise rayée tient un enfant sans la main, des autres personnes sont visibles en arrière-plan avec des instruments de musique et des armures.
+  qwen: Un homme tient un enfant nu-pieds devant un groupe d'hommes armés, devant un bâtiment marqué "PALACE".
+  caprl: Un homme en chemise rayée tient un enfant chauve en tenue de dessus bleu devant un bâtiment avec l’inscription « PALACE », entouré de plusieurs hommes armés et d’enfants.
+
+plain 15
+  apple: Une femme porte un foulard coloré et sourit dans un parc.
+  minicpm: Une femme avec une coiffure en tulle et une scarf colorée se tient au front, dans un parc avec des arbres et des moto en arrière-plan.
+  qwen: Une femme souriante, portant un foulard coloré et des lunettes de soleil dans son dos, se tient debout sous des arbres dans un parc.
+  caprl: Une femme sourit, portant un écharpe colorée et un foulard à motifs, devant un arbre et un motocycle en arrière-plan.
+
+plain 16
+  apple: Trois morceaux de viande sur une plaque noire avec des herbes et des oignons.
+  minicpm: Une photo de four de steak de choux en os, avec des gousses de garlic, des herbes et une pepper, dans un four noir.
+  qwen: Quatre côtes de mouton, des branches d'herbes aromatiques et quatre gousses d'ail sont dans une poêle noire.
+  caprl: Quatre morceaux de lombard à la poêle avec des branches de romarin, des gousses d'ail et un poivron vert.
+
+plain 17
+  apple: Un homme, une femme, et un enfant sur une plage avec des pierres.
+  minicpm: Une plage avec des rochers et l'océan, trois personnes regardent la mer et une bateau sur l'eau en l'arrière.
+  qwen: Trois femmes sont sur un rivage rocheux près de l'océan, avec des navires en arrière-plan.
+  caprl: Trois femmes sont sur un rivage rocailleux avec des vagues, tandis que des bateaux naviguent à l'horizon.
+
+plain 18
+  apple: Un hérisson marche sur l'herbe verte.
+  minicpm: Un échidnis brun foncé avec des spines sur sa tête est au centre, marchant dans une herbe verte.
+  qwen: Un echidna avec des épines brunes et blanches marche dans l'herbe verte.
+  caprl: Un porc-épiné avec des épines blanches et brunes marche dans l’herbe verte.
+
+plain 19
+  apple: Une voiture noire sur le trottoir.
+  minicpm: Une voiture corvette noire est positionnée sur une rue, avec des maisons et des arbres en arrière-plan.
+  qwen: Une voiture noire de type coupé est garée sur la rue devant des maisons.
+  caprl: Une voiture noire de type Corvette C3, modèle Stingray, stationnée sur le trottoir devant des maisons résidentielles.
+
+plain 20
+  apple: Un homme, une femme et deux autres personnes sont assises autour d'une table avec des objets sur la table.
+  minicpm: Un groupe de personnes working together autour d'une table, traitant d'essais et de documents, avec des laptops, des bottles d'eau, et un blanc à écrire en arrière-plan.
+  qwen: Quatre hommes et une femme sont assis autour d'une table blanche, travaillant sur des documents et utilisant des ordinateurs portables dans un espace de travail moderne.
+  caprl: Quatre personnes sont assises autour d'une table avec des documents, des stylos et des bouteilles d'eau, en train de travailler ensemble.
+
+plain 21
+  apple: Une femme porte une robe de cérémonie et un chapeau noir devant des buissons et des arbres.
+  minicpm: Une femme en capote d’édifice et de manton, souriant, tient un sac, devant une barrière d’herbe et des arbres verdoyants.
+  qwen: Une femme souriante, vêtue d'un manteau de graduation noir et tenant un classeur bleu, se tient devant un buisson vert dense.
+  caprl: Une femme sourit en portant une toque et une robe de cérémonie de graduation, tenant un diplôme, devant un buisson vert.
+
+plain 22
+  apple: Une salle à manger avec une table et six chaises rouges.
+  minicpm: Une pièce de maison avec une table d'hébergement, des chaises rouges et une canapé, une cuisine en arrière-plan, des bois et des vitres, une chaise au sol et une fleur.
+  qwen: Une salle à manger vide avec un tableau en bois, six chaises rouges, un canapé à motifs, des fenêtres et une cuisine en arrière-plan.
+  caprl: Un canapé à motifs, une table à manger avec des chaises rouges et un lustre, dans un salon ouvert sur une cuisine en bois.
+
+plain 23
+  apple: Trois personnes se tiennent ensemble devant un fond coloré.
+  minicpm: Un homme au centre, flanqué par deux femmes, se tiennent ensemble devant un décor d’arrière-plan en teintes de couleurs chaudes et froides.
+  qwen: Trois adultes posent ensemble devant un fond coloré : une femme en robe blanche à gauche, un homme en costume et chapeau au centre, et une femme en haut de maille à droite.
+  caprl: Une femme en robe blanche, un homme en chapeau et veste, et une autre femme en top tricoté, posent ensemble devant un fond coloré.
+
+plain 24
+  apple: Un homme debout fait face à un groupe d'enfants assis sur des bancs dans une salle de classe.
+  minicpm: Un homme en chemise grise et pantalons blancs s'assebe en face d'une classe d'enfants en maillot bleu, qui regardent l'homme et raising des mains.
+  qwen: Un homme en chemise bleue et pantalons clairs se tient debout devant une classe remplie d'enfants en uniforme bleu assis à des pupitres en bois.
+  caprl: Un homme en chemise bleu clair et pantalon blanc s’adresse à un groupe d’enfants en uniforme bleu assis à des bancs en bois dans une salle de classe.
+
+facts 04 Personnes : Jeanne et Paul, de dos. Lieu : Percé. Date : octobre 1998.
+  apple: Jeanne et Paul marchent sur un quai à Percé sous un ciel couvert en octobre 1998.
+  minicpm: Jeanne et Paul, de dos, marchent sur le percé où une wave s’écoule fortement, en octobre 1998.
+  qwen: Jeanne et Paul, de dos, marchent sur un ponton humide à Percé en octobre 1998, tandis qu'une vague s'envole en éclaboussure blanche près d'eux.
+  caprl: Jeanne et Paul, de dos, marchent sur un quai en pierre à Percé en octobre 1998, tandis qu’une vague se brise en un éclaboussement blanc sous un ciel nuageux.
+
+facts 03 Lieu : Cap-des-Rosiers, Gaspésie. Date : été 1972.
+  apple: Une tour en pierre à Cap-des-Rosiers, Gaspésie, sous un ciel couvert en été 1972.
+  minicpm: Une tour de l'horloge de Cap-des-Rosiers, Gaspésie, vue depuis le bas, date de l'été 1972, sous un ciel nuageux.
+  qwen: Une tour de phare en pierre avec des fenêtres et un dôme, sous un ciel nuageux, à Cap-des-Rosiers, Gaspésie, en été 1972.
+  caprl: Le phare de Cap-des-Rosiers, à Gaspésie, en été 1972, se dresse sous un ciel nuageux.
+
+facts 05 Lieu : jardin de grand-maman Gertrude. Date : juillet 2004.
+  apple: Des fleurs rouges, blanches et violettes poussent sur un mur de jardin de grand-maman Gertrude dans un jardin avec des montagnes en arrière-plan.
+  minicpm: Le jardin de grand-maman Gertrude a une collection de fleurs colorées en pots, avec des plants de l’herbe large et des montagnes enneigées en arrière-plan sous un ciel bleu.
+  qwen: Dans le jardin de grand-maman Gertrude en juillet 2004, des pots de fleurs colorés sont rangés sur des étagères, avec des plantes hautes et des montagnes enneigées visibles au loin sous un ciel bleu.
+  caprl: Dans le jardin de grand-maman Gertrude en juillet 2004, des fleurs colorées en pots s’alignent devant un paysage de montagnes enneigées sous un ciel bleu.
+
+facts 06 Événement : sortie de classe. Date : mai 2019.
+  apple: Des élèves sont assis sur des bancs dans une bibliothèque avec des arbres et des plantes.
+  minicpm: Une grande pièce de l'édifice avec des书cases de livres sur les murs, des arbres et des sentiers en nature, des personnes se sentant en sécurité, une sortie de classe de mai 2019.
+  qwen: En mai 2019, des élèves sont assis sur des bancs en forme de courbe au milieu d'un atrium avec des étagères remplies de livres et des arbres artificiels.
+  caprl: Photo de la sortie de classe en mai 2019 : des élèves sont assis sur des bancs en bois dans un espace vert entouré de grandes bibliothèques colorées, avec des arbres en miniature et des plantes tropicales.
+
+facts 16 Lieu : chalet de Luc. Date : août 2011.
+  apple: Trois morceaux de viande, des oignons et des herbes dans une poêle au chalet de Luc en août 2011.
+  minicpm: Dans un caisson noir, des chops de mouton sont sautés en l’huile, accompagnés de herbes, de gousses et d’un jalapeño vert.
+  qwen: En août 2011, au chalet de Luc, on voit quatre côtes de mouton grillées avec des branches de thym, des oignons verts et des gousses d'ail dans une poêle noire.
+  caprl: Dans la poêle noire du chalet de Luc, en août 2011, quatre côtes de mouton sont en train de mijoter avec des gousses d’ail dorées, une branche de romarin et un poivron vert.
+
+facts 17 Lieu : Simon's Town. Date : vers 1995.
+  apple: Trois personnes sur une plage à Simon's Town, avec des rochers et une grande barge dans le fond.
+  minicpm: Une plage de Simon's Town, vers 1995, avec des personnes regardant l'océan et des ships dans l'horizon, des rochers et de l'herbe.
+  qwen: À Simon's Town vers 1995, trois personnes sont sur un rivage rocheux : une femme debout en haut à gauche, une personne agenouillée au centre, et une autre debout à droite, avec des navires en arrière-plan.
+  caprl: Sur la rive rocheuse de Simon's Town, vers 1995, trois femmes sont près des vagues : une debout en blanc, une accroupie et une autre en jeans, tandis que des grands bateaux naviguent à l’horizon.
+
+facts 19 Personnes : oncle Réal n'est pas sur la photo, c'est son auto. Date : 1978.
+  apple: Une voiture noire avec des pneus de la marque GARAGE est garée sur la rue devant des maisons.
+  minicpm: Une voiture corvette de 1978, un auto, est positionné sur une rue entre des maisons.
+  qwen: En 1978, on voit l'auto d'oncle Réal, une Corvette noire, garée sur la rue devant des maisons.
+  caprl: L’oncle Réal, en 1978, pose avec sa Corvette Stingray noire stationnée devant sa maison.
+
+facts 20 Personnes : Marc, Denis, Yvon et Alain. Lieu : Trois-Rivières. Date : mars 2003.
+  apple: Marc, Denis, Yvon et Alain sont assis autour d'une table à Trois-Rivières en mars 2003, avec des bouteilles d'eau et des ordinateurs portables.
+  minicpm: Marc, Denis, Yvon et Alain sont assis autour d’une table, traitant d’un document avec des bousquets et des bottles d’eau, dans un espace de travail avec un blanc à écrire et une machine de projection.
+  qwen: Marc, Denis, Yvon et Alain sont assis autour d'une table dans un espace lumineux à Trois-Rivières en mars 2003, travaillant sur des documents avec des ordinateurs portables et des bouteilles d'eau visibles.
+  caprl: Marc, Denis, Yvon et Alain sont réunis autour d’une table en mars 2003 à Trois-Rivières, en train de travailler ensemble sur des documents et un ordinateur, dans un espace de bureau ou de réunion.
+
+facts 21 Personne : Nadia. Événement : remise des diplômes. Date : juin 2015.
+  apple: Nadia, portant une robe de diplômé et un chapeau de diplômé, se tient devant une haie en juin 2015.
+  minicpm: Nadia, une femme en cape de graduation, porte un drapeau noir avec une tache rouge et une chemise turquoise, sourit et tient un sac, devant une barrière de foliage verdoyante, en juin 2015.
+  qwen: Nadia sourit en tenant un dossier bleu foncé avec des bandes rouges, vêtue d'un manteau de cérémonie noir et d'une robe à rayures bleues et blanches, devant un buisson vert dense en juin 2015.
+  caprl: Nadia, en robe de cérémonie et chapeau de graduation, sourit en tenant son diplôme devant un buisson vert, lors de la remise des diplômes en juin 2015.
+
+facts 22 Lieu : maison de Chambly. Date : Noël 1999.
+  apple: À la maison de Chambly, le 25 décembre 1999, une table à manger avec six chaises rouges et un canapé sont visibles.
+  minicpm: Une maison de Chambly de Noël 1999 avec une table de dîner en bois et des chaises rouges, une canapé patterné en avant-garde et une cuisine en bois au fond.
+  qwen: Dans cette maison de Chambly, on voit un salon avec un canapé à motifs et une salle à manger avec une table en bois et des chaises rouges, tout sous un plafond coiffé, le 25 décembre 1999.
+  caprl: Dans la maison de Chambly, Noël 1999, on voit un salon avec un canapé à motifs et une salle à manger avec une table en bois entourée de chaises rouges sous un lustre, devant une cuisine en bois.
+
+facts 23 Personnes : Sophie, Gilles et Anne, de gauche à droite. Date : années 1990.
+  apple: Sophie, Gilles et Anne se tiennent ensemble devant un fond aux couleurs changeantes, avec Sophie portant une robe blanche, Gilles un manteau noir et une casquette, et Anne une robe en tricot.
+  minicpm: Sophie, Gilles et Anne, de gauche à droite, se tiennent ensemble devant un décor d’arrière-plan en teintes de couleurs chaudes.
+  qwen: Sophie, Gilles et Anne se tiennent ensemble, Sophie en robe blanche, Gilles en costume sombre et Anne en haut de maille, devant un fond coloré.
+  caprl: Sophie, Gilles et Anne, de gauche à droite, posent ensemble devant un fond coloré aux tons jaunes et bruns, avec Sophie en robe blanche, Gilles en chapeau noir et veste sombre, et Anne en top tricoté blanc et jeans noirs.
+
+facts 13 Personne : Claire. Événement : fête au village. Date : septembre 2008.
+  apple: Claire danse dans un champ de fleurs avec un objet rouge et jaune.
+  minicpm: Claire, une personne, est en costume rouge et noir, dans un cadre de trees verdiers, sourit et tient une masque décorée, dans une fête au village en septembre 2008.
+  qwen: Claire sourit en tenant un masque coloré avec des rubans rouges, vêtue d'une tenue traditionnelle rouge et noire, lors d'une fête au village en septembre 2008.
+  caprl: Claire danse joyeusement lors de la fête au village en septembre 2008, vêtue d’une robe rouge et noire, tenant un instrument de musique coloré.

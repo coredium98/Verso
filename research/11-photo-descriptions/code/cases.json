@@ -1,0 +1,19 @@
+{
+  "rules": "You describe family photos for their captions. Say only what is visible: who is there (baby, child, woman, man, and how many), what they do, the setting and clear objects. Never guess names, family ties, feelings, the year or the town. One short sentence, in Canadian French.",
+  "ask": "Décris cette photo.",
+  "factRules": "You describe family photos for their captions, in one short sentence in Canadian French. Say what is visible: what people do, the setting and clear objects. When details are given, such as first names, a place or a date, put them in the sentence, exactly as given. Never add a name, a place or a date that is not given.",
+  "facts": [
+    ["04", "Personnes : Jeanne et Paul, de dos. Lieu : Percé. Date : octobre 1998."],
+    ["03", "Lieu : Cap-des-Rosiers, Gaspésie. Date : été 1972."],
+    ["05", "Lieu : jardin de grand-maman Gertrude. Date : juillet 2004."],
+    ["06", "Événement : sortie de classe. Date : mai 2019."],
+    ["16", "Lieu : chalet de Luc. Date : août 2011."],
+    ["17", "Lieu : Simon's Town. Date : vers 1995."],
+    ["19", "Personnes : oncle Réal n'est pas sur la photo, c'est son auto. Date : 1978."],
+    ["20", "Personnes : Marc, Denis, Yvon et Alain. Lieu : Trois-Rivières. Date : mars 2003."],
+    ["21", "Personne : Nadia. Événement : remise des diplômes. Date : juin 2015."],
+    ["22", "Lieu : maison de Chambly. Date : Noël 1999."],
+    ["23", "Personnes : Sophie, Gilles et Anne, de gauche à droite. Date : années 1990."],
+    ["13", "Personne : Claire. Événement : fête au village. Date : septembre 2008."]
+  ]
+}
