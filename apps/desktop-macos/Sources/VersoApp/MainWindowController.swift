@@ -439,10 +439,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Shows a sheet, and gives it what closes it.
     func present(_ make: (@escaping () -> Void) -> some View) {
         guard let content else { return }
-        let sheet = NSHostingController(rootView: AnyView(EmptyView()))
-        sheet.rootView = AnyView(make { [weak content, weak sheet] in
+        var close = {}
+        let sheet = NSHostingController(rootView: make { close() })
+        close = { [weak content, weak sheet] in
             if let sheet { content?.dismiss(sheet) }
-        })
+        }
+        // The sheet opens at its size, instead of growing from nothing.
+        sheet.view.layoutSubtreeIfNeeded()
         content.presentAsSheet(sheet)
     }
 

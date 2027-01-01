@@ -25,7 +25,8 @@ struct SheetTests {
             archive.controller.run(action)
             try await until { window.attachedSheet != nil }
             let sheet = try #require(window.attachedSheet)
-            #expect(sheet.frame.width > 300 && sheet.frame.height > 100)
+            // Some versions of macOS give the size a moment after the sheet.
+            try await until { sheet.frame.width > 300 && sheet.frame.height > 100 }
             #expect(!archive.controller.canRun(.move), "The menus must not act behind a sheet")
             let content = try #require(archive.controller.content)
             content.presentedViewControllers?.forEach(content.dismiss)
