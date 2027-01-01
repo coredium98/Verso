@@ -1,18 +1,18 @@
 import type { TranslationCatalog } from "../../i18n/types";
-import type { FolderStats } from "../../utils/folderStats";
+import type { FolderSummaryDTO } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
 
 const MIN_HEIGHT_PERCENT = 18;
 
 interface DecadeTimelineProps {
-  decades: FolderStats["decades"];
+  decades: FolderSummaryDTO["decades"];
   t: TranslationCatalog;
   onOpen: (decade: number) => void;
 }
 
 export function DecadeTimeline({ decades, t, onOpen }: DecadeTimelineProps) {
   if (decades.length === 0) return null;
-  const highest = Math.max(...decades.map(({ count }) => count));
+  const highest = Math.max(...decades.map(({ photoCount }) => photoCount));
   return (
     <section className="grouped-tray overview-section" data-testid="overview-decade-timeline">
       <h3 className="studio-card-title overview-heading-with-icon">
@@ -20,8 +20,8 @@ export function DecadeTimeline({ decades, t, onOpen }: DecadeTimelineProps) {
         <span>{t.overviewDecadesHeading}</span>
       </h3>
       <div className="overview-decade-strip">
-        {decades.map(({ decade, count }) => {
-          const height = Math.max(MIN_HEIGHT_PERCENT, Math.round((count / highest) * 100));
+        {decades.map(({ year: decade, photoCount }) => {
+          const height = Math.max(MIN_HEIGHT_PERCENT, Math.round((photoCount / highest) * 100));
           return (
             <button
               key={decade}
@@ -30,7 +30,7 @@ export function DecadeTimeline({ decades, t, onOpen }: DecadeTimelineProps) {
               data-testid={`decade-pill-${decade}`}
               onClick={() => onOpen(decade)}
             >
-              <span className="overview-decade-count">{count}</span>
+              <span className="overview-decade-count">{photoCount}</span>
               <div className="overview-decade-bar-wrap">
                 <div className="overview-decade-bar" style={{ height: `${height}%` }} />
               </div>

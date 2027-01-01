@@ -33,7 +33,7 @@ export function BirthYears({
 }: BirthYearsProps) {
   const { people, withoutContact, canAsk, isAsking, askMac, importContacts, dismiss } = found;
   const [isOpen, setIsOpen] = useState(false);
-  const { running, run } = useAction<"import" | "confirm">(onError);
+  const { running, run } = useAction<"import" | "confirm" | "dismiss">(onError);
   const isBusy = running !== null || isAsking;
 
   const confirm = (births: ConfirmedBirth[]) =>
@@ -58,7 +58,7 @@ export function BirthYears({
           isBusy={isBusy}
           applyLabel={t.birthsOpen}
           onApply={() => setIsOpen(true)}
-          onDismiss={() => dismiss(people.map(({ name }) => name))}
+          onDismiss={() => void run("dismiss", () => dismiss(people.map(({ name }) => name)))}
         >
           <div className="ai-queue-card-copy">
             <strong>{fill(t.birthsFound, { count: people.length })}</strong>
@@ -111,7 +111,8 @@ export function BirthYears({
                   type="button"
                   className="btn btn-quiet studio-compact-btn"
                   aria-label={`${t.birthsUnknown} : ${name}`}
-                  onClick={() => dismiss([name])}
+                  disabled={isBusy}
+                  onClick={() => void run("dismiss", () => dismiss([name]))}
                 >
                   {t.birthsUnknown}
                 </button>

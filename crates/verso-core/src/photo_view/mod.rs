@@ -4,13 +4,18 @@
 
 mod concepts;
 mod search;
+mod slice;
+mod summary;
 
+pub use slice::{FolderSlice, PhotoGap};
+pub use summary::{people_of, FolderSummary, MapPin, PersonInFolder, PlaceInFolder, Portrait, YearInFolder};
 pub use search::{PhotoSearch, SearchSuggestion, SearchToken, TokenKind};
 
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::natural_key;
 use crate::photo_index::{has_place, ScanInsight};
 use search::Query;
+use slice::{has_date, is_filled};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -31,14 +36,12 @@ pub enum PhotoFilter {
 
 impl PhotoFilter {
     fn keeps(self, photo: &MediaMetadataDTO) -> bool {
-        let is_filled = |text: &Option<String>| text.as_deref().is_some_and(|t| !t.trim().is_empty());
-        let has_date = || is_filled(&photo.capture_date_raw);
         match self {
             Self::All => true,
-            Self::MissingDate => !has_date(),
+            Self::MissingDate => !has_date(photo),
             Self::MissingPlace => !has_place(photo),
             Self::Incomplete => {
-                !(has_date()
+                !(has_date(photo)
                     && has_place(photo)
                     && !photo.everyone().is_empty()
                     && is_filled(&photo.caption))
@@ -67,8 +70,10 @@ pub struct PhotoViewRequest {
     #[serde(rename = "ruleID")]
     pub rule_id: String,
     pub relative_subfolder_path: Option<String>,
-    /// Only these photos of the folder, such as those of a person.
+    /// Only these photos of the folder, such as those of a place on the map.
     pub among: Option<Vec<String>>,
+    /// Only a part of the folder, such as the photos of a person.
+    pub slice: Option<FolderSlice>,
     pub search: PhotoSearch,
     pub sort: PhotoSort,
     pub is_descending: bool,

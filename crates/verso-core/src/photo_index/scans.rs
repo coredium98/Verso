@@ -12,9 +12,6 @@ use std::collections::{HashMap, HashSet};
 /// Shorter texts found on a photo are usually noise.
 const SHORTEST_STORY: usize = 12;
 
-/// Suggestions that do not come from the scans.
-const OTHER_SCOPES: [&str; 4] = ["pred_date", "pred_era", "pred_place", "ai_caption"];
-
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanInsight {
@@ -61,8 +58,6 @@ pub struct DuplicateGroup {
 pub struct ScanAnalysis {
     pub insights: HashMap<String, ScanInsight>,
     pub duplicate_groups: Vec<DuplicateGroup>,
-    /// Refused suggestions among those that the interface finds by itself.
-    pub dismissed_keys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -93,11 +88,7 @@ pub fn analyze_scans(
     let scans = index.scans(&paths)?;
     let dismissed = index.dismissed()?;
     let scanned = scanned(&photos, &scans);
-    let predictions = photos.iter().flat_map(|photo| {
-        OTHER_SCOPES.map(|scope| format!("{scope}:{}", photo.file_path))
-    });
     Ok(ScanAnalysis {
-        dismissed_keys: predictions.filter(|key| dismissed.contains(key)).collect(),
         insights: insights_of(&photos, &scans, &dismissed, choices),
         duplicate_groups: find_duplicates(&scanned),
     })
@@ -347,13 +338,6 @@ mod tests {
         assert_eq!(insight.suggested_rotation_deg, 0);
         assert_eq!(insight.detected_color_cast, None);
         assert_eq!(insight.scene_tags, ["beach"]);
-        assert!(found.dismissed_keys.is_empty());
-
-        // The interface finds these by itself, so it must know what was refused.
-        let caption = format!("ai_caption:{back}");
-        test.index.dismiss(&[caption.clone(), "pred_date:/elsewhere/1.jpg".into()]).unwrap();
-        let found = analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap();
-        assert_eq!(found.dismissed_keys, [caption]);
     }
 
     #[test]

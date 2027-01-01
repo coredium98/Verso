@@ -14,8 +14,7 @@ import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { useTodoProgress } from "../hooks/useTodoProgress";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { MediaMetadataPatchDTO } from "../types/domain";
-import { firstRows, orderRows, type TodoRowID } from "../utils/todoRows";
+import type { MediaMetadataPatchDTO, TodoKind } from "../types/domain";
 import { openArchive, type Archive } from "./archive";
 import { openTodoRow } from "./openTodoRow";
 
@@ -29,75 +28,8 @@ afterEach(async () => {
   await archive?.close();
 });
 
-const NONE: Record<TodoRowID, number> = {
-  impossibleDate: 0,
-  printedDates: 0,
-  keyPhotos: 0,
-  sameEvents: 0,
-  faces: 0,
-  births: 0,
-  suggestions: 0,
-  retouches: 0,
-};
-
-describe("the order of the rows", () => {
-  it("starts with mistakes, then with the answer that serves the most photos", () => {
-    const counts = {
-      impossibleDate: 1,
-      printedDates: 12,
-      keyPhotos: 30,
-      sameEvents: 40,
-      faces: 25,
-      births: 3,
-      suggestions: 300,
-      retouches: 500,
-    };
-    const order = orderRows(counts);
-    expect(order).toEqual([
-      "impossibleDate",
-      "sameEvents",
-      "keyPhotos",
-      "faces",
-      "printedDates",
-      "births",
-      "suggestions",
-      "retouches",
-    ]);
-    // Five rows, and the birth years.
-    expect(firstRows(order)).toEqual(order.slice(0, 6));
-    expect(orderRows(NONE)).toEqual([]);
-  });
-
-  it("does not move while the person works", () => {
-    const kept: TodoRowID[] = ["sameEvents", "faces", "suggestions"];
-    // The events are done, the faces have more photos than before, and an old date was found.
-    const counts = { ...NONE, impossibleDate: 2, faces: 1, printedDates: 90, suggestions: 8 };
-    expect(orderRows(counts, kept)).toEqual([
-      "faces",
-      "suggestions",
-      "impossibleDate",
-      "printedDates",
-    ]);
-    // An undo brings a row back to its place.
-    expect(orderRows({ ...counts, sameEvents: 4 }, kept)[0]).toBe("sameEvents");
-  });
-
-  it("keeps the birth years in sight", () => {
-    const order: TodoRowID[] = [
-      "impossibleDate",
-      "sameEvents",
-      "faces",
-      "printedDates",
-      "suggestions",
-      "births",
-      "retouches",
-    ];
-    expect(firstRows(order)).toEqual(order.slice(0, 6));
-  });
-});
-
 it("opens one row at a time, and starts again in another folder", () => {
-  const order: TodoRowID[] = ["sameEvents", "faces"];
+  const order: TodoKind[] = ["sameEvents", "faces"];
   const { result, rerender } = renderHook(({ scope }) => useTodoProgress(scope), {
     initialProps: { scope: "a" },
   });

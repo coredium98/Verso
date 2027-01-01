@@ -1,21 +1,12 @@
 import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
-import type { MediaMetadataDTO } from "../types/domain";
+import type { MapPinDTO } from "../types/domain";
 import { SfIcon } from "./SfIcons";
 
-export interface GeoPinCluster {
-  key: string;
-  label: string;
-  latitude: number;
-  longitude: number;
-  count: number;
-  filePaths: string[];
-}
-
 interface OfflineGeoMapProps {
-  items: MediaMetadataDTO[];
+  pins: MapPinDTO[];
   t: TranslationCatalog;
-  onSelectCluster: (cluster: GeoPinCluster) => void;
+  onOpen: (label: string, filePaths: string[]) => void;
 }
 
 // Simplified offline equirectangular continent paths (viewBox 0 0 360 180 -> x = lon + 180, y = 90 - lat)
@@ -36,58 +27,24 @@ const CONTINENT_PATHS = [
   "M 294 108 L 332 108 L 336 132 L 316 136 L 294 126 Z",
 ];
 
-function extractPinLabel(item: MediaMetadataDTO): string {
-  if (item.sublocation && item.city) return `${item.sublocation}, ${item.city}`;
-  if (item.city && item.country) return `${item.city}, ${item.country}`;
-  if (item.city) return item.city;
-  if (item.country) return item.country;
-  if (item.gps) {
-    return `${item.gps.latitude.toFixed(2)}, ${item.gps.longitude.toFixed(2)}`;
-  }
-  return "GPS";
+/** A place without a name shows where it is. */
+function pinLabel({ label, latitude, longitude }: MapPinDTO): string {
+  return label || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
 }
 
-export function OfflineGeoMap({ items, t, onSelectCluster }: OfflineGeoMapProps) {
+export function OfflineGeoMap({ pins, t, onOpen }: OfflineGeoMapProps) {
   const [focusPins, setFocusPins] = useState(true);
 
-  const clusters = useMemo<GeoPinCluster[]>(() => {
-    const map = new Map<
-      string,
-      { label: string; latSum: number; lonSum: number; filePaths: string[] }
-    >();
-    for (const item of items) {
-      if (!item.gps) continue;
-      const lat = item.gps.latitude;
-      const lon = item.gps.longitude;
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const bucketLat = Math.round(lat * 2) / 2;
-      const bucketLon = Math.round(lon * 2) / 2;
-      const key = `${bucketLat.toFixed(1)},${bucketLon.toFixed(1)}`;
-      const existing = map.get(key);
-      if (existing) {
-        existing.latSum += lat;
-        existing.lonSum += lon;
-        existing.filePaths.push(item.filePath);
-      } else {
-        map.set(key, {
-          label: extractPinLabel(item),
-          latSum: lat,
-          lonSum: lon,
-          filePaths: [item.filePath],
-        });
-      }
-    }
-    return Array.from(map.entries())
-      .map(([key, v]) => ({
-        key,
-        label: v.label,
-        latitude: v.latSum / v.filePaths.length,
-        longitude: v.lonSum / v.filePaths.length,
-        count: v.filePaths.length,
-        filePaths: v.filePaths,
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [items]);
+  const clusters = useMemo(
+    () =>
+      pins.map((pin) => ({
+        ...pin,
+        key: `${pin.latitude.toFixed(3)},${pin.longitude.toFixed(3)}`,
+        label: pinLabel(pin),
+        count: pin.filePaths.length,
+      })),
+    [pins],
+  );
 
   const viewBox = useMemo(() => {
     if (!focusPins || clusters.length === 0) {
@@ -175,11 +132,11 @@ export function OfflineGeoMap({ items, t, onSelectCluster }: OfflineGeoMapProps)
                 tabIndex={0}
                 aria-label={`${cluster.label} (${cluster.count})`}
                 data-testid={`map-pin-${cluster.key}`}
-                onClick={() => onSelectCluster(cluster)}
+                onClick={() => onOpen(cluster.label, cluster.filePaths)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onSelectCluster(cluster);
+                    onOpen(cluster.label, cluster.filePaths);
                   }
                 }}
               >
@@ -207,7 +164,7 @@ export function OfflineGeoMap({ items, t, onSelectCluster }: OfflineGeoMapProps)
             key={cluster.key}
             type="button"
             className="studio-filter-pill"
-            onClick={() => onSelectCluster(cluster)}
+            onClick={() => onOpen(cluster.label, cluster.filePaths)}
           >
             <span>{cluster.label}</span>
             <span className="studio-filter-count">{cluster.count}</span>

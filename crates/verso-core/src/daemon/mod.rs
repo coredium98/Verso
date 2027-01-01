@@ -9,6 +9,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 
+use crate::local_faces::face_model;
 use crate::metadata::MediaMetadataDTO;
 use crate::metadata_engine::{ErrorCode, ExifToolCommand, FileOutcome, MetadataEdit};
 use crate::photo_index::PhotoIndex;
@@ -224,9 +225,13 @@ impl VersoDaemon {
     pub fn dispatch(
         self: &Arc<Self>,
         command: &str,
-        payload: Value,
+        mut payload: Value,
         push_media_batch: MediaBatchListener,
     ) -> Answer {
+        if command == "findFolderTodo" {
+            // The faces of two models cannot be compared: the list needs to know which one runs here.
+            payload["faceModel"] = face_model().id.into();
+        }
         let request = Request(&payload);
         self.rules
             .call(command, &payload)

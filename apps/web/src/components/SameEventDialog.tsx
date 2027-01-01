@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useAnswer } from "../hooks/useAnswer";
-import type { SameEvent } from "../hooks/useSameEvents";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import { dateDetail, eventName, placeDetail, type SharedDetail } from "../utils/sharedDetails";
+import type { SameEvent } from "../utils/folderTodo";
+import { dateDetail, placeDetail, type SharedDetail } from "../utils/sharedDetails";
 import { Dialog } from "./Dialog";
 import { PhotoPicker } from "./review/PhotoPicker";
 
@@ -72,7 +72,7 @@ export function SameEventDialog({
   const wantedPlace = clickedPlace === undefined ? proposedPlace : clickedPlace;
   const givenPlace = places.find(({ label }) => label === wantedPlace) ?? null;
 
-  const name = typedName ?? eventName(chosen, shared?.date, place);
+  const name = typedName ?? shared?.name ?? "";
   const date = shared?.date && !isConfirmed ? dateDetail(shared.date) : null;
   const details = [wantsDate ? date : null, givenPlace].filter(
     (detail): detail is SharedDetail => detail !== null && detail.filePaths.length > 0,

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { TranslationCatalog } from "../../i18n/types";
 import { SfIcon, type SfIconName } from "../SfIcons";
-import type { TodoRowID } from "../../utils/todoRows";
+import type { TodoKind } from "../../types/domain";
 
 export interface TodoRowContent {
   icon: SfIconName;
@@ -17,7 +17,7 @@ export interface TodoRowContent {
 }
 
 interface TodoRowProps {
-  id: TodoRowID;
+  id: TodoKind;
   row: TodoRowContent;
   isOpen: boolean;
   t: TranslationCatalog;

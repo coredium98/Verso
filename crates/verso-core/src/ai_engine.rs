@@ -395,8 +395,8 @@ mod tests {
         let index = PhotoIndex::new(tmp.join("index.sqlite"));
         index.save(face_model().id, &analyses).unwrap();
         let people = analyze_people(&index, &photos, &[], face_model().id).unwrap();
-        assert_eq!(people.unknown_clusters.len(), 1);
-        assert_eq!(people.unknown_clusters[0].distinct_photo_count, 2);
+        assert_eq!(people.groups.len(), 1);
+        assert_eq!(people.groups[0].photo_count, 2);
 
         let scans = analyze_scans(&index, &photos, &Default::default()).unwrap();
         let insight = &scans.insights[&photos[0].file_path];

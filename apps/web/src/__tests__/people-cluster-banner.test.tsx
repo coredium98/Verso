@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { PeopleClusterBanner } from "../components/PeopleClusterBanner";
 import { getCatalog } from "../i18n";
-import { leafFolderLabel, middleTruncateFilename } from "../utils/faceClusterDisplay";
+import { leafFolderLabel, middleTruncateFilename } from "../utils/faceTile";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
@@ -94,11 +94,9 @@ describe("PeopleClusterBanner", () => {
     fireEvent.click(await screen.findByText(t.peopleClusterNotPersonButton));
     await waitFor(() => expect(screen.queryByText("Paul ?")).toBeNull());
     // The face still waits for a name, but never for this one.
-    const { knownSuggestions, unknownClusters } = await analysisOf(opened);
-    expect(knownSuggestions).toEqual([]);
-    expect(unknownClusters.flatMap(({ faces }) => faces.map(({ filename }) => filename))).toEqual([
-      "003.jpg",
-    ]);
+    const { groups } = await analysisOf(opened);
+    expect(groups.map(({ personName }) => personName)).toEqual([null]);
+    expect(groups[0].tiles.flat().map(({ filename }) => filename)).toEqual(["003.jpg"]);
     expect(await namesOn(opened, "1985/003.jpg")).toEqual([]);
   });
 

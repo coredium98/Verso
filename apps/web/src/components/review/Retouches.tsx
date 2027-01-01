@@ -1,28 +1,25 @@
 import { useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
-import type {
-  FadedPhoto,
-  ReviewSuggestions,
-  RotationGroup,
-} from "../../hooks/useReviewSuggestions";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { ApplyMetadataBatchResultDTO, MediaMetadataDTO } from "../../types/domain";
+import type { ApplyMetadataBatchResultDTO } from "../../types/domain";
 import { colorCastLabel } from "../../utils/colorCast";
+import type { FadedPhoto, FolderTodo, RotationGroup } from "../../utils/folderTodo";
 import { PhotoSamples, ReviewBucket, ReviewCard } from "./ReviewCard";
 
 const MAX_SAMPLES = 4;
 const RESTORE_STRENGTH = 0.75;
 
 interface RetouchesProps {
-  found: ReviewSuggestions;
+  found: FolderTodo;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
   onBatchApplied: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
   onReloadNeeded: () => Promise<void> | void;
-  onRotated: (photos: MediaMetadataDTO[]) => void;
-  onDismiss: (keys: string[]) => void;
+  /** Reads what is left to propose. */
+  onAnswered: () => Promise<void>;
+  onDismiss: (keys: string[]) => Promise<void>;
   onError: (message: string) => void;
 }
 
@@ -33,7 +30,7 @@ export function Retouches({
   onQuickLook,
   onBatchApplied,
   onReloadNeeded,
-  onRotated,
+  onAnswered,
   onDismiss,
   onError,
 }: RetouchesProps) {
@@ -46,11 +43,11 @@ export function Retouches({
         filePaths: photos.map((photo) => photo.filePath),
         degreesClockwise: degrees,
       });
-      onRotated(result.updatedItems ?? []);
       onBatchApplied(
         result,
         fill(t.aiQueueRotatedNotice, { count: result.updatedCount, deg: degrees }),
       );
+      await onAnswered();
     });
 
   const restore = (photos: FadedPhoto[]) =>
@@ -64,7 +61,7 @@ export function Retouches({
           });
           setRestoredCount(index + 1);
         }
-        onDismiss(photos.map(({ photo }) => `color_cast:${photo.filePath}`));
+        await onDismiss(photos.map(({ photo }) => `color_cast:${photo.filePath}`));
         onBatchApplied(
           { updatedCount: photos.length, failedCount: 0, canUndoMetadata: false, updatedItems: [] },
           fill(t.aiQueueRestoredBatchNotice, { count: photos.length }),
@@ -75,6 +72,7 @@ export function Retouches({
       }
     });
 
+  const dismiss = (keys: string[]) => void run("dismiss", () => onDismiss(keys));
   const card = { t, isBusy: running !== null };
 
   return (
@@ -96,9 +94,7 @@ export function Retouches({
                 })}
                 applyTestID={`ai-queue-rotate-${group.degrees}-btn`}
                 onApply={() => void rotate(group)}
-                onDismiss={() =>
-                  onDismiss(group.photos.map((photo) => `rotation:${photo.filePath}`))
-                }
+                onDismiss={() => dismiss(group.photos.map((photo) => `rotation:${photo.filePath}`))}
               >
                 <PhotoSamples photos={group.photos.slice(0, MAX_SAMPLES)} onQuickLook={onQuickLook}>
                   <strong>
@@ -129,7 +125,7 @@ export function Retouches({
             }
             applyTestID="ai-queue-restore-batch-btn"
             onApply={() => void restore(faded)}
-            onDismiss={() => onDismiss(faded.map(({ photo }) => `color_cast:${photo.filePath}`))}
+            onDismiss={() => dismiss(faded.map(({ photo }) => `color_cast:${photo.filePath}`))}
           >
             <PhotoSamples
               photos={faded.slice(0, MAX_SAMPLES).map(({ photo }) => photo)}

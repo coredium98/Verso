@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { useContactSearch } from "../../hooks/useContactSearch";
-import type { ReviewFace } from "../../hooks/usePeopleAnalysis";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
+import type { FaceToNameDTO } from "../../types/domain";
 import { uniqueNames } from "../../utils/photoFields";
 import { hasAppleServices } from "../../utils/platform";
 import { CreateContactModal } from "../CreateContactModal";
@@ -14,7 +14,7 @@ interface PersonNameFieldProps {
   name: string;
   knownPeople: string[];
   /** The face to use as the picture of a new contact. */
-  face: ReviewFace;
+  face: FaceToNameDTO;
   t: TranslationCatalog;
   onChange: (name: string) => void;
   onSubmit: () => void;

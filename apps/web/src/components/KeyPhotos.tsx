@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useAction } from "../hooks/useAction";
-import { useEventAnswers } from "../hooks/useEventAnswers";
-import type { RunCommand } from "../hooks/usePhotoFiles";
+import { useEventAnswers, type EventAnswersOptions } from "../hooks/useEventAnswers";
+import type { KeyPhotosFound } from "../hooks/useKeyPhotos";
 import { useReadDate } from "../hooks/useReadDate";
-import type { KeyPhoto, SameEventsFound } from "../hooks/useSameEvents";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ApplyMetadataBatchResultDTO, UILanguage } from "../types/domain";
 import { describeClues } from "../utils/eventClues";
+import type { KeyPhoto } from "../utils/folderTodo";
 import { buildPatch, NO_PLACE } from "../utils/photoDraft";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { SameEventDialog } from "./SameEventDialog";
@@ -19,96 +19,73 @@ const PHOTO_SIZE = 420;
 const THUMB_SIZE = 72;
 
 interface KeyPhotosProps {
-  found: SameEventsFound;
+  found: KeyPhotosFound;
   language: UILanguage;
   t: TranslationCatalog;
-  runCommand: RunCommand;
   onQuickLook: (filePath: string) => void;
   onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
-  onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
+  dismiss: (keys: string[]) => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
-/**
- * One photo at a time: when, where? Its event opens after the answer, and nothing is written in
- * the other photos before the person agrees. Then comes the next photo.
- */
-export function KeyPhotos({
-  found,
-  language,
-  t,
-  runCommand,
-  onQuickLook,
-  onEdited,
-  onStatusNotice,
-  onError,
-}: KeyPhotosProps) {
-  const { photos: keys, checked, check, pass, giveUp } = found.key;
+/** One photo at a time: when, where? Its event opens after the answer. Then comes the next photo. */
+export function KeyPhotos({ found: { photos, check }, ...form }: KeyPhotosProps) {
   /** The event on screen. It stays there when the list is read again. */
-  const [shownID, setShownID] = useState<string | undefined>(keys[0]?.event.groupID);
-  const answers = useEventAnswers({ found, t, runCommand, onEdited, onStatusNotice, onError });
-  const shown = checked ?? keys.find(({ event }) => event.groupID === shownID) ?? keys[0];
+  const [shownID, setShownID] = useState(photos[0]?.event.groupID);
+  const shown = photos.find(({ event }) => event.groupID === shownID) ?? photos[0];
   if (!shown) return null;
-
-  const showNext = () =>
-    setShownID(keys.find(({ event }) => event.groupID !== shown.event.groupID)?.event.groupID);
-  const goOn = () => {
-    pass();
-    showNext();
-  };
-
+  const { groupID } = shown.event;
+  if (groupID !== shownID) setShownID(groupID);
   return (
     <div data-testid="key-photos">
-      <KeyPhotoForm
-        key={shown.event.groupID}
-        shown={shown}
-        language={language}
-        t={t}
-        onQuickLook={onQuickLook}
-        onEdited={onEdited}
-        onError={onError}
-        onSaved={() => check(shown)}
-        onUnknown={() => {
-          giveUp(shown);
-          showNext();
-        }}
-      />
-      {checked && (
-        <SameEventDialog
-          event={checked.event}
-          reasons={describeClues(checked.event.clues, t)}
-          busy={answers.isBusy}
-          t={t}
-          onConfirm={(choice) => void answers.confirm(checked.event, choice, goOn)}
-          onRefuse={() => void answers.refuse(checked.event, goOn)}
-          onClose={goOn}
-        />
-      )}
+      <KeyPhotoForm key={groupID} shown={shown} {...form} onSaved={check} />
     </div>
   );
 }
 
-interface KeyPhotoFormProps {
+/**
+ * The event of the photo that was just dated or located. Nothing is written in its other photos
+ * before the person agrees.
+ */
+export function KeyPhotoEvent({
+  found: { checked, pass },
+  ...actions
+}: EventAnswersOptions & { found: KeyPhotosFound }) {
+  const { isBusy, confirm, refuse } = useEventAnswers(actions);
+  if (!checked) return null;
+  const { event } = checked;
+  return (
+    <SameEventDialog
+      event={event}
+      reasons={describeClues(event.clues, actions.t)}
+      busy={isBusy}
+      t={actions.t}
+      onConfirm={(choice) => void confirm(event, choice, pass)}
+      onRefuse={() => void refuse(event, pass)}
+      onClose={pass}
+    />
+  );
+}
+
+interface KeyPhotoFormProps extends Omit<KeyPhotosProps, "found"> {
   shown: KeyPhoto;
-  language: UILanguage;
-  t: TranslationCatalog;
-  onQuickLook: (filePath: string) => void;
-  onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
-  onError: (message: string) => void;
-  onSaved: () => void;
-  onUnknown: () => void;
+  /** With what is still missing after the answer. */
+  onSaved: (answered: KeyPhoto) => void;
 }
 
 function KeyPhotoForm({
-  shown: { filePath, event, missesDate, missesPlace },
+  shown,
   language,
   t,
   onQuickLook,
   onEdited,
   onError,
+  dismiss,
+  refresh,
   onSaved,
-  onUnknown,
 }: KeyPhotoFormProps) {
+  const { filePath, event, missesDate, missesPlace } = shown;
   const [chosenPath, setChosenPath] = useState(filePath);
   const [date, setDate] = useState("");
   const [place, setPlace] = useState(NO_PLACE);
@@ -136,8 +113,17 @@ function KeyPhotoForm({
       const edit = { filePaths: [photo.filePath], patch, undoGroupID: crypto.randomUUID() };
       const result = await versoBridge.invoke("applyMetadataBatch", edit);
       onEdited(result, t.keyPhotoSaved);
-      if (result.updatedCount > 0) onSaved();
+      if (result.updatedCount === 0) return;
+      // The list must know the answer before the event opens: its question is then another one.
+      await refresh();
+      onSaved({
+        ...shown,
+        missesDate: missesDate && wantedDate.trim() === "",
+        missesPlace: missesPlace && place === NO_PLACE,
+      });
     });
+  /** Nobody can say when or where: this event is never asked about again. */
+  const giveUp = () => run("giveUp", () => dismiss([`key_photo:${filePath}`]));
 
   const reason =
     missesDate && missesPlace
@@ -206,7 +192,12 @@ function KeyPhotoForm({
           </div>
         )}
         <div className="key-photo-actions">
-          <button type="button" className="btn btn-quiet" disabled={isSaving} onClick={onUnknown}>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={isSaving}
+            onClick={() => void giveUp()}
+          >
             {t.keyPhotoUnknown}
           </button>
           <button type="submit" className="btn btn-primary" disabled={!canSave}>

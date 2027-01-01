@@ -3,44 +3,55 @@ import type { EventChoice } from "../components/SameEventDialog";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ApplyMetadataBatchResultDTO } from "../types/domain";
+import { pathsOf, type SameEvent } from "../utils/folderTodo";
 import { mergeEditResults } from "../utils/photoEdits";
 import { useAction } from "./useAction";
 import type { RunCommand } from "./usePhotoFiles";
-import type { SameEvent, SameEventsFound } from "./useSameEvents";
 
-interface EventAnswersOptions {
-  found: SameEventsFound;
+export interface EventAnswersOptions {
   t: TranslationCatalog;
   runCommand: RunCommand;
   onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
+  /** Hides suggestions for good. */
+  dismiss: (keys: string[]) => Promise<void>;
+  /** Reads what is left to propose. */
+  refresh: () => Promise<void>;
 }
+
+/** Two rules can give a place to a photo. Refusing one refuses both. */
+const placeDismissKey = (filePath: string) => `pred_place:${filePath}`;
 
 /** What the window of an event does. `onDone` closes it, once nothing can fail any more. */
 export function useEventAnswers({
-  found: { answer, hide, leaveWithoutPlace },
   t,
   runCommand,
   onEdited,
   onStatusNotice,
   onError,
+  dismiss,
+  refresh,
 }: EventAnswersOptions) {
   const { running, run } = useAction(onError);
+
+  /** Keeps what the person said of these photos. They are not proposed as a group again. */
+  const answer = async (filePaths: string[], isSameEvent: boolean) => {
+    await versoBridge.invoke("answerEvent", { filePaths, isSameEvent });
+    await refresh();
+  };
+
+  /** These photos stay without a place, unless the person gives them one. */
+  const leaveWithoutPlace = (filePaths: string[]) => dismiss(filePaths.map(placeDismissKey));
 
   const refuse = ({ groupID, photos }: SameEvent, onDone: () => void) =>
     run(groupID, async () => {
       onDone();
-      await answer(
-        groupID,
-        photos.map(({ filePath }) => filePath),
-        false,
-      );
+      await answer(pathsOf(photos), false);
     });
 
   const confirm = (event: SameEvent, choice: EventChoice, onDone: () => void) =>
     run(event.groupID, async () => {
-      const { groupID, isConfirmed } = event;
       const { filePaths, albumName, details, withoutPlace } = choice;
       // One click is one action: a single undo reverts all of it.
       const undoGroupID = crypto.randomUUID();
@@ -67,10 +78,16 @@ export function useEventAnswers({
         );
       }
       onDone();
-      leaveWithoutPlace(withoutPlace);
-      if (isConfirmed) hide(groupID);
-      else await answer(groupID, filePaths, true);
+      await leaveWithoutPlace(withoutPlace);
+      if (event.isConfirmed) await refresh();
+      else await answer(filePaths, true);
     });
 
-  return { isBusy: running !== null, refuse, confirm };
+  return {
+    isBusy: running !== null,
+    refuse,
+    confirm,
+    leaveWithoutPlace: (event: SameEvent) =>
+      run(event.groupID, () => leaveWithoutPlace(event.place?.missing ?? [])),
+  };
 }

@@ -691,7 +691,7 @@ fn proposes_the_births_of_the_contacts_for_the_people_of_the_photos() {
         "relations": [{ "words": ["Mother", "mère"], "name": "Louise Tremblay" }],
         "canAsk": false,
     });
-    let unknown = ["Inconnu", "Jean Roy", "Maman", "Paul Roy"];
+    let unknown = ["Inconnu"];
     let expected = json!({ "canAsk": false, "unknown": unknown, "people": [
         { "name": "Jean Roy", "photoYear": 1955, "choices": [
             { "year": 1930, "contact": "Jean Roy" }, { "year": 1961, "contact": "Jean Roy" },
@@ -738,8 +738,8 @@ fn one_answer_serves_the_printed_dates_of_a_folder() {
     }).collect();
     archive.book.library.index.save("model", &analyses).unwrap();
 
-    let ask = || archive.call("findPrintedDates", json!({ "ruleID": archive.rule_id }));
-    let found = ask();
+    let ask = || archive.call("findFolderTodo", json!({ "faceModel": "test" }));
+    let found = ask()["printedDates"].clone();
     assert_eq!((&found[0]["order"], &found[0]["trust"]), (&json!("unknown"), &json!(null)), "{found}");
     assert_eq!(found[0]["days"][0]["datesISO"], json!(["1994-07-05", "1994-05-07"]));
     assert_eq!(found[0]["days"][0]["doubts"], json!([{ "kind": "twoReadings" }]));
@@ -765,7 +765,8 @@ fn one_answer_serves_the_printed_dates_of_a_folder() {
     // The subfolder keeps its own question.
     answer(json!({ "trust": "no", "order": "monthFirst" }));
     assert_eq!(dates(), [(None, false), (day("1994-07-05"), true)]);
-    assert_eq!((&ask()[0]["trust"], &ask()[1]["trust"]), (&json!("no"), &json!(null)));
+    let (waiting, answered) = (ask()["printedDates"].clone(), ask()["answeredPrintedDates"].clone());
+    assert_eq!((&waiting[0]["trust"], &answered[0]["trust"]), (&json!(null), &json!("no")));
 
     // The answer follows the folder, and can be taken back.
     archive.book.update(|state| {
@@ -1420,28 +1421,35 @@ fn proposes_what_the_photos_of_a_folder_miss() {
     assert_eq!(one["neighborPlace"]["place"]["city"], "Percé");
     assert_eq!(one["dateProblem"], Value::Null);
 
-    let all = archive.call("suggestFolderDetails", json!({}));
-    assert_eq!(all["dates"][0]["filePaths"], json!(paths[1..]));
-    assert_eq!(all["places"][0]["filePaths"], json!(paths[1..]));
-    let placed = json!({ "placedWithEvent": paths[1..] });
-    assert_eq!(archive.call("suggestFolderDetails", placed)["places"], json!([]));
+    let todo = || archive.call("findFolderTodo", json!({ "faceModel": "test" }));
+    let all = todo();
+    assert_eq!(all["suggestions"]["dates"][0]["filePaths"], json!(paths[1..]));
+    assert_eq!(all["suggestions"]["places"][0]["filePaths"], json!(paths[1..]));
+    assert_eq!(all["safeCount"], 2 * (paths.len() - 1), "{all}");
+    archive.call("answerEvent", json!({ "filePaths": paths, "isSameEvent": true }));
+    let event = todo();
+    assert_eq!(event["events"][0]["place"]["missing"], json!(paths[1..]));
+    assert_eq!(event["events"][0]["name"], "Percé, December 24, 1997");
+    assert_eq!(event["suggestions"]["places"], json!([]), "their event already gives them a place");
 
     let shared = archive.call("findSharedDetails", json!({ "groups": [paths, [paths[1]]] }));
     assert_eq!(shared[0]["date"]["displayLabel"], "December 24, 1997");
     assert_eq!(shared[0]["place"]["missing"], json!(paths[1..]));
-    assert_eq!(shared[1], json!({ "date": null, "place": null }));
+    // Nothing is known of this photo alone: its folder gives the name.
+    assert_eq!(shared[1], json!({ "name": "Noël 1997", "date": null, "place": null }));
 
     archive.call("setBirthYear", json!({ "name": "Rose", "year": 2001 }));
     let problem = json!({ "kind": "beforeBirth", "person": { "name": "Rose", "birthYear": 2001, "deathYear": null } });
     let first = archive.call("suggestPhotoDetails", json!({ "filePaths": [paths[0]] }));
     assert_eq!(first["dateProblem"], problem);
-    let found = archive.call("findDateProblems", json!({}));
-    assert_eq!((found.as_array().unwrap().len(), &found[0]["filePath"]), (1, &json!(paths[0])));
-    assert_eq!(found[0]["kind"], "beforeBirth");
+    let first_row = &todo()["rows"][0];
+    assert_eq!((&first_row["kind"], &first_row["photoCount"]), (&json!("impossibleDate"), &json!(1)));
+    let wrong = archive.call("viewPhotos", json!({ "slice": { "kind": "gap", "gap": "impossibleDate" } }));
+    assert_eq!(wrong["sections"][0]["filePaths"], json!([paths[0]]));
 
     let keys: Vec<String> = paths.iter().map(|path| format!("pred_date:{path}")).collect();
     archive.book.library.index.dismiss(&keys).unwrap();
-    assert_eq!(archive.call("suggestFolderDetails", json!({}))["dates"], json!([]));
+    assert_eq!(todo()["suggestions"]["dates"], json!([]));
 }
 
 #[test]
@@ -1458,10 +1466,10 @@ fn a_folder_with_trusted_printed_dates_is_not_proposed_twice() {
     }).collect();
     archive.book.library.index.save("model", &analyses).unwrap();
 
-    let folder = archive.call("findPrintedDates", json!({}))[0]["folderPath"].clone();
+    let folder = archive.call("findFolderTodo", json!({ "faceModel": "test" }))["printedDates"][0]["folderPath"].clone();
     let sizes = || {
-        let found = archive.call("suggestFolderDetails", json!({}));
-        let groups = found["dates"].as_array().unwrap().clone();
+        let found = archive.call("findFolderTodo", json!({ "faceModel": "test" }));
+        let groups = found["suggestions"]["dates"].as_array().unwrap().clone();
         groups.iter().map(|group| group["filePaths"].as_array().unwrap().len()).collect::<Vec<_>>()
     };
     assert!(sizes().is_empty(), "the folder has its own question");

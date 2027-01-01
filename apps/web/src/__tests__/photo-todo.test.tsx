@@ -1,12 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { AppSnapshot, MediaMetadataDTO } from "../types/domain";
-import { isTodo, type TodoID } from "../utils/todo";
+import type { AppSnapshot } from "../types/domain";
 import { openArchive, type Archive } from "./archive";
 import { openTodoRow } from "./openTodoRow";
 
@@ -18,40 +17,6 @@ afterEach(async () => {
   cleanup();
   clearAllMediaScopeCaches();
   await archive?.close();
-});
-
-function photo(name: string, extra: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
-  return {
-    filePath: `/archive/${name}`,
-    filename: name,
-    mediaKind: "photo",
-    fileSizeBytes: 1000,
-    modifiedAtUnixMs: 1,
-    isCloudEvicted: false,
-    metadataLoaded: true,
-    ...extra,
-  };
-}
-
-describe("what a photo misses", () => {
-  it("tells what is wrong or missing in a photo", () => {
-    const complete = { people: ["Rose"], city: "Percé", caption: "Au bord de l'eau." };
-    const all: TodoID[] = [
-      "impossibleDate",
-      "missingPeople",
-      "missingDate",
-      "missingPlace",
-      "missingStory",
-    ];
-    const todo = (extra: Partial<MediaMetadataDTO>, impossible: string[] = []) =>
-      all.filter((id) =>
-        isTodo(id, photo("a.jpg", { ...complete, ...extra }), new Set(impossible)),
-      );
-    const captureDateRaw = "1970:01:01 12:00:00";
-    expect(todo({ captureDateRaw }, ["/archive/a.jpg"])).toEqual(["impossibleDate"]);
-    expect(todo({ captureDateRaw }, ["/archive/b.jpg"])).toEqual([]);
-    expect(todo({ caption: " " })).toEqual(["missingDate", "missingStory"]);
-  });
 });
 
 it("opens the photos to complete, and says why a date is wrong", async () => {

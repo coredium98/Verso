@@ -5,7 +5,8 @@ use crate::contacts::{birth_choices, BirthChoice, Contact, Relation};
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_index::people_in;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -39,10 +40,18 @@ pub(super) struct BirthYearsRequest {
 #[serde(rename_all = "camelCase")]
 pub(super) struct BirthYears {
     people: Vec<BirthProposal>,
-    /// Everyone without a birth year, also when no contact tells it.
+    /// The others, whose birth no contact tells. Those on the most photos come first.
     unknown: Vec<String>,
     /// More could be found if the person let Verso read the contacts of the system.
     can_ask: bool,
+}
+
+impl BirthYears {
+    /// Everyone without a birth year, in lowercase.
+    pub(super) fn names(&self) -> HashSet<String> {
+        let found = self.people.iter().map(|person| &person.name);
+        found.chain(&self.unknown).map(|name| name.to_lowercase()).collect()
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -89,16 +98,20 @@ impl RuleBook {
             |key: &String| request.names.is_empty() && dismissed.contains(&format!("birth:{key}"));
         wanted.retain(|key, _| !lives.births.contains_key(key) && !is_refused(key));
         let can_ask = request.can_ask && !wanted.is_empty();
-        let unknown = wanted.values().map(|(name, _)| name.clone()).collect();
-        let people = wanted
-            .into_iter()
-            .filter_map(|(key, (name, oldest))| {
-                let mut choices = birth_choices(&name, &contacts, &request.relations);
-                choices.retain(|choice| lives.deaths.get(&key).is_none_or(|&death| choice.year <= death));
-                let photo_year = oldest.filter(|&year| choices.iter().any(|choice| year < choice.year));
-                (!choices.is_empty()).then_some(BirthProposal { name, choices, photo_year })
-            })
-            .collect();
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        photos.iter().flat_map(people_in).for_each(|(key, _)| *counts.entry(key).or_default() += 1);
+        let (mut people, mut unknown) = (Vec::new(), Vec::new());
+        for (key, (name, oldest)) in wanted {
+            let mut choices = birth_choices(&name, &contacts, &request.relations);
+            choices.retain(|choice| lives.deaths.get(&key).is_none_or(|&death| choice.year <= death));
+            let photo_year = oldest.filter(|&year| choices.iter().any(|choice| year < choice.year));
+            match choices.is_empty() {
+                true => unknown.push((counts.get(&key).copied(), name)),
+                false => people.push(BirthProposal { name, choices, photo_year }),
+            }
+        }
+        unknown.sort_by_key(|(count, _)| Reverse(*count));
+        let unknown = unknown.into_iter().map(|(_, name)| name).collect();
         Ok(BirthYears { people, unknown, can_ask })
     }
 

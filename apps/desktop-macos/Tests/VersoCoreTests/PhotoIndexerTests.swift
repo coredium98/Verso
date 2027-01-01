@@ -26,17 +26,15 @@ struct PhotoIndexerTests {
     }
 
     private struct People: Decodable {
-        struct Cluster: Decodable {
-            let clusterID: String
-            let distinctPhotoCount: Int
-        }
-        struct Suggestion: Decodable {
-            let suggestedName: String
-            let dismissKey: String
+        struct Face: Decodable { let dismissKey: String }
+        struct Group: Decodable {
+            let personName: String?
+            let photoCount: Int
+            let tiles: [[Face]]
         }
         let indexedPhotoCount: Int
-        let knownSuggestions: [Suggestion]
-        let unknownClusters: [Cluster]
+        let groups: [Group]
+        var known: [Group] { groups.filter { $0.personName != nil } }
     }
 
     private struct Stats: Decodable {
@@ -80,7 +78,7 @@ struct PhotoIndexerTests {
                 try core.outdatedPhotos(stamps, model: PhotoIndexer.model) == [photos[3].filePath]
             )
 
-            let scans: Scans = try decode(core.analyzeScans(photos))
+            let scans: Scans = try decode(core.callJSON("analyzeScans", photos))
             #expect(scans.insights.count == 3)
             #expect(scans.insights.values.allSatisfy { $0.sharpnessScore != nil })
             #expect(scans.duplicateGroups.map { $0.members.map(\.filename) } == [["original.jpg", "copy.jpg"]])
@@ -102,7 +100,7 @@ struct PhotoIndexerTests {
                     == [changed[1].filePath]
             )
             try await indexer.run(changed)
-            let updated: Scans = try decode(core.analyzeScans(changed))
+            let updated: Scans = try decode(core.callJSON("analyzeScans", changed))
             #expect(updated.duplicateGroups.isEmpty)
         }
     }
@@ -198,16 +196,16 @@ struct PhotoIndexerTests {
                 PhotoAnalysis(photo: PhotoStamp($0), scan: scan, faces: [face])
             }
             try core.saveAnalyses(analyses, model: model)
-            #expect(try people().unknownClusters.map(\.distinctPhotoCount) == [3])
+            #expect(try people().groups.map(\.photoCount) == [3])
 
             photos[0].faceRegions = [
                 FaceRegion(name: "Marie", x: 0.5, y: 0.4, width: 0.2, height: 0.2)
             ]
-            let suggestions = try people().knownSuggestions
-            #expect(suggestions.map(\.suggestedName) == ["Marie", "Marie"])
+            let marie = try #require(try people().known.first)
+            #expect(marie.personName == "Marie" && marie.photoCount == 2)
 
-            #expect(try core.dismissSuggestions([suggestions[0].dismissKey]) == 1)
-            #expect(try people().knownSuggestions.count == 1)
+            #expect(try core.dismissSuggestions([marie.tiles[0][0].dismissKey]) == 1)
+            #expect(try people().known.map(\.photoCount) == [1])
 
             let stats: Stats = try decode(core.indexStats(model: model))
             #expect(stats.indexedPhotoCount == 3)

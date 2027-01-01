@@ -23,45 +23,66 @@ const EXAMPLES_PER_PERSON: usize = 8;
 /// Faces that look like nobody else are only worth showing when there are few of them.
 const MAX_FACES_TO_SHOW_ALONE: usize = 24;
 
+/// From this score, a name can be accepted with all the other sure suggestions.
+const SAFE_SCORE: i32 = 88;
+
+/// A face that waits for a name.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct FaceSuggestion {
+pub struct FaceToName {
     pub id: String,
     pub dismiss_key: String,
     pub file_path: String,
     pub filename: String,
     pub relative_folder: String,
     pub modified_at_unix_ms: i64,
+    /// With the name of the person, when someone is recognized.
     pub face_region: FaceRegion,
-    pub suggested_name: String,
-    pub confidence: i32,
-    #[serde(rename = "visualDuplicateGroupID")]
-    pub visual_duplicate_group_id: Option<String>,
+    /// Out of 100: how much it looks like the person, or like the other faces of the group.
+    pub score: i32,
+    /// Someone is recognized, and almost surely.
+    pub is_safe: bool,
 }
 
+/// Faces that look like the same person.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct PersonFace {
+pub struct FaceGroup {
     pub id: String,
-    pub dismiss_key: String,
-    pub file_path: String,
-    pub filename: String,
-    pub relative_folder: String,
-    pub modified_at_unix_ms: i64,
-    pub face_region: FaceRegion,
-    pub similarity_pct: i32,
-    #[serde(rename = "visualDuplicateGroupID")]
-    pub visual_duplicate_group_id: Option<String>,
+    /// Who it probably is. Nobody when this person has no name yet.
+    pub person_name: Option<String>,
+    pub photo_count: usize,
+    /// The copies of one picture are together, the original first.
+    pub tiles: Vec<Vec<FaceToName>>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PersonCluster {
-    #[serde(rename = "clusterID")]
-    pub cluster_id: String,
-    pub faces: Vec<PersonFace>,
-    pub distinct_photo_count: usize,
-    pub average_similarity_pct: i32,
+impl FaceGroup {
+    fn new(id: String, person_name: Option<String>, faces: Vec<(Unnamed, FaceToName)>, hashes: &Hashes) -> Self {
+        let photos: HashSet<&str> = faces.iter().map(|(face, _)| face.photo.file_path.as_str()).collect();
+        let photo_count = photos.len();
+        let pictures = copies(&faces.iter().map(|(face, _)| *face).collect::<Vec<_>>(), hashes);
+        let mut tiles: Vec<Vec<(Unnamed, FaceToName)>> = Vec::new();
+        let mut places: HashMap<String, usize> = HashMap::new();
+        for (face, picture) in faces.into_iter().zip(pictures) {
+            let place = match picture {
+                Some(picture) => *places.entry(picture).or_insert(tiles.len()),
+                None => tiles.len(),
+            };
+            if place == tiles.len() {
+                tiles.push(Vec::new());
+            }
+            tiles[place].push(face);
+        }
+        let tiles = tiles.into_iter().map(|mut copies| {
+            copies.sort_by(|(a, _), (b, _)| originals_first(a.photo, b.photo));
+            copies.into_iter().map(|(_, face)| face).collect()
+        });
+        Self { id, person_name, photo_count, tiles: tiles.collect() }
+    }
+
+    pub fn faces(&self) -> impl Iterator<Item = &FaceToName> {
+        self.tiles.iter().flatten()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -71,9 +92,12 @@ pub struct PeopleAnalysis {
     pub is_biometric_model_loaded: bool,
     pub indexed_photo_count: usize,
     pub total_local_photo_count: usize,
-    pub known_suggestions: Vec<FaceSuggestion>,
-    pub unknown_clusters: Vec<PersonCluster>,
+    /// First the people that Verso recognizes, then the others, from the ones on the most photos.
+    pub groups: Vec<FaceGroup>,
 }
+
+/// The perceptual hash of each photo.
+type Hashes = HashMap<String, Option<u64>>;
 
 /// Similarity needed to say that two faces are the same person.
 pub(super) struct Limits {
@@ -116,6 +140,21 @@ impl Unnamed<'_> {
         let percent = |value: f64| (value * 100.0).round() as i64;
         let (x, y) = (percent(self.face.x), percent(self.face.y));
         format!("{}:{x}:{y}", self.photo.file_path)
+    }
+
+    fn to_name(self, name: &str, dismiss_key: String, score: i32, model: &str) -> FaceToName {
+        let face_region = FaceRegion { name: name.to_string(), ..self.region(model) };
+        FaceToName {
+            id: face_region.id.clone(),
+            dismiss_key,
+            file_path: self.photo.file_path.clone(),
+            filename: self.photo.filename.clone(),
+            relative_folder: self.photo.relative_folder.clone(),
+            modified_at_unix_ms: self.photo.modified_at_unix_ms,
+            face_region,
+            score,
+            is_safe: !name.is_empty() && score >= SAFE_SCORE,
+        }
     }
 
     fn cluster_dismiss_key(&self) -> String {
@@ -167,7 +206,7 @@ pub fn analyze_people(
     let dismissed = index.dismissed()?;
 
     let known_people = known_people(gallery.iter().chain(&photos), &faces);
-    let mut suggestions: Vec<(FaceSuggestion, Unnamed)> = Vec::new();
+    let mut recognized: BTreeMap<&str, Vec<(Unnamed, FaceToName)>> = BTreeMap::new();
     let mut unknown: Vec<Unnamed> = Vec::new();
     for photo in &photos {
         let already_there = people_in(photo);
@@ -184,22 +223,29 @@ pub fn analyze_people(
                 .max_by(|a, b| a.2.total_cmp(&b.2));
             match best {
                 Some((key, person, score)) => {
-                    let confidence = percent(score, limits.known_person);
-                    let suggestion = suggest(face, key, &person.name, confidence, model);
-                    suggestions.push((suggestion, face));
+                    let score = percent(score, limits.known_person);
+                    let to_name = face.to_name(&person.name, face.person_dismiss_key(key), score, model);
+                    recognized.entry(key).or_default().push((face, to_name));
                 }
                 None => unknown.push(face),
             }
         }
     }
 
+    let recognized = recognized.into_iter().map(|(key, mut faces)| {
+        faces.sort_by(|(face_a, a), (face_b, b)| {
+            b.score.cmp(&a.score).then_with(|| originals_first(face_a.photo, face_b.photo))
+        });
+        FaceGroup::new(format!("known-{key}"), Some(known_people[key].name.clone()), faces, &hashes)
+    });
+    let mut groups: Vec<FaceGroup> = recognized.collect();
+    groups.extend(group_unknown(&unknown, &limits.cluster, &hashes, model));
     Ok(PeopleAnalysis {
         engine_name: model.to_string(),
         is_biometric_model_loaded: model != PICTURE_MODEL,
         indexed_photo_count: hashes.len(),
         total_local_photo_count: photos.len(),
-        known_suggestions: sort_suggestions(suggestions, &hashes),
-        unknown_clusters: cluster_unknown(&unknown, &limits.cluster, &hashes, model),
+        groups,
     })
 }
 
@@ -287,54 +333,12 @@ pub fn unnamed_regions(
     Ok(regions)
 }
 
-fn suggest(
-    face: Unnamed,
-    person_key: &str,
-    name: &str,
-    confidence: i32,
-    model: &str,
-) -> FaceSuggestion {
-    let mut region = face.region(model);
-    region.name = name.to_string();
-    FaceSuggestion {
-        id: region.id.clone(),
-        dismiss_key: face.person_dismiss_key(person_key),
-        file_path: face.photo.file_path.clone(),
-        filename: face.photo.filename.clone(),
-        relative_folder: face.photo.relative_folder.clone(),
-        modified_at_unix_ms: face.photo.modified_at_unix_ms,
-        face_region: region,
-        suggested_name: name.to_string(),
-        confidence,
-        visual_duplicate_group_id: None,
-    }
-}
-
-/// Sorts by person, then by confidence, and marks the copies of the same picture.
-fn sort_suggestions(
-    mut suggestions: Vec<(FaceSuggestion, Unnamed)>,
-    hashes: &HashMap<String, Option<u64>>,
-) -> Vec<FaceSuggestion> {
-    suggestions.sort_by(|(a, face_a), (b, face_b)| {
-        let key = |s: &FaceSuggestion| (s.suggested_name.to_lowercase(), Reverse(s.confidence));
-        let by_key = key(a).cmp(&key(b));
-        by_key.then_with(|| originals_first(face_a.photo, face_b.photo))
-    });
-    for person in suggestions.chunk_by_mut(|a, b| a.0.suggested_name == b.0.suggested_name) {
-        let faces: Vec<Unnamed> = person.iter().map(|(_, face)| *face).collect();
-        for ((suggestion, _), group) in person.iter_mut().zip(copies(&faces, hashes)) {
-            suggestion.visual_duplicate_group_id = group;
-        }
-    }
-    suggestions.into_iter().map(|(suggestion, _)| suggestion).collect()
-}
-
-fn cluster_unknown(
+fn group_unknown(
     unknown: &[Unnamed],
     thresholds: &FaceThresholds,
-    hashes: &HashMap<String, Option<u64>>,
+    hashes: &Hashes,
     model: &str,
-) -> Vec<PersonCluster> {
+) -> Vec<FaceGroup> {
     let mut photo_numbers: HashMap<&str, u32> = HashMap::new();
     let photos: Vec<u32> = unknown
         .iter()
@@ -346,32 +350,32 @@ fn cluster_unknown(
     let embeddings: Vec<&[f32]> = unknown.iter().map(|f| f.face.embedding.as_slice()).collect();
     let smallest = if unknown.len() <= MAX_FACES_TO_SHOW_ALONE { 1 } else { 2 };
 
-    let mut clusters: Vec<PersonCluster> = cluster_faces(&embeddings, &photos, *thresholds)
-        .into_iter()
+    let groups = cluster_faces(&embeddings, &photos, *thresholds).into_iter();
+    let mut groups: Vec<Vec<(Unnamed, FaceToName)>> = groups
         .filter(|members| members.len() >= smallest)
         .map(|members| {
             let faces: Vec<Unnamed> = members.iter().map(|&member| unknown[member]).collect();
-            describe_cluster(faces, thresholds.minimum, hashes, model)
+            best_first(faces, thresholds.minimum, model)
         })
         .collect();
-    clusters.sort_by_key(|c| Reverse((c.faces.len(), c.average_similarity_pct)));
-    clusters
+    groups.sort_by_key(|faces| {
+        let total: i32 = faces.iter().map(|(_, face)| face.score).sum();
+        Reverse((faces.len(), total / faces.len() as i32))
+    });
+    let groups = groups.into_iter();
+    groups.map(|faces| FaceGroup::new(format!("cluster-{}", faces[0].1.id), None, faces, hashes)).collect()
 }
 
-fn describe_cluster(
-    faces: Vec<Unnamed>,
-    minimum: f32,
-    hashes: &HashMap<String, Option<u64>>,
-    model: &str,
-) -> PersonCluster {
+/// The faces that look the most like the whole group come first.
+fn best_first<'a>(faces: Vec<Unnamed<'a>>, minimum: f32, model: &str) -> Vec<(Unnamed<'a>, FaceToName)> {
     let embeddings: Vec<&[f32]> = faces.iter().map(|f| f.face.embedding.as_slice()).collect();
     let average = centroid(&embeddings);
+    let is_alone = embeddings.len() == 1;
     let mut scored: Vec<(Unnamed, i32, i32)> = faces
         .into_iter()
         .map(|face| {
             let score = similarity(&face.face.embedding, &average);
-            let alone = embeddings.len() == 1;
-            let pct = if alone { 95 } else { percent(score, minimum) };
+            let pct = if is_alone { 95 } else { percent(score, minimum) };
             // Steps instead of "almost equal", which would not be a consistent order.
             (face, pct, (score / 0.005).round() as i32)
         })
@@ -380,34 +384,8 @@ fn describe_cluster(
         let by_score = (b.1, b.2).cmp(&(a.1, a.2));
         by_score.then_with(|| originals_first(a.0.photo, b.0.photo))
     });
-
-    let sorted: Vec<Unnamed> = scored.iter().map(|(face, ..)| *face).collect();
-    let faces: Vec<PersonFace> = scored
-        .iter()
-        .zip(copies(&sorted, hashes))
-        .map(|((face, pct, _), group)| {
-            let region = face.region(model);
-            PersonFace {
-                id: region.id.clone(),
-                dismiss_key: face.cluster_dismiss_key(),
-                file_path: face.photo.file_path.clone(),
-                filename: face.photo.filename.clone(),
-                relative_folder: face.photo.relative_folder.clone(),
-                modified_at_unix_ms: face.photo.modified_at_unix_ms,
-                face_region: region,
-                similarity_pct: *pct,
-                visual_duplicate_group_id: group,
-            }
-        })
-        .collect();
-    let photos: HashSet<&str> = faces.iter().map(|face| face.file_path.as_str()).collect();
-    PersonCluster {
-        cluster_id: format!("cluster-{}", faces[0].id),
-        distinct_photo_count: photos.len(),
-        average_similarity_pct: faces.iter().map(|face| face.similarity_pct).sum::<i32>()
-            / faces.len() as i32,
-        faces,
-    }
+    let scored = scored.into_iter();
+    scored.map(|(face, pct, _)| (face, face.to_name("", face.cluster_dismiss_key(), pct, model))).collect()
 }
 
 /// From 60, just above the limit, to 99.
@@ -417,7 +395,7 @@ fn percent(similarity: f32, limit: f32) -> i32 {
 }
 
 /// Gives the same name to the faces whose photos are copies of one picture.
-fn copies(faces: &[Unnamed], hashes: &HashMap<String, Option<u64>>) -> Vec<Option<String>> {
+fn copies(faces: &[Unnamed], hashes: &Hashes) -> Vec<Option<String>> {
     let mut first_face: BTreeMap<&str, usize> = BTreeMap::new();
     for (position, face) in faces.iter().enumerate() {
         first_face.entry(&face.photo.file_path).or_insert(position);
@@ -459,6 +437,11 @@ mod tests {
         }
     }
 
+    fn recognized(found: &PeopleAnalysis) -> Vec<&FaceToName> {
+        let known = found.groups.iter().filter(|group| group.person_name.is_some());
+        known.flat_map(FaceGroup::faces).collect()
+    }
+
     #[test]
     fn groups_unknown_people_then_recognizes_them_once_named() {
         let test = TestIndex::new();
@@ -473,21 +456,23 @@ mod tests {
         };
 
         let cold = analyze(photo(one));
-        assert!(cold.known_suggestions.is_empty());
+        assert!(recognized(&cold).is_empty());
         assert_eq!((cold.indexed_photo_count, cold.total_local_photo_count), (3, 4));
-        let sizes: Vec<usize> = cold.unknown_clusters.iter().map(|c| c.faces.len()).collect();
+        let sizes: Vec<usize> = cold.groups.iter().map(|group| group.faces().count()).collect();
         assert_eq!(sizes, [2, 2]);
 
         let warm = analyze(named(one, 0.3, "Papa"));
-        assert_eq!(warm.known_suggestions.len(), 1);
-        assert_eq!(warm.known_suggestions[0].suggested_name, "Papa");
-        assert_eq!(warm.known_suggestions[0].file_path, two);
-        assert_eq!(warm.unknown_clusters.len(), 1);
+        assert_eq!(warm.groups[0].person_name.as_deref(), Some("Papa"));
+        let [papa] = recognized(&warm)[..] else { panic!("{warm:?}") };
+        assert_eq!((papa.file_path.as_str(), papa.face_region.name.as_str()), (two, "Papa"));
+        assert!(papa.is_safe, "{}", papa.score);
+        assert_eq!(warm.groups.len(), 2);
+        assert!(warm.groups[1].faces().all(|face| !face.is_safe));
 
-        let refused = [warm.known_suggestions[0].dismiss_key.clone()];
+        let refused = [papa.dismiss_key.clone()];
         assert_eq!(refused[0], "face:/album/2.tif:40:40:papa");
         test.index.dismiss(&refused).unwrap();
-        assert!(analyze(named(one, 0.3, "Papa")).known_suggestions.is_empty());
+        assert!(recognized(&analyze(named(one, 0.3, "Papa"))).is_empty());
     }
 
     #[test]
@@ -498,13 +483,13 @@ mod tests {
         test.save(beach, PhotoScan::default(), vec![face(0.5, &PAPA_LATER)]);
         let gallery = [named(named_photo, 0.4, "Papa"), photo(beach)];
         let found = analyze_people(&test.index, &[photo(beach)], &gallery, MODEL).unwrap();
-        assert_eq!(found.known_suggestions.len(), 1);
-        assert_eq!(found.known_suggestions[0].file_path, beach);
+        let paths: Vec<&str> = recognized(&found).iter().map(|face| face.file_path.as_str()).collect();
+        assert_eq!(paths, [beach]);
         assert_eq!(found.total_local_photo_count, 1);
 
         // Faces of another model cannot be compared.
         let other = analyze_people(&test.index, &[photo(beach)], &gallery, PICTURE_MODEL).unwrap();
-        assert!(other.known_suggestions.is_empty());
+        assert!(recognized(&other).is_empty());
         assert!(!other.is_biometric_model_loaded);
     }
 
@@ -522,18 +507,10 @@ mod tests {
         let photos = [copy, original, rescan, other].map(photo);
         let found = analyze_people(&test.index, &photos, &[], MODEL).unwrap();
 
-        assert_eq!(found.unknown_clusters.len(), 1);
-        let faces = &found.unknown_clusters[0].faces;
-        assert_ne!(faces[0].file_path, copy);
-        for face in faces {
-            let expected = (face.file_path != other).then(|| format!("vdup-{original}"));
-            assert_eq!(face.visual_duplicate_group_id, expected, "{}", face.file_path);
-        }
-
-        // The interface reads these exact names.
-        let json = serde_json::to_value(&found).unwrap();
-        let cluster = &json["unknownClusters"][0];
-        assert!(cluster["clusterID"].is_string());
-        assert!(cluster["faces"][1]["visualDuplicateGroupID"].is_string());
+        assert_eq!(found.groups.len(), 1);
+        assert_eq!(found.groups[0].photo_count, 4);
+        let tiles: Vec<Vec<&str>> =
+            found.groups[0].tiles.iter().map(|tile| tile.iter().map(|face| face.file_path.as_str()).collect()).collect();
+        assert_eq!(tiles, [vec![original, rescan, copy], vec![other]]);
     }
 }

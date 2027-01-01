@@ -177,36 +177,30 @@ export interface ContactListDTO {
   addedCount: number | null;
 }
 
-export interface FaceSuggestionDTO {
-  id: string;
-  dismissKey?: string;
-  filePath: string;
-  filename: string;
-  relativeFolder: string;
-  modifiedAtUnixMs?: number;
-  faceRegion: FaceRegionDTO;
-  suggestedName: string;
-  confidence: number;
-  visualDuplicateGroupID?: string | null;
-}
-
-export interface ClusteredFaceItemDTO {
+/** A face that waits for a name. */
+export interface FaceToNameDTO {
   id: string;
   dismissKey: string;
   filePath: string;
   filename: string;
   relativeFolder: string;
   modifiedAtUnixMs: number;
+  /** With the name of the person, when someone is recognized. */
   faceRegion: FaceRegionDTO;
-  similarityPct: number;
-  visualDuplicateGroupID?: string | null;
+  /** Out of 100: how much it looks like the person, or like the other faces of the group. */
+  score: number;
+  /** Someone is recognized, and almost surely. */
+  isSafe: boolean;
 }
 
-export interface UnknownFaceClusterDTO {
-  clusterID: string;
-  faces: ClusteredFaceItemDTO[];
-  distinctPhotoCount: number;
-  averageSimilarityPct: number;
+/** Faces that look like the same person. */
+export interface FaceGroupDTO {
+  id: string;
+  /** Who it probably is, or `null` when this person has no name yet. */
+  personName: string | null;
+  photoCount: number;
+  /** The copies of one picture are together, the original first. */
+  tiles: FaceToNameDTO[][];
 }
 
 export interface PeopleAnalysisDTO {
@@ -214,8 +208,8 @@ export interface PeopleAnalysisDTO {
   isBiometricModelLoaded: boolean;
   indexedPhotoCount: number;
   totalLocalPhotoCount: number;
-  knownSuggestions: FaceSuggestionDTO[];
-  unknownClusters: UnknownFaceClusterDTO[];
+  /** First the people that Verso recognizes, then the others. */
+  groups: FaceGroupDTO[];
 }
 
 export interface VersoIndexStatsDTO {
@@ -236,20 +230,6 @@ export interface AIIndexProgressDTO {
   currentFilename?: string | null;
 }
 
-export interface PhotoScanInsightDTO {
-  filePath: string;
-  suggestedDateISO?: string | null;
-  /** The other way to read an unclear date: 5 7 94 is July 5 or May 7. */
-  otherDateISO?: string | null;
-  suggestedDateRaw?: string | null;
-  suggestedStoryText?: string | null;
-  suggestedRotationDeg: number;
-  sceneTags: string[];
-  dhashHex?: string | null;
-  detectedColorCast?: "warm_yellow" | "magenta" | "faded" | "neutral" | string | null;
-  sharpnessScore?: number | null;
-}
-
 export interface DuplicateScanMemberDTO {
   filePath: string;
   filename: string;
@@ -266,13 +246,6 @@ export interface DuplicateScanGroupDTO {
   groupID: string;
   hammingDistance: number;
   members: DuplicateScanMemberDTO[];
-}
-
-export interface FolderScanAnalysisDTO {
-  insights: Record<string, PhotoScanInsightDTO>;
-  duplicateGroups: DuplicateScanGroupDTO[];
-  /** The suggestions that the person refused. */
-  dismissedKeys: string[];
 }
 
 export interface SimilarPhotoMatchDTO {
@@ -330,21 +303,21 @@ export interface EventPlaceDTO {
   place: SharedPlaceDTO;
 }
 
-export interface EventsDTO {
-  groups: EventGroupDTO[];
-  /**
-   * Folders where nothing is proposed because the order of the photos does not help. Empty text
-   * for the folder of the rule itself.
-   */
-  unclearFolders: string[];
-  /** The photos to date or to locate first, one per event. */
-  keyPhotos: KeyPhotoDTO[];
+/** An event, with the name that its album would have. */
+export interface NamedEventDTO extends EventGroupDTO {
+  /** Empty when nothing tells when or where. */
+  name: string;
 }
 
+/** The photo that says the most about an event where nobody knows when, or where. */
 export interface KeyPhotoDTO {
   /** The easiest photo of the event to recognize. */
   filePath: string;
   event: EventGroupDTO;
+  /** No photo of the event has a date. */
+  missesDate: boolean;
+  /** No photo of the event has a place. */
+  missesPlace: boolean;
 }
 
 export type DayOrder = "dayFirst" | "monthFirst";
@@ -508,6 +481,8 @@ export interface CaptionSuggestionDTO {
   confidence: number;
   /** Someone wrote it on the back of the photo. */
   isTextOnBack: boolean;
+  /** A composed caption is always read before it is accepted. */
+  isSafe: boolean;
   dismissKey: string;
 }
 
@@ -531,8 +506,8 @@ export interface DateGroupDTO {
   /** The roll, when the title does not already say it. */
   otherRoll: string | null;
   date: DateSuggestionDTO;
-  /** The person wants to check it alone. */
-  isOneByOne: boolean;
+  /** Almost sure, and the person did not ask to check it alone. */
+  isSafe: boolean;
   filePaths: string[];
   dismissKeys: string[];
 }
@@ -545,6 +520,7 @@ export interface PlaceGroupDTO {
   /** A photo that has it. */
   evidence: string;
   confidence: number;
+  isSafe: boolean;
   filePaths: string[];
   dismissKeys: string[];
 }
@@ -564,6 +540,8 @@ export interface SharedDateDTO {
 }
 
 export interface SharedDetailsDTO {
+  /** For the album of an event: where and when, or else the name of the folder. */
+  name: string;
   date: SharedDateDTO | null;
   place: SharedPlaceDTO | null;
 }
@@ -579,10 +557,104 @@ export interface BirthProposalDTO {
 
 export interface BirthYearsDTO {
   people: BirthProposalDTO[];
-  /** Everyone without a birth year, also when no contact tells it. */
+  /** The others, whose birth no contact tells. Those on the most photos come first. */
   unknown: string[];
   /** Verso cannot read the contacts of the Mac yet, and more could be found there. */
   canAsk: boolean;
+}
+
+/** Everything that a folder can ask from the person, one row each. */
+export type TodoKind =
+  | "impossibleDate"
+  | "printedDates"
+  | "keyPhotos"
+  | "sameEvents"
+  | "faces"
+  | "births"
+  | "suggestions"
+  | "retouches";
+
+/** A face, or a whole photo when there is no face to show. */
+export interface PortraitDTO {
+  filePath: string;
+  faceRegion: FaceRegionDTO | null;
+}
+
+export interface TodoRowDTO {
+  kind: TodoKind;
+  /** Each photo counts once, even when several proposals talk about it. */
+  photoCount: number;
+  picture: PortraitDTO;
+  /** It is shown before the person asks for all the rows. */
+  isFirst: boolean;
+}
+
+/** What a folder asks from the person, and all that the tools of the rows need. */
+export interface FolderTodoDTO {
+  /** From the most useful one. */
+  rows: TodoRowDTO[];
+  printedDates: PrintedDatesFolderDTO[];
+  /** Those that are hidden or shown one by one. The person can change their mind. */
+  answeredPrintedDates: PrintedDatesFolderDTO[];
+  /** The photos to date or to locate first, one per event. */
+  keyPhotos: KeyPhotoDTO[];
+  events: NamedEventDTO[];
+  /**
+   * Folders where no event is proposed because the order of the photos does not help. Empty text
+   * for the folder of the rule itself.
+   */
+  unclearFolders: string[];
+  faces: FaceGroupDTO[];
+  births: BirthYearsDTO;
+  suggestions: FolderSuggestionsDTO;
+  /** How many of the suggestions and of the faces can be accepted together. */
+  safeCount: number;
+  rotations: Array<{ degrees: number; filePaths: string[] }>;
+  faded: Array<{ filePath: string; cast: string }>;
+  duplicateGroups: DuplicateScanGroupDTO[];
+}
+
+/** What can be wrong or missing in a photo. */
+export type PhotoGap =
+  "impossibleDate" | "missingPeople" | "missingDate" | "missingPlace" | "missingStory";
+
+/** A part of a folder, such as the photos of a person or of a year. */
+export type FolderSliceDTO =
+  | { kind: "person"; name: string }
+  | { kind: "year"; year: number }
+  | { kind: "decade"; decade: number }
+  | { kind: "place"; place: string }
+  | { kind: "gap"; gap: PhotoGap };
+
+export interface PersonInFolderDTO {
+  name: string;
+  photoCount: number;
+  portrait: PortraitDTO;
+}
+
+/** Photos that were taken near each other. */
+export interface MapPinDTO {
+  /** The place of its first photo. Empty when it has no name. */
+  label: string;
+  latitude: number;
+  longitude: number;
+  filePaths: string[];
+}
+
+/** What a folder holds: who, when, where, and how many photos say it. */
+export interface FolderSummaryDTO {
+  photoCount: number;
+  withDate: number;
+  withPlace: number;
+  withPeople: number;
+  withStory: number;
+  /** From the oldest. */
+  years: Array<{ year: number; photoCount: number }>;
+  decades: Array<{ year: number; photoCount: number }>;
+  /** From the one with the most photos. The same for the people and the map. */
+  places: Array<{ place: string; photoCount: number }>;
+  people: PersonInFolderDTO[];
+  map: MapPinDTO[];
 }
 
 /** Something clear in the photo that belongs to a time of the year. */
@@ -803,8 +875,10 @@ export interface AlbumSearchDTO {
 export interface PhotoViewPayload {
   ruleID: string;
   relativeSubfolderPath?: string | null;
-  /** Only these photos, such as those of a person. */
+  /** Only these photos, such as those of a place on the map. */
   among?: string[] | null;
+  /** Only a part of the folder, such as the photos of a person. */
+  slice?: FolderSliceDTO | null;
   search: AlbumSearchDTO;
   sort: "name" | "date" | "place" | "people" | "rating" | "modified" | "size";
   isDescending: boolean;

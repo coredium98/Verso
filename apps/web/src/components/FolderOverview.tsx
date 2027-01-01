@@ -1,18 +1,22 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import type { RunCommand } from "../hooks/usePhotoFiles";
-import { useBirthYears } from "../hooks/useBirthYears";
-import { useImpossibleDates } from "../hooks/useImpossibleDates";
-import { usePeopleAnalysis } from "../hooks/usePeopleAnalysis";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
-import { usePrintedDates } from "../hooks/usePrintedDates";
-import { useSameEvents } from "../hooks/useSameEvents";
-import { useScanInsights } from "../hooks/useScanInsights";
+import { useFolderSummary } from "../hooks/useFolderSummary";
+import { useFolderTodo } from "../hooks/useFolderTodo";
 import { useTodoProgress } from "../hooks/useTodoProgress";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { AlbumDTO, Lives, FolderRuleDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
-import { computeFolderStats, isInSlice, sliceTitle, type FolderSlice } from "../utils/folderStats";
+import type {
+  AlbumDTO,
+  FolderRuleDTO,
+  FolderSliceDTO,
+  Lives,
+  PhotoViewPayload,
+  UILanguage,
+} from "../types/domain";
+import { errorMessage } from "../utils/errors";
+import { partTitle, type FolderPart } from "../utils/folderSlice";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
 import { BarList } from "./overview/BarList";
@@ -24,8 +28,17 @@ import { SouvenirBookButton } from "./overview/SouvenirBookButton";
 import { StatCards } from "./overview/StatCards";
 import { VersoStudio } from "./VersoStudio";
 import { useScopedState } from "../hooks/useScopedState";
+import { useShownPhotos } from "../hooks/useShownPhotos";
 
 const MAX_PLACES = 12;
+
+/** Every photo of the part that is open, in the order of the files. */
+const NO_SEARCH = {
+  search: { text: "", tokens: [], filter: "all" },
+  sort: "name",
+  isDescending: false,
+  groupsFolders: false,
+} as const satisfies Partial<PhotoViewPayload>;
 
 interface FolderOverviewProps {
   rule: FolderRuleDTO;
@@ -64,7 +77,8 @@ export function FolderOverview({
   onError,
 }: FolderOverviewProps) {
   const scope = `${rule.id}::${selectedSubfolderPath ?? ""}`;
-  const [slice, setSlice] = useScopedState<FolderSlice | null>(scope, null);
+  const [part, setPart] = useScopedState<FolderPart | null>(scope, null);
+  const open = (slice: FolderSliceDTO) => setPart({ slice });
   const progress = useTodoProgress(scope);
   const [ownViewMode, setOwnViewMode] = useState<FinderViewMode>("icons");
 
@@ -80,48 +94,26 @@ export function FolderOverview({
     onStatusNotice,
     onError,
   });
-  const folder = {
-    ruleID: rule.id,
-    relativeSubfolderPath: selectedSubfolderPath,
+  const folder = { ruleID: rule.id, relativeSubfolderPath: selectedSubfolderPath };
+  const summary = useFolderSummary(folder, items, onError);
+  const found = useFolderTodo({
+    ...folder,
     items,
     streamingMetadata,
-  };
-  const scans = useScanInsights(folder);
-  const printedDates = usePrintedDates({
-    ...folder,
-    dismissedKeys: scans.dismissedKeys,
-  });
-  const stats = useMemo(() => computeFolderStats(items), [items]);
-  const knownPeople = useMemo(() => stats.people.map(({ name }) => name), [stats]);
-
-  const people = usePeopleAnalysis({ ...folder, onError });
-  const births = useBirthYears({
-    ...folder,
     lives,
-    peopleNames: knownPeople,
-    dismissedKeys: scans.dismissedKeys,
-    dismiss: scans.dismiss,
+    progress,
     onError,
   });
-
-  const sameEvents = useSameEvents({
-    ...folder,
-    dismissedKeys: scans.dismissedKeys,
-    dismiss: scans.dismiss,
-  });
-
-  const undo = async () => {
-    await undoMetadata();
-    // Names that were taken back leave faces without a name.
-    await people.analyze();
-  };
-
-  const impossibleDates = useImpossibleDates(folder, lives);
-  const isInOpenSlice = useCallback(
-    (item: MediaMetadataDTO) => slice === null || isInSlice(item, slice, impossibleDates),
-    [impossibleDates, slice],
+  const byPath = useMemo(() => new Map(items.map((item) => [item.filePath, item])), [items]);
+  const { visibleItems: partItems } = useShownPhotos(
+    items,
+    part && { ...folder, ...part, ...NO_SEARCH },
+    (error) => onError(errorMessage(error)),
   );
-  const sliceItems = useMemo(() => items.filter(isInOpenSlice), [isInOpenSlice, items]);
+  const years = summary.years.map(({ year }) => year);
+  const dateRange = Array.from(new Set([years.at(0), years.at(-1)]))
+    .filter((year) => year !== undefined)
+    .join(" - ");
 
   const scopeTitle = selectedSubfolderPath
     ? `${rule.folderName} / ${selectedSubfolderPath}`
@@ -133,7 +125,7 @@ export function FolderOverview({
 
   const bookButton = (title: string, subtitle: string) => (
     <SouvenirBookButton
-      items={sliceItems}
+      items={part ? partItems : items}
       title={title}
       subtitle={subtitle}
       language={language}
@@ -143,19 +135,19 @@ export function FolderOverview({
     />
   );
 
-  if (slice) {
-    const title = sliceTitle(slice, t);
+  if (part) {
+    const title = partTitle(part, t);
     return (
       <div className="overview-container overview-drilldown-shell">
         <div className="overview-drilldown-bar">
-          <button type="button" className="btn btn-secondary" onClick={() => setSlice(null)}>
+          <button type="button" className="btn btn-secondary" onClick={() => setPart(null)}>
             {t.overviewBackToSummary}
           </button>
           <div className="overview-drilldown-title">
             <strong>{title}</strong>
             <span className="meta-muted">
               {" "}
-              · {fill(t.photoCountLabel, { count: sliceItems.length })}
+              · {fill(t.photoCountLabel, { count: partItems.length })}
             </span>
           </div>
           <div className="pane-actions">
@@ -176,7 +168,7 @@ export function FolderOverview({
             viewMode={viewMode ?? ownViewMode}
             onChangeViewMode={onChangeViewMode ?? setOwnViewMode}
             searchInputRef={searchInputRef}
-            subsetFilter={isInOpenSlice}
+            part={part}
             hidePeopleBanner={true}
             compactDrilldownMode={true}
             language={language}
@@ -197,8 +189,8 @@ export function FolderOverview({
         <div>
           <h2 className="overview-scope-title">{scopeTitle}</h2>
           <span className="form-row-hint">
-            {stats.dateRange ? `${stats.dateRange} · ` : ""}
-            {fill(t.photoCountLabel, { count: stats.total })}
+            {dateRange ? `${dateRange} · ` : ""}
+            {fill(t.photoCountLabel, { count: items.length })}
             {streamingMetadata ? ` · ${t.readingPhotosLabel}` : ""}
           </span>
         </div>
@@ -208,12 +200,12 @@ export function FolderOverview({
               type="button"
               className="btn btn-secondary"
               disabled={isSaving}
-              onClick={() => void undo()}
+              onClick={() => void undoMetadata()}
             >
               ↩ {t.studioUndoMetadataButton}
             </button>
           )}
-          {bookButton(scopeTitle, stats.dateRange ?? "")}
+          {bookButton(scopeTitle, dateRange)}
           <button type="button" className="btn btn-secondary" onClick={onOpenStudio}>
             {t.tabVersoStudio}
           </button>
@@ -221,28 +213,24 @@ export function FolderOverview({
       </div>
 
       <StatCards
-        stats={stats}
+        summary={summary}
         streamingMetadata={streamingMetadata}
         t={t}
-        onOpen={(id) => setSlice({ kind: "todo", id })}
+        onOpen={(gap) => open({ kind: "gap", gap })}
       />
 
       <FolderTodo
         folder={folder}
-        stats={stats}
+        photos={byPath}
+        found={found}
         lives={lives}
-        impossibleDates={impossibleDates}
+        knownPeople={summary.people.map(({ name }) => name)}
         progress={progress}
-        scans={scans}
-        printedDates={printedDates}
-        sameEvents={sameEvents}
-        people={people}
-        births={births}
         language={language}
         t={t}
         runCommand={runCommand}
         onQuickLook={onQuickLook}
-        onShowImpossibleDates={() => setSlice({ kind: "todo", id: "impossibleDate" })}
+        onShowImpossibleDates={() => open({ kind: "gap", gap: "impossibleDate" })}
         onEdited={(result, notice) => void showEditOutcome(result, notice)}
         onReloadNeeded={() => reload(true)}
         onStatusNotice={onStatusNotice}
@@ -252,10 +240,11 @@ export function FolderOverview({
       <h3 className="overview-group-title">{t.overviewExplore}</h3>
 
       <PeoplePortraits
-        people={stats.people}
-        analysis={people}
+        people={summary.people}
+        photos={byPath}
+        found={found}
         t={t}
-        onOpen={(name) => setSlice({ kind: "person", name })}
+        onOpen={(name) => open({ kind: "person", name })}
       />
 
       <div className="overview-two-col">
@@ -263,39 +252,41 @@ export function FolderOverview({
           icon="calendar"
           heading={t.overviewDatesHeading}
           emptyText={t.overviewNoDatesYet}
-          rows={stats.years.map(({ year, count }) => ({ id: year, label: year, count }))}
-          total={stats.total}
-          onOpen={(year) => setSlice({ kind: "year", year })}
+          rows={summary.years.map(({ year, photoCount }) => ({
+            id: year,
+            label: String(year),
+            count: photoCount,
+          }))}
+          total={summary.photoCount}
+          onOpen={(year) => open({ kind: "year", year })}
         />
         <BarList
           icon="mappin.and.ellipse"
           heading={t.overviewPlacesHeading}
           emptyText={t.overviewNoPlacesYet}
-          rows={stats.places
+          rows={summary.places
             .slice(0, MAX_PLACES)
-            .map(({ place, count }) => ({ id: place, label: place, count }))}
-          total={stats.total}
+            .map(({ place, photoCount }) => ({ id: place, label: place, count: photoCount }))}
+          total={summary.photoCount}
           showTooltips
-          onOpen={(place) => setSlice({ kind: "place", place })}
+          onOpen={(place) => open({ kind: "place", place })}
         />
       </div>
 
       <DecadeTimeline
-        decades={stats.decades}
+        decades={summary.decades}
         t={t}
-        onOpen={(decade) => setSlice({ kind: "decade", decade })}
+        onOpen={(decade) => open({ kind: "decade", decade })}
       />
 
       <OfflineGeoMap
-        items={items}
+        pins={summary.map}
         t={t}
-        onSelectCluster={({ label, filePaths }) =>
-          setSlice({ kind: "geo", label, filePaths: new Set(filePaths) })
-        }
+        onOpen={(label, among) => setPart({ label, among })}
       />
 
       <DuplicateGroups
-        groups={scans.duplicateGroups}
+        groups={found.todo?.duplicateGroups ?? []}
         language={language}
         t={t}
         onQuickLook={onQuickLook}

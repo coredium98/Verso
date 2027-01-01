@@ -133,17 +133,6 @@ final class PhotoIndexController {
         }
     }
 
-    func analyzeScans(ruleID: String, subfolder: String?, analyzeFirst: Bool) async throws -> CoreJSON {
-        let folder = Scope(ruleID: ruleID, subfolder: subfolder)
-        return try await inBackground { core in
-            let photos = try folder.photos(core)
-            if analyzeFirst {
-                try await PhotoIndexer(core: core).run(photos)
-            }
-            return try core.analyzeScans(photos)
-        }
-    }
-
     func findSimilarPhotos(
         to anchor: String,
         ruleID: String,

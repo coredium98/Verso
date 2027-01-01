@@ -1,13 +1,9 @@
 import { useState } from "react";
-import { useAnswer } from "../hooks/useAnswer";
-import { useEventAnswers } from "../hooks/useEventAnswers";
-import type { RunCommand } from "../hooks/usePhotoFiles";
-import type { SameEvent, SameEventsFound } from "../hooks/useSameEvents";
+import { useEventAnswers, type EventAnswersOptions } from "../hooks/useEventAnswers";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { ApplyMetadataBatchResultDTO } from "../types/domain";
 import { describeClues } from "../utils/eventClues";
-import { eventName } from "../utils/sharedDetails";
+import type { NamedEvent } from "../utils/folderTodo";
 import { PhotoSamples, ReviewCard } from "./review/ReviewCard";
 import { SameEventDialog } from "./SameEventDialog";
 
@@ -15,14 +11,9 @@ const MAX_EVENTS = 6;
 const MAX_SAMPLES = 4;
 const MAX_FOLDERS = 3;
 
-interface SameEventsProps {
-  found: SameEventsFound;
-  t: TranslationCatalog;
-  runCommand: RunCommand;
+interface SameEventsProps extends EventAnswersOptions {
+  events: NamedEvent[];
   onQuickLook: (filePath: string) => void;
-  onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
-  onStatusNotice: (message: string) => void;
-  onError: (message: string) => void;
 }
 
 function nameFolders(folders: string[], t: TranslationCatalog): string {
@@ -34,38 +25,16 @@ function nameFolders(folders: string[], t: TranslationCatalog): string {
 }
 
 /** Photos that seem to come from the same event, to put together with one date and one place. */
-export function SameEvents({
-  found,
-  t,
-  runCommand,
-  onQuickLook,
-  onEdited,
-  onStatusNotice,
-  onError,
-}: SameEventsProps) {
-  const { events, leaveWithoutPlace } = found;
+export function SameEvents({ events, onQuickLook, ...actions }: SameEventsProps) {
+  const { t } = actions;
   const [openID, setOpenID] = useState<string | null>(null);
-  const { isBusy, refuse, confirm } = useEventAnswers({
-    found,
-    t,
-    runCommand,
-    onEdited,
-    onStatusNotice,
-    onError,
-  });
-  const shown = events.slice(0, MAX_EVENTS);
-  const { answer: details } = useAnswer(
-    "findSharedDetails",
-    { groups: shown.map(({ photos }) => photos.map(({ filePath }) => filePath)) },
-    { change: events },
-  );
+  const { isBusy, refuse, confirm, leaveWithoutPlace } = useEventAnswers(actions);
   const open = events.find(({ groupID }) => groupID === openID);
   const close = () => setOpenID(null);
 
-  const card = (event: SameEvent, index: number) => {
-    const { groupID, photos, clues, isConfirmed, place } = event;
+  const card = (event: NamedEvent) => {
+    const { groupID, name, photos, clues, isConfirmed, place } = event;
     const count = fill(t.photoCountLabel, { count: photos.length });
-    const missing = place?.missing ?? [];
     return (
       <ReviewCard
         key={groupID}
@@ -73,13 +42,13 @@ export function SameEvents({
         isBusy={isBusy}
         applyLabel={isConfirmed ? t.sameEventCompleteOpen : t.sameEventOpen}
         onApply={() => setOpenID(groupID)}
-        onDismiss={() => (isConfirmed ? leaveWithoutPlace(missing) : void refuse(event, close))}
+        onDismiss={() => void (isConfirmed ? leaveWithoutPlace(event) : refuse(event, close))}
       >
         <PhotoSamples photos={photos.slice(0, MAX_SAMPLES)} onQuickLook={onQuickLook}>
-          <strong>{eventName(photos, details?.[index]?.date, place) || count}</strong>
+          <strong>{name || count}</strong>
           <span className="form-row-hint">
             {isConfirmed
-              ? fill(t.sameEventConfirmed, { count: missing.length })
+              ? fill(t.sameEventConfirmed, { count: place?.missing.length ?? 0 })
               : [count, describeClues(clues, t)].filter(Boolean).join(" · ")}
           </span>
         </PhotoSamples>
@@ -90,7 +59,7 @@ export function SameEvents({
   return (
     <div className="ai-queue-section" data-testid="same-events-section">
       <span className="form-row-hint">{t.sameEventsSubtitle}</span>
-      <div className="ai-queue-grid">{shown.map(card)}</div>
+      <div className="ai-queue-grid">{events.slice(0, MAX_EVENTS).map(card)}</div>
       {open && (
         <SameEventDialog
           key={open.groupID}

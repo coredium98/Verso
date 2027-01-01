@@ -1,6 +1,6 @@
 import { SfIcon, type SfIconName } from "../SfIcons";
 
-interface BarListProps<ID extends string> {
+interface BarListProps<ID extends string | number> {
   icon: SfIconName;
   heading: string;
   emptyText: string;
@@ -14,7 +14,7 @@ interface BarListProps<ID extends string> {
 const MIN_WIDTH_PERCENT = 8;
 
 /** How many photos there are for each year, place or thing to do. A click shows them. */
-export function BarList<ID extends string>({
+export function BarList<ID extends string | number>({
   icon,
   heading,
   emptyText,

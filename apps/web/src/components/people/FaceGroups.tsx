@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
-import type { FaceGroup, PeopleAnalysis, ReviewFace } from "../../hooks/usePeopleAnalysis";
 import { useScopedState } from "../../hooks/useScopedState";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
-import type { ApplyMetadataBatchResultDTO } from "../../types/domain";
-import { countHiddenDuplicateCopies } from "../../utils/faceClusterDisplay";
+import type { ApplyMetadataBatchResultDTO, FaceGroupDTO, FaceToNameDTO } from "../../types/domain";
 import { DuplicateNotice } from "./DuplicateNotice";
 import { FaceGroupPill } from "./FaceGroupPill";
 import { FaceTileStrip } from "./FaceTileStrip";
 import { PersonNameField } from "./PersonNameField";
 
 interface FaceGroupsProps {
-  people: PeopleAnalysis;
+  /** The folder. Another one closes the open group. */
+  scope: string;
+  groups: FaceGroupDTO[];
+  /** Reads which faces still wait for a name. */
+  refresh: () => Promise<void>;
   knownPeopleNames: string[];
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
@@ -21,20 +23,21 @@ interface FaceGroupsProps {
   onError: (message: string) => void;
 }
 
-function dismissKeys(faces: ReviewFace[]): string[] {
-  return faces.flatMap(({ dismissKey }) => dismissKey || []);
+function dismissKeys(faces: FaceToNameDTO[]): string[] {
+  return faces.map(({ dismissKey }) => dismissKey);
 }
 
 /** The faces that wait for a name, grouped by person. A click on a group shows its photos. */
 export function FaceGroups({
-  people,
+  scope,
+  groups,
+  refresh,
   knownPeopleNames,
   t,
   onQuickLook,
   onBatchApplied,
   onError,
 }: FaceGroupsProps) {
-  const { scope, groups, analyze } = people;
   const [openGroupID, setOpenGroupID] = useScopedState<string | null>(scope, null);
   const [checkedIDs, setCheckedIDs] = useState<Set<string>>(new Set());
   const [newName, setNewName] = useScopedState(scope, "");
@@ -50,8 +53,10 @@ export function FaceGroups({
 
   const namedCount = groups.filter(({ personName }) => personName !== null).length;
   const openGroup = groups.find((group) => group.id === openGroupID) ?? null;
-  const checkAll = (group: FaceGroup) => setCheckedIDs(new Set(group.faces.map(({ id }) => id)));
-  const toggleGroup = (group: FaceGroup) => {
+  const openCount = openGroup?.tiles.flat().length ?? 0;
+  const checkAll = (group: FaceGroupDTO) =>
+    setCheckedIDs(new Set(group.tiles.flat().map(({ id }) => id)));
+  const toggleGroup = (group: FaceGroupDTO) => {
     close();
     if (group.id === openGroupID) return;
     setOpenGroupID(group.id);
@@ -71,10 +76,11 @@ export function FaceGroups({
   const run = (name: string, action: () => Promise<void>) =>
     runAction(name, async () => {
       await action();
-      await analyze();
+      await refresh();
     });
 
-  const confirm = ({ personName, faces }: FaceGroup) => {
+  const confirm = ({ personName, tiles }: FaceGroupDTO) => {
+    const faces = tiles.flat();
     const chosen = faces.filter(({ id }) => checkedIDs.has(id));
     const name = personName ?? newName.trim();
     if (chosen.length === 0 || !name) return;
@@ -95,17 +101,17 @@ export function FaceGroups({
     });
   };
 
-  const reject = ({ faces }: FaceGroup) => {
+  const reject = ({ tiles }: FaceGroupDTO) => {
+    const faces = tiles.flat();
     const chosen = faces.filter(({ id }) => checkedIDs.has(id));
     const keys = dismissKeys(chosen.length > 0 ? chosen : faces);
-    if (keys.length === 0) return;
     void run("reject", async () => {
       await versoBridge.invoke("dismissAISuggestions", { keys });
       close();
     });
   };
 
-  const actions = (group: FaceGroup) => (
+  const actions = (group: FaceGroupDTO) => (
     <div className="pane-actions">
       <button
         type="button"
@@ -161,7 +167,7 @@ export function FaceGroups({
                 key={openGroup.id}
                 name={newName}
                 knownPeople={knownPeopleNames}
-                face={openGroup.tiles[0].primary}
+                face={openGroup.tiles[0][0]}
                 t={t}
                 onChange={setNewName}
                 onSubmit={() => confirm(openGroup)}
@@ -169,15 +175,15 @@ export function FaceGroups({
               />
             ) : (
               <strong>
-                {openGroup.personName} ? ({checkedIDs.size}/{openGroup.faces.length})
+                {openGroup.personName} ? ({checkedIDs.size}/{openCount})
               </strong>
             )}
             {actions(openGroup)}
           </div>
 
           <DuplicateNotice
-            copies={countHiddenDuplicateCopies(openGroup.tiles)}
-            total={openGroup.faces.length}
+            copies={openCount - openGroup.tiles.length}
+            total={openCount}
             showCopies={showCopies}
             t={t}
             onToggle={() => setShowCopies(!showCopies)}

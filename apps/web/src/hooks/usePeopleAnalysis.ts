@@ -1,56 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { versoBridge } from "../bridge/client";
-import type { FaceRegionDTO, MediaMetadataDTO, PeopleAnalysisDTO } from "../types/domain";
+import type { FaceGroupDTO, MediaMetadataDTO } from "../types/domain";
 import { errorMessage } from "../utils/errors";
-import {
-  buildFaceTileGroups,
-  type FaceTileDisplayGroup,
-  type FaceTileSource,
-} from "../utils/faceClusterDisplay";
 import { isLocalPhoto } from "../utils/photoFields";
 import { useAIIndexRevision } from "./useAIIndexRevision";
 import { useLatest } from "./useLatest";
 import { useScopedState } from "./useScopedState";
 
-export interface ReviewFace extends FaceTileSource {
-  modifiedAtUnixMs?: number;
-  faceRegion: FaceRegionDTO;
-  scorePct: number;
-  dismissKey?: string;
-}
-
-/** Faces that look like the same person. */
-export interface FaceGroup {
-  id: string;
-  /** Who it probably is, or `null` when nobody is known yet. */
-  personName: string | null;
-  faces: ReviewFace[];
-  /** The same faces, with the copies of a photo together. */
-  tiles: FaceTileDisplayGroup<ReviewFace>[];
-}
-
-function faceGroup(id: string, personName: string | null, faces: ReviewFace[]): FaceGroup {
-  return { id, personName, faces, tiles: buildFaceTileGroups(faces) };
-}
-
-function groupFaces(analysis: PeopleAnalysisDTO | null): FaceGroup[] {
-  const byName = new Map<string, ReviewFace[]>();
-  for (const { suggestedName, confidence, ...face } of analysis?.knownSuggestions ?? []) {
-    const faces = byName.get(suggestedName) ?? [];
-    faces.push({ ...face, scorePct: confidence });
-    byName.set(suggestedName, faces);
-  }
-  return [
-    ...Array.from(byName, ([name, faces]) => faceGroup(`known-${name}`, name, faces)),
-    ...(analysis?.unknownClusters ?? []).map(({ clusterID, faces }) =>
-      faceGroup(
-        clusterID,
-        null,
-        faces.map(({ similarityPct, ...face }) => ({ ...face, scorePct: similarityPct })),
-      ),
-    ),
-  ];
-}
+const NO_GROUP: FaceGroupDTO[] = [];
 
 interface PeopleAnalysisOptions {
   ruleID: string;
@@ -70,7 +27,7 @@ export function usePeopleAnalysis({
 }: PeopleAnalysisOptions) {
   const revision = useAIIndexRevision();
   const scopeKey = `${ruleID}::${relativeSubfolderPath ?? ""}`;
-  const [analysis, setAnalysis] = useScopedState<PeopleAnalysisDTO | null>(scopeKey, null);
+  const [groups, setGroups] = useScopedState(scopeKey, NO_GROUP);
   const [isAnalyzing, setIsAnalyzing] = useScopedState(scopeKey, false);
   /** Only the latest request may answer. */
   const requestRef = useRef(0);
@@ -99,7 +56,7 @@ export function usePeopleAnalysis({
           relativeSubfolderPath,
           forceIndex,
         });
-        if (isLatest()) setAnalysis(found);
+        if (isLatest()) setGroups(found.groups);
       } catch (error: unknown) {
         if (isLatest()) onErrorRef.current(errorMessage(error));
       } finally {
@@ -109,7 +66,7 @@ export function usePeopleAnalysis({
         }
       }
     },
-    [onErrorRef, relativeSubfolderPath, ruleID, setAnalysis, setIsAnalyzing],
+    [onErrorRef, relativeSubfolderPath, ruleID, setGroups, setIsAnalyzing],
   );
 
   const hasLocalPhotos = useMemo(() => items.some(isLocalPhoto), [items]);
@@ -121,8 +78,5 @@ export function usePeopleAnalysis({
     void analyze();
   }, [analyze, hasLocalPhotos, revision, scopeKey, streamingMetadata]);
 
-  const groups = useMemo(() => groupFaces(analysis), [analysis]);
   return { scope: scopeKey, groups, isAnalyzing, hasLocalPhotos, analyze };
 }
-
-export type PeopleAnalysis = ReturnType<typeof usePeopleAnalysis>;

@@ -30,6 +30,8 @@ const ROLL_DATE_CONFIDENCE: u32 = 91;
 const ROLL_PLACE_CONFIDENCE: u32 = 89;
 /// The text on the back was written by someone: it is more certain than a composed caption.
 const BACK_CONFIDENCE: u32 = 92;
+/// From here, a suggestion can be accepted with all the other sure ones.
+const SAFE_CONFIDENCE: u32 = 88;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +72,8 @@ pub struct CaptionSuggestion {
     pub confidence: u32,
     /// Someone wrote it on the back of the photo.
     pub is_text_on_back: bool,
+    /// A composed caption is always read before it is accepted.
+    pub is_safe: bool,
     pub dismiss_key: String,
 }
 
@@ -121,8 +125,8 @@ pub struct DateGroup {
     /// The roll, when the title does not already say it.
     pub other_roll: Option<String>,
     pub date: DateSuggestion,
-    /// The person wants to check it alone.
-    pub is_one_by_one: bool,
+    /// Almost sure, and the person did not ask to check it alone.
+    pub is_safe: bool,
     pub file_paths: Vec<String>,
     pub dismiss_keys: Vec<String>,
 }
@@ -138,6 +142,7 @@ pub struct PlaceGroup {
     /// A photo that has it.
     pub evidence: String,
     pub confidence: u32,
+    pub is_safe: bool,
     pub file_paths: Vec<String>,
     pub dismiss_keys: Vec<String>,
 }
@@ -291,6 +296,7 @@ impl<'a> Suggester<'a> {
             caption: insight.suggested_story_text.clone()?,
             confidence: BACK_CONFIDENCE,
             is_text_on_back: true,
+            is_safe: BACK_CONFIDENCE >= SAFE_CONFIDENCE,
             dismiss_key: format!("ocr_story:{}", photo.file_path),
         })
     }
@@ -307,6 +313,7 @@ impl<'a> Suggester<'a> {
             caption,
             confidence,
             is_text_on_back: false,
+            is_safe: false,
             dismiss_key: format!("ai_caption:{}", photo.file_path),
         })
     }
@@ -414,7 +421,7 @@ impl<'a> Suggester<'a> {
                     other_roll: roll.filter(is_new).map(str::to_string),
                     title,
                     date: date.clone(),
-                    is_one_by_one,
+                    is_safe: false,
                     file_paths: Vec::new(),
                     dismiss_keys: Vec::new(),
                 });
@@ -426,6 +433,7 @@ impl<'a> Suggester<'a> {
             if date.confidence > group.date.confidence {
                 group.date = date;
             }
+            group.is_safe = group.date.confidence >= SAFE_CONFIDENCE && !is_one_by_one;
         }
         groups.sort_by_key(|group| (Reverse(group.date.confidence), Reverse(group.file_paths.len())));
         groups
@@ -455,6 +463,7 @@ impl<'a> Suggester<'a> {
                 place: shared.choices.into_iter().next()?,
                 evidence: located.filename.clone(),
                 confidence: ROLL_PLACE_CONFIDENCE,
+                is_safe: ROLL_PLACE_CONFIDENCE >= SAFE_CONFIDENCE,
                 dismiss_keys: file_paths.iter().map(dismiss_key).collect(),
                 file_paths,
             })

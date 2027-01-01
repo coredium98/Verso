@@ -1,27 +1,29 @@
 import type { TranslationCatalog } from "../../i18n/types";
-import type { FolderStats } from "../../utils/folderStats";
-import { todoLabel, type TodoID } from "../../utils/todo";
+import type { FolderSummaryDTO, PhotoGap } from "../../types/domain";
+import { gapLabel } from "../../utils/folderSlice";
 
 interface StatCardsProps {
-  stats: FolderStats;
+  summary: FolderSummaryDTO;
   /** The photos are still being read: what is missing is not known yet. */
   streamingMetadata: boolean;
   t: TranslationCatalog;
-  onOpen: (missing: TodoID) => void;
+  onOpen: (missing: PhotoGap) => void;
 }
 
 /** How many photos have a date, a place, people and a story. A click shows those that have none. */
-export function StatCards({ stats, streamingMetadata, t, onOpen }: StatCardsProps) {
-  const cards: Array<{ id: TodoID; label: string; count: number; percent: number }> = [
-    { id: "missingDate", label: t.overviewDatedLabel, ...stats.dated },
-    { id: "missingPlace", label: t.overviewLocatedLabel, ...stats.located },
-    { id: "missingPeople", label: t.overviewPeopleLabel, ...stats.withPeople },
-    { id: "missingStory", label: t.overviewStoryLabel, ...stats.withStory },
+export function StatCards({ summary, streamingMetadata, t, onOpen }: StatCardsProps) {
+  const { photoCount } = summary;
+  const cards: Array<{ id: PhotoGap; label: string; count: number }> = [
+    { id: "missingDate", label: t.overviewDatedLabel, count: summary.withDate },
+    { id: "missingPlace", label: t.overviewLocatedLabel, count: summary.withPlace },
+    { id: "missingPeople", label: t.overviewPeopleLabel, count: summary.withPeople },
+    { id: "missingStory", label: t.overviewStoryLabel, count: summary.withStory },
   ];
   return (
     <div className="overview-kpi-grid">
-      {cards.map(({ id, label, count, percent }) => {
-        const missing = stats.total - count;
+      {cards.map(({ id, label, count }) => {
+        const missing = photoCount - count;
+        const percent = photoCount > 0 ? Math.round((count / photoCount) * 100) : 0;
         return (
           <button
             key={id}
@@ -38,8 +40,8 @@ export function StatCards({ stats, streamingMetadata, t, onOpen }: StatCardsProp
             </span>
             <span className="form-row-hint">
               {streamingMetadata || missing === 0
-                ? `${count}/${stats.total}`
-                : `${todoLabel(id, t)} : ${missing}`}
+                ? `${count}/${photoCount}`
+                : `${gapLabel(id, t)} : ${missing}`}
             </span>
           </button>
         );

@@ -32,6 +32,29 @@ struct BirthYearsRequest: Codable, Sendable {
     }
 }
 
+/// What a folder asks from the person. The contacts and the face model of the Mac are added here.
+struct FolderTodoRequest: Codable, Sendable {
+    let ruleID: String
+    let relativeSubfolderPath: String?
+    /// The rows in the order that is already on screen: it does not move while the person works.
+    let kept: [String]?
+    var faceModel = PhotoIndexer.model
+    var contacts: [AppleContactsService.Card] = []
+    var relations: [AppleContactsService.Relation] = []
+    var canAsk = false
+
+    private enum CodingKeys: String, CodingKey {
+        case ruleID, relativeSubfolderPath, kept, faceModel, contacts, relations, canAsk
+    }
+
+    init(from decoder: any Decoder) throws {
+        let sent = try decoder.container(keyedBy: CodingKeys.self)
+        ruleID = try sent.decode(String.self, forKey: .ruleID)
+        relativeSubfolderPath = try sent.decodeIfPresent(String.self, forKey: .relativeSubfolderPath)
+        kept = try sent.decodeIfPresent([String].self, forKey: .kept)
+    }
+}
+
 /// Opens the panels of macOS to save albums, inventories and copies, or to read contacts.
 @MainActor
 final class ExportController {
@@ -185,6 +208,14 @@ final class ExportController {
         (request.contacts, request.relations) = await AppleContactsService.birthCards()
         request.canAsk = PrivacyAccess.contacts.status != .allowed
         return try await core.inBackground { [request] in try $0.callJSON("findBirthYears", request) }
+    }
+
+    /// The mistakes, the questions and the suggestions of a folder, in one list.
+    func findFolderTodo(_ request: FolderTodoRequest) async throws -> CoreJSON {
+        var request = request
+        (request.contacts, request.relations) = await AppleContactsService.birthCards()
+        request.canAsk = PrivacyAccess.contacts.status != .allowed
+        return try await core.inBackground { [request] in try $0.callJSON("findFolderTodo", request) }
     }
 
     /// Asks where to keep the second copy of the watched folders.

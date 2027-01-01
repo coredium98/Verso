@@ -22,8 +22,10 @@ const BLURRED: f64 = 12.0;
 pub struct KeyPhoto {
     /// The easiest photo of the event to recognize.
     pub file_path: String,
-    /// No photo of it has a date, or none has a place.
     pub event: EventGroup,
+    /// No photo of the event has a date.
+    pub misses_date: bool,
+    pub misses_place: bool,
 }
 
 /// What the person answered for the event of this photo: they do not know.
@@ -45,16 +47,18 @@ pub(super) fn find_key_photos(
         }
         let photos: Vec<&MediaMetadataDTO> =
             event.file_paths.iter().filter_map(|path| by_path.get(path.as_str()).copied()).collect();
-        if !photos.iter().any(|photo| has_date(photo)) || !photos.iter().any(|photo| has_place(photo)) {
-            found.push((photos, event));
+        let misses_date = !photos.iter().any(|photo| has_date(photo));
+        let misses_place = !photos.iter().any(|photo| has_place(photo));
+        if misses_date || misses_place {
+            found.push((photos, KeyPhoto { file_path: String::new(), event, misses_date, misses_place }));
         }
     }
     found.sort_by_key(|(photos, _)| Reverse(photos.len()));
     found.truncate(MOST_PHOTOS);
     let mut keys = Vec::new();
-    for (photos, event) in found {
+    for (photos, key) in found {
         if let Some(file_path) = easiest_to_recognize(index, &photos)? {
-            keys.push(KeyPhoto { file_path, event });
+            keys.push(KeyPhoto { file_path, ..key });
         }
     }
     Ok(keys)

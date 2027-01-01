@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { TodoRowID } from "../utils/todoRows";
+import type { TodoKind } from "../types/domain";
 import { useChange } from "./useScopedState";
 
 interface Progress {
   /** The order of the rows when the person started to work. */
-  kept: TodoRowID[];
-  openID: TodoRowID | null;
+  kept: TodoKind[];
+  openID: TodoKind | null;
   showsAll: boolean;
 }
 
@@ -18,7 +18,7 @@ export function useTodoProgress(scope: string) {
   return {
     ...progress,
     /** Opens a row, or closes it. From now on, `order` does not move. */
-    toggle: (id: TodoRowID, order: TodoRowID[]) =>
+    toggle: (id: TodoKind, order: TodoKind[]) =>
       setProgress((current) => ({
         ...current,
         kept: order,

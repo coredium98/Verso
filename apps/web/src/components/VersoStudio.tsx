@@ -7,11 +7,11 @@ import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
 import { useAlbums } from "../hooks/useAlbums";
+import { useDismissals } from "../hooks/useDismissals";
 import { useDateEstimate } from "../hooks/useDateEstimate";
 import { useEventPlace } from "../hooks/useEventPlace";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
-import { useScanInsights } from "../hooks/useScanInsights";
 import { useLatest } from "../hooks/useLatest";
 import { useSimilarScenes } from "../hooks/useSimilarScenes";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
@@ -27,6 +27,7 @@ import type {
   PhotoExportFormat,
   PhotoFilterID,
   PhotoSourceDTO,
+  PhotoViewPayload,
   TypedDraftDTO,
   UILanguage,
 } from "../types/domain";
@@ -96,7 +97,7 @@ interface VersoStudioProps {
   t: TranslationCatalog;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   /** Shows a part of the folder only, such as the photos of a person. */
-  subsetFilter?: ((item: MediaMetadataDTO) => boolean) | null;
+  part?: Pick<PhotoViewPayload, "slice" | "among">;
   hidePeopleBanner?: boolean;
   compactDrilldownMode?: boolean;
   /** Follows the button that shows the panel on the right. */
@@ -125,7 +126,7 @@ export function VersoStudio({
   language,
   t,
   searchInputRef,
-  subsetFilter = null,
+  part,
   hidePeopleBanner = false,
   compactDrilldownMode = false,
   isEditorVisible = true,
@@ -172,26 +173,16 @@ export function VersoStudio({
   const { canUndoMetadata, isSaving, showEditOutcome, runEdit, undoMetadata } = usePhotoEditOutcome(
     { t, applyUpdatedItemsInPlace, reload, onStatusNotice, onError },
   );
-  const { insights, dismissedKeys, dismiss, forgetRotations } = useScanInsights({
-    ruleID: rule.id,
-    relativeSubfolderPath: subfolderPath,
-    items: isBesideNativePhotos ? NO_PHOTOS : items,
-    streamingMetadata,
-  });
-
-  const folderItems = useMemo(
-    () => (subsetFilter ? items.filter(subsetFilter) : items),
-    [items, subsetFilter],
-  );
+  const { dismissedKeys, dismiss } = useDismissals();
   const view = usePhotoView();
   const shown = useShownPhotos(
-    folderItems,
+    items,
     isBesideNativePhotos
       ? null
       : {
           ruleID: rule.id,
           relativeSubfolderPath: subfolderPath,
-          among: subsetFilter ? folderItems.map((item) => item.filePath) : null,
+          ...part,
           search: { text: searchQuery.trim(), tokens: searchTokens, filter },
           ...PHOTO_SORTS[view.sort],
           // The photos of an album come from many folders, and are shown together.
@@ -240,7 +231,6 @@ export function VersoStudio({
     relativeSubfolderPath: subfolderPath,
     selectedItems: describedItems,
     items,
-    insights,
     dismissedKeys,
     lives,
   });
@@ -265,9 +255,9 @@ export function VersoStudio({
   );
   const loupeItems = useMemo(() => {
     if (!loupe) return [];
-    const byPath = new Map(folderItems.map((item) => [item.filePath, item]));
+    const byPath = new Map(items.map((item) => [item.filePath, item]));
     return loupe.paths.flatMap((path) => byPath.get(path) ?? []);
-  }, [folderItems, loupe]);
+  }, [items, loupe]);
   const loupeIndex = loupeItems.findIndex((item) => item.filePath === loupe?.filePath);
   useEffect(() => {
     // The panel of the Mac app also writes the texts that wait.
@@ -340,11 +330,10 @@ export function VersoStudio({
 
   const rotate = async (filePaths: string[], degreesClockwise: number) => {
     if (filePaths.length === 0) return;
-    const outcome = await runEdit(
+    await runEdit(
       () => versoBridge.invoke("rotateMediaLossless", { filePaths, degreesClockwise }),
       (count) => fill(t.rotatedPhotosNotice, { count }),
     );
-    if (outcome) forgetRotations(outcome.result.updatedItems ?? []);
   };
 
   // New files
@@ -666,11 +655,11 @@ export function VersoStudio({
         />
       )}
 
-      {!hidePeopleBanner && !album && folderItems.length > 0 && (
+      {!hidePeopleBanner && !album && items.length > 0 && (
         <PeopleClusterBanner
           ruleID={rule.id}
           relativeSubfolderPath={subfolderPath}
-          items={folderItems}
+          items={items}
           streamingMetadata={streamingMetadata}
           knownPeopleNames={knownPeople}
           t={t}
@@ -741,7 +730,7 @@ export function VersoStudio({
               />
             )}
             <span className="studio-count-pill">
-              {visibleItems.length}/{folderItems.length}
+              {visibleItems.length}/{counts.all}
               {streamingMetadata ? " …" : ""}
             </span>
           </div>
@@ -799,7 +788,7 @@ export function VersoStudio({
           </div>
         </div>
 
-        {folderItems.length > 0 && (
+        {items.length > 0 && (
           <div className="studio-filter-bar">
             {filters.map(({ id, label, count }) => (
               <button
@@ -818,7 +807,7 @@ export function VersoStudio({
 
         {banners}
 
-        {(loading && items.length === 0) || (!isReady && folderItems.length > 0) ? (
+        {(loading && items.length === 0) || (!isReady && items.length > 0) ? (
           <div className="studio-empty">{t.loadingLabel}</div>
         ) : visibleItems.length === 0 ? (
           <div className="studio-empty">

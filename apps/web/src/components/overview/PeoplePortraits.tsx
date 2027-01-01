@@ -1,18 +1,22 @@
 import type { TranslationCatalog } from "../../i18n/types";
-import type { PeopleAnalysis } from "../../hooks/usePeopleAnalysis";
-import type { PersonStat } from "../../utils/folderStats";
+import type { FolderTodoFound } from "../../hooks/useFolderTodo";
+import type { MediaMetadataDTO, PersonInFolderDTO } from "../../types/domain";
+import { portraitUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
 
+const PORTRAIT_SIZE = 96;
+
 interface PeoplePortraitsProps {
-  people: PersonStat[];
-  analysis: PeopleAnalysis;
+  people: PersonInFolderDTO[];
+  photos: Map<string, MediaMetadataDTO>;
+  found: FolderTodoFound;
   t: TranslationCatalog;
   onOpen: (name: string) => void;
 }
 
 /** Everyone in the folder. A click shows the photos of that person. */
-export function PeoplePortraits({ people, analysis, t, onOpen }: PeoplePortraitsProps) {
-  const { isAnalyzing, hasLocalPhotos, analyze } = analysis;
+export function PeoplePortraits({ people, photos, found, t, onOpen }: PeoplePortraitsProps) {
+  const { isFindingFaces, hasLocalPhotos, findFaces } = found;
   return (
     <section className="grouped-tray overview-section">
       <div className="overview-section-header">
@@ -23,12 +27,12 @@ export function PeoplePortraits({ people, analysis, t, onOpen }: PeoplePortraits
           </span>
         </h3>
         <div className="pane-actions">
-          {isAnalyzing && <span className="form-row-hint">{t.peopleClustersIndexing}</span>}
+          {isFindingFaces && <span className="form-row-hint">{t.peopleClustersIndexing}</span>}
           <button
             type="button"
             className="btn btn-quiet studio-compact-btn"
-            disabled={isAnalyzing || !hasLocalPhotos}
-            onClick={() => void analyze(true)}
+            disabled={isFindingFaces || !hasLocalPhotos}
+            onClick={() => void findFaces()}
           >
             {t.overviewFindFaces}
           </button>
@@ -38,16 +42,16 @@ export function PeoplePortraits({ people, analysis, t, onOpen }: PeoplePortraits
         <p className="form-row-hint">{t.overviewNoPeopleYet}</p>
       ) : (
         <div className="overview-people-grid">
-          {people.map(({ key, name, count, portraitUrl }) => (
+          {people.map(({ name, photoCount, portrait }) => (
             <button
-              key={key}
+              key={name}
               type="button"
               className="overview-person-card"
               onClick={() => onOpen(name)}
             >
               <div className="overview-person-avatar-wrap">
                 <img
-                  src={portraitUrl}
+                  src={portraitUrl(portrait, PORTRAIT_SIZE, photos.get(portrait.filePath))}
                   alt={name}
                   loading="lazy"
                   className="overview-person-avatar"
@@ -56,7 +60,7 @@ export function PeoplePortraits({ people, analysis, t, onOpen }: PeoplePortraits
               <span className="overview-person-name" title={name}>
                 {name}
               </span>
-              <span className="overview-person-count">{count}</span>
+              <span className="overview-person-count">{photoCount}</span>
             </button>
           ))}
         </div>
