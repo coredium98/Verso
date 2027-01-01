@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { PrintedDatesFolder, PrintedDay } from "../hooks/usePrintedDates";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { DateDoubtDTO, DayOrder, UILanguage } from "../types/domain";
+import { pathsOf, type PrintedDatesFolder, type PrintedDay } from "../utils/folderTodo";
 import { formatExistingExifDate } from "../utils/photoDate";
 import { Dialog } from "./Dialog";
 import { PhotoPicker } from "./review/PhotoPicker";
@@ -31,10 +31,6 @@ function keyOf({ datesISO }: PrintedDay): string {
   return datesISO.join("/");
 }
 
-function pathsOf({ photos }: PrintedDay): string[] {
-  return photos.map(({ filePath }) => filePath);
-}
-
 function doubtText(doubt: DateDoubtDTO, t: TranslationCatalog): string {
   switch (doubt.kind) {
     case "twoReadings":
@@ -60,7 +56,10 @@ export function PrintedDatesDialog({
   onClose,
 }: PrintedDatesDialogProps) {
   const [leftOut, setLeftOut] = useState<Set<string>>(
-    () => new Set(days.filter(({ doubts }) => doubts.length > 0).flatMap(pathsOf)),
+    () =>
+      new Set(
+        days.filter(({ doubts }) => doubts.length > 0).flatMap(({ photos }) => pathsOf(photos)),
+      ),
   );
   /** The reading that the person chose for an unclear date. */
   const [readings, setReadings] = useState<Record<string, string>>({});
@@ -78,7 +77,7 @@ export function PrintedDatesDialog({
 
   const choice = days.flatMap((day): DatedPhotos[] => {
     const dateISO = dateOf(day);
-    const filePaths = pathsOf(day).filter((path) => !leftOut.has(path));
+    const filePaths = pathsOf(day.photos).filter((path) => !leftOut.has(path));
     return dateISO && filePaths.length > 0 ? [{ dateISO, filePaths }] : [];
   });
   const count = choice.reduce((sum, { filePaths }) => sum + filePaths.length, 0);
@@ -112,7 +111,7 @@ export function PrintedDatesDialog({
       <div className="printed-days">
         {days.map((day) => {
           const key = keyOf(day);
-          const paths = pathsOf(day);
+          const paths = pathsOf(day.photos);
           const dateISO = dateOf(day);
           const chosenCount = paths.filter((path) => !leftOut.has(path)).length;
           const name = dateISO ? label(dateISO) : day.datesISO.map(label).join(t.printedDateOr);

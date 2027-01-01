@@ -58,7 +58,7 @@ struct NothingChosen: View {
             HStack {
                 if let first = group.tiles.first?.lead { portrait(first, side: 36) }
                 VStack(alignment: .leading) {
-                    Text(group.person.map(text.isIt) ?? text.whoIsIt)
+                    Text(group.personName.map(text.isIt) ?? text.whoIsIt)
                     Text(text.photoCount(group.photoCount)).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
@@ -77,18 +77,18 @@ struct NothingChosen: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], spacing: 8) {
             ForEach(group.tiles) { tile in face(tile) }
         }
-        if group.person == nil {
+        if group.personName == nil {
             TextField(text.personName, text: typedName, prompt: Text(text.personName))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await faces.confirm() } }
             NameChoices(names: faces.names, text: text, choose: choose) { name in
                 let face = group.tiles.first?.lead
-                contact = NewContact(name: name, photo: face.map { ($0.filePath, $0.modifiedAtUnixMs, $0.region) })
+                contact = NewContact(name: name, photo: face.map { ($0.filePath, $0.modifiedAtUnixMs, $0.faceRegion) })
             }
         }
         HStack {
-            Button(group.person == nil ? text.ignoreFaces : text.notThisPerson) { Task { await faces.reject() } }
+            Button(group.personName == nil ? text.ignoreFaces : text.notThisPerson) { Task { await faces.reject() } }
                 .disabled(editor.isBusy)
             Spacer()
             Button(text.confirm(faces.checked.count)) { Task { await faces.confirm() } }
@@ -149,7 +149,7 @@ struct NothingChosen: View {
     }
 
     private func portrait(_ face: FaceToName, side: Double) -> some View {
-        PhotoPicture(path: face.filePath, modified: face.modifiedAtUnixMs, side: side, face: face.region)
+        PhotoPicture(path: face.filePath, modified: face.modifiedAtUnixMs, side: side, face: face.faceRegion)
             .frame(width: side, height: side)
             .clipShape(.circle)
     }

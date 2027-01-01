@@ -1,17 +1,16 @@
-import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
 import { SameEvents, UnclearFolders } from "../components/SameEvents";
 import type { RunCommand } from "../hooks/usePhotoFiles";
-import { useSameEvents } from "../hooks/useSameEvents";
-import { useScanInsights } from "../hooks/useScanInsights";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { AppSnapshot, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
 import { albumSource } from "../utils/albums";
-import { dateDetail, eventName } from "../utils/sharedDetails";
+import { dateDetail } from "../utils/sharedDetails";
 import { openArchive, type Archive } from "./archive";
+import { findTodo } from "./findTodo";
+import { useTodoOfAlbum } from "./useTodoOfAlbum";
 
 const t = getCatalog("fr");
 
@@ -23,40 +22,16 @@ afterEach(async () => {
   archive = undefined;
 });
 
-function photo(filename: string, details: Partial<MediaMetadataDTO> = {}): MediaMetadataDTO {
-  return {
-    filePath: `/archive/Boîte/${filename}`,
-    filename,
-    mediaKind: "photo",
-    relativeFolder: "Boîte",
-    fileSizeBytes: 1,
-    modifiedAtUnixMs: 1,
-    isCloudEvicted: false,
-    ...details,
-  } as MediaMetadataDTO;
-}
-
-function place(city: string, photoCount: number, sublocation: string | null = null) {
-  return { gps: null, sublocation, city, state: null, country: null, photoCount };
-}
-
-describe("what the photos of an event share", () => {
-  it("names an event from its date and its place, and from the place only when it is sure", () => {
-    const photos = [photo("1.jpg"), photo("2.jpg")];
-    const date = {
-      displayLabel: "12 juillet 1974",
-      exifDateString: "1974:07:12 12:00:00",
-      missing: ["/archive/Boîte/2.jpg"],
-    };
-    expect(dateDetail(date)).toEqual({
-      label: "12 juillet 1974",
-      patch: { exifDateString: "1974:07:12 12:00:00" },
-      filePaths: ["/archive/Boîte/2.jpg"],
-    });
-    const shared = { choices: [place("Percé", 2)], isSure: true, missing: [] };
-    expect(eventName(photos, date, shared)).toBe("Percé, 12 juillet 1974");
-    expect(eventName(photos, date, { ...shared, isSure: false })).toBe("12 juillet 1974");
-    expect(eventName(photos, null, null)).toBe("Boîte");
+it("gives the date of an event only to the photos without one", () => {
+  const date = {
+    displayLabel: "12 juillet 1974",
+    exifDateString: "1974:07:12 12:00:00",
+    missing: ["/archive/Boîte/2.jpg"],
+  };
+  expect(dateDetail(date)).toEqual({
+    label: "12 juillet 1974",
+    patch: { exifDateString: "1974:07:12 12:00:00" },
+    filePaths: ["/archive/Boîte/2.jpg"],
   });
 });
 
@@ -76,12 +51,12 @@ async function openAlbum(details: MediaMetadataPatchDTO[]) {
   }
   // The engine reads the paper and the clothes in the pictures.
   const folder = { ruleID: opened.ruleID, relativeSubfolderPath: null };
-  await opened.call("analyzeFolderScans", { ...folder, forceIndex: true });
+  await opened.call("analyzeFolderPeople", { ...folder, forceIndex: true });
   return {
     ...opened,
     paths: await opened.pathsOf(files),
     /** What the engine still proposes. */
-    waiting: async () => (await opened.call("findEvents", folder)).groups,
+    waiting: async () => (await findTodo(opened)).events,
     /** One detail of each photo, on the disk. */
     each: async (detail: "captureDateRaw" | "city" | "sublocation") =>
       (await Promise.all(files.map(opened.photo))).map((item) => item[detail] ?? null),
@@ -100,20 +75,18 @@ interface SectionProps {
 }
 
 function Section({ ruleID, start, notices }: SectionProps) {
-  const [items, setItems] = useState(start);
-  const folder = { ruleID, relativeSubfolderPath: null, items, streamingMetadata: false };
-  const { dismissedKeys, dismiss } = useScanInsights(folder);
-  const found = useSameEvents({ ...folder, dismissedKeys, dismiss });
-  if (found.events.length === 0) return null;
+  const { todo, refresh, dismiss, show } = useTodoOfAlbum(ruleID, start);
+  if (!todo?.events.length) return null;
   return (
     <SameEvents
-      found={found}
+      events={todo.events}
       t={t}
       runCommand={runCommand}
+      dismiss={dismiss}
+      refresh={refresh}
       onQuickLook={() => {}}
-      onEdited={({ updatedItems = [] }, notice) => {
-        const updated = new Map(updatedItems.map((item) => [item.filePath, item]));
-        setItems((current) => current.map((item) => updated.get(item.filePath) ?? item));
+      onEdited={({ updatedItems }, notice) => {
+        show(updatedItems);
         notices.push(notice);
       }}
       onStatusNotice={(notice) => notices.push(notice)}

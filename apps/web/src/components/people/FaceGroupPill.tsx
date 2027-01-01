@@ -1,10 +1,10 @@
-import type { FaceGroup } from "../../hooks/usePeopleAnalysis";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
+import type { FaceGroupDTO } from "../../types/domain";
 import { faceThumbUrl } from "../../utils/thumbUrl";
 
 interface FaceGroupPillProps {
-  group: FaceGroup;
+  group: FaceGroupDTO;
   /** Read by screen readers when nobody is known yet, such as "#2". */
   fallbackName: string;
   isActive: boolean;
@@ -14,15 +14,14 @@ interface FaceGroupPillProps {
 
 /** A face with the number of photos where it was found. */
 export function FaceGroupPill({ group, fallbackName, isActive, t, onSelect }: FaceGroupPillProps) {
-  const { personName, faces, tiles } = group;
-  const lead = tiles[0]?.primary;
+  const { personName, tiles } = group;
+  const lead = tiles[0]?.[0];
   if (!lead) return null;
   const unique = tiles.length;
-  const copies = faces.length - unique;
+  const total = tiles.flat().length;
+  const copies = total - unique;
   const copiesTooltip =
-    copies > 0
-      ? fill(t.peopleClusterPillWithCopiesTooltip, { unique, total: faces.length, copies })
-      : undefined;
+    copies > 0 ? fill(t.peopleClusterPillWithCopiesTooltip, { unique, total, copies }) : undefined;
   const className = [
     "people-cluster-pill",
     personName !== null && "is-known",

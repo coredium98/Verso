@@ -1,15 +1,20 @@
-import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
-import { KeyPhotos } from "../components/KeyPhotos";
+import { KeyPhotoEvent, KeyPhotos } from "../components/KeyPhotos";
 import type { RunCommand } from "../hooks/usePhotoFiles";
-import { useSameEvents } from "../hooks/useSameEvents";
-import { useScanInsights } from "../hooks/useScanInsights";
+import { useKeyPhotos } from "../hooks/useKeyPhotos";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { AppSnapshot, MediaMetadataDTO, MediaMetadataPatchDTO } from "../types/domain";
+import type {
+  ApplyMetadataBatchResultDTO,
+  AppSnapshot,
+  MediaMetadataDTO,
+  MediaMetadataPatchDTO,
+} from "../types/domain";
 import { openArchive, type Archive } from "./archive";
+import { findTodo } from "./findTodo";
+import { useTodoOfAlbum } from "./useTodoOfAlbum";
 
 const t = getCatalog("fr");
 
@@ -45,7 +50,7 @@ async function openAlbum(names: string[], details: Record<string, MediaMetadataP
   }
   // The engine reads the paper and the clothes in the pictures.
   const folder = { ruleID: opened.ruleID, relativeSubfolderPath: null };
-  await opened.call("analyzeFolderScans", { ...folder, forceIndex: true });
+  await opened.call("analyzeFolderPeople", { ...folder, forceIndex: true });
   return {
     ...opened,
     /** The date of each of these photos, on the disk. */
@@ -54,7 +59,7 @@ async function openAlbum(names: string[], details: Record<string, MediaMetadataP
         some.map(async (name) => (await opened.photo(fileOf(name))).captureDateRaw ?? null),
       ),
     /** What the engine would show the next time. */
-    waiting: () => opened.call("findEvents", folder),
+    waiting: () => findTodo(opened),
   };
 }
 
@@ -62,33 +67,26 @@ const runCommand: RunCommand = async (command, payload) =>
   (await versoBridge.invoke(command, payload)) as AppSnapshot;
 
 function Album({ ruleID, start }: { ruleID: string; start: MediaMetadataDTO[] }) {
-  const [items, setItems] = useState(start);
-  const folder = { ruleID, relativeSubfolderPath: null, items, streamingMetadata: false };
-  const { dismissedKeys, dismiss } = useScanInsights(folder);
-  const found = useSameEvents({ ...folder, dismissedKeys, dismiss });
-  const show = (updated: MediaMetadataDTO[] = []) => {
-    const byPath = new Map(updated.map((item) => [item.filePath, item]));
-    setItems((current) => current.map((item) => byPath.get(item.filePath) ?? item));
-  };
+  const { todo, refresh, dismiss, show } = useTodoOfAlbum(ruleID, start);
+  const found = useKeyPhotos(ruleID, todo?.keyPhotos);
   const undo = async () => show((await versoBridge.invoke("undoMetadataBatch")).updatedItems);
+  const answers = {
+    t,
+    dismiss,
+    refresh,
+    onEdited: ({ updatedItems }: ApplyMetadataBatchResultDTO) => show(updatedItems),
+    onError: (message: string) => {
+      throw new Error(message);
+    },
+  };
   return (
     <>
-      <output data-testid="left">{found.key.photos.length}</output>
+      <output data-testid="left">{found.photos.length}</output>
       <button type="button" onClick={() => void undo()}>
         {t.undoRenameAction}
       </button>
-      <KeyPhotos
-        found={found}
-        language="fr"
-        t={t}
-        runCommand={runCommand}
-        onQuickLook={() => {}}
-        onEdited={({ updatedItems }) => show(updatedItems)}
-        onStatusNotice={() => {}}
-        onError={(message) => {
-          throw new Error(message);
-        }}
-      />
+      <KeyPhotos {...answers} found={found} language="fr" onQuickLook={() => {}} />
+      <KeyPhotoEvent {...answers} found={found} runCommand={runCommand} onStatusNotice={() => {}} />
     </>
   );
 }
@@ -207,6 +205,6 @@ it("keeps the event open after the last answer, even when nothing else is missin
   // The date stays on the photo that was recognized, and the others are not a group any more.
   expect(await album.datesOf(church)).toEqual([null, "1974:01:01 12:00:00", null]);
   await waitFor(async () =>
-    expect(await album.waiting()).toMatchObject({ groups: [], keyPhotos: [] }),
+    expect(await album.waiting()).toMatchObject({ events: [], keyPhotos: [] }),
   );
 });

@@ -1,14 +1,17 @@
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
-import type {
-  CaptionSuggestion,
-  DateGroup,
-  ReviewSuggestions,
-} from "../../hooks/useReviewSuggestions";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { ApplyMetadataBatchResultDTO, MediaMetadataPatchDTO } from "../../types/domain";
 import { describeDateSource } from "../../utils/dateSources";
+import {
+  facesOf,
+  pathsOf,
+  type CaptionSuggestion,
+  type DateGroup,
+  type FolderTodo,
+  type PlaceGroup,
+} from "../../utils/folderTodo";
 import { mergeEditResults, placePatch } from "../../utils/photoEdits";
 import { photoPlace } from "../../utils/photoFields";
 import { SfIcon } from "../SfIcons";
@@ -20,13 +23,13 @@ const MAX_CAPTIONS = 4;
 const MAX_SAMPLES = 4;
 
 interface SuggestionsProps {
-  found: ReviewSuggestions;
+  found: FolderTodo;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
   onBatchApplied: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
-  /** Reads which faces still wait for a name. */
-  onFacesNamed: () => Promise<void>;
-  onDismiss: (keys: string[]) => void;
+  /** Reads what is left to propose. */
+  onAnswered: () => Promise<void>;
+  onDismiss: (keys: string[]) => Promise<void>;
   onError: (message: string) => void;
 }
 
@@ -44,23 +47,27 @@ export function Suggestions({
   t,
   onQuickLook,
   onBatchApplied,
-  onFacesNamed,
+  onAnswered,
   onDismiss,
   onError,
 }: SuggestionsProps) {
   const { running: busyAction, run } = useAction(onError);
-  const { dates, places, captions, safe } = found;
+  const { dates, places, captions, safeCount } = found;
+  const isSafe = (entry: { isSafe: boolean }) => entry.isSafe;
+  const safeFaces = facesOf(found.faces).filter(isSafe);
+  const dismiss = (keys: string[]) => void run("dismiss", () => onDismiss(keys));
 
   const applyToGroup = (
-    group: { groupID: string; filePaths: string[] },
+    { groupID, photos }: DateGroup | PlaceGroup,
     patch: MediaMetadataPatchDTO,
     label: string,
     notice: string,
   ) =>
-    run(group.groupID, async () => {
-      const { filePaths } = group;
-      const result = await versoBridge.invoke("applyMetadataBatch", { filePaths, patch });
+    run(groupID, async () => {
+      const edit = { filePaths: pathsOf(photos), patch };
+      const result = await versoBridge.invoke("applyMetadataBatch", edit);
       onBatchApplied(result, fill(notice, { label, count: result.updatedCount }));
+      await onAnswered();
     });
 
   const applyCaptions = (entries: CaptionSuggestion[]) =>
@@ -73,6 +80,7 @@ export function Suggestions({
       }
       const merged = mergeEditResults(results);
       onBatchApplied(merged, fill(t.aiQueueCaptionsSavedNotice, { count: merged.updatedCount }));
+      await onAnswered();
     });
 
   const approveAllSafe = () =>
@@ -80,16 +88,22 @@ export function Suggestions({
       // One click is one action: a single undo reverts all of it.
       const undoGroupID = crypto.randomUUID();
       const results: ApplyMetadataBatchResultDTO[] = [];
-      if (safe.faces.length > 0) {
-        const approvals = safe.faces;
+      if (safeFaces.length > 0) {
+        const approvals = safeFaces.map(({ filePath, faceRegion }) => ({ filePath, faceRegion }));
         results.push(
           await versoBridge.invoke("approveFaceSuggestions", { approvals, undoGroupID }),
         );
       }
       const edits = [
-        ...safe.dates.map((group) => ({ filePaths: group.filePaths, patch: datePatch(group) })),
-        ...safe.places.map(({ filePaths, place }) => ({ filePaths, patch: placePatch(place) })),
-        ...safe.captions.map(({ photo, caption }) => ({
+        ...dates.filter(isSafe).map((group) => ({
+          filePaths: pathsOf(group.photos),
+          patch: datePatch(group),
+        })),
+        ...places.filter(isSafe).map(({ photos, place }) => ({
+          filePaths: pathsOf(photos),
+          patch: placePatch(place),
+        })),
+        ...captions.filter(isSafe).map(({ photo, caption }) => ({
           filePaths: [photo.filePath],
           patch: { caption },
         })),
@@ -99,7 +113,7 @@ export function Suggestions({
       }
       const merged = mergeEditResults(results);
       onBatchApplied(merged, fill(t.aiQueueSafeAppliedNotice, { count: merged.updatedCount }));
-      if (safe.faces.length > 0) await onFacesNamed();
+      await onAnswered();
     });
 
   const isBusy = busyAction !== null;
@@ -110,7 +124,7 @@ export function Suggestions({
     <div className="ai-queue-section" data-testid="ai-review-queue">
       <div className="ai-queue-header">
         <span className="form-row-hint">{t.aiQueueSubtitle}</span>
-        {safe.count > 0 && (
+        {safeCount > 0 && (
           <div className="ai-queue-safe">
             <button
               type="button"
@@ -123,12 +137,12 @@ export function Suggestions({
               <span>
                 {busyAction === "safeAll"
                   ? t.aiQueueApplyingLabel
-                  : fill(t.aiQueueApproveAllSafeButton, { count: safe.count })}
+                  : fill(t.aiQueueApproveAllSafeButton, { count: safeCount })}
               </span>
             </button>
-            {safe.faces.length > 0 && (
+            {safeFaces.length > 0 && (
               <span className="form-row-hint">
-                {fill(t.aiQueueSafeFaces, { count: safe.faces.length })}
+                {fill(t.aiQueueSafeFaces, { count: safeFaces.length })}
               </span>
             )}
           </div>
@@ -147,7 +161,7 @@ export function Suggestions({
                 <ReviewCard
                   key={group.groupID}
                   {...card}
-                  applyLabel={applyLabel(group.filePaths.length)}
+                  applyLabel={applyLabel(group.photos.length)}
                   applyTestID={`apply-event-group-${group.date.displayLabel}`}
                   onApply={() =>
                     void applyToGroup(
@@ -157,7 +171,7 @@ export function Suggestions({
                       t.aiQueueDateAppliedNotice,
                     )
                   }
-                  onDismiss={() => onDismiss(group.dismissKeys)}
+                  onDismiss={() => dismiss(group.dismissKeys)}
                 >
                   <PhotoSamples
                     photos={group.photos.slice(0, MAX_SAMPLES)}
@@ -187,7 +201,7 @@ export function Suggestions({
                 <ReviewCard
                   key={group.groupID}
                   {...card}
-                  applyLabel={applyLabel(group.filePaths.length)}
+                  applyLabel={applyLabel(group.photos.length)}
                   onApply={() =>
                     void applyToGroup(
                       group,
@@ -196,7 +210,7 @@ export function Suggestions({
                       t.aiQueuePlaceAppliedNotice,
                     )
                   }
-                  onDismiss={() => onDismiss(group.dismissKeys)}
+                  onDismiss={() => dismiss(group.dismissKeys)}
                 >
                   <PhotoSamples
                     photos={group.photos.slice(0, MAX_SAMPLES)}
@@ -231,7 +245,7 @@ export function Suggestions({
               }
               applyTestID="ai-queue-apply-captions-btn"
               onApply={() => void applyCaptions(captions)}
-              onDismiss={() => onDismiss(captions.map((entry) => entry.dismissKey))}
+              onDismiss={() => dismiss(captions.map((entry) => entry.dismissKey))}
             >
               <div className="ai-queue-caption-list">
                 {captions.slice(0, MAX_CAPTIONS).map(({ photo, caption }) => (

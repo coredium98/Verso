@@ -166,14 +166,14 @@ fn printed_dates_follow_what_the_person_said_of_the_folder() {
     let folder = Folder::new(vec![photo(ROLL_1), photo(ROLL_2), photo(ROLL_3)])
         .with([ROLL_1, ROLL_2, ROLL_3].map(|path| printed(path, "1995-07-30", None)).into());
     let paths = |settled: &Settled| -> Vec<(Vec<String>, bool)> {
-        folder.all(settled).dates.into_iter().map(|group| (group.file_paths, group.is_one_by_one)).collect()
+        folder.all(settled).dates.into_iter().map(|group| (group.file_paths, group.is_safe)).collect()
     };
-    assert_eq!(paths(&Settled::default()).len(), 1);
+    assert_eq!(paths(&Settled::default()), [([ROLL_1, ROLL_2, ROLL_3].map(str::to_string).into(), true)]);
     let one_by_one = [ROLL_1, ROLL_2].map(str::to_string).into();
     let dated_with_folder = [ROLL_3.to_string()].into();
     assert_eq!(
         paths(&Settled { one_by_one, dated_with_folder, ..Settled::default() }),
-        [(vec![ROLL_1.to_string()], true), (vec![ROLL_2.to_string()], true)]
+        [(vec![ROLL_1.to_string()], false), (vec![ROLL_2.to_string()], false)]
     );
 }
 

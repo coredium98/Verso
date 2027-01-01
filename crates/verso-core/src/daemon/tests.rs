@@ -166,15 +166,10 @@ fn startup_ai_indexer_populates_sqlite_and_feeds_people_and_scan_insights() {
         .unwrap();
     assert_eq!(people["isBiometricModelLoaded"], true);
     assert_eq!(people["engineName"], face_model().id);
-    assert_eq!(people["unknownClusters"].as_array().unwrap().len(), 1);
+    assert_eq!(people["groups"].as_array().unwrap().len(), 1);
 
-    let scans = daemon
-        .dispatch(
-            "analyzeFolderScans",
-            json!({ "ruleID": rule_id, "relativeSubfolderPath": "1985" }),
-            Arc::clone(&noop),
-        )
-        .unwrap();
+    let photos = daemon.inspect_rule(&rule_id, Some("1985"));
+    let scans = json!(daemon.rules.analyze_scans(&photos).unwrap());
     let p1_key = canonical(&p1)
         .unwrap_or_else(|_| p1.clone())
         .to_string_lossy()

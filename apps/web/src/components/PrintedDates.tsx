@@ -2,7 +2,6 @@ import { useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useAction } from "../hooks/useAction";
 import type { RunCommand } from "../hooks/usePhotoFiles";
-import type { PrintedDatesFolder } from "../hooks/usePrintedDates";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
@@ -11,6 +10,7 @@ import type {
   PrintedDatesTrust,
   UILanguage,
 } from "../types/domain";
+import type { PrintedDatesFolder } from "../utils/folderTodo";
 import { formatExistingExifDate } from "../utils/photoDate";
 import { mergeEditResults } from "../utils/photoEdits";
 import { PrintedDatesDialog, type DatedPhotos } from "./PrintedDatesDialog";
@@ -29,13 +29,8 @@ interface PrintedDatesProps {
   onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
   /** An answer changes which dates are shown, everywhere. */
   onAnswered: () => Promise<void>;
-  onDismiss: (keys: string[]) => void;
+  onDismiss: (keys: string[]) => Promise<void>;
   onError: (message: string) => void;
-}
-
-/** `false` once the person refused the dates of this folder, or wants to see them one by one. */
-export function isWaiting({ trust }: PrintedDatesFolder): boolean {
-  return trust !== "no" && trust !== "oneByOne";
 }
 
 /** The order that the person already gave for this folder. A new answer keeps it. */
@@ -92,7 +87,8 @@ export function PrintedDates({
       // The reason is already shown, and the choices stay on screen.
       if (edited.updatedCount === 0) return;
       setOpenPath(null);
-      if (folder.trust !== "yes") await save(folder, "yes");
+      if (folder.trust === "yes") await onAnswered();
+      else await save(folder, "yes");
     });
 
   return (
@@ -117,7 +113,9 @@ export function PrintedDates({
               dismissLabel={isTrusted ? undefined : t.printedDatesNo}
               onDismiss={() =>
                 isTrusted
-                  ? onDismiss(photos.map(({ filePath }) => `ocr_date:${filePath}`))
+                  ? void run(folder.folderPath, () =>
+                      onDismiss(photos.map(({ filePath }) => `ocr_date:${filePath}`)),
+                    )
                   : answer(folder, "no")
               }
               otherAction={

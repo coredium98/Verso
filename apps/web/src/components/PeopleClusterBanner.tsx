@@ -26,14 +26,13 @@ export function PeopleClusterBanner({
   onError,
   ...faces
 }: PeopleClusterBannerProps) {
-  const people = usePeopleAnalysis({
+  const { scope, groups, isAnalyzing, hasLocalPhotos, analyze } = usePeopleAnalysis({
     ruleID,
     relativeSubfolderPath,
     items,
     streamingMetadata,
     onError,
   });
-  const { groups, isAnalyzing, hasLocalPhotos, analyze } = people;
   // Beside the photos, an empty banner would only make them jump.
   if (groups.length === 0) return null;
   return (
@@ -54,7 +53,14 @@ export function PeopleClusterBanner({
           {t.peopleClusterRescanButton}
         </button>
       </div>
-      <FaceGroups people={people} t={t} onError={onError} {...faces} />
+      <FaceGroups
+        scope={scope}
+        groups={groups}
+        refresh={analyze}
+        t={t}
+        onError={onError}
+        {...faces}
+      />
     </section>
   );
 }

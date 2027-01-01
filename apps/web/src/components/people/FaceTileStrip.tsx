@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react";
-import type { ReviewFace } from "../../hooks/usePeopleAnalysis";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
+import type { FaceToNameDTO } from "../../types/domain";
 import {
   formatFaceSourcePath,
   leafFolderLabel,
   middleTruncateFilename,
-  type FaceTileDisplayGroup,
-} from "../../utils/faceClusterDisplay";
+} from "../../utils/faceTile";
 import { faceThumbUrl } from "../../utils/thumbUrl";
 
 const MAX_NAME_LENGTH = 18;
@@ -41,7 +40,7 @@ function IndeterminateCheckbox({
 }
 
 interface FaceTileProps {
-  face: ReviewFace;
+  face: FaceToNameDTO;
   /** The faces that the checkbox stands for: this one, and its copies when they are together. */
   faceIDs: string[];
   checkedIDs: Set<string>;
@@ -90,7 +89,7 @@ function FaceTile({
           onChange={() => onToggle(faceIDs, !isChecked)}
           ariaLabel={face.filename}
         />
-        <span className="overview-suggestion-meta">{face.scorePct}%</span>
+        <span className="overview-suggestion-meta">{face.score}%</span>
       </div>
       <div className="overview-suggestion-avatar-wrap">
         <img
@@ -133,7 +132,7 @@ interface FaceTileStripProps extends Pick<
   FaceTileProps,
   "checkedIDs" | "t" | "onToggle" | "onShowCopies" | "onQuickLook"
 > {
-  tiles: FaceTileDisplayGroup<ReviewFace>[];
+  tiles: FaceToNameDTO[][];
   /** Shows each copy of a photo on its own. */
   showCopies: boolean;
 }
@@ -142,23 +141,23 @@ interface FaceTileStripProps extends Pick<
 export function FaceTileStrip({ tiles, showCopies, ...tileProps }: FaceTileStripProps) {
   return (
     <div className="overview-suggestion-strip">
-      {tiles.flatMap(({ groupKey, primary, members, isDuplicateStack }) =>
+      {tiles.flatMap((copies) =>
         showCopies ? (
-          members.map((face) => (
+          copies.map((face) => (
             <FaceTile
               key={face.id}
               {...tileProps}
               face={face}
               faceIDs={[face.id]}
-              isCopy={isDuplicateStack}
+              isCopy={copies.length > 1}
             />
           ))
         ) : (
           <FaceTile
-            key={groupKey}
+            key={copies[0].id}
             {...tileProps}
-            face={primary}
-            faceIDs={members.map((face) => face.id)}
+            face={copies[0]}
+            faceIDs={copies.map((face) => face.id)}
             isCopy={false}
           />
         ),

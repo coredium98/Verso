@@ -172,15 +172,15 @@ describe("Editing photos", () => {
     await untouched("1978/a.jpg");
   });
 
-  it("asks once for scans and faces, even when nothing was found", async () => {
+  it("asks once for the faces and the suggestions, even when nothing was found", async () => {
     await open(["1978/a.jpg"]);
     await renderStudio();
     await selectPhoto("a.jpg");
     const count = (command: string) => archive.asked.filter((asked) => asked === command).length;
-    await waitFor(() => expect(count("analyzeFolderScans")).toBe(1), { timeout: 5_000 });
+    await waitFor(() => expect(count("suggestPhotoDetails")).toBe(1), { timeout: 5_000 });
     // Long enough for a second question, if there was one.
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
-    expect(count("analyzeFolderScans")).toBe(1);
+    expect(count("suggestPhotoDetails")).toBe(1);
     expect(count("analyzeFolderPeople")).toBeLessThanOrEqual(1);
   });
 
@@ -490,7 +490,11 @@ describe("photos as files", () => {
     fireEvent.contextMenu(tile("b.jpg"));
     openMove("Chalet");
     fireEvent.click(screen.getByRole("button", { name: t.movePhotosCreateConfirm }));
-    await waitFor(async () => expect(await countIn("Chalet")).toBe(1));
+    // The reason of a refusal says more than a missing photo.
+    await waitFor(async () => {
+      const { lastError } = await archive.call("getSnapshot", {});
+      expect([await countIn("Chalet"), lastError ?? null]).toEqual([1, null]);
+    });
   });
 
   const albums = async () => (await archive.call("getSnapshot", {})).albums;

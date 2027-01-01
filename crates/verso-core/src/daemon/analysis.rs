@@ -20,7 +20,6 @@ impl VersoDaemon {
         Some(match command {
             "detectFaces" => answer(detect_faces_in_file(&request.text("filePath"))),
             "analyzeFolderPeople" => self.analyze_folder_people(request),
-            "analyzeFolderScans" => self.analyze_folder_scans(request),
             "findVisuallySimilarPhotos" => self.find_similar(request),
             "dismissAISuggestions" => {
                 let count = self.index().dismiss(&request.list::<String>("keys"));
@@ -58,14 +57,6 @@ impl VersoDaemon {
             None => Vec::new(),
         };
         answer(analyze_people(self.index(), &photos, &gallery, face_model().id)?)
-    }
-
-    fn analyze_folder_scans(&self, request: Request) -> Answer {
-        let photos = self.requested_photos(request);
-        if request.flag("forceIndex") {
-            self.photo_indexer.analyze_now(&photos)?;
-        }
-        answer(self.rules.analyze_scans(&photos)?)
     }
 
     fn find_similar(&self, request: Request) -> Answer {

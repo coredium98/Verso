@@ -1,29 +1,17 @@
-import {
-  cleanup,
-  configure,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FolderOverview } from "../components/FolderOverview";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
-import type { PrintedDatesFolder } from "../hooks/usePrintedDates";
-import { useReviewSuggestions } from "../hooks/useReviewSuggestions";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import { openArchive, type Archive } from "./archive";
+import { findTodo } from "./findTodo";
 import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
 
 // Many photos are written and drawn for real: a busy computer needs some time.
 configure({ asyncUtilTimeout: 10_000 });
-
-const NOTHING = new Set<string>();
-const NO_FOLDERS: PrintedDatesFolder[] = [];
 
 let archive: Archive;
 
@@ -121,41 +109,13 @@ describe("the suggestions and the touch-ups of a folder", () => {
 
   it("does not suggest again what was refused earlier", async () => {
     await open(["1997 - Noel/001.jpg", "1997 - Noel/002.jpg"]);
-    const { ruleID } = archive;
     await archive.saveAnalysis("1997 - Noel/001.jpg", { sceneTags: ["christmas_tree"] });
-    const items = await archive.call("listFolderMedia", { ruleID });
-    const read = async () => {
-      const { insights, dismissedKeys } = await archive.call("analyzeFolderScans", { ruleID });
-      return { insights, dismissedKeys: new Set(dismissedKeys) };
-    };
-    const { result, rerender } = renderHook(
-      ({ insights, dismissedKeys }) =>
-        useReviewSuggestions({
-          ruleID,
-          relativeSubfolderPath: null,
-          items,
-          streamingMetadata: false,
-          faceGroups: [],
-          insights,
-          dismissedKeys,
-          eventPlacedPaths: NOTHING,
-          printedDates: NO_FOLDERS,
-        }),
-      { initialProps: await read() },
-    );
-    await waitFor(() => expect(result.current.dates).toHaveLength(1));
-    const { dates, captions } = result.current;
+    const { dates, captions } = (await findTodo(archive)).suggestions;
+    expect(dates).toHaveLength(1);
     expect(captions).not.toEqual([]);
 
     const keys = [...dates[0].dismissKeys, ...captions.map((entry) => entry.dismissKey)];
     await archive.call("dismissAISuggestions", { keys });
-    rerender(await read());
-    expect(result.current.dates).toEqual([]);
-    expect(result.current.captions).toEqual([]);
-    // The engine does not bring them back either.
-    const placedWithEvent: string[] = [];
-    const folder = { ruleID, relativeSubfolderPath: null, placedWithEvent };
-    const left = await archive.call("suggestFolderDetails", folder);
-    expect([left.dates, left.captions]).toEqual([[], []]);
+    expect((await findTodo(archive)).suggestions).toMatchObject({ dates: [], captions: [] });
   });
 });

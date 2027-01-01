@@ -5,8 +5,9 @@ import type {
   SharedDetailsDTO,
   PlaceSuggestionDTO,
   PhotoSuggestionsDTO,
-  FolderSuggestionsDTO,
-  DateProblemDTO,
+  FolderSummaryDTO,
+  FolderTodoDTO,
+  TodoKind,
   AlbumSearchDTO,
   ApplePhotosResultDTO,
   AIIndexProgressDTO,
@@ -31,10 +32,7 @@ import type {
   DateEstimateDTO,
   DayOrder,
   EventPlaceDTO,
-  EventsDTO,
-  PrintedDatesFolderDTO,
   PrintedDatesTrust,
-  FolderScanAnalysisDTO,
   LostPhotosDTO,
   MasterFilesLockStateDTO,
   MediaMetadataBatchEventDTO,
@@ -104,6 +102,15 @@ export type BridgeCommandMap = {
     result: MediaMetadataDTO[];
   };
   viewPhotos: { payload: PhotoViewPayload; result: PhotoViewDTO };
+  summarizeFolder: {
+    payload: { ruleID: string; relativeSubfolderPath: string | null };
+    result: FolderSummaryDTO;
+  };
+  findFolderTodo: {
+    /** `kept` is the order of the rows on screen: it does not move while the person works. */
+    payload: { ruleID: string; relativeSubfolderPath: string | null; kept?: TodoKind[] };
+    result: FolderTodoDTO;
+  };
   applyMetadataBatch: {
     payload: { filePaths: string[]; patch: MediaMetadataPatchDTO; undoGroupID?: string };
     result: ApplyMetadataBatchResultDTO;
@@ -247,10 +254,6 @@ export type BridgeCommandMap = {
     payload?: Record<string, never>;
     result: VersoIndexStatsDTO;
   };
-  analyzeFolderScans: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null; forceIndex?: boolean };
-    result: FolderScanAnalysisDTO;
-  };
   findVisuallySimilarPhotos: {
     payload: {
       ruleID: string;
@@ -262,10 +265,6 @@ export type BridgeCommandMap = {
     result: SimilarPhotosResultDTO;
   };
   estimatePhotoDate: { payload: { filePath: string }; result: DateEstimateDTO | null };
-  findEvents: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
-    result: EventsDTO;
-  };
   answerEvent: { payload: { filePaths: string[]; isSameEvent: boolean }; result: null };
   findEventPlace: { payload: { filePaths: string[] }; result: EventPlaceDTO | null };
   /** One answer for each group. */
@@ -279,23 +278,6 @@ export type BridgeCommandMap = {
   suggestPhotoDetails: {
     payload: { ruleID: string; relativeSubfolderPath: string | null; filePaths: string[] };
     result: PhotoSuggestionsDTO;
-  };
-  suggestFolderDetails: {
-    payload: {
-      ruleID: string;
-      relativeSubfolderPath: string | null;
-      /** The photos that already receive the place of their event. */
-      placedWithEvent: string[];
-    };
-    result: FolderSuggestionsDTO;
-  };
-  findDateProblems: {
-    payload: { ruleID: string; relativeSubfolderPath: string | null };
-    result: Array<DateProblemDTO & { filePath: string }>;
-  };
-  findPrintedDates: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
-    result: PrintedDatesFolderDTO[];
   };
   setPrintedDatesChoice: {
     payload: { folderPath: string; trust: PrintedDatesTrust | null; order: DayOrder | null };

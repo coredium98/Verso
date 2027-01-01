@@ -1,6 +1,7 @@
 use super::*;
 use crate::metadata::{FaceRegion, GPSCoordinate};
 use crate::photo_index::testing::{named, photo};
+use crate::photo_index::Lives;
 
 fn family() -> Vec<MediaMetadataDTO> {
     let text = |text: &str| Some(text.to_string());
@@ -197,4 +198,65 @@ fn a_name_counts_once_however_it_is_written() {
     photo.people = vec!["Paul ".into(), "Élise".into(), "élise".into(), " ".into()];
     photo.face_regions.push(FaceRegion { name: String::new(), ..photo.face_regions[0].clone() });
     assert_eq!(photo.everyone(), ["Paul", "Élise"]);
+}
+
+#[test]
+fn a_part_of_the_folder_holds_the_photos_that_the_summary_counted() {
+    let (photos, lives) = (family(), Lives::default());
+    let count = |slice: FolderSlice| photos.iter().filter(|photo| slice.holds(photo, &lives)).count();
+    let summary = FolderSummary::of(&photos);
+    assert_eq!(summary.photo_count, 4);
+    assert_eq!((summary.with_date, summary.with_place, summary.with_people, summary.with_story), (3, 3, 3, 1));
+    for (gap, missing) in [
+        (PhotoGap::MissingDate, 1),
+        (PhotoGap::MissingPlace, 1),
+        (PhotoGap::MissingPeople, 1),
+        (PhotoGap::MissingStory, 3),
+    ] {
+        assert_eq!(count(FolderSlice::Gap { gap }), missing, "{gap:?}");
+    }
+    let years: Vec<i32> = summary.years.iter().map(|found| found.year).collect();
+    assert_eq!(years, [1984, 1992, 2001]);
+    let decades: Vec<i32> = summary.decades.iter().map(|found| found.year).collect();
+    assert_eq!(decades, [1980, 1990, 2000]);
+    assert_eq!(count(FolderSlice::Decade { decade: 1980 }), 1);
+    let places: Vec<&str> = summary.places.iter().map(|found| found.place.as_str()).collect();
+    assert_eq!(places, ["Musée du Louvre, Paris", "Québec, Canada", "Vieux-Port, Montréal"]);
+    for found in &summary.places {
+        assert_eq!(count(FolderSlice::Place { place: found.place.clone() }), found.photo_count);
+    }
+    // Claire and claire are one person.
+    let people: Vec<(&str, usize)> =
+        summary.people.iter().map(|person| (person.name.as_str(), person.photo_count)).collect();
+    assert_eq!(people, [("Claire", 2), ("Henri", 2), ("Luc", 1)]);
+    for person in &summary.people {
+        assert_eq!(count(FolderSlice::Person { name: person.name.clone() }), person.photo_count);
+    }
+}
+
+#[test]
+fn a_face_is_a_better_portrait_than_a_photo() {
+    let whole = MediaMetadataDTO { people: vec!["Luc".into()], ..photo("/a.jpg") };
+    let summary = FolderSummary::of(&[whole.clone(), named("/b.jpg", 0.2, "Luc"), named("/c.jpg", 0.4, "Luc")]);
+    assert_eq!(summary.people[0].portrait.file_path, "/b.jpg");
+    assert!(summary.people[0].portrait.face_region.is_some());
+    assert_eq!(FolderSummary::of(&[whole]).people[0].portrait, Portrait { file_path: "/a.jpg".into(), face_region: None });
+}
+
+#[test]
+fn photos_taken_near_each_other_share_a_pin() {
+    let at = |path: &str, latitude: f64, longitude: f64, city: Option<&str>| MediaMetadataDTO {
+        gps: Some(GPSCoordinate { latitude, longitude, altitude: None }),
+        city: city.map(str::to_string),
+        ..photo(path)
+    };
+    let pins = FolderSummary::of(&[
+        at("/a.jpg", 48.85, 2.35, None),
+        at("/b.jpg", 45.50, -73.56, Some("Montréal")),
+        at("/c.jpg", 45.52, -73.60, None),
+        at("/d.jpg", f64::NAN, 2.0, None),
+    ]).map;
+    let shown: Vec<(&str, &[String])> = pins.iter().map(|pin| (pin.label.as_str(), &pin.file_paths[..])).collect();
+    assert_eq!(shown, [("Montréal", &["/b.jpg".to_string(), "/c.jpg".into()][..]), ("", &["/a.jpg".to_string()][..])]);
+    assert!((pins[0].latitude - 45.51).abs() < 1e-9 && (pins[0].longitude + 73.58).abs() < 1e-9);
 }

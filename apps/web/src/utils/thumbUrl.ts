@@ -1,3 +1,5 @@
+import type { PortraitDTO } from "../types/domain";
+
 /**
  * DPR-aware, platform-adaptive thumbnail URL builder using strict RFC 3986 percent-encoding.
  *
@@ -51,4 +53,16 @@ export function faceThumbUrl(
 ): string {
   const crop = [face.x, face.y, face.width, face.height].map((side) => side.toFixed(4)).join(",");
   return buildThumbUrl(photo.filePath, cssPixelSize, { mtime: photo.modifiedAtUnixMs, crop });
+}
+
+/** The face of a person, or the whole photo when there is no face to show. */
+export function portraitUrl(
+  { filePath, faceRegion }: PortraitDTO,
+  cssPixelSize: number,
+  photo?: { modifiedAtUnixMs?: number },
+): string {
+  const mtime = photo?.modifiedAtUnixMs;
+  return faceRegion
+    ? faceThumbUrl({ filePath, modifiedAtUnixMs: mtime }, faceRegion, cssPixelSize)
+    : buildThumbUrl(filePath, cssPixelSize, { mtime });
 }

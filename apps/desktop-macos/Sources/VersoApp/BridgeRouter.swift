@@ -56,8 +56,8 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         // The core answers these without changing what the interface shows of the folders.
         case "previewWhitespaceCleanup", "previewSeriesAction", "previewCapitalizeFolders",
              "previewNumberExisting", "previewRootInbox", "getMasterFilesLocked", "searchPlaces",
-             "viewPhotos", "estimatePhotoDate", "findEvents", "answerEvent", "findEventPlace", "findSharedDetails", "findPrintedDates",
-             "readDates", "getDrafts", "readStory", "findKnownPlaces", "suggestPhotoDetails", "suggestFolderDetails", "findDateProblems",
+             "viewPhotos", "summarizeFolder", "estimatePhotoDate", "answerEvent", "findEventPlace", "findSharedDetails",
+             "readDates", "getDrafts", "readStory", "findKnownPlaces", "suggestPhotoDetails",
              "getPhotoVoice", "getBackupStatus", "startBackup", "stopBackup",
              "saveCroppedCopy", "setBackupOptions", "findLostPhotos", "restorePhotos", "getContactList", "clearContacts", "getQuestionnaires":
             return encodeSuccess(try await folders.forward(command, payload: payload.json()))
@@ -179,6 +179,10 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
             let request = try payload.decode(BirthYearsRequest.self)
             return try await encodeSuccess(daemon.exports.findBirthYears(request))
 
+        case "findFolderTodo":
+            let request = try payload.decode(FolderTodoRequest.self)
+            return try await encodeSuccess(daemon.exports.findFolderTodo(request))
+
         case "createContact":
             let dto = try payload.decode(CreateContactPayloadDTO.self)
             return try encodeSuccess(await AppleContactsService.createContact(dto))
@@ -267,14 +271,6 @@ final class BridgeRouter: NSObject, WKScriptMessageHandlerWithReply {
         case "restoreEverything":
             return try await encodeSuccess(
                 daemon.exports.restoreEverything(payload.optional("folderPath"))
-            )
-
-        case "analyzeFolderScans":
-            let ruleID: String = try payload.required("ruleID")
-            let rel: String? = try payload.optional("relativeSubfolderPath")
-            let forceIndex: Bool = try payload.optional("forceIndex") ?? false
-            return try await encodeSuccess(
-                daemon.photoIndex.analyzeScans(ruleID: ruleID, subfolder: rel, analyzeFirst: forceIndex)
             )
 
         case "findVisuallySimilarPhotos":

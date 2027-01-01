@@ -363,7 +363,7 @@ struct PhotoScreenTests {
             let browser = archive.browser, panel = archive.inspector
             let a = archive.path("a.jpg")
             try TestPicture.write(TestPicture.printed("30 7 '95"), to: URL(fileURLWithPath: a))
-            _ = try await archive.daemon.photoIndex.analyzeScans(
+            _ = try await archive.daemon.photoIndex.analyzePeople(
                 ruleID: archive.ruleID, subfolder: nil, analyzeFirst: true
             )
             browser.select([a])
@@ -421,8 +421,14 @@ struct PhotoScreenTests {
             faces.read()
             try await until { faces.groups.count == 1 }
             let group = try #require(faces.groups.first)
-            #expect(group.person == nil)
+            #expect(group.personName == nil)
             #expect(group.faces.count == 3)
+            // The list "To do" compares them with the same model.
+            struct Todo: Decodable { let faces: [FaceGroup] }
+            let request = #"{ "ruleID": "\#(archive.ruleID)", "kept": ["faces"] }"#.data(using: .utf8)
+            let question = try JSONDecoder().decode(FolderTodoRequest.self, from: try #require(request))
+            let todo = try await archive.daemon.exports.findFolderTodo(question)
+            #expect(try JSONDecoder().decode(Todo.self, from: Data(todo.text.utf8)).faces == [group])
             faces.toggle(group)
             #expect(faces.checked.count == 3)
             #expect(!faces.canConfirm, "Nobody is named yet")

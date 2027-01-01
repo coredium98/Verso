@@ -36,7 +36,7 @@ describe("the suggestions of the panel", () => {
     const copy = await call("saveCroppedCopy", { filePath, degrees: 0, area });
     await call("renamePhoto", { filePath: copy.outputPath, name: second });
     await archive.write(`${folder}/${first}`, { people: ["Maman"] });
-    await call("analyzeFolderScans", { ruleID, forceIndex: true });
+    await call("analyzeFolderPeople", { ruleID, forceIndex: true });
 
     const { rules } = await call("getSnapshot", {});
     const notices: string[] = [];

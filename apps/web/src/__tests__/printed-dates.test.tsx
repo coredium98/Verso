@@ -11,6 +11,7 @@ import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { AppSnapshot } from "../types/domain";
 import { openArchive, type Archive } from "./archive";
+import { findTodo } from "./findTodo";
 import { openTodoRow } from "./openTodoRow";
 
 const t = getCatalog("fr");
@@ -62,8 +63,10 @@ async function renderOverview() {
 }
 
 /** The dates that the engine still proposes, folder by folder. */
-const waiting = () =>
-  archive.call("findPrintedDates", { ruleID: archive.ruleID, relativeSubfolderPath: null });
+const waiting = async () => {
+  const { printedDates, answeredPrintedDates } = await findTodo(archive);
+  return [...printedDates, ...answeredPrintedDates];
+};
 
 /** The date of each photo, on the disk. */
 const datesOf = (...names: string[]) =>
@@ -211,10 +214,6 @@ const NO_LIVES = { birthYears: {}, deathYears: {} };
 it("shows both readings of an unclear date on one photo", async () => {
   await openBox({ "1.jpg": "5 7 94" });
   const items = [await archive.photo("Boîte/1.jpg")];
-  const { insights } = await archive.call("analyzeFolderScans", {
-    ruleID: archive.ruleID,
-    relativeSubfolderPath: null,
-  });
   const dates: string[] = [];
   function Card() {
     const suggestions = usePhotoSuggestions({
@@ -222,7 +221,6 @@ it("shows both readings of an unclear date on one photo", async () => {
       relativeSubfolderPath: null,
       selectedItems: items,
       items,
-      insights,
       dismissedKeys: NOTHING_REFUSED,
       lives: NO_LIVES,
     });

@@ -136,10 +136,6 @@ extension SharedCore {
         return try callJSON("analyzePeople", Request(model: model, photos: photos, gallery: gallery))
     }
 
-    public func analyzeScans(_ photos: [MediaMetadataSummary]) throws -> CoreJSON {
-        try callJSON("analyzeScans", photos)
-    }
-
     public func findSimilarPhotos(
         to anchor: String,
         in photos: [MediaMetadataSummary],

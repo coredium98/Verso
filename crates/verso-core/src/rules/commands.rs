@@ -13,15 +13,13 @@ use crate::naming::{
 use super::timestamp::this_year;
 use super::contacts::BirthYearsRequest;
 use super::drafts::Draft;
-use crate::photo_view::{PhotoView, PhotoViewRequest};
+use super::folder_todo::TodoRequest;
+use crate::photo_view::{FolderSummary, PhotoView, PhotoViewRequest};
 use crate::photo_index::{
-    scan_insights,
-    analyze_scans, estimate_date, find_event_place, find_events, find_printed_dates, find_shared_place,
-    DateEstimate, LifeYears, PrintedDatesChoice, PrintedDatesTrust, ScanAnalysis, SharedPlace,
+    analyze_scans, estimate_date, find_event_place, find_shared_place, scan_insights, DateEstimate, LifeYears,
+    PrintedDatesChoice, ScanAnalysis, SharedPlace,
 };
-use crate::suggestions::{
-    date_problem, shared_date, DateProblem, Settled, SharedDate, SpokenStory, Suggester, TypedDate,
-};
+use crate::suggestions::{shared_date, PhotoSuggestions, SharedDate, SpokenStory, Suggester, TypedDate};
 use crate::known_places::find_known_places;
 use crate::metadata::MediaMetadataDTO;
 use crate::safe_file::stays_inside;
@@ -29,6 +27,7 @@ use crate::voice;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use unicode_normalization::UnicodeNormalization;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -176,26 +175,16 @@ struct SuggestionsRequest {
     #[serde(rename = "ruleID")]
     rule_id: String,
     relative_subfolder_path: Option<String>,
-    /// The chosen photos, when they are not the whole folder.
-    #[serde(default)]
+    /// The chosen photos.
     file_paths: Vec<String>,
-    /// The photos that already receive the place of their event.
-    #[serde(default)]
-    placed_with_event: Vec<String>,
 }
 
 #[derive(Serialize)]
-struct SharedDetails {
+pub(super) struct SharedDetails {
+    /// For the album of an event: where and when, or else the name of the folder.
+    pub(super) name: String,
     date: Option<SharedDate>,
     place: Option<SharedPlace>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct PhotoDateProblem {
-    file_path: String,
-    #[serde(flatten)]
-    problem: DateProblem,
 }
 
 #[derive(Deserialize)]
@@ -207,7 +196,7 @@ struct EventAnswerRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FindingsRequest {
+struct FolderRequest {
     /// An album or a watched folder.
     #[serde(rename = "ruleID")]
     rule_id: String,
@@ -429,9 +418,11 @@ impl RuleBook {
                 .and_then(|r: PhotoViewRequest| answer(self.view_photos(&r)?)),
             "estimatePhotoDate" => parse(command, payload)
                 .and_then(|r: PhotoRequest| answer(self.estimate_date(&r.file_path)?)),
-            "findEvents" => parse(command, payload).and_then(|r: FindingsRequest| {
-                answer(find_events(&self.library.index, &self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref()))?)
+            "summarizeFolder" => parse(command, payload).and_then(|r: FolderRequest| {
+                answer(FolderSummary::of(&self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref())))
             }),
+            "findFolderTodo" => parse(command, payload)
+                .and_then(|r: TodoRequest| answer(self.find_folder_todo(r)?)),
             "answerEvent" => parse(command, payload).and_then(|r: EventAnswerRequest| {
                 answer(self.library.index.answer_event(&r.file_paths, r.is_same_event)?)
             }),
@@ -439,7 +430,11 @@ impl RuleBook {
                 answer(find_event_place(&self.library.index, &r.file_paths, &self.all_known_photos()?)?)
             }),
             "findSharedDetails" => parse(command, payload).and_then(|r: PhotoGroups| {
-                answer(r.groups.into_iter().map(|group| self.shared_details(group)).collect::<Vec<_>>())
+                let groups = r.groups.into_iter().map(|paths| {
+                    let photos = self.library.recall(self.with_folders(paths));
+                    self.shared_details(&photos.iter().collect::<Vec<_>>())
+                });
+                answer(groups.collect::<Vec<_>>())
             }),
             "readDates" => parse(command, payload).and_then(|r: TextsRequest| {
                 let language = self.language();
@@ -452,25 +447,7 @@ impl RuleBook {
             }),
             "findKnownPlaces" => parse(command, payload).and_then(|r: TextRequest| answer(find_known_places(&r.text))),
             "suggestPhotoDetails" => parse(command, payload).and_then(|r: SuggestionsRequest| {
-                answer(self.suggest(&r, |suggester, _| Ok(suggester.for_photos(&r.file_paths)))?)
-            }),
-            "suggestFolderDetails" => parse(command, payload).and_then(|r: SuggestionsRequest| {
-                answer(self.suggest(&r, |suggester, photos| {
-                    Ok(suggester.for_folder(&self.settled(photos, &r.placed_with_event)?))
-                })?)
-            }),
-            "findDateProblems" => parse(command, payload).and_then(|r: FindingsRequest| {
-                let lives = self.read(|state| state.lives());
-                let photos = self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref());
-                let problems = photos.iter().filter_map(|photo| {
-                    Some(PhotoDateProblem { file_path: photo.file_path.clone(), problem: date_problem(photo, &lives)? })
-                });
-                answer(problems.collect::<Vec<_>>())
-            }),
-            "findPrintedDates" => parse(command, payload).and_then(|r: FindingsRequest| {
-                let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
-                let photos = self.known_photos(&r.rule_id, r.relative_subfolder_path.as_deref());
-                answer(find_printed_dates(&self.library.index, &photos, &choices, &lives)?)
+                answer(self.suggest_details(&r)?)
             }),
             "setPrintedDatesChoice" => run!(|r: PrintedDatesAnswer| self.answer_printed_dates(r)),
             "getPhotoVoice" => parse(command, payload).and_then(|r: VoiceRequest| {
@@ -599,43 +576,41 @@ impl RuleBook {
         self.read(|state| state.ui_language.clone())
     }
 
-    /// The date and the place that some chosen photos share.
-    fn shared_details(&self, paths: Vec<PathBuf>) -> SharedDetails {
-        let files = paths.into_iter().map(|path| (path, String::new())).collect();
-        let photos = self.library.recall(files);
-        let photos: Vec<&MediaMetadataDTO> = photos.iter().collect();
-        SharedDetails { date: shared_date(&photos, &self.language()), place: find_shared_place(&photos) }
+    /// Each photo with its place in its watched folder.
+    fn with_folders(&self, paths: Vec<PathBuf>) -> Vec<(PathBuf, String)> {
+        self.read(|state| {
+            let folder_of = |path: &Path| Some(state.rule_for_folder(path.parent()?)?.1);
+            paths.into_iter().map(|path| (folder_of(&path).unwrap_or_default(), path)).map(|(folder, path)| (path, folder)).collect()
+        })
     }
 
-    /// Looks at all the photos of a folder: each of them can help the others.
-    fn suggest<T>(
-        &self,
-        request: &SuggestionsRequest,
-        find: impl FnOnce(&Suggester, &[MediaMetadataDTO]) -> Result<T, String>,
-    ) -> Result<T, String> {
+    /// The date and the place that some photos share.
+    pub(super) fn shared_details(&self, photos: &[&MediaMetadataDTO]) -> SharedDetails {
+        let (date, place) = (shared_date(photos, &self.language()), find_shared_place(photos));
+        let town = place.as_ref().filter(|place| place.is_sure).and_then(|place| place.choices[0].closest_name());
+        let known: Vec<&str> = town.into_iter().chain(date.as_ref().map(|date| date.display_label.as_str())).collect();
+        let folders: HashSet<&str> = photos.iter().map(|photo| photo.relative_folder.as_str()).collect();
+        let name = match (known.is_empty(), folders.iter().next()) {
+            (false, _) => known.join(", "),
+            (true, Some(folder)) if folders.len() == 1 => folder.rsplit('/').next().unwrap_or_default().nfc().collect(),
+            _ => String::new(),
+        };
+        SharedDetails { name, date, place }
+    }
+
+    /// Looks at all the photos of the folder: each of them can help the others.
+    fn suggest_details(&self, request: &SuggestionsRequest) -> Result<PhotoSuggestions, String> {
         let photos = self.known_photos(&request.rule_id, request.relative_subfolder_path.as_deref());
         let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
         let insights = scan_insights(&self.library.index, &photos, &choices)?;
         let dismissed = self.library.index.dismissed()?;
-        find(&Suggester::new(&photos, &insights, &dismissed, &lives, &self.language()), &photos)
-    }
-
-    /// What is proposed with a whole folder or with an event is not proposed a second time.
-    fn settled(&self, photos: &[MediaMetadataDTO], placed_with_event: &[String]) -> Result<Settled, String> {
-        let (choices, lives) = self.read(|state| (state.printed_dates(), state.lives()));
-        let mut settled = Settled { placed_with_event: placed_with_event.iter().cloned().collect(), ..Settled::default() };
-        for folder in find_printed_dates(&self.library.index, photos, &choices, &lives)? {
-            let paths = folder.days.into_iter().flat_map(|day| day.file_paths);
-            match folder.trust {
-                Some(PrintedDatesTrust::OneByOne) => settled.one_by_one.extend(paths),
-                _ => settled.dated_with_folder.extend(paths),
-            }
-        }
-        Ok(settled)
+        let language = self.language();
+        let suggester = Suggester::new(&photos, &insights, &dismissed, &lives, &language);
+        Ok(suggester.for_photos(&request.file_paths))
     }
 
     /// What was already read in the photos of an album or of a folder.
-    fn known_photos(&self, rule_id: &str, subfolder: Option<&str>) -> Vec<MediaMetadataDTO> {
+    pub(super) fn known_photos(&self, rule_id: &str, subfolder: Option<&str>) -> Vec<MediaMetadataDTO> {
         self.library.recall(self.list_media(rule_id, subfolder, true))
     }
 
@@ -646,6 +621,10 @@ impl RuleBook {
             // On Windows, `/` and `\` lead to the same file.
             let among: HashSet<&Path> = among.iter().map(Path::new).collect();
             photos.retain(|photo| among.contains(Path::new(&photo.file_path)));
+        }
+        if let Some(slice) = &request.slice {
+            let lives = self.read(|state| state.lives());
+            photos.retain(|photo| slice.holds(photo, &lives));
         }
         // What the scans show only helps to find a word.
         let (choices, language) = self.read(|state| (state.printed_dates(), state.ui_language.clone()));

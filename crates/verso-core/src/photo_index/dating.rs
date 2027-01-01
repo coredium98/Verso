@@ -4,7 +4,7 @@
 //! date. The answer is the shortest period that holds most of the likelihood, or nothing.
 
 use super::events::same_event;
-use super::people::{analyze_people, people_in, region_of, tells_people_apart};
+use super::people::{analyze_people, people_in, FaceGroup, region_of, tells_people_apart};
 use super::printed_dates::printed_on;
 use super::shared_place::PreciseSpot;
 use super::season::{season_signs, SeasonSign};
@@ -506,10 +506,10 @@ impl Recognized {
         if let Some(model) = &model {
             let found = analyze_people(index, std::slice::from_ref(target), photos, model)?;
             let mut regions: Vec<&FaceRegion> = target.face_regions.iter().collect();
-            for suggestion in &found.known_suggestions {
-                let name = suggestion.suggested_name.trim();
+            for face in found.groups.iter().filter(|group| group.person_name.is_some()).flat_map(FaceGroup::faces) {
+                let name = face.face_region.name.trim();
                 names.entry(name.to_lowercase()).or_insert_with(|| name.to_string());
-                regions.push(&suggestion.face_region);
+                regions.push(&face.face_region);
             }
             let faces = index.faces(model, &[&target.file_path])?;
             for face in faces.get(&target.file_path).into_iter().flatten() {

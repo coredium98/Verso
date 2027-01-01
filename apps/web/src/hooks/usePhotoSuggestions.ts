@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Lives, MediaMetadataDTO, PhotoSuggestionsDTO } from "../types/domain";
+import { useAIIndexRevision } from "./useAIIndexRevision";
 import { PAUSE_BETWEEN_PHOTOS_MS, useAnswer } from "./useAnswer";
-import type { ScanInsights } from "./useScanInsights";
 
 interface PhotoSuggestionsOptions {
   ruleID: string;
@@ -9,7 +9,6 @@ interface PhotoSuggestionsOptions {
   selectedItems: MediaMetadataDTO[];
   /** Another photo of the folder, or a refused suggestion, changes what the core proposes. */
   items: MediaMetadataDTO[];
-  insights: ScanInsights;
   dismissedKeys: Set<string>;
   lives: Lives;
 }
@@ -30,18 +29,18 @@ export function usePhotoSuggestions({
   relativeSubfolderPath,
   selectedItems,
   items,
-  insights,
   dismissedKeys,
   lives,
 }: PhotoSuggestionsOptions): PhotoSuggestionsDTO {
+  const revision = useAIIndexRevision();
   const filePaths = selectedItems.map(({ filePath }) => filePath);
   const { answer } = useAnswer(
     "suggestPhotoDetails",
     filePaths.length > 0 ? { ruleID, relativeSubfolderPath, filePaths } : null,
     {
       change: useMemo(
-        () => [items, insights, dismissedKeys, lives],
-        [dismissedKeys, insights, items, lives],
+        () => [items, revision, dismissedKeys, lives],
+        [dismissedKeys, items, lives, revision],
       ),
       pauseMs: PAUSE_BETWEEN_PHOTOS_MS,
     },
@@ -51,14 +50,12 @@ export function usePhotoSuggestions({
     /** A refused suggestion leaves at once. */
     const open = <T extends { dismissKey: string }>(suggestion: T | null) =>
       suggestion && !dismissedKeys.has(suggestion.dismissKey) ? suggestion : null;
-    const rotation = open(found.rotation);
     return {
       ...found,
       date: open(found.date),
       textOnBack: open(found.textOnBack),
       caption: open(found.caption),
-      // A photo that was just turned needs nothing any more.
-      rotation: rotation && insights[rotation.filePath]?.suggestedRotationDeg ? rotation : null,
+      rotation: open(found.rotation),
     };
-  }, [answer, dismissedKeys, insights]);
+  }, [answer, dismissedKeys]);
 }

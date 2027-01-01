@@ -57,6 +57,11 @@ impl PlaceChoice {
         [&self.sublocation, &self.city, &self.state, &self.country]
     }
 
+    /// The most precise of its names.
+    pub fn closest_name(&self) -> Option<&str> {
+        self.fields().into_iter().flatten().next().map(String::as_str)
+    }
+
     fn is_empty(&self) -> bool {
         self.gps.is_none() && self.fields().iter().all(|field| field.is_none())
     }
