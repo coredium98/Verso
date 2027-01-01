@@ -177,6 +177,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         let photos = PhotosViewController(windowController: self, browser: browser)
         let content = MainContentController(photos: photos, page: page)
         self.content = content
+        photos.large.playingChanged = { [weak self] in self?.showContent() }
         let interface = NSSplitViewItem(viewController: content)
 
         let panel = NSHostingController(rootView: InspectorView(
@@ -221,8 +222,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     func apply(_ update: WindowUpdate) {
         let hadPhotos = showsPhotos
         model.apply(update)
-        window?.title = model.title.isEmpty ? "Verso" : model.title
-        window?.subtitle = model.subtitle
+        showTitle()
         if let source = model.photoSource { browser.open(source) }
         if let follows = update.followsPhotos {
             // It starts without any photo.
@@ -241,7 +241,19 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         toolbar.update(window?.toolbar)
     }
 
-    private var showsPhotos: Bool { model.showsPhotos && !model.isPhotoOpen }
+    private var showsPhotos: Bool { model.showsPhotos }
+
+    /// The folder, or the photo that fills its place.
+    private func showTitle() {
+        guard showsPhotos, let photo = browser.largePhoto else {
+            window?.title = model.title.isEmpty ? "Verso" : model.title
+            window?.subtitle = model.subtitle
+            return
+        }
+        let details = PhotoDescription(photo: photo, text: model.text)
+        window?.title = photo.filename
+        window?.subtitle = [details.date, details.shortPlace].compactMap { $0 }.joined(separator: " · ")
+    }
 
     /// The keys go to what appeared, unless a person is in the sidebar or in a field.
     private func moveKeys() {
@@ -260,13 +272,14 @@ final class WebWindowController: NSObject, NSWindowDelegate {
         content?.show(photos: showsPhotos)
         // The web interface has no narrow layout.
         split.splitViewItems[1].minimumThickness = showsPhotos ? 300 : 560
-        let isCollapsed = !showsPhotos || !model.showsPhotoInspector
+        let isCollapsed = !showsPhotos || !model.showsPhotoInspector || largePhoto?.state.isPlaying == true
         if inspectorItem.isCollapsed != isCollapsed { inspectorItem.isCollapsed = isCollapsed }
     }
 
     func toggleInspector() {
         guard model.showsPhotos else { return send(NativeMenuAction(.toggleInspector)) }
-        guard let inspectorItem, !model.isPhotoOpen else { return }
+        largePhoto?.play(false)
+        guard let inspectorItem else { return }
         model.showsPhotoInspector.toggle()
         UserDefaults.standard.set(!model.showsPhotoInspector, forKey: Self.inspectorKey)
         inspectorItem.animator().isCollapsed = !model.showsPhotoInspector
@@ -311,14 +324,18 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     private func follow(_ change: PhotoBrowser.Change) {
         switch change {
         case .photos: planPageUpdate()
-        case .details: break
+        case .details: showTitle()
         case .options: toolbar.update(window?.toolbar)
+        case .large:
+            showTitle()
+            toolbar.update(window?.toolbar)
         case .selection:
             let photos = browser.selectedPhotos
             let formats = Dictionary(photos.map { (URL(fileURLWithPath: $0.filePath).pathExtension.lowercased(), $0) }) {
                 first, _ in first
             }
             model.choosePhotos(photos.count, formats.values.map(\.filePath))
+            showTitle()
             planPageUpdate()
         }
     }
@@ -382,6 +399,7 @@ final class WebWindowController: NSObject, NSWindowDelegate {
             return send(NativeMenuAction(.photoAction, value: action.rawValue))
         }
         switch action {
+        case .open: browser.enlarge(!browser.isLarge)
         case .toggleFavorite: inspector.toggleFavorite()
         case .rotateLeft: inspector.rotate(degreesClockwise: 270)
         case .rotateRight: inspector.rotate(degreesClockwise: 90)
@@ -400,7 +418,33 @@ final class WebWindowController: NSObject, NSWindowDelegate {
     }
 
     func find() {
-        model.showsPhotos && isWindowOpen ? toolbar.beginSearch() : send(NativeMenuAction(.focusSubfolderSearch))
+        guard model.showsPhotos, isWindowOpen else { return send(NativeMenuAction(.focusSubfolderSearch)) }
+        browser.enlarge(false)
+        toolbar.beginSearch()
+    }
+
+    // MARK: - One photo in large
+
+    var largePhoto: LargePhotoController? { content?.photos.large }
+
+    var canResizePictures: Bool { model.showsPhotos && (browser.isLarge || browser.layout == .grid) }
+
+    func resizePictures(larger: Bool) {
+        guard canResizePictures else { return }
+        if browser.isLarge, let largePhoto {
+            largePhoto.stage.zoom(to: largePhoto.stage.zoom * (larger ? 1.5 : 1 / 1.5), isAnimated: true)
+        } else {
+            browser.resizeTiles(to: browser.tileSize + (larger ? 40 : -40))
+        }
+    }
+
+    /// Starts with the chosen photo, or with the first one.
+    func toggleSlideshow() {
+        guard let largePhoto else { return }
+        if largePhoto.state.isPlaying { return largePhoto.play(false) }
+        if browser.selection.isEmpty, let first = browser.shownPaths.first { browser.select([first]) }
+        browser.enlarge(true)
+        largePhoto.play(true)
     }
 
     func grantAccess() {

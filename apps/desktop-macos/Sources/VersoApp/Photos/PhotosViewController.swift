@@ -10,6 +10,9 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     private let browser: PhotoBrowser
     let grid: PhotoGrid
     let list: PhotoList
+    let large: LargePhotoController
+    /// The grid or the list.
+    private let photos = NSView()
     private var stopObserving: @MainActor () -> Void = {}
     private var searchBar: NSView?
     private var belowToolbar: NSLayoutConstraint?
@@ -22,7 +25,9 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         let text = { [unowned windowController] in windowController.model.text }
         grid = PhotoGrid(browser: browser, text: text)
         list = PhotoList(browser: browser, text: text)
+        large = LargePhotoController(browser: browser, model: windowController.model)
         super.init(nibName: nil, bundle: nil)
+        large.stage.gestures = self
         grid.collection.gestures = self
         list.table.gestures = self
         stopObserving = browser.changes.add { [weak self] in self?.follow($0) }.cancel
@@ -31,22 +36,25 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Made in code") }
 
-    func close() { stopObserving() }
+    func close() {
+        stopObserving()
+        large.close()
+    }
 
     override func loadView() {
         let model = windowController.model
         let root = FolderDropView()
         root.onFoldersDropped = { [weak self] in self?.windowController.addFolders($0) }
 
-        let photos = NSView()
+        addChild(large)
         let search = NSHostingView(rootView: PhotoSearchBar(browser: browser, model: model) { [weak self] in
             self?.askSearchName()
         })
-        let status = NSHostingView(rootView: PhotoStatusBar(browser: browser, model: model))
+        let status = NSHostingView(rootView: PhotoStatusBar(browser: browser, model: model, large: large.state))
         let empty = NSHostingView(rootView: NoPhotos(browser: browser, model: model) { [weak self] in
             self?.windowController.grantAccess()
         })
-        for view in [photos, empty, search, status] {
+        for view in [photos, large.view, empty, search, status] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -71,6 +79,10 @@ final class PhotosViewController: NSViewController, PhotoGestures {
             photos.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             photos.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             photos.bottomAnchor.constraint(equalTo: status.topAnchor),
+            large.view.topAnchor.constraint(equalTo: area.topAnchor),
+            large.view.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            large.view.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            large.view.bottomAnchor.constraint(equalTo: status.topAnchor),
             status.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             status.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             status.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -85,24 +97,42 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         view = root
         showOptions()
         showPhotos()
+        showLarge()
     }
 
     // MARK: - State
 
     private var isGrid: Bool { browser.layout == .grid }
     /// Where the keys go.
-    var photosView: NSView { isGrid ? grid.collection : list.table }
+    var photosView: NSView { browser.isLarge ? large.stage : isGrid ? grid.collection : list.table }
 
     private func follow(_ change: PhotoBrowser.Change) {
         guard isViewLoaded else { return }
         switch change {
-        case .photos: showPhotos()
-        case .details: isGrid ? grid.showDetails() : list.showDetails()
+        case .photos:
+            showPhotos()
+            large.update()
+        case .details:
+            isGrid ? grid.showDetails() : list.showDetails()
+            large.update()
         case let .selection(reveals):
             isGrid ? grid.showSelection(reveals: reveals) : list.showSelection(reveals: reveals)
             QuickLookController.shared.follow(browser.selectedPhotos.map(\.filePath))
+            large.update()
         case .options: showOptions()
+        case .large:
+            // A person who writes in the panel goes on.
+            let isFree = !(view.window?.firstResponder is NSText)
+            showLarge()
+            if isFree { view.window?.makeFirstResponder(photosView) }
         }
+    }
+
+    private func showLarge() {
+        large.view.isHidden = !browser.isLarge
+        photos.isHidden = browser.isLarge
+        showOptions()
+        large.update()
     }
 
     private func showPhotos() {
@@ -113,7 +143,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     }
 
     func showOptions() {
-        let isSearching = browser.search.isActive
+        let isSearching = browser.search.isActive && !browser.isLarge
         searchBar?.isHidden = !isSearching
         belowSearch?.isActive = false
         belowToolbar?.isActive = false
@@ -145,6 +175,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     func zoom(by factor: Double) { browser.resizeTiles(to: browser.tileSize * factor) }
 
     func menu(for event: NSEvent) -> NSMenu? {
+        if browser.isLarge { return windowController.photoMenu.contextMenu() }
         guard let path = isGrid ? grid.path(at: event) : list.path(at: event) else { return nil }
         view.window?.makeFirstResponder(photosView)
         if !browser.selection.contains(path) { browser.select([path], reveals: true) }
@@ -154,6 +185,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     func handle(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard modifiers.isEmpty, hasSelection, let key = event.charactersIgnoringModifiers else { return false }
+        if browser.isLarge, large.handle(event) { return true }
         switch key {
         case " ", "\r", "\u{3}":
             openLarge()
@@ -181,6 +213,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
             keys: photosView
         ) { [weak self] path in
             guard let self else { return nil }
+            if browser.isLarge { return large.stage.screenFrame }
             return isGrid ? grid.screenFrame(of: path) : list.screenFrame(of: path)
         }
     }

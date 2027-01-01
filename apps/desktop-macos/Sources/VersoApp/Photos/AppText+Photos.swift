@@ -39,6 +39,28 @@ extension AppText {
     var exportPhotos: String { text("Export Copies…", "Exporter des copies…") }
     var share: String { text("Share…", "Partager…") }
 
+    // One photo in large
+    var closePhoto: String { text("Back to Photos", "Revenir aux photos") }
+    var previousPhoto: String { text("Previous Photo", "Photo précédente") }
+    var nextPhoto: String { text("Next Photo", "Photo suivante") }
+    func position(_ position: Int, of count: Int) -> String {
+        let (number, all) = (position.formatted(.number.locale(locale)), count.formatted(.number.locale(locale)))
+        return text("\(number) of \(all)", "\(number) sur \(all)")
+    }
+    var photoZoom: String { text("Zoom of the photo", "Zoom de la photo") }
+    var playSlideshow: String { text("Play Slideshow", "Lancer le diaporama") }
+    var stopSlideshow: String { text("Stop Slideshow", "Arrêter le diaporama") }
+    var showFaceNames: String { text("Show Face Names", "Afficher les noms des visages") }
+    var photoInCloud: String {
+        text("This photo is in iCloud. This is a small version.", "Cette photo est dans iCloud. En voici une petite version.")
+    }
+    var cannotPlayVideo: String {
+        text(
+            "macOS cannot play this video. Open it with another app from the Photo menu.",
+            "macOS ne peut pas lire cette vidéo. Ouvrez-la avec une autre app depuis le menu Photo."
+        )
+    }
+
     // Layout and order
     var layout: String { text("Layout", "Disposition") }
     var asGrid: String { text("as Grid", "Par grille") }

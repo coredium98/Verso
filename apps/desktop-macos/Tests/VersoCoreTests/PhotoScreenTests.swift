@@ -26,9 +26,10 @@ struct PhotoScreenTests {
         }
     }
 
-    /// `withPage` also runs the web interface, which still shows the large view and the dialogs.
+    /// `withPage` also runs the web interface, which still shows the dialogs.
     private func withArchive(
-        _ files: [String], withPage: Bool = false, _ body: (Archive) async throws -> Void
+        _ files: [String], picture: CGImage = TestPicture.grid(cell: 16), withPage: Bool = false,
+        _ body: (Archive) async throws -> Void
     ) async throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("VersoPhotos-\(UUID().uuidString)", isDirectory: true)
@@ -39,7 +40,7 @@ struct PhotoScreenTests {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try TestPicture.write(TestPicture.grid(cell: 16), to: url)
+            try TestPicture.write(picture, to: url)
         }
         let support = base.appendingPathComponent("Support")
         let daemon = DaemonController(directory: support)
@@ -450,16 +451,140 @@ struct PhotoScreenTests {
         }
     }
 
-    @Test("The large view of the web interface shares the photos and the texts of the window")
+    @Test("A photo opens in large in the place of the others, with its panel beside it")
+    func opensLarge() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
+            let controller = archive.controller, browser = archive.browser
+            let window = try #require(controller.window)
+            let grid = try #require(find(PhotoCollectionView.self, in: window.contentView))
+            let stage = try #require(find(PhotoStage.self, in: window.contentView))
+            let back = { window.toolbar?.items.first { $0.itemIdentifier.rawValue == "back" } }
+            let folderTitle = window.title
+            #expect(stage.isHiddenOrHasHiddenAncestor)
+            #expect(back()?.isNavigational == true)
+
+            window.makeFirstResponder(grid)
+            browser.select([archive.path("b.jpg"), archive.path("a.jpg")])
+            try press(" ", in: grid)
+            #expect(browser.largePhoto?.filename == "a.jpg")
+            #expect(browser.selection.count == 1, "Only the photo on the screen can be changed")
+            #expect(grid.isHiddenOrHasHiddenAncestor && !stage.isHiddenOrHasHiddenAncestor)
+            #expect(window.firstResponder === stage)
+            #expect(window.title == "a.jpg")
+            #expect(archive.inspector.single?.filename == "a.jpg")
+            try await until { stage.hasPicture }
+
+            let right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+            let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+            try press(left, in: stage)
+            #expect(browser.largePhoto?.filename == "a.jpg", "Nothing comes before the first one")
+            try press(right, in: stage)
+            #expect(browser.selection == [archive.path("b.jpg")])
+            #expect(stage.accessibilityLabel()?.contains("b.jpg") == true)
+
+            // The stars and the zoom share the key 0.
+            try press("4", in: stage)
+            try await until { browser.largePhoto?.rating == 4 }
+            controller.resizePictures(larger: true)
+            stage.zoom(to: 2)
+            #expect(stage.zoom == 2)
+            try press("0", in: stage)
+            #expect(stage.zoom == 1)
+            #expect(browser.largePhoto?.rating == 4)
+
+            try press("\u{1b}", in: stage)
+            #expect(!browser.isLarge)
+            #expect(browser.selection == [archive.path("b.jpg")])
+            #expect(window.firstResponder === grid)
+            #expect(window.title == folderTitle)
+
+            controller.run(.open)
+            controller.find()
+            #expect(!browser.isLarge, "A search shows its photos")
+        }
+    }
+
+    @Test("The open photo stays when it leaves the filter, and another one takes its place when it is moved")
+    func keepsOpenPhoto() async throws {
+        try await withArchive(["B/1.jpg", "B/2.jpg", "B/3.jpg"]) { archive in
+            let controller = archive.controller, browser = archive.browser
+            controller.selectFolder("\(archive.ruleID)/B")
+            try await until { archive.names == ["1.jpg", "2.jpg", "3.jpg"] }
+            browser.filter(by: .missingDate)
+            let first = archive.path("B/1.jpg"), second = archive.path("B/2.jpg")
+            browser.select([second])
+            controller.run(.open)
+
+            archive.inspector.typedDate = "1985"
+            try await until { archive.inspector.canApply }
+            await archive.inspector.apply(thenNext: false)
+            try await until { browser.counts.missingDate == 2 }
+            #expect(browser.largePhoto?.filePath == second)
+            #expect(archive.names == ["1.jpg", "2.jpg", "3.jpg"])
+            browser.enlarge(false)
+            try await until { archive.names == ["1.jpg", "3.jpg"] }
+
+            struct Move: Encodable, Sendable {
+                let ruleID: String
+                let filePaths: [String]
+                let relativePath: String
+            }
+            browser.select([first])
+            controller.run(.open)
+            await archive.daemon.folders.change(
+                "movePhotos", Move(ruleID: archive.ruleID, filePaths: [first], relativePath: "")
+            )
+            try await until { browser.largePhoto?.filename == "3.jpg" }
+            controller.selectFolder(archive.ruleID)
+            #expect(!browser.isLarge)
+        }
+    }
+
+    @Test("An enlarged photo is read again with more details")
+    func sharpensPicture() async throws {
+        try await withArchive(["scan.jpg"], picture: TestPicture.stripes(width: 6000)) { archive in
+            let stage = try #require(find(PhotoStage.self, in: archive.controller.window?.contentView))
+            archive.browser.select([archive.path("scan.jpg")])
+            archive.controller.run(.open)
+            try await until { stage.shownPixels >= 1200 }
+            let pixels = stage.shownPixels
+            #expect(pixels < 4000)
+            stage.zoom(to: stage.largestZoom)
+            try await until { stage.shownPixels == 6000 }
+            #expect(stage.zoom == stage.largestZoom, "The picture changes without moving")
+        }
+    }
+
+    @Test("The slideshow goes from picture to picture, without the panel")
+    func playsSlideshow() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let controller = archive.controller, browser = archive.browser
+            let split = try #require(controller.window?.contentViewController as? NSSplitViewController)
+            let panel = try #require(split.splitViewItems.last)
+            let wasHidden = panel.isCollapsed
+            controller.toggleSlideshow()
+            let large = try #require(controller.largePhoto)
+            #expect(large.state.isPlaying)
+            #expect(browser.largePhoto?.filename == "a.jpg")
+            #expect(panel.isCollapsed)
+            try await until { browser.largePhoto?.filename == "b.jpg" }
+            browser.showNextPicture()
+            #expect(browser.largePhoto?.filename == "a.jpg", "The first one comes back after the last one")
+
+            try press("\u{1b}", in: large.stage)
+            #expect(!large.state.isPlaying)
+            #expect(browser.isLarge, "The photo stays open")
+            #expect(panel.isCollapsed == wasHidden)
+        }
+    }
+
+    @Test("The dialogs of the web interface work on the photo of the window")
     func worksWithPage() async throws {
         try await withArchive(["a.jpg", "b.jpg"], withPage: true) { archive in
             let controller = archive.controller, browser = archive.browser
             let page = try #require(controller.webView)
             let a = archive.path("a.jpg"), b = archive.path("b.jpg")
             browser.select([a])
-            archive.inspector.typedCaption = "At the lake."
-            #expect(try await !isTrue("document.querySelector('.studio-tile, .studio-editor-form')", in: page), "Only shown once")
-
             let grid = try #require(find(PhotoCollectionView.self, in: controller.window?.contentView))
             try press("4", in: grid)
             try await until { browser.photo(a)?.rating == 4 }
@@ -468,22 +593,22 @@ struct PhotoScreenTests {
             try await until { controller.model.notice != nil }
 
             try press(" ", in: grid)
-            try await until { controller.model.isPhotoOpen }
-            let caption = "[...document.querySelectorAll('textarea')].some((field) => field.value === 'At the lake.')"
-            for _ in 0..<100 where try await !isTrue(caption, in: page) {
+            browser.step(1)
+            #expect(browser.selection == [b])
+            #expect(
+                try await !isTrue("document.querySelector('.studio-tile, .studio-editor-form, .loupe-shell')", in: page),
+                "Only shown once"
+            )
+            // The page hears the choice a moment later.
+            try await Task.sleep(for: .milliseconds(200))
+            controller.run(.rename)
+            try await until { controller.window?.attachedSheet != nil }
+            let sheet = try #require(find(WKWebView.self, in: controller.window?.attachedSheet?.contentView))
+            let name = "[...document.querySelectorAll('input')].some((field) => field.value.startsWith('b'))"
+            for _ in 0..<100 where try await !isTrue(name, in: sheet) {
                 try await Task.sleep(for: .milliseconds(50))
             }
-            #expect(try await isTrue(caption, in: page))
-            #expect(grid.isHiddenOrHasHiddenAncestor)
-            func key(_ name: String) -> String {
-                "window.dispatchEvent(new KeyboardEvent('keydown', { key: '\(name)', bubbles: true })) || true"
-            }
-            // The arrows of the large view choose the photo in the grid too.
-            #expect(try await isTrue(key("ArrowRight"), in: page))
-            try await until { browser.selection == [b] }
-            #expect(try await isTrue(key("Escape"), in: page))
-            try await until { !controller.model.isPhotoOpen }
-            #expect(!grid.isHiddenOrHasHiddenAncestor)
+            #expect(try await isTrue(name, in: sheet))
         }
     }
 }

@@ -60,27 +60,27 @@ struct PhotoSearchBar: View {
 struct PhotoStatusBar: View {
     let browser: PhotoBrowser
     let model: WindowModel
+    let large: LargePhotoState
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(count).monospacedDigit().foregroundStyle(.secondary)
+            Text(count).monospacedDigit().foregroundStyle(.secondary).fixedSize()
             Text(model.notice ?? "")
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(model.notice ?? "")
                 .frame(maxWidth: .infinity)
-            if browser.layout == .grid {
-                Slider(value: size, in: PhotoBrowser.tileSizes) {
-                    Text(model.text.pictureSize)
-                } minimumValueLabel: {
-                    Image(symbol: .photo).imageScale(.small)
-                } maximumValueLabel: {
-                    Image(symbol: .photo).imageScale(.large)
-                }
-                .labelsHidden()
-                .controlSize(.mini)
-                .frame(width: 130)
-                .help(model.text.pictureSize)
+            if browser.isLarge {
+                let action = large.isPlaying ? model.text.stopSlideshow : model.text.playSlideshow
+                Button(action, symbol: large.isPlaying ? .pauseFill : .playFill) { large.play(!large.isPlaying) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .disabled(!large.canPlay)
+                    .help(action)
+                sizeSlider(zoom, in: 0...max(1, log2(large.largestZoom)), model.text.photoZoom)
+                    .disabled(large.isPlaying)
+            } else if browser.layout == .grid {
+                sizeSlider(size, in: PhotoBrowser.tileSizes, model.text.pictureSize)
             }
         }
         .font(.callout)
@@ -89,12 +89,34 @@ struct PhotoStatusBar: View {
         .overlay(alignment: .top) { Divider() }
     }
 
+    private func sizeSlider(_ value: Binding<Double>, in range: ClosedRange<Double>, _ title: String) -> some View {
+        Slider(value: value, in: range) {
+            Text(title)
+        } minimumValueLabel: {
+            Image(symbol: .photo).imageScale(.small)
+        } maximumValueLabel: {
+            Image(symbol: .photo).imageScale(.large)
+        }
+        .labelsHidden()
+        .controlSize(.mini)
+        .frame(width: 130)
+        .help(title)
+    }
+
+    /// Each step of the slider enlarges as much as the one before.
+    private var zoom: Binding<Double> {
+        Binding { log2(max(1, large.zoom)) } set: { large.zoomTo(exp2($0)) }
+    }
+
     private var size: Binding<Double> {
         Binding { browser.tileSize } set: { browser.resizeTiles(to: $0) }
     }
 
     private var count: String {
         let shown = browser.shownPaths.count
+        if let photo = browser.largePhoto, let position = browser.shownPaths.firstIndex(of: photo.filePath) {
+            return model.text.position(position + 1, of: shown)
+        }
         if !browser.selection.isEmpty { return model.text.selectedCount(browser.selection.count, of: shown) }
         return shown == browser.counts.all
             ? model.text.photoCount(shown)

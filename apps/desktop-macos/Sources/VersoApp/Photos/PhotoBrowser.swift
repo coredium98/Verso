@@ -32,6 +32,8 @@ final class PhotoBrowser {
         case selection(reveals: Bool)
         /// The layout, the size, the search or the order.
         case options
+        /// One photo fills the place of the others, or they are back.
+        case large
     }
 
     static let tileSizes = 100.0...300.0
@@ -41,6 +43,8 @@ final class PhotoBrowser {
     private(set) var sections: [PhotoView.Section] = []
     private(set) var counts = PhotoView.Counts()
     private(set) var selection: Set<String> = []
+    /// The chosen photo fills the place of the others.
+    private(set) var isLarge = false
     private(set) var search = PhotoSearch()
     /// The search also looks around the open subfolder.
     private(set) var searchesWholeFolder = false
@@ -125,6 +129,10 @@ final class PhotoBrowser {
 
     func open(_ next: Source) {
         guard next != source else { return }
+        if isLarge {
+            isLarge = false
+            changes.send(.large)
+        }
         // The filter helps to go through the folders one after the other.
         let filter = source?.isAlbum == false && !next.isAlbum ? search.filter : .all
         source = next
@@ -239,10 +247,12 @@ final class PhotoBrowser {
 
     private func show(_ view: PhotoView) {
         counts = view.counts
-        let known = view.sections.compactMap { section -> PhotoView.Section? in
-            var section = section
-            section.filePaths.removeAll { items[$0] == nil }
-            return section.filePaths.isEmpty ? nil : section
+        let before = shownPaths
+        var known = present(view.sections)
+        if isLarge {
+            // A date that is saved must not take the open photo out of a list of photos without a date.
+            let listed = present(sections)
+            if Set(known.flatMap(\.filePaths)).isSubset(of: listed.flatMap(\.filePaths)) { known = listed }
         }
         let isSame = known == sections
         if !isSame {
@@ -256,9 +266,20 @@ final class PhotoBrowser {
             select(awaited, reveals: true)
             // Also when none was found: whoever chose them must know.
             changes.send(.selection(reveals: false))
+        } else if isLarge, selection.isDisjoint(with: shownPaths), let next = neighbor(in: before) {
+            select([next], reveals: true)
         } else if !selection.isEmpty {
             // A photo that left the screen must not be changed by mistake.
             select(selection)
+        }
+    }
+
+    /// Without the files that are gone.
+    private func present(_ sections: [PhotoView.Section]) -> [PhotoView.Section] {
+        sections.compactMap { section in
+            var section = section
+            section.filePaths.removeAll { items[$0] == nil }
+            return section.filePaths.isEmpty ? nil : section
         }
     }
 
@@ -266,10 +287,12 @@ final class PhotoBrowser {
 
     func select(_ paths: Set<String>, reveals: Bool = false) {
         awaited = []
-        let shown = paths.isEmpty ? [] : paths.intersection(shownPaths)
+        var shown = paths.isEmpty ? [] : paths.intersection(shownPaths)
+        if isLarge, shown.count > 1, let first = shownPaths.first(where: shown.contains) { shown = [first] }
         guard shown != selection else { return }
         selection = shown
         changes.send(.selection(reveals: reveals))
+        if isLarge, shown.isEmpty { enlarge(false) }
     }
 
     func selectAll() { select(Set(shownPaths)) }
@@ -279,6 +302,52 @@ final class PhotoBrowser {
         guard !paths.isSubset(of: shownPaths) else { return select(paths, reveals: true) }
         awaited = paths
         reload()
+    }
+
+    // MARK: - One photo in large
+
+    var largePhoto: MediaMetadataSummary? { isLarge ? selectedPhotos.first : nil }
+
+    /// A slideshow needs more than one.
+    var hasManyPictures: Bool {
+        shownPaths.lazy.filter { self.items[$0]?.mediaKind == .photo }.prefix(2).count == 2
+    }
+
+    func enlarge(_ isLarge: Bool) {
+        guard isLarge != self.isLarge else { return }
+        let first = selectedPhotos.first
+        guard !isLarge || first != nil else { return }
+        self.isLarge = isLarge
+        changes.send(.large)
+        if isLarge, let first {
+            select([first.filePath])
+        } else {
+            changes.send(.selection(reveals: true))
+            // What was saved in the meantime can change the list.
+            refresh()
+        }
+    }
+
+    /// Opens the photo before or after this one.
+    func step(_ offset: Int) {
+        guard let path = largePhoto?.filePath, let position = shownPaths.firstIndex(of: path),
+              shownPaths.indices.contains(position + offset) else { return }
+        select([shownPaths[position + offset]], reveals: true)
+    }
+
+    /// After the last one, the first one comes back.
+    func showNextPicture() {
+        guard let path = largePhoto?.filePath, let position = shownPaths.firstIndex(of: path) else { return }
+        let others = shownPaths[(position + 1)...] + shownPaths[..<position]
+        guard let next = others.first(where: { items[$0]?.mediaKind == .photo }) else { return }
+        select([next], reveals: true)
+    }
+
+    /// The photo that takes the place of the open one, when that one left.
+    private func neighbor(in paths: [String]) -> String? {
+        guard let position = paths.firstIndex(where: selection.contains) else { return nil }
+        let isHere = { (path: String) in self.items[path] != nil }
+        return paths[(position + 1)...].first(where: isHere) ?? paths[..<position].last(where: isHere)
     }
 
     // MARK: - Options

@@ -84,6 +84,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = item.representedObject as? PhotoAction else { return false }
+        if action == .open { item.title = windowController.browser.isLarge ? text.closePhoto : text.openPhoto }
         if action == .toggleFavorite {
             item.title = windowController.areFavorites ? text.removeFavorite : text.toggleFavorite
         }
@@ -133,7 +134,7 @@ final class PhotoOptionsMenu: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let text = windowController.model.text
-        let isAvailable = windowController.model.showsPhotos
+        let isAvailable = windowController.model.showsPhotos && !browser.isLarge
         menu.removeAllItems()
         menu.autoenablesItems = false
         menu.addItem(.sectionHeader(title: text.filterPhotos))

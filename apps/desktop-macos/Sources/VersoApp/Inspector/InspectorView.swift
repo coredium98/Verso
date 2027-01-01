@@ -51,7 +51,7 @@ private struct PictureHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let photo = inspector.single {
+            if let photo = inspector.single, !inspector.isBesideLargePhoto {
                 Button { run(.open) } label: {
                     PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: Self.side * 1.4, mode: .fit)
                         .frame(maxWidth: .infinity, minHeight: 90, maxHeight: 200)
@@ -68,10 +68,12 @@ private struct PictureHeader: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                 Spacer(minLength: 4)
-                Button(action: inspector.deselect) { Image(symbol: .xmarkCircleFill).foregroundStyle(.secondary) }
-                    .buttonStyle(.borderless)
-                    .help(text.deselect)
-                    .accessibilityLabel(text.deselect)
+                if !inspector.isBesideLargePhoto {
+                    Button(action: inspector.deselect) { Image(symbol: .xmarkCircleFill).foregroundStyle(.secondary) }
+                        .buttonStyle(.borderless)
+                        .help(text.deselect)
+                        .accessibilityLabel(text.deselect)
+                }
             }
             if let details { Text(details).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
             if !inspector.pictures.isEmpty {

@@ -27,20 +27,27 @@ public enum ThumbnailEncoder {
             }
         }
 
-        if cgImage == nil {
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-                kCGImageSourceShouldCache: false,
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        }
-
-        guard let finalImage = cgImage else {
+        guard let finalImage = cgImage ?? picture(from: source, maxPixelSize: maxPixelSize) else {
             return nil
         }
         return encodeJPEG(cgImage: finalImage, maxPixelSize: maxPixelSize)
+    }
+
+    /// The picture itself, upright and ready to draw.
+    public static func picture(forFilePath filePath: String, maxPixelSize: Int) -> CGImage? {
+        CGImageSourceCreateWithURL(URL(fileURLWithPath: filePath) as CFURL, nil).flatMap {
+            picture(from: $0, maxPixelSize: maxPixelSize)
+        }
+    }
+
+    private static func picture(from source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCache: false,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     public static func encodeJPEG(cgImage: CGImage, maxPixelSize: Int) -> Data? {

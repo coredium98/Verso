@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.46.0] - 2026-12-31
+
+### Added
+
+- **On a Mac, one photo in large is now shown by macOS itself**, no longer by a web page. It takes the place of the other photos, and the same panel stays beside it.
+  - Two fingers on the trackpad enlarge the photo and go to the next one. The bar below has the zoom, and Verso reads more details of the file when a photo is enlarged.
+  - Videos play in the window.
+  - The title of the window gives the name, the date and the place of the photo. Without the panel, its story is below it.
+  - The View menu can hide the names on the faces and play the slideshow, which keeps the screen on.
+
+### Changed
+
+- When the open photo is moved or put in the trash, the next one takes its place.
+
 ## [1.45.0] - 2026-12-31
 
 ### Added

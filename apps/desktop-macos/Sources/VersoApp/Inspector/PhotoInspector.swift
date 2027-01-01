@@ -101,6 +101,7 @@ final class PhotoInspector {
 
     var paths: [String] { photos.map(\.filePath) }
     var single: MediaMetadataSummary? { photos.count == 1 ? photos[0] : nil }
+    var isBesideLargePhoto: Bool { browser.isLarge }
     var pictures: [MediaMetadataSummary] { photos.filter { $0.mediaKind == .photo } }
     /// The stars that all the pictures have, or none.
     var stars: Int {
@@ -124,7 +125,7 @@ final class PhotoInspector {
         case .photos, .details:
             guard browser.selectedPhotos != photos else { break }
             choosePhotos()
-        case .options: break
+        case .options, .large: break
         }
         faces.choose(browser.source?.isAlbum == false ? browser.source?.ruleID : nil, subfolder: browser.openSubfolder)
     }
