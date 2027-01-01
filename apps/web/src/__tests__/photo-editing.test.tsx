@@ -12,9 +12,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
 import { ContextMenu } from "../components/ContextMenu";
 import { PhotoLoupeModal } from "../components/PhotoLoupeModal";
+import { describeSelection } from "../components/studio/currentDetails";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
+import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
+import { useToldStory } from "../hooks/useToldStory";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import type { AlbumDTO, AppSnapshot, MediaMetadataDTO } from "../types/domain";
@@ -588,6 +591,45 @@ describe("photos as files", () => {
     expect((await archive.call("getPhotoVoice", { filePath })).path).toBeNull();
     await archive.call("undoLatestBatch", {});
     expect((await archive.call("getPhotoVoice", { filePath })).path).toMatch(/a\.m4a$/);
+  });
+
+  it("says why it cannot listen, and can try again", async () => {
+    await open(["1978/a.jpg"]);
+    const errors = await renderStudio();
+    await selectPhoto("a.jpg");
+    // Only the Windows app listens by itself: the engine of this test refuses, as without a microphone.
+    fireEvent.click(await screen.findByRole("button", { name: t.voiceTellButton }));
+    await waitFor(() => expect(errors).toHaveLength(1));
+    const button = screen.getByRole("button", { name: t.voiceTellButton });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect((await archive.call("finishStory", {})).transcript).toBe("");
+  });
+
+  it("completes what the photo already says with a story, and never replaces it alone", async () => {
+    await open(["1978/a.jpg"]);
+    await archive.write("1978/a.jpg", {
+      caption: "Noël chez Mamie",
+      people: ["Rose"],
+      exifDateString: "1985:12:25 00:00:00",
+    });
+    const photo = await archive.photo("1978/a.jpg");
+    const [paths, items] = [[photo.filePath], [photo]];
+    const { result } = renderHook(() => {
+      const draft = usePhotoDraft("fr", paths, items);
+      return { draft, told: useToldStory(draft, describeSelection(items, "fr", t), ["Rose"]) };
+    });
+    await act(() => result.current.told.fill("C'était en juillet 1978 à Montréal avec Paul"));
+
+    const { draft, told } = result.current;
+    expect(draft.caption).toBe("Noël chez Mamie. C'était en juillet 1978 à Montréal avec Paul");
+    expect(draft.people).toBe("Rose, Paul");
+    expect(draft.place.chosen?.city).toBe("Montréal");
+    // The photo has another date: the person decides.
+    expect(draft.date).toBe("");
+    expect(told.choices).toMatchObject({ date: "Juillet 1978", place: null });
+
+    act(() => draft.clear());
+    expect(result.current.told.choices).toBeNull();
   });
 
   it("sorts by date, with the photos without a date at the end", async () => {

@@ -739,6 +739,31 @@ export interface DateEstimateDTO {
   signs: SeasonSign[];
 }
 
+/** What the person said so far. */
+export interface StoryProgressDTO {
+  transcript: string;
+  /** False once the microphone stopped by itself. */
+  isListening: boolean;
+}
+
+export interface ToldStoryDTO {
+  transcript: string;
+  isVoiceKept: boolean;
+}
+
+/** What a person says about a photo, sorted into its fields. */
+export interface SpokenStoryDTO {
+  storyText: string;
+  dateText: string | null;
+  /** The place that was said, when Verso knows its town. */
+  place: PlaceSuggestionDTO | null;
+  placeText: string | null;
+  /** Also the people that the photo already had, when someone was named. */
+  people: string[];
+  /** The caption that the photo already had, with what the story adds. */
+  completedCaption: string | null;
+}
+
 /** The recording beside a photo. */
 export interface PhotoVoiceDTO {
   path: string | null;

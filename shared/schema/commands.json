@@ -113,7 +113,15 @@
     "planDuplicateMerges",
     "mergeDuplicates",
     "listPhotoApps",
-    "openPhotosWith"
+    "openPhotosWith",
+    "startStory",
+    "finishStory",
+    "readStory"
   ],
-  "events": ["snapshotUpdated", "mediaBatchUpdated", "aiIndexProgressUpdated"]
+  "events": [
+    "snapshotUpdated",
+    "mediaBatchUpdated",
+    "aiIndexProgressUpdated",
+    "storyProgressUpdated"
+  ]
 }

@@ -85,37 +85,58 @@ function lookAt(pid) {
   return JSON.parse(execFileSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" }));
 }
 
-/** The page of the window, or nothing while it opens. */
+/** The page of the window, or nothing while it opens: at first, it is empty and cannot reach Verso. */
 async function findPage() {
   const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`).catch(() => undefined);
   if (!response?.ok) return undefined;
-  return (await response.json()).find(({ type }) => type === "page");
+  const page = (await response.json()).find(({ type }) => type === "page");
+  const isReady = `document.readyState === "complete" && "__TAURI_INTERNALS__" in window`;
+  return page && (await inWindow(page, isReady)) ? page : undefined;
 }
 
-/** Clicks a link to this page in the window, as the button of a new version does. */
-async function clickLink(url, page) {
+/** Runs this in the window, and gives back what it answers. */
+async function inWindow(page, expression) {
   const socket = new WebSocket(page.webSocketDebuggerUrl);
-  const expression = `(() => {
-    const link = document.createElement("a");
-    Object.assign(link, { href: ${JSON.stringify(url)}, target: "_blank", rel: "noreferrer" });
-    document.body.append(link);
-    link.click();
-    link.remove();
-  })()`;
-  await new Promise((resolve, reject) => {
+  const params = { expression, userGesture: true, awaitPromise: true, returnByValue: true };
+  const answer = await new Promise((resolve, reject) => {
     socket.onerror = () => reject(new Error("The window does not answer"));
     socket.onopen = () =>
-      socket.send(
-        JSON.stringify({
-          id: 1,
-          method: "Runtime.evaluate",
-          params: { expression, userGesture: true },
-        }),
-      );
-    socket.onmessage = resolve;
+      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params }));
+    socket.onmessage = ({ data }) => resolve(JSON.parse(data));
   });
   socket.close();
+  return answer.result?.result?.value;
 }
+
+/** Clicks a link to this page, as the button of a new version does. */
+const clickLink = (url, page) =>
+  inWindow(
+    page,
+    `(() => {
+      const link = document.createElement("a");
+      Object.assign(link, { href: ${JSON.stringify(url)}, target: "_blank", rel: "noreferrer" });
+      document.body.append(link);
+      link.click();
+      link.remove();
+    })()`,
+  );
+
+/** Starts to listen, then stops. Without a microphone, only its absence may be the problem. */
+const startStory = (page) =>
+  inWindow(
+    page,
+    `(async () => {
+      const ask = (command, payload) =>
+        window.__TAURI_INTERNALS__.invoke("verso_ipc", { command, payload });
+      try {
+        await ask("startStory", { filePath: null, names: [] });
+        await ask("finishStory", {});
+        return "micro";
+      } catch (error) {
+        return String(error);
+      }
+    })()`,
+  );
 
 /** The browsers that were started with this address. */
 function browsersAt(url) {
@@ -190,7 +211,11 @@ try {
       }
     }
     console.log("Its libraries are its own copies:", LIBRARIES.join(", "));
-    await clickLink(RELEASES_PAGE, await waitFor("the page of the window", findPage, isRunning));
+    const page = await waitFor("the page of the window", findPage, isRunning);
+    const story = await startStory(page);
+    if (!/micro/i.test(story)) throw new Error(`The dictation does not start: ${story}`);
+    console.log("The dictation has its models:", story);
+    await clickLink(RELEASES_PAGE, page);
     const browser = await waitFor("the browser", () => browsersAt(RELEASES_PAGE), isRunning);
     console.log("A link to a new version opens the browser:", browser.split(/\s+/)[0]);
   }

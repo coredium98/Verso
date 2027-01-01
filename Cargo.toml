@@ -1,9 +1,10 @@
 [workspace]
 members = ["crates/verso-core", "crates/verso-ffi", "apps/desktop-tauri"]
+exclude = ["third-party/tinyasr"]
 resolver = "2"
 
 [workspace.package]
-version = "1.54.0"
+version = "1.55.0"
 edition = "2021"
 license = "MIT"
 
@@ -11,3 +12,7 @@ license = "MIT"
 codegen-units = 1
 lto = "thin"
 strip = "symbols"
+
+# Too slow to follow a person without it.
+[profile.dev.package.tinyasr]
+opt-level = 3

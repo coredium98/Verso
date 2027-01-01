@@ -10,7 +10,7 @@ mod typed_date;
 
 pub use date_problem::{date_problem, DateProblem};
 pub use shared_date::{shared_date, SharedDate};
-pub use story::SpokenStory;
+pub use story::{KnownDetails, SpokenStory};
 pub use typed_date::{DatePrecision, TypedDate};
 
 use crate::calendar::known_day;

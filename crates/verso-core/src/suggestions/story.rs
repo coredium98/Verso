@@ -7,7 +7,7 @@ use super::typed_date::TypedDate;
 use crate::known_places::town_named;
 use crate::naming::search_key;
 use crate::places::PlaceSuggestionDTO;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -18,7 +18,18 @@ pub struct SpokenStory {
     /// The place that was said, when Verso knows its town.
     pub place: Option<PlaceSuggestionDTO>,
     pub place_text: Option<String>,
+    /// Who was named. With people that the photo already had, those come first: saving replaces the list.
     pub people: Vec<String>,
+    /// The caption that the photo already had, with what the story adds to it.
+    pub completed_caption: Option<String>,
+}
+
+/// What a photo already says, before its story is told.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KnownDetails {
+    pub people: Vec<String>,
+    pub caption: String,
 }
 
 /// A word with a capital, as in a name.
@@ -37,8 +48,38 @@ impl SpokenStory {
         }
         let people = people_in(&story_text, known_people);
         let (place, place_text) = place_in(&story_text, &people);
-        Self { date_text: date_in(&story_text, language), place, place_text, people, story_text }
+        let date_text = date_in(&story_text, language);
+        Self { date_text, place, place_text, people, story_text, completed_caption: None }
     }
+
+    /// Keeps what the photo already says, and adds the story to it.
+    pub fn completing(mut self, known: &KnownDetails) -> Self {
+        if self.story_text.is_empty() {
+            return self;
+        }
+        if !self.people.is_empty() {
+            let mut seen = HashSet::new();
+            let everyone = known.people.iter().cloned().chain(self.people).filter(|name| !name.trim().is_empty());
+            self.people = everyone.filter(|name| seen.insert(search_key(name.trim()))).collect();
+        }
+        self.completed_caption = completed(known.caption.trim(), &self.story_text);
+        self
+    }
+}
+
+/// `None` when the story says all that the caption said.
+fn completed(caption: &str, story: &str) -> Option<String> {
+    let known = words(caption);
+    if caption.is_empty() || words(story).contains(&known) {
+        return None;
+    }
+    let sentences = pattern!(r"[^.!?…]+(?:[.!?…]+|$)").find_iter(story).map(|sentence| sentence.as_str().trim());
+    let new: Vec<&str> = sentences.filter(|sentence| !known.contains(&words(sentence))).collect();
+    if new.is_empty() {
+        return Some(caption.to_string());
+    }
+    let end = if caption.ends_with(['.', '!', '?', '…', '»', '"']) { "" } else { "." };
+    Some(format!("{caption}{end} {}", new.join(" ")))
 }
 
 /// The most precise date comes first.
@@ -62,12 +103,14 @@ fn date_in(story: &str, language: &str) -> Option<String> {
     })
 }
 
+/// The plain words between spaces, so a name or a sentence is only found whole.
+fn words(text: &str) -> String {
+    let key = search_key(text);
+    let words: Vec<&str> = key.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    format!(" {} ", words.join(" "))
+}
+
 fn people_in(story: &str, known_people: &[String]) -> Vec<String> {
-    let words = |text: &str| {
-        let key = search_key(text);
-        let words: Vec<&str> = key.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
-        format!(" {} ", words.join(" "))
-    };
     let said = words(story);
     let known = known_people.iter().map(|name| name.trim());
     let known = known.filter(|name| name.chars().count() >= 2 && said.contains(&words(name)));
@@ -192,5 +235,31 @@ mod tests {
         assert_eq!((story.place, story.place_text.as_deref()), (None, Some("Tante Rose")));
         assert_eq!(read("Une belle journée", &[]).place_text, None);
         assert_eq!(read("  ", &["Papa"]), SpokenStory::default());
+    }
+
+    #[test]
+    fn completes_what_the_photo_already_says() {
+        let about = |caption: &str, people: &[&str], said: &str| {
+            let story = read(said, people);
+            let people = people.iter().map(|name| name.to_string()).collect();
+            story.completing(&KnownDetails { people, caption: caption.into() })
+        };
+        // Saving replaces the list of people: nobody who was there can leave it.
+        let story = about("Noël chez Mamie", &["Marie", "Léo"], "C'était avec Léo et Paul. Il neigeait.");
+        assert_eq!(story.people, ["Marie", "Léo", "Paul"]);
+        assert_eq!(
+            story.completed_caption.as_deref(),
+            Some("Noël chez Mamie. C'était avec Léo et Paul. Il neigeait.")
+        );
+        // What is already written is not written twice.
+        let story = about("Il neigeait.", &["Marie"], "Il neigeait. On a mangé dehors.");
+        assert_eq!(story.completed_caption, None);
+        let story = about("Noël. Il neigeait fort.", &["Marie"], "Il neigeait fort. On a mangé dehors.");
+        assert_eq!(story.completed_caption.as_deref(), Some("Noël. Il neigeait fort. On a mangé dehors."));
+        // Nobody was named: the list of the photo does not change.
+        assert!(story.people.is_empty());
+        assert_eq!(about("Noël. Il neigeait.", &[], "Il neigeait").completed_caption.as_deref(), Some("Noël. Il neigeait."));
+        assert_eq!(about("", &["Marie"], "Une belle journée").completed_caption, None);
+        assert_eq!(about("Noël", &["Marie"], " "), SpokenStory::default());
     }
 }

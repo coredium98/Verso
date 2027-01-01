@@ -219,7 +219,23 @@ struct SortedStory: Decodable, Sendable {
     /// The place that was said, when Verso knows its town.
     let place: PlaceSuggestion?
     let placeText: String?
+    /// Also the people that the photo already had.
     let people: [String]
+    /// The caption that the photo already had, with what the story adds.
+    let completedCaption: String?
+
+    var draftPlace: DraftPlace? { place.map { DraftPlace($0) } ?? placeText.map { DraftPlace(query: $0) } }
+}
+
+/// What a story says about details that the photo already had: the person decides.
+struct StoryChoices: Equatable {
+    var story = ""
+    /// The caption from before, once the story completed it.
+    var caption: String?
+    var date: String?
+    var place: DraftPlace?
+
+    var isEmpty: Bool { caption == nil && date == nil && place == nil }
 }
 
 /// Photos of the same scene that miss what was just saved.

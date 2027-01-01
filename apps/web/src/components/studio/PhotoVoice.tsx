@@ -1,27 +1,23 @@
 import { useRef, useState } from "react";
 import { versoBridge } from "../../bridge/client";
-import { usePhotoVoice } from "../../hooks/usePhotoVoice";
 import type { TranslationCatalog } from "../../i18n/types";
 import { SfIcon } from "../SfIcons";
 
 interface PhotoVoiceProps {
   /** The photo that the voice belongs to, when only one is selected. */
   filePath: string | null;
-  /** Changes with the files of the folder. */
-  version: unknown;
+  voicePath: string | null;
   t: TranslationCatalog;
   onRemove: (filePath: string, voicePath: string) => void;
   onError: (error: unknown) => void;
 }
 
 /** Plays the voice that stays beside a photo. */
-export function PhotoVoice({ filePath, version, t, onRemove, onError }: PhotoVoiceProps) {
-  const voicePath = usePhotoVoice(filePath, version);
+export function PhotoVoice({ filePath, voicePath, t, onRemove, onError }: PhotoVoiceProps) {
   if (!filePath || !voicePath) return null;
   return (
     <div className="studio-voice-box">
       <VoicePlayer
-        key={voicePath}
         filePath={filePath}
         t={t}
         onRemove={() => onRemove(filePath, voicePath)}

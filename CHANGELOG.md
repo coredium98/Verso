@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.55.0] - 2027-01-01
+
+### Added
+
+- **Tell the story of a photo on Windows**: speak, and Verso writes the text, the date, the place and the people, without any connection. Your voice stays beside the photo, as on a Mac. French and English.
+
+### Changed
+
+- **A story completes what the photo already says**, on both systems. It is added to the caption, without the sentences that are already there, and you can keep only the story or only the old caption. When you say another date or another place than the photo has, Verso asks before it replaces it.
+
+### Fixed
+
+- On a Mac, naming someone in a story removed the people that the photo already had, once saved.
+
 ## [1.54.0] - 2027-01-01
 
 ### Added

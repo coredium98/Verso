@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use thumbnail_protocol::ThumbnailProtocol;
 use tray::Tray;
@@ -174,6 +174,11 @@ fn start(app: &AppHandle, daemon: &Arc<VersoDaemon>) {
         push(&listener, "__VERSO_AI_PROGRESS__", &progress);
     }));
 
+    let listener = app.clone();
+    daemon.set_story_listener(Arc::new(move |progress| {
+        push(&listener, "__VERSO_STORY_PROGRESS__", &progress);
+    }));
+
     let (sorted_app, sorted_daemon) = (app.clone(), Arc::clone(daemon));
     let watcher = FolderWatcher::start(Arc::clone(daemon), move || {
         push(&sorted_app, "__VERSO_PUSH_SNAPSHOT__", &sorted_daemon.rules().snapshot());
@@ -233,6 +238,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the Verso application")
         .run(|app, event| {
+            // Nobody can stop the microphone once the window is gone.
+            if let RunEvent::WindowEvent { event: WindowEvent::Destroyed, .. } = &event {
+                let daemon = Arc::clone(&app.state::<Arc<VersoDaemon>>());
+                thread::spawn(move || drop(daemon.finish_story()));
+            }
             // Closing the window keeps the icon near the clock. Quitting gives an exit code.
             if let RunEvent::ExitRequested { code: None, api, .. } = event {
                 if app.state::<Tray>().is_shown() {

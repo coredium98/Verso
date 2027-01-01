@@ -7,6 +7,7 @@ import domainSource from "../types/domain.ts?raw";
 import rustAnalysisSource from "../../../../crates/verso-core/src/daemon/analysis.rs?raw";
 import rustExportsSource from "../../../../crates/verso-core/src/daemon/exports.rs?raw";
 import rustMediaSource from "../../../../crates/verso-core/src/daemon/media.rs?raw";
+import rustStorySource from "../../../../crates/verso-core/src/daemon/story.rs?raw";
 import rustSystemSource from "../../../../crates/verso-core/src/daemon/system.rs?raw";
 import rustRulesSource from "../../../../crates/verso-core/src/rules/commands.rs?raw";
 import rustLibSource from "../../../desktop-tauri/src/lib.rs?raw";
@@ -62,12 +63,13 @@ describe("the commands between the interface and its host (schema, TypeScript an
       rustAnalysisSource,
       rustExportsSource,
       rustMediaSource,
+      rustStorySource,
       rustSystemSource,
       rustRulesSource,
       rustLibSource,
     );
 
-    expect(schemaCommands.length).toBe(111);
+    expect(schemaCommands.length).toBe(114);
     expect(tsCommands).toEqual(schemaCommands);
 
     const missingInRust = schemaCommands.filter((cmd) => !rustTokens.includes(cmd));
@@ -77,6 +79,7 @@ describe("the commands between the interface and its host (schema, TypeScript an
       "snapshotUpdated",
       "mediaBatchUpdated",
       "aiIndexProgressUpdated",
+      "storyProgressUpdated",
     ]);
   });
 

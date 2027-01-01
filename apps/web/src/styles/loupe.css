@@ -26,7 +26,20 @@
   color: var(--color-accent-text);
 }
 
-.studio-voice-btn:hover {
+.studio-voice-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.studio-voice-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.studio-voice-btn:hover:not(:disabled) {
   background-color: var(--color-bg-control-hover);
   border-color: var(--color-border-accent);
 }

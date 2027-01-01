@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Fetches ONNX Runtime and the three open models that Verso bundles on Windows, and refuses
- * anything whose checksum is not the one written here.
+ * Fetches ONNX Runtime and the open models that Verso bundles on Windows, and refuses anything
+ * whose checksum is not the one written here.
  *
  * Usage: node scripts/fetch-local-models.mjs [macos|windows]   (default: the current platform)
  * The macOS files only serve to run the tests on a Mac.
@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CACHE = path.join(ROOT, ".cache", "local-models");
@@ -42,6 +43,23 @@ const AURAFACE = {
 const SIGLIP2 = {
   url: "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_int8.onnx",
   sha256: "0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70",
+};
+const TINYASR =
+  "https://huggingface.co/TelegramMessenger/TinyASR/resolve/e536ec4abc61625b162a37275b9bdb6b23c1cc5d/models";
+/** The dictation. Each file also knows other languages, which Verso does not use. */
+const DICTATION = {
+  "dictation-fr.tzf": {
+    url: `${TINYASR}/fr-de.tzf.gz`,
+    sha256: "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226",
+  },
+  "dictation-en.tzf": {
+    url: `${TINYASR}/en-ru-uk.tzf.gz`,
+    sha256: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+  },
+  "silero_vad.onnx": {
+    url: `${TINYASR}/silero_vad.onnx.gz`,
+    sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+  },
 };
 /** AuraFace once its numbers are stored on 16 bits. */
 const AURAFACE_16_BITS = "0f752b0dcf677b45a22da0038c8e2035a853748f1a650ccaa7fb6543481ae0cc";
@@ -227,8 +245,8 @@ if (fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === version) {
 fs.mkdirSync(CACHE, { recursive: true });
 const staging = fs.mkdtempSync(path.join(CACHE, "unpack-"));
 try {
-  const [archive, yunet, auraface, siglip2] = await Promise.all(
-    [runtime, YUNET, AURAFACE, SIGLIP2].map((file) => download(file)),
+  const [archive, yunet, auraface, siglip2, ...dictation] = await Promise.all(
+    [runtime, YUNET, AURAFACE, SIGLIP2, ...Object.values(DICTATION)].map((file) => download(file)),
   );
   const archiveFile = path.join(staging, path.basename(runtime.url));
   fs.writeFileSync(archiveFile, archive);
@@ -251,6 +269,9 @@ try {
   for (const [from, name] of copies) fs.copyFileSync(from, path.join(destination, name));
   fs.writeFileSync(path.join(destination, "yunet.onnx"), yunet);
   fs.writeFileSync(path.join(destination, "siglip2.onnx"), siglip2);
+  Object.keys(DICTATION).forEach((name, index) => {
+    fs.writeFileSync(path.join(destination, name), gunzipSync(dictation[index]));
+  });
   const smaller = check("AuraFace on 16 bits", storeOn16Bits(auraface), AURAFACE_16_BITS);
   fs.writeFileSync(path.join(destination, "auraface.onnx"), smaller);
   fs.writeFileSync(stamp, version);
