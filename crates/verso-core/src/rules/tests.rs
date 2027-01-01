@@ -1045,6 +1045,10 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     assert_eq!(answered["photo"]["filename"], "Été.jpg");
     assert_eq!((&answered["faces"][0]["name"], &answered["faces"][1]["name"]), (&json!(""), &json!("Paul")));
     assert_eq!((&answered["faces"][1]["x"], &answered["when"]), (&json!(0.6), &json!("1962")));
+    let reviewed = json!({ "photos": [answered] });
+    let effect = &archive.call("reviewAnswers", reviewed)[0];
+    assert_eq!((&effect["date"]["precision"], &effect["patch"]["dateText"]), (&json!("year"), &json!("1962")));
+    assert_eq!(effect["patch"]["addedFaceRegions"][0]["name"], "Paul");
 
     // On paper, every photo of the questionnaire is there to type its answers.
     let reopened = Archive::open(&archive.base);
@@ -1627,4 +1631,26 @@ fn a_text_typed_while_its_photo_is_renamed_follows_it() {
         assert_eq!(kept.as_array().unwrap().len(), 1, "{kept}");
         assert_eq!(kept[0]["filePaths"], json!([renamed]));
     }
+}
+
+#[test]
+fn a_sidebar_shows_the_folders_between_a_watched_folder_and_its_photos() {
+    let archive = Archive::new(&["1990s/10 Noël/a.jpg", "1990s/10 Noël/b.jpg", "1990s/2 Été/c.jpg", "Divers/d.jpg"]);
+    let tree = json!(archive.book.snapshot().rules[0].folder_tree);
+    assert_eq!((&tree[0]["name"], &tree[0]["mediaFileCount"]), (&json!("1990s"), &json!(3)));
+    assert_eq!(tree[0]["children"][0]["relativePath"], "1990s/2 Été");
+    assert_eq!(tree[0]["children"][1]["name"], "10 Noël");
+    assert_eq!((&tree[1]["name"], &tree[1]["children"]), (&json!("Divers"), &json!([])));
+}
+
+#[test]
+fn a_face_that_is_found_again_keeps_its_name() {
+    let archive = Archive::new(&[]);
+    let face = |id: &str, name: &str, x: f64| {
+        json!({ "id": id, "name": name, "x": x, "y": 0.5, "width": 0.2, "height": 0.2, "source": "manual" })
+    };
+    let request = json!({ "faces": [face("a", "Rose", 0.3)], "detected": [face("b", "", 0.32), face("c", "", 0.8)] });
+    let merged = archive.call("mergeFaces", request);
+    assert_eq!((&merged[0]["name"], &merged[1]["id"]), (&json!("Rose"), &json!("c")));
+    assert_eq!(merged.as_array().unwrap().len(), 2);
 }

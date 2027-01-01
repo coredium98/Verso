@@ -18,7 +18,12 @@ import type {
   ArchivalInventoryResultDTO,
   BackupOptionsDTO,
   BackupStatusDTO,
+  AnswerEffectDTO,
   AnswerSourceDTO,
+  AnsweredPhotoDTO,
+  CropAreaDTO,
+  CropFrameDTO,
+  CropFrameRequestDTO,
   AnsweredQuestionnaireDTO,
   BirthYearsDTO,
   ContactListDTO,
@@ -38,7 +43,6 @@ import type {
   MediaMetadataBatchEventDTO,
   MediaMetadataDTO,
   MediaMetadataPatchDTO,
-  NativeMenuActionEvent,
   NumberExistingPreviewDTO,
   PeopleAnalysisDTO,
   PhotoAppDTO,
@@ -64,12 +68,10 @@ import type {
   VoiceTranscriptEventDTO,
   WhitespaceCleanupPreviewDTO,
   WhitespaceIssueKind,
-  WindowStateDTO,
   PhotoViewDTO,
   PhotoViewPayload,
   PreferencesDTO,
 } from "../types/domain";
-import type { CropFrame } from "../utils/cropFrame";
 
 export type BridgeCommandMap = {
   getSnapshot: { payload?: Record<string, never>; result: AppSnapshot };
@@ -90,7 +92,7 @@ export type BridgeCommandMap = {
   setLaunchAtLogin: { payload: { enabled: boolean }; result: AppSnapshot };
   setLanguage: { payload: { language: UILanguage }; result: AppSnapshot };
   setPreferences: { payload: Partial<PreferencesDTO>; result: AppSnapshot };
-  updateWindow: { payload: WindowStateDTO; result: { ok: boolean } };
+  setWindowTitle: { payload: { title: string }; result: { ok: boolean } };
   inspectMedia: { payload: { filePath: string }; result: MediaMetadataDTO | null };
   listFolderMedia: {
     payload: {
@@ -351,8 +353,12 @@ export type BridgeCommandMap = {
   };
   saveCroppedCopy: {
     /** `degrees` is clockwise. The area belongs to the turned photo, from 0 to 1. */
-    payload: { filePath: string; degrees: number; area: CropFrame };
+    payload: { filePath: string; degrees: number; area: CropAreaDTO };
     result: { outputPath: string };
+  };
+  frameCrop: {
+    payload: CropFrameRequestDTO;
+    result: CropFrameDTO;
   };
   exportSouvenirBookPdf: {
     payload: SouvenirBookPayloadDTO;
@@ -427,6 +433,23 @@ export type BridgeCommandMap = {
     /** Nothing when the person chose no file. */
     result: AnsweredQuestionnaireDTO | null;
   };
+  reviewAnswers: {
+    payload: {
+      photos: Array<Pick<AnsweredPhotoDTO, "photo" | "faces" | "draft">>;
+    };
+    /** In the same order. */
+    result: AnswerEffectDTO[];
+  };
+  /** The faces that a person placed, then the detected ones that are somewhere else. */
+  mergeFaces: {
+    payload: { faces: FaceRegionDTO[]; detected: FaceRegionDTO[] };
+    result: FaceRegionDTO[];
+  };
+  /** What GitHub answers about the latest release. `null` when the version that runs is the latest. */
+  readRelease: {
+    payload: { current: string; release: unknown };
+    result: { version: string; url: string } | null;
+  };
   setBackupOptions: {
     payload: BackupOptionsDTO;
     result: BackupStatusDTO;
@@ -440,25 +463,13 @@ export type SnapshotCommand = {
   [K in BridgeCommandName]: BridgeCommandMap[K]["result"] extends AppSnapshot ? K : never;
 }[BridgeCommandName];
 
-interface WebKitMessageHandler {
-  postMessage(message: unknown): Promise<unknown>;
-}
-
 declare global {
   interface Window {
-    webkit?: {
-      messageHandlers?: {
-        verso?: WebKitMessageHandler;
-      };
-    };
     __TAURI_INTERNALS__?: {
       invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
     };
     __VERSO_PUSH_SNAPSHOT__?: (snapshot: AppSnapshot) => void;
     __VERSO_PUSH_MEDIA_BATCH__?: (event: MediaMetadataBatchEventDTO) => void;
-    __VERSO_MENU_ACTION__?: (event: NativeMenuActionEvent) => void;
-    __VERSO_WINDOW_ACTIVE__?: (active: boolean) => void;
-    __VERSO_DRAG_HOVER__?: (hovering: boolean) => void;
     __VERSO_VOICE_TRANSCRIPT__?: (event: VoiceTranscriptEventDTO) => void;
     __VERSO_AI_PROGRESS__?: (event: AIIndexProgressDTO) => void;
   }
@@ -466,34 +477,19 @@ declare global {
 
 type SnapshotListener = (snapshot: AppSnapshot) => void;
 type MediaBatchListener = (event: MediaMetadataBatchEventDTO) => void;
-type MenuActionListener = (event: NativeMenuActionEvent) => void;
-type WindowActiveListener = (active: boolean) => void;
-type DragHoverListener = (hovering: boolean) => void;
 type VoiceTranscriptListener = (event: VoiceTranscriptEventDTO) => void;
 type AIIndexProgressListener = (event: AIIndexProgressDTO) => void;
 
-type HostAnswer = { ok: boolean; data?: unknown; error?: string };
-
 /** Reaches the app around this page. Without it there is no answer, and never an invented one. */
 async function askHost(command: BridgeCommandName, payload: unknown): Promise<unknown> {
-  const mac = window.webkit?.messageHandlers?.verso;
-  if (mac) {
-    const raw = await mac.postMessage({ command, payload });
-    const answer = (typeof raw === "string" ? JSON.parse(raw) : raw) as HostAnswer;
-    if (!answer.ok) throw new Error(answer.error ?? `Bridge command ${command} failed`);
-    return answer.data;
-  }
-  const windows = window.__TAURI_INTERNALS__;
-  if (!windows) throw new Error("This page only works inside the Verso app");
-  return windows.invoke("verso_ipc", { command, payload });
+  const host = window.__TAURI_INTERNALS__;
+  if (!host) throw new Error("This page only works inside the Verso app");
+  return host.invoke("verso_ipc", { command, payload });
 }
 
 export class VersoBridgeClient {
   private readonly listeners = new Set<SnapshotListener>();
   private readonly mediaBatchListeners = new Set<MediaBatchListener>();
-  private readonly menuListeners = new Set<MenuActionListener>();
-  private readonly activeListeners = new Set<WindowActiveListener>();
-  private readonly dragListeners = new Set<DragHoverListener>();
   private readonly voiceListeners = new Set<VoiceTranscriptListener>();
   private readonly aiProgressListeners = new Set<AIIndexProgressListener>();
 
@@ -507,21 +503,6 @@ export class VersoBridgeClient {
       window.__VERSO_PUSH_MEDIA_BATCH__ = (event: MediaMetadataBatchEventDTO) => {
         for (const listener of this.mediaBatchListeners) {
           listener(event);
-        }
-      };
-      window.__VERSO_MENU_ACTION__ = (event: NativeMenuActionEvent) => {
-        for (const listener of this.menuListeners) {
-          listener(event);
-        }
-      };
-      window.__VERSO_WINDOW_ACTIVE__ = (active: boolean) => {
-        for (const listener of this.activeListeners) {
-          listener(active);
-        }
-      };
-      window.__VERSO_DRAG_HOVER__ = (hovering: boolean) => {
-        for (const listener of this.dragListeners) {
-          listener(hovering);
         }
       };
       window.__VERSO_VOICE_TRANSCRIPT__ = (event: VoiceTranscriptEventDTO) => {
@@ -555,27 +536,6 @@ export class VersoBridgeClient {
     this.mediaBatchListeners.add(listener);
     return () => {
       this.mediaBatchListeners.delete(listener);
-    };
-  }
-
-  onMenuAction(listener: MenuActionListener): () => void {
-    this.menuListeners.add(listener);
-    return () => {
-      this.menuListeners.delete(listener);
-    };
-  }
-
-  onWindowActiveChange(listener: WindowActiveListener): () => void {
-    this.activeListeners.add(listener);
-    return () => {
-      this.activeListeners.delete(listener);
-    };
-  }
-
-  onDragHoverChange(listener: DragHoverListener): () => void {
-    this.dragListeners.add(listener);
-    return () => {
-      this.dragListeners.delete(listener);
     };
   }
 

@@ -1,6 +1,5 @@
 import AppKit
 import Testing
-import WebKit
 @testable import VersoApp
 @testable import VersoMetadata
 
@@ -28,23 +27,11 @@ struct MeasurePhotos {
         let daemon = DaemonController(directory: work.appendingPathComponent("Support"))
         defer { daemon.shutdown() }
         await daemon.folders.change("setGlobalPause", ["paused": true])
-        _ = await daemon.folders.add([work.appendingPathComponent("Album")], targetMode: .subfolders)
-        let controller = WebWindowController(daemon: daemon)
-        controller.makeWindow()
-        let page = try #require(controller.webView)
-        defer { controller.window?.close() }
-        for _ in 0..<100 {
-            if let ready = try? await page.callAsyncJavaScript("return document.body.innerText.length > 100", contentWorld: .page) as? Bool, ready { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
+        let added = await daemon.folders.add([work.appendingPathComponent("Album")], targetMode: .subfolders)
+        let ruleID = try #require(added)
         let clock = ContinuousClock(), start = clock.now
-        let answer = try await page.callAsyncJavaScript("""
-            const send = async (command, payload) => JSON.parse(await webkit.messageHandlers.verso.postMessage({ command, payload }));
-            const ruleID = (await send('getSnapshot')).data.rules[0].id;
-            const media = await send('listFolderMedia', { ruleID, includeMetadata: true });
-            const scans = await send('analyzeFolderScans', { ruleID, forceIndex: true });
-            return 'media ' + media.data.length + ' scans ' + scans.ok;
-            """, contentWorld: .page)
-        print("ANALYZED", answer ?? "", clock.now - start)
+        let media = await daemon.photos.list(ruleID: ruleID, subfolder: nil, recursive: true, fastOnly: false)
+        _ = try await daemon.photoIndex.analyzePeople(ruleID: ruleID, subfolder: nil, analyzeFirst: true)
+        print("ANALYZED", "media \(media.count)", clock.now - start)
     }
 }

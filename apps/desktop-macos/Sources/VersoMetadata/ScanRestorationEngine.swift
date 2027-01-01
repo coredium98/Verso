@@ -24,23 +24,11 @@ public struct SplitFlatbedScanResultDTO: Codable, Sendable, Equatable {
     }
 }
 
-public struct PhotoRestorationPreviewDTO: Codable, Sendable, Equatable {
-    public let filePath: String
-    public let beforeDataUrl: String
-    public let afterDataUrl: String
+/// A photo as it is today, and with its colors back.
+public struct RestorationPreview: Sendable {
+    public let before: CGImage
+    public let after: CGImage
     public let detectedCast: String
-
-    public init(
-        filePath: String,
-        beforeDataUrl: String,
-        afterDataUrl: String,
-        detectedCast: String
-    ) {
-        self.filePath = filePath
-        self.beforeDataUrl = beforeDataUrl
-        self.afterDataUrl = afterDataUrl
-        self.detectedCast = detectedCast
-    }
 }
 
 public struct SaveRestoredCopyResultDTO: Codable, Sendable, Equatable {
@@ -208,35 +196,24 @@ public enum ScanRestorationEngine {
         )
     }
 
-    /// Generates side-by-side Before/After JPEG previews for vintage color-cast restoration (zero file mutations).
-    public static func previewRestoration(
-        filePath: String,
-        strength: Double = 0.75
-    ) throws -> PhotoRestorationPreviewDTO {
+    /// How strong the restoration is until the person changes it.
+    public static let usualStrength = 0.75
+
+    /// Nothing is written.
+    public static func preview(filePath: String, strength: Double = usualStrength) throws -> RestorationPreview {
         let clamped = max(0.0, min(1.0, strength))
-        guard let previewCG = FaceDetector.decodeUprightCGImage(inFilePath: filePath, maxPixelSize: 1024) else {
+        guard let before = FaceDetector.decodeUprightCGImage(inFilePath: filePath, maxPixelSize: 1024) else {
             throw RestorationError.unreadableImage(filePath)
         }
-
-        let (restoredCG, castLabel) = restoreColorChannels(cgImage: previewCG, strength: clamped)
-        guard let beforeData = encodeJPEGData(cgImage: previewCG, quality: 0.85),
-              let afterData = encodeJPEGData(cgImage: restoredCG, quality: 0.88) else {
-            throw RestorationError.writeFailed(filePath)
-        }
-
-        return PhotoRestorationPreviewDTO(
-            filePath: filePath,
-            beforeDataUrl: "data:image/jpeg;base64,\(beforeData.base64EncodedString())",
-            afterDataUrl: "data:image/jpeg;base64,\(afterData.base64EncodedString())",
-            detectedCast: castLabel
-        )
+        let (after, cast) = restoreColorChannels(cgImage: before, strength: clamped)
+        return RestorationPreview(before: before, after: after, detectedCast: cast)
     }
 
     /// Saves a full-resolution restored copy (`<stem>_restored.jpg`) preserving 100% EXIF/IPTC/XMP metadata
     /// while leaving the original master `.tif`/`.jpg` completely untouched byte-for-byte.
     public static func saveRestoredCopy(
         filePath: String,
-        strength: Double = 0.75,
+        strength: Double = usualStrength,
         core: SharedCore
     ) throws -> SaveRestoredCopyResultDTO {
         let clamped = max(0.0, min(1.0, strength))
@@ -520,22 +497,6 @@ public enum ScanRestorationEngine {
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
             ?? CGImageSourceCreateImageAtIndex(source, 0, nil)
-    }
-
-    private static func encodeJPEGData(cgImage: CGImage, quality: Double) -> Data? {
-        let data = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(
-            data as CFMutableData,
-            UTType.jpeg.identifier as CFString,
-            1,
-            nil
-        ) else {
-            return nil
-        }
-        let opts: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
-        CGImageDestinationAddImage(dest, cgImage, opts as CFDictionary)
-        guard CGImageDestinationFinalize(dest) else { return nil }
-        return data as Data
     }
 
     private static func writeJPEGPreservingMetadata(

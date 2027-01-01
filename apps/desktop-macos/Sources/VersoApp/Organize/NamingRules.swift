@@ -40,7 +40,11 @@ struct NamingRules: Decodable, Equatable, Sendable {
 
     struct Series: Decodable, Equatable, Hashable, Sendable {
         let prefix: String
+        /// What is between the name and the number.
+        let separator: String
         let fileCount: Int
+        let minNumber: Int
+        let maxNumber: Int
     }
 
     struct Subfolder: Decodable, Equatable, Identifiable, Sendable {

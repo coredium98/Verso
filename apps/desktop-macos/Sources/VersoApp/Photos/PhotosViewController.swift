@@ -6,7 +6,7 @@ import VersoSystem
 /// The Photos screen: the grid or the list, with what is searched above and what is shown below.
 @MainActor
 final class PhotosViewController: NSViewController, PhotoGestures {
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
     private let browser: PhotoBrowser
     let grid: PhotoGrid
     let list: PhotoList
@@ -19,7 +19,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     private var belowSearch: NSLayoutConstraint?
     private var zoomedSize: Double?
 
-    init(windowController: WebWindowController, browser: PhotoBrowser) {
+    init(windowController: MainWindowController, browser: PhotoBrowser) {
         self.windowController = windowController
         self.browser = browser
         let text = { [unowned windowController] in windowController.model.text }
@@ -221,23 +221,10 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     // MARK: - Search
 
     private func askSearchName() {
-        guard let window = view.window else { return }
         let text = windowController.model.text
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = text.albumName
-        field.setAccessibilityLabel(text.albumName)
-        let alert = NSAlert()
-        alert.messageText = text.saveSearchTitle
-        alert.informativeText = text.saveSearchNote
-        alert.accessoryView = field
-        alert.addButton(withTitle: text.createAlbum)
-        alert.addButton(withTitle: text.cancel)
-        alert.window.initialFirstResponder = field
-        alert.beginSheetModal(for: window) { [browser] answer in
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard answer == .alertFirstButtonReturn, !name.isEmpty else { return }
-            Task { await browser.saveSearch(as: name) }
-        }
+        windowController.ask(NameQuestion(
+            title: text.saveSearchTitle, label: text.albumName, note: text.saveSearchNote, confirm: text.createAlbum
+        )) { [browser] name in Task { await browser.saveSearch(as: name) } }
     }
 }
 

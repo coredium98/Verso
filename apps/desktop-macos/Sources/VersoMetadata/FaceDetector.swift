@@ -4,14 +4,6 @@ import Vision
 
 /// On-device Apple Vision face detector that returns MWG-RS normalized face regions (top-left center coordinates).
 public enum FaceDetector {
-    /// Standard MWG-RS center-box overlap tolerance shared across detection and suggestion merging.
-    public static let duplicateOverlapRatio: Double = 0.35
-
-    public static func regionsOverlap(_ a: FaceRegion, _ b: FaceRegion) -> Bool {
-        abs(a.x - b.x) < (a.width + b.width) * duplicateOverlapRatio &&
-        abs(a.y - b.y) < (a.height + b.height) * duplicateOverlapRatio
-    }
-
     public static func decodeUprightCGImage(inFilePath filePath: String, maxPixelSize: Int = 1400) -> CGImage? {
         let url = URL(fileURLWithPath: filePath)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {

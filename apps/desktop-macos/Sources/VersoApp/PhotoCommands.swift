@@ -1,0 +1,282 @@
+import AppKit
+import VersoMetadata
+import VersoSystem
+
+/// What a person does with the chosen photos.
+extension MainWindowController {
+    private struct AlbumPhotos: Encodable, Sendable {
+        let albumID: String
+        let filePaths: [String]
+    }
+
+    private struct NewAlbum: Encodable, Sendable {
+        let name: String
+        let filePaths: [String]
+    }
+
+    private struct Move: Encodable, Sendable {
+        let ruleID: String
+        let filePaths: [String]
+        let relativePath: String
+    }
+
+    private struct NewSubfolder: Encodable, Sendable {
+        let ruleID: String
+        let folderName: String
+    }
+
+    private struct NewPhotoName: Encodable, Sendable {
+        let filePath: String
+        let name: String
+    }
+
+    func run(_ action: PhotoAction, whileTyping: Bool = false) {
+        guard canRun(action, whileTyping: whileTyping), let photo = browser.selectedPhotos.first else { return }
+        let paths = browser.selectedPhotos.map(\.filePath)
+        switch action {
+        case .open: browser.enlarge(!browser.isLarge)
+        case .toggleFavorite: inspector.toggleFavorite()
+        case .rotateLeft: inspector.rotate(degreesClockwise: 270)
+        case .rotateRight: inspector.rotate(degreesClockwise: 90)
+        case .splitScan: inspector.splitScan()
+        case .quickLook: content?.photos.quickLook()
+        case .reveal: NSWorkspace.shared.activateFileViewerSelecting(paths.map { URL(fileURLWithPath: $0) })
+        case .addToAlbum: chooseAlbum(for: paths)
+        case .removeFromAlbum: Task { await takeOut(paths) }
+        case .sendToApplePhotos: askAppleAlbum(for: paths)
+        case .askFamily: askFamily(about: browser.selectedPhotos.filter { $0.mediaKind == .photo }.map(\.filePath))
+        case .export: export(browser.selectedPhotos.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }.map(\.filePath))
+        case .rename: rename(photo)
+        case .move: chooseFolder(for: paths)
+        case .crop: crop(photo)
+        case .tagFaces: nameFaces(of: photo)
+        case .restoreColors: restoreColors(of: photo)
+        case .trash: Task { await trash(paths) }
+        }
+    }
+
+    /// Without an app, the person chooses one.
+    func openPhotos(with app: String?) {
+        let paths = browser.selectedPhotos.map(\.filePath)
+        guard !paths.isEmpty else { return }
+        Task {
+            do { try await PhotoApps.open(paths, with: app, text: model.text) } catch { showFailure(error) }
+        }
+    }
+
+    // MARK: - Albums
+
+    private func chooseAlbum(for paths: [String]) {
+        let text = model.text
+        let albums = (library?.albums ?? []).filter { !$0.isSmart }
+        present { close in
+            PickSheet(question: PickQuestion(
+                title: text.addTitle(paths.count), prompt: text.albumPrompt,
+                choices: albums.map { .init(id: $0.id, name: $0.name) }, symbol: .rectangleStack,
+                confirm: text.add, createConfirm: text.createAlbum, create: text.newAlbum
+            ), text: text, answer: { [weak self] answer in
+                Task {
+                    switch answer {
+                    case let .existing(id):
+                        await self?.add(paths, toAlbum: id)
+                    case let .new(name):
+                        guard await self?.change("createAlbum", NewAlbum(name: name, filePaths: paths)) != nil else { return }
+                        self?.show(text.addedNotice(paths.count, name))
+                    }
+                }
+            }, close: close)
+        }
+    }
+
+    private func add(_ paths: [String], toAlbum id: String) async {
+        guard let after = await change("addPhotosToAlbum", AlbumPhotos(albumID: id, filePaths: paths)),
+              let album = after.albums.first(where: { $0.id == id }) else { return }
+        show(model.text.addedNotice(paths.count, album.name))
+    }
+
+    private func takeOut(_ paths: [String]) async {
+        guard let album = model.openItem else { return }
+        guard await change("removePhotosFromAlbum", AlbumPhotos(albumID: album.ruleID, filePaths: paths)) != nil else { return }
+        show(model.text.takenOutNotice(paths.count))
+    }
+
+    // MARK: - Files
+
+    private func chooseFolder(for paths: [String]) {
+        guard let rule = library?.folder(model.selectedRule?.ruleID) else { return }
+        let text = model.text
+        let places = Set(paths.map { ($0 as NSString).deletingLastPathComponent })
+        let folders = rule.discoveredSubfolders.map(\.relativePath).filter { places != ["\(rule.folderPath)/\($0)"] }
+        present { close in
+            PickSheet(question: PickQuestion(
+                title: text.moveTitle(paths.count), prompt: text.folderPrompt,
+                choices: folders.map { .init(id: $0, name: $0) }, symbol: .folder,
+                confirm: text.move, createConfirm: text.createAndMove, create: text.newFolder, refuses: ["/", "\\"]
+            ), text: text, answer: { [weak self] answer in
+                Task {
+                    switch answer {
+                    case let .existing(folder): await self?.move(paths, to: folder, in: rule.id)
+                    case let .new(name): await self?.move(paths, toNew: name, in: rule)
+                    }
+                }
+            }, close: close)
+        }
+    }
+
+    private func move(_ paths: [String], toNew name: String, in rule: WatchedLibrary.Folder) async {
+        let known = Set(rule.discoveredSubfolders.map(\.relativePath))
+        let after = await change("createSubfolder", NewSubfolder(ruleID: rule.id, folderName: name))
+        // The core can correct the name.
+        let made = after?.folder(rule.id)?.discoveredSubfolders.first { !known.contains($0.relativePath) }
+        if let made { await move(paths, to: made.relativePath, in: rule.id) }
+    }
+
+    private func move(_ paths: [String], to folder: String, in ruleID: String) async {
+        let move = Move(ruleID: ruleID, filePaths: paths, relativePath: folder)
+        guard let after = await change("movePhotos", move) else { return }
+        show(model.text.movedNotice(paths.count, folder.isEmpty ? after.folder(ruleID)?.folderName ?? "" : folder))
+    }
+
+    /// Photos that a person drops on a row of the sidebar.
+    func dropPhotos(_ urls: [URL], on item: SidebarFolder) -> Bool {
+        let paths = urls.map(\.path)
+        guard !paths.isEmpty, item.isSmart != true else { return false }
+        if item.isSmart == false {
+            // An album only holds photos of the watched folders.
+            let watched = daemon.folders.state.folders.map { $0.path + "/" }
+            let known = paths.filter { path in watched.contains { path.hasPrefix($0) } }
+            guard !known.isEmpty else { return false }
+            Task { await add(known, toAlbum: item.ruleID) }
+            return true
+        }
+        // A photo stays in its watched folder, where Command-Z can bring it back.
+        guard let folder = daemon.folders.folder(item.ruleID), folder.targetMode == .subfolders,
+              paths.allSatisfy({ $0.hasPrefix(folder.path + "/") }) else { return false }
+        Task { await move(paths, to: item.relativePath ?? "", in: item.ruleID) }
+        return true
+    }
+
+    private func rename(_ photo: MediaMetadataSummary) {
+        let text = model.text
+        ask(NameQuestion(
+            title: text.renameTitle(photo.filename), label: text.newName,
+            name: (photo.filename as NSString).deletingPathExtension, confirm: text.rename
+        )) { [weak self] name in
+            Task {
+                guard let self else { return }
+                let before = self.library
+                let after = await self.change("renamePhoto", NewPhotoName(filePath: photo.filePath, name: name))
+                guard let after, after.renamedCount(since: before) > 0, let renamed = after.recentActivity.first else { return }
+                self.browser.selectWhenListed([renamed.destinationPath])
+                self.show(text.photoRenamed)
+            }
+        }
+    }
+
+    /// The next photo is then chosen, so that several can go one after the other.
+    private func trash(_ paths: [String]) async {
+        let shown = browser.shownPaths
+        let gone = Set(paths)
+        let last = shown.lastIndex(where: gone.contains) ?? 0
+        let next = shown[last...].first { !gone.contains($0) } ?? shown[..<last].last { !gone.contains($0) }
+        guard await change("trashPhotos", ["filePaths": paths]) != nil else { return }
+        if let next { browser.selectWhenListed([next]) }
+        show(model.text.trashedNotice(paths.count))
+    }
+
+    // MARK: - Copies
+
+    private func export(_ paths: [String]) {
+        let text = model.text
+        present { [daemon] close in
+            ExportSheet(paths: paths, exports: daemon.exports, text: text, done: { [weak self] result, _ in
+                if result.exportedCount > 0 {
+                    let folder = URL(fileURLWithPath: result.destinationDirectory).lastPathComponent
+                    self?.show(text.exported(result.exportedCount, folder))
+                }
+                if result.failedCount > 0 { self?.showError(text.notExported(result.failedCount, result.firstFailure)) }
+            }, close: close)
+        }
+    }
+
+    private func crop(_ photo: MediaMetadataSummary) {
+        let crop = CropModel(photo: photo, photos: daemon.photos)
+        present { [model] close in
+            CropSheet(model: crop, text: model.text, done: { [weak self] in self?.showCopy($0) }, close: close)
+        }
+    }
+
+    private func restoreColors(of photo: MediaMetadataSummary) {
+        present { [model, daemon] close in
+            RestoreColorsSheet(
+                photo: photo, photos: daemon.photos, text: model.text,
+                done: { [weak self] in self?.showCopy($0) }, close: close
+            )
+        }
+    }
+
+    private func showCopy(_ path: String) {
+        browser.selectWhenListed([path])
+        show(model.text.copySaved(URL(fileURLWithPath: path).lastPathComponent))
+    }
+
+    private func askAppleAlbum(for paths: [String]) {
+        let text = model.text
+        ask(NameQuestion(
+            title: text.applePhotosTitle(paths.count), label: text.applePhotosAlbum, note: text.applePhotosNote,
+            isOptional: true, confirm: text.send
+        )) { [weak self] album in
+            Task { await self?.send(paths, toAppleAlbum: album.isEmpty ? nil : album) }
+        }
+    }
+
+    private func send(_ paths: [String], toAppleAlbum album: String?) async {
+        let text = model.text
+        show(text.sending(paths.count))
+        do {
+            let sent = try await daemon.applePhotos.send(paths, toAlbum: album)
+            if sent.addedCount + sent.updatedCount > 0 {
+                show(text.sent(added: sent.addedCount, updated: sent.updatedCount))
+            }
+            if sent.failedCount > 0 { showError(text.notSent(sent.failedCount, sent.firstError ?? "")) }
+        } catch {
+            showFailure(error)
+        }
+    }
+
+    // MARK: - People
+
+    private func nameFaces(of photo: MediaMetadataSummary) {
+        let faces = FacesModel(photo: photo, daemon: daemon)
+        let names = NameSearch(exports: daemon.exports) { [weak self] in self?.browser.people ?? [] }
+        present { [model, inspector] close in
+            FacesSheet(model: faces, names: names, text: model.text, save: { faces in
+                await inspector.editor.save(MediaMetadataPatch(faceRegions: faces), in: [photo.filePath]) {
+                    $0.savedNotice($1)
+                }.isComplete
+            }, close: close)
+        }
+    }
+
+    private func askFamily(about paths: [String]) {
+        let text = model.text
+        present { [daemon, browser] close in
+            FamilySheet(
+                paths: paths, knownPeople: browser.people, daemon: daemon, text: text,
+                created: { [weak self] made in
+                    self?.show(text.questionsReady(made.photoCount, skipped: made.skippedCount))
+                    if let first = made.files.first { self?.daemon.revealInFinder(path: first) }
+                },
+                review: { [weak self] in self?.review($0) },
+                close: close
+            )
+        }
+    }
+
+    private func review(_ answers: FamilyAnswers) {
+        let review = AnswersModel(answers: answers, daemon: daemon)
+        present { [model, inspector] close in
+            AnswersSheet(model: review, editor: inspector.editor, text: model.text, close: close)
+        }
+    }
+}

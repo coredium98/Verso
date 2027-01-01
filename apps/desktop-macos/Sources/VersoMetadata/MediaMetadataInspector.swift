@@ -15,7 +15,7 @@ public struct GPSCoordinate: Codable, Sendable, Equatable {
 
 /// Normalized face region following the Metadata Working Group (MWG-RS) standard:
 /// `(x, y)` is the center of the face in `[0, 1]` from top-left, `(width, height)` is the box size in `[0, 1]`.
-public struct FaceRegion: Codable, Sendable, Equatable {
+public struct FaceRegion: Identifiable, Codable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var x: Double

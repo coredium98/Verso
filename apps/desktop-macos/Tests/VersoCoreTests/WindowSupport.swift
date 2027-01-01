@@ -12,7 +12,7 @@ struct Archive {
     let support: URL
     let ruleID: String
     let daemon: DaemonController
-    let controller: WebWindowController
+    let controller: MainWindowController
 
     var browser: PhotoBrowser { controller.browser }
     var inspector: PhotoInspector { controller.inspector }
@@ -23,11 +23,9 @@ struct Archive {
     }
 }
 
-/// `withPage` also runs the web interface, which still shows the dialogs.
 @MainActor
 func withArchive(
-    _ files: [String], picture: CGImage = TestPicture.grid(cell: 16), withPage: Bool = false,
-    _ body: (Archive) async throws -> Void
+    _ files: [String], picture: CGImage = TestPicture.grid(cell: 16), _ body: (Archive) async throws -> Void
 ) async throws {
     let base = FileManager.default.temporaryDirectory
         .appendingPathComponent("VersoPhotos-\(UUID().uuidString)", isDirectory: true)
@@ -47,23 +45,15 @@ func withArchive(
     // Verso would give its own names to the photos that arrive.
     await daemon.folders.change("setGlobalPause", ["paused": true])
     let id = try #require(await daemon.folders.add([folder]))
-    let controller = WebWindowController(daemon: daemon)
-    withPage ? controller.makeWindow() : controller.makeWindowWithoutPage()
+    let suite = "VersoTests-\(UUID().uuidString)"
+    let settings = try #require(UserDefaults(suiteName: suite))
+    defer { settings.removePersistentDomain(forName: suite) }
+    let controller = MainWindowController(daemon: daemon, settings: settings)
+    controller.makeWindow()
     defer { controller.window?.close() }
     controller.window?.orderBack(nil)
-    if withPage {
-        try await showPhotos(of: controller)
-    } else {
-        controller.apply(try update("""
-        { "activeTab": "studio", "selectedFolderID": "\(id)", "folders": [{
-          "id": "\(id)", "ruleID": "\(id)", "relativePath": null, "name": "Archive", "detail": "",
-          "isPaused": false, "actions": [], "children": [{
-            "id": "\(id)/B", "ruleID": "\(id)", "relativePath": "B", "name": "B", "detail": "",
-            "isPaused": false, "actions": [], "children": []
-          }]
-        }] }
-        """))
-    }
+    try await until { controller.model.selectedFolderID == id }
+    controller.selectTab(.studio)
     controller.browser.sort(by: .name, isDescending: false)
     controller.browser.show(as: .grid)
     try await until { controller.browser.shownPaths.count == files.count }
@@ -71,18 +61,6 @@ func withArchive(
     try await body(Archive(
         folder: URL(fileURLWithPath: root), support: support, ruleID: id, daemon: daemon, controller: controller
     ))
-}
-
-@MainActor
-func showPhotos(of controller: WebWindowController) async throws {
-    try await until { controller.model.selectedFolderID != nil }
-    controller.send(NativeMenuAction(.selectTab, value: "studio"))
-    try await until { controller.model.showsPhotos }
-}
-
-@MainActor
-func update(_ json: String) throws -> WindowUpdate {
-    try JSONDecoder().decode(WindowUpdate.self, from: Data(json.utf8))
 }
 
 @MainActor

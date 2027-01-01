@@ -9,7 +9,7 @@ import type {
 } from "../types/domain";
 import { fill } from "../i18n/fill";
 import { albumActions } from "./albums";
-import { folderActions } from "./windowState";
+import { folderActions } from "./folderActions";
 
 function actionMenu<ID extends string>(
   actions: Array<{ id: ID; title: string; isDestructive?: boolean }>,

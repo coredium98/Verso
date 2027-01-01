@@ -2,10 +2,10 @@ import AppKit
 
 /// The actions of the selected folder or album, in the toolbar and in the menu bar.
 @MainActor
-final class FolderMenu: NSObject, NSMenuDelegate {
-    private unowned let windowController: WebWindowController
+final class FolderMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
+    private unowned let windowController: MainWindowController
 
-    init(windowController: WebWindowController) {
+    init(windowController: MainWindowController) {
         self.windowController = windowController
     }
 
@@ -24,24 +24,26 @@ final class FolderMenu: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         for action in open.actions {
-            if action.isDestructive == true { menu.addItem(.separator()) }
-            let item = NSMenuItem(title: action.title, action: #selector(run), keyEquivalent: "")
-            switch action.id {
-            case "scan": item.keyEquivalent = "r"
-            case "reveal": item.keyEquivalent = "R"
+            if action.isDestructive { menu.addItem(.separator()) }
+            let item = NSMenuItem(title: windowController.model.text.title(of: action, for: open), action: #selector(run), keyEquivalent: "")
+            switch action {
+            case .scan: item.keyEquivalent = "r"
+            case .reveal: item.keyEquivalent = "R"
             default: break
             }
             item.target = self
-            item.representedObject = action.id
+            item.representedObject = action
             menu.addItem(item)
         }
     }
 
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { windowController.takesCommands }
+
     @objc private func makeBook() { windowController.makeBook() }
 
     @objc private func run(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? String,
+        guard let action = sender.representedObject as? FolderAction,
               let open = windowController.model.openItem else { return }
-        windowController.send(NativeMenuAction(.folderAction, ruleID: open.ruleID, value: action))
+        windowController.run(action, on: open)
     }
 }

@@ -19,7 +19,7 @@ impl VersoDaemon {
     ) -> Option<Answer> {
         Some(match command {
             "ping" => Ok(json!({ "ok": true, "runtime": "tauri-rust" })),
-            "updateWindow" | "openPrivacySettings" => Ok(json!({ "ok": true })),
+            "setWindowTitle" | "openPrivacySettings" => Ok(json!({ "ok": true })),
             "pickAndAddFolder" => self.pick_and_add_folders(request),
             "reauthorizeFolder" => {
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {

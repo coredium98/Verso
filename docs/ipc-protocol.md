@@ -1,20 +1,18 @@
 # IPC Protocol
 
-The React UI and native desktop hosts (macOS Swift `WKWebView` and Windows/cross-platform Tauri 2 Rust) communicate over asynchronous JSON messages paired with push notifications and a custom local thumbnail URI scheme.
+The React interface and its Tauri 2 host on Windows communicate over asynchronous JSON messages paired with push notifications and a custom local thumbnail URI scheme. The Mac app has no web page: its native screens call the same commands of the core directly, with the same JSON (`SharedCore`).
 
-The canonical machine-checked command contract lives in `shared/schema/commands.json` and is enforced in CI by `apps/web/src/__tests__/ipc-contract-parity.test.ts` across TypeScript, Swift, and Rust.
+The canonical machine-checked command contract lives in `shared/schema/commands.json` and is enforced in CI by `apps/web/src/__tests__/ipc-contract-parity.test.ts` across TypeScript and Rust.
 
-## Transport bindings
+## Transport
 
-- **macOS Swift (`WKWebView`)**: calls `window.webkit.messageHandlers.verso.postMessage({ command, payload })` and receives `{ "ok": true, "data": ... }` or `{ "ok": false, "error": "..." }`.
-- **Windows / Cross-platform (`Tauri 2`)**: calls `window.__TAURI_INTERNALS__.invoke("verso_ipc", { command, payload })`, returning `Result<Value, String>` directly.
+The interface calls `window.__TAURI_INTERNALS__.invoke("verso_ipc", { command, payload })`, returning `Result<Value, String>` directly.
 
 ## Custom thumbnail scheme (`verso://thumb`)
 
 Thumbnails are served from persistent SHA-256 disk JPEG caches without base64 IPC overhead:
 
-- **macOS (`WKURLSchemeHandler`)**: `verso://thumb?path=<absPath>&size=<px>&mtime=<unixMs>&crop=<x,y,w,h>`
-- **Windows (`WebView2` via Tauri 2)**: `http://verso.localhost/thumb?path=<absPath>&size=<px>&mtime=<unixMs>&crop=<x,y,w,h>`
+WebView2 reads them at `http://verso.localhost/thumb?path=<absPath>&size=<px>&mtime=<unixMs>&crop=<x,y,w,h>`
 
 When `mtime` is supplied, responses carry `Cache-Control: public, max-age=31536000, immutable` for zero-latency cache hits.
 
@@ -36,7 +34,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `setLaunchAtLogin`         | `{ enabled: boolean }`                                                                                          | `AppSnapshot`                      |
 | `setLanguage`              | `{ language: "fr" \| "en" }`                                                                                    | `AppSnapshot`                      |
 | `setPreferences`           | `Partial<PreferencesDTO>`: only what the person changed                                                         | `AppSnapshot`                      |
-| `updateWindow`             | `WindowStateDTO`: title, subtitle, tab, selection and folders. A field that is left out keeps its value.        | `{ ok: boolean }`                  |
+| `setWindowTitle`           | `{ title: string }`                                                                                             | `{ ok: boolean }`                  |
 | `inspectMedia`             | `{ filePath: string }`                                                                                          | `MediaMetadataDTO \| null`         |
 | `listFolderMedia`          | `{ ruleID: string, relativeSubfolderPath?: string \| null, recursive?: boolean, fastOnly?: boolean }`           | `MediaMetadataDTO[]`               |
 | `applyMetadataBatch`       | `{ filePaths: string[], patch: MediaMetadataPatchDTO, undoGroupID?: string }`                                   | `ApplyMetadataBatchResultDTO`      |
@@ -117,16 +115,13 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `clearContacts`            | `{}`                                                                                                            | `ContactListDTO`                   |
 | `approveFaceSuggestions`   | `{ approvals: Array<{ filePath: string, faceRegion: FaceRegionDTO }>, undoGroupID?: string }`                   | `ApplyMetadataBatchResultDTO`      |
 
-## Push events (7)
+## Push events (4)
 
-Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), triggers a menu shortcut, or detects drag-and-drop / window focus changes while the workbench window is open, it invokes:
+Whenever the native host executes a rename, streams background EXIF/IPTC metadata chunks (`fastOnly: true`), or analyzes photos, it invokes:
 
 ```js
 window.__VERSO_PUSH_SNAPSHOT__(snapshot);
 window.__VERSO_PUSH_MEDIA_BATCH__(batchEvent);
-window.__VERSO_MENU_ACTION__(event);
-window.__VERSO_WINDOW_ACTIVE__(isActive);
-window.__VERSO_DRAG_HOVER__(isHovering);
 window.__VERSO_AI_PROGRESS__(progress);
 window.__VERSO_VOICE_TRANSCRIPT__(transcript);
 ```

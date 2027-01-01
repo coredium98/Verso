@@ -2,6 +2,7 @@
 
 use super::albums::AlbumSnapshot;
 use super::files::read_folder;
+use super::folder_tree::{folder_tree, FolderNode};
 use super::model::{FolderRule, Preferences, RenameRecord, SubfolderOverride};
 use super::{lock, RuleBook};
 use crate::naming::{
@@ -67,6 +68,8 @@ pub struct FolderRuleSnapshot {
     /// See `files_key`, for the files directly inside and in the folders that are not listed below.
     pub files_key: String,
     pub discovered_subfolders: Vec<DiscoveredSubfolder>,
+    /// The same subfolders, each one inside its own folder.
+    pub folder_tree: Vec<FolderNode>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -210,12 +213,10 @@ impl RuleBook {
         } else {
             Vec::new()
         };
+        let subfolders = if sorts_subfolders { self.describe_subfolders(&rule) } else { Vec::new() };
         FolderRuleSnapshot {
-            discovered_subfolders: if sorts_subfolders {
-                self.describe_subfolders(&rule)
-            } else {
-                Vec::new()
-            },
+            folder_tree: folder_tree(&subfolders),
+            discovered_subfolders: subfolders,
             folder_name: rule.folder_name(),
             needs_permission,
             files_key: self.folder_key(&rule, &names, sorts_subfolders),

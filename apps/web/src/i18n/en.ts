@@ -9,7 +9,6 @@ export const enCatalog: TranslationCatalog = {
   launchAtLogin: "Launch at login",
   showMenuBarExtra: "Menu bar icon",
   addFolder: "Add Folder",
-  dropFoldersPrompt: "Drop folders from Finder to watch them in Verso",
   watchedFolders: "Watched Folders",
   noFoldersTitle: "No Watched Folders",
   noFoldersBody:
@@ -559,7 +558,6 @@ export const enCatalog: TranslationCatalog = {
   familyFace: "Face {number}",
   familyOthers: "Other people",
   familyWhen: "When",
-  familyWhenInStory: "When:",
   familyWhere: "Where",
   familyStory: "Story",
   familyAlready: "Already: {current}",

@@ -172,16 +172,10 @@ struct MediaMetadataTests {
         #expect(reader.known([(photo.path, "")]).first == read)
 
         let exports = folder.appendingPathComponent("exports", isDirectory: true)
-        for format in ["original", "jpeg"] {
-            let result = PhotoExportEngine.exportBatch(
-                filePaths: [photo.path],
-                toDirectory: exports,
-                format: format,
-                maxDimensionPx: nil,
-                alignFilesystemDates: true,
-                core: core
-            )
-            #expect(result.exportedCount == 1, "\(result.firstError ?? "")")
+        for format in [PhotoExportOptions.Format.original, .jpeg] {
+            let options = PhotoExportOptions(format: format, datesFiles: true)
+            let result = PhotoExportEngine.export([photo.path], to: exports, options: options, core: core) { _ in }
+            #expect(result.exportedCount == 1, "\(String(describing: result.firstFailure))")
         }
         #expect(FileManager.default.fileExists(atPath: exports.appendingPathComponent("a.xmp").path))
         let jpeg = exports.appendingPathComponent("a.jpg")

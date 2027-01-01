@@ -3,19 +3,6 @@ import Foundation
 import Speech
 import VersoMetadata
 
-public struct VoiceDictationStartResultDTO: Codable, Sendable, Equatable {
-    public let started: Bool
-    /// The voice is also recorded, to stay beside the photo.
-    public let keepsVoice: Bool
-    public let error: String?
-
-    public init(started: Bool, keepsVoice: Bool = false, error: String? = nil) {
-        self.started = started
-        self.keepsVoice = keepsVoice
-        self.error = error
-    }
-}
-
 /// Why the Mac cannot listen.
 public enum VoiceDictationFailure: Error {
     case recognizerUnavailable

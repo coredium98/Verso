@@ -1,25 +1,13 @@
 import { useEffect } from "react";
-import { versoBridge } from "../bridge/client";
-import type {
-  AlbumActionID,
-  FolderActionID,
-  SubfolderActionID,
-  WorkbenchTab,
-} from "../types/domain";
-import { hasNativeToolbar } from "../utils/platform";
+import type { WorkbenchTab } from "../types/domain";
 import { useLatest } from "./useLatest";
 
-/** What the menus, the native sidebar and the keyboard can do. */
+/** What the keyboard can do. */
 export interface AppCommands {
   selectTab: (tab: WorkbenchTab) => void;
-  selectFolder: (ruleID: string, relativePath: string | null, request: number) => void;
-  folderAdded: (ruleID: string) => void;
-  runFolderAction: (action: FolderActionID | AlbumActionID, ruleID: string) => void;
-  runSubfolderAction: (action: SubfolderActionID, ruleID: string, relativePath: string) => void;
   search: () => void;
   newSubfolder: () => void;
   toggleSettings: () => void;
-  checkForUpdates: () => void;
   undo: () => void;
   /** Absent when no folder is open. */
   scanOpenFolder?: () => void;
@@ -29,14 +17,14 @@ export interface AppCommands {
 
 const TABS: Record<string, WorkbenchTab> = { "1": "overview", "2": "studio", "3": "organize" };
 
-/** The shortcut for these keys, or `undefined`. The menus of the Mac app own those with Command. */
+/** The shortcut for these keys, or `undefined`. */
 function shortcut(event: KeyboardEvent, commands: AppCommands): (() => void) | undefined {
   const tag = (event.target as HTMLElement | null)?.tagName;
   const isInField = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
   const hasModifier = event.metaKey || event.ctrlKey;
   if (event.altKey) return undefined;
   if (event.code === "Space" && !hasModifier && !isInField) return commands.quickLookWithSpace;
-  if (!hasModifier || hasNativeToolbar()) return undefined;
+  if (!hasModifier) return undefined;
 
   const key = event.key.toLowerCase();
   if (event.shiftKey) return key === "n" ? commands.newSubfolder : undefined;
@@ -55,30 +43,11 @@ function shortcut(event: KeyboardEvent, commands: AppCommands): (() => void) | u
   }
 }
 
-/** Listens to the menus and the sidebar of macOS, and to the keyboard. */
+/** Listens to the keyboard. */
 export function useAppCommands(commands: AppCommands) {
   const latestRef = useLatest(commands);
 
   useEffect(() => {
-    const stopMenu = versoBridge.onMenuAction((event) => {
-      const current = latestRef.current;
-      switch (event.action) {
-        case "checkForUpdates":
-          return current.checkForUpdates();
-        case "selectTab":
-          return current.selectTab(event.value);
-        case "folderAction":
-          return current.runFolderAction(event.value, event.ruleID);
-        case "selectFolder":
-          return current.selectFolder(event.ruleID, event.relativePath ?? null, event.request);
-        case "folderAdded":
-          return current.folderAdded(event.ruleID);
-        case "subfolderAction":
-          return current.runSubfolderAction(event.value, event.ruleID, event.relativePath);
-        case "undoLatestAction":
-          return current.undo();
-      }
-    });
     const handleKey = (event: KeyboardEvent) => {
       const run = shortcut(event, latestRef.current);
       if (!run) return;
@@ -86,9 +55,6 @@ export function useAppCommands(commands: AppCommands) {
       run();
     };
     window.addEventListener("keydown", handleKey);
-    return () => {
-      stopMenu();
-      window.removeEventListener("keydown", handleKey);
-    };
+    return () => window.removeEventListener("keydown", handleKey);
   }, [latestRef]);
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import { useAction } from "../../hooks/useAction";
 import { useAnswer } from "../../hooks/useAnswer";
@@ -10,7 +10,6 @@ import type {
   ApplyMetadataBatchResultDTO,
   UILanguage,
 } from "../../types/domain";
-import { draftOfAnswer, patchOfAnswer } from "../../utils/familyAnswers";
 import { mergeEditResults } from "../../utils/photoEdits";
 import { Dialog } from "../Dialog";
 import { DialogError } from "../DialogError";
@@ -34,30 +33,24 @@ export function AnswerReviewDialog({
   onSaved,
   onClose,
 }: AnswerReviewDialogProps) {
-  const [answeredDrafts] = useState(() =>
-    answers.photos.map((answered) => draftOfAnswer(answered, knownPeople, language)),
-  );
+  const [answeredDrafts] = useState(() => answers.photos.map(({ draft }) => draft));
   const [drafts, setDrafts] = useState(answeredDrafts);
   const { close, question } = useDiscardQuestion(drafts !== answeredDrafts, onClose, t);
   const { running, error, run } = useAction<"save">();
-  const { answer: dates, isReading } = useAnswer(
-    "readDates",
-    { texts: drafts.map(({ when }) => when.value.trim()) },
-    { scope: "drafts" },
+  const reviewed = answers.photos.map(({ photo, faces }, index) => ({
+    photo,
+    faces,
+    draft: drafts[index],
+  }));
+  const { answer: effects, isReading } = useAnswer(
+    "reviewAnswers",
+    { photos: reviewed },
+    { scope: "drafts", change: language },
   );
-  const edits = useMemo(
-    () =>
-      answers.photos.flatMap(({ photo }, index) => {
-        const patch = patchOfAnswer(
-          photo,
-          drafts[index],
-          dates?.[index] !== null,
-          t.familyWhenInStory,
-        );
-        return patch ? [{ filePaths: [photo.filePath], patch }] : [];
-      }),
-    [answers, dates, drafts, t],
-  );
+  const edits = answers.photos.flatMap(({ photo }, index) => {
+    const patch = effects?.[index].patch;
+    return patch ? [{ filePaths: [photo.filePath], patch }] : [];
+  });
   const title = answers.from
     ? fill(t.familyAnswersOf, { name: answers.from })
     : t.familyAnswersTitle;
@@ -91,6 +84,7 @@ export function AnswerReviewDialog({
             key={answered.number}
             answered={answered}
             draft={drafts[index]}
+            date={isReading ? undefined : effects?.[index].date}
             knownPeople={knownPeople}
             language={language}
             t={t}

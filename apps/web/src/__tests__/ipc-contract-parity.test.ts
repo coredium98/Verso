@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
 import schema from "../../../../shared/schema/commands.json";
-import swiftSource from "../../../desktop-macos/Sources/VersoApp/BridgeRouter.swift?raw";
 import swiftMetadataSource from "../../../desktop-macos/Sources/VersoMetadata/MediaMetadataInspector.swift?raw";
 import rustMetadataSource from "../../../../crates/verso-core/src/metadata.rs?raw";
 import domainSource from "../types/domain.ts?raw";
@@ -26,16 +25,6 @@ function extractTypeScriptCommands(clientSource: string): string[] {
     }
   }
   return commands.sort();
-}
-
-function extractSwiftCommands(source: string): string[] {
-  const set = new Set<string>();
-  for (const [label] of source.matchAll(/case (?:"[a-zA-Z0-9_]+"[,\s]*)+:/g)) {
-    for (const m of label.matchAll(/"([a-zA-Z0-9_]+)"/g)) {
-      if (m[1]) set.add(m[1]);
-    }
-  }
-  return Array.from(set).sort();
 }
 
 function extractRustCommands(...sources: string[]): string[] {
@@ -65,11 +54,10 @@ function fieldsOf(source: string, opening: string, field: RegExp): string[] {
     .sort();
 }
 
-describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <-> Rust)", () => {
-  it("keeps commands.json, BridgeCommandMap, BridgeRouter.swift, and Tauri Rust host 100% aligned", () => {
+describe("the commands between the interface and its host (schema, TypeScript and Rust)", () => {
+  it("are the same on both sides", () => {
     const schemaCommands = [...schema.commands].sort();
     const tsCommands = extractTypeScriptCommands(tsSource);
-    const swiftCommands = extractSwiftCommands(swiftSource);
     const rustTokens = extractRustCommands(
       rustAnalysisSource,
       rustExportsSource,
@@ -79,9 +67,8 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
       rustLibSource,
     );
 
-    expect(schemaCommands.length).toBe(110);
+    expect(schemaCommands.length).toBe(114);
     expect(tsCommands).toEqual(schemaCommands);
-    expect(swiftCommands).toEqual(schemaCommands);
 
     const missingInRust = schemaCommands.filter((cmd) => !rustTokens.includes(cmd));
     expect(missingInRust).toEqual([]);
@@ -89,9 +76,6 @@ describe("4-way IPC command contract parity (Schema <-> TypeScript <-> Swift <->
     expect(schema.events).toEqual([
       "snapshotUpdated",
       "mediaBatchUpdated",
-      "menuAction",
-      "windowActiveChanged",
-      "dragHoverChanged",
       "voiceTranscriptUpdated",
       "aiIndexProgressUpdated",
     ]);

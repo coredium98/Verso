@@ -15,7 +15,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         static let inspector = NSToolbarItem.Identifier("inspector")
     }
 
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
     private let folderMenu: FolderMenu
     private let photoOptions: PhotoOptionsMenu
     private let photoSearch: PhotoSearchField
@@ -23,7 +23,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     private var model: WindowModel { windowController.model }
     private var text: AppText { model.text }
 
-    init(windowController: WebWindowController) {
+    init(windowController: MainWindowController) {
         self.windowController = windowController
         folderMenu = FolderMenu(windowController: windowController)
         photoOptions = PhotoOptionsMenu(windowController: windowController)
@@ -202,12 +202,10 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
 
     @objc private func scan() {
         guard let rule = model.selectedRule else { return }
-        windowController.send(NativeMenuAction(.folderAction, ruleID: rule.ruleID, value: "scan"))
+        windowController.run(.scan, on: rule)
     }
 
-    @objc private func undo() {
-        windowController.send(NativeMenuAction(.undoLatestAction))
-    }
+    @objc private func undo() { windowController.undo() }
 
     @objc private func toggleInspector() {
         windowController.toggleInspector()

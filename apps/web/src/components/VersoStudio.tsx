@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
-import { useNativePhotos, useNativeSelection } from "../hooks/useNativePhotos";
 import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
@@ -12,7 +11,6 @@ import { useDateEstimate } from "../hooks/useDateEstimate";
 import { useEventPlace } from "../hooks/useEventPlace";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
-import { useLatest } from "../hooks/useLatest";
 import { useSimilarScenes } from "../hooks/useSimilarScenes";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { fill } from "../i18n/fill";
@@ -43,7 +41,7 @@ import {
   uniqueNames,
 } from "../utils/photoFields";
 import { PHOTO_SORTS } from "../utils/photoSort";
-import { hasAppleServices, hasNativeToolbar } from "../utils/platform";
+import { hasAppleServices } from "../utils/platform";
 import { isFavorite, ratingForKey, toggledFavorite } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
@@ -76,10 +74,10 @@ function isDeleteKey(event: KeyboardEvent): boolean {
   return !hasModifier && (event.key === "Delete" || event.key === "Backspace");
 }
 
-/** Command-Delete on a Mac, where the menu owns it, and Delete on Windows. */
+/** Delete, or Command-Delete on a Mac. */
 function isTrashShortcut(event: KeyboardEvent): boolean {
   if (event.key === "Delete") return !event.shiftKey;
-  return event.key === "Backspace" && event.metaKey && !hasNativeToolbar();
+  return event.key === "Backspace" && event.metaKey;
 }
 
 interface VersoStudioProps {
@@ -107,8 +105,6 @@ interface VersoStudioProps {
   onError: (message: string) => void;
 }
 
-const NO_PHOTOS: MediaMetadataDTO[] = [];
-
 /**
  * The contact sheet of a folder, with the form that dates, places and tells its photos. The Mac app
  * shows the photos and their details itself: only the large view and the dialogs are left here.
@@ -134,7 +130,6 @@ export function VersoStudio({
   onStatusNotice,
   onError,
 }: VersoStudioProps) {
-  const isBesideNativePhotos = hasNativeToolbar();
   const openSearch = album?.search;
   const [filter, setFilter] = useState<PhotoFilterID>(openSearch?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
@@ -176,22 +171,18 @@ export function VersoStudio({
   const view = usePhotoView();
   const shown = useShownPhotos(
     items,
-    isBesideNativePhotos
-      ? null
-      : {
-          ruleID: rule.id,
-          relativeSubfolderPath: subfolderPath,
-          ...part,
-          search: { text: searchQuery.trim(), tokens: searchTokens, filter },
-          ...PHOTO_SORTS[view.sort],
-          // The photos of an album come from many folders, and are shown together.
-          groupsFolders: viewMode === "icons" && !album,
-        },
+    {
+      ruleID: rule.id,
+      relativeSubfolderPath: subfolderPath,
+      ...part,
+      search: { text: searchQuery.trim(), tokens: searchTokens, filter },
+      ...PHOTO_SORTS[view.sort],
+      // The photos of an album come from many folders, and are shown together.
+      groupsFolders: viewMode === "icons" && !album,
+    },
     (error) => onError(errorMessage(error)),
   );
-  const { sections, counts, suggestions: foundDetails, isReady } = shown;
-  const nativeItems = useNativePhotos(isBesideNativePhotos, items);
-  const visibleItems = isBesideNativePhotos ? nativeItems : shown.visibleItems;
+  const { sections, visibleItems, counts, suggestions: foundDetails, isReady } = shown;
   const filters = [
     { id: "all" as const, label: t.studioFilterAll },
     { id: "missingDate" as const, label: t.studioFilterMissingDate },
@@ -208,14 +199,9 @@ export function VersoStudio({
     [items],
   );
 
-  const selection = usePhotoSelection(items, visibleItems, scopeKey, isBesideNativePhotos);
+  const selection = usePhotoSelection(items, visibleItems, scopeKey);
   const { selectedItems, selectedPaths } = selection;
-  useNativeSelection(isBesideNativePhotos, selectedPaths, selection.selectPaths);
-  // On the Mac, only the native panel keeps and moves the texts.
-  const draftPaths = useMemo(
-    () => (isBesideNativePhotos ? [] : Array.from(selectedPaths)),
-    [isBesideNativePhotos, selectedPaths],
-  );
+  const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
   const draft = usePhotoDraft(language, draftPaths, items);
   const typedDrafts = useTypedDrafts();
   const unsavedPaths = useMemo(
@@ -228,21 +214,16 @@ export function VersoStudio({
       paths.length > 1 && draftPaths.some((path) => paths.includes(path));
     return drafts.find(isWaiting) ?? null;
   }, [draftPaths, typedDrafts]);
-  const describedItems = isBesideNativePhotos ? NO_PHOTOS : selectedItems;
   const suggestions = usePhotoSuggestions({
     ruleID: rule.id,
     relativeSubfolderPath: subfolderPath,
-    selectedItems: describedItems,
+    selectedItems,
     items,
     dismissedKeys,
     lives,
   });
-  const dateEstimate = useDateEstimate(
-    isBesideNativePhotos ? null : selection.single,
-    dismissedKeys,
-    runCommand,
-  );
-  const eventPlace = useEventPlace(describedItems);
+  const dateEstimate = useDateEstimate(selection.single, dismissedKeys, runCommand);
+  const eventPlace = useEventPlace(selectedItems);
   const similar = useSimilarScenes(rule.id, subfolderPath);
 
   const exportItems = useMemo(
@@ -537,20 +518,6 @@ export function VersoStudio({
         return void trashPhotos(paths);
     }
   };
-  const runPhotoActionRef = useLatest(runPhotoAction);
-  const openSelectionWithRef = useLatest((appID?: string) => {
-    if (selectedItems.length === 0) return;
-    const paths = selectedItems.map((item) => item.filePath);
-    openPhotosWith(paths, appID);
-  });
-  useEffect(
-    () =>
-      versoBridge.onMenuAction((event) => {
-        if (event.action === "photoAction") runPhotoActionRef.current(event.value);
-        if (event.action === "openPhotosWith") openSelectionWithRef.current(event.value);
-      }),
-    [runPhotoActionRef, openSelectionWithRef],
-  );
 
   // Shortcuts of the contact sheet: Command-A, Space, Escape, Command-Return, Delete, F2.
 
@@ -681,7 +648,7 @@ export function VersoStudio({
     />
   );
 
-  const layout = isBesideNativePhotos ? null : (
+  const layout = (
     <div className={`studio-layout ${isEditorVisible ? "" : "is-single"}`}>
       <div className="studio-grid-pane">
         <SmartSearchBar

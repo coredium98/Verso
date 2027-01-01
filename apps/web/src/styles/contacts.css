@@ -1,6 +1,6 @@
 /* Create Apple Contact Modal & Inline Triggers (v1.10.0) */
 .create-contact-sheet {
-  width: min(460px, calc(var(--window-width) * 0.92));
+  width: min(460px, 92vw);
   display: flex;
   flex-direction: column;
   gap: 14px;

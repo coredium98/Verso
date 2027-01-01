@@ -6,6 +6,7 @@ import SwiftUI
 /// This is the only file that gives the name of a symbol to macOS. A test compares the list with
 /// the one of macOS, and `npm run hygiene` refuses an icon that comes from anywhere else.
 enum Symbol: String, CaseIterable {
+    case arrowRight = "arrow.right"
     case arrowClockwise = "arrow.clockwise"
     case arrowDownCircle = "arrow.down.circle"
     case arrowUturnBackward = "arrow.uturn.backward"

@@ -1,9 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
-import type { NativeMenuActionEvent } from "../types/domain";
 import { closeDrafts } from "../utils/draftStorage";
 import { saveLayout } from "../utils/layoutStorage";
 import { openArchive, type Archive } from "./archive";
@@ -28,10 +27,6 @@ async function openApp(files = two) {
   await screen.findByRole("heading", { level: 1, name: "Archive" });
 }
 
-/** What the menus and the sidebar of the Mac app send to the interface. */
-const choose = (event: NativeMenuActionEvent) =>
-  act(async () => window.__VERSO_MENU_ACTION__?.(event));
-
 const press = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
 const snapshot = () => archive.call("getSnapshot", {});
 const albumNames = async () => (await snapshot()).albums.map((album) => album.name);
@@ -51,38 +46,26 @@ afterEach(async () => {
 });
 
 describe("the whole interface", () => {
-  it("offers the cleanups of a new folder one after the other, then counts and undoes them", async () => {
-    await openApp(["chalet/ a.jpg", "chalet/ b.jpg", "chalet/c.jpg"]);
-    // The Mac app chooses the folder itself, then says that it was added.
-    await choose({ action: "folderAdded", ruleID: archive.ruleID });
-    await screen.findByRole("heading", { name: t.trimSpacesAutoOfferTitle });
-    expect(await archive.names()).toContain("chalet/ a.jpg");
-    fireEvent.click(screen.getByRole("button", { name: `${t.trimSpacesConfirmButton} (2)` }));
-
-    await screen.findByRole("heading", { name: t.capitalizeFoldersAutoTitle });
-    const cleaned = ["chalet/a.jpg", "chalet/b.jpg", "chalet/c.jpg"];
-    expect(await archive.names()).toEqual(cleaned);
-    screen.getByText("Cleaned 2 filename(s).");
-    fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
-
-    await screen.findByRole("heading", { name: t.numberExistingAutoTitle });
-    expect(await archive.names()).toEqual(cleaned);
-    fireEvent.click(screen.getByRole("button", { name: `${t.numberExistingConfirmButton} (3)` }));
-    const done = "Numbered 3 existing file(s).";
-    const notice = await screen.findByText(done);
-    expect(await archive.names()).toEqual([1, 2, 3].map((number) => `chalet/chalet-${number}.jpg`));
-
-    fireEvent.click(within(notice.parentElement as HTMLElement).getByText(t.undoRenameAction));
-    await waitFor(async () => expect(await archive.names()).toEqual(cleaned));
-    await waitFor(() => expect(screen.queryByText(done)).toBeNull());
-  });
-
   it("says that there is nothing to clean only when the person asked", async () => {
     await openApp();
     fireEvent.click(screen.getByRole("button", { name: t.moreActionsTooltip }));
     fireEvent.click(screen.getByRole("menuitem", { name: `${t.trimSpacesAction}…` }));
     await screen.findByText(t.trimSpacesNoneFound);
     expect(screen.queryByRole("heading", { name: t.trimSpacesConfirmTitle })).toBeNull();
+  });
+
+  it("undoes a cleanup from the message that counts it", async () => {
+    await openApp(["1978/ a.jpg", "1978/b.jpg"]);
+    fireEvent.click(screen.getByRole("button", { name: t.moreActionsTooltip }));
+    fireEvent.click(screen.getByRole("menuitem", { name: `${t.trimSpacesAction}…` }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: `${t.trimSpacesConfirmButton} (1)` }),
+    );
+    const notice = await screen.findByText("Cleaned 1 filename(s).");
+    expect(await archive.names()).toEqual(two);
+    fireEvent.click(within(notice.parentElement as HTMLElement).getByText(t.undoRenameAction));
+    await waitFor(async () => expect(await archive.names()).toContain("1978/ a.jpg"));
+    await waitFor(() => expect(screen.queryByText("Cleaned 1 filename(s).")).toBeNull());
   });
 
   it("answers the keyboard shortcuts of Windows", async () => {
@@ -188,32 +171,32 @@ describe("the whole interface", () => {
     await waitFor(async () => expect(await archive.names()).toEqual(two));
   });
 
-  it("opens the dialogs of one subfolder for the Mac app", async () => {
+  it("opens the dialogs of one subfolder with a right click", async () => {
     const series = ["Lake-1", "Lake-2", "Lake-3", "Boat-1", "Boat-2"];
     await openApp([...series.map((name) => `1978/${name}.jpg`), "1978/c.jpg", "1981/z.jpg"]);
-    const subfolder = {
-      action: "subfolderAction",
-      ruleID: archive.ruleID,
-      relativePath: "1978",
-    } as const;
-    await choose({ ...subfolder, value: "numberExisting" });
+    press("3");
+    const choose = async (action: string) => {
+      fireEvent.contextMenu(await screen.findByText("1978", { selector: ".subfolder-relpath" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: action }));
+    };
+    await choose(t.numberExistingAction);
     await screen.findByRole("button", { name: `${t.numberExistingConfirmButton} (1)` });
     fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
 
-    await choose({ ...subfolder, value: "organizeSeries" });
-    expect(await screen.findAllByText(/Boat/)).not.toEqual([]);
+    await choose(t.seriesOrganizeAction);
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("follows the menus and the sidebar of the Mac app", async () => {
-    await openApp([...two, "1981/z.jpg"]);
-    const { ruleID } = archive;
-    await choose({ action: "selectTab", value: "studio" });
+  it("opens a subfolder from the sidebar, and removes a folder", async () => {
+    await openApp(["1970s/1978/a.jpg", "1981/z.jpg"]);
+    press("2");
     await screen.findAllByAltText("a.jpg");
-    await choose({ action: "selectFolder", ruleID, relativePath: "1981", request: 7 });
+    fireEvent.click(screen.getByRole("option", { name: /1981/ }));
     await screen.findAllByAltText("z.jpg");
     await waitFor(() => expect(screen.queryAllByAltText("a.jpg")).toEqual([]));
 
-    await choose({ action: "folderAction", value: "remove", ruleID });
+    fireEvent.click(screen.getByRole("button", { name: t.moreActionsTooltip }));
+    fireEvent.click(screen.getByRole("menuitem", { name: `${t.removeFolder}…` }));
     const confirm = await screen.findByRole("button", { name: t.removeFolder });
     expect((await snapshot()).rules).toHaveLength(1);
     fireEvent.click(confirm);

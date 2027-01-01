@@ -3,7 +3,7 @@ import ImageIO
 
 /// JPEG thumbnails made with ImageIO.
 public enum ThumbnailEncoder {
-    /// Generates a fast, EXIF-oriented JPEG thumbnail (max `maxPixelSize` px) without loading full-resolution bitmaps into WebKit.
+    /// Generates a fast, EXIF-oriented JPEG thumbnail (max `maxPixelSize` px) without decoding the photo in full.
     public static func createThumbnailJPEG(forFilePath filePath: String, maxPixelSize: Int = 320) -> Data? {
         let url = URL(fileURLWithPath: filePath)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {

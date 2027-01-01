@@ -19,6 +19,7 @@ struct SidebarView: View {
                         SidebarLabel(
                             item: album,
                             symbol: album.isSmart == true ? .gearshape : .rectangleStack,
+                            text: model.text,
                             actions: actions
                         )
                     }
@@ -65,7 +66,7 @@ private struct FolderRow: View {
     let actions: SidebarActions
 
     var body: some View {
-        let label = SidebarLabel(item: folder, symbol: .folder, actions: actions)
+        let label = SidebarLabel(item: folder, symbol: .folder, text: model.text, actions: actions)
         if folder.children.isEmpty {
             label
         } else {
@@ -95,6 +96,7 @@ private struct FolderRow: View {
 private struct SidebarLabel: View {
     let item: SidebarFolder
     let symbol: Symbol
+    let text: AppText
     let actions: SidebarActions
 
     var body: some View {
@@ -113,8 +115,8 @@ private struct SidebarLabel: View {
             }
             .contextMenu {
                 ForEach(item.actions) { action in
-                    if action.isDestructive == true { Divider() }
-                    Button(action.title, role: action.isDestructive == true ? .destructive : nil) {
+                    if action.isDestructive { Divider() }
+                    Button(text.title(of: action, for: item), role: action.isDestructive ? .destructive : nil) {
                         actions.run(action, item)
                     }
                 }

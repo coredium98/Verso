@@ -1,16 +1,8 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
-import type { MediaMetadataDTO, UILanguage } from "../types/domain";
-import {
-  draggedFrame,
-  fittedFrame,
-  LARGEST_ANGLE,
-  largestFrame,
-  WHOLE_PHOTO,
-  type CropFrame,
-  type CropHandle,
-} from "../utils/cropFrame";
+import type { CropAreaDTO, CropDragDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import { useCropFrame } from "../hooks/useCropFrame";
 import { errorMessage } from "../utils/errors";
 import { formatNumber } from "../utils/format";
 import { buildThumbUrl } from "../utils/thumbUrl";
@@ -22,16 +14,20 @@ import { SfIcon } from "./SfIcons";
 const PROPORTIONS = { square: 1, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9 };
 type Proportion = "free" | "original" | keyof typeof PROPORTIONS;
 
-const MIDDLE: CropHandle = { x: 0, y: 0 };
+/** Further than this, a person turns the photo by a quarter first. */
+const LARGEST_ANGLE = 45;
+
+type CropHandle = Pick<CropDragDTO, "across" | "down">;
+const MIDDLE: CropHandle = { across: 0, down: 0 };
 const HANDLES: Array<{ handle: CropHandle; name: string }> = [
-  { handle: { x: -1, y: -1 }, name: "nw" },
-  { handle: { x: 0, y: -1 }, name: "n" },
-  { handle: { x: 1, y: -1 }, name: "ne" },
-  { handle: { x: 1, y: 0 }, name: "e" },
-  { handle: { x: 1, y: 1 }, name: "se" },
-  { handle: { x: 0, y: 1 }, name: "s" },
-  { handle: { x: -1, y: 1 }, name: "sw" },
-  { handle: { x: -1, y: 0 }, name: "w" },
+  { handle: { across: -1, down: -1 }, name: "nw" },
+  { handle: { across: 0, down: -1 }, name: "n" },
+  { handle: { across: 1, down: -1 }, name: "ne" },
+  { handle: { across: 1, down: 0 }, name: "e" },
+  { handle: { across: 1, down: 1 }, name: "se" },
+  { handle: { across: 0, down: 1 }, name: "s" },
+  { handle: { across: -1, down: 1 }, name: "sw" },
+  { handle: { across: -1, down: 0 }, name: "w" },
 ];
 
 const ARROWS: Record<string, { x: number; y: number }> = {
@@ -46,14 +42,14 @@ interface GripProps {
   className: string;
   label: string;
   handle: CropHandle;
-  frame: CropFrame;
-  /** `moved` is a share of the photo. */
-  onDrag: (from: CropFrame, handle: CropHandle, moved: { x: number; y: number }) => void;
+  frame: CropAreaDTO;
+  /** Without `from`, the frame moves from where it is. */
+  onDrag: (drag: CropDragDTO, from?: CropAreaDTO) => void;
 }
 
 /** A part of the frame that follows the mouse, a finger or the arrow keys. */
 function Grip({ className, label, handle, frame, onDrag }: GripProps) {
-  const startRef = useRef<{ frame: CropFrame; x: number; y: number } | null>(null);
+  const startRef = useRef<{ frame: CropAreaDTO; x: number; y: number } | null>(null);
   const stop = () => {
     startRef.current = null;
   };
@@ -71,10 +67,9 @@ function Grip({ className, label, handle, frame, onDrag }: GripProps) {
         const start = startRef.current;
         const photo = currentTarget.closest(".crop-photo")?.getBoundingClientRect();
         if (!start || !photo?.width || !photo.height) return;
-        onDrag(start.frame, handle, {
-          x: (clientX - start.x) / photo.width,
-          y: (clientY - start.y) / photo.height,
-        });
+        const x = (clientX - start.x) / photo.width;
+        const y = (clientY - start.y) / photo.height;
+        onDrag({ ...handle, x, y }, start.frame);
       }}
       onPointerUp={stop}
       onPointerCancel={stop}
@@ -82,7 +77,7 @@ function Grip({ className, label, handle, frame, onDrag }: GripProps) {
         const arrow = ARROWS[event.key];
         if (!arrow) return;
         event.preventDefault();
-        onDrag(frame, handle, { x: arrow.x * KEY_STEP, y: arrow.y * KEY_STEP });
+        onDrag({ ...handle, x: arrow.x * KEY_STEP, y: arrow.y * KEY_STEP });
       }}
     />
   );
@@ -113,11 +108,8 @@ export function CropPhotoDialog({
   const [proportion, setProportion] = useState<Proportion>("free");
   /** `null` follows the photo. */
   const [chosenPortrait, setChosenPortrait] = useState<boolean | null>(null);
-  const [chosen, setChosen] = useState<CropFrame>(WHOLE_PHOTO);
   const [isSaving, setIsSaving] = useState(false);
 
-  const view = { photoRatio, degrees };
-  const frame = fittedFrame(chosen, view);
   const isPortrait = chosenPortrait ?? photoRatio < 1;
 
   const ratioOf = (name: Proportion, portrait: boolean) => {
@@ -125,12 +117,13 @@ export function CropPhotoDialog({
     const long = name === "original" ? Math.max(photoRatio, 1 / photoRatio) : PROPORTIONS[name];
     return portrait ? 1 / long : long;
   };
-  const ratio = ratioOf(proportion, isPortrait);
+  const view = { photoRatio, degrees, ratio: ratioOf(proportion, isPortrait) };
+  const { frame, isMoving, change } = useCropFrame(onError);
 
   const chooseProportion = (name: Proportion, portrait: boolean) => {
     setProportion(name);
     // A free frame starts from the one that is shown.
-    setChosen(name === "free" ? frame : largestFrame(ratioOf(name, portrait), photoRatio));
+    change({ ...view, ratio: ratioOf(name, portrait) }, name === "free" ? "shown" : "largest");
   };
   const turnFrame = () => {
     setChosenPortrait(!isPortrait);
@@ -140,11 +133,15 @@ export function CropPhotoDialog({
     setDegrees(0);
     setProportion("free");
     setChosenPortrait(null);
-    setChosen(WHOLE_PHOTO);
+    change({ photoRatio, degrees: 0, ratio: null }, "largest");
+  };
+  const turnPhoto = (next: number) => {
+    setDegrees(next);
+    change({ ...view, degrees: next }, "chosen");
   };
 
-  const drag = (from: CropFrame, handle: CropHandle, moved: { x: number; y: number }) =>
-    setChosen(draggedFrame(from, handle, moved, ratio, view));
+  const drag = (drag: CropDragDTO, from?: CropAreaDTO) =>
+    change({ ...view, drag }, from ?? "shown");
 
   const isWhole = degrees === 0 && frame.width === 1 && frame.height === 1;
   const save = async () => {
@@ -202,7 +199,10 @@ export function CropPhotoDialog({
               draggable={false}
               style={{ transform: `rotate(${degrees}deg)` }}
               onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-                if (naturalWidth && naturalHeight) setPhotoRatio(naturalWidth / naturalHeight);
+                if (!naturalWidth || !naturalHeight) return;
+                const next = naturalWidth / naturalHeight;
+                setPhotoRatio(next);
+                change({ ...view, photoRatio: next }, "chosen");
               }}
             />
             <div
@@ -245,7 +245,7 @@ export function CropPhotoDialog({
             step={0.1}
             value={degrees}
             aria-valuetext={angle}
-            onChange={(event) => setDegrees(Number(event.target.value))}
+            onChange={(event) => turnPhoto(Number(event.target.value))}
           />
           <output>{angle}</output>
         </label>
@@ -291,7 +291,7 @@ export function CropPhotoDialog({
           type="button"
           className="btn btn-primary"
           data-default-action
-          disabled={isSaving || isWhole}
+          disabled={isSaving || isMoving || isWhole}
           onClick={() => void save()}
         >
           {isSaving ? t.restoreSavingLabel : t.cropSave}

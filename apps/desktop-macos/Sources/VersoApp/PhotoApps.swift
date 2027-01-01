@@ -4,17 +4,13 @@ import UniformTypeIdentifiers
 /// The other apps of this Mac that open photos.
 @MainActor
 enum PhotoApps {
-    struct App: Encodable, Equatable {
+    struct App: Equatable {
         /// Where the app is.
         let id: String
         let name: String
         /// macOS opens all of these photos with it.
         let isDefault: Bool
-        /// A small PNG picture, as a data URL. Only the interface needs it.
-        var icon: String?
     }
-
-    private static var knownIcons: [String: String] = [:]
 
     /// The apps that open all of these photos. The one that opens them by default comes first.
     static func apps(for paths: [String]) -> [App] {
@@ -46,30 +42,6 @@ enum PhotoApps {
         let icon = NSWorkspace.shared.icon(forFile: app.id)
         icon.size = NSSize(width: 16, height: 16)
         return icon
-    }
-
-    static func withIcons(_ apps: [App]) -> [App] {
-        apps.map { app in
-            var app = app
-            app.icon = knownIcons[app.id] ?? picture(icon(of: app))
-            knownIcons[app.id] = app.icon
-            return app
-        }
-    }
-
-    /// Twice as large as it is shown, for Retina displays.
-    private static func picture(_ icon: NSImage) -> String? {
-        let side = 32
-        guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
-        let png = bitmap.representation(using: .png, properties: [:])
-        return png.map { "data:image/png;base64,\($0.base64EncodedString())" }
     }
 
     /// Without `appPath`, the person chooses the app, or cancels.

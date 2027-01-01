@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::thread;
 
 /// Further than this, a person turns the photo by a quarter first.
-const LARGEST_ANGLE: f64 = 45.0;
+pub const LARGEST_ANGLE: f64 = 45.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Area {
     pub x: f64,
     pub y: f64,

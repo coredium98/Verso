@@ -357,8 +357,8 @@
 }
 
 .restore-modal {
-  width: min(760px, calc(var(--window-width) * 0.94));
-  max-height: calc(var(--window-height) * 0.9);
+  width: min(760px, 94vw);
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -396,7 +396,7 @@
 .restore-compare-stage {
   position: relative;
   width: 100%;
-  height: min(440px, calc(var(--window-height) * 0.52));
+  height: min(440px, 52vh);
   border-radius: 12px;
   overflow: hidden;
   background: #0d0e11;
@@ -481,7 +481,7 @@
 }
 
 .crop-stage {
-  --stage-height: min(440px, calc(var(--window-height) * 0.5));
+  --stage-height: min(440px, 50vh);
   position: relative;
   flex: none;
   height: var(--stage-height);

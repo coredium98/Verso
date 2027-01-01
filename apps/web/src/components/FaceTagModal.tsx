@@ -5,6 +5,7 @@ import { suggestNames, useContactSearch } from "../hooks/useContactSearch";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
 import { useDiscardQuestion } from "../hooks/useDiscardQuestion";
+import { useLatest } from "../hooks/useLatest";
 import { hasAppleServices } from "../utils/platform";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { CreateContactModal } from "./CreateContactModal";
@@ -22,12 +23,6 @@ interface FaceTagModalProps {
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(Math.max(v, min), max);
-}
-
-function regionsOverlap(a: FaceRegionDTO, b: FaceRegionDTO): boolean {
-  const dx = Math.abs(a.x - b.x);
-  const dy = Math.abs(a.y - b.y);
-  return dx < (a.width + b.width) * 0.35 && dy < (a.height + b.height) * 0.35;
 }
 
 export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTagModalProps) {
@@ -57,30 +52,21 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
     [faces, selectedFaceID],
   );
 
+  const facesRef = useLatest(faces);
   const findFaces = useCallback(() => {
-    const showFaces = (detected: FaceRegionDTO[]) =>
-      setFaces((prev) => {
-        if (prev.length === 0) {
-          if (detected.length > 0) {
-            setSelectedFaceID(detected[0].id);
-          }
-          return detected;
-        }
-        const merged = [...prev];
-        for (const candidate of detected) {
-          if (!merged.some((existing) => regionsOverlap(existing, candidate))) {
-            merged.push(candidate);
-          }
-        }
-        return merged;
-      });
-    void versoBridge
-      .invoke("detectFaces", { filePath: photo.filePath })
-      .then(showFaces)
+    const merge = async () => {
+      const detected = await versoBridge.invoke("detectFaces", { filePath: photo.filePath });
+      // The person may have drawn a face while this looked.
+      const faces = facesRef.current;
+      const merged = await versoBridge.invoke("mergeFaces", { faces, detected });
+      if (faces.length === 0) setSelectedFaceID(merged[0]?.id ?? null);
+      setFaces(merged);
+    };
+    void merge()
       // Without an answer, the person can still draw the faces.
       .catch(() => {})
       .finally(() => setDetecting(false));
-  }, [photo.filePath]);
+  }, [facesRef, photo.filePath]);
 
   const runVisionDetection = () => {
     setDetecting(true);

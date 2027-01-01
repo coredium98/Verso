@@ -19,7 +19,7 @@ ADR 0001 planned a shared engine, but each host grew its own copy of the busines
 
 ## Adding a Feature
 
-1. Add the command to `shared/schema/commands.json` and the TypeScript bridge.
+1. Add the command to `shared/schema/commands.json` and the TypeScript bridge when the interface of Windows uses it.
 2. Implement it once in `crates/verso-core`, with its tests.
 3. Touch a host only when the feature needs a system service. Add that service to the host trait and implement it on each system, or report it as unavailable.
 

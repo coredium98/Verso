@@ -7,7 +7,6 @@ export interface TranslationCatalog {
   launchAtLogin: string;
   showMenuBarExtra: string;
   addFolder: string;
-  dropFoldersPrompt: string;
   watchedFolders: string;
   noFoldersTitle: string;
   noFoldersBody: string;
@@ -518,7 +517,6 @@ export interface TranslationCatalog {
   familyFace: string;
   familyOthers: string;
   familyWhen: string;
-  familyWhenInStory: string;
   familyWhere: string;
   familyStory: string;
   familyAlready: string;

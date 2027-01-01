@@ -8,8 +8,6 @@ export function usePhotoSelection(
   visibleItems: MediaMetadataDTO[],
   /** The selection starts empty in each folder. */
   scopeKey: string,
-  /** The Mac app chooses the photos in its own screen, and knows which ones are still there. */
-  isOwnedByWindow = false,
 ) {
   const [selectedPaths, setSelectedPaths] = useScopedState<Set<string>>(scopeKey, () => new Set());
   /** The photo where the arrows of the keyboard are. */
@@ -24,7 +22,7 @@ export function usePhotoSelection(
   // Photos that left the folder leave the selection.
   useChange(items, () =>
     setSelectedPaths((current) => {
-      if (current.size === 0 || isOwnedByWindow) return current;
+      if (current.size === 0) return current;
       const present = new Set(items.map((item) => item.filePath));
       const kept = Array.from(current).filter((path) => present.has(path));
       return kept.length === current.size ? current : new Set(kept);

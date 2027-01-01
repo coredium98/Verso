@@ -22,7 +22,7 @@ import { clearMediaScopeCacheForRule, publishUpdatedMediaItems } from "./hooks/u
 import { useRootInbox } from "./hooks/useRootInbox";
 import { useSplitPane } from "./hooks/useSplitPane";
 import { useUpdateCheck } from "./hooks/useUpdateCheck";
-import { useWindowState } from "./hooks/useWindowState";
+import { useWindowActive } from "./hooks/useWindowActive";
 import { getCatalog } from "./i18n";
 import { fill } from "./i18n/fill";
 import type {
@@ -35,14 +35,11 @@ import type {
   SetSubfolderOverridePayload,
   WorkbenchTab,
 } from "./types/domain";
-import { sidebarAlbums } from "./utils/albums";
 import { albumMenu, folderMenu, renameMenu, subfolderMenu } from "./utils/contextMenus";
 import { readLayout, saveLayout } from "./utils/layoutStorage";
 import { describeEditFailure } from "./utils/photoEdits";
-import { useNativeMessage } from "./hooks/useNativePhotos";
-import { hasNativeToolbar, joinDisplayPath } from "./utils/platform";
+import { joinDisplayPath } from "./utils/platform";
 import { applyPreferences, followSystemContrast } from "./utils/preferences";
-import { sidebarFolderID, sidebarFolders, windowSubtitle } from "./utils/windowState";
 
 function readViewMode(): FinderViewMode {
   const stored = readLayout("viewMode");
@@ -69,7 +66,7 @@ export function App() {
   const t = getCatalog(snapshot?.uiLanguage ?? "fr");
   const preferences = snapshot?.preferences;
 
-  const { isActive, isDragHovering, isEditingText } = useWindowState();
+  const isActive = useWindowActive();
   const sidebar = useSplitPane("sidebar");
   const inspector = useSplitPane("inspector");
   const indexing = useAIIndexProgress();
@@ -106,8 +103,6 @@ export function App() {
     items: ContextMenuEntry[];
   } | null>(null);
   const [newFolderTrigger, setNewFolderTrigger] = useState(0);
-  /** The last selection asked by the native sidebar. */
-  const [selectionRequest, setSelectionRequest] = useState(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -116,45 +111,12 @@ export function App() {
     return followSystemContrast(() => applyPreferences(preferences));
   }, [preferences]);
 
-  // The window around the interface shows its state. On Windows, only the title is used.
+  const title = selectedAlbum?.name ?? selectedRule?.folderName ?? "";
   useEffect(() => {
-    void versoBridge.invoke("updateWindow", {
-      title: selectedAlbum?.name ?? selectedRule?.folderName ?? "",
-      subtitle: selectedAlbum
-        ? selectedAlbum.search
-          ? t.smartAlbumLabel
-          : t.albumLabel
-        : selectedRule
-          ? windowSubtitle(selectedRule, selectedSubfolderPath, t)
-          : "",
-      activeTab,
-      isEditingText,
-      selectedFolderID:
-        selectedAlbum?.id ??
-        (selectedRule ? sidebarFolderID(selectedRule.id, selectedSubfolderPath) : ""),
-      selectionRequest,
-    });
-  }, [
-    activeTab,
-    isEditingText,
-    selectedAlbum,
-    selectedRule,
-    selectedSubfolderPath,
-    selectionRequest,
-    t,
-  ]);
+    void versoBridge.invoke("setWindowTitle", { title });
+  }, [title]);
 
   const rules = snapshot?.rules;
-  useEffect(() => {
-    if (!rules || !hasNativeToolbar()) return;
-    void versoBridge.invoke("updateWindow", { folders: sidebarFolders(rules, t) });
-  }, [rules, t]);
-
-  const albums = snapshot?.albums;
-  useEffect(() => {
-    if (!albums || !hasNativeToolbar()) return;
-    void versoBridge.invoke("updateWindow", { albums: sidebarAlbums(albums, t) });
-  }, [albums, t]);
 
   // Files
 
@@ -290,46 +252,11 @@ export function App() {
     requestAnimationFrame(focus);
   };
 
-  const checkForUpdatesNow = async () => {
-    const { status } = await updates.check();
-    // A new version has its own message.
-    if (status === "update_available") return;
-    const isCurrent = status === "up_to_date";
-    setNotice({ message: isCurrent ? t.settingsUpToDateLabel : t.settingsUpdateErrorLabel });
-  };
-
   const hasOpenFolder = Boolean(selectedRule || selectedAlbum);
-  const showsNativeScreen = hasNativeToolbar() && hasOpenFolder;
-  useNativeMessage("error", hasNativeToolbar() ? error : null, () => void dismissError());
-  useNativeMessage("notice", showsNativeScreen ? notice?.message : null, () => setNotice(null));
-
   const selectedRecord = recentActivity.find((record) => record.id === activity.selectedID);
 
   useAppCommands({
     selectTab: setActiveTab,
-    selectFolder: (ruleID, relativePath, request) => {
-      if (albums?.some((album) => album.id === ruleID)) {
-        selectAlbum(ruleID);
-      } else {
-        selectRule(ruleID);
-        setSelectedSubfolderPath(relativePath);
-      }
-      setSelectionRequest(request);
-    },
-    folderAdded: openAddedFolder,
-    runFolderAction: (action, ruleID) => {
-      const album = albums?.find((candidate) => candidate.id === ruleID);
-      const rule = rules?.find((candidate) => candidate.id === ruleID);
-      if (action === "renameAlbum" || action === "removeAlbum") {
-        if (album) runAlbumAction(action, album);
-      } else if (rule) {
-        runFolderAction(action, rule);
-      }
-    },
-    runSubfolderAction: (action, ruleID, relativePath) => {
-      if (action === "organizeSeries") return setSeriesTarget({ ruleID, relativePath });
-      void cleanups.request(action, ruleID, relativePath);
-    },
     search: focusSearch,
     newSubfolder: () => {
       setActiveTab("organize");
@@ -337,7 +264,6 @@ export function App() {
       setNewFolderTrigger((count) => count + 1);
     },
     toggleSettings: () => setIsSettingsOpen((isOpen) => !isOpen),
-    checkForUpdates: () => void checkForUpdatesNow(),
     undo: () => void undoLatestAction(),
     scanOpenFolder:
       selectedRule && !selectedAlbum ? () => void scanFolder(selectedRule.id) : undefined,
@@ -397,8 +323,8 @@ export function App() {
     <div className={`workbench-shell ${isActive ? "" : "is-window-inactive"}`}>
       <AppNotices
         t={t}
-        error={hasNativeToolbar() ? null : error}
-        notice={showsNativeScreen ? null : notice}
+        error={error}
+        notice={notice}
         update={updates.showsBanner ? updates.result : null}
         canUndo={(snapshot?.undoableCount ?? 0) > 0}
         onDismissError={() => void dismissError()}
@@ -407,13 +333,7 @@ export function App() {
         onUndo={() => void undoLatestBatch()}
       />
 
-      {isDragHovering && (
-        <div className="drop-overlay">
-          <div className="drop-overlay-card">{t.dropFoldersPrompt}</div>
-        </div>
-      )}
-
-      {!hasNativeToolbar() && !sidebar.isCollapsed && (
+      {!sidebar.isCollapsed && (
         <>
           <Sidebar
             width={sidebar.width}
@@ -506,29 +426,27 @@ export function App() {
       />
 
       {/* Beside the photos, the panel on the right describes the chosen photo instead. */}
-      {!inspector.isCollapsed &&
-        !hasNativeToolbar() &&
-        !(hasOpenFolder && activeTab === "studio") && (
-          <>
-            <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
-            <ActivityAndInspector
-              width={inspector.width}
-              activity={recentActivity}
-              selectedActivityID={activity.selectedID}
-              inspectedMetadata={activity.metadata}
-              language={snapshot.uiLanguage}
-              t={t}
-              onSelectActivity={activity.select}
-              onQuickLook={quickLook}
-              onActivityContextMenu={showRenameMenu}
-              onClearActivity={() => {
-                void runCommand("clearActivity").then(activity.clear);
-              }}
-              onUndoRename={(recordID) => void undoRename(recordID)}
-              onRevealPath={revealPath}
-            />
-          </>
-        )}
+      {!inspector.isCollapsed && !(hasOpenFolder && activeTab === "studio") && (
+        <>
+          <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
+          <ActivityAndInspector
+            width={inspector.width}
+            activity={recentActivity}
+            selectedActivityID={activity.selectedID}
+            inspectedMetadata={activity.metadata}
+            language={snapshot.uiLanguage}
+            t={t}
+            onSelectActivity={activity.select}
+            onQuickLook={quickLook}
+            onActivityContextMenu={showRenameMenu}
+            onClearActivity={() => {
+              void runCommand("clearActivity").then(activity.clear);
+            }}
+            onUndoRename={(recordID) => void undoRename(recordID)}
+            onRevealPath={revealPath}
+          />
+        </>
+      )}
 
       {contextMenu && <ContextMenu {...contextMenu} onClose={() => setContextMenu(null)} />}
 

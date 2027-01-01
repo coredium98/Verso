@@ -6,7 +6,6 @@ type WindowsText =
   | "statusWatching"
   | "showMenuBarExtra"
   | "menuBarIconLabel"
-  | "dropFoldersPrompt"
   | "noFoldersBody"
   | "revealInFinder"
   | "copyPathTooltip"
@@ -42,7 +41,6 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     statusWatching: "Watching folders",
     showMenuBarExtra: "Icon near the clock",
     menuBarIconLabel: "Keep Verso near the clock when its window is closed",
-    dropFoldersPrompt: "Drop folders from File Explorer to watch them in Verso",
     noFoldersBody:
       "Add a parent collection folder (or drag folders here from File Explorer) so every existing and future subfolder stamps incoming media automatically.",
     revealInFinder: "Show in File Explorer",
@@ -83,7 +81,6 @@ export const windowsTexts: Record<UILanguage, Pick<TranslationCatalog, WindowsTe
     statusWatching: "Surveillance active",
     showMenuBarExtra: "Icône près de l'horloge",
     menuBarIconLabel: "Garder Verso près de l'horloge quand sa fenêtre est fermée",
-    dropFoldersPrompt: "Dépose des dossiers depuis l'Explorateur pour les surveiller dans Verso",
     noFoldersBody:
       "Ajoute un dossier parent (ou glisse directement des dossiers ici depuis l'Explorateur) pour que chaque sous-dossier existant ou futur numérote automatiquement les nouveaux médias.",
     revealInFinder: "Afficher dans l'Explorateur",

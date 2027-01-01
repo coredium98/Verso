@@ -57,7 +57,7 @@ actor ThumbnailDecodeLimiter {
 }
 
 /// Persistent L1 (RAM NSCache) + L2 (Disk SHA-256 JPEG cache) thumbnail service with macOS QuickLook cloud-thumbnail support.
-/// Survives WKWebView window teardown and never forces full iCloud downloads on evicted files.
+/// Outlives the window and never forces full iCloud downloads on evicted files.
 public final class ThumbnailService: @unchecked Sendable {
     public static let shared = ThumbnailService(diskCacheDirectory: ThumbnailService.defaultDiskCacheDirectory())
 
@@ -133,16 +133,6 @@ public final class ThumbnailService: @unchecked Sendable {
         case ..<1300: return 1200
         default: return 2048
         }
-    }
-
-    /// Fast synchronous L1 RAM lookup so cached thumbnails return on frame 0 without async hop.
-    public func cachedInMemory(filePath: String, mtimeHint: Int64, requestedSize: Int, cropParam: String?) -> Data? {
-        let bucket = Self.bucketPixelSize(requestedSize)
-        let key = Self.cacheKey(filePath: filePath, mtimeMs: mtimeHint, bucketSize: bucket, cropParam: cropParam)
-        if mtimeHint > 0, let data = memoryCache.object(forKey: key as NSString) {
-            return data as Data
-        }
-        return nil
     }
 
     public func thumbnailJPEG(

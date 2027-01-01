@@ -71,7 +71,7 @@ export function FamilyDialog({
     });
   const read = (source: AnswerSourceDTO) =>
     run("read", async () => {
-      const found = await versoBridge.invoke("readQuestionnaire", source);
+      const found = await versoBridge.invoke("readQuestionnaire", { ...source, knownPeople });
       if (found) setAnswers(found);
     });
   const describe = ({ code, createdAt, photoCount }: QuestionnaireSummaryDTO) => {

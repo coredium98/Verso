@@ -1,5 +1,6 @@
 //! Makes the questionnaires for the family, and finds the photos that their answers are about.
 
+use super::family_answers::{current_name, spelled, AnswerDraft};
 use super::find_photo::Wanted;
 use super::{iso_now, now_ms, Problem, RuleBook};
 use crate::metadata::{FaceRegion, MediaMetadataDTO};
@@ -54,6 +55,9 @@ pub struct AnswerSource {
     pub text: Option<String>,
     /// No answer yet: the person types what they read on paper.
     pub code: Option<String>,
+    /// The names that the person already uses.
+    #[serde(default)]
+    pub known_people: Vec<String>,
 }
 
 impl AnswerSource {
@@ -79,10 +83,14 @@ pub struct AnsweredPhoto {
     pub photo: MediaMetadataDTO,
     /// All the faces of the question. Those without an answer have no name.
     pub faces: Vec<FaceRegion>,
+    /// The names that the photo already gives to these faces.
+    pub current_names: Vec<String>,
     pub others: String,
     pub when: String,
     pub place: String,
     pub story: String,
+    /// What Verso proposes to write.
+    pub draft: AnswerDraft,
 }
 
 fn name_of(file: &Path) -> String {
@@ -235,14 +243,17 @@ impl RuleBook {
             .into_iter()
             .filter_map(|(number, question, answer)| {
                 let photo = items.remove(&question.path)?;
-                let named = |(index, face): (usize, FaceRegion)| FaceRegion {
-                    name: answer.faces.get(&(index + 1)).cloned().unwrap_or_default(),
-                    ..face
+                let named = |(index, face): (usize, FaceRegion)| {
+                    let name = answer.faces.get(&(index + 1)).map_or("", String::as_str);
+                    FaceRegion { name: spelled(name, &source.known_people), ..face }
                 };
+                let faces: Vec<_> = question.faces.into_iter().enumerate().map(named).collect();
                 Some(AnsweredPhoto {
                     number,
+                    draft: AnswerDraft::new(&photo, &faces, &answer, &source.known_people),
+                    current_names: faces.iter().map(|face| current_name(&photo, face)).collect(),
                     photo,
-                    faces: question.faces.into_iter().enumerate().map(named).collect(),
+                    faces,
                     others: answer.others,
                     when: answer.when,
                     place: answer.place,

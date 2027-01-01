@@ -1,6 +1,6 @@
 /* Apple Editorial PDF Book Dialog Theme & Layout Pickers */
 .export-book-dialog {
-  width: min(560px, calc(var(--window-width) * 0.94));
+  width: min(560px, 94vw);
 }
 
 .book-theme-grid,

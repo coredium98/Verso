@@ -35,7 +35,7 @@
 
 .modal-sheet.family-review {
   width: 780px;
-  max-width: calc(var(--window-width) - 32px);
+  max-width: calc(100vw - 32px);
   display: flex;
   flex-direction: column;
   gap: 10px;

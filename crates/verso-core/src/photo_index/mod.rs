@@ -23,7 +23,7 @@ pub(crate) use dating::FIRST_YEAR;
 pub use events::{find_event_place, find_events, EventClue, EventGroup, EventPlace, Events};
 pub use key_photos::KeyPhoto;
 pub use look::Look;
-pub use people::{analyze_people, unnamed_regions, FaceGroup, FaceToName, PeopleAnalysis};
+pub use people::{analyze_people, is_same_region, unnamed_regions, FaceGroup, FaceToName, PeopleAnalysis};
 pub(crate) use people::people_in;
 pub use printed_dates::{
     find_printed_dates, DateDoubt, FolderOrder, PrintedDatesChoice, PrintedDatesChoices, PrintedDatesFolder,

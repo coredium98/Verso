@@ -3,14 +3,14 @@ import AppKit
 /// The search of the toolbar. For the photos, it proposes the people, the places and the dates of the folder.
 @MainActor
 final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
-    private unowned let windowController: WebWindowController
+    private unowned let windowController: MainWindowController
     private var browser: PhotoBrowser { windowController.browser }
     private var organize: OrganizeModel { windowController.organize }
     private var findsSubfolders: Bool { windowController.model.screen == .organize }
     private var words: String { findsSubfolders ? organize.search : browser.search.text }
     private weak var item: NSSearchToolbarItem?
 
-    init(windowController: WebWindowController) {
+    init(windowController: MainWindowController) {
         self.windowController = windowController
     }
 
