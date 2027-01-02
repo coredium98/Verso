@@ -7,8 +7,31 @@ struct PhotoSearchBar: View {
     let save: () -> Void
 
     var body: some View {
-        let text = model.text
         HStack(spacing: 8) {
+            // Many details scroll, rather than push the buttons out of the window.
+            ScrollView(.horizontal) { details }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .frame(minWidth: 120)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions }.fixedSize()
+                Menu { actions } label: { Image(symbol: .ellipsisCircle) }
+                    .fixedSize()
+                    .accessibilityLabel(model.text.moreActions)
+                    .help(model.text.moreActions)
+            }
+            .layoutPriority(1)
+        }
+        .controlSize(.small)
+        .lineLimit(1)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var details: some View {
+        let text = model.text
+        return HStack(spacing: 8) {
             if let source = browser.source, let subfolder = source.relativePath, browser.search.hasWords {
                 Text(text.searchIn).foregroundStyle(.secondary)
                 Picker(text.searchIn, selection: scope) {
@@ -27,22 +50,18 @@ struct PhotoSearchBar: View {
                     browser.filter(by: .all)
                 }
             }
-            Spacer(minLength: 0)
-            if browser.isOtherSearch {
-                Button(text.restoreSearch, action: browser.restoreSearch).fixedSize()
-                Button(text.updateAlbum) { Task { await browser.updateAlbum() } }
-                    .fixedSize()
-                    .disabled(!browser.search.isActive)
-            }
-            if browser.source?.isAlbum == false, !browser.sections.isEmpty {
-                Button(text.saveSearch, action: save).fixedSize()
-            }
         }
-        .controlSize(.small)
-        .lineLimit(1)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 7)
-        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if browser.isOtherSearch {
+            Button(model.text.restoreSearch, action: browser.restoreSearch)
+            Button(model.text.updateAlbum) { Task { await browser.updateAlbum() } }
+                .disabled(!browser.search.isActive)
+        }
+        if browser.source?.isAlbum == false, !browser.sections.isEmpty {
+            Button(model.text.saveSearch, action: save)
+        }
     }
 
     private var scope: Binding<Bool> {

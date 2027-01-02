@@ -106,6 +106,16 @@
     border-top: 1px solid var(--color-hairline);
   }
 
+  /* The same for the photos of a person or of a year, in the overview. */
+  .overview-container.overview-drilldown-shell {
+    height: auto;
+  }
+
+  .overview-container > .overview-drilldown-workspace {
+    display: block;
+    flex: none;
+  }
+
   .virtual-grid-scroll {
     height: max(300px, 52vh);
     min-height: 300px;
@@ -135,23 +145,60 @@
   }
 }
 
-@container mainpane (max-width: 740px) {
+/* The title and the buttons, then the views. */
+@container mainpane (max-width: 820px) {
   .pane-topbar {
-    flex-wrap: wrap;
-    row-gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
   }
 
   .pane-toolbar-right {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
+    display: contents;
+  }
+
+  .pane-views {
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .pane-toolbar-right > .toolbar-switch-group {
+    grid-row: 2;
+    justify-self: end;
   }
 }
 
-@container mainpane (max-width: 560px) {
-  .glass-tab-btn {
+@container mainpane (max-width: 480px) {
+  .back-words {
+    display: none;
+  }
+
+  .pane-views > .glass-tab-btn,
+  :root[data-text-scale="large"] .pane-views > .glass-tab-btn {
+    gap: 4px;
     padding: 0 8px;
-    font-size: 0.72rem;
+  }
+
+  /* The "…" menu of the folder has the same choice. */
+  .pane-toolbar-right > .toolbar-switch-group {
+    display: none;
+  }
+
+  /* The search, then the filter: each takes a whole line. */
+  .subfolder-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .subfolder-search-input {
+    flex-basis: 100%;
+  }
+
+  .org-summary-copy .meta-muted {
+    display: block;
+  }
+
+  .org-summary-copy .meta-separator {
+    display: none;
   }
 }
 

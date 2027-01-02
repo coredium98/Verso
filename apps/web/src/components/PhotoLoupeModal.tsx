@@ -8,10 +8,10 @@ import { useZoomPan } from "../hooks/useZoomPan";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
 import { starsForKey, type StarsChange } from "../utils/rating";
+import { ActionBar, type BarAction } from "./ActionBar";
 import { LoupeFooter } from "./loupe/LoupeFooter";
 import { LoupeInspector } from "./loupe/LoupeInspector";
 import { LoupeStage } from "./loupe/LoupeStage";
-import { SfIcon } from "./SfIcons";
 
 const SLIDE_SECONDS = 4;
 
@@ -141,6 +141,75 @@ export function PhotoLoupeModal({
   if (!photo) return null;
   const faceCount = photo.faceRegions?.length ?? 0;
 
+  const actions: BarAction[] = [];
+  if (onApplyMetadata && !isPlaying) {
+    actions.push({
+      id: "details",
+      label: t.loupeInspectorToggle,
+      icon: "info.circle",
+      isOn: isInspectorOpen,
+      onSelect: () => setIsInspectorOpen((isOpen) => !isOpen),
+    });
+  }
+  if (items.length > 1) {
+    actions.push({
+      id: "slideshow",
+      label: t.slideshowAction,
+      icon: isPlaying ? "pause.fill" : "play.fill",
+      isOn: isPlaying,
+      onSelect: () => setIsPlaying((playing) => !playing),
+    });
+  }
+  if (photo.mediaKind === "photo" && !isPlaying) {
+    actions.push(
+      {
+        id: "rotateLeft",
+        label: "↺ 90°",
+        title: t.rotateLeftTooltip,
+        onSelect: () => onRotatePhoto(photo.filePath, 270),
+      },
+      {
+        id: "rotateRight",
+        label: "↻ 90°",
+        title: t.rotateRightTooltip,
+        onSelect: () => onRotatePhoto(photo.filePath, 90),
+      },
+      {
+        id: "nameFaces",
+        label: t.studioTagFacesButton,
+        icon: "person.crop.circle",
+        onSelect: () => {
+          onClose();
+          onOpenFaceTagModal(photo);
+        },
+      },
+    );
+    if (faceCount > 0) {
+      actions.push({
+        id: "showFaces",
+        label: `${t.loupeShowFacesToggle} (${faceCount})`,
+        isOn: showFaces,
+        onSelect: () => setShowFaces((isShown) => !isShown),
+      });
+    }
+  }
+  actions.push({
+    id: "open",
+    label: t.quickLookAction,
+    isPlain: true,
+    onSelect: () => onNativeQuickLook(photo.filePath),
+  });
+  if (onTrash && !isPlaying) {
+    actions.push({
+      id: "trash",
+      title: t.trashPhotosAction,
+      icon: "trash",
+      isPlain: true,
+      isDestructive: true,
+      onSelect: () => onTrash(photo.filePath),
+    });
+  }
+
   return createPortal(
     <div
       className="loupe-backdrop"
@@ -162,112 +231,27 @@ export function PhotoLoupeModal({
             </span>
           </div>
 
-          <div className="loupe-controls">
-            <div className="segmented">
-              {[1, 1.75, 2.5].map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  className={`segment-btn ${zoomPan.zoom === level ? "is-active" : ""}`}
-                  onClick={() => zoomPan.setZoom(level)}
-                >
-                  {level}×
-                </button>
-              ))}
-            </div>
-
-            {items.length > 1 && (
+          <ActionBar actions={actions} t={t} />
+          <div className="segmented">
+            {[1, 1.75, 2.5].map((level) => (
               <button
+                key={level}
                 type="button"
-                className={`btn studio-compact-btn ${isPlaying ? "btn-primary" : "btn-secondary"}`}
-                aria-pressed={isPlaying}
-                onClick={() => setIsPlaying((playing) => !playing)}
+                className={`segment-btn ${zoomPan.zoom === level ? "is-active" : ""}`}
+                onClick={() => zoomPan.setZoom(level)}
               >
-                <SfIcon name={isPlaying ? "pause.fill" : "play.fill"} size={12} />
-                <span>{t.slideshowAction}</span>
+                {level}×
               </button>
-            )}
-
-            {photo.mediaKind === "photo" && !isPlaying && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary studio-compact-btn"
-                  title={t.rotateLeftTooltip}
-                  onClick={() => onRotatePhoto(photo.filePath, 270)}
-                >
-                  ↺ 90°
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary studio-compact-btn"
-                  title={t.rotateRightTooltip}
-                  onClick={() => onRotatePhoto(photo.filePath, 90)}
-                >
-                  ↻ 90°
-                </button>
-                {faceCount > 0 && (
-                  <button
-                    type="button"
-                    className={`btn studio-compact-btn ${showFaces ? "btn-primary" : "btn-secondary"}`}
-                    onClick={() => setShowFaces((v) => !v)}
-                  >
-                    {t.loupeShowFacesToggle} ({faceCount})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-secondary studio-compact-btn"
-                  onClick={() => {
-                    onClose();
-                    onOpenFaceTagModal(photo);
-                  }}
-                >
-                  <SfIcon name="person.crop.circle" size={14} />
-                  <span>{t.studioTagFacesButton}</span>
-                </button>
-              </>
-            )}
-
-            {onApplyMetadata && !isPlaying && (
-              <button
-                type="button"
-                data-testid="loupe-inspector-toggle"
-                className={`btn studio-compact-btn ${isInspectorOpen ? "btn-primary" : "btn-secondary"}`}
-                onClick={() => setIsInspectorOpen((v) => !v)}
-              >
-                <SfIcon name="info.circle" size={14} />
-                <span>{t.loupeInspectorToggle}</span>
-              </button>
-            )}
-
-            {onTrash && !isPlaying && (
-              <button
-                type="button"
-                className="btn btn-quiet studio-compact-btn"
-                title={t.trashPhotosAction}
-                aria-label={t.trashPhotosAction}
-                onClick={() => onTrash(photo.filePath)}
-              >
-                <SfIcon name="trash" size={14} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-quiet studio-compact-btn"
-              onClick={() => onNativeQuickLook(photo.filePath)}
-            >
-              {t.quickLookAction}
-            </button>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              onClick={onClose}
-              aria-label={t.closeAction}
-            >
-              ✕
-            </button>
+            ))}
           </div>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={onClose}
+            aria-label={t.closeAction}
+          >
+            ✕
+          </button>
         </header>
 
         <div className="loupe-body">

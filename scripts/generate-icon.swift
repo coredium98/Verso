@@ -218,10 +218,11 @@ if system == "--mac" {
     }
     let sizes = [16, 24, 32, 48, 64, 128, 256]
     try windowsIcon(sizes.map { ($0, draw($0)) }).write(to: output.appendingPathComponent("icon.ico"))
-    // The small one for the title bar and near the clock, the other for the taskbar and Alt+Tab.
+    // The small one for the title bar and near the clock, the next for the taskbar and Alt+Tab, and
+    // the large one for the news.
     let accent = try makeFolder("accent")
     for (name, background) in otherColors {
-        for pixels in [32, 64] {
+        for pixels in [32, 64, 144] {
             try drawIcon(pixels: pixels, margin: margin, background: background)
                 .write(to: accent.appendingPathComponent("\(name)-\(pixels).png"))
         }

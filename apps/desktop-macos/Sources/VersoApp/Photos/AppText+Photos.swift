@@ -88,6 +88,7 @@ extension AppText {
 
     // Search
     var search: String { text("Search", "Rechercher") }
+    var moreActions: String { text("More actions", "Plus d’actions") }
     var searchIn: String { text("Search:", "Rechercher :") }
     func removeFromSearch(_ name: String) -> String {
         text("Remove “\(name)” from the search", "Retirer « \(name) » de la recherche")

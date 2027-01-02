@@ -2,6 +2,7 @@ import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderTodoFound } from "../../hooks/useFolderTodo";
 import type { MediaMetadataDTO, PersonInFolderDTO } from "../../types/domain";
 import { portraitUrl } from "../../utils/thumbUrl";
+import { ActionBar } from "../ActionBar";
 import { SfIcon } from "../SfIcons";
 
 const PORTRAIT_SIZE = 96;
@@ -26,17 +27,19 @@ export function PeoplePortraits({ people, photos, found, t, onOpen }: PeoplePort
             {t.overviewPeopleHeading} ({people.length})
           </span>
         </h3>
-        <div className="pane-actions">
-          {isFindingFaces && <span className="form-row-hint">{t.peopleClustersIndexing}</span>}
-          <button
-            type="button"
-            className="btn btn-quiet studio-compact-btn"
-            disabled={isFindingFaces || !hasLocalPhotos}
-            onClick={() => void findFaces()}
-          >
-            {t.overviewFindFaces}
-          </button>
-        </div>
+        {isFindingFaces && <span className="form-row-hint">{t.peopleClustersIndexing}</span>}
+        <ActionBar
+          actions={[
+            {
+              id: "findFaces",
+              label: t.overviewFindFaces,
+              isPlain: true,
+              isDisabled: isFindingFaces || !hasLocalPhotos,
+              onSelect: () => void findFaces(),
+            },
+          ]}
+          t={t}
+        />
       </div>
       {people.length === 0 ? (
         <p className="form-row-hint">{t.overviewNoPeopleYet}</p>

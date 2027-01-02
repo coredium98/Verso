@@ -59,6 +59,11 @@
   flex: 1;
 }
 
+/* The words of the button start under the words above. */
+.overview-dup-info > .btn {
+  margin-left: -12px;
+}
+
 .overview-dup-name-row {
   display: flex;
   align-items: center;
@@ -86,6 +91,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.overview-dup-heading > .btn {
+  flex-shrink: 0;
 }
 
 .merge-dialog {

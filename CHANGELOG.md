@@ -16,6 +16,8 @@ All notable changes to Verso are documented in this file.
 - **A smart album can change.** When you look for something else in it, **Update Album** keeps the new search. On a Mac, **Show the Album Again** comes back to the first one.
 - Files that still have the name of a camera stay where they are until you choose a folder for them.
 - A problem of the disk is told in your language: "the name is too long", without a number.
+- **The buttons stay on one line.** In a small window, those without a place wait in a "…" menu, and the filters become a list. On Windows, this is true above the photos, in the large view of a photo, in the overview and in the organization.
+- On Windows, the news and the welcome show the logo in your color, as on a Mac.
 
 ### Fixed
 
@@ -31,6 +33,8 @@ All notable changes to Verso are documented in this file.
 - On Windows, the photos stay on the screen in a small window, the circle of a photo adds it to the others, and an empty filter says so.
 - On a Mac, VoiceOver no longer stops on the small pictures of the list, and it names the search field.
 - On Windows, a notice in the former language goes away when the language changes.
+- On Windows, the photos of a person no longer cover the panel below them in a small window.
+- On Windows, Escape in a menu closes only the menu, not the large photo behind it.
 
 ## [1.62.0] - 2027-01-01
 

@@ -71,7 +71,7 @@ describe("FolderOverview side-panel editing, Loupe editor, and PDF book export",
     expect(screen.getByTestId("decade-pill-1990")).toBeTruthy();
 
     // 2. The PDF book is offered for both photos. Its export asks the system where to save.
-    fireEvent.click(screen.getByTestId("overview-export-book-btn"));
+    fireEvent.click(screen.getByRole("button", { name: t.exportBookButton }));
     await screen.findByText(`${t.exportBookTitle} (2)`);
     fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
 

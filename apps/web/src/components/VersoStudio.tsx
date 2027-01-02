@@ -37,6 +37,7 @@ import { draftPlaceLabel } from "../utils/photoDraft";
 import { hasPhotoDate, hasPhotoPlace, isLocalPhoto, uniqueNames } from "../utils/photoFields";
 import { PHOTO_SORTS } from "../utils/photoSort";
 import { isFavorite, starsForKey, toggledFavorite, type StarsChange } from "../utils/rating";
+import { ActionBar, type BarAction } from "./ActionBar";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FamilyDialog } from "./family/FamilyDialog";
@@ -47,7 +48,6 @@ import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { PhotoLoupeModal } from "./PhotoLoupeModal";
 import { CropPhotoDialog } from "./CropPhotoDialog";
 import { PhotoRestorationModal } from "./PhotoRestorationModal";
-import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { NameDialog } from "./NameDialog";
 import { AlbumPickerDialog } from "./studio/AlbumPickerDialog";
@@ -57,6 +57,7 @@ import { RenamePhotoDialog } from "./studio/RenamePhotoDialog";
 import { SimilarScenesBanner } from "./studio/SimilarScenesBanner";
 import { StudioInspector } from "./studio/StudioInspector";
 import { StudioTile } from "./studio/StudioTile";
+import { PhotoFilterBar } from "./studio/PhotoFilterBar";
 import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
@@ -610,6 +611,44 @@ export function VersoStudio({
     />
   );
 
+  const actions: BarAction[] = [];
+  if (album && openSearch && isOtherSearch) {
+    actions.push({
+      id: "updateAlbum",
+      label: t.updateAlbumAction,
+      isDisabled: !hasActiveSearch && filter === "all",
+      onSelect: () => void albumPhotos.updateSearch(album, typedSearch),
+    });
+  }
+  if (!album && (hasActiveSearch || filter !== "all")) {
+    actions.push({
+      id: "saveSearch",
+      label: t.saveSearchAction,
+      onSelect: () => setIsSavingSearch(true),
+    });
+  }
+  if (exportItems.length > 0) {
+    actions.push({
+      id: "export",
+      label: fill(t.exportToolbarButton, { count: exportItems.length }),
+      icon: "square.and.arrow.up",
+      onSelect: () => setIsExportOpen(true),
+    });
+  }
+  if (visibleItems.length > 0) {
+    actions.push({
+      id: "select",
+      label: selection.isAllVisible ? t.studioDeselectAll : t.studioSelectAll,
+      onSelect: selection.isAllVisible ? selection.clear : selection.selectAllVisible,
+    });
+  }
+  actions.push({
+    id: "family",
+    label: t.familyTitle,
+    icon: "person.crop.circle",
+    onSelect: () => setIsAskingFamily(true),
+  });
+
   const layout = (
     <div className={`studio-layout ${isEditorVisible ? "" : "is-single"}`}>
       <div className="studio-grid-pane">
@@ -629,87 +668,26 @@ export function VersoStudio({
         />
 
         <div className="studio-toolbar">
-          <div className="studio-toolbar-left">
-            {!compactDrilldownMode && !album && (
-              <FolderPathBar
-                folderName={rule.folderName}
-                relativePath={subfolderPath}
-                t={t}
-                onOpen={onSelectSubfolderPath}
-              />
-            )}
-            <span className="studio-count-pill">
-              {grouped(visibleItems.length)} / {grouped(counts.all)}
-              {streamingMetadata ? " …" : ""}
-            </span>
-          </div>
-
-          <div className="studio-toolbar-right">
-            <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
-            {!album && (hasActiveSearch || filter !== "all") && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                onClick={() => setIsSavingSearch(true)}
-              >
-                {t.saveSearchAction}
-              </button>
-            )}
-            {album && openSearch && isOtherSearch && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                disabled={!hasActiveSearch && filter === "all"}
-                onClick={() => void albumPhotos.updateSearch(album, typedSearch)}
-              >
-                {t.updateAlbumAction}
-              </button>
-            )}
-            {exportItems.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                onClick={() => setIsExportOpen(true)}
-              >
-                <SfIcon name="square.and.arrow.up" size={13} />
-                <span>
-                  {t.exportToolbarButton} ({exportItems.length})
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-secondary studio-compact-btn"
-              onClick={() => setIsAskingFamily(true)}
-            >
-              <SfIcon name="person.crop.circle" size={13} />
-              <span>{t.familyTitle}</span>
-            </button>
-            {visibleItems.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                onClick={selection.isAllVisible ? selection.clear : selection.selectAllVisible}
-              >
-                {selection.isAllVisible ? t.studioDeselectAll : t.studioSelectAll}
-              </button>
-            )}
-          </div>
+          {/* The title already names the folder when it is open whole. */}
+          {!compactDrilldownMode && !album && subfolderPath && (
+            <FolderPathBar
+              folderName={rule.folderName}
+              relativePath={subfolderPath}
+              t={t}
+              onOpen={onSelectSubfolderPath}
+            />
+          )}
+          <span className="studio-count-pill">
+            {grouped(visibleItems.length)} / {grouped(counts.all)}
+            {streamingMetadata ? " …" : ""}
+          </span>
+          <ActionBar actions={actions} t={t} />
+          <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
         </div>
 
         {items.length > 0 && (
           <div className="studio-filter-bar">
-            {filters.map(({ id, label, count }) => (
-              <button
-                key={id}
-                type="button"
-                className={`studio-filter-pill ${filter === id ? "is-active" : ""}`}
-                onClick={() => setFilter(id)}
-              >
-                <span>{label}</span>
-                <span className="studio-filter-count">{grouped(count)}</span>
-              </button>
-            ))}
+            <PhotoFilterBar filters={filters} value={filter} t={t} onChange={setFilter} />
             <ViewOptions view={view} hasTiles={viewMode === "icons"} t={t} />
           </div>
         )}

@@ -9,20 +9,33 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
   padding: 0 2px;
+}
+
+.section-heading-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.section-heading-title .section-heading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .subfolder-toolbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
 .subfolder-search-input {
-  width: 210px;
+  flex: 0 1 210px;
+  min-width: 0;
   height: 24px;
   font-size: 12px;
 }

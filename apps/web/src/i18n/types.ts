@@ -24,6 +24,7 @@ export interface TranslationCatalog {
   toggleSidebarTooltip: string;
   toggleInspectorTooltip: string;
   moreActionsTooltip: string;
+  moreActions: string;
   quickLookAction: string;
   cloudOnlyBadge: string;
   copyFilenameAction: string;
@@ -232,6 +233,7 @@ export interface TranslationCatalog {
   trashedPhotosNotice: string;
   activityTrashed: string;
   photoSortLabel: string;
+  photoFilterLabel: string;
   photoSortName: string;
   photoSortOldest: string;
   photoSortNewest: string;

@@ -548,6 +548,7 @@ export function App() {
         <IntroductionDialog
           introduction={introduction.shown}
           needsFolder={snapshot.rules.length === 0}
+          accentColor={snapshot.preferences.accentColor}
           t={t}
           onChooseFolder={addFolder}
           onClose={introduction.close}

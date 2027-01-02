@@ -222,8 +222,7 @@ export function RuleSettings({ rule, t, open, onOpenChange, onUpdateRule }: Rule
             {rule.targetMode === "subfolders" ? t.targetModeSubfolders : t.targetModeDirect}
           </strong>
           <span className="meta-muted">
-            {" "}
-            ·{" "}
+            <span className="meta-separator"> · </span>
             {rule.counterScope === "perPrefix" ? t.counterScopePerPrefix : t.counterScopePerFolder}
           </span>
         </div>

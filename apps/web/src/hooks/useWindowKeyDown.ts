@@ -5,7 +5,11 @@ import { useLatest } from "./useLatest";
 export function useWindowKeyDown(onKeyDown: (event: KeyboardEvent) => void) {
   const latestRef = useLatest(onKeyDown);
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => latestRef.current(event);
+    const listen = (event: KeyboardEvent) => {
+      // A key pressed in a menu is for the menu.
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+      latestRef.current(event);
+    };
     window.addEventListener("keydown", listen);
     return () => window.removeEventListener("keydown", listen);
   }, [latestRef]);

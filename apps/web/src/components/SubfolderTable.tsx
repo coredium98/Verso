@@ -394,7 +394,7 @@ export function SubfolderTable({
   return (
     <section className="section-block">
       <div className="section-heading-row">
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        <div className="section-heading-title">
           {selectedSubfolderPrefix && onSelectSubfolder && (
             <button
               type="button"
@@ -414,54 +414,53 @@ export function SubfolderTable({
           </span>
         </div>
 
-        <div className="subfolder-toolbar">
-          {onCreateSubfolder && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setIsCreatingFolder(true);
-                setTimeout(() => newFolderInputRef.current?.focus(), 0);
-              }}
-            >
-              + {t.newSubfolderAction}
-            </button>
-          )}
-          {totalCount > 0 && (
-            <>
-              <input
-                ref={searchInputRef}
-                type="search"
-                className="input-field subfolder-search-input"
-                value={searchQuery}
-                placeholder={t.filterSubfoldersPlaceholder}
-                aria-label={t.filterSubfoldersPlaceholder}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    if (searchQuery) {
-                      e.preventDefault();
-                      setSearchQuery("");
-                    } else {
-                      e.currentTarget.blur();
-                    }
-                  }
-                }}
-              />
-              <Segmented
-                label={t.subfoldersTitle}
-                value={filterMode}
-                options={[
-                  { value: "all", label: t.filterAll },
-                  { value: "custom", label: t.filterCustom },
-                  { value: "paused", label: t.filterPaused },
-                ]}
-                onChange={setFilterMode}
-              />
-            </>
-          )}
-        </div>
+        {onCreateSubfolder && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setIsCreatingFolder(true);
+              setTimeout(() => newFolderInputRef.current?.focus(), 0);
+            }}
+          >
+            + {t.newSubfolderAction}
+          </button>
+        )}
       </div>
+
+      {totalCount > 0 && (
+        <div className="subfolder-toolbar">
+          <input
+            ref={searchInputRef}
+            type="search"
+            className="input-field subfolder-search-input"
+            value={searchQuery}
+            placeholder={t.filterSubfoldersPlaceholder}
+            aria-label={t.filterSubfoldersPlaceholder}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                if (searchQuery) {
+                  e.preventDefault();
+                  setSearchQuery("");
+                } else {
+                  e.currentTarget.blur();
+                }
+              }
+            }}
+          />
+          <Segmented
+            label={t.subfoldersTitle}
+            value={filterMode}
+            options={[
+              { value: "all", label: t.filterAll },
+              { value: "custom", label: t.filterCustom },
+              { value: "paused", label: t.filterPaused },
+            ]}
+            onChange={setFilterMode}
+          />
+        </div>
+      )}
 
       {isCreatingFolder && (
         <div className="grouped-tray" style={{ padding: "8px 12px" }}>

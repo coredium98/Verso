@@ -9,34 +9,31 @@ import type {
   UILanguage,
 } from "../../types/domain";
 import { errorMessage } from "../../utils/errors";
-import { isLocalPhoto } from "../../utils/photoFields";
 import { ExportBookDialog } from "../ExportBookDialog";
-import { SfIcon } from "../SfIcons";
 
-interface SouvenirBookButtonProps {
-  items: MediaMetadataDTO[];
+interface SouvenirBookProps {
+  photos: MediaMetadataDTO[];
   title: string;
   subtitle: string;
   language: UILanguage;
   t: TranslationCatalog;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
+  onClose: () => void;
 }
 
-/** Makes a PDF album of the photos. */
-export function SouvenirBookButton({
-  items,
+/** Asks how the PDF album of the photos should look, then makes it. */
+export function SouvenirBook({
+  photos,
   title,
   subtitle,
   language,
   t,
   onStatusNotice,
   onError,
-}: SouvenirBookButtonProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  onClose,
+}: SouvenirBookProps) {
   const [isExporting, setIsExporting] = useState(false);
-  const photos = items.filter(isLocalPhoto);
-  if (photos.length === 0) return null;
 
   const exportBook = async (options: {
     title: string;
@@ -53,7 +50,7 @@ export function SouvenirBookButton({
         subtitle: options.subtitle.trim() || null,
         language,
       });
-      setIsOpen(false);
+      onClose();
       if (!book.cancelled && book.outputPath) {
         const { pageCount: pages, photoCount: count } = book;
         onStatusNotice(fill(t.bookCreatedNotice, { pages, count }));
@@ -66,27 +63,14 @@ export function SouvenirBookButton({
   };
 
   return (
-    <>
-      <button
-        type="button"
-        className="btn btn-secondary"
-        data-testid="overview-export-book-btn"
-        onClick={() => setIsOpen(true)}
-      >
-        <SfIcon name="square.and.arrow.up" size={14} />
-        <span>{t.exportBookButton}</span>
-      </button>
-      {isOpen && (
-        <ExportBookDialog
-          defaultTitle={title}
-          defaultSubtitle={subtitle}
-          photoCount={photos.length}
-          exporting={isExporting}
-          t={t}
-          onConfirm={(options) => void exportBook(options)}
-          onClose={() => setIsOpen(false)}
-        />
-      )}
-    </>
+    <ExportBookDialog
+      defaultTitle={title}
+      defaultSubtitle={subtitle}
+      photoCount={photos.length}
+      exporting={isExporting}
+      t={t}
+      onConfirm={(options) => void exportBook(options)}
+      onClose={onClose}
+    />
   );
 }

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import logo from "../../../desktop-tauri/icons/128x128@2x.png";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
-import type { IntroductionDTO } from "../types/domain";
+import type { AccentColor, IntroductionDTO } from "../types/domain";
+import { logoInColor } from "../utils/logo";
 import { Dialog } from "./Dialog";
 import { SfIcon, type SfIconName } from "./SfIcons";
 
@@ -10,6 +10,7 @@ interface IntroductionDialogProps {
   introduction: IntroductionDTO;
   /** Nothing is watched yet: the last page opens the first folder. */
   needsFolder: boolean;
+  accentColor: AccentColor;
   t: TranslationCatalog;
   onChooseFolder: () => void;
   onClose: () => void;
@@ -19,6 +20,7 @@ interface IntroductionDialogProps {
 export function IntroductionDialog({
   introduction: { kind, pages },
   needsFolder,
+  accentColor,
   t,
   onChooseFolder,
   onClose,
@@ -39,7 +41,7 @@ export function IntroductionDialog({
       <div className="introduction-pages" aria-live="polite">
         {pages.map((page, number) => (
           <section key={page.title} aria-hidden={number !== index}>
-            {number === 0 && <img src={logo} alt="" width={72} height={72} />}
+            {number === 0 && <img src={logoInColor(accentColor)} alt="" width={72} height={72} />}
             <h2>{page.title}</h2>
             <p className="introduction-note">{page.note}</p>
             <ul>

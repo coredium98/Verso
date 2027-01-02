@@ -147,7 +147,9 @@ describe("the overview of a folder", () => {
     await open({ "a.jpg": complete });
     const analyzed = async () => (await archive.call("getAIIndexStats", {})).indexedPhotoCount;
     const errors = await renderOverview();
-    const button = (await screen.findByText(t.overviewFindFaces)) as HTMLButtonElement;
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: t.overviewFindFaces,
+    });
     await waitFor(() => expect(button.disabled).toBe(false));
     // Opening a folder only reads what is already known.
     expect(await analyzed()).toBe(0);

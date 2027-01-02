@@ -257,6 +257,10 @@
   padding-inline: 14px;
 }
 
+:root[data-text-scale="large"] .one-line-bar {
+  --bar-height: 42px;
+}
+
 :root[data-text-scale="large"] .source-row {
   min-height: 36px;
 }
