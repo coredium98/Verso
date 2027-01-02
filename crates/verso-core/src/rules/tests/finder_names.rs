@@ -19,8 +19,9 @@ fn album_of(archive: &Archive) -> Vec<String> {
     archive.book.read(|state| state.albums[0].photos.clone())
 }
 
+/// With the separators of the system, as it reports them.
 fn path(archive: &Archive, file: &str) -> String {
-    archive.root.join(file).to_string_lossy().to_string()
+    archive.rule().folder(file).to_string_lossy().to_string()
 }
 
 #[test]
