@@ -401,6 +401,7 @@ extension AppText {
         return [photo.relativeFolder.isEmpty ? nil : photo.relativeFolder, size, bytes, photo.isSharpest ? sharpest : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
+    var keepAll: String { text("Keep All", "Tout garder") }
     var mergeCopies: String { text("Merge…", "Fusionner…") }
     func mergeAll(_ groups: Int) -> String { text("Merge All \(groups) Groups…", "Fusionner les \(groups) groupes…") }
     var mergeTitle: String { text("Merge These Photos?", "Fusionner ces photos ?") }

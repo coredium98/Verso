@@ -63,7 +63,7 @@ export function AppNotices({
             {t.updateDownloadAction}
           </a>
           <button type="button" className="btn btn-quiet" onClick={onDismissUpdate}>
-            ✕
+            {t.updateSkipAction}
           </button>
         </div>
       )}

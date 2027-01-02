@@ -2,6 +2,17 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.61.1] - 2027-01-01
+
+### Fixed
+
+- **Pictures that look the same can stay.** **Keep All** says that you want them all, and Verso only asks again when a new one looks the same. Keeping several photos in a merge says it too.
+- A copy that you asked Verso to make, restored or cropped, is no longer offered for a merge with its original.
+- A photo that has its restored copy is not offered for a restoration again, also when you restored it by itself.
+- The export of photos starts with your choices of the last time.
+- On Windows, a new version that you do not want is not announced again each time the app opens. The settings still offer it.
+- On a Mac, photos that you print right after you open a folder are on a wide page when most of them are wide.
+
 ## [1.61.0] - 2027-01-01
 
 ### Changed

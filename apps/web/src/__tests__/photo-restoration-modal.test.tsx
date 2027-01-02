@@ -58,6 +58,19 @@ describe("PhotoRestorationModal before/after preview and non-destructive save (z
     expect(errors).toEqual([]);
   });
 
+  it("does not offer to restore again a photo that has its copy", async () => {
+    archive = await openArchive(["1974/tirage.jpg"]);
+    await archive.call("setGlobalPause", { paused: true });
+    await archive.saveAnalysis("1974/tirage.jpg", { colorCast: "faded" });
+    const photo = await archive.photo("1974/tirage.jpg");
+    const { rules } = await archive.call("getSnapshot", {});
+    const request = { ruleID: rules[0].id, relativeSubfolderPath: null, kept: [] };
+    const faded = async () => (await archive.call("findFolderTodo", request)).faded;
+    expect((await faded()).map(({ filePath }) => filePath)).toEqual([photo.filePath]);
+    await archive.call("saveRestoredPhotoCopy", { filePath: photo.filePath, strength: 0.5 });
+    expect(await faded()).toEqual([]);
+  });
+
   it("names what time did to the colors", () => {
     expect(["warm_yellow", "magenta", "faded", "neutral"].map((c) => colorCastLabel(c, t))).toEqual(
       [t.restoreCastWarmYellow, t.restoreCastMagenta, t.restoreCastFaded, t.restoreCastNeutral],

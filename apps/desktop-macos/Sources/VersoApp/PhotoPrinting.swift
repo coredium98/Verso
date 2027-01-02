@@ -8,7 +8,11 @@ enum PhotoPrinting {
         for photos: [MediaMetadataSummary], text: AppText, info: NSPrintInfo = .shared
     ) -> NSPrintOperation {
         let info = info.copy() as? NSPrintInfo ?? NSPrintInfo()
-        let wide = photos.filter { ($0.pixelWidth ?? 0) > ($0.pixelHeight ?? 0) }
+        let wide = photos.filter { photo in
+            // Right after a folder opens, the list does not know the size of its photos yet.
+            let sized = photo.pixelWidth == nil ? MediaMetadataInspector.inspect(filePath: photo.filePath) : photo
+            return (sized?.pixelWidth ?? 0) > (sized?.pixelHeight ?? 0)
+        }
         info.orientation = wide.count * 2 > photos.count ? .landscape : .portrait
         (info.topMargin, info.bottomMargin, info.leftMargin, info.rightMargin) = (18, 18, 18, 18)
 

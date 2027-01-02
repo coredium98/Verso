@@ -9,6 +9,7 @@ use super::{lock, RuleBook};
 use crate::duplicates::{plan_merge, MergePlan, WrittenDetail};
 use crate::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use crate::metadata_engine::{FileOutcome, MetadataEdit};
+use crate::photo_index::look_alike_key;
 use crate::safe_file::rename_without_replacing;
 use crate::same_picture::{is_exact, SmallPicture};
 use crate::voice;
@@ -190,6 +191,14 @@ impl RuleBook {
             .filter(|(copies, _)| !failed.contains(copies.keep[0].as_path()))
             .flat_map(|(copies, _)| copies.leave.iter().map(|path| (path, &copies.keep[0])))
             .collect();
+        // Several photos that stay are kept on purpose: they are not offered again.
+        let kept_together: Vec<String> = merges
+            .iter()
+            .filter(|(copies, _)| copies.keep.len() > 1 && !failed.contains(copies.keep[0].as_path()))
+            .flat_map(|(copies, _)| copies.keep.iter().map(|path| look_alike_key(&path.to_string_lossy())))
+            .collect();
+        // The merge itself matters more than this.
+        let _ = self.library.index.dismiss(&kept_together);
         let leaving: Vec<PathBuf> =
             merges.iter().flat_map(|(copies, _)| &copies.leave).filter(|path| kept_for.contains_key(path)).cloned().collect();
 

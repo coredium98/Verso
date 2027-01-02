@@ -16,6 +16,7 @@ interface DuplicateGroupsProps {
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
   onMerge: (groups: CopiesToMergeDTO[]) => Promise<unknown>;
+  onDismiss: (keys: string[]) => void;
 }
 
 /** Copies of the same photo, with the best one marked. */
@@ -25,6 +26,7 @@ export function DuplicateGroups({
   t,
   onQuickLook,
   onMerge,
+  onDismiss,
 }: DuplicateGroupsProps) {
   /** The groups of the dialog. They stay the same while it is open. */
   const [open, setOpen] = useState<DuplicateScanGroupDTO[]>([]);
@@ -99,13 +101,19 @@ export function DuplicateGroups({
                 </div>
               );
             })}
-            <button
-              type="button"
-              className="btn btn-secondary overview-dup-choose"
-              onClick={() => setOpen([group])}
-            >
-              {t.duplicatesMergeAction}
-            </button>
+            <div className="overview-dup-choose">
+              {/* They only come back with a new photo that looks the same. */}
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => onDismiss(group.members.map((m) => `look_alike:${m.filePath}`))}
+              >
+                {t.duplicatesKeepAllAction}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => setOpen([group])}>
+                {t.duplicatesMergeAction}
+              </button>
+            </div>
           </div>
         ))}
       </div>

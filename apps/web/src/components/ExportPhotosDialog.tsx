@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n/types";
 import type { PhotoExportFormat } from "../types/domain";
+import { readLayout, saveLayout } from "../utils/layoutStorage";
 import { Dialog } from "./Dialog";
 import { SfIcon } from "./SfIcons";
 
@@ -16,6 +17,18 @@ interface ExportPhotosDialogProps {
   onClose: () => void;
 }
 
+type SizeKey = "full" | "3840" | "2048";
+
+/** The choices of the last export. */
+function readChoices() {
+  const size = readLayout("exportSize");
+  return {
+    format: (readLayout("exportFormat") === "original" ? "original" : "jpeg") as PhotoExportFormat,
+    size: (size === "3840" || size === "2048" ? size : "full") as SizeKey,
+    datesFiles: readLayout("exportDatesFiles") !== "false",
+  };
+}
+
 export function ExportPhotosDialog({
   photoCount,
   t,
@@ -23,9 +36,10 @@ export function ExportPhotosDialog({
   onConfirm,
   onClose,
 }: ExportPhotosDialogProps) {
-  const [format, setFormat] = useState<PhotoExportFormat>("jpeg");
-  const [resolutionKey, setResolutionKey] = useState<"full" | "3840" | "2048">("full");
-  const [alignDates, setAlignDates] = useState(true);
+  const [last] = useState(readChoices);
+  const [format, setFormat] = useState(last.format);
+  const [resolutionKey, setResolutionKey] = useState(last.size);
+  const [alignDates, setAlignDates] = useState(last.datesFiles);
 
   const maxDimensionPx = resolutionKey === "3840" ? 3840 : resolutionKey === "2048" ? 2048 : null;
 
@@ -71,7 +85,7 @@ export function ExportPhotosDialog({
               className="select-field"
               value={resolutionKey}
               disabled={exporting}
-              onChange={(e) => setResolutionKey(e.target.value as "full" | "3840" | "2048")}
+              onChange={(e) => setResolutionKey(e.target.value as SizeKey)}
             >
               <option value="full">{t.exportResFull}</option>
               <option value="3840">{t.exportRes4k}</option>
@@ -115,13 +129,12 @@ export function ExportPhotosDialog({
           className="btn btn-primary"
           data-default-action
           disabled={exporting || photoCount === 0}
-          onClick={() =>
-            onConfirm({
-              format,
-              maxDimensionPx,
-              alignFilesystemDates: alignDates,
-            })
-          }
+          onClick={() => {
+            saveLayout("exportFormat", format);
+            saveLayout("exportSize", resolutionKey);
+            saveLayout("exportDatesFiles", alignDates);
+            onConfirm({ format, maxDimensionPx, alignFilesystemDates: alignDates });
+          }}
         >
           {exporting ? t.exportingProgressLabel : `${t.exportConfirmButton} (${photoCount})`}
         </button>

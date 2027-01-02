@@ -42,7 +42,11 @@ impl VersoDaemon {
                 let copy = |made: &Result<SaveRestoredCopyResultDTO, String>| {
                     made.iter().map(|made| PathBuf::from(&made.output_path)).collect()
                 };
-                self.rules.making_copies(save, copy).and_then(answer)
+                self.rules.making_copies(save, copy).and_then(|made| {
+                    // It has its copy: it is not offered again. The copy matters more than this.
+                    let _ = self.index().dismiss(&[format!("color_cast:{}", file_path())]);
+                    answer(made)
+                })
             }
             "saveCroppedCopy" => serde_json::from_value(request.0.clone())
                 .map_err(|error| error.to_string())

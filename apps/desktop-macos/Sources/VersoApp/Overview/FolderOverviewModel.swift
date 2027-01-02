@@ -497,6 +497,9 @@ final class FolderOverviewModel {
         try await daemon.folders.ask("planDuplicateMerges", ["groups": groups])
     }
 
+    /// They only come back with a new photo that looks the same.
+    func keepAll(_ group: DuplicateGroup) { dismiss(group.members.map { "look_alike:\($0.filePath)" }) }
+
     // MARK: - Pictures to correct
 
     func rotate(_ group: FolderTodo.Rotation) {
@@ -513,8 +516,6 @@ final class FolderOverviewModel {
             for (index, photo) in photos.enumerated() {
                 restored = (index, photos.count)
                 _ = try await daemon.photos.saveRestoredCopy(of: photo.filePath, strength: ScanRestorationEngine.usualStrength)
-                // One by one: after a failure, the others can be tried again alone.
-                _ = try await daemon.photoIndex.dismissSuggestions([Self.castKey(photo)])
             }
             editor.say(text().copiesRestored(photos.count))
             browser.reload()
@@ -522,9 +523,7 @@ final class FolderOverviewModel {
         }
     }
 
-    func keepColors(_ photos: [FolderTodo.Faded]) { dismiss(photos.map(Self.castKey)) }
-
-    private static func castKey(_ photo: FolderTodo.Faded) -> String { "color_cast:\(photo.filePath)" }
+    func keepColors(_ photos: [FolderTodo.Faded]) { dismiss(photos.map { "color_cast:\($0.filePath)" }) }
 }
 
 /// An answer without anything to read.

@@ -281,6 +281,9 @@ struct OverviewTests {
 
             overview.rotate(try #require(overview.todo?.rotations.first))
             try await until { overview.todo?.rotations.isEmpty == true && !overview.isBusy }
+            // A copy made from the photo itself counts too.
+            _ = try await archive.daemon.photos.saveRestoredCopy(of: archive.path("c.jpg"), strength: 0.5)
+            try await until { overview.todo?.faded.map(\.filePath) == [archive.path("b.jpg")] }
             let faded = try #require(overview.todo?.faded)
             overview.restore(faded)
             try await until { overview.todo?.faded.isEmpty == true && !overview.isBusy }
@@ -437,6 +440,28 @@ struct OverviewTests {
             archive.controller.undo()
             try await until { leaving.allSatisfy { FileManager.default.fileExists(atPath: $0) } }
             try await until { overview.todo?.duplicateGroups.count == 2 }
+        }
+    }
+
+    @Test("Photos that the person keeps are not offered again, until a new one looks the same")
+    func keepsLookAlikes() async throws {
+        try await withArchive(["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"]) { archive in
+            for (name, hash) in [("a.jpg", 0xF0F0), ("b.jpg", 0xF0F0), ("c.jpg", 0xFF00_FF00), ("d.jpg", 0xFF00_FF00), ("e.jpg", 0xFF00_FF00)] {
+                try saveScan(archive, name, hash: UInt64(hash))
+            }
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.duplicateGroups.count == 2 }
+            let pair = try #require(overview.todo?.duplicateGroups.first { $0.members.count == 2 })
+            overview.keepAll(pair)
+            try await until { overview.todo?.duplicateGroups.count == 1 }
+
+            // Two of three stay after a merge: the person chose both.
+            let three = try #require(overview.todo?.duplicateGroups.first).members.map(\.filePath)
+            await archive.controller.merge([.init(keep: Array(three.prefix(2)), leave: [three[2]], answers: [])])
+            #expect(!FileManager.default.fileExists(atPath: three[2]))
+            try await until { overview.todo?.duplicateGroups.isEmpty == true }
+            archive.controller.undo()
+            try await until { overview.todo?.duplicateGroups.first?.members.count == 3 }
         }
     }
 }

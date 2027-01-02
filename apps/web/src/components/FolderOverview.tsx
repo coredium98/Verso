@@ -285,6 +285,9 @@ export function FolderOverview({
         t={t}
         onQuickLook={onQuickLook}
         onMerge={files.merge}
+        onDismiss={(keys) =>
+          void found.dismiss(keys).catch((e: unknown) => onError(errorMessage(e)))
+        }
       />
     </div>
   );

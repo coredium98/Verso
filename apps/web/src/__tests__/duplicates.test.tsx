@@ -160,4 +160,28 @@ describe("the photos that look the same", () => {
     expect((await archive.names()).sort()).toEqual([...files].sort());
     expect((await archive.photo("sharp.jpg")).captureDateRaw).toMatch(/^1987:12:25/);
   });
+
+  it("are kept together for good, until a new one looks the same", async () => {
+    archive = await openArchive(files);
+    await archive.call("setGlobalPause", { paused: true });
+    await openOverview();
+    const shown = () => document.querySelectorAll(".overview-dup-group").length;
+
+    fireEvent.click(screen.getAllByText(t.duplicatesKeepAllAction)[0]);
+    await waitFor(() => expect(shown()).toBe(1));
+    fireEvent.click(screen.getByText(t.duplicatesKeepAllAction));
+    await waitFor(() => expect(shown()).toBe(0));
+
+    // The next time, they are still kept. Nothing left the folder.
+    cleanup();
+    clearAllMediaScopeCaches();
+    const { rules } = await archive.call("getSnapshot", {});
+    const todo = await archive.call("findFolderTodo", {
+      ruleID: rules[0].id,
+      relativeSubfolderPath: null,
+      kept: [],
+    });
+    expect(todo.duplicateGroups).toEqual([]);
+    expect((await archive.names()).sort()).toEqual([...files].sort());
+  });
 });

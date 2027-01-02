@@ -61,7 +61,7 @@ export function Retouches({
           });
           setRestoredCount(index + 1);
         }
-        await onDismiss(photos.map(({ photo }) => `color_cast:${photo.filePath}`));
+        await onAnswered();
         onBatchApplied(
           { updatedCount: photos.length, failedCount: 0, canUndoMetadata: false, updatedItems: [] },
           fill(t.aiQueueRestoredBatchNotice, { count: photos.length }),
