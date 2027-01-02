@@ -27,6 +27,8 @@ struct PersonLife: Decodable, Equatable, Identifiable, Sendable {
     let name: String
     let birthYear: Int?
     let deathYear: Int?
+    /// The contact that gave the birth.
+    var birthContact: String?
 
     var id: String { name }
 }
@@ -94,6 +96,8 @@ struct PhotoSuggestions: Decodable, Equatable, Sendable {
     var caption: Caption?
     var rotation: Rotation?
     var dateProblem: DateProblem?
+    /// To answer that the date is right.
+    var dateProblemKey: String?
     /// The photos just before and after in the folder.
     var neighborDate: NeighborDate?
     var neighborPlace: NeighborPlace?

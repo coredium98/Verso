@@ -35,7 +35,7 @@ async function open(files: string[]) {
 /** The banner of the watched folder. What it says to the person goes in the list. */
 async function renderBanner({ call, ruleID }: Archive) {
   const notices: string[] = [];
-  render(
+  const banner = async () => (
     <PeopleClusterBanner
       ruleID={ruleID}
       relativeSubfolderPath={null}
@@ -48,9 +48,10 @@ async function renderBanner({ call, ruleID }: Archive) {
       onError={(message) => {
         throw new Error(message);
       }}
-    />,
+    />
   );
-  return notices;
+  const { rerender } = render(await banner());
+  return { notices, readAgain: async () => rerender(await banner()) };
 }
 
 const analysisOf = ({ call, ruleID }: Archive) =>
@@ -75,7 +76,7 @@ describe("PeopleClusterBanner", () => {
     await opened.saveAnalysis("1985/003.jpg", {}, [faceOf(PAUL, 0.45)]);
     await opened.saveAnalysis("1985/001.jpg", {}, [faceOf(JEANNE, 0.32)]);
     await opened.saveAnalysis("1985/002.jpg", {}, [faceOf(JEANNE, 0.48)]);
-    const notices = await renderBanner(opened);
+    const { notices } = await renderBanner(opened);
 
     // A face that looks like someone known, and a group of faces that nobody named.
     const whoPill = await screen.findByText(t.peopleClusterWhoIsThis);
@@ -98,6 +99,20 @@ describe("PeopleClusterBanner", () => {
     expect(groups.map(({ personName }) => personName)).toEqual([null]);
     expect(groups[0].tiles.flat().map(({ filename }) => filename)).toEqual(["003.jpg"]);
     expect(await namesOn(opened, "1985/003.jpg")).toEqual([]);
+  });
+
+  it("does not ask about someone who was just named beside the photo", async () => {
+    const opened = await open(["a.jpg", "b.jpg"]);
+    for (const file of ["a.jpg", "b.jpg"]) await opened.saveAnalysis(file, {}, [faceOf(JEANNE)]);
+    const { readAgain } = await renderBanner(opened);
+    await screen.findByText(t.peopleClusterWhoIsThis);
+
+    // Only the list of people is filled: there is one face, so nothing is left to ask.
+    await opened.write("a.jpg", { people: ["Jeanne"] });
+    await opened.saveAnalysis("a.jpg", {}, [faceOf(JEANNE)]);
+    await readAgain();
+    await screen.findByText("Jeanne ?");
+    expect(screen.queryByText(t.peopleClusterWhoIsThis)).toBeNull();
   });
 
   it("middle-truncates long scan filenames without hiding trailing frame numbers or copy suffixes", () => {
@@ -130,7 +145,7 @@ describe("PeopleClusterBanner", () => {
     const opened = await open(files);
     // The same hash: these files show the same picture.
     for (const file of files) await opened.saveAnalysis(file, { dhash: 7 }, [faceOf(JULIE, 0.29)]);
-    const notices = await renderBanner(opened);
+    const { notices } = await renderBanner(opened);
 
     // One picture, not four files.
     const whoPill = await screen.findByText(t.peopleClusterWhoIsThis);

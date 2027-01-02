@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 #[serde(rename_all = "camelCase")]
 pub struct BackupReport {
     pub folder: Option<PathBuf>,
+    /// No copy is kept here, and the person did not say that there is one elsewhere.
+    pub is_missing: bool,
     pub is_connected: bool,
     #[serde(flatten)]
     pub options: Options,
@@ -49,7 +51,9 @@ impl RuleBook {
     pub fn backup_report(&self) -> BackupReport {
         let status = self.backup.status(&self.backup_sources());
         let notices = notices(&status, self.is_english());
+        let has_other_copy = || self.library.index.dismissed().is_ok_and(|keys| keys.contains("backup"));
         BackupReport {
+            is_missing: status.folder.is_none() && !has_other_copy(),
             folder: status.folder,
             is_connected: status.is_connected,
             options: status.options,

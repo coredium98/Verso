@@ -250,8 +250,8 @@ struct AppText: Equatable, Sendable {
     var otherContacts: String { text("Contacts of Google, Outlook and others", "Contacts de Google, d’Outlook et d’autres") }
     var otherContactsNote: String {
         text(
-            "Export your contacts there, then choose the file here (.vcf or .csv). Verso suggests their names in your photos. It keeps only the names, on this Mac.",
-            "Exportez-y vos contacts, puis choisissez le fichier ici (.vcf ou .csv). Verso propose leurs noms dans vos photos. Il garde seulement les noms, sur ce Mac."
+            "Export your contacts there, then choose the file here (.vcf or .csv). Verso suggests their names in your photos. It keeps only the names and the birth years, on this Mac.",
+            "Exportez-y vos contacts, puis choisissez le fichier ici (.vcf ou .csv). Verso propose leurs noms dans vos photos. Il garde seulement les noms et les années de naissance, sur ce Mac."
         )
     }
     var askFamily: String { text("Ask the Family…", "Demander à la famille…") }
@@ -280,6 +280,14 @@ struct AppText: Equatable, Sendable {
     }
     func contactsAdded(_ count: Int) -> String {
         text("New in this file: \(count.formatted())", "Nouveaux dans ce fichier : \(count.formatted())")
+    }
+    func yearsOfContacts(_ count: Int) -> String {
+        text("Birth years from your contacts: \(count.formatted())", "Années de naissance tirées de vos contacts : \(count.formatted())")
+    }
+    func yearsTaken(_ count: Int) -> String {
+        count == 1
+            ? text("1 birth year was added from your contacts.", "1 année de naissance a été ajoutée depuis vos contacts.")
+            : text("\(count.formatted()) birth years were added from your contacts.", "\(count.formatted()) années de naissance ont été ajoutées depuis vos contacts.")
     }
     var forgetContacts: String { text("Remove", "Retirer") }
     var backup: String { text("Backup on Another Disk", "Sauvegarde sur un autre disque") }
@@ -411,7 +419,10 @@ struct AppText: Equatable, Sendable {
     func accessPurpose(_ access: PrivacyAccess) -> String {
         switch access {
         case .photos: text("To send photos to Apple Photos.", "Pour envoyer des photos vers Apple Photos.")
-        case .contacts: text("To name people from the contacts.", "Pour nommer les personnes à partir des contacts.")
+        case .contacts: text(
+            "To name people, and to know in which year they were born.",
+            "Pour nommer les personnes, et savoir en quelle année elles sont nées."
+        )
         case .microphone: text("To dictate the caption of a photo.", "Pour dicter la légende d’une photo.")
         case .speech: text("To turn dictation into text, on this Mac.", "Pour transformer la dictée en texte, sur ce Mac.")
         }

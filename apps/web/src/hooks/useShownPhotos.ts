@@ -16,11 +16,13 @@ export function useShownPhotos(
   items: MediaMetadataDTO[],
   request: PhotoViewPayload | null,
   onError: (error: unknown) => void,
+  /** Asks again when this is another one. A date can become right without a change in the photo. */
+  change: unknown,
 ) {
   const part = [request?.ruleID, request?.relativeSubfolderPath, request?.slice, request?.among];
   const { answer: view } = useFollowedAnswer("viewPhotos", request, {
     scope: JSON.stringify(part),
-    change: items,
+    change,
     onError,
   });
   const sections = useMemo(() => {

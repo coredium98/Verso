@@ -275,7 +275,9 @@ pub fn find_similar_photos(
     max_results: usize,
     min_similarity_pct: i32,
 ) -> Result<SimilarPhotos, String> {
-    let photos = local_photos(photos);
+    let dismissed = index.dismissed()?;
+    let mut photos = local_photos(photos);
+    photos.retain(|photo| !dismissed.contains(&format!("similar_scene:{}", photo.file_path)));
     let mut paths: Vec<&str> = photos.iter().map(|photo| photo.file_path.as_str()).collect();
     paths.push(anchor);
     let prints = index.feature_prints(&paths)?;
@@ -458,5 +460,8 @@ mod tests {
         assert_eq!(found[0].file_path, "/album/b.jpg");
         assert!(!found[0].has_date && !found[0].has_place);
         assert!(find("/album/d.jpg").matches.is_empty());
+        // Once ignored, it is not offered after the next save either.
+        test.index.dismiss(&["similar_scene:/album/b.jpg".to_string()]).unwrap();
+        assert!(find("/album/a.jpg").matches.is_empty());
     }
 }

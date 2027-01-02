@@ -50,5 +50,15 @@ export function useSimilarScenes(ruleID: string, relativeSubfolderPath: string |
     [relativeSubfolderPath, ruleID, setScenes],
   );
 
-  return { scenes, lookFor, dismiss: () => setScenes(null) };
+  return {
+    scenes,
+    lookFor,
+    close: () => setScenes(null),
+    /** The next save does not offer these photos again. */
+    dismiss: () => {
+      const keys = scenes?.matches.map(({ filePath }) => `similar_scene:${filePath}`) ?? [];
+      setScenes(null);
+      void versoBridge.invoke("dismissAISuggestions", { keys }).catch(() => {});
+    },
+  };
 }

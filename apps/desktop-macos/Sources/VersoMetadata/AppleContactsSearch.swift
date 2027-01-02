@@ -28,7 +28,8 @@ extension AppleContactsService {
     public struct Card: Encodable, Sendable, Equatable {
         public let name: String
         public let nickname: String
-        public let birthYear: Int
+        /// Contacts can keep a birthday without its year, or no birthday.
+        public let birthYear: Int?
     }
 
     /// Someone of the family of the person who uses the Mac.
@@ -38,7 +39,7 @@ extension AppleContactsService {
         public let name: String
     }
 
-    /// The contacts that say in which year someone was born. Never asks for the access.
+    /// The contacts, with the year in which they were born. Never asks for the access.
     public static func birthCards() async -> (cards: [Card], relations: [Relation]) {
         guard PrivacyAccess.contacts.status == .allowed else { return ([], []) }
         return await Task.detached(priority: .userInitiated) {
@@ -47,10 +48,9 @@ extension AppleContactsService {
     }
 
     static func cards(of contacts: [ContactNames]) -> [Card] {
-        contacts.compactMap { contact in
-            guard let year = contact.birthYear else { return nil }
-            return Card(name: fullName(contact), nickname: trimmed(contact.nickname), birthYear: year)
-        }
+        contacts.map { contact in
+            Card(name: fullName(contact), nickname: trimmed(contact.nickname), birthYear: contact.birthYear)
+        }.filter { !$0.name.isEmpty || !$0.nickname.isEmpty }
     }
 
     /// Contacts writes its own words as `_$!<Mother>!$_`, and those of the person as they are.

@@ -308,6 +308,10 @@ export type BridgeCommandMap = {
     };
     result: BirthYearsDTO;
   };
+  /** Under which name someone is in the contacts. */
+  linkContact: { payload: { name: string; contact: string }; result: AppSnapshot };
+  /** Everyone who is named in the watched folders. */
+  getKnownPeople: { payload?: Record<string, never>; result: string[] };
   setDeathYear: { payload: { name: string; year: number | null }; result: AppSnapshot };
   rotateMediaLossless: {
     payload: { filePaths: string[]; degreesClockwise: number; undoGroupID?: string };

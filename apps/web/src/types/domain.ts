@@ -220,6 +220,10 @@ export interface ContactListDTO {
   birthYearCount: number;
   /** Absent when no file was read. */
   addedCount: number | null;
+  /** The birth years that come from a contact. */
+  years: Array<{ name: string; year: number; contact: string }>;
+  /** How many of them this command added. */
+  newYearCount: number;
 }
 
 /** A face that waits for a name. */
@@ -473,6 +477,8 @@ export interface PersonLifeDTO {
   name: string;
   birthYear: number | null;
   deathYear: number | null;
+  /** The contact that gave the birth year, when the person did not write it. */
+  birthContact?: string;
 }
 
 /** What Verso understands of a typed date. */
@@ -561,6 +567,8 @@ export interface PhotoSuggestionsDTO {
   caption: CaptionSuggestionDTO | null;
   rotation: { filePath: string; degrees: number; dismissKey: string } | null;
   dateProblem: DateProblemDTO | null;
+  /** To answer that this date is right. Nothing for a date that cannot be read. */
+  dateProblemKey: string | null;
   /** The photos just before and after in the folder. */
   neighborDate: { dateText: string; displayLabel: string; filename: string } | null;
   neighborPlace: { place: PlaceSuggestionDTO; filename: string } | null;
@@ -626,6 +634,10 @@ export interface BirthYearsDTO {
   people: BirthProposalDTO[];
   /** The others, whose birth no contact tells. Those on the most photos come first. */
   unknown: string[];
+  /** Those of `unknown` who are in the contacts, without a year of birth. */
+  withoutYear: Array<{ name: string; contact: string }>;
+  /** The years that the contacts just gave: they are already kept. */
+  taken: Array<{ name: string; year: number; contact: string }>;
 }
 
 /** Everything that a folder can ask from the person, one row each. */
@@ -1234,6 +1246,8 @@ export interface BackupOptionsDTO {
 
 export interface BackupStatusDTO extends BackupOptionsDTO {
   folder: string | null;
+  /** No copy is kept here, and the person did not say that there is one elsewhere. */
+  isMissing: boolean;
   isConnected: boolean;
   progress: BackupProgressDTO | null;
   completedAt: string | null;

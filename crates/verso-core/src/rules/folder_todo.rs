@@ -9,7 +9,7 @@ use crate::photo_index::{
     FaceToName, KeyPhoto, PrintedDatesFolder, PrintedDatesTrust, ScanInsight,
 };
 use crate::photo_view::{people_of, Portrait};
-use crate::suggestions::{date_problem, FolderSuggestions, Settled, Suggester};
+use crate::suggestions::{open_date_problem, FolderSuggestions, Settled, Suggester};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -208,20 +208,18 @@ impl<'a> RowPhotos<'a> {
 }
 
 impl RuleBook {
-    /// Nothing is written: the person answers each row.
+    /// Nothing is written in the photos: the person answers each row.
     pub(super) fn find_folder_todo(&self, request: TodoRequest) -> Result<FolderTodo, String> {
         let TodoRequest { face_model, kept, births } = request;
         let rule_id = births.rule_id.clone().unwrap_or_default();
         let subfolder = births.relative_subfolder_path.clone();
         let photos = self.known_photos(&rule_id, subfolder.as_deref());
+        // What the contacts say with no doubt is known before the rest is looked at.
+        let births = self.find_birth_years(births, &photos)?;
         let index = &self.library.index;
         let find_faces = || {
-            // People named anywhere in the watched folder are recognized in its subfolders.
-            let everywhere = match subfolder {
-                Some(_) => self.known_photos(&rule_id, None),
-                None => Vec::new(),
-            };
-            analyze_people(index, &photos, &everywhere, &face_model)
+            // Someone who was named in another folder is not asked about again.
+            analyze_people(index, &photos, &self.photos_of_every_folder(), &face_model)
         };
         // The events and the faces take the most time.
         let (events, faces) = thread::scope(|scope| {
@@ -244,7 +242,6 @@ impl RuleBook {
             matches!(folder.trust, Some(PrintedDatesTrust::No | PrintedDatesTrust::OneByOne))
         };
         let (answered_printed_dates, printed_dates) = printed.into_iter().partition(is_answered);
-        let births = self.find_birth_years(births, &photos)?;
         let by_path: HashMap<&str, &MediaMetadataDTO> =
             photos.iter().map(|photo| (photo.file_path.as_str(), photo)).collect();
         let events = groups.into_iter().map(|event| {
@@ -268,7 +265,8 @@ impl RuleBook {
             duplicate_groups: scans.duplicate_groups,
             camera_names: self.find_camera_names(&rule_id, subfolder.as_deref())?,
         };
-        let impossible = photos.iter().filter(|photo| date_problem(photo, &lives).is_some());
+        let dismissed = index.dismissed()?;
+        let impossible = photos.iter().filter(|photo| open_date_problem(photo, &lives, &dismissed).is_some());
         let rows = todo.photos_of_rows(&photos, impossible.map(|photo| &photo.file_path).collect());
         todo.rows = rows_to_show(rows, &kept);
         Ok(todo)

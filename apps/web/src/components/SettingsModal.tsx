@@ -49,6 +49,7 @@ interface SettingsModalProps {
   onChangePreferences: (change: Partial<PreferencesDTO>) => void;
   onToggleShowMenuBarExtra: (visible: boolean) => void;
   onToggleLaunchAtLogin: (enabled: boolean) => void;
+  onContactsChanged: () => void;
   onCheckUpdatesNow: () => void;
   onClose: () => void;
 }
@@ -65,6 +66,7 @@ export function SettingsModal({
   onChangePreferences,
   onToggleShowMenuBarExtra,
   onToggleLaunchAtLogin,
+  onContactsChanged,
   onCheckUpdatesNow,
   onClose,
 }: SettingsModalProps) {
@@ -334,7 +336,7 @@ export function SettingsModal({
               </button>
             </div>
             <DescriberSettings t={t} language={language} />
-            <ContactSettings t={t} language={language} />
+            <ContactSettings t={t} language={language} onChanged={onContactsChanged} />
           </div>
         </section>
 

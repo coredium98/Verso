@@ -151,6 +151,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
           onChangePreferences={(change) => changes.push(change)}
           onToggleShowMenuBarExtra={() => {}}
           onToggleLaunchAtLogin={() => {}}
+          onContactsChanged={() => {}}
           onCheckUpdatesNow={() => {}}
           onClose={() => {}}
         />

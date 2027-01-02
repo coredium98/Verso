@@ -65,7 +65,7 @@ export function FolderTodo({
 }: FolderTodoProps) {
   const scope = `${folder.ruleID}::${folder.relativeSubfolderPath ?? ""}`;
   const keyPhotos = useKeyPhotos(scope, todo?.keyPhotos);
-  const births = useBirthYears({ found: todo?.births, refresh, dismiss });
+  const births = useBirthYears({ found: todo?.births, runCommand, refresh, dismiss });
 
   const shared = { t, onQuickLook, onError };
   const answers = { t, runCommand, onEdited, onStatusNotice, onError, dismiss, refresh };

@@ -1,4 +1,4 @@
-"NSContactsUsageDescription" = "Verso can search and create contacts on your Mac when you name people in your photos.";
+"NSContactsUsageDescription" = "Verso searches and creates contacts when you name people in your photos, and reads their birth years to help date the photos.";
 "NSMicrophoneUsageDescription" = "Verso listens only while you tell the story of a photo. The recording stays on your Mac, beside the photo.";
 "NSSpeechRecognitionUsageDescription" = "Verso turns what you dictate into text on your Mac, without sending the sound anywhere.";
 "NSPhotoLibraryUsageDescription" = "Verso adds the photos that you choose to Apple Photos, and finds those that you already sent.";

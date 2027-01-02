@@ -7,6 +7,7 @@ import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoSelection } from "../hooks/usePhotoSelection";
 import { useAlbums } from "../hooks/useAlbums";
 import { useDismissals } from "../hooks/useDismissals";
+import { useKnownPeople } from "../hooks/useKnownPeople";
 import { useDateEstimate } from "../hooks/useDateEstimate";
 import { useEventPlace } from "../hooks/useEventPlace";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
@@ -33,13 +34,7 @@ import { openWithMenu, photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
 import type { SearchToken } from "../utils/photoSearch";
 import { draftPlaceLabel } from "../utils/photoDraft";
-import {
-  hasPhotoDate,
-  hasPhotoPlace,
-  isLocalPhoto,
-  photoPeople,
-  uniqueNames,
-} from "../utils/photoFields";
+import { hasPhotoDate, hasPhotoPlace, isLocalPhoto, uniqueNames } from "../utils/photoFields";
 import { PHOTO_SORTS } from "../utils/photoSort";
 import { isFavorite, starsForKey, toggledFavorite, type StarsChange } from "../utils/rating";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
@@ -183,6 +178,7 @@ export function VersoStudio({
       groupsFolders: viewMode === "icons" && !album,
     },
     (error) => onError(errorMessage(error)),
+    useMemo(() => [items, lives, dismissedKeys], [dismissedKeys, items, lives]),
   );
   const { sections, visibleItems, counts, suggestions: foundDetails, isReady } = shown;
   const filters = [
@@ -196,10 +192,7 @@ export function VersoStudio({
     () => new Map(visibleItems.map((item, index) => [item.filePath, index])),
     [visibleItems],
   );
-  const knownPeople = useMemo(
-    () => uniqueNames(items.flatMap(photoPeople)).sort((a, b) => a.localeCompare(b)),
-    [items],
-  );
+  const knownPeople = useKnownPeople(items);
   const knownPlaces = useMemo(
     () => uniqueNames(items.flatMap((item) => [item.sublocation ?? "", item.city ?? ""])),
     [items],
@@ -311,7 +304,7 @@ export function VersoStudio({
     if (!similar.scenes) return;
     const { matches, patch } = similar.scenes;
     const paths = matches.map((match) => match.filePath);
-    if (await saveMetadata(paths, patch, t.similarSceneAppliedNotice)) similar.dismiss();
+    if (await saveMetadata(paths, patch, t.similarSceneAppliedNotice)) similar.close();
   };
 
   const saveFaces = async (filePath: string, faceRegions: FaceRegionDTO[]) => {

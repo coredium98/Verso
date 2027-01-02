@@ -136,11 +136,22 @@ struct DescriptionRow: View {
         if inspector.canDescribe, let status = describer.status, status.isAvailable {
             content(status)
                 .alert(text.downloadModelQuestion, isPresented: $isAskingToDownload) {
-                    Button(text.download) { Task { await describer.download() } }
+                    Button(text.download, action: downloadAndDescribe)
                     Button(text.cancel, role: .cancel) {}
                 } message: {
                     Text(text.downloadModelNote(status.sizeBytes))
                 }
+        }
+    }
+
+    /// The person asked for a description: it comes once the model is there, if they still look at the photo.
+    private func downloadAndDescribe() {
+        let photo = inspector.photos.map(\.filePath)
+        Task {
+            await describer.download()
+            guard describer.status?.isInstalled == true, inspector.photos.map(\.filePath) == photo,
+                  inspector.canDescribe else { return }
+            inspector.describe()
         }
     }
 

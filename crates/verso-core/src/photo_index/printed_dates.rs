@@ -411,7 +411,7 @@ mod tests {
         let test = TestIndex::new();
         let mut photos = album(&test, &["1", "2", "3"].map(|name| (name, "30 7 '95")));
         photos[1].people = vec!["Rose".into(), "Paul".into()];
-        let lives = Lives { births: [("rose".into(), 1998)].into(), deaths: [("paul".into(), 1990)].into() };
+        let lives = Lives { births: [("rose".into(), 1998)].into(), deaths: [("paul".into(), 1990)].into(), ..Default::default() };
         let found = find_printed_dates(&test.index, &photos, &PrintedDatesChoices::new(), &lives).unwrap();
         let expected = [
             DateDoubt::AfterDeath { name: "Paul".into(), year: 1990 },

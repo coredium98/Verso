@@ -62,3 +62,43 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
   );
   expect(errors).toEqual([]);
 });
+
+it("never asks again about a date that the person says is right", async () => {
+  archive = await openArchive(["a.jpg"]);
+  const { call, ruleID } = archive;
+  await call("setGlobalPause", { paused: true });
+  await archive.write("a.jpg", { people: ["Rose"], exifDateString: "1970:07:12 12:00:00" });
+  await call("setBirthYear", { name: "Rose", year: 1983 });
+  const { rules, birthYears, deathYears } = await call("getSnapshot", {});
+  render(
+    <FolderOverview
+      rule={rules[0]}
+      albums={[]}
+      lives={{ birthYears, deathYears }}
+      selectedSubfolderPath={null}
+      viewMode="gallery"
+      language="fr"
+      t={t}
+      onQuickLook={() => {}}
+      onOpenStudio={() => {}}
+      runCommand={async (command, payload) =>
+        (await versoBridge.invoke(command, payload)) as AppSnapshot
+      }
+      onStatusNotice={() => {}}
+      onError={(message) => {
+        throw new Error(message);
+      }}
+    />,
+  );
+  await openTodoRow("impossibleDate");
+  const studio = await screen.findByTestId("overview-drilldown-studio");
+  const image = (await within(studio).findAllByAltText("a.jpg"))[0];
+  fireEvent.click(image.closest("button") ?? image);
+  fireEvent.click(await screen.findByText(t.dateIsRight));
+  await waitFor(() => expect(screen.queryByText(t.dateIsRight)).toBeNull());
+  await waitFor(async () => {
+    const todo = await call("findFolderTodo", { ruleID, relativeSubfolderPath: null, kept: [] });
+    expect(todo.rows.map(({ kind }) => kind)).not.toContain("impossibleDate");
+  });
+  expect((await archive.photo("a.jpg")).captureDateRaw).toBe("1970:07:12 12:00:00");
+});

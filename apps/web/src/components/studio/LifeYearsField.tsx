@@ -17,7 +17,7 @@ interface LifeYearsFieldProps {
 
 /** When a person was born and, if it is known, when this person died. */
 export function LifeYearsField({ person, births = [], t, onSave, onError }: LifeYearsFieldProps) {
-  const { name, birthYear, deathYear } = person;
+  const { name, birthYear, deathYear, birthContact } = person;
   const thisYear = new Date().getFullYear();
   const proposed = birthYear === null ? births : [];
   const saveBirth = (year: number | null) => void onSave("setBirthYear", name, year).catch(onError);
@@ -45,6 +45,11 @@ export function LifeYearsField({ person, births = [], t, onSave, onError }: Life
           onSave={(year) => void onSave("setDeathYear", name, year).catch(onError)}
         />
       </div>
+      {birthContact && (
+        <span className="form-row-hint">
+          {fill(t.birthFromThisContact, { contact: birthContact })}
+        </span>
+      )}
       {proposed.map(({ year, contact }) => (
         <div key={year} className="life-years-proposal">
           <span className="form-row-hint">{fill(t.birthFromContact, { contact })}</span>

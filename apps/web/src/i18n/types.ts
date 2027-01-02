@@ -667,6 +667,14 @@ export interface TranslationCatalog {
   birthConfirmOne: string;
   birthsHeading: string;
   birthsSubtitle: string;
+  contactsYears: string;
+  contactsYearsNotice: string;
+  birthFromThisContact: string;
+  birthsChooseContact: string;
+  birthsUseContact: string;
+  birthsWhoInContacts: string;
+  birthsContactWithoutYear: string;
+  dateIsRight: string;
   birthsFound: string;
   birthsOpen: string;
   birthsHint: string;

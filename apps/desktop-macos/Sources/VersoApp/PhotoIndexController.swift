@@ -12,6 +12,8 @@ final class PhotoIndexController {
     private let folders: () -> [WatchedFolders.Folder]
     private var task: Task<Void, Never>?
     let progressChanges = Observers<AIIndexProgressEventDTO>()
+    /// An answer on one screen is not asked about again on the others.
+    let dismissals = Observers<Void>()
     private(set) var progress = AIIndexProgressEventDTO(
         isIndexing: false,
         isPaused: false,
@@ -116,10 +118,7 @@ final class PhotoIndexController {
 
     func analyzePeople(ruleID: String, subfolder: String?, analyzeFirst: Bool) async throws -> CoreJSON {
         let folder = Scope(ruleID: ruleID, subfolder: subfolder)
-        // People named anywhere in the watched folder are recognized in its subfolders.
-        let wholeRule = subfolder?.isEmpty == false
-            ? Scope(ruleID: ruleID)
-            : nil
+        let everyFolder = folders()
         return try await inBackground { core in
             let photos = try folder.photos(core)
             if analyzeFirst {
@@ -127,7 +126,8 @@ final class PhotoIndexController {
             }
             return try core.analyzePeople(
                 in: photos,
-                gallery: wholeRule?.photos(core) ?? [],
+                // Someone who was named in another folder is not asked about again.
+                gallery: Self.photos(in: everyFolder, core: core),
                 model: PhotoIndexer.model
             )
         }
@@ -157,7 +157,9 @@ final class PhotoIndexController {
     }
 
     func dismissSuggestions(_ keys: [String]) async throws -> Int {
-        try await inBackground { try $0.dismissSuggestions(keys) }
+        let count = try await inBackground { try $0.dismissSuggestions(keys) }
+        dismissals.send(())
+        return count
     }
 
     func stats() async throws -> CoreJSON {

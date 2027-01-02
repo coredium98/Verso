@@ -67,6 +67,8 @@
     "setBirthYear",
     "setBirthYears",
     "findBirthYears",
+    "linkContact",
+    "getKnownPeople",
     "setDeathYear",
     "createAlbum",
     "renameAlbum",

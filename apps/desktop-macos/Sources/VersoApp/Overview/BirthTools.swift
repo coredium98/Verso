@@ -16,7 +16,7 @@ struct BirthRows: View {
                 paths: [], title: text.birthsFound(births.people.count), notes: [names], overview: overview,
                 quickLook: { _ in },
                 answer: .init(title: text.checkBirths) { overview.sheet = .births },
-                others: [.init(title: text.dismiss) { overview.forgetBirths(of: births.people.map(\.name)) }]
+                others: [.init(title: text.dismiss) { overview.refuseBirths(of: births.people.map(\.name)) }]
             )
         }
         if !births.unknown.isEmpty {
@@ -30,15 +30,10 @@ struct BirthRows: View {
                 Text(births.canAsk ? text.askContacts : text.noContactTells).foregroundStyle(.secondary)
             }
             ForEach(births.unknown.prefix(Self.mostFields), id: \.self) { name in
-                HStack(alignment: .lastTextBaseline) {
-                    LifeYearsRow(person: PersonLife(name: name, birthYear: nil, deathYear: nil), text: text) {
-                        overview.saveYear($0, of: $1, $2)
-                    }
-                    Button(text.iDoNotKnow) { overview.forgetBirths(of: [name]) }
-                        .buttonStyle(.borderless)
-                        .disabled(overview.isBusy)
-                        .accessibilityLabel("\(text.iDoNotKnow), \(name)")
-                }
+                UnknownBirth(
+                    name: name, contact: births.withoutYear.first { $0.name == name }?.contact,
+                    canChoose: !births.canAsk, overview: overview, text: text
+                )
             }
             if births.unknown.count > Self.mostFields {
                 Text(text.othersAfter(births.unknown.count - Self.mostFields)).foregroundStyle(.secondary)
@@ -51,6 +46,73 @@ struct BirthRows: View {
             "\(person.name) (\(text.either(person.choices.map { String($0.year) })))"
         }
         return known.joined(separator: ", ") + (births.people.count > Self.mostNames ? "…" : "")
+    }
+}
+
+/// Someone whose birth year no contact tells, or whose contact has another name.
+private struct UnknownBirth: View {
+    let name: String
+    /// The contact of this person, which does not say the year.
+    let contact: String?
+    let canChoose: Bool
+    let overview: FolderOverviewModel
+    let text: AppText
+    @State private var isChoosing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .lastTextBaseline) {
+                LifeYearsRow(person: PersonLife(name: name, birthYear: nil, deathYear: nil), text: text) {
+                    overview.saveYear($0, of: $1, $2)
+                }
+                if canChoose {
+                    Button(text.chooseContact) { isChoosing = true }
+                        .accessibilityLabel("\(text.chooseContact) \(name)")
+                        .popover(isPresented: $isChoosing) {
+                            ContactChoice(name: name, names: overview.contactSearch(), text: text) { contact in
+                                isChoosing = false
+                                overview.link(name, to: contact)
+                            }
+                        }
+                }
+                Button(text.iDoNotKnow) { overview.forgetBirth(of: name) }
+                    .accessibilityLabel("\(text.iDoNotKnow), \(name)")
+            }
+            .buttonStyle(.borderless)
+            .disabled(overview.isBusy)
+            if let contact {
+                Text(text.contactWithoutYear(contact)).textStyle(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Finds who someone is in the contacts.
+private struct ContactChoice: View {
+    let name: String
+    @State var names: NameSearch
+    let text: AppText
+    let choose: (String) -> Void
+    @State private var typed = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(text.whoInContacts(name)).fixedSize(horizontal: false, vertical: true)
+            TextField(text.contactName, text: $typed)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: typed) { names.look(for: typed) }
+                .onSubmit { if names.found.count == 1 { choose(names.found[0].name) } }
+            ForEach(names.found) { found in
+                Button { choose(found.name) } label: {
+                    Label(found.name, symbol: .personCropCircle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .frame(width: 280)
     }
 }
 

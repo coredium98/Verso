@@ -19,6 +19,7 @@ const NOTHING: PhotoSuggestionsDTO = {
   caption: null,
   rotation: null,
   dateProblem: null,
+  dateProblemKey: null,
   neighborDate: null,
   neighborPlace: null,
 };
@@ -52,6 +53,7 @@ export function usePhotoSuggestions({
       suggestion && !dismissedKeys.has(suggestion.dismissKey) ? suggestion : null;
     return {
       ...found,
+      dateProblem: dismissedKeys.has(found.dateProblemKey ?? "") ? null : found.dateProblem,
       date: open(found.date),
       textOnBack: open(found.textOnBack),
       caption: open(found.caption),

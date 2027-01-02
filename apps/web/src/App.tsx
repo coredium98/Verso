@@ -527,6 +527,7 @@ export function App() {
             void runCommand("setShowMenuBarExtra", { visible })
           }
           onToggleLaunchAtLogin={(enabled) => void runCommand("setLaunchAtLogin", { enabled })}
+          onContactsChanged={() => void runCommand("getSnapshot")}
           onCheckUpdatesNow={() => void updates.check()}
           onClose={() => setIsSettingsOpen(false)}
         />

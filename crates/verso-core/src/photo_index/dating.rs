@@ -27,6 +27,8 @@ pub type LifeYears = BTreeMap<String, i32>;
 pub struct Lives {
     pub births: LifeYears,
     pub deaths: LifeYears,
+    /// The contacts that gave some of the births, by lowercase name of the person.
+    pub contacts: BTreeMap<String, String>,
 }
 
 /// The first photo of all was taken in this decade.
@@ -108,6 +110,9 @@ pub struct PersonLife {
     pub name: String,
     pub birth_year: Option<i32>,
     pub death_year: Option<i32>,
+    /// The contact that gave the birth.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub birth_contact: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -281,6 +286,7 @@ pub fn estimate_date(
         name: name.clone(),
         birth_year: lives.births.get(key).copied(),
         death_year: lives.deaths.get(key).copied(),
+        birth_contact: lives.contacts.get(key).cloned(),
     });
     let people = people.collect();
     let (scans, settings) = (index.scans(&[path])?, index.settings(&[path])?);
@@ -937,7 +943,7 @@ mod tests {
         photos[1].people = vec!["Rose".into(), "Paul".into()];
         let lives = |births: &[(&str, i32)], deaths: &[(&str, i32)]| {
             let years = |known: &[(&str, i32)]| known.iter().map(|(n, y)| (n.to_string(), *y)).collect();
-            Lives { births: years(births), deaths: years(deaths) }
+            Lives { births: years(births), deaths: years(deaths), ..Default::default() }
         };
         let ask = |lives| estimate_with(&test, "/album/Box/3.jpg", &photos, lives);
         let without = ask(lives(&[], &[])).period.unwrap();

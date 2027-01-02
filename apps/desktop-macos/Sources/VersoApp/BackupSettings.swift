@@ -20,6 +20,8 @@ struct BackupStatus: Decodable, Equatable {
     }
 
     let folder: String?
+    /// No copy is kept here, and the person did not say that there is one elsewhere.
+    let isMissing: Bool
     let isConnected: Bool
     let isAutomatic: Bool
     let includesCloud: Bool

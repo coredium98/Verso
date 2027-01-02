@@ -58,6 +58,15 @@ export function DateCard({
               onError={onError}
             />
           )}
+          {suggestions.dateProblemKey && (
+            <button
+              type="button"
+              className="btn btn-secondary studio-compact-btn"
+              onClick={() => onDismiss([suggestions.dateProblemKey ?? ""])}
+            >
+              {t.dateIsRight}
+            </button>
+          )}
         </div>
       )}
       <DateField date={date} typedDate={typedDate} onChange={setDate} t={t} />

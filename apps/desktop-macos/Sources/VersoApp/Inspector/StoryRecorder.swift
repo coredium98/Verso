@@ -14,6 +14,8 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
     /// The recording beside the chosen photo.
     private(set) var voicePath: String?
     private(set) var isListening = false
+    /// macOS can first ask for the microphone: what is said before is lost.
+    private(set) var isStarting = false
     /// The voice is recorded too, and stays beside the photo.
     private(set) var keepsVoice = false
     private(set) var transcript = ""
@@ -67,21 +69,23 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
         showPosition()
         transcript = ""
         isListening = true
+        isStarting = true
         let photo = photo
         Task {
             do {
                 keepsVoice = try await daemon.startStory(language: daemon.language, photo: photo)
+                isStarting = false
                 // The person already chose another photo.
                 if photo != self.photo || !isListening { _ = await daemon.finishStory() }
             } catch {
-                isListening = false
+                (isListening, isStarting) = (false, false)
                 fail(error)
             }
         }
     }
 
     private func stop(isSamePhoto: Bool) {
-        isListening = false
+        (isListening, isStarting) = (false, false)
         Task {
             let story = await daemon.finishStory()
             guard isSamePhoto else { return }

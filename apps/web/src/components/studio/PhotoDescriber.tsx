@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import { useDescriber } from "../../hooks/useDescriber";
+import { useLatest } from "../../hooks/useLatest";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
@@ -31,6 +32,8 @@ export function PhotoDescriber({ photo, draft, language, t, onError }: PhotoDesc
   const [found, setFound] = useState<PhotoDescriptionDTO | null>(null);
   /** The question that is still wanted. Stopping, or leaving the photo, wants none. */
   const wanted = useRef<symbol | null>(null);
+  /** The person asked for a description, and the model is on its way. */
+  const isPromised = useRef(false);
 
   const stop = () => {
     if (!wanted.current) return;
@@ -74,6 +77,14 @@ export function PhotoDescriber({ photo, draft, language, t, onError }: PhotoDesc
   }, [found]);
 
   const { status } = describer;
+  const isReady = status?.isInstalled === true && !status.isDownloading;
+  const latestDescribe = useLatest(describe);
+  useEffect(() => {
+    if (!isReady || !isPromised.current) return;
+    isPromised.current = false;
+    void latestDescribe.current();
+  }, [isReady, latestDescribe]);
+
   if (!status?.isAvailable) return null;
   if (status.isDownloading) {
     return <DescriberDownload describer={describer} status={status} t={t} language={language} />;
@@ -139,6 +150,7 @@ export function PhotoDescriber({ photo, draft, language, t, onError }: PhotoDesc
           onCancel={() => setIsAsking(false)}
           onConfirm={() => {
             setIsAsking(false);
+            isPromised.current = true;
             void describer.download();
           }}
         />

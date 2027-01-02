@@ -182,8 +182,8 @@ impl KnownPerson<'_> {
     }
 }
 
-/// Analyzes `photos`. The people named in `gallery` are recognized too: it is usually the whole
-/// watched folder, when `photos` only holds one of its subfolders.
+/// Analyzes `photos`. The people named in `gallery` are recognized too: it is usually every watched
+/// folder.
 pub fn analyze_people(
     index: &PhotoIndex,
     photos: &[MediaMetadataDTO],
@@ -196,7 +196,7 @@ pub fn analyze_people(
     let own_paths: HashSet<&str> = paths.iter().copied().collect();
     let gallery: Vec<&MediaMetadataDTO> = local_photos(gallery)
         .into_iter()
-        .filter(|p| !own_paths.contains(p.file_path.as_str()) && named_faces(p).next().is_some())
+        .filter(|p| !own_paths.contains(p.file_path.as_str()) && !people_in(p).is_empty())
         .collect();
     let gallery_paths: Vec<&str> = gallery.iter().map(|p| p.file_path.as_str()).collect();
 
@@ -205,18 +205,16 @@ pub fn analyze_people(
     let hashes = index.hashes(&paths)?;
     let dismissed = index.dismissed()?;
 
-    let known_people = known_people(gallery.iter().chain(&photos), &faces);
+    let known_people = known_people(gallery.iter().chain(&photos), &faces, &dismissed);
     let mut recognized: BTreeMap<&str, Vec<(Unnamed, FaceToName)>> = BTreeMap::new();
     let mut unknown: Vec<Unnamed> = Vec::new();
     for photo in &photos {
-        let already_there = people_in(photo);
-        for face in unnamed_faces(photo, &faces) {
-            if dismissed.contains(&face.cluster_dismiss_key()) {
-                continue;
-            }
+        // Someone who is only in the list of people can be under this face.
+        let already_there: HashSet<String> = named_faces(photo).map(|region| region.name.trim().to_lowercase()).collect();
+        for face in faces_to_name(photo, &faces, &dismissed) {
             let best = known_people
                 .iter()
-                .filter(|(key, _)| !already_there.contains_key(*key))
+                .filter(|(key, _)| !already_there.contains(*key))
                 .filter(|(key, _)| !dismissed.contains(&face.person_dismiss_key(key)))
                 .map(|(key, person)| (key, person, person.similarity(&face.face.embedding)))
                 .filter(|(_, _, score)| *score >= limits.known_person)
@@ -287,14 +285,16 @@ fn is_same_place(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
 fn known_people<'a>(
     photos: impl Iterator<Item = &'a &'a MediaMetadataDTO>,
     faces: &'a HashMap<String, Vec<DetectedFace>>,
+    dismissed: &HashSet<String>,
 ) -> BTreeMap<String, KnownPerson<'a>> {
     let mut people: BTreeMap<String, KnownPerson> = BTreeMap::new();
     for photo in photos {
         for face in faces.get(&photo.file_path).into_iter().flatten() {
-            let Some(region) = region_of(&photo.face_regions, face) else {
-                continue;
-            };
-            let name = region.name.trim();
+            // A portrait with one person in its list shows this person.
+            let is_alone = faces[&photo.file_path].len() == 1;
+            let of_portrait = || only_answer(photo, faces, dismissed).filter(|_| is_alone);
+            let named = region_of(&photo.face_regions, face).map(|region| region.name.trim());
+            let Some(name) = named.or_else(of_portrait) else { continue };
             let person = people.entry(name.to_lowercase()).or_default();
             if person.name.is_empty() {
                 person.name = name.to_string();
@@ -323,6 +323,32 @@ fn unnamed_faces<'a>(
         })
 }
 
+/// The unnamed faces to ask about: not those that the person set aside, nor the only one of a photo
+/// where a single person of the list has no face.
+fn faces_to_name<'a>(
+    photo: &'a MediaMetadataDTO,
+    faces: &'a HashMap<String, Vec<DetectedFace>>,
+    dismissed: &HashSet<String>,
+) -> Vec<Unnamed<'a>> {
+    if only_answer(photo, faces, dismissed).is_some() {
+        return Vec::new();
+    }
+    unnamed_faces(photo, faces).filter(|face| !dismissed.contains(&face.cluster_dismiss_key())).collect()
+}
+
+/// Who is under the only unnamed face, when the list of people leaves one answer.
+fn only_answer<'a>(
+    photo: &'a MediaMetadataDTO,
+    faces: &HashMap<String, Vec<DetectedFace>>,
+    dismissed: &HashSet<String>,
+) -> Option<&'a str> {
+    let mut unnamed = unnamed_faces(photo, faces).filter(|face| !dismissed.contains(&face.cluster_dismiss_key()));
+    unnamed.next().filter(|_| unnamed.next().is_none())?;
+    let has_face = |name: &str| named_faces(photo).any(|region| region.name.trim().to_lowercase() == name.to_lowercase());
+    let mut names = photo.people.iter().map(|name| name.trim()).filter(|name| !name.is_empty() && !has_face(name));
+    names.next().filter(|_| names.next().is_none())
+}
+
 /// The faces that still need a name in each photo, except those that the person set aside.
 pub fn unnamed_regions(
     index: &PhotoIndex,
@@ -334,10 +360,8 @@ pub fn unnamed_regions(
         let path = photo.file_path.as_str();
         let Some(model) = index.model_of(path)? else { continue };
         let faces = index.faces(&model, &[path])?;
-        let unnamed = unnamed_faces(photo, &faces)
-            .filter(|face| !dismissed.contains(&face.cluster_dismiss_key()))
-            .map(|face| face.region(&model));
-        regions.insert(path.to_string(), unnamed.collect());
+        let unnamed = faces_to_name(photo, &faces, &dismissed);
+        regions.insert(path.to_string(), unnamed.iter().map(|face| face.region(&model)).collect());
     }
     Ok(regions)
 }
@@ -500,6 +524,32 @@ mod tests {
         let other = analyze_people(&test.index, &[photo(beach)], &gallery, PICTURE_MODEL).unwrap();
         assert!(recognized(&other).is_empty());
         assert!(!other.is_biometric_model_loaded);
+    }
+
+    #[test]
+    fn a_name_in_the_list_of_people_answers_for_the_only_face_without_a_name() {
+        let test = TestIndex::new();
+        let (portrait, beach, couple) = ("/album/1.tif", "/album/2.tif", "/album/3.tif");
+        test.save(portrait, PhotoScan::default(), vec![face(0.3, &PAPA)]);
+        test.save(beach, PhotoScan::default(), vec![face(0.4, &PAPA_LATER)]);
+        test.save(couple, PhotoScan::default(), vec![face(0.3, &PAPA_LATER), face(0.7, &JULIE)]);
+        let listed = |path: &str, people: &[&str]| MediaMetadataDTO {
+            people: people.iter().map(|name| name.to_string()).collect(),
+            ..photo(path)
+        };
+        // The portrait is answered, and tells who is on the beach. On the photo of the couple, Papa is in
+        // the list and his face is still proposed, since there are two.
+        let photos = [listed(portrait, &["Papa"]), photo(beach), listed(couple, &["Papa"])];
+        let found = analyze_people(&test.index, &photos, &[], MODEL).unwrap();
+        let mut paths: Vec<&str> = recognized(&found).iter().map(|face| face.file_path.as_str()).collect();
+        paths.sort();
+        assert_eq!(paths, [beach, couple]);
+        let unknown: Vec<f64> = found.groups[1..].iter().flat_map(FaceGroup::faces).map(|face| face.face_region.x).collect();
+        assert_eq!((found.groups.len(), unknown), (2, vec![0.7]));
+
+        // The family is not asked either, and two names without a face answer nothing.
+        let waiting = |people: &[&str]| unnamed_regions(&test.index, &[listed(portrait, people)]).unwrap()[portrait].len();
+        assert_eq!((waiting(&["Papa"]), waiting(&["Papa", "Julie"]), waiting(&[])), (0, 1, 1));
     }
 
     #[test]

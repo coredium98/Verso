@@ -57,6 +57,7 @@ extension AppText {
     var correct: String { text("Correct…", "Corriger…") }
     var noBackup: String { text("These photos have only one copy", "Ces photos n’ont qu’une seule copie") }
     var noBackupNote: String { text("If this Mac breaks, they are lost. Choose another disk for a second copy.", "Si ce Mac se brise, elles sont perdues. Choisissez un autre disque pour une deuxième copie.") }
+    var hasOtherCopy: String { text("I Already Have a Copy", "J’ai déjà une copie") }
     var look: String { text("Look", "Rechercher") }
 
     func impossibleDates(_ number: Int) -> String {
@@ -260,7 +261,21 @@ extension AppText {
         count(number, ("# person without a birth year.", "# people without a birth year."), ("# personne sans année de naissance.", "# personnes sans année de naissance."))
     }
     var birthsNote: String {
-        text("They help to date photos. Nothing is saved without your agreement.", "Elles aident à dater les photos. Rien n’est enregistré sans votre accord.")
+        text(
+            "They help to date photos. Verso takes them from your contacts, and only asks for those it does not find.",
+            "Elles aident à dater les photos. Verso les prend dans vos contacts, et demande seulement celles qu’il ne trouve pas."
+        )
+    }
+    var chooseContact: String { text("Choose Contact…", "Choisir le contact…") }
+    func whoInContacts(_ name: String) -> String {
+        text("Under which name is “\(name)” in your contacts?", "Sous quel nom « \(name) » est dans vos contacts ?")
+    }
+    var contactName: String { text("Name in Contacts", "Nom dans Contacts") }
+    func contactWithoutYear(_ contact: String) -> String {
+        text(
+            "The contact “\(contact)” does not give a birth year. Write it here, or add it in Contacts.",
+            "Le contact « \(contact) » n’indique pas l’année de naissance. Écrivez-la ici, ou ajoutez-la dans Contacts."
+        )
     }
     var checkBirths: String { text("Check…", "Vérifier…") }
     var birthsHint: String {

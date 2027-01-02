@@ -764,7 +764,7 @@ fn an_undated_photo_gets_a_period_that_births_make_shorter() {
 }
 
 #[test]
-fn proposes_the_births_of_the_contacts_for_the_people_of_the_photos() {
+fn takes_the_births_of_the_contacts_and_asks_only_when_in_doubt() {
     let archive = Archive::new(&["1.jpg", "2.jpg", "contacts.csv"]);
     let table = "Name,Birthday\nJean Roy,1930-01-02\nJean Roy,1961-01-02\nPaul Roy,1999-01-02\n";
     fs::write(archive.root.join("contacts.csv"), table).unwrap();
@@ -788,31 +788,106 @@ fn proposes_the_births_of_the_contacts_for_the_people_of_the_photos() {
         { "name": "Jean Roy", "photoYear": 1955, "choices": [
             { "year": 1930, "contact": "Jean Roy" }, { "year": 1961, "contact": "Jean Roy" },
         ] },
-        { "name": "Maman", "photoYear": null, "choices": [{ "year": 1932, "contact": "Louise Tremblay" }] },
-        { "name": "Paul Roy", "photoYear": null, "choices": [{ "year": 1999, "contact": "Paul Roy" }] },
+    ], "withoutYear": [], "taken": [
+        { "name": "Maman", "year": 1932, "contact": "Louise Tremblay" },
+        { "name": "Paul Roy", "year": 1999, "contact": "Paul Roy" },
     ] });
     assert_eq!(archive.call("findBirthYears", mac), expected);
 
-    let people = json!([{ "name": "Maman", "year": 1932 }, { "name": "Jean Roy", "year": 1930 }]);
-    archive.call("setBirthYears", json!({ "people": people }));
+    archive.call("setBirthYear", json!({ "name": "Paul Roy", "year": null }));
+    archive.call("setBirthYears", json!({ "people": [{ "name": "Jean Roy", "year": 1930 }] }));
     archive.call("setDeathYear", json!({ "name": "Paul Roy", "year": 1980 }));
     let births = archive.book.read(|state| state.birth_years.clone());
     assert_eq!(births, [("jean roy".to_string(), 1930), ("maman".to_string(), 1932)].into());
-    let unknown = json!({ "canAsk": true, "unknown": ["Inconnu", "Paul Roy"], "people": [] });
+    let answer = |can_ask: bool, unknown: &[&str]| {
+        json!({ "canAsk": can_ask, "unknown": unknown, "people": [], "withoutYear": [], "taken": [] })
+    };
+    let unknown = answer(true, &["Inconnu", "Paul Roy"]);
     assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), unknown);
     // The contact who was born after the death is someone else. The people without a birth year are
     // still told when Verso cannot ask for contacts, such as on Windows.
-    let nobody = |unknown: &[&str]| json!({ "canAsk": false, "unknown": unknown, "people": [] });
+    let nobody = |unknown: &[&str]| answer(false, unknown);
     assert_eq!(archive.call("findBirthYears", json!({})), nobody(&["Inconnu", "Paul Roy"]));
 
     archive.call("setDeathYear", json!({ "name": "Paul Roy", "year": null }));
-    archive.book.library.index.dismiss(&["birth:paul roy".into()]).unwrap();
-    assert_eq!(archive.call("findBirthYears", json!({})), nobody(&["Inconnu"]));
-    // Nothing is left to look for in the contacts of the Mac, except for the unknown person.
-    archive.call("setBirthYear", json!({ "name": "Inconnu", "year": 1950 }));
+    archive.book.library.index.dismiss(&["birth:paul roy".into(), "birth_unknown:inconnu".into()]).unwrap();
+    assert_eq!(archive.call("findBirthYears", json!({})), nobody(&[]));
+    let known = json!({ "contacts": [{ "name": "Inconnu", "nickname": "", "birthYear": 1950 }] });
+    let taken = json!([{ "name": "Inconnu", "year": 1950, "contact": "Inconnu" }]);
+    assert_eq!(archive.call("findBirthYears", known)["taken"], taken);
+    // Nothing is left to look for in the contacts of the Mac.
     assert_eq!(archive.call("findBirthYears", json!({ "canAsk": true })), nobody(&[]));
     let asked = archive.book.call("findBirthYears", &json!({ "names": ["Paul Roy"] })).unwrap().unwrap();
     assert_eq!(asked["people"][0]["choices"][0]["year"], 1999);
+}
+
+#[test]
+fn the_contacts_never_replace_what_the_person_wrote() {
+    let archive = Archive::new(&["1.jpg", "2.jpg"]);
+    let mut photos = archive.book.library.recall(archive.book.list_media(&archive.rule_id, None, true));
+    photos[0].people = ["Maman", "Rose Roy", "Zoé Roy", "Tante Lou"].map(String::from).into();
+    photos[1].people = vec!["Paul Roy".into()];
+    photos[1].capture_date_raw = Some("1955:07:01 12:00:00".into());
+    photos.iter_mut().for_each(|photo| photo.metadata_loaded = true);
+    archive.book.library.index.save_metadata(&photos).unwrap();
+    archive.call("setBirthYear", json!({ "name": "Rose Roy", "year": 1940 }));
+
+    let contacts = |louise: i32| json!({ "faceModel": "test", "contacts": [
+        { "name": "Louise Tremblay", "nickname": "", "birthYear": louise },
+        { "name": "Rose Roy", "nickname": "", "birthYear": 1941 },
+        { "name": "Paul Roy", "nickname": "", "birthYear": 1999 },
+        { "name": "Zoé Roy", "nickname": "", "birthYear": null },
+    ] });
+    let births = || archive.book.read(|state| state.birth_years.clone().into_iter().collect::<Vec<_>>());
+    let of = |name: &str, year| (name.to_string(), year);
+    // Nobody is taken for a contact with another name, and a photo is older than this Paul Roy.
+    let list = archive.call("useContacts", contacts(1952));
+    assert_eq!((&list["years"], births()), (&json!([]), vec![of("rose roy", 1940)]));
+    let found = archive.call("findFolderTodo", contacts(1952))["births"].clone();
+    assert_eq!(found["people"][0]["photoYear"], 1955);
+    assert_eq!(found["withoutYear"], json!([{ "name": "Zoé Roy", "contact": "Zoé Roy" }]));
+
+    // Once the person says who it is, the contact is followed, also when it is corrected.
+    archive.call("linkContact", json!({ "name": "Maman", "contact": "Louise Tremblay" }));
+    for year in [1952, 1953] {
+        let list = archive.call("useContacts", contacts(year));
+        assert_eq!(list["years"], json!([{ "name": "Maman", "year": year, "contact": "Louise Tremblay" }]));
+        assert_eq!(births(), [of("maman", year), of("rose roy", 1940)]);
+    }
+    // Undo is for what the person did: here, the year of Rose.
+    archive.undo();
+    assert_eq!(births(), [of("maman", 1953)]);
+
+    // A year that is corrected or erased by hand stays so, until the contact is chosen again.
+    for year in [Some(1950), None] {
+        archive.call("setBirthYear", json!({ "name": "Maman", "year": year }));
+        archive.call("useContacts", contacts(1953));
+        assert_eq!(archive.book.read(|state| state.birth_years.get("maman").copied()), year);
+    }
+    archive.call("linkContact", json!({ "name": "Maman", "contact": "Louise Tremblay" }));
+    archive.call("useContacts", contacts(1953));
+    assert!(births().contains(&of("maman", 1953)));
+}
+
+#[test]
+fn a_corrected_spelling_keeps_the_years_of_a_person() {
+    let archive = Archive::new(&["1.jpg", "2.jpg"]);
+    let mut photos = archive.book.library.recall(archive.book.list_media(&archive.rule_id, None, true));
+    photos[0].people = ["Hélène Roy", "Paul Roy"].map(String::from).into();
+    photos[1].people = vec!["Helene Roy".into()];
+    photos.iter_mut().for_each(|photo| photo.metadata_loaded = true);
+    archive.book.library.index.save_metadata(&photos).unwrap();
+    archive.call("setBirthYear", json!({ "name": "Helene Roy", "year": 1940 }));
+    archive.call("setDeathYear", json!({ "name": "Helene Roy", "year": 1999 }));
+
+    let unknown = || archive.call("findBirthYears", json!({}))["unknown"].clone();
+    assert_eq!(unknown(), json!(["Paul Roy"]));
+    let lives = archive.book.read(|state| state.lives());
+    assert_eq!((lives.births["hélène roy"], lives.deaths["hélène roy"]), (1940, 1999));
+    // Erased under one spelling, it does not come back from the other one.
+    archive.call("setBirthYear", json!({ "name": "Hélène Roy", "year": null }));
+    assert_eq!(unknown().as_array().unwrap().len(), 3);
+    assert_eq!(archive.call("getKnownPeople", json!({})).as_array().unwrap().len(), 3);
 }
 
 #[test]

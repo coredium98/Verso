@@ -4,7 +4,10 @@ import SwiftUI
 struct ContactList: Decodable, Equatable {
     let count: Int
     /// Absent when no file was read.
-    let addedCount: Int?
+    var addedCount: Int?
+    /// The birth years that Verso took from these contacts, and from those of the Mac.
+    var years: [ContactYear] = []
+    var newYearCount = 0
 }
 
 struct ContactSettings: View {
@@ -27,6 +30,18 @@ struct ContactSettings: View {
                     Text(text.contactCount(contacts.count))
                     if let added = contacts.addedCount {
                         Text(text.contactsAdded(added))
+                    }
+                }
+            }
+            if let years = model.contacts?.years, !years.isEmpty {
+                DisclosureGroup(text.yearsOfContacts(years.count)) {
+                    ForEach(years) { known in
+                        LabeledContent {
+                            Text(String(known.year)).monospacedDigit()
+                        } label: {
+                            Text(known.name)
+                            Text(text.yearFromContact(known.contact))
+                        }
                     }
                 }
             }

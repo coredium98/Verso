@@ -98,7 +98,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let progress = daemon.photoIndex.progressChanges.add { [weak self] in self?.model.analysis = $0 }
         let states = daemon.stateChanges.add { [weak self] in self?.showState() }
         let photos = browser.changes.add { [weak self] in self?.follow($0) }
-        stopObserving = [library.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel]
+        let years = daemon.contactYears.news.add { [weak self] count in
+            guard let self else { return }
+            inspector.editor.say(model.text.yearsTaken(count))
+        }
+        stopObserving = [library.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel, years.cancel]
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] in self?.inspector.recorder.hear($0) }
         Task { await readLibrary() }
     }
