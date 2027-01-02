@@ -190,7 +190,6 @@ export function RuleWorkbench({
           language={language}
           t={t}
           onQuickLook={onQuickLook}
-          onOpenStudio={() => onChangeTab("studio")}
           runCommand={runCommand}
           onStatusNotice={onStatusNotice}
           onError={onError}

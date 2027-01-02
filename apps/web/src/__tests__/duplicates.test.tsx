@@ -43,7 +43,6 @@ async function openOverview() {
       language="fr"
       t={t}
       onQuickLook={() => {}}
-      onOpenStudio={() => {}}
       runCommand={runCommand}
       onStatusNotice={(notice) => notices.push(notice)}
       onError={(message) => notices.push(message)}

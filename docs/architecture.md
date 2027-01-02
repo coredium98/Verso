@@ -17,7 +17,7 @@ Verso has one shared core (Rust) and one interface per system: AppKit and SwiftU
 4. **`VersoApp` (`apps/desktop-macos/Sources/VersoApp`)**
    Runs as a lightweight menu bar accessory (`NSStatusItem`). `MainWindowController` owns the window and the open folder, and asks the core for every change. `WindowModel` is what the sidebar, the toolbar and the menus show. `WatchedLibrary` is what the core answers about the folders and the albums. Closing the window releases all of it.
    - `Photos/` is the Photos screen: `PhotoBrowser` holds what is shown and chosen, asks the core for the order (`viewPhotos`), and tells `PhotoGrid` and `PhotoList`. `Inspector/` is the panel that describes the photos, `Overview/` the overview of a folder and `Organize/` its organization. `NoFolderView` is shown before the first folder. `Introduction/` shows the welcome and the news. `WindowModel.screen` decides which one `MainContentController` shows.
-   - `FolderCommands` and `PhotoCommands` run what a person chooses in a menu, the toolbar or the sidebar. What needs an answer opens a sheet of `Dialogs/`. Each sheet has a model that talks to the core, and a view.
+   - `FolderCommands` and `PhotoCommands` run what a person chooses in a menu, the toolbar or the sidebar. `WindowToolbar` has two toolbars: one for the folders, one for a photo that is open in large. What needs an answer opens a sheet of `Dialogs/`. Each sheet has a model that talks to the core, and a view.
    - Every text is in `AppText` and its extensions, in French and in English. Every icon is a symbol of Apple, in `Symbol.swift`.
 
 5. **Windows host (`apps/desktop-tauri`)**

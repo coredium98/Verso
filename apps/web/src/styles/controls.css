@@ -129,6 +129,11 @@
   min-width: 28px;
 }
 
+.bar-icon-btn {
+  min-width: 30px;
+  height: 30px;
+}
+
 /* The choice between a few views */
 .segmented {
   display: inline-flex;

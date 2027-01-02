@@ -146,7 +146,6 @@ export function VersoStudio({
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(
     null,
   );
-  const [isSplitting, setIsSplitting] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAskingFamily, setIsAskingFamily] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -368,7 +367,6 @@ export function VersoStudio({
   };
 
   const splitScan = async (filePath: string) => {
-    setIsSplitting(true);
     try {
       const { detectedCount, message } = await versoBridge.invoke("splitFlatbedScan", { filePath });
       if (detectedCount > 0) {
@@ -379,8 +377,6 @@ export function VersoStudio({
       }
     } catch (error: unknown) {
       onError(errorMessage(error));
-    } finally {
-      setIsSplitting(false);
     }
   };
 
@@ -450,16 +446,17 @@ export function VersoStudio({
     return openWithMenu(apps, t, canChooseAnother, (appID) => openPhotosWith(filePaths, appID));
   };
 
-  const showPhotoMenu = (index: number, filePath: string, event: React.MouseEvent) => {
+  const showPhotoMenu = (clicked: MediaMetadataDTO, event: React.MouseEvent) => {
     event.preventDefault();
-    const clicked = visibleItems[index];
+    const { filePath } = clicked;
+    const isPicture = clicked.mediaKind === "photo" && isLocalPhoto(clicked);
     // Like in Explorer: a click outside the selection starts a new one.
     const isInSelection = selectedPaths.has(filePath);
     if (!isInSelection) selection.moveTo(clicked);
     const photos = isInSelection ? selectedItems : [clicked];
     const paths = photos.map((photo) => photo.filePath);
     const items = photoMenu(photos.length, t, {
-      open: () => openLoupe(filePath),
+      open: loupe ? undefined : () => openLoupe(filePath),
       quickLook: () => onQuickLook(filePath),
       reveal: () => {
         const shown = versoBridge.invoke("revealInFinder", { path: filePath });
@@ -484,7 +481,10 @@ export function VersoStudio({
       rotate: photos.some((photo) => photo.mediaKind === "photo")
         ? (degrees) => rotatePhotos(photos, degrees)
         : undefined,
-      crop: isLocalPhoto(clicked) ? () => setCroppedPhoto(clicked) : undefined,
+      crop: isPicture ? () => setCroppedPhoto(clicked) : undefined,
+      tagFaces: isPicture ? () => setFaceTagPhoto(clicked) : undefined,
+      restoreColors: isPicture ? () => setRestorePhoto(clicked) : undefined,
+      splitScan: isPicture ? () => void splitScan(filePath) : undefined,
       exportCopies: photos.some(isLocalPhoto) ? () => setIsExportOpen(true) : undefined,
       trash: () => void trashPhotos(paths),
     });
@@ -493,19 +493,19 @@ export function VersoStudio({
 
   // Shortcuts of the contact sheet: Ctrl+A, Space, Escape, Ctrl+Enter, Delete, F2.
 
-  const isCovered = Boolean(
+  // The large view comes back after the dialog, at the same photo.
+  const isInDialog = Boolean(
     faceTagPhoto ||
-    loupe ||
     isExportOpen ||
     isAskingFamily ||
     restorePhoto ||
     croppedPhoto ||
-    menu ||
     renamedPhoto ||
     movedPaths ||
     albumPaths ||
     isSavingSearch,
   );
+  const isCovered = isInDialog || loupe !== null || menu !== null;
   useWindowKeyDown((event) => {
     if (isCovered) return;
     const hasModifier = event.ctrlKey;
@@ -601,7 +601,6 @@ export function VersoStudio({
       knownPeople={knownPeople}
       knownPlaces={knownPlaces}
       isSaving={isSaving}
-      isSplitting={isSplitting}
       filesVersion={rule}
       language={language}
       t={t}
@@ -610,7 +609,6 @@ export function VersoStudio({
       onTagFaces={setFaceTagPhoto}
       onCrop={setCroppedPhoto}
       onRestore={setRestorePhoto}
-      onSplit={(filePath) => void splitScan(filePath)}
       onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
       onRate={(change) => rate(selectedItems, change)}
       onApply={() => void applyDraft()}
@@ -644,7 +642,7 @@ export function VersoStudio({
   if (exportItems.length > 0) {
     actions.push({
       id: "export",
-      label: fill(t.exportToolbarButton, { count: exportItems.length }),
+      title: fill(t.exportToolbarButton, { count: exportItems.length }),
       icon: "square.and.arrow.up",
       onSelect: () => setIsExportOpen(true),
     });
@@ -652,14 +650,16 @@ export function VersoStudio({
   if (visibleItems.length > 0) {
     actions.push({
       id: "select",
-      label: selection.isAllVisible ? t.studioDeselectAll : t.studioSelectAll,
+      title: selection.isAllVisible ? t.studioDeselectAll : t.studioSelectAll,
+      icon: "checkmark.circle",
+      isOn: selection.isAllVisible,
       onSelect: selection.isAllVisible ? selection.clear : selection.selectAllVisible,
     });
   }
   actions.push({
     id: "family",
-    label: t.familyTitle,
-    icon: "person.crop.circle",
+    title: t.familyAction,
+    icon: "text.bubble",
     onSelect: () => setIsAskingFamily(true),
   });
 
@@ -753,7 +753,7 @@ export function VersoStudio({
             t={t}
             onItemClick={selection.click}
             onQuickLook={openLoupe}
-            onItemContextMenu={showPhotoMenu}
+            onItemContextMenu={(index, _, event) => showPhotoMenu(visibleItems[index], event)}
             cursorIndex={selection.cursorIndex}
             onNavigate={selection.moveCursor}
             isKeyboardActive={!isCovered}
@@ -783,7 +783,7 @@ export function VersoStudio({
                 t={t}
                 onClick={(event) => selection.click(index, item.filePath, event)}
                 onOpen={() => openLoupe(item.filePath)}
-                onContextMenu={(event) => showPhotoMenu(index, item.filePath, event)}
+                onContextMenu={(event) => showPhotoMenu(item, event)}
               />
             )}
           />
@@ -808,7 +808,7 @@ export function VersoStudio({
         />
       )}
 
-      {loupe && loupeIndex !== -1 && (
+      {loupe && loupeIndex !== -1 && !isInDialog && (
         <PhotoLoupeModal
           items={loupeItems}
           activeIndex={loupeIndex}
@@ -823,13 +823,16 @@ export function VersoStudio({
           }}
           onRotatePhoto={(filePath, degrees) => void rotate([filePath], degrees)}
           onRate={(photo, change) => rate([photo], change)}
-          onOpenFaceTagModal={setFaceTagPhoto}
+          onTagFaces={setFaceTagPhoto}
+          onCrop={setCroppedPhoto}
+          onRestore={setRestorePhoto}
+          onContextMenu={showPhotoMenu}
           onApplyMetadata={async (filePath, patch) => {
             const outcome = await saveMetadata([filePath], patch, t.savedMetadataNotice);
             return outcome?.allSaved ?? false;
           }}
           editElsewhere={editElsewhere}
-          onNativeQuickLook={onQuickLook}
+          onPlayVideo={onQuickLook}
           onTrash={(filePath) => void trashPhotos([filePath])}
           onClose={() => setLoupe(null)}
         />

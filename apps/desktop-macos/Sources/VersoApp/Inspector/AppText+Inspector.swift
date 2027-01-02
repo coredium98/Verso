@@ -19,7 +19,6 @@ extension AppText {
         text("Several values (\(count) of \(all))", "Plusieurs valeurs (\(count) sur \(all))")
     }
     var rating: String { text("Rating", "Note") }
-    var moreTools: String { text("Edit Picture", "Modifier l’image") }
     var dismiss: String { text("Dismiss", "Ignorer") }
     var useDate: String { text("Use This Date", "Utiliser cette date") }
     var usePlace: String { text("Use This Place", "Utiliser ce lieu") }

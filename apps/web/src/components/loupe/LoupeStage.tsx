@@ -10,6 +10,7 @@ interface LoupeStageProps {
   showFaces: boolean;
   t: TranslationCatalog;
   onPlayVideo: () => void;
+  onContextMenu: (event: React.MouseEvent) => void;
   /** Not given at the ends of the list. */
   onPrevious?: () => void;
   onNext?: () => void;
@@ -22,6 +23,7 @@ export function LoupeStage({
   showFaces,
   t,
   onPlayVideo,
+  onContextMenu,
   onPrevious,
   onNext,
 }: LoupeStageProps) {
@@ -40,7 +42,11 @@ export function LoupeStage({
       </button>
     );
   return (
-    <div className={`loupe-stage ${zoom > 1 ? "is-zoomed" : ""}`} {...handlers}>
+    <div
+      className={`loupe-stage ${zoom > 1 ? "is-zoomed" : ""}`}
+      onContextMenu={onContextMenu}
+      {...handlers}
+    >
       {arrow("prev", "‹", t.previousPhotoAction, onPrevious)}
       <div
         className="loupe-canvas"

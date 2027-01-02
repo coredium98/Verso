@@ -115,7 +115,10 @@ describe("the whole interface", () => {
   it("remembers the width of the sidebar and of the inspector", async () => {
     await openApp();
     const sidebar = screen.getByRole("separator", { name: t.toggleSidebarTooltip });
-    const inspector = screen.getByRole("separator", { name: t.toggleInspectorTooltip });
+    // The overview has no inspector, as on a Mac.
+    expect(screen.queryByRole("button", { name: t.toggleInspectorTooltip })).toBeNull();
+    press("3");
+    const inspector = await screen.findByRole("separator", { name: t.toggleInspectorTooltip });
     fireEvent.keyDown(sidebar, { key: "ArrowRight" });
     fireEvent.keyDown(inspector, { key: "ArrowLeft" });
     expect(window.localStorage.getItem("verso.sidebarWidth")).toBe("260");
@@ -194,7 +197,10 @@ describe("the whole interface", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: t.resumeRuleAction }));
     await waitFor(async () => expect((await snapshot()).rules[0].isEnabled).toBe(true));
 
-    fireEvent.contextMenu(screen.getByText("Grand-maman.jpg", { selector: ".activity-new" }));
+    press("3");
+    fireEvent.contextMenu(
+      await screen.findByText("Grand-maman.jpg", { selector: ".activity-new" }),
+    );
     fireEvent.click(await screen.findByRole("menuitem", { name: t.undoRenameAction }));
     await waitFor(async () => expect(await archive.names()).toEqual(two));
   });

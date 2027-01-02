@@ -22,6 +22,11 @@ export function formatNumber(value: number, language: UILanguage, decimals = 0):
   return formatter.format(value);
 }
 
+/** "33%" or "33 %". */
+export function formatPercent(percent: number, language: UILanguage): string {
+  return (percent / 100).toLocaleString(language, { style: "percent" });
+}
+
 /** The size of a file. A file that is not empty has at least 1 KB. */
 export function formatBytes(bytes: number, language: UILanguage): string {
   const t = getCatalog(language);

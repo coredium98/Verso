@@ -14,15 +14,16 @@ import type {
 } from "../../types/domain";
 import { commonRating, type StarsChange } from "../../utils/rating";
 import { isLocalPhoto } from "../../utils/photoFields";
+import { photoTools } from "../../utils/photoTools";
 import { buildThumbUrl } from "../../utils/thumbUrl";
 import { SfIcon } from "../SfIcons";
 import { StarRating } from "../StarRating";
+import { ActionBar } from "../ActionBar";
 import { CurrentDetailsCard } from "./CurrentDetailsCard";
 import { describeSelection } from "./currentDetails";
 import { DateCard } from "./DateCard";
 import { PeopleStoryCard } from "./PeopleStoryCard";
 import { PhotoDescriber } from "./PhotoDescriber";
-import { PhotoTools } from "./PhotoTools";
 import { PlaceCard } from "./PlaceCard";
 import { SuggestionRow } from "./SuggestionRow";
 import { UnsavedNote } from "./UnsavedNote";
@@ -41,7 +42,6 @@ interface StudioInspectorProps {
   knownPeople: string[];
   knownPlaces: string[];
   isSaving: boolean;
-  isSplitting: boolean;
   /** Changes with the files of the folder. */
   filesVersion: unknown;
   language: UILanguage;
@@ -52,7 +52,6 @@ interface StudioInspectorProps {
   onTagFaces: (photo: MediaMetadataDTO) => void;
   onCrop: (photo: MediaMetadataDTO) => void;
   onRestore: (photo: MediaMetadataDTO) => void;
-  onSplit: (filePath: string) => void;
   onRotate: (degreesClockwise: number) => void;
   onRate: (change: StarsChange) => void;
   /** One photo is saved by itself. Several wait for the button. */
@@ -82,7 +81,6 @@ export function StudioInspector({
   knownPeople,
   knownPlaces,
   isSaving,
-  isSplitting,
   filesVersion,
   language,
   t,
@@ -91,7 +89,6 @@ export function StudioInspector({
   onTagFaces,
   onCrop,
   onRestore,
-  onSplit,
   onRotate,
   onRate,
   onApply,
@@ -112,7 +109,8 @@ export function StudioInspector({
   );
   const { rotation } = suggestions;
   const [recordings, setRecordings] = useState(0);
-  const recordedPath = single?.mediaKind === "photo" ? single.filePath : null;
+  const picture = single?.mediaKind === "photo" ? single : null;
+  const recordedPath = picture?.filePath ?? null;
   const voicePath = usePhotoVoice(recordedPath, filesVersion, recordings);
 
   if (count === 0) {
@@ -165,16 +163,16 @@ export function StudioInspector({
             t={t}
             onRate={onRate}
           />
-          <PhotoTools
-            photo={single?.mediaKind === "photo" ? single : null}
-            isSaving={isSaving}
-            isSplitting={isSplitting}
+          <ActionBar
             t={t}
-            onTagFaces={onTagFaces}
-            onRotate={onRotate}
-            onCrop={onCrop}
-            onRestore={onRestore}
-            onSplit={onSplit}
+            isLeading
+            actions={photoTools(t, {
+              isDisabled: isSaving,
+              onRotate,
+              onCrop: picture ? () => onCrop(picture) : undefined,
+              onTagFaces: picture ? () => onTagFaces(picture) : undefined,
+              onRestore: picture ? () => onRestore(picture) : undefined,
+            })}
           />
           <StoryTeller
             key={selectedItems.map((item) => item.filePath).join("\n")}

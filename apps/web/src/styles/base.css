@@ -52,10 +52,20 @@ select {
   font-size: inherit;
 }
 
+/* Sliders, boxes and round buttons have the color that the person chose. */
+input {
+  accent-color: var(--color-accent);
+}
+
 button,
 select,
 label {
   cursor: default;
+}
+
+/* An example that is too long ends with dots. */
+input {
+  text-overflow: ellipsis;
 }
 
 ::placeholder {

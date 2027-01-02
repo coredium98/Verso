@@ -160,7 +160,6 @@ export interface TranslationCatalog {
   undoStepRemoveFromAlbum: string;
   undoStepStopWatching: string;
   inspectorTitle: string;
-  inspectorEmpty: string;
   metaKind: string;
   metaSize: string;
   metaDimensions: string;
@@ -247,6 +246,10 @@ export interface TranslationCatalog {
   photoSortNewest: string;
   photoSortModified: string;
   photoSortRating: string;
+  photoZoomLabel: string;
+  stopSlideshowAction: string;
+  editPhotoAction: string;
+  rotateHint: string;
   photoSizeLabel: string;
   studioSelectAll: string;
   studioDeselectAll: string;
@@ -302,9 +305,6 @@ export interface TranslationCatalog {
   faceModalSaveButton: string;
   faceModalSizeLabel: string;
   faceModalContactsHint: string;
-  overviewDatedLabel: string;
-  overviewLocatedLabel: string;
-  overviewPeopleLabel: string;
   overviewPeopleHeading: string;
   overviewNoPeopleYet: string;
   overviewDatesHeading: string;
@@ -477,7 +477,6 @@ export interface TranslationCatalog {
   scanRestoreColorButton: string;
   scanSplitFlatbedButton: string;
   cropAction: string;
-  cropButton: string;
   cropTitle: string;
   cropNote: string;
   cropAngle: string;
@@ -672,7 +671,6 @@ export interface TranslationCatalog {
   todoSuggestionsDetail: string;
   todoRetouches: string;
   todoRetouchesDetail: string;
-  overviewStoryLabel: string;
   overviewExplore: string;
   overviewFindFaces: string;
   birthsNoContact: string;

@@ -50,7 +50,6 @@ describe("the suggestions and the touch-ups of a folder", () => {
         language="fr"
         t={t}
         onQuickLook={() => {}}
-        onOpenStudio={() => {}}
         runCommand={async () => null}
         onStatusNotice={(m) => notices.push(m)}
         onError={(message) => errors.push(message)}

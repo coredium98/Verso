@@ -169,10 +169,6 @@
 }
 
 @container mainpane (max-width: 480px) {
-  .back-words {
-    display: none;
-  }
-
   .pane-views > .glass-tab-btn,
   :root[data-text-scale="large"] .pane-views > .glass-tab-btn {
     gap: 4px;

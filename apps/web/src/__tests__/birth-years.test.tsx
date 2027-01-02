@@ -69,7 +69,6 @@ async function renderOverview({ call }: Archive) {
         language="fr"
         t={t}
         onQuickLook={() => {}}
-        onOpenStudio={() => {}}
         runCommand={runCommand}
         onStatusNotice={(message) => notices.push(message)}
         onError={(message) => notices.push(message)}

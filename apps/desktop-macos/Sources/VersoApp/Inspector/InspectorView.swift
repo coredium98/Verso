@@ -77,26 +77,25 @@ private struct PictureHeader: View {
                         .accessibilityLabel(text.deselect)
                 }
             }
-            if !inspector.pictures.isEmpty {
-                HStack(spacing: 14) {
-                    Button(action: inspector.toggleFavorite) {
-                        Image(symbol: isFavorite ? .heartFill : .heart)
-                    }
-                    .help(isFavorite ? text.removeFavorite : text.toggleFavorite)
-                    .accessibilityLabel(isFavorite ? text.removeFavorite : text.toggleFavorite)
-                    Button { inspector.rotate(degreesClockwise: 270) } label: { Image(symbol: .rotateLeft) }
-                        .help(text.rotateLeft)
-                        .accessibilityLabel(text.rotateLeft)
-                    tools
-                    Spacer()
+            // In large, the toolbar has them.
+            if !inspector.pictures.isEmpty, !inspector.isBesideLargePhoto {
+                HStack(spacing: 18) {
+                    ForEach(PhotoAction.tools, id: \.self, content: tool)
                 }
                 .buttonStyle(.borderless)
-                .disabled(inspector.editor.isBusy)
             }
         }
     }
 
-    private var isFavorite: Bool { inspector.stars == PhotoDescription.mostStars }
+    private func tool(_ action: PhotoAction) -> some View {
+        let isOn = action == .toggleFavorite && inspector.stars == PhotoDescription.mostStars
+        return Button { run(action) } label: {
+            if let symbol = isOn ? .heartFill : action.symbol { Image(symbol: symbol).imageScale(.large) }
+        }
+        .help(isOn ? text.removeFavorite : action.hint(text))
+        .accessibilityLabel(isOn ? text.removeFavorite : action.title(text))
+        .disabled(!canRun(action))
+    }
 
     /// A click on the name changes it.
     @ViewBuilder private var title: some View {
@@ -117,25 +116,6 @@ private struct PictureHeader: View {
         } else {
             Text(text.chosenCount(inspector.photos.count))
         }
-    }
-
-    private var tools: some View {
-        Menu {
-            Button(text.tagFaces(inspector.single?.faceRegions.count ?? 0)) { run(.tagFaces) }.disabled(!canRun(.tagFaces))
-            Divider()
-            Button(text.rotateLeft) { inspector.rotate(degreesClockwise: 270) }
-            Button(text.rotateRight) { inspector.rotate(degreesClockwise: 90) }
-            Button(text.cropPhoto) { run(.crop) }.disabled(!canRun(.crop))
-            Divider()
-            Button(text.restoreColors) { run(.restoreColors) }.disabled(!canRun(.restoreColors))
-            Button(text.splitScan) { run(.splitScan) }.disabled(!canRun(.splitScan))
-        } label: {
-            Image(symbol: .sliderHorizontal)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help(text.moreTools)
-        .accessibilityLabel(text.moreTools)
     }
 }
 

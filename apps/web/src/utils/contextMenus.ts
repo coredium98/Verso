@@ -103,7 +103,8 @@ export function openWithMenu(
 }
 
 interface PhotoMenuActions {
-  open: () => void;
+  /** Absent when the photo is already in large. */
+  open?: () => void;
   /** Shows the photo or plays the video with the system. */
   quickLook: () => void;
   reveal: () => void;
@@ -125,6 +126,9 @@ interface PhotoMenuActions {
   rotate?: (degreesClockwise: number) => void;
   /** Absent without a photo that can be cropped. */
   crop?: () => void;
+  tagFaces?: () => void;
+  restoreColors?: () => void;
+  splitScan?: () => void;
   exportCopies?: () => void;
   trash: () => void;
 }
@@ -139,8 +143,10 @@ export function photoMenu(
   const openWith = { id: "openWith", label: t.openWithAction, loadSubmenu: actions.openWith };
   const entries: ContextMenuEntry[] = [];
   if (count === 1) {
+    if (actions.open) {
+      entries.push({ id: "open", label: t.loupeOpenButton, onSelect: actions.open });
+    }
     entries.push(
-      { id: "open", label: t.loupeOpenButton, onSelect: actions.open },
       openWith,
       { id: "quickLook", label: t.quickLookAction, onSelect: actions.quickLook },
       { id: "reveal", label: t.revealInFinder, onSelect: actions.reveal },
@@ -178,6 +184,14 @@ export function photoMenu(
   }
   if (count === 1 && actions.crop) {
     entries.push({ id: "crop", label: t.cropAction, onSelect: actions.crop });
+  }
+  if (count === 1) {
+    const forOne = [
+      { id: "restoreColors", label: t.scanRestoreColorButton, onSelect: actions.restoreColors },
+      { id: "splitScan", label: t.scanSplitFlatbedButton, onSelect: actions.splitScan },
+      { id: "tagFaces", label: t.studioTagFacesButton, onSelect: actions.tagFaces },
+    ];
+    entries.push(...forOne.filter(({ onSelect }) => onSelect));
   }
   if (actions.exportCopies) {
     entries.push({ id: "export", label: t.exportPhotosAction, onSelect: actions.exportCopies });

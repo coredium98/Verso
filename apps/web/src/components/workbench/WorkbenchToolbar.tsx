@@ -142,12 +142,14 @@ export function WorkbenchToolbar({
             t={t}
             onAction={(action) => onFolderAction(action, rule)}
           />
-          <PanelToggle
-            side="right"
-            label={t.toggleInspectorTooltip}
-            isOpen={!panels.inspectorCollapsed}
-            onToggle={panels.onToggleInspector}
-          />
+          {activeTab !== "overview" && (
+            <PanelToggle
+              side="right"
+              label={t.toggleInspectorTooltip}
+              isOpen={!panels.inspectorCollapsed}
+              onToggle={panels.onToggleInspector}
+            />
+          )}
         </div>
       </div>
     </header>

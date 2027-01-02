@@ -1,8 +1,9 @@
 import AppKit
 
-/// The toolbar of the window. A person can customize it.
+/// The toolbars of the window: the one of the folders, and the one of a photo that is open in large.
+/// A person can customize both.
 @MainActor
-final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation {
+final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation, NSSharingServicePickerToolbarItemDelegate {
     private enum Item {
         static let back = NSToolbarItem.Identifier("back")
         static let tabs = NSToolbarItem.Identifier("tabs")
@@ -13,12 +14,23 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         static let undo = NSToolbarItem.Identifier("undo")
         static let actions = NSToolbarItem.Identifier("actions")
         static let inspector = NSToolbarItem.Identifier("inspector")
+        static let share = NSToolbarItem.Identifier("share")
+        static let edit = NSToolbarItem.Identifier("edit")
+
+        static func photo(_ action: PhotoAction) -> NSToolbarItem.Identifier { .init("photo.\(action.rawValue)") }
+        static func action(of identifier: NSToolbarItem.Identifier) -> PhotoAction? {
+            identifier == edit ? .editElsewhere : PhotoAction.allCases.first { photo($0) == identifier }
+        }
     }
+
+    private static let photoToolbar = "VersoPhotoToolbar"
 
     private unowned let windowController: MainWindowController
     private let folderMenu: FolderMenu
     private let photoOptions: PhotoOptionsMenu
     private let photoSearch: PhotoSearchField
+    private var folderBar: NSToolbar?
+    private var photoBar: NSToolbar?
     private var browser: PhotoBrowser { windowController.browser }
     private var model: WindowModel { windowController.model }
     private var text: AppText { model.text }
@@ -32,9 +44,15 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
 
     func beginSearch() { photoSearch.begin() }
 
-    /// A new toolbar in the current language. macOS keeps what the person customized.
-    func make() -> NSToolbar {
-        let toolbar = NSToolbar(identifier: "VersoWindowToolbar")
+    /// New toolbars in the current language. macOS keeps what the person customized.
+    func renew(in window: NSWindow?) {
+        folderBar = make("VersoWindowToolbar")
+        photoBar = make(Self.photoToolbar)
+        update(window)
+    }
+
+    private func make(_ identifier: String) -> NSToolbar {
+        let toolbar = NSToolbar(identifier: identifier)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
@@ -43,9 +61,11 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     }
 
     /// Shows the current state of the interface.
-    func update(_ toolbar: NSToolbar?) {
+    func update(_ window: NSWindow?) {
+        let toolbar = model.showsPhotos && browser.isLarge ? photoBar : folderBar
+        if let window, window.toolbar !== toolbar { window.toolbar = toolbar }
         // The toolbar that a person customized with an earlier version does not have it.
-        if let toolbar, !toolbar.items.contains(where: { $0.itemIdentifier == Item.back }), windowController.canGoBack {
+        if let toolbar, toolbar === folderBar, !toolbar.items.contains(where: { $0.itemIdentifier == Item.back }), windowController.canGoBack {
             let separator = toolbar.items.firstIndex { $0.itemIdentifier == .sidebarTrackingSeparator }
             toolbar.insertItem(withItemIdentifier: Item.back, at: separator.map { $0 + 1 } ?? 0)
         }
@@ -69,6 +89,12 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
                 if #available(macOS 15, *) { item.isHidden = !canArrangePhotos }
                 let group = item as? NSToolbarItemGroup
                 group?.selectedIndex = PhotoBrowser.Layout.allCases.firstIndex(of: browser.layout) ?? 0
+            case Item.photo(.toggleFavorite):
+                let isOn = windowController.areFavorites
+                item.toolTip = isOn ? text.removeFavorite : text.toggleFavorite
+                item.image = (isOn ? Symbol.heartFill : .heart).image(item.toolTip)
+            case Item.edit:
+                item.toolTip = windowController.editTitle
             default:
                 break
             }
@@ -87,14 +113,22 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     // MARK: - NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [
+        if toolbar.identifier == Self.photoToolbar {
+            return [.toggleSidebar, .sidebarTrackingSeparator, Item.back, .flexibleSpace]
+                + PhotoAction.tools.map(Item.photo)
+                + [.space, Item.share, .space, Item.edit, .space, Item.inspector]
+        }
+        return [
             .toggleSidebar, .sidebarTrackingSeparator, Item.back, Item.tabs, .flexibleSpace,
             Item.layout, Item.options, Item.actions, Item.search, Item.inspector,
         ]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Item.scan, Item.undo, .space]
+        let more = toolbar.identifier == Self.photoToolbar
+            ? [PhotoAction.rotateRight, .splitScan, .export, .trash].map(Item.photo) + [Item.undo]
+            : [Item.scan, Item.undo, .space]
+        return toolbarDefaultItemIdentifiers(toolbar) + more
     }
 
     func toolbar(
@@ -154,14 +188,31 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.label = text.folderActions
             item.toolTip = text.folderActionsHint
-            item.image = Symbol.ellipsisCircle.image(text.folderActionsHint)
+            item.image = Symbol.ellipsis.image(text.folderActionsHint)
+            item.showsIndicator = false
             item.menu.delegate = folderMenu
             return item
         case Item.inspector:
             let hint = model.isInspectorVisible ? text.hideInspector : text.showInspector
             return button(identifier, text.inspector, hint, .sidebarTrailing, #selector(toggleInspector))
+        case Item.share:
+            let item = NSSharingServicePickerToolbarItem(itemIdentifier: identifier)
+            item.label = text.share
+            item.toolTip = text.share
+            item.delegate = self
+            return item
+        case Item.edit:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = text.editPhoto
+            item.title = text.editPhoto
+            item.toolTip = windowController.editTitle
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(runPhotoAction)
+            return item
         default:
-            return nil
+            guard let action = Item.action(of: identifier), let symbol = action.symbol else { return nil }
+            return button(identifier, action.title(text), action.hint(text), symbol, #selector(runPhotoAction))
         }
     }
 
@@ -186,7 +237,8 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     // MARK: - Actions
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
-        switch item.itemIdentifier {
+        if let action = Item.action(of: item.itemIdentifier) { return windowController.canPress(action) }
+        return switch item.itemIdentifier {
         case Item.scan: model.selectedRule != nil
         case Item.undo: canUndo(item)
         case Item.back: windowController.canGoBack
@@ -203,6 +255,14 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         let step = windowController.steps.undo
         item.toolTip = text.undo(step)
         return step != nil
+    }
+
+    func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {
+        browser.selectedPhotos.map { URL(fileURLWithPath: $0.filePath) }
+    }
+
+    @objc private func runPhotoAction(_ item: NSToolbarItem) {
+        if let action = Item.action(of: item.itemIdentifier) { windowController.press(action) }
     }
 
     @objc private func goBack() { windowController.goBack() }

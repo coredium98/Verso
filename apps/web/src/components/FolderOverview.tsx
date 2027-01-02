@@ -20,6 +20,7 @@ import { errorMessage } from "../utils/errors";
 import { partTitle, type FolderPart } from "../utils/folderSlice";
 import { isLocalPhoto } from "../utils/photoFields";
 import { ActionBar, type BarAction } from "./ActionBar";
+import { BackButton } from "./BackButton";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
 import { BarList } from "./overview/BarList";
@@ -55,7 +56,6 @@ interface FolderOverviewProps {
   language: UILanguage;
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
-  onOpenStudio: () => void;
   runCommand: RunCommand;
   onStatusNotice: (message: string, canUndo?: boolean) => void;
   onError: (message: string) => void;
@@ -74,7 +74,6 @@ export function FolderOverview({
   language,
   t,
   onQuickLook,
-  onOpenStudio,
   runCommand,
   onStatusNotice,
   onError,
@@ -131,9 +130,9 @@ export function FolderOverview({
   }
 
   const bookPhotos = (part ? partItems : items).filter(isLocalPhoto);
-  const actions: BarAction[] = [{ id: "photos", label: t.tabVersoStudio, onSelect: onOpenStudio }];
+  const actions: BarAction[] = [];
   if (bookPhotos.length > 0) {
-    actions.unshift({
+    actions.push({
       id: "book",
       label: t.exportBookButton,
       icon: "square.and.arrow.up",
@@ -159,15 +158,7 @@ export function FolderOverview({
     return (
       <div className="overview-container overview-drilldown-shell">
         <div className="overview-drilldown-bar">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            aria-label={t.overviewBackToSummary}
-            title={t.overviewBackToSummary}
-            onClick={() => setPart(null)}
-          >
-            ← <span className="back-words">{t.overviewBackToSummary}</span>
-          </button>
+          <BackButton label={t.overviewBackToSummary} onClick={() => setPart(null)} />
           <div className="overview-drilldown-title">
             <strong>{title}</strong>
             <span className="meta-muted">
@@ -219,13 +210,6 @@ export function FolderOverview({
         {book(scopeTitle, dateRange)}
       </div>
 
-      <StatCards
-        summary={summary}
-        streamingMetadata={streamingMetadata}
-        t={t}
-        onOpen={(gap) => open({ kind: "gap", gap })}
-      />
-
       <FolderTodo
         folder={folder}
         photos={byPath}
@@ -242,6 +226,14 @@ export function FolderOverview({
         onReloadNeeded={() => reload(true)}
         onStatusNotice={onStatusNotice}
         onError={onError}
+      />
+
+      <StatCards
+        summary={summary}
+        streamingMetadata={streamingMetadata}
+        language={language}
+        t={t}
+        onOpen={(gap) => open({ kind: "gap", gap })}
       />
 
       <h3 className="overview-group-title">{t.overviewExplore}</h3>
