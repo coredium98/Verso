@@ -308,7 +308,7 @@ describe("photos as files", () => {
     await waitFor(() => expect(selected()).toEqual(["c.jpg"]));
     expect(await archive.names()).toEqual(["1978/a.jpg", "1978/c.jpg"]);
     // It comes back from the trash of the system.
-    await archive.call("undoLatestBatch", {});
+    await archive.call("undoLatestAction", {});
     expect(await archive.names()).toEqual(three);
   });
 
@@ -451,7 +451,7 @@ describe("photos as files", () => {
     const paths = await archive.pathsOf(["1978/b.jpg"]);
     await act(async () => void (await result.current.trash(paths)));
     expect(offers).toEqual([true]);
-    await archive.call("undoLatestBatch", {});
+    await archive.call("undoLatestAction", {});
     expect(await archive.names()).toEqual(three);
   });
 
@@ -589,7 +589,7 @@ describe("photos as files", () => {
     await waitFor(() => expect(notices).toContain(t.voiceRemovedNotice));
     const [filePath] = await archive.pathsOf(["1978/a.jpg"]);
     expect((await archive.call("getPhotoVoice", { filePath })).path).toBeNull();
-    await archive.call("undoLatestBatch", {});
+    await archive.call("undoLatestAction", {});
     expect((await archive.call("getPhotoVoice", { filePath })).path).toMatch(/a\.m4a$/);
   });
 

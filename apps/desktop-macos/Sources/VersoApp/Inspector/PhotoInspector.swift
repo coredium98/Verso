@@ -368,14 +368,19 @@ final class PhotoInspector {
 
     // MARK: - Saving
 
+    /// Names typed for photos that show different people are added to those of each photo.
+    private var patch: MediaMetadataPatch? {
+        if case .mixed = people { fields.patch(addingPeople: true) } else { fields.patch }
+    }
+
     /// Saving the rest would lose a date that Verso cannot read.
     var canApply: Bool {
-        guard !editor.isBusy, !photos.isEmpty, fields.patch != nil else { return false }
+        guard !editor.isBusy, !photos.isEmpty, patch != nil else { return false }
         return readDate.canSave
     }
 
     func apply(thenNext: Bool) async {
-        guard canApply, let patch = fields.patch else { return }
+        guard canApply, let patch else { return }
         let (saved, fields) = (paths, fields)
         // Once it is saved, a photo can leave the list, for example when it only shows undated ones.
         let next = thenNext ? nextPhoto(after: Set(saved)) : nil
@@ -409,8 +414,8 @@ final class PhotoInspector {
     private func lookForSimilar(to saved: [String], _ patch: MediaMetadataPatch, label: String) {
         var copied = MediaMetadataPatch()
         copied.dateText = patch.dateText
-        (copied.gps, copied.sublocation) = (patch.gps, patch.sublocation)
         func filled(_ name: String?) -> String? { name?.isEmpty == false ? name : nil }
+        (copied.gps, copied.sublocation) = (patch.gps, filled(patch.sublocation))
         (copied.city, copied.state, copied.country) = (filled(patch.city), filled(patch.state), filled(patch.country))
         let hasDate = copied.dateText != nil
         let hasPlace = copied.gps != nil || copied.city != nil || copied.sublocation != nil

@@ -37,6 +37,7 @@ pub use season::SeasonSign;
 pub use setting::{Setting, SettingModel, SettingReading};
 pub(crate) use shared_place::has_place;
 pub use shared_place::{find_shared_place, PlaceChoice, SharedPlace};
+pub(crate) use store::follow_paths;
 pub use store::{DetectedFace, EventAnswer, PhotoAnalysis, PhotoIndex, PhotoScan, PhotoStamp};
 
 use crate::metadata::MediaMetadataDTO;

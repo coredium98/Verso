@@ -3,12 +3,12 @@
 
 use super::request::Request;
 use super::VersoDaemon;
-use crate::crop::save_cropped_copy;
 use crate::inventory_export::{export_archival_inventory_rust, ArchivalInventoryResultDTO};
 use crate::rules::{answer, Answer, AnswerSource, NewQuestionnaire, WrittenQuestionnaire};
 use crate::safe_file::free_path;
 use crate::scan_restoration::{
     preview_photo_restoration_rust, save_restored_photo_copy_rust, split_flatbed_scan_rust,
+    SaveRestoredCopyResultDTO, SplitFlatbedScanResultDTO,
 };
 use crate::souvenir_pdf::{
     export_souvenir_book_pdf_rust, SouvenirBookPayloadDTO, SouvenirBookResultDTO,
@@ -28,18 +28,25 @@ impl VersoDaemon {
             || request.0.get("strength").and_then(Value::as_f64).unwrap_or(DEFAULT_STRENGTH);
         Some(match command {
             "splitFlatbedScan" => {
-                split_flatbed_scan_rust(&file_path(), &self.library).and_then(answer)
+                let split = || split_flatbed_scan_rust(&file_path(), &self.library);
+                let parts = |made: &Result<SplitFlatbedScanResultDTO, String>| {
+                    made.iter().flat_map(|made| &made.created_files).map(PathBuf::from).collect()
+                };
+                self.rules.making_copies(split, parts).and_then(answer)
             }
             "previewPhotoRestoration" => {
                 preview_photo_restoration_rust(&file_path(), strength()).and_then(answer)
             }
             "saveRestoredPhotoCopy" => {
-                save_restored_photo_copy_rust(&file_path(), strength(), &self.library)
-                    .and_then(answer)
+                let save = || save_restored_photo_copy_rust(&file_path(), strength(), &self.library);
+                let copy = |made: &Result<SaveRestoredCopyResultDTO, String>| {
+                    made.iter().map(|made| PathBuf::from(&made.output_path)).collect()
+                };
+                self.rules.making_copies(save, copy).and_then(answer)
             }
             "saveCroppedCopy" => serde_json::from_value(request.0.clone())
                 .map_err(|error| error.to_string())
-                .and_then(|asked| answer(save_cropped_copy(&self.library, &asked)?)),
+                .and_then(|asked| answer(self.rules.save_cropped_copy(&asked)?)),
             "exportSouvenirBookPdf" => self.export_souvenir_book(request),
             "exportArchivalInventory" => self.export_inventory(request),
             "exportPhotosNormalized" => self.export_photos(request),

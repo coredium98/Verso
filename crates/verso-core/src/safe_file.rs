@@ -5,16 +5,25 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
+const UNFINISHED_AGE: Duration = Duration::from_secs(10 * 60);
+
+/// How the unfinished copies start. The photo itself is never under such a name.
+const UNFINISHED: &str = ".verso-copy-";
 
 /// Hidden sibling path. Folder watching ignores names that start with a dot.
 pub fn temporary_sibling(path: &Path) -> PathBuf {
+    hidden_sibling(path, ".verso-")
+}
+
+fn hidden_sibling(path: &Path, start: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let mut name = format!(".verso-{}-{nanos:x}-{unique:x}", std::process::id());
+    let mut name = format!("{start}{}-{nanos:x}-{unique:x}", std::process::id());
     if let Some(extension) = path.extension().and_then(|e| e.to_str()) {
         name.push('.');
         name.push_str(extension);
@@ -72,22 +81,100 @@ pub fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
     if from == to {
         return Ok(());
     }
-    let taken = || io::Error::new(io::ErrorKind::AlreadyExists, "this name is already used");
     let name = |path: &Path| path.file_name().map(|name| name_key(&name.to_string_lossy()));
     if from.parent() != to.parent() || name(from) != name(to) {
-        if to.symlink_metadata().is_ok() {
-            return Err(taken());
-        }
-        return fs::rename(from, to);
+        return rename_to_free_name(from, to);
     }
     let hop = temporary_sibling(from);
     fs::rename(from, &hop)?;
     // Once the file has left, a file that is still there is another one.
-    let renamed = if to.symlink_metadata().is_ok() { Err(taken()) } else { fs::rename(&hop, to) };
-    renamed.map_err(|error| match fs::rename(&hop, from) {
+    rename_to_free_name(&hop, to).map_err(|error| match fs::rename(&hop, from) {
         Ok(()) => error,
         Err(_) => io::Error::other(format!("{error} (now named {})", hop.display())),
     })
+}
+
+/// The system refuses in one step: another program can take the name at any moment.
+fn rename_to_free_name(from: &Path, to: &Path) -> io::Result<()> {
+    if to.symlink_metadata().is_ok() {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "this name is already used"));
+    }
+    match rename_exclusively(from, to) {
+        // Some network disks cannot do it in one step.
+        Err(error) if error.kind() == io::ErrorKind::Unsupported => fs::rename(from, to),
+        renamed => renamed,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn rename_exclusively(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let text = |path: &Path| std::ffi::CString::new(path.as_os_str().as_bytes());
+    let (from, to) = (text(from)?, text(to)?);
+    // SAFETY: both texts end with a zero and live until the end of the call.
+    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    let is_unsupported = error.raw_os_error() == Some(libc::ENOTSUP);
+    Err(if is_unsupported { io::ErrorKind::Unsupported.into() } else { error })
+}
+
+#[cfg(windows)]
+fn rename_exclusively(from: &Path, to: &Path) -> io::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::{ERROR_FILENAME_EXCED_RANGE, ERROR_PATH_NOT_FOUND};
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
+    // SAFETY: both texts live until the end of the call. Without a flag, nothing is replaced.
+    let moved = unsafe { MoveFileExW(&HSTRING::from(from), &HSTRING::from(to), MOVE_FILE_FLAGS(0)) };
+    moved.map_err(|error| {
+        let code = (error.code().0 & 0xFFFF) as u32;
+        // Only the standard library also accepts very long paths.
+        if [ERROR_PATH_NOT_FOUND.0, ERROR_FILENAME_EXCED_RANGE.0].contains(&code) {
+            return io::ErrorKind::Unsupported.into();
+        }
+        io::Error::from_raw_os_error(code as i32)
+    })
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn rename_exclusively(_from: &Path, _to: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+/// True when only the case or the accents of a name differ.
+pub fn same_place(a: &Path, b: &Path) -> bool {
+    let name = |path: &Path| path.file_name().map(|name| name_key(&name.to_string_lossy()));
+    a.parent() == b.parent() && name(a) == name(b)
+}
+
+/// What stays the same when a file or a folder gets another name or another place on its disk. The
+/// creation date tells apart two files that use one number, on disks that give it again.
+#[cfg(unix)]
+pub fn file_identity(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = path.symlink_metadata().ok()?;
+    let created = metadata.created().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(format!("{:x}-{:x}", metadata.ino(), created.as_nanos()))
+}
+
+/// Opening a file this way does not read it: a photo that is only in the cloud stays there.
+#[cfg(windows)]
+pub fn file_identity(path: &Path) -> Option<String> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+    let flags = FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0;
+    let file = File::options().access_mode(0).custom_flags(flags).open(path).ok()?;
+    let mut found = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the file stays open during the call, which only fills `found`.
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut found) }.ok()?;
+    let join = |high: u32, low: u32| u64::from(high) << 32 | u64::from(low);
+    let created = join(found.ftCreationTime.dwHighDateTime, found.ftCreationTime.dwLowDateTime);
+    Some(format!("{:x}-{created:x}", join(found.nFileIndexHigh, found.nFileIndexLow)))
 }
 
 /// Resolves links, without the `\\?\` form that many Windows programs do not understand.
@@ -144,7 +231,7 @@ pub struct TemporaryFile {
 impl TemporaryFile {
     pub fn beside(target: &Path) -> Self {
         Self {
-            path: temporary_sibling(target),
+            path: hidden_sibling(target, UNFINISHED),
             kept: false,
         }
     }
@@ -166,6 +253,20 @@ impl Drop for TemporaryFile {
     fn drop(&mut self) {
         if !self.kept {
             let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Removes the copies that Verso was writing in this folder when it was stopped. Recent ones may be
+/// the work of another program of Verso.
+pub fn remove_unfinished_copies(folder: &Path) {
+    let is_old = |entry: &fs::DirEntry| {
+        let modified = entry.metadata().and_then(|metadata| metadata.modified());
+        modified.is_ok_and(|date| date.elapsed().is_ok_and(|age| age > UNFINISHED_AGE))
+    };
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(UNFINISHED) && is_old(&entry) {
+            let _ = fs::remove_file(entry.path());
         }
     }
 }
@@ -205,6 +306,26 @@ mod tests {
     }
 
     #[test]
+    fn only_old_unfinished_copies_are_removed() {
+        let dir = temporary_sibling(&std::env::temp_dir().join("unfinished"));
+        fs::create_dir_all(&dir).unwrap();
+        let hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+        for (name, is_old) in
+            [(".verso-copy-1.jpg", true), (".verso-copy-2.jpg", false), (".verso-3.jpg", true), ("a.jpg", true)]
+        {
+            let file = File::create(dir.join(name)).unwrap();
+            if is_old {
+                file.set_modified(hour_ago).unwrap();
+            }
+        }
+        remove_unfinished_copies(&dir);
+        let mut names: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.file_name()).collect();
+        names.sort();
+        assert_eq!(names, [".verso-3.jpg", ".verso-copy-2.jpg", "a.jpg"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn renaming_never_replaces_a_file_but_can_change_only_the_case() {
         let dir = temporary_sibling(&std::env::temp_dir().join("rename"));
         fs::create_dir_all(&dir).unwrap();
@@ -218,6 +339,10 @@ mod tests {
         assert!(rename_without_replacing(&dir.join("a.jpg"), &dir.join("b.jpg")).is_err());
         rename_without_replacing(&dir.join("a.jpg"), &dir.join("A.jpg")).unwrap();
         assert_eq!(names(), ["A.jpg", "b.jpg"]);
+        // Even when the name was free a moment before.
+        #[cfg(any(target_os = "macos", windows))]
+        assert!(rename_exclusively(&dir.join("A.jpg"), &dir.join("b.jpg")).is_err());
+        assert_eq!(fs::read(dir.join("b.jpg")).unwrap(), b"b");
         assert!(rename_without_replacing(&dir.join("absent.jpg"), &dir.join("Absent.jpg")).is_err());
         assert_eq!(free_path(&dir, "b", "jpg"), dir.join("b (2).jpg"));
         assert_eq!(fs::read(dir.join("b.jpg")).unwrap(), b"b");

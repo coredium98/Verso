@@ -134,6 +134,7 @@ struct NamingRules: Decodable, Equatable, Sendable {
             case rename
             case move
             case trash
+            case folder
         }
 
         let id: String

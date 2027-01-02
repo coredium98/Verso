@@ -16,7 +16,7 @@ pub use folders::{
     capitalize_first_letter, new_folder_name, normalize_folder_name, plan_matching_capitals,
 };
 pub use inbox::{plan_inbox, suggest_ignored_prefix, InboxGroup, InboxPlan};
-pub use sequence::{format_sequence, Numbering, PlannedRename, SequenceReader};
+pub use sequence::{format_sequence, is_same_shot, visible, Numbering, PlannedRename, SequenceReader};
 pub use series::{detect_series, plan_combine_series, plan_rename_series, DetectedSeries, SeriesTarget};
 pub use spaces::{clean_spaces, plan_space_cleanup, SpaceCleanup, SpaceIssue, SpaceIssues};
 pub use text::{

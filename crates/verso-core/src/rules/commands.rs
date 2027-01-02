@@ -401,7 +401,7 @@ impl RuleBook {
             "getSnapshot" => answer(self.snapshot()),
             "updateRule" => run!(|r: UpdateRule| self.change_rule(r)),
             "removeRule" => run!(|r: RuleRequest| {
-                self.update(|state| state.rules.retain(|rule| rule.id != r.rule_id));
+                self.update(|state| state.stop_watching(&r.rule_id));
             }),
             "setSubfolderOverride" => run!(|r: SubfolderSettings| self.change_subfolder(r)),
             "removeSubfolderOverride" => run!(|r: SubfolderRequest| self.reset_subfolder(&r)),
@@ -585,10 +585,6 @@ impl RuleBook {
             "undoRename" => run!(|r: UndoRequest| {
                 self.undo_rename(r.record_id.as_deref().filter(|id| !id.is_empty()));
             }),
-            "undoLatestBatch" => {
-                self.undo_latest_action();
-                answer(self.snapshot())
-            }
             _ => return None,
         })
     }

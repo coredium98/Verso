@@ -3,6 +3,7 @@
 use super::albums::AlbumSnapshot;
 use super::files::read_folder;
 use super::folder_tree::{folder_tree, FolderNode};
+use super::history::Steps;
 use super::model::{FolderRule, Preferences, RenameRecord, SubfolderOverride};
 use super::{lock, RuleBook};
 use crate::naming::{
@@ -94,6 +95,8 @@ pub struct AppSnapshot {
     pub albums: Vec<AlbumSnapshot>,
     pub birth_years: LifeYears,
     pub death_years: LifeYears,
+    /// What Undo and Redo would do now.
+    pub steps: Steps,
     /// The files that the next undo gives back, even when the list was cleared.
     pub undoable_count: usize,
     pub recent_activity: Vec<Activity>,
@@ -164,7 +167,9 @@ fn describe_subfolder(rule: &FolderRule, relative: &str, folder: &Path) -> Disco
 
 impl RuleBook {
     pub fn snapshot(&self) -> AppSnapshot {
-        let (mut snapshot, rules) = {
+        // Found first: it reads the state too.
+        let steps = self.steps();
+        let (mut snapshot, rules, albums) = {
             let shared = lock(&self.shared);
             let state = &shared.state;
             let activity = state.recent_activity.iter().filter(|record| !record.is_hidden);
@@ -177,9 +182,10 @@ impl RuleBook {
                 preferences: state.preferences.clone(),
                 last_error: shared.problem.as_ref().map(|p| p.message(&state.ui_language)),
                 rules: Vec::new(),
-                albums: state.albums.iter().map(|album| album.describe(&state.rules)).collect(),
+                albums: Vec::new(),
                 birth_years: state.birth_years.clone(),
                 death_years: state.death_years.clone(),
+                steps,
                 undoable_count: state.latest_action().len(),
                 recent_activity: activity
                     .take(VISIBLE_ACTIVITY)
@@ -189,8 +195,9 @@ impl RuleBook {
                     })
                     .collect(),
             };
-            (snapshot, state.rules.clone())
+            (snapshot, state.rules.clone(), state.albums.clone())
         };
+        snapshot.albums = albums.iter().map(|album| album.describe(&rules)).collect();
         // Watched folders are often on different disks.
         snapshot.rules = thread::scope(|scope| {
             let folders: Vec<_> = rules

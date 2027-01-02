@@ -259,9 +259,11 @@ pub fn run() {
                 thread::spawn(move || drop(daemon.finish_story()));
             }
             // Closing the window keeps the icon near the clock. Quitting gives an exit code.
-            if let RunEvent::ExitRequested { code: None, api, .. } = event {
-                if app.state::<Tray>().is_shown() {
+            if let RunEvent::ExitRequested { code, api, .. } = event {
+                if code.is_none() && app.state::<Tray>().is_shown() {
                     api.prevent_exit();
+                } else {
+                    app.state::<Arc<VersoDaemon>>().rules().finish_changes();
                 }
             }
         });

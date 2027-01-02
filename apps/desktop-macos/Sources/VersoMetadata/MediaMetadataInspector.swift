@@ -136,6 +136,8 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     /// Gives or takes away the heart. The core gives back the stars that the photo had before.
     public var favorite: Bool?
     public var people: [String]?
+    /// People to name with the ones that the photo already has.
+    public var addedPeople: [String]?
     public var faceRegions: [FaceRegion]?
     /// Faces to merge with the ones already stored in the photo.
     public var addedFaceRegions: [FaceRegion]?
@@ -154,6 +156,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         rating: Int? = nil,
         favorite: Bool? = nil,
         people: [String]? = nil,
+        addedPeople: [String]? = nil,
         faceRegions: [FaceRegion]? = nil,
         addedFaceRegions: [FaceRegion]? = nil
     ) {
@@ -170,6 +173,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         self.rating = rating
         self.favorite = favorite
         self.people = people
+        self.addedPeople = addedPeople
         self.faceRegions = faceRegions
         self.addedFaceRegions = addedFaceRegions
     }
@@ -331,7 +335,7 @@ public enum MediaMetadataInspector {
 
             if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
                 // The other dates say when a print was scanned, or when a program saved the file.
-                captureDate = exif[kCGImagePropertyExifDateTimeOriginal] as? String
+                captureDate = Self.written(exif[kCGImagePropertyExifDateTimeOriginal] as? String)
             }
 
             if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
@@ -356,15 +360,15 @@ public enum MediaMetadataInspector {
                 country = iptc[kCGImagePropertyIPTCCountryPrimaryLocationName] as? String
                 sublocation = iptc[kCGImagePropertyIPTCSubLocation] as? String
                 caption = iptc[kCGImagePropertyIPTCCaptionAbstract] as? String
-                if let kw = iptc[kCGImagePropertyIPTCKeywords] as? [String] {
-                    people = kw
-                } else if let single = iptc[kCGImagePropertyIPTCKeywords] as? String, !single.isEmpty {
-                    people = [single]
-                }
             }
 
             // Fallback to XMP metadata tree when written via CGImageMetadata / ExifTool XMP tags.
             if let xmpMeta = CGImageSourceCopyMetadataAtIndex(source, 0, nil) {
+                for path in ["exif:DateTimeOriginal", "photoshop:DateCreated"] where captureDate == nil {
+                    captureDate = Self.written(
+                        CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, path as CFString) as String?
+                    )
+                }
                 if city == nil {
                     city = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "photoshop:City" as CFString) as String?
                 }
@@ -383,13 +387,8 @@ public enum MediaMetadataInspector {
                 }
                 let stars = CGImageMetadataCopyStringValueWithPath(xmpMeta, nil, "xmp:Rating" as CFString) as String?
                 rating = Self.stars(stars.flatMap(Double.init))
-                // Keywords only stand for people in photos written before PersonInImage was used.
-                let named = Self.readTextList(from: xmpMeta, path: "Iptc4xmpExt:PersonInImage")
-                if !named.isEmpty {
-                    people = named
-                } else if people.isEmpty {
-                    people = Self.readTextList(from: xmpMeta, path: "dc:subject")
-                }
+                // Ordinary keywords are not people.
+                people = Self.readTextList(from: xmpMeta, path: "Iptc4xmpExt:PersonInImage")
 
                 faceRegions = Self.readMWGFaceRegions(from: xmpMeta)
             }
@@ -421,6 +420,16 @@ public enum MediaMetadataInspector {
         )
     }
 
+    /// The date the way EXIF writes it, which XMP writes "1974-07-12T21:30:00-04:00". Some cameras and
+    /// scanners write zeros or spaces when they do not know it.
+    private static func written(_ date: String?) -> String? {
+        guard let date, date.contains(where: { ("1"..."9").contains($0) }) else { return nil }
+        guard date.contains("-") else { return date }
+        let parts = date.split(separator: "T", maxSplits: 1)
+        let day = parts[0].replacingOccurrences(of: "-", with: ":")
+        return parts.count == 1 ? day : "\(day) \(parts[1].prefix(8))"
+    }
+
     /// -1 stands for a rejected photo, and 0 for one without stars.
     private static func stars(_ rating: Double?) -> Int? {
         guard let rating, (1...5).contains(rating.rounded()) else { return nil }
@@ -437,7 +446,7 @@ public enum MediaMetadataInspector {
 
     private static func readMWGFaceRegions(from meta: CGImageMetadata) -> [FaceRegion] {
         var regions: [FaceRegion] = []
-        for idx in 0..<64 {
+        for idx in 0... {
             let base = "mwg-rs:Regions.mwg-rs:RegionList[\(idx)]"
             let xStr = CGImageMetadataCopyStringValueWithPath(meta, nil, "\(base).mwg-rs:Area.stArea:x" as CFString) as String?
             let yStr = CGImageMetadataCopyStringValueWithPath(meta, nil, "\(base).mwg-rs:Area.stArea:y" as CFString) as String?

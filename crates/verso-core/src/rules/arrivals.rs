@@ -82,10 +82,12 @@ impl RuleBook {
     fn look(&self, folders: BTreeMap<PathBuf, u32>) -> Option<Duration> {
         let unfinished = {
             let _action = lock(&self.actions);
+            let folders: Vec<PathBuf> = folders.keys().cloned().collect();
+            self.follow_names_given_elsewhere(&folders);
             if folders.is_empty() || self.read(|s| s.is_globally_paused || s.master_files_locked) {
                 Vec::new()
             } else {
-                self.sort_and_number(folders.keys().cloned().collect())
+                self.sort_and_number(folders)
             }
         };
         let mut waiting = lock(&self.waiting);

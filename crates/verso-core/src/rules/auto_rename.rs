@@ -2,14 +2,17 @@
 
 use super::batch::RenameBatch;
 use super::files::{read_folder, settled};
-use super::model::{moved, rule_for_folder, FolderRule};
-use super::{lock, RuleBook};
-use crate::naming::{is_unfinished, normalize_folder_name, plan_inbox, same_text, split_extension, RuleTargetMode};
+use super::model::{moved, rule_for_folder, FolderRule, RecordKind, RenameRecord};
+use super::timestamp::now_ms;
+use super::{iso_timestamp, lock, RuleBook};
+use crate::naming::{is_same_shot, is_unfinished, normalize_folder_name, plan_inbox, same_text, split_extension, RuleTargetMode};
 use crate::safe_file::{free_path, rename_without_replacing};
 use crate::sidecar::rename_photo;
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+const PARTNER_DELAY_MS: i64 = 10 * 60 * 1000;
 
 /// The root of these rules only receives photos, which then go to a subfolder.
 fn is_inbox(rule: &FolderRule, relative: &str) -> bool {
@@ -28,12 +31,20 @@ impl RuleBook {
         };
         let subfolders = self.folders_of(&rule, None);
         let folders = subfolders.iter().map(|relative| rule.folder(relative));
-        self.sort_and_number(folders.chain([rule.root().to_path_buf()]).collect());
+        let folders: Vec<PathBuf> = folders.chain([rule.root().to_path_buf()]).collect();
+        self.follow_names_given_elsewhere(&folders);
+        // A folder with a new name already has its settings there.
+        self.sort_and_number(folders);
     }
 
     /// The caller holds the `actions` lock.
     /// Answers which of these folders still have unfinished files.
     pub(super) fn sort_and_number(&self, folders: Vec<PathBuf>) -> Vec<PathBuf> {
+        self.sort_and_number_with(RenameBatch::new(), folders)
+    }
+
+    /// Also numbers the files that `batch` just brought there. One undo reverts both.
+    pub(super) fn sort_and_number_with(&self, mut batch: RenameBatch, folders: Vec<PathBuf>) -> Vec<PathBuf> {
         let folders = self.normalize_folder_names(folders);
         let rules = self.read(|state| state.rules.clone());
         let mut to_number: Vec<(&FolderRule, String)> = Vec::new();
@@ -49,6 +60,7 @@ impl RuleBook {
                 continue;
             };
             if is_inbox(rule, &relative) && rule.is_enabled {
+                // A photo that was there first, or that an undo brought back, only moves when asked.
                 for (name, target) in self.plan_inbox(rule, &names).routes {
                     waiting.push(folder.join(&name));
                     routes.push((rule, name, target));
@@ -72,7 +84,6 @@ impl RuleBook {
         unfinished.extend(late.filter_map(|file| file.parent()).map(Path::to_path_buf));
         unfinished.sort_unstable();
         unfinished.dedup();
-        let mut moves = Vec::new();
         for (rule, name, target) in routes {
             let from = rule.root().join(&name);
             let folder = rule.folder(&target);
@@ -82,20 +93,25 @@ impl RuleBook {
             let (stem, extension) = split_extension(&name);
             let to = free_path(&folder, stem, extension);
             if rename_photo(&from, &to).is_ok() {
-                ready.insert(to.clone());
-                moves.push((from, to));
+                batch.remember(rule, &from, &to, RecordKind::Move);
+                ready.insert(to);
                 if rule.numbers(&target) {
                     to_number.push((rule, target));
                 }
             }
         }
-        self.follow_renames(&moves);
-        self.number_ready_files(&to_number, &ready);
+        self.number_ready_files(batch, &to_number, &ready);
         unfinished
     }
 
-    fn number_ready_files(&self, folders: &[(&FolderRule, String)], ready: &HashSet<PathBuf>) {
-        let mut batch = RenameBatch::new();
+    /// `batch` holds the files that just came there.
+    fn number_ready_files(
+        &self,
+        mut batch: RenameBatch,
+        folders: &[(&FolderRule, String)],
+        ready: &HashSet<PathBuf>,
+    ) {
+        let arrived: HashSet<PathBuf> = batch.records.iter().map(RenameRecord::current_path).collect();
         let mut done = HashSet::new();
         for (rule, relative) in folders {
             let folder = rule.folder(relative);
@@ -107,11 +123,32 @@ impl RuleBook {
             let protected = rule.protected_files(relative).into_iter().flatten();
             let not_ready = names.iter().filter(|name| !ready.contains(&folder.join(name)));
             let not_ready: Vec<&String> = not_ready.collect();
-            for rename in numbering.plan(&names, not_ready.into_iter().chain(protected)) {
-                batch.rename(rule, relative, rename);
+            let partner = |name: &str| self.number_of_partner(&folder, &numbering.prefix, name);
+            for rename in numbering.plan_beside(&names, not_ready.into_iter().chain(protected), partner) {
+                if arrived.contains(&folder.join(&rename.original_filename)) {
+                    batch.number_moved(&folder, rename);
+                } else {
+                    batch.rename(rule, relative, rename);
+                }
             }
         }
         self.commit(batch, |_, _| {});
+    }
+
+    /// The RAW photo can come a few seconds after its JPEG. Much later, the camera started to count
+    /// again, and it is another shot.
+    fn number_of_partner(&self, folder: &Path, prefix: &str, name: &str) -> Option<u64> {
+        let earliest = iso_timestamp(now_ms() - PARTNER_DELAY_MS);
+        self.read(|state| {
+            let mut recent = state.recent_activity.iter().take_while(|record| record.timestamp >= earliest);
+            let partner = recent.find(|record| {
+                record.applied_prefix == prefix
+                    && Path::new(&record.directory_path) == folder
+                    && is_same_shot(&record.original_filename, name)
+                    && record.current_path().is_file()
+            });
+            partner.map(|record| record.sequence_number).filter(|number| *number > 0)
+        })
     }
 
     /// Gives new subfolders a clean name. Returns the folders at their new places.
@@ -144,6 +181,7 @@ impl RuleBook {
         folders.iter().map(|folder| moved(folder, &moves)).collect()
     }
 
+    /// The files directly in a watched folder that wait for a subfolder.
     pub(super) fn plan_inbox(&self, rule: &FolderRule, names: &[String]) -> crate::naming::InboxPlan {
         plan_inbox(
             names,
@@ -151,6 +189,7 @@ impl RuleBook {
             &rule.saved_inbox_routes,
             &rule.ignored_root_prefixes,
             rule.media_filter,
+            |name| rule.is_protected("", name),
         )
     }
 }

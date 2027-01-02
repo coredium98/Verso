@@ -129,21 +129,31 @@ impl MetadataEngine {
         })
     }
 
-    /// Reverts the latest action. Photos that cannot be restored stay in the history.
-    pub fn undo_latest(&self) -> Vec<FileOutcome> {
+    /// True when the next action to undo, or to redo, only turned photos.
+    pub fn is_rotation(&self, is_undo: bool) -> bool {
+        let journal = lock(&self.journal);
+        let group = if is_undo { journal.done.latest_group() } else { journal.next_undone() };
+        let entry = group.and_then(|group| group.entries.into_iter().next());
+        entry.is_some_and(|entry| tags::is_rotation(&entry.after))
+    }
+
+    /// Reverts the latest action. A photo that is gone, or that another program changed since, leaves
+    /// the history: it must not keep the actions before it from being undone. `is_away` says which
+    /// photos are only missing with their disk.
+    pub fn undo_latest(&self, is_away: impl Fn(&Path) -> bool) -> Vec<FileOutcome> {
         let journal = lock(&self.journal);
         self.apply_pending_renames(&journal);
         let Some(group) = journal.done.latest_group() else {
             return Vec::new();
         };
-        self.restore_group(&merge_entries(&group.entries), |restored, remaining| {
+        self.restore_group(&merge_entries(&group.entries), is_away, |restored, remaining| {
             journal.remember_undone(&group, restored)?;
             journal.done.finish(&group, remaining)
         })
     }
 
     /// Does again what was undone last. Photos that changed since stay as they are.
-    pub fn redo_latest(&self) -> Vec<FileOutcome> {
+    pub fn redo_latest(&self, is_away: impl Fn(&Path) -> bool) -> Vec<FileOutcome> {
         let journal = lock(&self.journal);
         self.apply_pending_renames(&journal);
         let Some(group) = journal.next_undone() else {
@@ -155,26 +165,37 @@ impl MetadataEngine {
             ..entry.clone()
         };
         let all = |entries: &[JournalEntry]| entries.iter().map(turned).collect::<Vec<_>>();
-        self.restore_group(&all(&merge_entries(&group.entries)), |restored, remaining| {
+        self.restore_group(&all(&merge_entries(&group.entries)), is_away, |restored, remaining| {
             journal.done.add(&group, &all(restored))?;
             journal.undone.finish(&group, &all(remaining))
         })
     }
 
-    /// Puts back what photos had before, then saves which ones have it.
+    /// Puts back what photos had before, then saves which ones have it, and which ones can still get
+    /// it later.
     fn restore_group(
         &self,
         entries: &[JournalEntry],
+        is_away: impl Fn(&Path) -> bool,
         save: impl FnOnce(&[JournalEntry], &[JournalEntry]) -> Result<(), EditError>,
     ) -> Vec<FileOutcome> {
         let results = self.run_parallel(entries, FILES_PER_SESSION, |session, entry| {
             self.restore(session, entry)
         });
-        let with = |is_restored: bool| -> Vec<JournalEntry> {
-            let pairs = entries.iter().zip(&results);
-            pairs.filter(|(_, r)| r.is_ok() == is_restored).map(|(entry, _)| entry.clone()).collect()
+        let can_wait = |entry: &JournalEntry, error: &EditError| match error.code {
+            ErrorCode::FileMissing => is_away(&entry.path),
+            ErrorCode::ChangedElsewhere => false,
+            _ => true,
         };
-        let saved = save(&with(true), &with(false));
+        let (mut restored, mut remaining) = (Vec::new(), Vec::new());
+        for (entry, result) in entries.iter().zip(&results) {
+            match result {
+                Ok(()) => restored.push(entry.clone()),
+                Err(error) if can_wait(entry, error) => remaining.push(entry.clone()),
+                Err(_) => {}
+            }
+        }
+        let saved = save(&restored, &remaining);
         entries
             .iter()
             .zip(results)
@@ -596,6 +617,9 @@ fn read_many(
         "-struct",
         "-api",
         "StructFormat=JSONQ",
+        // Cameras write the date of a film in universal time. Photos say the time of the place.
+        "-api",
+        "QuickTimeUTC=1",
         "-charset",
         "filename=utf8",
     ]

@@ -7,7 +7,7 @@ use crate::naming::name_key;
 use crate::rules::{is_skipped_folder, iso_now};
 use crate::safe_file::{first_path, rename_without_replacing, write_atomically, TemporaryFile};
 use crate::state_store::StateStore;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -91,6 +91,36 @@ pub struct Pass<'a> {
     manifest: Manifest,
     outcome: Outcome,
     saved_at: Instant,
+}
+
+/// A disk of photos can hold `A.jpg` and `a.jpg` in one folder. The disk of the backup often cannot:
+/// one of them gets another name there.
+fn with_distinct_names(originals: BTreeMap<String, Original>) -> BTreeMap<String, Original> {
+    let mut taken: HashSet<String> = HashSet::with_capacity(originals.len());
+    let (mut distinct, mut twins) = (BTreeMap::new(), Vec::new());
+    for (key, original) in originals {
+        if taken.insert(name_key(&key)) {
+            distinct.insert(key, original);
+        } else {
+            twins.push((key, original));
+        }
+    }
+    for (key, original) in twins {
+        let path = Path::new(&key);
+        let part = |part: Option<&std::ffi::OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
+        let folder = path.parent().unwrap_or(Path::new(""));
+        let free = first_path(folder, &part(path.file_stem()), &part(path.extension()), |path| {
+            !taken.contains(&name_key(&key_of(path)))
+        });
+        let key = key_of(&free);
+        taken.insert(name_key(&key));
+        distinct.insert(key, original);
+    }
+    distinct
+}
+
+fn key_of(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
 }
 
 fn look(metadata: &Metadata) -> Look {
@@ -235,8 +265,9 @@ impl<'a> Pass<'a> {
                 continue;
             }
             let name = self.manifest.name_for(source, &self.owner, &self.root);
-            let mut originals = BTreeMap::new();
-            let is_complete = self.list(&source.folder, &name, &mut originals)?;
+            let mut listed = BTreeMap::new();
+            let is_complete = self.list(&source.folder, &name, &mut listed)?;
+            let mut originals = with_distinct_names(listed);
             let start = format!("{name}/");
             let copies = self.manifest.files.range(start.clone()..);
             let copies = copies.take_while(|(key, _)| key.starts_with(&start));
@@ -326,6 +357,9 @@ impl<'a> Pass<'a> {
                 && !SYSTEM_FILES.contains(&name.to_lowercase().as_str())
             {
                 found.insert(key, Original { path, look: look(&metadata) });
+            } else if metadata.is_symlink() && !name.starts_with('.') {
+                // Following it could leave the folder, or never end.
+                self.outcome.miss(&path, Reason::Shortcut, "");
             }
         }
         Ok(is_complete)
@@ -509,7 +543,7 @@ impl<'a> Pass<'a> {
         self.make_parent(&free)?;
         rename_without_replacing(target, &free)?;
         self.outcome.archived_count += 1;
-        let key = relative.to_string_lossy().replace('\\', "/");
+        let key = key_of(&relative);
         if let Some(index) = loose.by_place.get(&name_key(&key)) {
             let copy = &mut loose.all[*index];
             if !copy.is_settled {
@@ -624,4 +658,26 @@ pub(super) fn make_parent_inside(root: &Path, path: &Path) -> io::Result<()> {
         fs::create_dir(folder)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_that_only_differ_by_their_case_stay_apart() {
+        let original = |path: &str| (path.to_string(), Original { path: path.into(), look: (1, 1) });
+        let files = ["P/A.jpg", "P/a (2).JPG", "P/a.jpg", "P/b.jpg", "p/B.jpg"].map(original);
+        let found = with_distinct_names(files.into());
+        let found: Vec<(&str, &str)> =
+            found.iter().map(|(key, original)| (key.as_str(), original.path.to_str().unwrap())).collect();
+        let expected = [
+            ("P/A.jpg", "P/A.jpg"),
+            ("P/a (2).JPG", "P/a (2).JPG"),
+            ("P/a (3).jpg", "P/a.jpg"),
+            ("P/b.jpg", "P/b.jpg"),
+            ("p/B (2).jpg", "p/B.jpg"),
+        ];
+        assert_eq!(found, expected);
+    }
 }

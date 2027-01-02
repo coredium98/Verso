@@ -216,10 +216,6 @@ export type BridgeCommandMap = {
     payload?: { recordID?: string | null };
     result: AppSnapshot;
   };
-  undoLatestBatch: {
-    payload?: Record<string, never>;
-    result: AppSnapshot;
-  };
   undoLatestAction: { payload?: Record<string, never>; result: ReplayedActionDTO };
   redoLatestAction: { payload?: Record<string, never>; result: ReplayedActionDTO };
   /** The towns that Verso knows, then the places of OpenStreetMap. */
@@ -495,6 +491,16 @@ async function askHost(command: BridgeCommandName, payload: unknown): Promise<un
   return host.invoke("verso_ipc", { command, payload });
 }
 
+/** They change what is inside the photos, and answer without the state of the app. */
+const PHOTO_EDITS: ReadonlySet<BridgeCommandName> = new Set([
+  "applyMetadataBatch",
+  "undoMetadataBatch",
+  "approveFaceSuggestions",
+  "rotateMediaLossless",
+  "undoLatestAction",
+  "redoLatestAction",
+]);
+
 export class VersoBridgeClient {
   private readonly listeners = new Set<SnapshotListener>();
   private readonly mediaBatchListeners = new Set<MediaBatchListener>();
@@ -526,11 +532,24 @@ export class VersoBridgeClient {
     }
   }
 
-  invoke<K extends BridgeCommandName>(
+  async invoke<K extends BridgeCommandName>(
     command: K,
     payload?: BridgeCommandMap[K]["payload"],
   ): Promise<BridgeCommandMap[K]["result"]> {
-    return askHost(command, payload ?? {}) as Promise<BridgeCommandMap[K]["result"]>;
+    const result = (await askHost(command, payload ?? {})) as BridgeCommandMap[K]["result"];
+    if (PHOTO_EDITS.has(command)) void this.showNextSteps();
+    return result;
+  }
+
+  /** These answers only describe photos: the Undo button reads what it can do now. */
+  private async showNextSteps(): Promise<void> {
+    if (this.listeners.size === 0) return;
+    try {
+      const snapshot = await this.invoke("getSnapshot");
+      this.listeners.forEach((listener) => listener(snapshot));
+    } catch {
+      // The edit worked. The button follows at the next change.
+    }
   }
 
   subscribe(listener: SnapshotListener): () => void {

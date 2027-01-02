@@ -201,6 +201,7 @@ fn explain_missing(missing: &Missing, is_english: bool) -> String {
         Reason::FolderUnreadable => ("folder that cannot be read", "dossier impossible à lire"),
         Reason::ChangedMeanwhile => ("changed during the copy", "modifié pendant la copie"),
         Reason::NotCopied => ("not copied", "non copié"),
+        Reason::Shortcut => ("shortcut, not the photo itself", "raccourci, pas la photo elle-même"),
         Reason::Damaged => ("damaged copy", "copie abîmée"),
     };
     let reason = if is_english { english } else { french };

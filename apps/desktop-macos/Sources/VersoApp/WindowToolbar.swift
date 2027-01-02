@@ -142,7 +142,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         case Item.scan:
             return button(identifier, text.scan, text.scanHint, .arrowClockwise, #selector(scan))
         case Item.undo:
-            return button(identifier, text.undo, text.undoLastAction, .arrowUturnBackward, #selector(undo))
+            return button(identifier, text.undo, text.undo(nil), .arrowUturnBackward, #selector(undo))
         case Item.actions:
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.label = text.folderActions
@@ -181,13 +181,20 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         switch item.itemIdentifier {
         case Item.scan: model.selectedRule != nil
-        case Item.undo: windowController.canUndo
+        case Item.undo: canUndo(item)
         case Item.back: windowController.canGoBack
         case Item.layout, Item.options: canArrangePhotos
         case Item.search: canSearch
         case Item.inspector: model.hasInspector
         default: true
         }
+    }
+
+    /// Its help tag says what would be undone.
+    private func canUndo(_ item: NSToolbarItem) -> Bool {
+        let step = windowController.steps.undo
+        item.toolTip = text.undo(step)
+        return step != nil
     }
 
     @objc private func goBack() { windowController.goBack() }

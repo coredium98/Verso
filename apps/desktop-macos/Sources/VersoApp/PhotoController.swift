@@ -9,8 +9,8 @@ final class PhotoController {
     let batches = Observers<MediaMetadataBatchEventDTO>()
     /// The photos after each change made inside them.
     let edits = Observers<[MediaMetadataSummary]>()
-    /// Last known answer of the core, so menus never wait for a running edit.
-    private(set) var canUndo: Bool
+    /// Changes that quitting must not stop in the middle.
+    private var running = 0
 
     private static let batchSize = 24
 
@@ -21,7 +21,6 @@ final class PhotoController {
     init(core: SharedCore, folders: WatchedFolders) {
         self.core = core
         self.folders = folders
-        canUndo = core.canUndoMetadata
     }
 
     func stop() {
@@ -117,13 +116,19 @@ final class PhotoController {
         }
     }
 
-    /// Reverts the latest metadata action, rotations and approved faces included.
-    func undo() async -> ApplyMetadataBatchResultDTO {
-        await edit(count: 0) { try $0.undoMetadata() }
+    /// Shows what the core just undid, or did again.
+    func show(_ outcomes: [SharedCore.FileOutcome]) async -> ApplyMetadataBatchResultDTO {
+        await edit(count: 0) { _ in outcomes }
     }
 
-    func redo() async -> ApplyMetadataBatchResultDTO {
-        await edit(count: 0) { try $0.redoMetadata() }
+    func finish() async {
+        while running > 0 { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    private func finishing<Value>(_ work: () async throws -> Value) async rethrows -> Value {
+        running += 1
+        defer { running -= 1 }
+        return try await work()
     }
 
     private func apply(
@@ -141,6 +146,8 @@ final class PhotoController {
         operation: @escaping @Sendable (SharedCore) throws -> [SharedCore.FileOutcome]
     ) async -> ApplyMetadataBatchResultDTO {
         let result: ApplyMetadataBatchResultDTO
+        running += 1
+        defer { running -= 1 }
         do {
             result = try await core.inBackground { core in
                 let outcomes = try operation(core)
@@ -153,7 +160,6 @@ final class PhotoController {
                         "\(URL(fileURLWithPath: $0.path).lastPathComponent): \($0.error?.detail ?? "")"
                     },
                     firstErrorCode: failure?.error?.code,
-                    canUndoMetadata: core.canUndoMetadata,
                     updatedItems: MetadataReader(core: core).readAgain(edited)
                 )
             }
@@ -161,12 +167,10 @@ final class PhotoController {
             result = ApplyMetadataBatchResultDTO(
                 updatedCount: 0,
                 failedCount: count,
-                firstError: error.localizedDescription,
-                canUndoMetadata: (try? await core.inBackground { $0.canUndoMetadata }) ?? false
+                firstError: error.localizedDescription
             )
             folders.pushSnapshot()
         }
-        canUndo = result.canUndoMetadata
         if !result.updatedItems.isEmpty { edits.send(result.updatedItems) }
         return result
     }
@@ -174,8 +178,10 @@ final class PhotoController {
     // MARK: - Scans
 
     func splitScan(_ path: String) async throws -> SplitFlatbedScanResultDTO {
-        try await BlockingWork.run {
-            try ScanRestorationEngine.splitFlatbedScan(filePath: path)
+        try await finishing {
+            try await BlockingWork.run { [core] in
+                try ScanRestorationEngine.splitFlatbedScan(filePath: path, core: core)
+            }
         }
     }
 
@@ -193,7 +199,9 @@ final class PhotoController {
             let outputPath: String
         }
         let request = Request(filePath: path, degrees: degrees, area: area)
-        let copy: Copy = try await core.inBackground { try $0.call("saveCroppedCopy", request) }
+        let copy: Copy = try await finishing {
+            try await core.inBackground { try $0.call("saveCroppedCopy", request) }
+        }
         return copy.outputPath
     }
 
@@ -204,8 +212,10 @@ final class PhotoController {
     }
 
     func saveRestoredCopy(of path: String, strength: Double) async throws -> SaveRestoredCopyResultDTO {
-        try await Task.detached(priority: .userInitiated) { [core] in
-            try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength, core: core)
-        }.value
+        try await finishing {
+            try await Task.detached(priority: .userInitiated) { [core] in
+                try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength, core: core)
+            }.value
+        }
     }
 }

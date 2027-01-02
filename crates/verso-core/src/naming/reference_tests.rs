@@ -81,7 +81,7 @@ fn answer(kind: &str, input: &Value) -> Value {
         "inbox" => {
             let routes: BTreeMap<String, String> =
                 serde_json::from_value(input["savedRoutes"].clone()).unwrap();
-            let plan = plan_inbox(&names, &list(&input["subfolders"]), &routes, &ignored, filter);
+            let plan = plan_inbox(&names, &list(&input["subfolders"]), &routes, &ignored, filter, |_| false);
             let mut groups = json!(plan.groups);
             for group in groups.as_array_mut().unwrap() {
                 if group["suggestedExistingSubfolder"].is_null() {

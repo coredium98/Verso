@@ -100,7 +100,7 @@ fn dispatches_rule_lifecycle_renames_undo_and_two_phase_media_listing() {
 
     // Undo latest batch restores "new drop.png"
     let _ = daemon
-        .dispatch("undoLatestBatch", json!({}), Arc::clone(&noop))
+        .dispatch("undoLatestAction", json!({}), Arc::clone(&noop))
         .unwrap();
     assert!(cap_sub.join("new drop.png").is_file());
 
@@ -416,7 +416,9 @@ fn capitalizing_folders_keeps_their_settings_baseline_and_undo() {
     assert!(rule.subfolder_overrides["Noël"].is_paused);
     let undone = archive.call("undoMetadataBatch", json!({}));
     assert_eq!(undone["updatedCount"], 1);
-    assert_eq!(undone["updatedItems"][0]["relativeFolder"], "Noël");
+    // A Mac lists `ë` as two letters.
+    let folder = undone["updatedItems"][0]["relativeFolder"].as_str().unwrap();
+    assert_eq!(unicode_normalization::UnicodeNormalization::nfc(folder).collect::<String>(), "Noël");
 }
 
 #[test]
@@ -430,7 +432,7 @@ fn long_actions_stay_whole_in_the_history_and_survive_a_restart() {
 
     let restarted = Archive::start(&archive.base);
     restarted
-        .dispatch("undoLatestBatch", json!({}), Arc::new(|_| {}))
+        .dispatch("undoLatestAction", json!({}), Arc::new(|_| {}))
         .unwrap();
     let restored = fs::read_dir(&archive.root)
         .unwrap()
@@ -629,7 +631,7 @@ mod merging {
         check_merged();
         assert_eq!(archive.call("redoLatestAction", json!({}))["kind"], "none");
         // What was done before is still there to undo, one action at a time.
-        assert_eq!([archive.undo(), archive.undo()], ["rename", "metadata"]);
+        assert_eq!([archive.undo(), archive.undo(), archive.undo()], ["rename", "rename", "metadata"]);
         assert!(archive.inspect(&worn)["city"].is_null());
         assert_eq!(archive.inspect(&copy)["people"], json!(["Paul"]));
     }

@@ -3,10 +3,11 @@
 //! The photos stay in their folders. An album only knows their paths, and follows them when Verso
 //! renames, moves or restores them.
 
+use super::history::{ActionLabel, ListChange};
 use super::model::{rule_for_folder, AppState, FolderRule};
 use super::timestamp::unique_id;
 use super::RuleBook;
-use crate::metadata::list_media;
+use crate::metadata::{as_the_host_writes, list_media};
 use crate::safe_file::stays_inside;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -44,14 +45,17 @@ pub struct AlbumSnapshot {
 impl Album {
     pub fn describe(&self, rules: &[FolderRule]) -> AlbumSnapshot {
         // A photo in the trash comes back to its albums with an undo. Until then, it does not count.
-        let is_watched =
-            |path: &&String| rules.iter().any(|rule| Path::new(path).starts_with(rule.root()));
+        let is_shown = |path: &&String| {
+            let path = Path::new(path);
+            rules.iter().any(|rule| path.starts_with(rule.root())) && path.is_file()
+        };
+        let shown: Vec<&String> = self.photos.iter().filter(is_shown).collect();
         let mut hasher = DefaultHasher::new();
-        self.photos.hash(&mut hasher);
+        shown.hash(&mut hasher);
         AlbumSnapshot {
             id: self.id.clone(),
             name: self.name.clone(),
-            photo_count: self.search.is_none().then(|| self.photos.iter().filter(is_watched).count()),
+            photo_count: self.search.is_none().then(|| shown.len()),
             search: self.search.clone(),
             files_key: format!("{:x}", hasher.finish()),
         }
@@ -70,6 +74,19 @@ fn follow_keys<T>(details: &mut BTreeMap<PathBuf, T>, moves: &[(PathBuf, PathBuf
     let (mut paths, values): (Vec<_>, Vec<_>) = std::mem::take(details).into_iter().unzip();
     follow(&mut paths, moves);
     *details = paths.into_iter().zip(values).collect();
+}
+
+/// The disk can write accents in another way than the lists of photos. Both lead to the new path.
+fn in_each_writing(moves: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, PathBuf)> {
+    let mut all = Vec::with_capacity(moves.len());
+    for (from, to) in moves {
+        let (listed, to) = (as_the_host_writes(from), as_the_host_writes(to));
+        if listed != *from {
+            all.push((from.clone(), to.clone()));
+        }
+        all.push((listed, to));
+    }
+    all
 }
 
 pub(super) fn follow(paths: &mut [PathBuf], moves: &[(PathBuf, PathBuf)]) {
@@ -153,43 +170,48 @@ impl RuleBook {
         if name.is_empty() {
             return;
         }
-        let mut album = Album { id: unique_id(ID_KIND), name: name.to_string(), search, ..Album::default() };
+        let id = unique_id(ID_KIND);
+        let mut album = Album { id: id.clone(), name: name.to_string(), search, ..Album::default() };
         album.add(photos);
-        self.update(|state| state.albums.push(album));
+        self.update(|state| state.change_album(&id, ActionLabel::CreateAlbum, |_| Some(album)));
     }
 
     pub(super) fn rename_album(&self, id: &str, name: &str) {
         let name = name.trim();
         if !name.is_empty() {
-            self.update_album(id, |album| album.name = name.to_string());
+            self.update_album(id, ActionLabel::RenameAlbum, |album| album.name = name.to_string());
         }
     }
 
     pub(super) fn remove_album(&self, id: &str) {
-        self.update(|state| state.albums.retain(|album| album.id != id));
+        self.update(|state| state.change_album(id, ActionLabel::RemoveAlbum, |_| None));
     }
 
     pub(super) fn add_to_album(&self, id: &str, photos: Vec<String>) {
-        self.update_album(id, |album| album.add(photos));
+        self.update_album(id, ActionLabel::AddToAlbum, |album| album.add(photos));
     }
 
     pub(super) fn remove_from_album(&self, id: &str, photos: &[String]) {
         let removed: HashSet<&Path> = photos.iter().map(Path::new).collect();
         let is_kept = |path: &String| !removed.contains(Path::new(path));
-        self.update_album(id, |album| album.photos.retain(is_kept));
+        self.update_album(id, ActionLabel::RemoveFromAlbum, |album| album.photos.retain(is_kept));
     }
 
-    fn update_album(&self, id: &str, change: impl FnOnce(&mut Album)) {
-        self.update(|state: &mut AppState| {
-            if let Some(album) = state.albums.iter_mut().find(|album| album.id == id) {
-                change(album);
-            }
+    fn update_album(&self, id: &str, label: ActionLabel, change: impl FnOnce(&mut Album)) {
+        self.update(|state| {
+            state.change_album(id, label, |album| {
+                let mut album = album?;
+                change(&mut album);
+                Some(album)
+            });
         });
     }
 
     /// Everything Verso knows about renamed files and folders moves to their new paths.
     pub(super) fn follow_renames(&self, moves: &[(PathBuf, PathBuf)]) {
+        let moves = &in_each_writing(moves)[..];
         self.library.follow_renames(moves);
+        self.known_files.follow(moves);
         if !moves.is_empty() {
             self.questionnaires.move_photos(|paths| follow(paths, moves));
             self.drafts.follow(moves);
@@ -198,19 +220,22 @@ impl RuleBook {
             !state.apple_photos.is_empty()
                 || !state.earlier_stars.is_empty()
                 || state.albums.iter().any(|album| !album.photos.is_empty())
+                || !state.list_changes.is_empty()
+                || !state.undone_lists.is_empty()
         };
         if !moves.is_empty() && self.read(knows_paths) {
             self.update(|state| {
-                let in_albums = state.albums.iter().flat_map(|album| &album.photos);
-                let mut paths: Vec<PathBuf> = in_albums.map(PathBuf::from).collect();
+                // An album that comes back with an undo shows the photos where they are now.
+                let changes = state.list_changes.iter_mut().chain(&mut state.undone_lists);
+                let albums = state.albums.iter_mut().chain(changes.flat_map(ListChange::albums_mut));
+                let mut photos: Vec<&mut String> = albums.flat_map(|album| &mut album.photos).collect();
+                let mut paths: Vec<PathBuf> = photos.iter().map(PathBuf::from).collect();
                 follow(&mut paths, moves);
+                for (photo, path) in photos.iter_mut().zip(paths) {
+                    **photo = path.to_string_lossy().to_string();
+                }
                 follow_keys(&mut state.apple_photos, moves);
                 follow_keys(&mut state.earlier_stars, moves);
-
-                let in_albums = state.albums.iter_mut().flat_map(|album| &mut album.photos);
-                for (photo, path) in in_albums.zip(paths) {
-                    *photo = path.to_string_lossy().to_string();
-                }
             });
         }
     }

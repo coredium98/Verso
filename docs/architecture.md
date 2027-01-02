@@ -34,6 +34,9 @@ Verso has one shared core (Rust) and one interface per system: AppKit and SwiftU
 - One action at a time renames files. The state is locked only to read or change it, never during work on the disk.
 - A rename never replaces a file. The renames of one action share a batch and are undone together.
 - An undone action can be redone (`redoLatestAction`) until another one starts.
+- Albums and watched folders are in the history too (`history.rs`). Undo always reverts the latest action, whatever it was, and `steps` in the snapshot names the next one, for the menus.
+- A name given in the Finder or in the file explorer is kept (`renamed_elsewhere.rs`). `known_files.rs` keeps the identity that the system gives to each file, so Verso recognizes it at its new path, and its album, its unsaved text and its history follow. This also holds while a folder is on pause, and after a restart.
+- `finishChanges` waits for the change that is being written. Both apps ask for it before they quit.
 - A move and a trip to the trash are records of the same history (`RecordKind`), so one undo reverts them too. Nothing deletes a photo: `system_trash.rs` uses the trash of the system.
 - Numbering waits until new files stop changing, once for all folders. The host reports what changed (`diskChanged`), and the core says when to look again at unfinished files (`lookAgain`).
 - Photos are not renamed while their metadata is edited: both hold the same lock.

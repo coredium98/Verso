@@ -63,8 +63,8 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
       changes.sublocation = place.trim();
     }
     const names = splitNames(people);
-    if (names.length > 0 && names.join(", ") !== stored.people) changes.people = names;
-    // An erased caption is saved too.
+    // An erased field is saved too.
+    if (names.join(", ") !== stored.people) changes.people = names;
     if (caption.trim() !== stored.caption.trim()) changes.caption = caption.trim();
     return Object.keys(changes).length > 0 ? changes : null;
   }, [caption, chosenPlace, date, isDateTyped, isDateUnreadable, people, place, stored]);

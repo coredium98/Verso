@@ -7,7 +7,6 @@ use super::timestamp::iso_timestamp;
 use super::{lock, RuleBook};
 use crate::metadata_engine::FileOutcome;
 use crate::naming::same_name;
-use crate::photo_library::PhotoLibrary;
 use crate::safe_file::rename_without_replacing;
 use crate::sidecar::rename_photo;
 use crate::system_trash;
@@ -16,6 +15,10 @@ use std::collections::HashSet;
 fn restore(record: &RenameRecord) -> Result<(), Problem> {
     let (current, original) = (record.current_path(), record.original_path());
     let name = record.new_filename.clone();
+    if record.kind == RecordKind::Folder && current.is_dir() {
+        return rename_without_replacing(&current, &original)
+            .map_err(|error| Problem::NotUndone { name, detail: error.to_string() });
+    }
     if !current.is_file() {
         return Err(if record.kind == RecordKind::Trash {
             Problem::NotInTrash { name: record.original_filename.clone() }
@@ -43,6 +46,11 @@ fn restore(record: &RenameRecord) -> Result<(), Problem> {
 fn redo(mut record: RenameRecord) -> Result<Option<RenameRecord>, Problem> {
     let (original, current) = (record.original_path(), record.current_path());
     let name = record.original_filename.clone();
+    if record.kind == RecordKind::Folder && original.is_dir() {
+        return rename_without_replacing(&original, &current)
+            .map(|()| Some(record))
+            .map_err(|error| Problem::NotRedone { name, detail: error.to_string() });
+    }
     if !original.is_file() {
         return Err(Problem::RedoFileMissing { name });
     }
@@ -66,12 +74,7 @@ fn redo(mut record: RenameRecord) -> Result<Option<RenameRecord>, Problem> {
 }
 
 impl RuleBook {
-    /// When the latest rename was done, to compare it with changes of another kind.
-    pub(super) fn latest_rename_at(&self) -> Option<String> {
-        self.read(|state| state.recent_activity.first().map(|record| record.timestamp.clone()))
-    }
-
-    pub fn undo_latest_action(&self) {
+    pub(super) fn undo_latest_action(&self) {
         let _action = lock(&self.actions);
         let action = self.read(|state| state.latest_action());
         let Some(timestamp) = action.first().map(|record| record.timestamp.clone()) else { return };
@@ -85,13 +88,14 @@ impl RuleBook {
         self.library.forget_undone(|started_at| iso_timestamp(started_at as i64) < timestamp);
         // While a copy is still away, the photo that stayed is the only one with its details.
         if is_whole && self.library.is_latest_action(name.as_deref()) {
-            let failure = first_failure(&self.library.undo_latest());
+            let failure = first_failure(&self.library.undo_latest(|photo| self.is_away(photo)));
             self.report_any(failure.map(|(name, detail)| Problem::NotUndone { name, detail }));
         }
         self.update(|state| {
             state.forget_undone_before(&timestamp);
             state.undone.push(restored);
         });
+        self.forget_undone_lists_before(&timestamp);
     }
 
     /// Reverts the latest change inside photos. Refused when the originals are protected.
@@ -100,18 +104,19 @@ impl RuleBook {
             if let Some(started_at) = library.latest_action_at() {
                 let timestamp = iso_timestamp(started_at as i64);
                 self.update(|state| state.forget_undone_before(&timestamp));
+                self.forget_undone_lists_before(&timestamp);
             }
-            library.undo_latest()
+            library.undo_latest(|photo| self.is_away(photo))
         })
     }
 
     /// Does again the latest change inside photos that was undone.
     pub fn redo_metadata(&self) -> Result<Vec<FileOutcome>, String> {
-        self.edit_photos(PhotoLibrary::redo_latest)
+        self.edit_photos(|library| library.redo_latest(|photo| self.is_away(photo)))
     }
 
     /// Gives files again the names that were undone last. Only what was done again is then undone.
-    pub fn redo_latest_rename(&self) {
+    pub(super) fn redo_latest_rename(&self) {
         let _action = lock(&self.actions);
         if self.refuse_when_locked().is_some() {
             return;
@@ -119,7 +124,7 @@ impl RuleBook {
         let Some(mut action) = self.read(|state| state.undone.last().cloned()) else { return };
         if self.library.is_undone_action(action.first().and_then(|record| record.batch_id.as_deref())) {
             // Without its details in the photo that stays, no copy leaves again.
-            if let Some((name, detail)) = first_failure(&self.library.redo_latest()) {
+            if let Some((name, detail)) = first_failure(&self.library.redo_latest(|photo| self.is_away(photo))) {
                 self.report(Some(Problem::NotRedone { name, detail }));
                 return;
             }
@@ -137,6 +142,9 @@ impl RuleBook {
         }
         self.report(problem);
         let moves: Vec<_> = redone.iter().map(|r| (r.original_path(), r.current_path())).collect();
+        let is_folder = |record: &&RenameRecord| record.kind == RecordKind::Folder;
+        let folders: Vec<_> =
+            redone.iter().filter(is_folder).map(|r| (r.original_path(), r.current_path())).collect();
         self.follow_renames(&moves);
         self.update(|state| {
             state.undone.pop();
@@ -146,11 +154,15 @@ impl RuleBook {
             redone.iter().for_each(|record| state.protect_redone(record));
             state.remember(redone);
         });
+        self.follow_moved_folders(&folders);
     }
 
     fn forget_undone(&self) {
         self.library.forget_undone(|_| true);
-        self.update(|state| state.undone.clear());
+        self.update(|state| {
+            state.undone.clear();
+            state.undone_lists.clear();
+        });
     }
 
     /// Undoes one rename, or the latest one without an id.
@@ -173,20 +185,37 @@ impl RuleBook {
         }
         let mut problem = None;
         let mut restored = Vec::new();
-        for record in records {
+        let mut gone = HashSet::new();
+        let mut folders = Vec::new();
+        for mut record in records {
+            record.follow_moved_folders(&folders);
             match restore(&record) {
-                Ok(()) => restored.push(record),
+                Ok(()) => {
+                    if record.kind == RecordKind::Folder {
+                        folders.push((record.current_path(), record.original_path()));
+                    }
+                    restored.push(record);
+                }
                 Err(found) => {
+                    let is_gone = matches!(found, Problem::UndoFileMissing { .. } | Problem::NotInTrash { .. });
+                    if is_gone && !self.is_away(&record.original_path()) {
+                        gone.insert(record.id);
+                    }
                     problem.get_or_insert(found);
                 }
             }
         }
         self.report(problem);
+        // Said once: a file that is gone must not keep the actions before it from being undone.
+        if !gone.is_empty() {
+            self.update(|state| state.recent_activity.retain(|record| !gone.contains(&record.id)));
+        }
         if restored.is_empty() {
             return restored;
         }
         let moves: Vec<_> = restored.iter().map(|r| (r.current_path(), r.original_path())).collect();
         self.follow_renames(&moves);
+        self.follow_moved_folders(&folders);
         self.update(|state| {
             let done: HashSet<&str> = restored.iter().map(|record| record.id.as_str()).collect();
             state.recent_activity.retain(|record| !done.contains(record.id.as_str()));

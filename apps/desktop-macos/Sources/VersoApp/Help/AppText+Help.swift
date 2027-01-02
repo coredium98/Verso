@@ -122,12 +122,12 @@ extension AppText {
                 ),
                 steps: [
                     text(
-                        "Choose \(menuPath(edit, undoLastAction)), or press Command-Z.",
-                        "Choisissez \(menuPath(edit, undoLastAction)), ou appuyez sur Commande-Z."
+                        "Choose \(menuPath(edit, undo)), or press Command-Z.",
+                        "Choisissez \(menuPath(edit, undo)), ou appuyez sur Commande-Z."
                     ),
                     text(
-                        "To do it again, choose \(menuPath(edit, redoLastAction)), or press Shift-Command-Z.",
-                        "Pour la refaire, choisissez \(menuPath(edit, redoLastAction)), ou appuyez sur Majuscule-Commande-Z."
+                        "To do it again, choose \(menuPath(edit, redo)), or press Shift-Command-Z.",
+                        "Pour la refaire, choisissez \(menuPath(edit, redo)), ou appuyez sur Majuscule-Commande-Z."
                     ),
                     text(
                         "A new action replaces those that you undid.",

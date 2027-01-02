@@ -7,6 +7,9 @@ use serde_json::{json, Value};
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod finder_names;
+mod history;
+
 struct Archive {
     base: PathBuf,
     root: PathBuf,
@@ -34,7 +37,7 @@ impl Archive {
     }
 
     fn open(base: &Path) -> RuleBook {
-        let exiftool = ExifToolCommand::locate(&[]);
+        let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
         let library = PhotoLibrary::new(exiftool, base.join("undo"), base.join("index.sqlite"));
         RuleBook::new(Some(base.join("state.json")), Arc::new(library), "en")
     }
@@ -47,6 +50,15 @@ impl Archive {
         payload["ruleID"] = json!(self.rule_id);
         let answer = self.book.call(command, &payload).expect(command);
         answer.unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// Answers the kind of action, and what it gives.
+    fn undo(&self) -> Value {
+        self.book.call_from_host("undoLatest", &json!({})).unwrap().unwrap()
+    }
+
+    fn redo(&self) -> Value {
+        self.book.call_from_host("redoLatest", &json!({})).unwrap().unwrap()
     }
 
     fn rule(&self) -> FolderRule {
@@ -98,7 +110,7 @@ fn undone_files_are_not_numbered_again() {
     archive.add(&["Lot/b.jpg", "Lot/c.jpg"]);
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names("Lot"), ["Lot-1.jpg", "Lot-2.jpg", "a.jpg"]);
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     let snapshot = archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names("Lot"), ["a.jpg", "b.jpg", "c.jpg"]);
     assert_eq!(snapshot["recentActivity"], json!([]));
@@ -121,8 +133,9 @@ fn a_cleared_list_can_still_be_undone() {
     let scanned = archive.call("scanRuleNow", json!({}));
     assert_eq!(scanned["recentActivity"].as_array().unwrap().len(), 1);
 
-    archive.call("undoLatestBatch", json!({}));
-    let undone = archive.call("undoLatestBatch", json!({}));
+    archive.undo();
+    archive.undo();
+    let undone = archive.call("getSnapshot", json!({}));
     assert_eq!(archive.names("Lot"), ["a.jpg", "b.jpg", "c.jpg", "x.txt"]);
     assert_eq!(undone["undoableCount"], 0);
 }
@@ -546,7 +559,7 @@ fn a_name_that_a_person_chose_keeps_its_extension_and_is_never_numbered() {
     assert!(rename("Noël-1.jpg", "Grand-maman1").as_str().unwrap().contains("already exists"));
     assert!(rename("Noël-1.jpg", " .. ").as_str().unwrap().contains("cannot be used"));
     assert!(rename("absent.jpg", "x").as_str().unwrap().contains("no longer"));
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
 }
 
@@ -561,7 +574,7 @@ fn moved_photos_get_the_next_numbers_and_one_undo_brings_them_back() {
     let second = fs::read_to_string(archive.root.join("Noël/Noël-2.jpg")).unwrap();
     assert!(second.ends_with("scan2.jpg"));
     assert_eq!(snapshot["recentActivity"][0]["kind"], "move");
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg"]);
     assert_eq!(archive.names("Été"), ["scan10.jpg", "scan2.jpg"]);
@@ -581,18 +594,18 @@ fn a_move_can_be_done_again_and_keeps_its_number() {
     }));
     let moved = archive.names("Noël");
     assert_eq!(moved.len(), 3);
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg"]);
-    archive.book.redo_latest_rename();
+    archive.redo();
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names("Noël"), moved);
     assert!(archive.names("Été").is_empty());
 
     // The name is taken in the meantime: the photo stays, and the message says why.
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     write(&archive.root.join("Noël").join(&moved[1]));
     write(&archive.root.join("Noël").join(&moved[2]));
-    archive.book.redo_latest_rename();
+    archive.redo();
     assert_eq!(archive.names("Été"), ["scan10.jpg", "scan2.jpg"]);
     let snapshot = archive.call("getSnapshot", json!({}));
     assert!(snapshot["lastError"].as_str().unwrap().contains(&moved[1]));
@@ -612,21 +625,26 @@ fn a_photo_in_the_trash_comes_back_with_undo() {
     assert_eq!(snapshot["recentActivity"][0]["kind"], "trash", "{snapshot}");
     let trashed = snapshot["recentActivity"][0]["destinationPath"].as_str().unwrap().to_string();
     assert!(Path::new(&trashed).exists());
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
     assert!(!Path::new(&trashed).exists());
 
-    archive.book.redo_latest_rename();
+    archive.redo();
     assert_eq!(archive.names("Noël"), ["Noël-2.jpg"]);
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(archive.names("Noël"), ["Noël-1.jpg", "Noël-2.jpg"]);
+}
+
+/// A Mac lists `é` as two letters.
+fn in_one_piece(text: &str) -> String {
+    unicode_normalization::UnicodeNormalization::nfc(text).collect()
 }
 
 /// The names of the photos in an album, with the folder to show.
 fn album_photos(archive: &Archive, id: &Value) -> Vec<String> {
     let files = archive.book.list_media(id.as_str().unwrap(), None, true).into_iter();
     files.map(|(path, folder)| {
-        format!("{folder}: {}", path.file_name().unwrap().to_string_lossy())
+        in_one_piece(&format!("{folder}: {}", path.file_name().unwrap().to_string_lossy()))
     }).collect()
 }
 
@@ -647,7 +665,7 @@ fn an_album_follows_its_photos_and_is_kept_after_a_restart() {
     let photos = album_photos(&archive, &id);
     assert_eq!(photos.len(), 2, "{photos:?}");
     assert!(photos.iter().all(|photo| photo.starts_with("Photos/Lac: ")), "{photos:?}");
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(album_photos(&archive, &id), ["Photos/Lac: Été.jpg", "Photos/Noël: c.jpg"]);
 
     // A folder renamed by Verso.
@@ -871,7 +889,7 @@ fn the_sidecar_of_a_raw_photo_follows_it_everywhere() {
     let names = archive.names("Été");
     let moved = names.iter().find(|name| name.ends_with(".CR2")).unwrap();
     assert!(exists(&format!("Été/{}", moved.replace(".CR2", ".xmp"))), "{names:?}");
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert!(exists("Noël/Sapin.CR2") && exists("Noël/Sapin.xmp"));
 }
 
@@ -883,7 +901,8 @@ fn a_raw_photo_and_its_sidecar_come_back_from_the_trash_together() {
     let snapshot = archive.call("trashPhotos", json!({ "filePaths": [path] }));
     assert_eq!(snapshot["recentActivity"][0]["originalFilename"], "IMG_8.CR2", "{snapshot}");
     assert!(fs::read_dir(archive.root.join("Noël")).unwrap().next().is_none());
-    let snapshot = archive.call("undoLatestBatch", json!({}));
+    archive.undo();
+    let snapshot = archive.call("getSnapshot", json!({}));
     assert!(snapshot["lastError"].is_null(), "{snapshot}");
     assert!(path.is_file() && path.with_extension("xmp").is_file());
 }
@@ -910,7 +929,7 @@ fn the_voice_of_a_photo_follows_it_everywhere() {
     assert!(exists("Lac/Quai.jpg") && exists("Lac/Quai.m4a") && !exists("Lac/IMG_1.m4a"));
     let snapshot = archive.call("renamePhoto", json!({ "filePath": silent, "name": "Quai" }));
     assert!(!snapshot["lastError"].is_null());
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert!(exists("Lac/IMG_1.jpg") && exists("Lac/IMG_1.m4a"));
 
     // The other photo named IMG_1 keeps its own voice.
@@ -953,7 +972,8 @@ fn a_voice_in_the_trash_comes_back_alone_or_with_its_photo() {
         let snapshot = archive.call(command, payload);
         assert!(snapshot["lastError"].is_null() && !voice.exists(), "{snapshot}");
         assert_eq!(photo.exists(), command == "removePhotoVoice");
-        let snapshot = archive.call("undoLatestBatch", json!({}));
+        archive.undo();
+    let snapshot = archive.call("getSnapshot", json!({}));
         assert!(snapshot["lastError"].is_null(), "{snapshot}");
         assert!(photo.is_file() && voice.is_file());
     }
@@ -1076,7 +1096,7 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     let answers = host("readQuestionnaire", json!({ "text": text })).unwrap();
     assert_eq!(answers["from"], "Zoé");
     let answered = &answers["photos"][0];
-    assert_eq!(answered["photo"]["filename"], "Été.jpg");
+    assert_eq!(in_one_piece(answered["photo"]["filename"].as_str().unwrap()), "Été.jpg");
     assert_eq!((&answered["faces"][0]["name"], &answered["faces"][1]["name"]), (&json!(""), &json!("Paul")));
     assert_eq!((&answered["faces"][1]["x"], &answered["when"]), (&json!(0.6), &json!("1962")));
     let reviewed = json!({ "photos": [answered] });
@@ -1573,7 +1593,8 @@ fn reads_what_a_person_types_or_says() {
     let about = read(json!({ "dateText": "about 1962", "placeText": "Percé, Québec" }));
     assert_eq!(about.exif_date_string.as_deref(), Some("1962:01:01 12:00:00"));
     assert_eq!(about.added_captions.len(), 1);
-    assert_eq!((about.city.as_deref(), about.sublocation), (Some("Percé"), None));
+    // The museum of the previous town is not in this one.
+    assert_eq!((about.city.as_deref(), about.sublocation.as_deref()), (Some("Percé"), Some("")));
     assert!(about.gps.is_some());
     // The person wrote something else: nothing is added to it.
     let written = read(json!({ "dateText": "about 1962", "placeText": " grandma's ", "caption": "At the lake" }));
@@ -1609,7 +1630,7 @@ fn a_typed_text_waits_for_its_photos_and_follows_them() {
     // Still there after the app closes.
     assert_eq!(serde_json::to_value(Archive::open(&archive.base).drafts()).unwrap(), drafts());
 
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(drafts()[1]["filePaths"], json!([path("a.jpg")]));
     save(&["a.jpg"], json!({}));
     save(&["a.jpg", "b.jpg"], json!({}));
@@ -1627,7 +1648,7 @@ fn a_text_changed_after_a_rename_or_its_undo_finds_its_photo() {
     let drafts = || archive.call("getDrafts", json!({}));
     archive.call("renamePhoto", json!({ "filePath": path("a.jpg"), "name": "c" }));
     save(&["c.jpg", "b.jpg"], json!({ "caption": "At the lake" }));
-    archive.call("undoLatestBatch", json!({}));
+    archive.undo();
     assert_eq!(drafts()[0]["filePaths"], json!([path("a.jpg"), path("b.jpg")]));
     // The screen still has the name that was just taken back.
     save(&["c.jpg", "b.jpg"], json!({ "caption": "At the cottage" }));

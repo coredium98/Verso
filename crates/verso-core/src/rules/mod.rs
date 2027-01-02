@@ -18,14 +18,17 @@ mod find_photo;
 mod folder_cache;
 mod folder_todo;
 mod folder_tree;
+mod history;
 mod host;
 mod inbox;
+mod known_files;
 mod merge;
 mod model;
 mod photos;
 mod previews;
 mod problem;
 mod questionnaire;
+mod renamed_elsewhere;
 mod restore;
 mod restore_settings;
 mod snapshot;
@@ -40,7 +43,8 @@ pub use arrivals::DiskChange;
 pub use files::is_skipped_folder;
 pub(crate) use commands::answer;
 pub use commands::Answer;
-pub use host::{HostState, LatestAction};
+pub use history::{ActionLabel, Replayed, Steps};
+pub use host::HostState;
 pub use model::{
     AccentColor, AppState, Appearance, FolderRule, Preferences, RecordKind, RenameRecord, SubfolderOverride,
 };
@@ -61,6 +65,7 @@ use arrivals::Waiting;
 use batch::RenameBatch;
 use drafts::Drafts;
 use folder_cache::FolderCache;
+use known_files::KnownFiles;
 use snapshot::{DiscoveredSubfolder, SubfolderContext};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
@@ -72,6 +77,8 @@ pub struct RuleBook {
     library: Arc<PhotoLibrary>,
     /// Held for the whole length of an action, so two of them never rename the same files.
     actions: Mutex<()>,
+    /// Held while Undo or Redo chooses an action and reverts it.
+    replays: Mutex<()>,
     /// How the photos of the merges being planned look. Forgotten once they are merged.
     small_pictures: Mutex<merge::SmallPictures>,
     /// Held only to read or change the state, never while reading or renaming files.
@@ -83,6 +90,7 @@ pub struct RuleBook {
     drafts: Drafts,
     describer: Arc<Describer>,
     looks: find_photo::KnownLooks,
+    known_files: KnownFiles,
     subfolders: FolderCache<(), Vec<String>>,
     previews: FolderCache<SubfolderContext, DiscoveredSubfolder>,
     contents: FolderCache<MediaFilterMode, u64>,
@@ -118,6 +126,7 @@ impl RuleBook {
         let questionnaires = Questionnaires::new(beside("questionnaires.json"));
         let drafts = Drafts::new(beside("photo-drafts.json"));
         let describer = Arc::new(Describer::new(beside("describer").map(describe::local_folder), programs));
+        let known_files = KnownFiles::new(beside("known-files.sqlite"));
         let store = state_file.map(StateStore::new);
         let loaded: Option<AppState> = store.as_ref().and_then(StateStore::load);
         let mut state = loaded.unwrap_or_else(|| AppState::new(language));
@@ -126,6 +135,7 @@ impl RuleBook {
             store,
             library,
             actions: Mutex::new(()),
+            replays: Mutex::new(()),
             small_pictures: Mutex::default(),
             shared: Mutex::new(Shared { state, problem: None }),
             waiting: Mutex::default(),
@@ -135,6 +145,7 @@ impl RuleBook {
             drafts,
             describer,
             looks: find_photo::KnownLooks::default(),
+            known_files,
             subfolders: FolderCache::default(),
             previews: FolderCache::default(),
             contents: FolderCache::default(),
@@ -227,22 +238,24 @@ impl RuleBook {
             return Some(id);
         }
         let mut rule = FolderRule::new(path.clone(), target_mode);
-        rule.baseline_filenames = files::read_folder(&folder).unwrap_or_default().into_iter().collect();
-        for relative in self.subfolders_of(&folder, true) {
-            let names = files::read_folder(&folder.join(&relative)).unwrap_or_default();
+        let folders = files::tree(&folder);
+        for inside in &folders {
+            let names = files::read_folder(inside).unwrap_or_default();
+            let Some(relative) = rule.relative_path(inside) else { continue };
             rule.include_nested_subfolders |= relative.contains('/');
-            if !names.is_empty() {
-                rule.override_mut(&relative).baseline_filenames = names.into_iter().collect();
-            }
+            rule.protect(&relative, names);
         }
         let id = rule.id.clone();
-        self.update(|state| {
+        let id = self.update(|state| {
             if let Some(existing) = known(state) {
-                return Some(existing);
+                return existing;
             }
             state.rules.push(rule);
-            Some(id)
-        })
+            id
+        });
+        let _action = lock(&self.actions);
+        self.follow_names_given_elsewhere(&folders);
+        Some(id)
     }
 
     /// Follows a watched folder that the person moved or renamed.
@@ -271,6 +284,9 @@ impl RuleBook {
         self.follow_renames(&moves);
         self.update(|state| {
             change(state, &records);
+            // Another file with this name can come where this one was.
+            let gone = records.iter().filter(|record| record.original_directory.is_some());
+            gone.for_each(|record| _ = state.stop_protecting(&record.original_path()));
             state.remember(records);
         });
     }

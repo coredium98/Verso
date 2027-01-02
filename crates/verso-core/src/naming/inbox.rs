@@ -128,12 +128,14 @@ impl<'a> Subfolders<'a> {
     }
 }
 
+/// `stays` tells the files that only the person moves.
 pub fn plan_inbox(
     filenames: &[String],
     subfolders: &[String],
     saved_routes: &BTreeMap<String, String>,
     ignored_prefixes: &[String],
     media_filter: MediaFilterMode,
+    stays: impl Fn(&str) -> bool,
 ) -> InboxPlan {
     let places = Subfolders::new(subfolders);
     let existing: Vec<String> = subfolders.iter().map(|path| name_key(path)).collect();
@@ -148,13 +150,14 @@ pub fn plan_inbox(
             continue;
         }
         let saved = saved_routes.get(&key).filter(|path| existing.contains(&name_key(path)));
-        if let Some(path) = saved.cloned().or_else(|| places.certain(&key, name)) {
+        let place = saved.cloned().or_else(|| places.certain(&key, name));
+        if let Some(path) = place.clone().filter(|_| !stays(name)) {
             plan.routes.push((name.clone(), path));
         } else if let Some(group) = plan.groups.iter_mut().find(|g| g.normalized_keyword == key) {
             group.filenames.push(name.clone());
         } else {
             plan.groups.push(InboxGroup {
-                suggested_existing_subfolder: places.likely(&key),
+                suggested_existing_subfolder: place.or_else(|| places.likely(&key)),
                 suggested_new_folder_name: normalize_folder_name(&display),
                 normalized_keyword: key,
                 display_keyword: display,

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import type {
+  ActionLabel,
   AlbumDTO,
   Lives,
   DiscoveredSubfolderDTO,
@@ -44,8 +45,9 @@ interface RuleWorkbenchProps {
   newFolderTrigger?: number;
   sidebarCollapsed: boolean;
   inspectorCollapsed: boolean;
-  undoBatchCount: number;
-  onUndoLatest: () => void;
+  /** What the undo button does next. */
+  nextUndo: ActionLabel | null;
+  onUndo: () => void;
   onQuickLook: (filePath: string) => void;
   runCommand: RunCommand;
   onStatusNotice: (message: string, canUndo?: boolean) => void;
@@ -89,8 +91,8 @@ export function RuleWorkbench({
   newFolderTrigger,
   sidebarCollapsed,
   inspectorCollapsed,
-  undoBatchCount,
-  onUndoLatest,
+  nextUndo,
+  onUndo,
   onQuickLook,
   runCommand,
   onStatusNotice,
@@ -157,13 +159,13 @@ export function RuleWorkbench({
             ? joinDisplayPath(rule.folderPath, selectedSubfolderPath)
             : rule.folderPath
         }
-        undoBatchCount={undoBatchCount}
+        nextUndo={nextUndo}
         panels={panels}
         t={t}
         onChangeTab={onChangeTab}
         onCopyPath={onCopyPath}
         onFolderAction={onFolderAction}
-        onUndoLatest={onUndoLatest}
+        onUndo={onUndo}
       />
 
       <WorkbenchBanners

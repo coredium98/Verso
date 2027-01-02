@@ -212,6 +212,38 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("Names typed for several photos are added, and another town takes the venue away")
+    func keepsWhatPhotosAlreadySay() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let (browser, inspector) = (archive.browser, archive.inspector)
+            @MainActor func details(_ name: String) -> MediaMetadataSummary? { browser.photo(archive.path(name)) }
+            @MainActor func save(_ people: [String]?, _ place: PlaceSuggestion?, in name: String) async {
+                var patch = MediaMetadataPatch(people: people)
+                if let place { (patch.city, patch.sublocation) = (place.city, place.sublocation) }
+                await inspector.editor.save(patch, in: [archive.path(name)]) { $0.savedNotice($1) }
+            }
+            func town(_ city: String, _ venue: String?) -> PlaceSuggestion {
+                PlaceSuggestion(
+                    id: city, label: city, city: city, state: "", country: "", sublocation: venue,
+                    latitude: nil, longitude: nil, source: .local
+                )
+            }
+            await save(["Paul"], town("Paris", "Louvre"), in: "a.jpg")
+            await save(["Rose"], nil, in: "b.jpg")
+            try await until { details("a.jpg")?.people == ["Paul"] && details("b.jpg")?.people == ["Rose"] }
+
+            browser.select([archive.path("a.jpg"), archive.path("b.jpg")])
+            try await until { inspector.photos.count == 2 }
+            inspector.typedPeople = "Marie"
+            inspector.choose(town("Montréal", nil))
+            await inspector.apply(thenNext: false)
+            try await until { details("a.jpg")?.people == ["Paul", "Marie"] }
+            #expect(details("b.jpg")?.people == ["Rose", "Marie"])
+            #expect(details("a.jpg")?.city == "Montréal")
+            #expect(details("a.jpg")?.sublocation?.isEmpty != false)
+        }
+    }
+
     @Test("The text of a place only leaves the Mac when the person asks")
     func findsPlacesOnTheMac() async throws {
         try await withArchive(["a.jpg"]) { archive in

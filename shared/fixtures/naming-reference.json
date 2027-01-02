@@ -4856,13 +4856,13 @@
       ["Été 1978.0002.png", "Chez Mr. Roy 03.png"],
       ["IMG_14.tif", "Chez Mr. Roy 04.tif"],
       ["IMG_15.avif", "Chez Mr. Roy 05.avif"],
-      ["IMG_15.CR2", "Chez Mr. Roy 06.CR2"],
-      ["IMG_111.heic", "Chez Mr. Roy 07.heic"],
-      ["Noël.21.CR2", "Chez Mr. Roy 08.CR2"],
-      ["numérisée 110.CR2", "Chez Mr. Roy 09.CR2"],
-      ["scan.11.avif", "Chez Mr. Roy 10.avif"],
-      ["SCAN.15.JPG", "Chez Mr. Roy 11.JPG"],
-      ["Screenshot 2024-01-26.CR2", "Chez Mr. Roy 12.CR2"]
+      ["IMG_15.CR2", "Chez Mr. Roy 05.CR2"],
+      ["IMG_111.heic", "Chez Mr. Roy 06.heic"],
+      ["Noël.21.CR2", "Chez Mr. Roy 07.CR2"],
+      ["numérisée 110.CR2", "Chez Mr. Roy 08.CR2"],
+      ["scan.11.avif", "Chez Mr. Roy 09.avif"],
+      ["SCAN.15.JPG", "Chez Mr. Roy 10.JPG"],
+      ["Screenshot 2024-01-26.CR2", "Chez Mr. Roy 11.CR2"]
     ],
     "input": {
       "directory": "/Archive/Vacances/Été 1978",

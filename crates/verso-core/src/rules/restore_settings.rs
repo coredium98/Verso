@@ -153,8 +153,9 @@ fn missing_history(
 ) -> Vec<RenameRecord> {
     let ids: HashSet<&str> = known.iter().map(|record| record.id.as_str()).collect();
     // The trash of another computer is not here.
-    let is_missing =
-        |record: &RenameRecord| record.kind != RecordKind::Trash && !ids.contains(record.id.as_str());
+    let is_missing = |record: &RenameRecord| {
+        !matches!(record.kind, RecordKind::Trash | RecordKind::Folder) && !ids.contains(record.id.as_str())
+    };
     let followed = saved.into_iter().filter(is_missing).filter_map(|record| follow_record(record, places));
     let mut history: Vec<RenameRecord> = known.iter().cloned().chain(followed).collect();
     sort_latest_first(&mut history);

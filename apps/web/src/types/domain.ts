@@ -71,8 +71,8 @@ export interface FolderTreeNodeDTO {
 export interface RenameRecordDTO {
   id: string;
   ruleID: string;
-  /** Absent for a rename. */
-  kind?: "move" | "trash";
+  /** Absent for a rename. `folder` is a folder whose own name changed. */
+  kind?: "move" | "trash" | "folder";
   directoryPath: string;
   /** The previous folder, when the file changed folder. */
   originalDirectory?: string;
@@ -902,6 +902,8 @@ export interface MediaMetadataPatchDTO {
   /** All the stars, or those from before. */
   favorite?: boolean;
   people?: string[] | null;
+  /** People to name with the ones that the photo already has. */
+  addedPeople?: string[];
   faceRegions?: FaceRegionDTO[] | null;
   /** Faces to add to those of the photo. One at the same place gets the new name. */
   addedFaceRegions?: FaceRegionDTO[];
@@ -1026,6 +1028,28 @@ export interface AppSnapshot {
   recentActivity: RenameRecordDTO[];
   /** The files that the next undo of a rename gives back, even when the list was cleared. */
   undoableCount: number;
+  steps: ActionStepsDTO;
+}
+
+/** What an action did, for the button that offers to undo it. */
+export type ActionLabel =
+  | "rename"
+  | "move"
+  | "trash"
+  | "merge"
+  | "details"
+  | "rotate"
+  | "createAlbum"
+  | "renameAlbum"
+  | "removeAlbum"
+  | "addToAlbum"
+  | "removeFromAlbum"
+  | "stopWatching";
+
+/** The next step back and the next step forward. */
+export interface ActionStepsDTO {
+  undo: ActionLabel | null;
+  redo: ActionLabel | null;
 }
 
 export interface UpdateRulePayload {

@@ -17,7 +17,7 @@ use crate::photo_index::PhotoIndex;
 use crate::photo_indexer::PhotoIndexer;
 use crate::photo_library::PhotoLibrary;
 use crate::storyteller::Storyteller;
-use crate::rules::{unique_id, Answer, AppSnapshot, Appearance, LatestAction, RuleBook};
+use crate::rules::{unique_id, Answer, AppSnapshot, Appearance, Replayed, RuleBook};
 use request::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -106,13 +106,9 @@ impl VersoDaemon {
         &self.rules
     }
 
-    /// The folders whose new photos are sorted at once. None while everything is paused.
+    /// Also the ones on pause: a name that a person gives there is never lost.
     pub fn watched_folders(&self) -> Vec<PathBuf> {
-        if self.rules.read(|state| state.is_globally_paused) {
-            Vec::new()
-        } else {
-            self.folders_to_index()
-        }
+        self.rules.read(|state| state.rules.iter().map(|rule| rule.root().to_path_buf()).collect())
     }
 
     fn index(&self) -> &PhotoIndex {
@@ -187,30 +183,12 @@ impl VersoDaemon {
         self.edited(0, self.rules.undo_metadata())
     }
 
-    /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    fn undo_latest_action(&self) -> ReplayedActionDTO {
-        let (kind, snapshot, metadata) = match self.rules.latest_action_kind() {
-            None => ("none", None, None),
-            Some(LatestAction::Metadata) => ("metadata", None, Some(self.undo_metadata())),
-            Some(LatestAction::Rename) => {
-                self.rules.undo_latest_action();
-                ("rename", Some(self.rules.snapshot()), None)
-            }
-        };
-        ReplayedActionDTO { kind, snapshot, metadata }
-    }
-
-    /// Does again the action that was undone last.
-    fn redo_latest_action(&self) -> ReplayedActionDTO {
-        let (kind, snapshot, metadata) = match self.rules.undone_action_kind() {
-            None => ("none", None, None),
-            Some(LatestAction::Metadata) => {
-                ("metadata", None, Some(self.edited(0, self.rules.redo_metadata())))
-            }
-            Some(LatestAction::Rename) => {
-                self.rules.redo_latest_rename();
-                ("rename", Some(self.rules.snapshot()), None)
-            }
+    /// What Undo or Redo did, with the changed photos read again.
+    fn replayed(&self, replayed: Replayed) -> ReplayedActionDTO {
+        let (kind, snapshot, metadata) = match replayed {
+            Replayed::Nothing => ("none", None, None),
+            Replayed::State => ("rename", Some(self.rules.snapshot()), None),
+            Replayed::Photos(outcomes) => ("metadata", None, Some(self.edited(0, outcomes))),
         };
         ReplayedActionDTO { kind, snapshot, metadata }
     }
