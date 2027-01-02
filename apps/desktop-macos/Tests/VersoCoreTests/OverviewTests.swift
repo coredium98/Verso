@@ -170,6 +170,13 @@ struct OverviewTests {
             )
             #expect(state.albums.map(\.name) == ["Lake"])
             #expect(overview.keyPhotos.count == 1, "Only the church is left: the lake was already seen")
+
+            // One undo takes back all that the window of the event did.
+            archive.controller.undo()
+            let others = event.filePaths.filter { $0 != key.filePath }
+            try await until { others.allSatisfy { date(archive, $0) == nil } }
+            #expect(date(archive, key.filePath) == "1985:07:14", "It was saved before the window opened")
+            try await until { overview.keyPhotos.count == 2 || overview.todo?.events.isEmpty == false }
         }
     }
 
@@ -211,6 +218,32 @@ struct OverviewTests {
             await settings.readContacts()
             #expect(settings.contacts?.years.map(\.name) == ["Louise Tremblay", "Maman"])
             #expect(settings.contacts?.years.allSatisfy { $0.year == 1952 && $0.contact == "Louise Tremblay" } == true)
+        }
+    }
+
+    /// The contacts come from a file of the test. Those of the Mac are never read.
+    @Test(
+        "A wrong contact is replaced from the page of the person, with its year",
+        .enabled(if: PrivacyAccess.contacts.status != .allowed)
+    )
+    func correctsContact() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            try await describe(archive, "a.jpg", people: ["Maman"])
+            let cards = [("Louise Roy", "1932-08-09"), ("Louise Tremblay", "1941-01-02")]
+                .map { "BEGIN:VCARD\nVERSION:3.0\nFN:\($0)\nBDAY:\($1)\nEND:VCARD\n" }.joined()
+            let file = archive.support.appendingPathComponent("contacts.vcf")
+            try cards.write(to: file, atomically: true, encoding: .utf8)
+            _ = try await archive.daemon.exports.importContacts(file.path)
+
+            let years = archive.controller.makePersonYears("Maman")
+            await years.link(to: "Louise Roy")
+            #expect(years.contact == "Louise Roy" && years.life?.birthYear == 1932)
+            await years.link(to: "Louise Tremblay")
+            #expect(years.contact == "Louise Tremblay" && years.life?.birthYear == 1941)
+            await years.save("setDeathYear", 1999)
+            #expect(years.life?.deathYear == 1999)
+            await years.save("setDeathYear", nil)
+            #expect(years.life?.deathYear == nil)
         }
     }
 

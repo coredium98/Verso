@@ -224,6 +224,16 @@ pub(super) struct SharedDetails {
 struct EventAnswerRequest {
     file_paths: Vec<String>,
     is_same_event: bool,
+    #[serde(default)]
+    completes_last: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RefusedSuggestions {
+    keys: Vec<String>,
+    #[serde(default)]
+    completes_last: bool,
 }
 
 #[derive(Deserialize)]
@@ -292,6 +302,9 @@ struct NewAlbum {
     #[serde(default)]
     file_paths: Vec<String>,
     search: Option<Value>,
+    /// Part of the action just before: one undo then takes both back.
+    #[serde(default)]
+    completes_last: bool,
 }
 
 #[derive(Deserialize)]
@@ -320,6 +333,18 @@ struct AlbumPhotos {
     id: String,
     #[serde(rename = "filePaths")]
     photos: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct PersonName {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RememberedWord {
+    #[serde(rename = "ruleID")]
+    rule_id: String,
+    word: String,
 }
 
 #[derive(Deserialize)]
@@ -471,8 +496,12 @@ impl RuleBook {
             "findFolderTodo" => parse(command, payload)
                 .and_then(|r: TodoRequest| answer(self.find_folder_todo(r)?)),
             "answerEvent" => parse(command, payload).and_then(|r: EventAnswerRequest| {
-                answer(self.library.index.answer_event(&r.file_paths, r.is_same_event)?)
+                answer(self.answer_event(&r.file_paths, r.is_same_event, r.completes_last)?)
             }),
+            "dismissAISuggestions" => parse(command, payload).and_then(|r: RefusedSuggestions| {
+                answer(json!({ "dismissedCount": self.refuse(&r.keys, r.completes_last)? }))
+            }),
+            "restoreSuggestions" => self.restore_suggestions().and_then(|()| answer(self.snapshot())),
             "findEventPlace" => parse(command, payload).and_then(|r: PhotosRequest| {
                 answer(find_event_place(&self.library.index, &r.file_paths, &self.all_known_photos()?)?)
             }),
@@ -532,6 +561,7 @@ impl RuleBook {
             }),
             "useContacts" => parse(command, payload).and_then(|r: BirthYearsRequest| answer(self.use_contacts(r)?)),
             "getKnownPeople" => answer(self.known_people()),
+            "getKnownPerson" => parse(command, payload).and_then(|r: PersonName| answer(self.known_person(&r.name))),
             "linkContact" => run!(|r: ContactLink| self.link_contact(r)),
             "setBirthYears" => run!(|r: LifeYearsRequest| self.update(|state| state.change_years(|state| {
                 r.people.iter().for_each(|person| person.save(&mut state.birth_years));
@@ -542,7 +572,7 @@ impl RuleBook {
             "setDeathYear" => run!(|r: LifeYear| {
                 self.update(|state| state.change_years(|state| r.save(&mut state.death_years)));
             }),
-            "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
+            "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search, r.completes_last)),
             "changeAlbumSearch" => run!(|r: AlbumSearch| self.change_album_search(&r.id, r.search)),
             "renameAlbum" => run!(|r: AlbumName| self.rename_album(&r.id, &r.name)),
             "removeAlbum" => run!(|r: AlbumRequest| self.remove_album(&r.id)),
@@ -606,6 +636,7 @@ impl RuleBook {
                 self.ignore_prefix(&r.rule_id, &r.prefix);
                 self.inbox_preview(&r.rule_id)
             }),
+            "forgetInboxFolder" => run!(|r: RememberedWord| self.forget_inbox_route(&r.rule_id, &r.word)),
             "removeIgnoredRootPrefix" => preview!(|r: PrefixRequest| {
                 self.stop_ignoring_prefix(&r.rule_id, &r.prefix);
                 self.inbox_preview(&r.rule_id)

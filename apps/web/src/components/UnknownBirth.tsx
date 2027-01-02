@@ -1,12 +1,9 @@
-import { useState } from "react";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import { errorMessage } from "../utils/errors";
-import { PersonNameField } from "./people/PersonNameField";
+import { ContactLink } from "./ContactLink";
 import { LifeYearsField } from "./studio/LifeYearsField";
-
-const NO_ONE: string[] = [];
 
 interface UnknownBirthProps {
   name: string;
@@ -33,72 +30,38 @@ export function UnknownBirth({
   onUnknown,
   onError,
 }: UnknownBirthProps) {
-  const [chosen, setChosen] = useState<string | null>(null);
-  const link = () => {
-    const contactName = chosen?.trim();
-    if (!contactName) return;
-    setChosen(null);
-    void runCommand("linkContact", { name, contact: contactName });
-  };
-
   return (
     <div className="births-person">
-      <div className="births-field">
-        <LifeYearsField
-          person={{ name, birthYear: null, deathYear }}
-          t={t}
-          onSave={async (command, person, year) => {
-            await runCommand(command, { name: person, year });
-          }}
-          onError={(error) => onError(errorMessage(error))}
-        />
-        {canChooseContact && (
+      <ContactLink
+        name={name}
+        isHidden={!canChooseContact}
+        isDisabled={isBusy}
+        t={t}
+        onLink={(contactName) => void runCommand("linkContact", { name, contact: contactName })}
+        before={
+          <LifeYearsField
+            person={{ name, birthYear: null, deathYear }}
+            t={t}
+            onSave={async (command, person, year) => {
+              await runCommand(command, { name: person, year });
+            }}
+            onError={(error) => onError(errorMessage(error))}
+          />
+        }
+        after={
           <button
             type="button"
             className="btn btn-quiet studio-compact-btn"
-            aria-label={`${t.birthsChooseContact} ${name}`}
-            aria-expanded={chosen !== null}
+            aria-label={`${t.birthsUnknown} : ${name}`}
             disabled={isBusy}
-            onClick={() => setChosen(chosen === null ? "" : null)}
+            onClick={onUnknown}
           >
-            {t.birthsChooseContact}
+            {t.birthsUnknown}
           </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-quiet studio-compact-btn"
-          aria-label={`${t.birthsUnknown} : ${name}`}
-          disabled={isBusy}
-          onClick={onUnknown}
-        >
-          {t.birthsUnknown}
-        </button>
-      </div>
+        }
+      />
       {contact && (
         <span className="form-row-hint">{fill(t.birthsContactWithoutYear, { contact })}</span>
-      )}
-      {chosen !== null && (
-        <div role="group" aria-label={fill(t.birthsWhoInContacts, { name })}>
-          <span className="form-row-hint">{fill(t.birthsWhoInContacts, { name })}</span>
-          <div className="births-field">
-            <PersonNameField
-              name={chosen}
-              knownPeople={NO_ONE}
-              t={t}
-              onChange={setChosen}
-              onSubmit={link}
-              onCancel={() => setChosen(null)}
-            />
-            <button
-              type="button"
-              className="btn btn-secondary studio-compact-btn"
-              disabled={!chosen.trim()}
-              onClick={link}
-            >
-              {t.birthsUseContact}
-            </button>
-          </div>
-        </div>
       )}
     </div>
   );

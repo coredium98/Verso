@@ -74,6 +74,8 @@ final class PhotoInspector {
 
         let choices = browser.changes.add { [weak self] in self?.follow($0) }
         let library = daemon.libraryChanges.add { [weak self] _ in
+            // The person can have taken an answer back. The core knows the others.
+            self?.refused = []
             self?.recorder.readVoice()
             self?.ask()
         }
@@ -299,7 +301,12 @@ final class PhotoInspector {
     func refuse(_ key: String) {
         refused.insert(key)
         Task {
-            _ = try? await daemon.photoIndex.dismissSuggestions([key])
+            do {
+                try await daemon.refuse([key])
+            } catch {
+                refused.remove(key)
+                editor.fail(error)
+            }
             ask()
         }
     }
@@ -318,7 +325,7 @@ final class PhotoInspector {
         text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
     }
 
-    /// Shows the date that the photos have. An emptied field shows it again once the person leaves it.
+    /// Shows the date that the photos have. Emptying the field removes it.
     var typedDate: String {
         get { fields.date ?? date.only }
         set { write { $0.date = Self.typed(newValue, over: date) } }
@@ -461,7 +468,8 @@ final class PhotoInspector {
         let place = fields.place?.label ?? ""
         let outcome = await editor.save(patch, in: paths) { $0.savedNotice($1) }
         if outcome.isComplete {
-            if date != nil || fields.place != nil { lastSaved = (date == nil ? nil : fields.date, fields.place) }
+            let filled = fields.place.flatMap { isBlank($0.query) ? nil : $0 }
+            if date != nil || filled != nil { lastSaved = (date == nil ? nil : fields.date, filled) }
             drafts.forget(paths, saved: fields, but: left)
         }
         if outcome.updatedCount > 0 {
@@ -491,8 +499,8 @@ final class PhotoInspector {
     /// Photos of the same scene that miss the same date or place.
     private func lookForSimilar(to saved: [String], _ patch: MediaMetadataPatch, label: String) {
         var copied = MediaMetadataPatch()
-        (copied.dateText, copied.placeText) = (patch.dateText, patch.placeText)
         func filled(_ name: String?) -> String? { name?.isEmpty == false ? name : nil }
+        (copied.dateText, copied.placeText) = (filled(patch.dateText), filled(patch.placeText))
         (copied.gps, copied.sublocation) = (patch.gps, filled(patch.sublocation))
         (copied.city, copied.state, copied.country) = (filled(patch.city), filled(patch.state), filled(patch.country))
         let hasDate = copied.dateText != nil
@@ -522,7 +530,7 @@ final class PhotoInspector {
     func dismissSimilar() {
         guard let scene = similar else { return }
         similar = nil
-        Task { _ = try? await daemon.photoIndex.dismissSuggestions(scene.filePaths.map { "similar_scene:\($0)" }) }
+        Task { try? await daemon.refuse(scene.filePaths.map { "similar_scene:\($0)" }) }
     }
 
     // MARK: - Picture
@@ -565,7 +573,7 @@ final class PhotoInspector {
 
     func removeVoice() {
         guard let photo = single else { return }
-        change("removePhotoVoice", ["filePath": photo.filePath]) { [text, editor] in editor.say(text().voiceRemoved) }
+        change("removePhotoVoice", ["filePath": photo.filePath]) { [text, editor] in editor.say(text().voiceRemoved, canUndo: true) }
     }
 
     private func change(

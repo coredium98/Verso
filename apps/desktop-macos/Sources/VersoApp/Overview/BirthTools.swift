@@ -57,12 +57,13 @@ private struct UnknownBirth: View {
     let canChoose: Bool
     let overview: FolderOverviewModel
     let text: AppText
+    @State private var life: PersonLife?
     @State private var isChoosing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .lastTextBaseline) {
-                LifeYearsRow(person: PersonLife(name: name, birthYear: nil, deathYear: nil), text: text) {
+                LifeYearsRow(person: life ?? PersonLife(name: name, birthYear: nil, deathYear: nil), text: text) {
                     overview.saveYear($0, of: $1, $2)
                 }
                 if canChoose {
@@ -84,11 +85,12 @@ private struct UnknownBirth: View {
                 Text(text.contactWithoutYear(contact)).textStyle(.callout).foregroundStyle(.secondary)
             }
         }
+        .task { life = await overview.life(of: name) }
     }
 }
 
 /// Finds who someone is in the contacts.
-private struct ContactChoice: View {
+struct ContactChoice: View {
     let name: String
     @State var names: NameSearch
     let text: AppText
@@ -111,8 +113,8 @@ private struct ContactChoice: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(16)
         .frame(width: 280)
+        .padding(16)
     }
 }
 

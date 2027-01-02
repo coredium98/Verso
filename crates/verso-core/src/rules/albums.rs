@@ -165,7 +165,7 @@ impl RuleBook {
         list_media(rule.root(), &folder, recursive)
     }
 
-    pub(super) fn create_album(&self, name: &str, photos: Vec<String>, search: Option<Value>) {
+    pub(super) fn create_album(&self, name: &str, photos: Vec<String>, search: Option<Value>, completes_last: bool) {
         let name = name.trim();
         if name.is_empty() {
             return;
@@ -173,7 +173,12 @@ impl RuleBook {
         let id = unique_id(ID_KIND);
         let mut album = Album { id: id.clone(), name: name.to_string(), search, ..Album::default() };
         album.add(photos);
-        self.update(|state| state.change_album(&id, ActionLabel::CreateAlbum, |_| Some(album)));
+        self.update(|state| {
+            state.change_album(&id, ActionLabel::CreateAlbum, |_| Some(album));
+            if let Some(change) = state.list_changes.last_mut().filter(|_| completes_last) {
+                change.completes_last = true;
+            }
+        });
     }
 
     pub(super) fn rename_album(&self, id: &str, name: &str) {
@@ -235,8 +240,9 @@ impl RuleBook {
         if !moves.is_empty() && self.read(knows_paths) {
             self.update(|state| {
                 // An album that comes back with an undo shows the photos where they are now.
-                let changes = state.list_changes.iter_mut().chain(&mut state.undone_lists);
-                let albums = state.albums.iter_mut().chain(changes.flat_map(ListChange::albums_mut));
+                let mut changes: Vec<_> = state.list_changes.iter_mut().chain(&mut state.undone_lists).collect();
+                changes.iter_mut().filter_map(|change| change.answers_mut()).for_each(|answers| answers.follow(moves));
+                let albums = state.albums.iter_mut().chain(changes.into_iter().flat_map(ListChange::albums_mut));
                 let mut photos: Vec<&mut String> = albums.flat_map(|album| &mut album.photos).collect();
                 let mut paths: Vec<PathBuf> = photos.iter().map(PathBuf::from).collect();
                 follow(&mut paths, moves);

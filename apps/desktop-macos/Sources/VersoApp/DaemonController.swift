@@ -105,6 +105,18 @@ final class DaemonController {
         return answer
     }
 
+    /// Suggestions that must not come back, unless the person takes the answer back. `completesLast` is for
+    /// an answer that is part of the action just before: one undo then takes both back.
+    func refuse(_ keys: [String], completesLast: Bool = false) async throws {
+        struct Refusal: Encodable, Sendable {
+            let keys: [String]
+            let completesLast: Bool
+        }
+        guard !keys.isEmpty else { return }
+        try await change("dismissAISuggestions", Refusal(keys: keys, completesLast: completesLast))
+        photoIndex.dismissals.send(())
+    }
+
     /// Reverts the most recent action, whatever it changed.
     func undoLatestAction() async throws -> ReplayedAction { try await replay("undoLatest") }
 
@@ -119,6 +131,8 @@ final class DaemonController {
         }
         defer { readSteps() }
         let answer: Answer = try await folders.ask(command, [String: String]())
+        // The same action can also have made an album.
+        if answer.kind == .photos { folders.pushSnapshot() }
         return switch answer.kind {
         case .none: .nothing
         case .state: .library(WatchedLibrary.read(try await folders.readAgain()))

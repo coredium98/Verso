@@ -97,6 +97,7 @@ struct AppText: Equatable, Sendable {
         case .removeFromAlbum: text("Remove from Album", "le retrait de l’album")
         case .stopWatching: text("Remove Folder", "le retrait du dossier")
         case .lifeYears: text("Change of Years", "la modification des années")
+        case .answer: text("Answer", "la réponse")
         }
     }
 
@@ -229,6 +230,9 @@ struct AppText: Equatable, Sendable {
     var analyzedPhotos: String { text("Analyzed Photos", "Photos analysées") }
     var foundFaces: String { text("Faces Found", "Visages trouvés") }
     var dismissedSuggestions: String { text("Dismissed Suggestions", "Suggestions ignorées") }
+    var restoreSuggestions: String { text("Suggest Them Again", "Tout proposer à nouveau") }
+    /// A suggestion was refused, or an event was confirmed.
+    var answerKept: String { text("Noted.", "C’est noté.") }
     var analysisSize: String { text("Space Used", "Espace utilisé") }
     var analysisNote: String {
         text(

@@ -17,10 +17,10 @@ interface SameEventsProps extends EventAnswersOptions {
 /** Photos that seem to come from the same event, to put together with one date and one place. */
 export function SameEvents({ events, onQuickLook, ...actions }: SameEventsProps) {
   const { t } = actions;
-  const [openID, setOpenID] = useState<string | null>(null);
+  /** The list can change while the person answers: the window keeps its own event. */
+  const [open, setOpen] = useState<NamedEvent | null>(null);
   const { isBusy, refuse, confirm, leaveWithoutPlace } = useEventAnswers(actions);
-  const open = events.find(({ groupID }) => groupID === openID);
-  const close = () => setOpenID(null);
+  const close = () => setOpen(null);
 
   const card = (event: NamedEvent) => {
     const { groupID, name, photos, clues, isConfirmed, place } = event;
@@ -31,7 +31,7 @@ export function SameEvents({ events, onQuickLook, ...actions }: SameEventsProps)
         t={t}
         isBusy={isBusy}
         applyLabel={isConfirmed ? t.sameEventCompleteOpen : t.sameEventOpen}
-        onApply={() => setOpenID(groupID)}
+        onApply={() => setOpen(event)}
         onDismiss={() => void (isConfirmed ? leaveWithoutPlace(event) : refuse(event, close))}
       >
         <PhotoSamples photos={photos.slice(0, MAX_SAMPLES)} onQuickLook={onQuickLook}>

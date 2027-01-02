@@ -138,6 +138,33 @@
   ],
   "news": [
     {
+      "version": "1.67.0",
+      "items": [
+        {
+          "symbol": "arrow.uturn.backward",
+          "title": {
+            "en": "Change Your Mind",
+            "fr": "Changez d’avis"
+          },
+          "text": {
+            "en": "You said no to a suggestion by mistake? Click Undo and it comes back.",
+            "fr": "Vous avez refusé une suggestion par erreur ? Cliquez sur Annuler et elle revient."
+          }
+        },
+        {
+          "symbol": "person.crop.circle",
+          "title": {
+            "en": "Correct a Birth or a Contact",
+            "fr": "Corrigez une naissance ou un contact"
+          },
+          "text": {
+            "en": "Open the photos of a person, then choose Birth and Contact.",
+            "fr": "Ouvrez les photos d’une personne, puis choisissez Naissance et contact."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.66.0",
       "items": [
         {

@@ -228,6 +228,14 @@ final class SettingsModel {
         await work { try await $0.photoIndex.clear() }
     }
 
+    /// The same Undo takes it back.
+    func restoreSuggestions() async {
+        await work {
+            try await $0.change("restoreSuggestions", [String: String]())
+            return try await $0.photoIndex.stats()
+        }
+    }
+
     func exportInventory() async {
         exportedPhotoCount = nil
         isWorking = true

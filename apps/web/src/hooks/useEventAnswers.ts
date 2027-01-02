@@ -14,8 +14,8 @@ export interface EventAnswersOptions {
   onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
-  /** Hides suggestions for good. */
-  dismiss: (keys: string[]) => Promise<void>;
+  /** Hides suggestions. `completesLast`: one undo takes back the action before too. */
+  dismiss: (keys: string[], completesLast?: boolean) => Promise<void>;
   /** Reads what is left to propose. */
   refresh: () => Promise<void>;
 }
@@ -36,18 +36,19 @@ export function useEventAnswers({
   const { running, run } = useAction(onError);
 
   /** Keeps what the person said of these photos. They are not proposed as a group again. */
-  const answer = async (filePaths: string[], isSameEvent: boolean) => {
-    await versoBridge.invoke("answerEvent", { filePaths, isSameEvent });
+  const answer = async (filePaths: string[], isSameEvent: boolean, completesLast: boolean) => {
+    await versoBridge.invoke("answerEvent", { filePaths, isSameEvent, completesLast });
     await refresh();
   };
 
   /** These photos stay without a place, unless the person gives them one. */
-  const leaveWithoutPlace = (filePaths: string[]) => dismiss(filePaths.map(placeDismissKey));
+  const leaveWithoutPlace = (filePaths: string[], completesLast = false) =>
+    dismiss(filePaths.map(placeDismissKey), completesLast);
 
   const refuse = ({ groupID, photos }: SameEvent, onDone: () => void) =>
     run(groupID, async () => {
       onDone();
-      await answer(pathsOf(photos), false);
+      await answer(pathsOf(photos), false, false);
     });
 
   const confirm = (event: SameEvent, choice: EventChoice, onDone: () => void) =>
@@ -69,7 +70,11 @@ export function useEventAnswers({
       }
       // The album comes last: trying again after a failure never creates it twice.
       if (albumName !== null) {
-        const next = await runCommand("createAlbum", { name: albumName, filePaths });
+        const next = await runCommand("createAlbum", {
+          name: albumName,
+          filePaths,
+          completesLast: results.length > 0,
+        });
         if (!next || next.lastError) return;
         onStatusNotice(
           completed > 0
@@ -78,9 +83,11 @@ export function useEventAnswers({
         );
       }
       onDone();
-      await leaveWithoutPlace(withoutPlace);
+      // One undo takes back everything that this window did.
+      const isEdited = results.length > 0 || albumName !== null;
+      await leaveWithoutPlace(withoutPlace, isEdited);
       if (event.isConfirmed) await refresh();
-      else await answer(filePaths, true);
+      else await answer(filePaths, true, isEdited || withoutPlace.length > 0);
     });
 
   return {

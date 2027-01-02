@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { usePhotoDraft } from "../hooks/usePhotoDraft";
@@ -51,6 +51,7 @@ import { CropPhotoDialog } from "./CropPhotoDialog";
 import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { NameDialog } from "./NameDialog";
+import { PersonYearsDialog } from "./PersonYearsDialog";
 import { PersonDialog } from "./studio/PersonDialog";
 import { AlbumPickerDialog } from "./studio/AlbumPickerDialog";
 import { FolderPathBar } from "./studio/FolderPathBar";
@@ -95,7 +96,7 @@ interface VersoStudioProps {
   hidePeopleBanner?: boolean;
   compactDrilldownMode?: boolean;
   /** All the photos of this page have another person now, or nobody. */
-  onPersonChanged?: (name: string) => void;
+  onPersonChanged?: (wrong: string, right: string) => void;
   /** Follows the button that shows the panel on the right. */
   isEditorVisible?: boolean;
   onQuickLook: (filePath: string) => void;
@@ -146,6 +147,8 @@ export function VersoStudio({
     firstID?: string;
   } | null>(null);
   const [correctedPaths, setCorrectedPaths] = useState<string[] | null>(null);
+  const [isCorrectingYears, setIsCorrectingYears] = useState(false);
+  const isSplitting = useRef(false);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [croppedPhoto, setCroppedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
@@ -340,7 +343,7 @@ export function VersoStudio({
     const isEverywhere = filePaths.length === visibleItems.length;
     const notice = fill(to ? t.changedNameNotice : t.removedNameNotice, { old: from, name: to });
     const outcome = await saveMetadata(filePaths, { personChange: { from, to } }, notice);
-    if (isEverywhere && outcome?.allSaved) onPersonChanged?.(to);
+    if (isEverywhere && outcome?.allSaved) onPersonChanged?.(from, to);
   };
 
   const rate = (photos: MediaMetadataDTO[], change: StarsChange) => {
@@ -390,6 +393,9 @@ export function VersoStudio({
   };
 
   const splitScan = async (filePath: string) => {
+    if (isSplitting.current) return;
+    isSplitting.current = true;
+    onStatusNotice(t.splittingScanNotice);
     try {
       const { detectedCount, message } = await versoBridge.invoke("splitFlatbedScan", { filePath });
       if (detectedCount > 0) {
@@ -400,6 +406,8 @@ export function VersoStudio({
       }
     } catch (error: unknown) {
       onError(errorMessage(error));
+    } finally {
+      isSplitting.current = false;
     }
   };
 
@@ -521,6 +529,7 @@ export function VersoStudio({
   const isInDialog = Boolean(
     taggedFaces ||
     correctedPaths ||
+    isCorrectingYears ||
     isExportOpen ||
     isAskingFamily ||
     restorePhoto ||
@@ -660,6 +669,13 @@ export function VersoStudio({
       onSelect: () =>
         setCorrectedPaths(chosen.length > 0 ? chosen : visibleItems.map((item) => item.filePath)),
     });
+    if (chosen.length === 0) {
+      actions.push({
+        id: "personYears",
+        label: t.birthAndContactAction,
+        onSelect: () => setIsCorrectingYears(true),
+      });
+    }
   }
   if (album && openSearch && isOtherSearch) {
     actions.push({
@@ -843,6 +859,16 @@ export function VersoStudio({
           t={t}
           onConfirm={(name) => void correctPerson(person, name, correctedPaths)}
           onClose={() => setCorrectedPaths(null)}
+        />
+      )}
+
+      {person && isCorrectingYears && (
+        <PersonYearsDialog
+          name={person}
+          t={t}
+          runCommand={runCommand}
+          onError={onError}
+          onClose={() => setIsCorrectingYears(false)}
         />
       )}
 

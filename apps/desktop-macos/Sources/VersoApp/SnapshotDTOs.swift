@@ -21,7 +21,7 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
 enum ActionLabel: String, Decodable, CaseIterable, Sendable {
     case rename, move, trash, merge, details, rotate
     case createAlbum, renameAlbum, changeAlbumSearch, removeAlbum, addToAlbum, removeFromAlbum
-    case stopWatching, lifeYears
+    case stopWatching, lifeYears, answer
 }
 
 /// The next step back and the next step forward.

@@ -119,11 +119,7 @@ impl ContainerSupport {
 /// Tags that must be read before `patch` is applied, both to plan the write and to undo it.
 pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> Vec<&'static str> {
     let mut tags = Vec::new();
-    if patch
-        .exif_date_string
-        .as_deref()
-        .is_some_and(|d| !d.trim().is_empty())
-    {
+    if changes_date(patch) {
         tags.extend([DATE_XMP, DATE_XMP_EXIF]);
         if support.exif {
             tags.extend([DATE_EXIF, DATE_SUBSEC, DATE_OFFSET]);
@@ -153,7 +149,7 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
             }
         }
     }
-    if patch.caption.is_some() || !patch.added_captions.is_empty() || patch.exif_date_string.is_some() {
+    if patch.caption.is_some() || !patch.added_captions.is_empty() || changes_date(patch) {
         tags.push(CAPTION_XMP);
         if support.exif {
             tags.push(CAPTION_EXIF);
@@ -178,6 +174,10 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
         tags.push(IPTC_CHARSET);
     }
     tags
+}
+
+fn changes_date(patch: &MediaMetadataPatch) -> bool {
+    patch.removes_date || patch.exif_date_string.as_deref().is_some_and(|date| !date.trim().is_empty())
 }
 
 fn touches_people(patch: &MediaMetadataPatch) -> bool {
@@ -222,7 +222,7 @@ fn resulting_faces(
 
 /// Caption after the edit, or `None` when it stays as it is.
 fn resulting_caption(patch: &MediaMetadataPatch, before: &TagMap) -> Option<String> {
-    if patch.added_captions.is_empty() && patch.exif_date_string.is_none() {
+    if patch.added_captions.is_empty() && !changes_date(patch) {
         return patch.caption.clone();
     }
     let (kept, mut caption) = match &patch.caption {
@@ -231,7 +231,7 @@ fn resulting_caption(patch: &MediaMetadataPatch, before: &TagMap) -> Option<Stri
             let mut photo = MediaMetadataDTO::default();
             describe(before, &mut photo);
             let kept = photo.caption.unwrap_or_default().trim().to_string();
-            let date = photo.capture_date_raw.filter(|_| patch.exif_date_string.is_some());
+            let date = photo.capture_date_raw.filter(|_| changes_date(patch));
             let caption = without_note(&kept, date.as_deref(), &patch.added_captions);
             (kept, caption)
         }
@@ -414,7 +414,13 @@ pub fn plan_patch(
         plan.insert(tag.to_string(), value);
     };
 
-    if let Some(date) = patch.exif_date_string.as_deref().map(str::trim) {
+    if patch.removes_date {
+        let in_exif = [DATE_EXIF, DATE_SUBSEC, DATE_OFFSET].into_iter().filter(|_| support.exif);
+        let in_iptc = [DATE_IPTC, TIME_IPTC].into_iter().filter(|_| support.iptc);
+        for tag in [DATE_XMP, DATE_XMP_EXIF].into_iter().chain(in_exif).chain(in_iptc) {
+            set(tag, TagValue::Absent);
+        }
+    } else if let Some(date) = patch.exif_date_string.as_deref().map(str::trim) {
         if !date.is_empty() {
             let (day, time) = split_exif_date(date)?;
             set(DATE_XMP, TagValue::Text(format!("{day} {time}")));

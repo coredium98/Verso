@@ -410,6 +410,12 @@ struct PhotoScreenTests {
             browser.select([a])
             try await until { panel.isEventPlaceKnown }
             #expect(panel.suggestions.date == nil)
+
+            // Refused by mistake: the message takes it back.
+            let controller = archive.controller
+            try await until { controller.model.notice == "Noted." && controller.model.noticeAction != nil }
+            controller.undo()
+            try await until { panel.proposedDate?.dateText == "1995-07-30" }
         }
     }
 
@@ -491,11 +497,15 @@ struct PhotoScreenTests {
             #expect(archive.controller.model.openPerson == "Rose")
             browser.select([photos[0].filePath])
             #expect(archive.controller.canRun(.changePerson))
-            let change = MediaMetadataPatch(personChange: PersonChange(from: "Rose", to: "Julie"))
-            await archive.inspector.editor.save(change, in: photos.map(\.filePath)) { $0.savedNotice($1) }
+            await archive.controller.changePerson("Rose", to: "Julie", in: browser.shownPaths)
             try await until { photos.allSatisfy { browser.photo($0.filePath)?.faceRegions.map(\.name) == ["Julie"] } }
             #expect(photos.allSatisfy { browser.photo($0.filePath)?.people == ["Julie"] })
-            try await until { browser.shownPaths.isEmpty }
+            #expect(archive.controller.model.openPerson == "Julie")
+            try await until { browser.shownPaths.count == 3 }
+
+            // It was Rose after all: the page follows.
+            archive.controller.undo()
+            try await until { archive.controller.model.openPerson == "Rose" && browser.shownPaths.count == 3 }
         }
     }
 

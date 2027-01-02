@@ -204,7 +204,8 @@ struct PhotoIndexerTests {
             let marie = try #require(try people().known.first)
             #expect(marie.personName == "Marie" && marie.photoCount == 2)
 
-            #expect(try core.dismissSuggestions([marie.tiles[0][0].dismissKey]) == 1)
+            let refused: [String: Int] = try core.call("dismissAISuggestions", ["keys": [marie.tiles[0][0].dismissKey]])
+            #expect(refused == ["dismissedCount": 1])
             #expect(try people().known.map(\.photoCount) == [1])
 
             let stats: Stats = try decode(core.indexStats(model: model))

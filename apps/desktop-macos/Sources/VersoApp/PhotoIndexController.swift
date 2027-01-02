@@ -156,12 +156,6 @@ final class PhotoIndexController {
         }
     }
 
-    func dismissSuggestions(_ keys: [String]) async throws -> Int {
-        let count = try await inBackground { try $0.dismissSuggestions(keys) }
-        dismissals.send(())
-        return count
-    }
-
     func stats() async throws -> CoreJSON {
         try await inBackground { try $0.indexStats(model: PhotoIndexer.model) }
     }

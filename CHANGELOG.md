@@ -2,6 +2,25 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.67.0] - 2027-01-02
+
+### Added
+
+- **An answer can be undone.** After "No" to a suggestion, "This Is Not …" or "Same Event", Verso says "Noted." with an Undo button. In the settings, **Suggest Them Again** brings back everything that was refused.
+- **The birth and the contact of a person can be corrected.** On the page of a person, **Birth and Contact…** shows what Verso knows. Choosing another contact also replaces the year that came from the wrong one.
+- **Folders that are always used can be forgotten.** The organization of a folder lists where new photos go by themselves, with a **Forget** button.
+
+### Fixed
+
+- **Erasing the date or the place of a photo removes it.** Before, the old one came back.
+- **One undo takes back an event as a whole**: the dates, the place, the album and the answer.
+- After Undo on a corrected name, the page of the person follows, instead of staying empty.
+- A year that is not possible stays on the screen with what to write, instead of disappearing.
+- The choices for new photos stay when a word of their names is ignored, and an unchecked "always" is forgotten.
+- The photo of a question stays on the screen while its date is being typed, and an event that is open does not close by itself.
+- On Windows, Verso asks before it forgets all the analyses, as on a Mac.
+- On Windows, a second click on "Split the scanned image" no longer starts the work twice.
+
 ## [1.66.0] - 2027-01-02
 
 ### Added

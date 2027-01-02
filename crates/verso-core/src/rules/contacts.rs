@@ -4,7 +4,7 @@ use super::{Problem, RuleBook};
 use crate::contacts::{find_birth, BirthChoice, Contact, FoundBirth, Relation};
 use crate::metadata::MediaMetadataDTO;
 use crate::naming::search_key;
-use crate::photo_index::people_in;
+use crate::photo_index::{people_in, PersonLife};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -77,6 +77,14 @@ impl BirthYears {
         let found = self.people.iter().map(|person| &person.name);
         found.chain(&self.unknown).map(|name| name.to_lowercase()).collect()
     }
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub(super) struct KnownPerson {
+    #[serde(flatten)]
+    life: PersonLife,
+    /// Who it is in the contacts, when the person said so.
+    contact: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -261,9 +269,23 @@ impl RuleBook {
     pub(super) fn link_contact(&self, link: ContactLink) {
         let key = link.name.trim().to_lowercase();
         self.update(|state| {
+            // The year of someone else leaves. One that the person wrote stays.
+            let is_from_contact = state.years_of_contacts().any(|(name, _)| *name == key);
+            state.change_years(|state| {
+                if is_from_contact {
+                    state.birth_years.remove(&key);
+                }
+            });
             state.contact_years.remove(&key);
             state.contact_names.insert(key, link.contact);
         });
+    }
+
+    /// What Verso knows of someone, to correct it.
+    pub(super) fn known_person(&self, name: &str) -> KnownPerson {
+        let key = name.trim().to_lowercase();
+        let (lives, contact) = self.read(|state| (state.lives(), state.contact_names.get(&key).cloned()));
+        KnownPerson { life: lives.of(name.trim(), &key), contact }
     }
 
     pub fn contact_list(&self) -> ContactList {

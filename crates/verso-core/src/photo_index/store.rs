@@ -15,7 +15,7 @@ use crate::system_media::text_lines;
 use crate::thumbnails::open_upright;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, Row};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -109,13 +109,22 @@ const EVENT_ANSWERS_TABLE: &str = "
     ) WITHOUT ROWID;
 ";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum EventAnswer {
     /// The photos of one event share a number.
     Confirmed(i64),
     Refused,
     /// Either of them: it was answered before Verso kept the difference.
     Unknown,
+}
+
+/// What was said of the event of a photo, before and after an answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EventAnswerChange {
+    pub path: String,
+    pub before: Option<EventAnswer>,
+    pub after: Option<EventAnswer>,
 }
 
 /// One version of a photo file. What is known about it is valid as long as it does not change.
@@ -651,14 +660,43 @@ impl PhotoIndex {
         })
     }
 
-    /// Remembers suggestions that must never come back. Returns how many were given.
-    pub fn dismiss(&self, keys: &[String]) -> Result<usize, String> {
+    /// The colors of this photo were corrected in a copy.
+    pub fn forget_color_cast(&self, path: &str) -> Result<(), String> {
+        self.dismiss(&[format!("color_cast:{path}")]).map(drop)
+    }
+
+    /// Remembers suggestions that must not come back. Returns the ones that were not refused before.
+    pub fn dismiss(&self, keys: &[String]) -> Result<Vec<String>, String> {
         let keys: Vec<&str> = keys.iter().map(|k| k.trim()).filter(|k| !k.is_empty()).collect();
         self.run(|connection| {
             let transaction = connection.transaction()?;
-            save_dismissals(&transaction, &keys)?;
+            let added = save_dismissals(&transaction, &keys)?;
             transaction.commit()?;
-            Ok(keys.len())
+            Ok(added)
+        })
+    }
+
+    /// Takes answers back, or gives them again.
+    pub fn change_answers(
+        &self,
+        added: &[String],
+        removed: &[String],
+        events: &[(String, Option<EventAnswer>)],
+    ) -> Result<(), String> {
+        self.run(|connection| {
+            let transaction = connection.transaction()?;
+            save_dismissals(&transaction, &added.iter().map(String::as_str).collect::<Vec<_>>())?;
+            for key in removed {
+                let (scope, path, detail) = split_dismissal(key);
+                transaction.execute(
+                    "DELETE FROM dismissals WHERE path = ?1 AND scope = ?2 AND detail = ?3",
+                    [path, scope, detail],
+                )?;
+            }
+            for (path, answer) in events {
+                save_event_answer(&transaction, path, *answer)?;
+            }
+            transaction.commit()
         })
     }
 
@@ -672,20 +710,20 @@ impl PhotoIndex {
     }
 
     /// Keeps what a person said of these photos: they are one event, or they are not. The last
-    /// answer of a photo replaces the others.
-    pub fn answer_event(&self, paths: &[String], is_same_event: bool) -> Result<(), String> {
+    /// answer of a photo replaces the others. Returns what changed.
+    pub fn answer_event(&self, paths: &[String], is_same_event: bool) -> Result<Vec<EventAnswerChange>, String> {
+        let known = self.event_answers()?;
         self.run(|connection| {
             let transaction = connection.transaction()?;
             let next = "SELECT COALESCE(MAX(event), 0) + 1 FROM event_answers";
             let next: i64 = transaction.query_row(next, [], |row| row.get(0))?;
-            let answer = if is_same_event { "confirmed" } else { "refused" };
+            let after = Some(if is_same_event { EventAnswer::Confirmed(next) } else { EventAnswer::Refused });
             for path in paths {
-                transaction.execute(
-                    "INSERT OR REPLACE INTO event_answers (path, answer, event) VALUES (?1, ?2, ?3)",
-                    params![path, answer, is_same_event.then_some(next)],
-                )?;
+                save_event_answer(&transaction, path, after)?;
             }
-            transaction.commit()
+            transaction.commit()?;
+            let change = |path: &String| EventAnswerChange { path: path.clone(), before: known.get(path).copied(), after };
+            Ok(paths.iter().map(change).collect())
         })
     }
 
@@ -1031,19 +1069,44 @@ fn save_setting(connection: &Connection, path: &str, setting: &Setting) -> rusql
     Ok(())
 }
 
-fn save_dismissals(connection: &Connection, keys: &[&str]) -> rusqlite::Result<()> {
+fn save_event_answer(
+    connection: &Connection,
+    path: &str,
+    answer: Option<EventAnswer>,
+) -> rusqlite::Result<()> {
+    let (word, event) = match answer {
+        None => {
+            connection.execute("DELETE FROM event_answers WHERE path = ?1", [path])?;
+            return Ok(());
+        }
+        Some(EventAnswer::Confirmed(event)) => ("confirmed", Some(event)),
+        Some(EventAnswer::Refused) => ("refused", None),
+        Some(EventAnswer::Unknown) => ("unknown", None),
+    };
+    connection.execute(
+        "INSERT OR REPLACE INTO event_answers (path, answer, event) VALUES (?1, ?2, ?3)",
+        params![path, word, event],
+    )?;
+    Ok(())
+}
+
+/// Returns the keys that were not there.
+fn save_dismissals(connection: &Connection, keys: &[&str]) -> rusqlite::Result<Vec<String>> {
     let mut statement = connection
         .prepare("INSERT OR IGNORE INTO dismissals (scope, path, detail) VALUES (?1, ?2, ?3)")?;
+    let mut added = Vec::new();
     for key in keys {
         let (scope, path, detail) = split_dismissal(key);
-        statement.execute([scope, path, detail])?;
+        if statement.execute([scope, path, detail])? > 0 {
+            added.push(key.to_string());
+        }
     }
-    Ok(())
+    Ok(added)
 }
 
 /// Splits `scope:path` or `scope:path:x:y…` into its scope, its path and the rest, so that the
 /// path can follow the photo. Joined again, the three parts give the same key.
-fn split_dismissal(key: &str) -> (&str, &str, &str) {
+pub(crate) fn split_dismissal(key: &str) -> (&str, &str, &str) {
     let Some(colon) = key.find(':') else {
         return ("", key, "");
     };

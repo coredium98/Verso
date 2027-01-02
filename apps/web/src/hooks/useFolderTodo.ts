@@ -49,9 +49,9 @@ export function useFolderTodo({
 
   /** Hides suggestions, also the next time the app opens. */
   const dismiss = useCallback(
-    async (keys: string[]) => {
+    async (keys: string[], completesLast = false) => {
       if (keys.length === 0) return;
-      await versoBridge.invoke("dismissAISuggestions", { keys });
+      await versoBridge.invoke("dismissAISuggestions", { keys, completesLast });
       await refresh();
     },
     [refresh],

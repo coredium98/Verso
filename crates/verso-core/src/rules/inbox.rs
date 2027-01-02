@@ -96,6 +96,11 @@ impl RuleBook {
         });
     }
 
+    /// The next photos with this name wait for the person again.
+    pub(super) fn forget_inbox_route(&self, rule_id: &str, keyword: &str) {
+        self.update_rule(rule_id, |rule| drop(rule.saved_inbox_routes.remove(keyword)));
+    }
+
     /// Moves the photos where the person decided, then numbers them there.
     pub fn sort_inbox(&self, rule_id: &str, decisions: &[InboxDecision]) {
         self.act(rule_id, |rule| {
@@ -129,10 +134,10 @@ impl RuleBook {
             }
             self.report_any(problem);
             let saved = &rule.saved_inbox_routes;
-            // Photos that leave once the top of the folder do not stay there by habit any more.
+            // An unchecked box forgets what was remembered before.
             let is_new = |(key, place): &(String, Option<String>)| match place {
                 Some(_) => !key.is_empty() && saved.get(key) != place.as_ref(),
-                None => saved.get(key).is_some_and(|saved| saved == TOP_OF_FOLDER),
+                None => saved.contains_key(key),
             };
             routes.retain(is_new);
             if !routes.is_empty() {

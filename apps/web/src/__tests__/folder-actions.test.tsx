@@ -27,6 +27,7 @@ const rule: FolderRuleDTO = {
   photoCount: 0,
   discoveredSubfolders: [],
   folderTree: [],
+  rememberedFolders: {},
 };
 const directRule: FolderRuleDTO = { ...rule, id: "rule-2", targetMode: "directFolder" };
 
@@ -71,6 +72,7 @@ describe("the actions of a folder", () => {
         onToggleInspector={noop}
         onAddFolder={noop}
         onUpdateRule={noop}
+        onForgetFolder={() => {}}
         onNumberExistingSubfolder={noop}
         onOpenRootInbox={noop}
         onCreateSubfolder={noop}

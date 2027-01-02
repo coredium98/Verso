@@ -6,14 +6,25 @@ struct PhotoSearchBar: View {
     let model: WindowModel
     let save: () -> Void
     let correctPerson: () -> Void
+    let years: (_ person: String) -> PersonYears
+    @State private var openYears: PersonYears?
 
     var body: some View {
         HStack(spacing: 8) {
-            // Many details scroll, rather than push the buttons out of the window.
-            ScrollView(.horizontal) { details }
-                .scrollIndicators(.never)
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .frame(minWidth: 120)
+            if model.openPerson != nil, browser.selection.isEmpty, !browser.search.isActive {
+                // Whole, or not at all: half a sentence helps nobody.
+                ViewThatFits(in: .horizontal) {
+                    Text(model.text.choosePhotosToCorrect).foregroundStyle(.secondary).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // Many details scroll, rather than push the buttons out of the window.
+                ScrollView(.horizontal) { details }
+                    .scrollIndicators(.never)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .frame(minWidth: 120)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { actions }.fixedSize()
                 Menu { actions } label: { Image(symbol: .ellipsis) }
@@ -28,14 +39,14 @@ struct PhotoSearchBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 7)
         .overlay(alignment: .bottom) { Divider() }
+        .popover(item: $openYears, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) { years in
+            PersonYearsView(years: years, text: model.text).readable()
+        }
     }
 
     private var details: some View {
         let text = model.text
         return HStack(spacing: 8) {
-            if model.openPerson != nil, browser.selection.isEmpty, !browser.search.isActive {
-                Text(text.choosePhotosToCorrect).foregroundStyle(.secondary)
-            }
             if let source = browser.source, let subfolder = source.relativePath, browser.search.hasWords {
                 Text(text.searchIn).foregroundStyle(.secondary)
                 Picker(text.searchIn, selection: scope) {
@@ -61,6 +72,9 @@ struct PhotoSearchBar: View {
         if let person = model.openPerson {
             let title = browser.selection.isEmpty ? model.text.changeNameEverywhere : model.text.isNot(person)
             Button(title, action: correctPerson).disabled(browser.shownPaths.isEmpty)
+            if browser.selection.isEmpty {
+                Button(model.text.birthAndContact) { openYears = years(person) }
+            }
         }
         if browser.isOtherSearch {
             Button(model.text.restoreSearch, action: browser.restoreSearch)

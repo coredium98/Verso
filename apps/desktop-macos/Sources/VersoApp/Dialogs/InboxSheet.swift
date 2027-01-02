@@ -92,7 +92,7 @@ final class InboxModel {
 
     var canMove: Bool { movedCount > 0 || changesHabits }
 
-    /// The names are then grouped without it, and the choices start again.
+    /// The names are then grouped without it. The groups that stay keep their choices.
     func ignore(_ prefix: String, _ isIgnored: Bool = true) async {
         let prefix = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prefix.isEmpty else { return }
@@ -100,7 +100,7 @@ final class InboxModel {
             let command = isIgnored ? "addIgnoredRootPrefix" : "removeIgnoredRootPrefix"
             let answer = try await daemon.change(command, ["ruleID": ruleID, "prefix": prefix])
             contents = try JSONDecoder().decode(Contents.self, from: Data(answer.text.utf8))
-            choices = Self.firstChoices(contents)
+            choices = Self.firstChoices(contents).merging(choices) { _, chosen in chosen }
         } catch {
             problem = error.localizedDescription
         }

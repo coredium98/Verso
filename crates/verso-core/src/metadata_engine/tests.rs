@@ -372,6 +372,46 @@ fn people_changes_keep_other_keywords_and_other_regions() {
 }
 
 #[test]
+fn a_date_and_a_place_are_taken_away_in_every_format() {
+    let space = Workspace::new();
+    let names = ["a.heic", "b.jpg", "c.png", "d.tif", "e.webp"];
+    let empty = || Some(String::new());
+    let erased = MediaMetadataPatch {
+        removes_date: true,
+        removes_position: true,
+        city: empty(),
+        state: empty(),
+        country: empty(),
+        sublocation: empty(),
+        ..Default::default()
+    };
+    let paths = names.map(|name| space.photo(name));
+    let describe = || {
+        let mut items: Vec<_> = paths
+            .iter()
+            .map(|path| crate::metadata::fast_media_summary(path, String::new()).unwrap())
+            .collect();
+        space.engine.describe(&mut items);
+        items
+    };
+    let edits = |patch: &MediaMetadataPatch| {
+        paths.each_ref().map(|path| MetadataEdit { path: path.clone(), patch: patch.clone() })
+    };
+    assert_success(&space.engine.apply(&edits(&full_patch()), "all"));
+    assert_success(&space.engine.apply(&edits(&erased), "erase"));
+    for item in describe() {
+        assert!(item.capture_date_raw.is_none() && item.gps.is_none(), "{}", item.filename);
+        assert!(item.place_names().is_empty(), "{}", item.filename);
+        assert_eq!(item.caption, full_patch().caption, "{}", item.filename);
+    }
+    assert_success(&space.engine.undo_latest(|_| false));
+    for item in describe() {
+        assert_eq!(item.capture_date_raw.as_deref(), Some("1964:07:12 12:00:00"), "{}", item.filename);
+        assert!(item.gps.is_some() && item.city.as_deref() == Some("Québec"), "{}", item.filename);
+    }
+}
+
+#[test]
 fn describing_photos_returns_what_was_written_in_every_format() {
     let space = Workspace::new();
     let names = ["a.heic", "b.jpg", "c.png", "d.tif", "e.webp"];

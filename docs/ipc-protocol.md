@@ -72,7 +72,10 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `summarizeFolder`          | `{ ruleID: string, relativeSubfolderPath: string \| null }`                                                     | `FolderSummaryDTO`                   |
 | `findFolderTodo`           | `{ ruleID: string, relativeSubfolderPath: string \| null, kept?: TodoKind[] }`                                  | `FolderTodoDTO`                      |
 | `estimatePhotoDate`        | `{ filePath: string }`                                                                                          | `DateEstimateDTO \| null`            |
-| `answerEvent`              | `{ filePaths: string[], isSameEvent: boolean }`                                                                 | `null`                               |
+| `answerEvent`              | `{ filePaths: string[], isSameEvent: boolean, completesLast?: boolean }`                                        | `null`                               |
+| `dismissAISuggestions`     | `{ keys: string[], completesLast?: boolean }`                                                                   | `{ dismissedCount: number }`         |
+| `restoreSuggestions`       | `{}`                                                                                                            | `AppSnapshot`                        |
+| `forgetInboxFolder`        | `{ ruleID: string, word: string }`                                                                              | `AppSnapshot`                        |
 | `findEventPlace`           | `{ filePaths: string[] }`                                                                                       | `EventPlaceDTO \| null`              |
 | `findSharedDetails`        | `{ groups: string[][] }`                                                                                        | `SharedDetailsDTO[]`                 |
 | `readDates`                | `{ texts: string[] }`                                                                                           | `(TypedDateDTO \| null)[]`           |
@@ -86,10 +89,11 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `setBirthYear`             | `{ name: string, year: number \| null }`                                                                        | `AppSnapshot`                        |
 | `setBirthYears`            | `{ people: { name: string, year: number }[] }`                                                                  | `AppSnapshot`                        |
 | `findBirthYears`           | `{ ruleID?: string, relativeSubfolderPath?: string \| null, names?: string[] }`                                 | `BirthYearsDTO`                      |
+| `getKnownPerson`           | `{ name: string }`                                                                                              | `KnownPersonDTO`                     |
 | `linkContact`              | `{ name: string, contact: string }`                                                                             | `AppSnapshot`                        |
 | `getKnownPeople`           | `{}`                                                                                                            | `string[]`                           |
 | `setDeathYear`             | `{ name: string, year: number \| null }`                                                                        | `AppSnapshot`                        |
-| `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                               | `AppSnapshot`                        |
+| `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO, completesLast?: boolean }`                      | `AppSnapshot`                        |
 | `renameAlbum`              | `{ albumID: string, name: string }`                                                                             | `AppSnapshot`                        |
 | `changeAlbumSearch`        | `{ albumID: string, search: AlbumSearchDTO }`                                                                   | `AppSnapshot`                        |
 | `removeAlbum`              | `{ albumID: string }`                                                                                           | `AppSnapshot`                        |

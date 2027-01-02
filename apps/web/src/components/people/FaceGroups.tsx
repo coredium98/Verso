@@ -111,7 +111,9 @@ export function FaceGroups({
       // The faces left out are someone else.
       const keys =
         personName === null ? [] : dismissKeys(faces.filter(({ id }) => !checkedIDs.has(id)));
-      if (keys.length > 0) await versoBridge.invoke("dismissAISuggestions", { keys });
+      if (keys.length > 0) {
+        await versoBridge.invoke("dismissAISuggestions", { keys, completesLast: true });
+      }
       close();
       const notice = personName === null ? t.peopleIdentifiedNotice : t.peopleConfirmedNotice;
       onBatchApplied(result, fill(notice, { name, count: result.updatedCount }));

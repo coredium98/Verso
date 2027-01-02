@@ -56,6 +56,7 @@ interface RuleWorkbenchProps {
   onToggleInspector: () => void;
   onAddFolder: () => void;
   onUpdateRule: (payload: UpdateRulePayload) => void;
+  onForgetFolder: (ruleID: string, word: string) => void;
   onFolderAction: (action: FolderActionID, rule: FolderRuleDTO) => void;
   onNumberExistingSubfolder: (ruleID: string, relativePath: string) => void;
   onOpenRootInbox: (ruleID: string) => void;
@@ -101,6 +102,7 @@ export function RuleWorkbench({
   onToggleInspector,
   onAddFolder,
   onUpdateRule,
+  onForgetFolder,
   onFolderAction,
   onNumberExistingSubfolder,
   onOpenRootInbox,
@@ -219,6 +221,7 @@ export function RuleWorkbench({
             open={openSettings}
             onOpenChange={setOpenSettings}
             onUpdateRule={onUpdateRule}
+            onForgetFolder={(word) => onForgetFolder(rule.id, word)}
           />
           {rule.targetMode === "subfolders" && (
             <SubfolderTable

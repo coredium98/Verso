@@ -65,6 +65,7 @@ final class FolderOverviewModel {
     @ObservationIgnored private var kept: [FolderTodo.Kind] = []
     /// The questions about a photo that the person already saw.
     private var passed: Set<String> = []
+    private var shownKey: KeyPhoto.ID?
     /// The photo that was just dated or located, while its event is on the screen.
     @ObservationIgnored private var checked: KeyPhoto?
     @ObservationIgnored private var isShown = false
@@ -73,6 +74,7 @@ final class FolderOverviewModel {
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var lastQuestion = 0
     @ObservationIgnored private var lastAnswer = 0
+    @ObservationIgnored private var working: Task<Void, Never>?
     @ObservationIgnored private var lastAnalysis = ContinuousClock.now
 
     init(daemon: DaemonController, browser: PhotoBrowser, inspector: PhotoInspector, text: @escaping () -> AppText) {
@@ -168,6 +170,7 @@ final class FolderOverviewModel {
         if let summary { self.summary = summary }
         if let todo {
             self.todo = todo
+            shownKey = keyPhoto?.id
             faces.show(todo.faces)
         }
     }
@@ -200,6 +203,9 @@ final class FolderOverviewModel {
     /// The event of a photo that was just dated was already seen: it is not asked about twice.
     var keyPhotos: [KeyPhoto] { (todo?.keyPhotos ?? []).filter { !passed.contains($0.id) } }
 
+    /// The one on the screen stays there when the list changes: the person can be typing its date.
+    var keyPhoto: KeyPhoto? { keyPhotos.first { $0.id == shownKey } ?? keyPhotos.first }
+
     var allRows: [FolderTodo.Row] {
         (todo?.rows ?? []).filter { $0.kind != .keyPhotos || !keyPhotos.isEmpty }
     }
@@ -219,9 +225,18 @@ final class FolderOverviewModel {
     private func run(_ work: @escaping () async throws -> Void) {
         guard !isWorking else { return }
         isWorking = true
-        Task {
+        working = Task {
             do { try await work() } catch { editor.fail(error) }
             isWorking = false
+        }
+    }
+
+    /// What a person typed is never dropped: it waits for the work before.
+    private func runNext(_ work: @escaping () async throws -> Void) {
+        guard isWorking, let working else { return run(work) }
+        Task {
+            await working.value
+            runNext(work)
         }
     }
 
@@ -231,8 +246,7 @@ final class FolderOverviewModel {
     func dismiss(_ keys: [String]) { run { [self] in try await hide(keys) } }
 
     private func hide(_ keys: [String]) async throws {
-        guard !keys.isEmpty else { return }
-        _ = try await daemon.photoIndex.dismissSuggestions(keys)
+        try await daemon.refuse(keys)
         await refresh()
     }
 
@@ -297,6 +311,11 @@ final class FolderOverviewModel {
         dismiss(["backup"])
     }
 
+    /// What Verso already knows of this person.
+    func life(of name: String) async -> PersonLife? {
+        try? await daemon.folders.ask("getKnownPerson", ["name": name])
+    }
+
     func contactSearch() -> NameSearch { NameSearch(exports: daemon.exports) { [] } }
 
     /// "Maman" is this contact: the year comes from there, now and when it is corrected.
@@ -317,7 +336,7 @@ final class FolderOverviewModel {
             let name: String
             let year: Int?
         }
-        run { [self] in
+        runNext { [self] in
             try await daemon.change(command, LifeYear(name: name, year: year))
             await refresh()
         }
@@ -366,6 +385,7 @@ final class FolderOverviewModel {
     func sheetClosed() {
         if let checked { passed.insert(checked.id) }
         checked = nil
+        shownKey = keyPhoto?.id
     }
 
     // MARK: - Events
@@ -387,7 +407,7 @@ final class FolderOverviewModel {
     func refuse(_ event: PhotoEvent) {
         run { [self] in
             sheet = nil
-            try await answerEvent(event.filePaths, isSameEvent: false)
+            try await answerEvent(event.filePaths, isSameEvent: false, completesLast: false)
         }
     }
 
@@ -395,6 +415,8 @@ final class FolderOverviewModel {
         struct NewAlbum: Encodable, Sendable {
             let name: String
             let filePaths: [String]
+            /// One undo takes back everything that this window did.
+            let completesLast: Bool
         }
         run { [self] in
             let completed = Set(choice.edits.flatMap(\.paths)).count
@@ -405,15 +427,18 @@ final class FolderOverviewModel {
             }
             // The album comes last: trying again after a failure never creates it twice.
             if let album = choice.album {
-                try await daemon.change("createAlbum", NewAlbum(name: album, filePaths: choice.paths))
+                let request = NewAlbum(name: album, filePaths: choice.paths, completesLast: !choice.edits.isEmpty)
+                try await daemon.change("createAlbum", request)
                 editor.say(text().albumCreated(album, photos: choice.paths.count, completed: completed))
             }
             sheet = nil
-            _ = try await daemon.photoIndex.dismissSuggestions(choice.withoutPlace.map(Self.placeKey))
+            var completesLast = !choice.edits.isEmpty || choice.album != nil
+            try await daemon.refuse(choice.withoutPlace.map(Self.placeKey), completesLast: completesLast)
+            completesLast = completesLast || !choice.withoutPlace.isEmpty
             if event.isConfirmed {
                 await refresh()
             } else {
-                try await answerEvent(choice.paths, isSameEvent: true)
+                try await answerEvent(choice.paths, isSameEvent: true, completesLast: completesLast)
             }
         }
     }
@@ -425,14 +450,14 @@ final class FolderOverviewModel {
     private static func placeKey(_ path: String) -> String { "pred_place:\(path)" }
 
     /// Keeps what the person said of these photos. They are not proposed as a group again.
-    private func answerEvent(_ paths: [String], isSameEvent: Bool) async throws {
+    private func answerEvent(_ paths: [String], isSameEvent: Bool, completesLast: Bool) async throws {
         struct Answer: Encodable, Sendable {
             let filePaths: [String]
             let isSameEvent: Bool
+            let completesLast: Bool
         }
-        let _: CoreNothing = try await daemon.folders.ask(
-            "answerEvent", Answer(filePaths: paths, isSameEvent: isSameEvent)
-        )
+        let answer = Answer(filePaths: paths, isSameEvent: isSameEvent, completesLast: completesLast)
+        try await daemon.change("answerEvent", answer)
         await refresh()
     }
 

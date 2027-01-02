@@ -13,6 +13,7 @@ import type {
 } from "../types/domain";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { BackupSettings } from "./BackupSettings";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ContactSettings } from "./ContactSettings";
 import { AccentColorPicker } from "./AccentColorPicker";
 import { DescriberSettings } from "./DescriberSettings";
@@ -56,6 +57,8 @@ interface SettingsModalProps {
   onToggleShowMenuBarExtra: (visible: boolean) => void;
   onToggleLaunchAtLogin: (enabled: boolean) => void;
   onContactsChanged: () => void;
+  /** Everything that was refused can be proposed again. */
+  onRestoreSuggestions: () => Promise<unknown>;
   onCheckUpdatesNow: () => void;
   onShowIntroduction: (page: IntroductionKind) => void;
   onClose: () => void;
@@ -74,14 +77,16 @@ export function SettingsModal({
   onToggleShowMenuBarExtra,
   onToggleLaunchAtLogin,
   onContactsChanged,
+  onRestoreSuggestions,
   onCheckUpdatesNow,
   onShowIntroduction,
   onClose,
 }: SettingsModalProps) {
   const [aiStats, setAiStats] = useState<VersoIndexStatsDTO | null>(null);
   const faceModelProblem = findFaceModelProblem(aiStats, t);
-  const { running, error, run } = useAction<"resetIndex" | "lock" | "inventory">();
+  const { running, error, run } = useAction<"resetIndex" | "suggestions" | "lock" | "inventory">();
   const [masterFilesLocked, setMasterFilesLocked] = useState(false);
+  const [isAskingReset, setIsAskingReset] = useState(false);
   const [inventoryExportMessage, setInventoryExportMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,8 +108,17 @@ export function SettingsModal({
     };
   }, []);
 
-  const resetAIIndex = () =>
-    run("resetIndex", async () => setAiStats(await versoBridge.invoke("clearAIIndex")));
+  const resetAIIndex = () => {
+    setIsAskingReset(false);
+    void run("resetIndex", async () => setAiStats(await versoBridge.invoke("clearAIIndex")));
+  };
+
+  /** The same undo takes it back. */
+  const restoreSuggestions = () =>
+    run("suggestions", async () => {
+      await onRestoreSuggestions();
+      setAiStats(await versoBridge.invoke("getAIIndexStats"));
+    });
 
   const toggleMasterLock = () =>
     run("lock", async () => {
@@ -330,11 +344,21 @@ export function SettingsModal({
             </div>
 
             <div className="settings-row settings-ai-actions-row">
+              {(aiStats?.dismissedSuggestionCount ?? 0) > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={running !== null}
+                  onClick={() => void restoreSuggestions()}
+                >
+                  {t.restoreSuggestionsAction}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary"
                 disabled={running === "resetIndex"}
-                onClick={() => void resetAIIndex()}
+                onClick={() => setIsAskingReset(true)}
                 data-testid="ai-reset-index-btn"
               >
                 <SfIcon name="arrow.clockwise" size={13} />
@@ -504,6 +528,16 @@ export function SettingsModal({
           </div>
         </section>
       </div>
+      {isAskingReset && (
+        <ConfirmDialog
+          title={t.resetAnalysisQuestion}
+          body={t.resetAnalysisNote}
+          cancelLabel={t.cancelAction}
+          confirmLabel={t.resetAnalysisConfirm}
+          onCancel={() => setIsAskingReset(false)}
+          onConfirm={resetAIIndex}
+        />
+      )}
     </Dialog>
   );
 }

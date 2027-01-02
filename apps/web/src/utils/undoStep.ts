@@ -19,6 +19,7 @@ export function undoStepLabel(step: ActionLabel | null, t: TranslationCatalog): 
     removeFromAlbum: t.undoStepRemoveFromAlbum,
     stopWatching: t.undoStepStopWatching,
     lifeYears: t.undoStepLifeYears,
+    answer: t.undoStepAnswer,
   };
   return labels[step];
 }

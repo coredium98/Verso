@@ -74,6 +74,7 @@ import type {
   WhitespaceIssueKind,
   StoryProgressDTO,
   ToldStoryDTO,
+  KnownPersonDTO,
 } from "../types/domain";
 
 export type BridgeCommandMap = {
@@ -199,6 +200,8 @@ export type BridgeCommandMap = {
     payload: { ruleID: string; prefix: string };
     result: RootInboxPreviewDTO;
   };
+  /** The next photos with this word in their name wait for the person again. */
+  forgetInboxFolder: { payload: { ruleID: string; word: string }; result: AppSnapshot };
   removeIgnoredRootPrefix: {
     payload: { ruleID: string; prefix: string };
     result: RootInboxPreviewDTO;
@@ -254,10 +257,13 @@ export type BridgeCommandMap = {
     payload: { ruleID: string; relativeSubfolderPath?: string | null; forceIndex?: boolean };
     result: PeopleAnalysisDTO;
   };
+  /** `completesLast`: part of the action just before, one undo takes both back. */
   dismissAISuggestions: {
-    payload: { keys: string[] };
+    payload: { keys: string[]; completesLast?: boolean };
     result: { dismissedCount: number };
   };
+  /** Everything that was refused can be proposed again. */
+  restoreSuggestions: { payload?: Record<string, never>; result: AppSnapshot };
   getAIIndexStats: {
     payload?: Record<string, never>;
     result: VersoIndexStatsDTO;
@@ -277,7 +283,10 @@ export type BridgeCommandMap = {
     result: SimilarPhotosResultDTO;
   };
   estimatePhotoDate: { payload: { filePath: string }; result: DateEstimateDTO | null };
-  answerEvent: { payload: { filePaths: string[]; isSameEvent: boolean }; result: null };
+  answerEvent: {
+    payload: { filePaths: string[]; isSameEvent: boolean; completesLast?: boolean };
+    result: null;
+  };
   findEventPlace: { payload: { filePaths: string[] }; result: EventPlaceDTO | null };
   /** One answer for each group. */
   findSharedDetails: { payload: { groups: string[][] }; result: SharedDetailsDTO[] };
@@ -296,7 +305,12 @@ export type BridgeCommandMap = {
     result: AppSnapshot;
   };
   createAlbum: {
-    payload: { name: string; filePaths?: string[]; search?: AlbumSearchDTO };
+    payload: {
+      name: string;
+      filePaths?: string[];
+      search?: AlbumSearchDTO;
+      completesLast?: boolean;
+    };
     result: AppSnapshot;
   };
   changeAlbumSearch: {
@@ -320,6 +334,7 @@ export type BridgeCommandMap = {
     };
     result: BirthYearsDTO;
   };
+  getKnownPerson: { payload: { name: string }; result: KnownPersonDTO };
   /** Under which name someone is in the contacts. */
   linkContact: { payload: { name: string; contact: string }; result: AppSnapshot };
   /** Everyone who is named in the watched folders. */
@@ -525,14 +540,16 @@ async function askHost(command: BridgeCommandName, payload: unknown): Promise<un
   return host.invoke("verso_ipc", { command, payload });
 }
 
-/** They change what is inside the photos, and answer without the state of the app. */
-const PHOTO_EDITS: ReadonlySet<BridgeCommandName> = new Set([
+/** They can be undone, and answer without the state of the app. */
+const UNDOABLE_ACTIONS: ReadonlySet<BridgeCommandName> = new Set([
   "applyMetadataBatch",
   "undoMetadataBatch",
   "approveFaceSuggestions",
   "rotateMediaLossless",
   "undoLatestAction",
   "redoLatestAction",
+  "dismissAISuggestions",
+  "answerEvent",
 ]);
 
 export class VersoBridgeClient {
@@ -571,7 +588,7 @@ export class VersoBridgeClient {
     payload?: BridgeCommandMap[K]["payload"],
   ): Promise<BridgeCommandMap[K]["result"]> {
     const result = (await askHost(command, payload ?? {})) as BridgeCommandMap[K]["result"];
-    if (PHOTO_EDITS.has(command)) void this.showNextSteps();
+    if (UNDOABLE_ACTIONS.has(command)) void this.showNextSteps();
     return result;
   }
 

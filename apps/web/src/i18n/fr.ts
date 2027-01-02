@@ -1021,4 +1021,22 @@ export const frCatalog: TranslationCatalog = {
   cameraNamesKeep: "Garder ces noms",
   cameraNamesRename: "Renommer {count} {count:photo|photos}",
   undoStepLifeYears: "Annuler la modification des années",
+  undoStepAnswer: "Annuler la réponse",
+  answerKeptNotice: "C’est noté.",
+  restoreSuggestionsAction: "Tout proposer à nouveau",
+  resetAnalysisQuestion: "Analyser de nouveau toutes les photos ?",
+  resetAnalysisNote:
+    "Verso oublie ce qu’il a trouvé, les événements confirmés et les suggestions ignorées. Vos photos ne changent pas.",
+  resetAnalysisConfirm: "Tout recommencer",
+  writeYearHint: "Écrivez quatre chiffres, de {first} à {last}.",
+  birthAndContactAction: "Naissance et contact…",
+  birthAndContactTitle: "Naissance et contact",
+  knownAsContact: "Dans les contacts : {contact}",
+  rememberedFoldersLabel: "Rangé automatiquement",
+  rememberedFoldersHint:
+    "Vous avez demandé à Verso de toujours mettre ces nouvelles photos au même endroit.",
+  photosNamedLabel: "Photos « {word} »",
+  staysAtTopLabel: "Restent où elles sont",
+  forgetFolderAction: "Oublier",
+  splittingScanNotice: "Recherche des photos sur cette image…",
 };

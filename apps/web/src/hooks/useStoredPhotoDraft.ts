@@ -51,23 +51,34 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
   const typedDate = useReadDate(date, language);
   const isDateTyped = date.trim().length > 0 && date.trim() !== stored.date;
   const isDateUnreadable = isDateTyped && typedDate === null;
+  const isDateErased = !date.trim() && stored.date !== "";
 
   const patch = useMemo(() => {
     // Saving the rest would lose this text.
     if (isDateUnreadable) return null;
     const changes: MediaMetadataPatchDTO = {};
-    if (isDateTyped) changes.dateText = date.trim();
+    // An erased field takes away what the photo says.
+    if (isDateTyped || isDateErased) changes.dateText = date.trim();
     if (chosenPlace) {
       Object.assign(changes, chosenPlacePatch(chosenPlace));
-    } else if (place.trim() && place.trim() !== stored.place) {
+    } else if (place.trim() !== stored.place) {
       changes.placeText = place.trim();
     }
     const names = splitNames(people);
-    // An erased field is saved too.
     if (names.join(", ") !== stored.people) changes.people = names;
     if (caption.trim() !== stored.caption.trim()) changes.caption = caption.trim();
     return Object.keys(changes).length > 0 ? changes : null;
-  }, [caption, chosenPlace, date, isDateTyped, isDateUnreadable, people, place, stored]);
+  }, [
+    caption,
+    chosenPlace,
+    date,
+    isDateErased,
+    isDateTyped,
+    isDateUnreadable,
+    people,
+    place,
+    stored,
+  ]);
 
   return {
     fields,

@@ -2,7 +2,9 @@
 //! watched folders.
 
 use super::model::{AppState, FolderRule, RecordKind};
+use super::problem::Problem;
 use super::timestamp::now;
+use super::answers::AnswersChange;
 use super::{iso_timestamp, lock, Album, RuleBook};
 use crate::photo_index::LifeYears;
 use crate::metadata_engine::FileOutcome;
@@ -30,6 +32,8 @@ pub enum ActionLabel {
     RemoveFromAlbum,
     StopWatching,
     LifeYears,
+    /// A suggestion was refused, or the photos of an event were confirmed.
+    Answer,
 }
 
 /// The next step back and the next step forward.
@@ -118,17 +122,29 @@ pub enum Changed {
     Album(Change<Album>),
     Folder(Box<Change<FolderRule>>),
     Years { births: Vec<YearChange>, deaths: Vec<YearChange> },
+    Answers(AnswersChange),
 }
 
-/// An action on the albums, on the list of watched folders, or on the years of the people.
+/// An action on the albums, on the list of watched folders, on the years of the people, or an answer
+/// to a suggestion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListChange {
     pub timestamp: String,
     pub label: ActionLabel,
     pub changed: Changed,
+    /// Part of the action just before: they are undone and done again together.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub completes_last: bool,
 }
 
 impl ListChange {
+    pub(super) fn answers_mut(&mut self) -> Option<&mut AnswersChange> {
+        match &mut self.changed {
+            Changed::Answers(change) => Some(change),
+            _ => None,
+        }
+    }
+
     pub(super) fn albums_mut(&mut self) -> impl Iterator<Item = &mut Album> {
         let albums = match &mut self.changed {
             Changed::Album(change) => [change.before.as_mut(), change.after.as_mut()],
@@ -147,9 +163,9 @@ impl ListChange {
 }
 
 impl AppState {
-    fn remember_change(&mut self, label: ActionLabel, changed: Changed) {
+    pub(super) fn remember_change(&mut self, label: ActionLabel, changed: Changed, completes_last: bool) {
         self.undone_lists.clear();
-        self.list_changes.push(ListChange { timestamp: now(), label, changed });
+        self.list_changes.push(ListChange { timestamp: now(), label, changed, completes_last });
         let extra = self.list_changes.len().saturating_sub(MAX_LIST_CHANGES);
         self.list_changes.drain(..extra);
     }
@@ -170,14 +186,14 @@ impl AppState {
         }
         let change = Change { position, before, after };
         change.replay(&mut self.albums, false, |album| &album.id);
-        self.remember_change(label, Changed::Album(change));
+        self.remember_change(label, Changed::Album(change), false);
     }
 
     pub(super) fn stop_watching(&mut self, id: &str) {
         let Some(position) = self.rules.iter().position(|rule| rule.id == id) else { return };
         let before = Some(self.rules.remove(position));
         let change = Box::new(Change { position, before, after: None });
-        self.remember_change(ActionLabel::StopWatching, Changed::Folder(change));
+        self.remember_change(ActionLabel::StopWatching, Changed::Folder(change), false);
     }
 
     /// Changes when people were born or died, in a way that can be undone.
@@ -187,13 +203,15 @@ impl AppState {
         let births = YearChange::between(&before.births, &self.birth_years);
         let deaths = YearChange::between(&before.deaths, &self.death_years);
         if !births.is_empty() || !deaths.is_empty() {
-            self.remember_change(ActionLabel::LifeYears, Changed::Years { births, deaths });
+            self.remember_change(ActionLabel::LifeYears, Changed::Years { births, deaths }, false);
         }
     }
 
-    fn replay_list(&mut self, is_undo: bool) {
+    /// Returns the answers to change in the analysis too.
+    fn replay_list(&mut self, is_undo: bool) -> Option<AnswersChange> {
         let source = if is_undo { &mut self.list_changes } else { &mut self.undone_lists };
-        let Some(action) = source.pop() else { return };
+        let action = source.pop()?;
+        let mut answers = None;
         match &action.changed {
             Changed::Album(change) => change.replay(&mut self.albums, is_undo, |album| &album.id),
             Changed::Folder(change) => change.replay(&mut self.rules, is_undo, |rule| &rule.id),
@@ -201,8 +219,10 @@ impl AppState {
                 YearChange::replay(births, &mut self.birth_years, is_undo);
                 YearChange::replay(deaths, &mut self.death_years, is_undo);
             }
+            Changed::Answers(change) => answers = Some(change.clone()),
         }
         if is_undo { &mut self.undone_lists } else { &mut self.list_changes }.push(action);
+        answers
     }
 }
 
@@ -221,6 +241,9 @@ impl RuleBook {
     /// reverts one action, in the right order.
     pub fn undo_latest(&self) -> Replayed {
         let _turn = lock(&self.replays);
+        while self.completes_last_action() {
+            self.undo_list_change();
+        }
         match self.next_undo() {
             None => Replayed::Nothing,
             Some(Kind::Names) => {
@@ -229,23 +252,57 @@ impl RuleBook {
             }
             Some(Kind::Photos) => Replayed::Photos(self.undo_metadata()),
             Some(Kind::Lists) => {
-                self.report(None);
-                let latest = |state: &AppState| state.list_changes.last().map(|c| c.timestamp.clone());
-                if let Some(timestamp) = self.read(latest) {
-                    self.library.forget_undone(|at| iso_timestamp(at as i64) < timestamp);
-                    self.update(|state| {
-                        state.forget_undone_before(&timestamp);
-                        state.replay_list(true);
-                    });
-                }
+                self.undo_list_change();
                 Replayed::State
             }
         }
     }
 
+    fn undo_list_change(&self) {
+        self.report(None);
+        let latest = |state: &AppState| state.list_changes.last().map(|c| c.timestamp.clone());
+        let Some(timestamp) = self.read(latest) else { return };
+        self.library.forget_undone(|at| iso_timestamp(at as i64) < timestamp);
+        let answers = self.update(|state| {
+            state.forget_undone_before(&timestamp);
+            state.replay_list(true)
+        });
+        self.show_answers(answers, true);
+    }
+
+    fn redo_list_change(&self) {
+        self.report(None);
+        let answers = self.update(|state| state.replay_list(false));
+        self.show_answers(answers, false);
+    }
+
+    /// The analysis keeps the answers: what was refused is proposed again, or no longer.
+    fn show_answers(&self, answers: Option<AnswersChange>, is_undo: bool) {
+        let failure = answers.and_then(|answers| self.replay_answers(&answers, is_undo).err());
+        self.report_any(failure.map(|detail| Problem::NotSaved { detail }));
+    }
+
+    /// True when the latest change is a part of the action before it.
+    fn completes_last_action(&self) -> bool {
+        let action = self.latest_step();
+        self.read(|state| {
+            let last = state.list_changes.last().filter(|change| change.completes_last);
+            last.is_some_and(|last| action.is_none_or(|(at, _)| last.timestamp >= at))
+        })
+    }
+
     /// Does again the action that was undone last.
     pub fn redo_latest(&self) -> Replayed {
         let _turn = lock(&self.replays);
+        let replayed = self.redo_action();
+        let is_part = |state: &AppState| state.undone_lists.last().is_some_and(|change| change.completes_last);
+        while self.next_redo() == Some(Kind::Lists) && self.read(is_part) {
+            self.redo_list_change();
+        }
+        replayed
+    }
+
+    fn redo_action(&self) -> Replayed {
         match self.next_redo() {
             None => Replayed::Nothing,
             Some(Kind::Names) => {
@@ -254,8 +311,7 @@ impl RuleBook {
             }
             Some(Kind::Photos) => Replayed::Photos(self.redo_metadata()),
             Some(Kind::Lists) => {
-                self.report(None);
-                self.update(|state| state.replay_list(false));
+                self.redo_list_change();
                 Replayed::State
             }
         }
@@ -269,10 +325,11 @@ impl RuleBook {
         let edited = self.library.latest_action_at().map(|at| (iso_timestamp(at as i64), Kind::Photos));
         let (name, renamed, listed) = self.read(|state| {
             let record = state.recent_activity.first();
+            let mut actions = state.list_changes.iter().filter(|change| !change.completes_last);
             (
                 record.and_then(|record| record.batch_id.clone()),
                 record.map(|record| (record.timestamp.clone(), Kind::Names)),
-                state.list_changes.last().map(|change| (change.timestamp.clone(), Kind::Lists)),
+                actions.next_back().map(|change| (change.timestamp.clone(), Kind::Lists)),
             )
         });
         // The details that copies left in the photo that stayed are undone with their departure.
@@ -310,7 +367,7 @@ impl RuleBook {
             Kind::Photos => ActionLabel::Details,
             Kind::Lists => self.read(|state| {
                 let changes = if is_undo { &state.list_changes } else { &state.undone_lists };
-                changes.last().map_or(ActionLabel::AddToAlbum, |change| change.label)
+                changes.iter().rfind(|change| !change.completes_last).map_or(ActionLabel::AddToAlbum, |change| change.label)
             }),
             Kind::Names => self.read(|state| {
                 let undone = || state.undone.last().and_then(|action| action.first());
