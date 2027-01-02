@@ -116,6 +116,14 @@ final class OrganizeModel {
         }
     }
 
+    /// Off for the whole folder, the choices of the subfolders wait.
+    var numbersNewPhotos: Bool { folder?.settings.isEnabled == true }
+
+    /// The name that the next photo gets, if it gets one.
+    func nextName(in subfolder: NamingRules.Subfolder) -> String? {
+        numbersNewPhotos && !subfolder.own.isPaused ? subfolder.nextSequencePreview : nil
+    }
+
     // MARK: - Settings
 
     func change(_ edit: (inout NamingRules.Settings) -> Void) {

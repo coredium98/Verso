@@ -327,7 +327,7 @@ extension AppText {
     func cameraNames(_ photos: Int) -> String {
         count(photos, ("# Photo Has the Name of a Camera", "# Photos Have the Name of a Camera"), ("# photo a un nom d’appareil", "# photos ont un nom d’appareil"))
     }
-    var cameraNamesDetail: String { text("They can get the name of their folder.", "Elles peuvent prendre le nom de leur dossier.") }
+    var cameraNamesDetail: String { text("The name of the folder can replace it.", "Le nom du dossier peut le remplacer.") }
     func renamePhotos(_ number: Int) -> String { count(number, ("Rename # Photo", "Rename # Photos"), ("Renommer # photo", "Renommer # photos")) }
     var keepTheseNames: String { text("Keep These Names", "Garder ces noms") }
     func turn(_ degrees: Int) -> String {

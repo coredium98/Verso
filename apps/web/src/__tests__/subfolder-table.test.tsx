@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SubfolderTable } from "../components/SubfolderTable";
@@ -200,7 +200,8 @@ describe("SubfolderTable lot prefix interaction (real stateful execution)", () =
     expect(screen.getByText("DEF/Archive")).toBeTruthy();
 
     fireEvent.change(searchInput, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: frCatalog.filterPaused }));
+    const filters = within(screen.getByRole("group", { name: frCatalog.subfoldersTitle }));
+    fireEvent.click(filters.getByRole("button", { name: frCatalog.filterPaused }));
 
     expect(screen.queryByText("ABC/Prints")).toBeNull();
     expect(screen.getByText("DEF/Archive")).toBeTruthy();

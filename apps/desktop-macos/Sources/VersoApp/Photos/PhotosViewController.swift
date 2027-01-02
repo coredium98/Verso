@@ -128,9 +128,10 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         }
     }
 
-    /// The texts have another size.
-    func showTextSize() {
+    /// The texts have another size or another language.
+    func showTexts() {
         guard isViewLoaded else { return }
+        showOptions()
         showPhotos()
         large.update()
     }

@@ -27,6 +27,12 @@ struct PhotoScreenTests {
             // A click on the heading sends this.
             list.sortDescriptors = [NSSortDescriptor(key: "name", ascending: false)]
             try await until { archive.names == ["scan 10.jpg", "scan 9.jpg", "1.jpg"] }
+
+            @MainActor func headings() -> [String] { list.tableColumns.prefix(3).map(\.title) }
+            await archive.daemon.folders.change("setLanguage", ["language": "fr"])
+            #expect(headings() == ["Nom", "Date", "Lieu"])
+            await archive.daemon.folders.change("setLanguage", ["language": "en"])
+            #expect(headings() == ["Name", "Date", "Place"])
         }
     }
 

@@ -40,6 +40,12 @@ struct OrganizeTests {
             #expect(subfolder(organize, "C")?.nextSequencePreview == "Lake-3")
             try await until { find(NSTableView.self, in: controller.window?.contentView?.superview) != nil }
 
+            // Nothing gets a number before the person asks.
+            let lake = try #require(subfolder(organize, "C"))
+            #expect(organize.nextName(in: lake) == nil)
+            organize.change { $0.isEnabled = true }
+            #expect(organize.nextName(in: lake) == "Lake-3")
+
             organize.search = "lak"
             #expect(organize.shown.map(\.relativePath) == ["C"])
             organize.search = ""

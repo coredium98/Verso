@@ -70,6 +70,7 @@ final class PhotoList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             guard let sort = PhotoSort(rawValue: column.identifier.rawValue) else { continue }
             column.title = sort.title(text)
         }
+        table.headerView?.needsDisplay = true
         table.setAccessibilityLabel(text.photos)
         let order = NSSortDescriptor(key: browser.sort.rawValue, ascending: !browser.isDescending)
         guard table.sortDescriptors.first != order else { return }

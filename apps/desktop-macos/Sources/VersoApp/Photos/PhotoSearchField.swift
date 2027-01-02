@@ -54,8 +54,10 @@ extension PhotoSearchField: NSTextSuggestionsDelegate {
         provideUpdatedSuggestions respond: @escaping (NSSuggestionItemResponse<SearchSuggestion>) -> Void
     ) {
         let text = textField.stringValue
-        Task {
-            let found = findsSubfolders || text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : await browser.suggestions(for: text)
+        let hasNone = findsSubfolders || text.trimmingCharacters(in: .whitespaces).isEmpty
+        // The answer can come after the window is gone.
+        Task { [browser] in
+            let found = hasNone ? [] : await browser.suggestions(for: text)
             guard textField.stringValue == text else { return }
             respond(NSSuggestionItemResponse(items: found.map { suggestion in
                 var item = NSSuggestionItem(representedValue: suggestion, title: suggestion.label)

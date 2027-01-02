@@ -575,14 +575,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func showState() {
         model.isWatchingPaused = daemon.folders.state.isGloballyPaused
         model.analysis = daemon.photoIndex.progress
-        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) { content?.photos.showTextSize() }
+        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) { content?.photos.showTexts() }
         let text = AppText(language: daemon.language)
         if model.text != text {
             model.text = text
+            content?.photos.showTexts()
             if window != nil {
                 window?.toolbar = toolbar.make()
                 toolbar.update(window?.toolbar)
-                content?.photos.showOptions()
             }
         }
     }

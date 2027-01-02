@@ -17,7 +17,7 @@ extension AppText {
         switch filter {
         case .all: text("All", "Tous")
         case .custom: text("Customized", "Personnalisés")
-        case .paused: text("Paused", "En pause")
+        case .paused: text("Names Kept", "Noms gardés")
         }
     }
     var subfoldersShown: String { text("Subfolders to show", "Sous-dossiers à afficher") }
@@ -43,8 +43,8 @@ extension AppText {
     var showUnnumbered: String { text("Show These Photos", "Afficher ces photos") }
     var showPhotos: String { text("Show Photos", "Afficher les photos") }
     var copyPath: String { text("Copy Path", "Copier le chemin") }
-    var pauseSubfolder: String { text("Pause", "Mettre en pause") }
-    var resumeSubfolder: String { text("Resume", "Reprendre") }
+    var pauseSubfolder: String { text("Stop Numbering New Photos", "Ne plus numéroter les nouvelles photos") }
+    var resumeSubfolder: String { text("Number New Photos", "Numéroter les nouvelles photos") }
     var cleanSpaces: String { text("Clean Up Spaces…", "Nettoyer les espaces…") }
     var numberFiles: String { text("Number the Files…", "Numéroter les fichiers…") }
     func numberFiles(_ number: Int) -> String {
@@ -99,16 +99,8 @@ extension AppText {
         }
     }
     var separator: String { text("Before the number", "Avant le numéro") }
-    func separatorName(_ separator: String) -> String {
-        let name = switch separator {
-        case "-": text("Hyphen", "Tiret")
-        case "_": text("Underscore", "Trait de soulignement")
-        case ".": text("Period", "Point")
-        case " ": text("Space", "Espace")
-        default: separator
-        }
-        return "\(name) (\(text("Name", "Nom"))\(separator)1)"
-    }
+    /// An example says more than the name of the sign.
+    func separatorName(_ separator: String) -> String { "\(text("Name", "Nom"))\(separator)1" }
     var digits: String { text("Digits", "Chiffres") }
     var fileKinds: String { text("Files", "Fichiers") }
     func title(_ files: NamingRules.Files) -> String {

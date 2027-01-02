@@ -101,7 +101,7 @@ private struct SubfolderSection: View {
                 Text(text.earlierNames(subfolder.earlierPrefixes)).textStyle(.callout).foregroundStyle(.secondary)
             }
             LabeledContent(text.nextName) {
-                Text(subfolder.nextSequencePreview).textSelection(.enabled)
+                Text(organize.nextName(in: subfolder) ?? "—").textSelection(.enabled)
             }
             Picker(text.numbers, selection: own(\.counterScopeOverride)) {
                 Text(text.sameAsFolder).tag(NamingRules.Counter?.none)
@@ -112,6 +112,7 @@ private struct SubfolderSection: View {
             Toggle(text.numberNewPhotos, isOn: Binding { !subfolder.own.isPaused } set: { isOn in
                 organize.change(subfolder.id) { $0.isPaused = !isOn }
             })
+            .disabled(!organize.numbersNewPhotos)
             if subfolder.unnumberedFileCount > 0 {
                 Button(text.numberFiles(subfolder.unnumberedFileCount)) { actions.run(.numberExisting, subfolder.id) }
             }
