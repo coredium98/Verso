@@ -202,6 +202,8 @@ Verso never asks for what it knows. When you add a question, follow these rules:
 
 - Look in every watched folder (`photos_of_every_folder`), not only in the open one. Faces, names and birth years do.
 - Keep a refusal with `dismissAISuggestions`, in the core, so that both apps know it the next time they open.
+- What the person asked Verso to make is an answer too: a restored or cropped copy is not one too many (`scans.rs`), and a photo that has its restored copy is not faded anymore.
+- Photos that look the same are kept together with `look_alike:<path>`. The group comes back when one of its photos was not in it before.
 - A name in the list of people counts even when no face has it: `people.rs` does not ask about the only face that is left.
 - Another spelling of a name (`search_key`) is the same person.
 - After a command that changes an answer, send the snapshot, so that every open screen asks again.

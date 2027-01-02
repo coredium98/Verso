@@ -328,6 +328,7 @@ export interface TranslationCatalog {
   settingsUpdateErrorLabel: string;
   settingsAutoCheckLabel: string;
   updateAvailableBanner: string;
+  updateSkipAction: string;
   updateDownloadAction: string;
   settingsShortcutsSection: string;
   shortcutSearch: string;
@@ -384,6 +385,7 @@ export interface TranslationCatalog {
   rotateRightTooltip: string;
   overviewDuplicatesHeading: string;
   overviewDuplicateMasterBadge: string;
+  duplicatesKeepAllAction: string;
   duplicatesMergeAction: string;
   duplicatesMergeAllAction: string;
   duplicatesMergeTitle: string;

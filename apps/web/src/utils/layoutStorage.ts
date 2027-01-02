@@ -10,6 +10,11 @@ export type LayoutKey =
   | "viewMode"
   | "photoSort"
   | "tileSize"
+  /** A version that the person does not want to hear about again. */
+  | "skippedVersion"
+  | "exportFormat"
+  | "exportSize"
+  | "exportDatesFiles"
   /** Before 1.45, the texts that were not saved. The core keeps them now. */
   | "photoDrafts";
 

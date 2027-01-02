@@ -70,6 +70,13 @@ struct PrintingTests {
             let pages = try printed(archive, perPage: 1)
             let size = try #require(pages.page(at: 0)).bounds(for: .mediaBox).size
             #expect(size.width > size.height, "Most of the photos are wide")
+            let unread = archive.browser.shownPaths.compactMap(archive.browser.photo).map { photo in
+                var photo = photo
+                (photo.pixelWidth, photo.pixelHeight) = (nil, nil)
+                return photo
+            }
+            let early = PhotoPrinting.operation(for: unread, text: AppText(language: "en"), info: NSPrintInfo())
+            #expect(early.printInfo.orientation == .landscape, "Also before the list knows their size")
             // Two share the long side of this page, so each place is high.
             let pair = try inked(printed(archive, perPage: 2), page: 0)
             #expect(pair.height > 480, "\(pair)")

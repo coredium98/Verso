@@ -380,8 +380,12 @@ private struct DuplicatesSection: View {
                 ForEach(showsAll ? groups : Array(groups.prefix(Self.most))) { group in
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(group.members, content: member)
-                        Button(text.mergeCopies) { overview.sheet = .duplicates([group]) }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        HStack {
+                            Button(text.keepAll) { overview.keepAll(group) }.buttonStyle(.borderless)
+                            Button(text.mergeCopies) { overview.sheet = .duplicates([group]) }
+                        }
+                        .disabled(overview.isBusy)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 if !showsAll, groups.count > Self.most {

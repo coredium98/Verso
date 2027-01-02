@@ -30,8 +30,8 @@ pub use printed_dates::{
     PrintedDatesTrust, PrintedDay,
 };
 pub use scans::{
-    analyze_scans, scan_insights, find_similar_photos, DuplicateGroup, DuplicateMember, ScanAnalysis, ScanInsight,
-    SimilarPhoto, SimilarPhotos,
+    analyze_scans, find_similar_photos, look_alike_key, scan_insights, DuplicateGroup, DuplicateMember, ScanAnalysis,
+    ScanInsight, SimilarPhoto, SimilarPhotos,
 };
 pub use season::SeasonSign;
 pub use setting::{Setting, SettingModel, SettingReading};

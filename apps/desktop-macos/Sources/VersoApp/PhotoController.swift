@@ -214,7 +214,10 @@ final class PhotoController {
     func saveRestoredCopy(of path: String, strength: Double) async throws -> SaveRestoredCopyResultDTO {
         try await finishing {
             try await Task.detached(priority: .userInitiated) { [core] in
-                try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength, core: core)
+                let copy = try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength, core: core)
+                // It has its copy: it is not offered again. The copy matters more than this.
+                _ = try? core.dismissSuggestions(["color_cast:\(path)"])
+                return copy
             }.value
         }
     }

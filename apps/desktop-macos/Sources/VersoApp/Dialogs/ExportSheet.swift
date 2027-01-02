@@ -3,8 +3,7 @@ import VersoMetadata
 
 /// Makes copies of some photos, in a folder that the person chooses.
 struct ExportSheet: View {
-    /// The longest sides to choose from. `nil` keeps the size of the photo.
-    private static let sizes: [Int?] = [nil, 3840, 2048]
+    private static let sizes = [0, 3840, 2048]
 
     let paths: [String]
     let exports: ExportController
@@ -12,7 +11,10 @@ struct ExportSheet: View {
     /// The second value is true when the person stopped it.
     let done: (PhotoExportResult, Bool) -> Void
     let close: () -> Void
-    @State private var options = PhotoExportOptions()
+    /// The choices of the last time. `0` keeps the size of the photo.
+    @AppStorage("ExportFormat") private var format = PhotoExportOptions.Format.jpeg
+    @AppStorage("ExportLongestSide") private var longestSide = 0
+    @AppStorage("ExportDatesFiles") private var datesFiles = true
     @State private var doneCount: Int?
     @State private var work: Task<Void, Never>?
 
@@ -20,14 +22,14 @@ struct ExportSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    Picker(text.format, selection: $options.format) {
+                    Picker(text.format, selection: $format) {
                         ForEach(PhotoExportOptions.Format.allCases, id: \.self) { Text(text.title($0)) }
                     }
-                    Picker(text.largestSize, selection: $options.longestSide) {
-                        ForEach(Self.sizes, id: \.self) { Text(text.exportSize($0)) }
+                    Picker(text.largestSize, selection: $longestSide) {
+                        ForEach(Self.sizes, id: \.self) { Text(text.exportSize($0 == 0 ? nil : $0)) }
                     }
-                    .disabled(options.format == .original)
-                    Toggle(isOn: $options.datesFiles) {
+                    .disabled(format == .original)
+                    Toggle(isOn: $datesFiles) {
                         Text(text.dateFiles)
                         Text(text.dateFilesNote)
                     }
@@ -62,9 +64,9 @@ struct ExportSheet: View {
         Task {
             guard let folder = await exports.chooseExportFolder() else { return }
             doneCount = 0
-            var options = options
-            if options.format == .original { options.longestSide = nil }
-            work = Task { [options] in
+            let size = format == .original || longestSide == 0 ? nil : longestSide
+            let options = PhotoExportOptions(format: format, longestSide: size, datesFiles: datesFiles)
+            work = Task {
                 let result = await exports.exportPhotos(paths, to: folder, options: options) { count in
                     Task { @MainActor in doneCount = max(doneCount ?? 0, count) }
                 }

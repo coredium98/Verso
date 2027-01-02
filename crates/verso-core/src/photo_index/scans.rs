@@ -94,7 +94,7 @@ pub fn analyze_scans(
     let scanned = scanned(&photos, &scans);
     Ok(ScanAnalysis {
         insights: insights_of(&photos, &scans, &dismissed, choices),
-        duplicate_groups: find_duplicates(&scanned),
+        duplicate_groups: find_duplicates(&scanned, &dismissed),
     })
 }
 
@@ -176,9 +176,34 @@ fn story(scan: &PhotoScan) -> Option<&str> {
     (!text.is_empty()).then_some(text)
 }
 
-fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<DuplicateGroup> {
+/// What to dismiss when the person keeps photos that look the same.
+pub fn look_alike_key(path: &str) -> String {
+    format!("look_alike:{path}")
+}
+
+fn without_extension(path: &str) -> &str {
+    path.rsplit_once('.').map_or(path, |(stem, _)| stem)
+}
+
+/// The photo that Verso made this copy from, without its extension.
+fn original_of_copy(path: &str) -> Option<&str> {
+    let stem = without_extension(path);
+    ["_restored", "_cropped"].iter().filter_map(|mark| stem.rfind(mark)).max().map(|at| &stem[..at])
+}
+
+/// Files that show the same picture. Those that the person keeps only come back with a new one, and
+/// a copy that the person asked Verso to make is not one too many.
+fn find_duplicates(
+    scanned: &[(&MediaMetadataDTO, &PhotoScan)],
+    dismissed: &HashSet<String>,
+) -> Vec<DuplicateGroup> {
+    let originals: HashSet<&str> =
+        scanned.iter().map(|(photo, _)| without_extension(&photo.file_path)).collect();
+    let is_own_copy =
+        |path: &str| original_of_copy(path).is_some_and(|original| originals.contains(original));
     let hashed: Vec<(&MediaMetadataDTO, &PhotoScan, u64)> = scanned
         .iter()
+        .filter(|(photo, _)| !is_own_copy(&photo.file_path))
         .filter_map(|&(photo, scan)| Some((photo, scan, scan.dhash?)))
         .collect();
     let hashes: Vec<u64> = hashed.iter().map(|&(_, _, hash)| hash).collect();
@@ -213,6 +238,8 @@ fn find_duplicates(scanned: &[(&MediaMetadataDTO, &PhotoScan)]) -> Vec<Duplicate
             }
         })
         .collect();
+    let is_kept = |photo: &DuplicateMember| dismissed.contains(&look_alike_key(&photo.file_path));
+    groups.retain(|group| !group.members.iter().all(is_kept));
     groups.sort_by_key(|group| (group.hamming_distance, Reverse(group.members.len())));
     groups
 }
@@ -383,6 +410,41 @@ mod tests {
         assert!(members[0].is_sharpest && !members[1].is_sharpest);
         let json = serde_json::to_value(&found).unwrap();
         assert_eq!(json["duplicateGroups"][0]["groupID"], "dup-/album/sharp.jpg");
+    }
+
+    #[test]
+    fn photos_that_the_person_keeps_only_come_back_with_a_new_one() {
+        let test = TestIndex::new();
+        let groups = |paths: &[&str]| {
+            for path in paths {
+                test.save(path, PhotoScan { dhash: Some(0x0102_0304), ..Default::default() }, Vec::new());
+            }
+            let photos: Vec<_> = paths.iter().map(|path| photo(path)).collect();
+            analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap().duplicate_groups.len()
+        };
+        assert_eq!(groups(&["/album/a.jpg", "/album/b.jpg"]), 1);
+        test.index.dismiss(&[look_alike_key("/album/a.jpg"), look_alike_key("/album/b.jpg")]).unwrap();
+        assert_eq!(groups(&["/album/a.jpg", "/album/b.jpg"]), 0);
+        assert_eq!(groups(&["/album/a.jpg", "/album/b.jpg", "/album/c.jpg"]), 1);
+    }
+
+    #[test]
+    fn a_copy_made_by_verso_is_not_one_too_many() {
+        let test = TestIndex::new();
+        let names = |paths: &[&str]| -> Vec<Vec<String>> {
+            for path in paths {
+                test.save(path, PhotoScan { dhash: Some(0x0102_0304), ..Default::default() }, Vec::new());
+            }
+            let photos: Vec<_> = paths.iter().map(|path| photo(path)).collect();
+            let found = analyze_scans(&test.index, &photos, &PrintedDatesChoices::new()).unwrap();
+            found.duplicate_groups.into_iter().map(|group| group.members.into_iter().map(|m| m.filename).collect()).collect()
+        };
+        assert!(names(&["/album/a.tif", "/album/a_restored.jpg", "/album/a_restored_2.jpg", "/album/a_cropped (2).jpg"]).is_empty());
+        // Without its original, or in another folder, it is a photo like the others.
+        assert_eq!(names(&["/album/b_restored.jpg", "/album/c.jpg"])[0].len(), 2);
+        assert_eq!(names(&["/album/a.tif", "/other/a_restored.jpg"])[0].len(), 2);
+        // The real copies are still found.
+        assert_eq!(names(&["/album/a.tif", "/album/a_restored.jpg", "/album/a copy.tif"])[0].len(), 2);
     }
 
     #[test]

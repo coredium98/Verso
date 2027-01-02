@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// How the copies are made.
 public struct PhotoExportOptions: Equatable, Sendable {
-    public enum Format: CaseIterable, Sendable {
+    public enum Format: String, CaseIterable, Sendable {
         case jpeg
         case heic
         /// The same file, without any conversion.

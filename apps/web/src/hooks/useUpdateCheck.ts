@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { checkForVersoUpdate, type UpdateCheckResult } from "../utils/updateChecker";
+import { readLayout, saveLayout } from "../utils/layoutStorage";
 import { useChange } from "./useScopedState";
 
 /** Looks for a new version: when the app opens if the person wants it, and on request. */
 export function useUpdateCheck(checksAtLaunch: boolean) {
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
   const [isChecking, setIsChecking] = useState(checksAtLaunch);
-  const [isBannerDismissed, setIsBannerDismissed] = useState(false);
+  const [skipped, setSkipped] = useState(() => readLayout("skippedVersion"));
 
   const lookForUpdate = useCallback(async () => {
     try {
       const latest = await checkForVersoUpdate();
       setResult(latest);
-      if (latest.status === "update_available") setIsBannerDismissed(false);
       return latest;
     } finally {
       setIsChecking(false);
@@ -37,8 +37,13 @@ export function useUpdateCheck(checksAtLaunch: boolean) {
     result,
     isChecking,
     isAvailable,
-    showsBanner: isAvailable && !isBannerDismissed,
-    dismissBanner: () => setIsBannerDismissed(true),
+    /** The settings still offer a version that was skipped. */
+    showsBanner: isAvailable && result.latestVersion !== skipped,
+    skipVersion: () => {
+      const version = result?.latestVersion ?? null;
+      saveLayout("skippedVersion", version);
+      setSkipped(version);
+    },
     check,
   };
 }

@@ -341,7 +341,7 @@ export function App() {
         canUndo={Boolean(snapshot?.steps.undo)}
         onDismissError={() => void dismissError()}
         onDismissNotice={() => setNotice(null)}
-        onDismissUpdate={updates.dismissBanner}
+        onDismissUpdate={updates.skipVersion}
         onUndo={() => void undoLatestAction()}
       />
 
