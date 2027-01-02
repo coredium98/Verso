@@ -225,6 +225,19 @@ struct PhotoScreenTests {
             #expect(panel.typedDate == "July 1978")
             panel.discard()
             #expect(panel.fields.isEmpty)
+
+            // Each field is saved when it is left. The next photo takes both.
+            browser.select([a])
+            panel.typedDate = "August 1979"
+            await panel.finishSaving()
+            panel.typedPlace = "Magog"
+            await panel.finishSaving()
+            browser.select([b])
+            panel.useLastSaved()
+            #expect(panel.typedDate == "August 1979" && panel.typedPlace == "Magog")
+            await panel.finishSaving()
+            let next = try #require(MediaMetadataInspector.inspect(filePath: b))
+            #expect(next.captureDateRaw?.hasPrefix("1979:08") == true && next.city == "Magog")
         }
     }
 

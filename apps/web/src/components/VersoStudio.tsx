@@ -287,6 +287,7 @@ export function VersoStudio({
     const { patch, typedDate, place } = draft;
     if (!patch || selectedPaths.size === 0) return false;
     const saved = new Set(selectedPaths);
+    draft.markSaving();
     const outcome = await saveMetadata(Array.from(saved), patch, t.savedMetadataNotice);
     if (!outcome) return false;
     if (outcome.allSaved) draft.markSaved();

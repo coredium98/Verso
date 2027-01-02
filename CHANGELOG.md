@@ -12,6 +12,7 @@ All notable changes to Verso are documented in this file.
 
 ### Fixed
 
+- **Use Last Date and Place** takes both again. Each field is saved when it is left, and only the last one was remembered.
 - **Erasing the date or the place of a photo removes it.** Before, the old one came back.
 - **One undo takes back an event as a whole**: the dates, the place, the album and the answer.
 - After Undo on a corrected name, the page of the person follows, instead of staying empty.

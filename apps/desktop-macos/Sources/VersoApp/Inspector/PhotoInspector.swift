@@ -24,7 +24,7 @@ final class PhotoInspector {
     private(set) var isEventPlaceKnown = false
     private(set) var similar: SimilarScene?
     /// The date and the place saved last, to use them again on other photos.
-    private(set) var lastSaved: (date: String?, place: DraftPlace?)?
+    private(set) var lastSaved: (paths: [String], date: String?, place: DraftPlace?)?
     private(set) var refused: Set<String> = []
     private(set) var storyChoices = StoryChoices()
     private(set) var description: Description?
@@ -466,15 +466,26 @@ final class PhotoInspector {
         in paths: [String], date: TypedDate?
     ) async {
         let place = fields.place?.label ?? ""
+        remember(fields, of: paths, hasDate: date != nil)
         let outcome = await editor.save(patch, in: paths) { $0.savedNotice($1) }
         if outcome.isComplete {
-            let filled = fields.place.flatMap { isBlank($0.query) ? nil : $0 }
-            if date != nil || filled != nil { lastSaved = (date == nil ? nil : fields.date, filled) }
             drafts.forget(paths, saved: fields, but: left)
         }
         if outcome.updatedCount > 0 {
             let label = [date?.displayLabel ?? "", place].filter { !$0.isEmpty }
             lookForSimilar(to: paths, patch, label: label.joined(separator: " · "))
+        }
+    }
+
+    /// One photo saves its date and its place apart, so they add up. An erased one is not used again.
+    private func remember(_ fields: DraftFields, of paths: [String], hasDate: Bool) {
+        let before = lastSaved.flatMap { $0.paths == paths ? $0 : nil }
+        let date = fields.date == nil ? before?.date : (hasDate ? fields.date : nil)
+        let place = fields.place == nil ? before?.place : fields.place.flatMap { isBlank($0.query) ? nil : $0 }
+        if date != nil || place != nil {
+            lastSaved = (paths, date, place)
+        } else if before != nil {
+            lastSaved = nil
         }
     }
 
