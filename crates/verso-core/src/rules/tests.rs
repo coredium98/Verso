@@ -1268,7 +1268,8 @@ fn a_restored_photo_keeps_its_name_and_a_renamed_one_is_not_lost() {
 fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     use crate::photo_index::{DetectedFace, PhotoAnalysis, PhotoScan, PhotoStamp};
     let archive = Archive::new(&["Lac/a.jpg", "Lac/b.jpg"]);
-    let path = |file: &str| archive.root.join(file);
+    // With the separators of the system, like the paths that Verso gives.
+    let path = |file: &str| file.split('/').fold(archive.root.clone(), |path, name| path.join(name));
     image::RgbImage::new(60, 40).save(path("Lac/a.jpg")).unwrap();
     let face = |x| DetectedFace { x, y: 0.1, width: 0.1, height: 0.1, embedding: vec![1.0] };
     let analysis = PhotoAnalysis {
