@@ -203,13 +203,6 @@ export function App() {
 
   const recentActivity = snapshot?.recentActivity ?? [];
 
-  const undoLatestBatch = async () => {
-    setNotice(null);
-    const next = await runCommand("undoLatestBatch");
-    if (!next) return;
-    activity.clear();
-  };
-
   const undoRename = async (recordID: string) => {
     setNotice(null);
     const next = await runCommand("undoRename", { recordID });
@@ -343,11 +336,11 @@ export function App() {
         error={error}
         notice={notice}
         update={updates.showsBanner ? updates.result : null}
-        canUndo={(snapshot?.undoableCount ?? 0) > 0}
+        canUndo={Boolean(snapshot?.steps.undo)}
         onDismissError={() => void dismissError()}
         onDismissNotice={() => setNotice(null)}
         onDismissUpdate={updates.dismissBanner}
-        onUndo={() => void undoLatestBatch()}
+        onUndo={() => void undoLatestAction()}
       />
 
       {!sidebar.isCollapsed && (
@@ -410,8 +403,8 @@ export function App() {
         newFolderTrigger={newFolderTrigger}
         sidebarCollapsed={sidebar.isCollapsed}
         inspectorCollapsed={inspector.isCollapsed}
-        undoBatchCount={snapshot.undoableCount}
-        onUndoLatest={() => void undoLatestBatch()}
+        nextUndo={snapshot.steps.undo}
+        onUndo={() => void undoLatestAction()}
         onQuickLook={quickLook}
         runCommand={runCommand}
         onStatusNotice={(message, canUndo) => setNotice({ message, canUndo })}

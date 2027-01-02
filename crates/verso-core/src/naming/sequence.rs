@@ -1,7 +1,9 @@
 //! Numbers at the end of file names, such as `Vacances-012.jpg`.
 
 use super::text::{name_key, sort_naturally, split_extension, with_extension};
-use super::{is_hidden_or_temp, CounterScope, MediaFilterMode};
+use super::{
+    classify_media, is_hidden_or_temp, CounterScope, MediaFilterMode, MediaKind, CAMERA_RAW_EXTENSIONS,
+};
 use std::collections::HashSet;
 
 /// Reads the number of files named `<prefix><separator><number>`.
@@ -139,30 +141,57 @@ impl Numbering {
         filenames: &'a [String],
         protected: impl IntoIterator<Item = &'a String>,
     ) -> Vec<PlannedRename> {
+        self.plan_beside(filenames, protected, |_| None)
+    }
+
+    /// `partner_number` knows the number of a file of the same shot that came a moment before.
+    pub fn plan_beside<'a>(
+        &self,
+        filenames: &'a [String],
+        protected: impl IntoIterator<Item = &'a String>,
+        partner_number: impl Fn(&str) -> Option<u64>,
+    ) -> Vec<PlannedRename> {
         let mut candidates = self.unnumbered(filenames, protected);
         sort_naturally(&mut candidates);
 
         let mut taken = TakenNames::new(filenames);
         let mut number = self.highest_number(filenames);
         let mut plan = Vec::with_capacity(candidates.len());
-        for original in candidates {
-            let new_filename = loop {
-                number += 1;
-                let candidate = self.filename(number, original);
-                if !taken.contains(&candidate) {
-                    break candidate;
+        for shot in candidates.chunk_by(|a, b| is_same_shot(a, b)) {
+            let mut partner = shot.iter().find_map(|name| partner_number(name));
+            let (used, new_names) = loop {
+                let used = partner.take().unwrap_or_else(|| {
+                    number += 1;
+                    number
+                });
+                let names: Vec<String> = shot.iter().map(|name| self.filename(used, name)).collect();
+                if !names.iter().any(|name| taken.contains(name)) {
+                    break (used, names);
                 }
             };
-            taken.add(&new_filename);
-            plan.push(PlannedRename {
-                original_filename: original.clone(),
-                new_filename,
-                prefix: self.prefix.clone(),
-                sequence_number: number,
-            });
+            for (original, new_filename) in shot.iter().zip(new_names) {
+                taken.add(&new_filename);
+                plan.push(PlannedRename {
+                    original_filename: original.to_string(),
+                    new_filename,
+                    prefix: self.prefix.clone(),
+                    sequence_number: used,
+                });
+            }
         }
         plan
     }
+}
+
+/// True for the files that a camera makes at once: a RAW photo and its JPEG, or a Live Photo and its
+/// film. They keep one name, which is how other programs find them together.
+pub fn is_same_shot(a: &str, b: &str) -> bool {
+    let (first, second) = (split_extension(a), split_extension(b));
+    let (a, b) = (classify_media(a), classify_media(b));
+    let is_raw = |extension: &str| CAMERA_RAW_EXTENSIONS.contains(&extension.to_lowercase().as_str());
+    let is_pair = a != b || is_raw(first.1) != is_raw(second.1);
+    let is_picture = a == MediaKind::Photo || b == MediaKind::Photo;
+    is_pair && is_picture && name_key(first.0) == name_key(second.0)
 }
 
 /// Visible, finished files.

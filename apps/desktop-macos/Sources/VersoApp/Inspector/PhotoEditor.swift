@@ -77,7 +77,6 @@ final class PhotoEditor {
             failedCount: results.map(\.failedCount).reduce(0, +),
             firstError: results.lazy.compactMap(\.firstError).first,
             firstErrorCode: results.lazy.compactMap(\.firstErrorCode).first,
-            canUndoMetadata: results.contains(where: \.canUndoMetadata),
             updatedItems: Array(items.values)
         )
     }

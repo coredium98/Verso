@@ -43,7 +43,6 @@
     "addIgnoredRootPrefix",
     "removeIgnoredRootPrefix",
     "undoRename",
-    "undoLatestBatch",
     "undoLatestAction",
     "redoLatestAction",
     "searchPlaces",

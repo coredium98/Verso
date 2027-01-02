@@ -10,7 +10,6 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::Arc;
-use verso_core::crop::save_cropped_copy;
 use verso_core::metadata::{MediaMetadataDTO, MediaMetadataPatch};
 use verso_core::metadata_engine::{ExifToolCommand, MetadataEdit};
 use verso_core::naming::{classify_media, MediaKind};
@@ -186,9 +185,6 @@ impl VersoCore {
                     library.rotate(paths, *degrees_clockwise, undo_group)
                 })?)
             }
-            "undoMetadata" => answer(self.rules.undo_metadata()?),
-            "redoMetadata" => answer(self.rules.redo_metadata()?),
-            "canUndoMetadata" => answer(self.library.can_undo()),
             "recallMetadata" => answer(self.recall(parse(payload)?)?),
             "saveMetadata" => {
                 answer(self.library.remember(parse(payload)?))
@@ -197,7 +193,7 @@ impl VersoCore {
                 let request: CarryRequest = parse(payload)?;
                 answer(self.library.carry_sidecar(&request.source, &request.exported)?)
             }
-            "saveCroppedCopy" => answer(save_cropped_copy(&self.library, &parse(payload)?)?),
+            "saveCroppedCopy" => answer(self.rules.save_cropped_copy(&parse(payload)?)?),
             "outdatedPhotos" => {
                 let request: OutdatedPhotosRequest = parse(payload)?;
                 answer(index.outdated(&request.model, &request.photos)?)
@@ -423,10 +419,10 @@ mod tests {
             assert!(verso_core_create(std::ptr::null()).is_null());
             let core = verso_core_create(config.as_ptr());
             assert_eq!(
-                call(core, "canUndoMetadata", "null"),
-                json!({ "ok": false })
+                call(core, "steps", "null"),
+                json!({ "ok": { "undo": null, "redo": null } })
             );
-            assert_eq!(call(core, "undoMetadata", "null"), json!({ "ok": [] }));
+            assert_eq!(call(core, "undoLatest", "null"), json!({ "ok": { "kind": "none", "outcomes": null } }));
             assert!(call(core, "applyMetadata", "{").get("error").is_some());
             let missing = json!({ "ruleID": "missing", "recursive": true });
             assert_eq!(call(core, "listMedia", &missing.to_string()), json!({ "ok": [] }));
@@ -434,7 +430,7 @@ mod tests {
             assert_eq!(kinds.map(|name| verso_media_kind(name.as_ptr())), [1, 2, 0]);
             assert_eq!(verso_media_kind(std::ptr::null()), 0);
             assert!(call(core, "unknown", "null").get("error").is_some());
-            assert!(call(std::ptr::null(), "undoMetadata", "null")
+            assert!(call(std::ptr::null(), "undoLatest", "null")
                 .get("error")
                 .is_some());
             verso_core_destroy(core);

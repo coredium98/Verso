@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{env, io, thread};
 
-const MAX_SUBFOLDERS: usize = 500;
+/// More folders than this would make every list too slow to read.
+const MAX_SUBFOLDERS: usize = 10_000;
 
 const TOOL_FOLDERS: &[&str] = &["node_modules", "DerivedData", "__pycache__"];
 
@@ -58,7 +59,7 @@ pub fn is_skipped_folder(name: &str, metadata: Option<Metadata>) -> bool {
         || LIBRARY_EXTENSIONS.contains(&extension.as_str())
 }
 
-fn child_folders(folder: &Path) -> Vec<String> {
+pub fn child_folders(folder: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
@@ -95,6 +96,17 @@ pub fn subfolders(
         pending.extend(paths.into_iter().rev());
     }
     sort_naturally(&mut found);
+    found
+}
+
+/// A folder and everything inside it, without a limit.
+pub fn tree(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        pending.extend(child_folders(&folder).into_iter().map(|name| folder.join(name)));
+        found.push(folder);
+    }
     found
 }
 

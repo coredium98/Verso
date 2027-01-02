@@ -5,6 +5,7 @@
 
 use crate::crop::Framing;
 use crate::metadata::{fast_media_summary, read_header, MediaMetadataDTO};
+use crate::naming::MediaKind;
 use crate::metadata_engine::{
     changed_paths, ExifToolCommand, FileOutcome, MetadataEdit, MetadataEngine,
 };
@@ -97,14 +98,15 @@ impl PhotoLibrary {
     }
 
     /// Remembers what the Mac app read from these photos. Answers with those that macOS cannot read
-    /// alone, completed: the ones with a sidecar, and Photoshop files on older systems.
+    /// alone, completed: videos, the ones with a sidecar, and Photoshop files on older systems.
     pub fn remember(&self, items: Vec<MediaMetadataDTO>) -> Vec<MediaMetadataDTO> {
         let is_incomplete = |item: &MediaMetadataDTO| {
             let path = Path::new(&item.file_path);
+            let is_video = item.media_kind == MediaKind::Video;
             let is_photoshop = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("psd"));
             item.metadata_loaded
                 && !item.is_cloud_evicted
-                && (is_photoshop || sidecar::existing(path).is_some())
+                && (is_video || is_photoshop || sidecar::existing(path).is_some())
         };
         let (mut completed, mut items): (Vec<_>, Vec<_>) = items.into_iter().partition(is_incomplete);
         self.metadata.describe(&mut completed);
@@ -134,16 +136,17 @@ impl PhotoLibrary {
         outcomes
     }
 
-    /// Reverts the latest edit or rotation. Photos that could not be restored stay in the history.
-    pub fn undo_latest(&self) -> Vec<FileOutcome> {
-        let outcomes = self.metadata.undo_latest();
+    /// Reverts the latest edit or rotation. What cannot be restored for now stays in the history:
+    /// `is_away` says which photos are only missing with their disk.
+    pub fn undo_latest(&self, is_away: impl Fn(&Path) -> bool) -> Vec<FileOutcome> {
+        let outcomes = self.metadata.undo_latest(is_away);
         let _ = self.index.forget_metadata(&changed_paths(&outcomes));
         outcomes
     }
 
     /// Does again the edit or the rotation that was undone last.
-    pub fn redo_latest(&self) -> Vec<FileOutcome> {
-        let outcomes = self.metadata.redo_latest();
+    pub fn redo_latest(&self, is_away: impl Fn(&Path) -> bool) -> Vec<FileOutcome> {
+        let outcomes = self.metadata.redo_latest(is_away);
         let _ = self.index.forget_metadata(&changed_paths(&outcomes));
         outcomes
     }
@@ -159,6 +162,11 @@ impl PhotoLibrary {
 
     pub fn is_undone_action(&self, name: Option<&str>) -> bool {
         name.is_some() && self.metadata.undone_name().as_deref() == name
+    }
+
+    /// True when the next action to undo, or to redo, only turned photos.
+    pub fn is_rotation(&self, is_undo: bool) -> bool {
+        self.metadata.is_rotation(is_undo)
     }
 
     pub fn forget_undone(&self, is_old: impl Fn(u64) -> bool) {
@@ -322,9 +330,9 @@ mod tests {
             test.write_caption(text);
             assert_eq!(test.caption().as_deref(), Some(text));
         }
-        test.library.undo_latest();
+        test.library.undo_latest(|_| false);
         assert_eq!(test.caption().as_deref(), Some("first"));
-        test.library.undo_latest();
+        test.library.undo_latest(|_| false);
         assert_eq!(test.caption(), original);
     }
 

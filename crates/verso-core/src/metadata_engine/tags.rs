@@ -2,7 +2,7 @@
 
 use super::error::{EditError, ErrorCode};
 use crate::crop::{Area, Framing};
-use crate::metadata::{FaceRegion, GPSCoordinate, MediaMetadataDTO, MediaMetadataPatch};
+use crate::metadata::{is_written_date, FaceRegion, GPSCoordinate, MediaMetadataDTO, MediaMetadataPatch};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -26,6 +26,10 @@ pub const DATE_SUBSEC: &str = "ExifIFD:SubSecTimeOriginal";
 pub const DATE_OFFSET: &str = "ExifIFD:OffsetTimeOriginal";
 pub const DATE_XMP_EXIF: &str = "XMP-exif:DateTimeOriginal";
 pub const DATE_XMP: &str = "XMP-photoshop:DateCreated";
+/// When an Apple device filmed a video.
+pub const DATE_VIDEO_APPLE: &str = "Keys:CreationDate";
+/// When another camera filmed it, or when a program made the file.
+pub const DATE_VIDEO: &str = "QuickTime:CreateDate";
 pub const DATE_IPTC: &str = "IPTC:DateCreated";
 pub const TIME_IPTC: &str = "IPTC:TimeCreated";
 pub const GPS_LAT: &str = "GPS:GPSLatitude";
@@ -175,18 +179,30 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
 }
 
 fn touches_people(patch: &MediaMetadataPatch) -> bool {
-    patch.people.is_some() || patch.face_regions.is_some() || patch.added_face_regions.is_some()
+    patch.people.is_some() || !patch.added_people.is_empty() || patch.face_regions.is_some() || patch.added_face_regions.is_some()
 }
 
 /// Faces after the edit, or `None` when the patch does not touch them.
-fn resulting_faces(patch: &MediaMetadataPatch, before: &TagMap) -> Option<Vec<FaceRegion>> {
-    if patch.face_regions.is_none() && patch.added_face_regions.is_none() {
+fn resulting_faces(
+    patch: &MediaMetadataPatch,
+    before: &TagMap,
+    previous_people: &[String],
+) -> Option<Vec<FaceRegion>> {
+    let mut faces = patch.face_regions.clone().unwrap_or_else(|| face_regions_in(before));
+    let mut is_changed = patch.face_regions.is_some() || patch.added_face_regions.is_some();
+    if let (Some(people), None) = (&patch.people, &patch.face_regions) {
+        // A person who was taken out of the photo is not under a face either.
+        let is_in = |people: &[String], name: &str| people.iter().any(|person| same_name(person, name));
+        for face in &mut faces {
+            if is_in(previous_people, &face.name) && !is_in(people, &face.name) {
+                face.name.clear();
+                is_changed = true;
+            }
+        }
+    }
+    if !is_changed {
         return None;
     }
-    let mut faces = patch
-        .face_regions
-        .clone()
-        .unwrap_or_else(|| face_regions_in(before));
     for added in patch.added_face_regions.iter().flatten() {
         match faces.iter_mut().find(|face| same_place(face, added)) {
             Some(existing) => existing.name = added.name.clone(),
@@ -244,8 +260,15 @@ pub const DETAIL_TAGS: &[&str] = &[
     DATE_EXIF,
     DATE_XMP_EXIF,
     DATE_XMP,
+    DATE_VIDEO_APPLE,
+    DATE_VIDEO,
     "IFD0:Make",
     "IFD0:Model",
+    "Keys:Make",
+    "Keys:Model",
+    "UserData:Make",
+    "UserData:Model",
+    "Keys:AndroidVersion",
     GPS_LAT,
     GPS_LAT_REF,
     GPS_LON,
@@ -287,9 +310,19 @@ pub fn describe(tags: &TagMap, dto: &mut MediaMetadataDTO) {
     let number = |name: &str| tag_text(tags, name).and_then(|value| value.parse::<f64>().ok());
 
     // The other dates say when a print was scanned, or when a program saved the file.
-    dto.capture_date_raw = first(&[DATE_EXIF, DATE_XMP_EXIF, DATE_XMP]);
-    dto.camera_make = first(&["IFD0:Make"]);
-    dto.camera_model = first(&["IFD0:Model"]);
+    let date = |names: &[&str]| {
+        names.iter().filter_map(|name| tag_text(tags, name)).find(|date| is_written_date(date))
+    };
+    dto.camera_make = first(&["IFD0:Make", "Keys:Make", "UserData:Make"]);
+    dto.camera_model = first(&["IFD0:Model", "Keys:Model", "UserData:Model"]);
+    let is_from_camera = || dto.camera_make.is_some() || first(&["Keys:AndroidVersion"]).is_some();
+    // The other dates say when a print was scanned, or when a program saved the file. An old film
+    // that was digitized has no camera.
+    let filmed = || date(&[DATE_VIDEO_APPLE]).or_else(|| date(&[DATE_VIDEO]).filter(|_| is_from_camera()));
+    dto.capture_date_raw = date(&[DATE_EXIF, DATE_XMP_EXIF, DATE_XMP])
+        .map(str::to_string)
+        // A film also gives its time zone.
+        .or_else(|| filmed().map(|date| date.get(..19).unwrap_or(date).to_string()));
     dto.city = first(&["XMP-photoshop:City", "IPTC:City"]);
     dto.state = first(&["XMP-photoshop:State", "IPTC:Province-State"]);
     dto.country = first(&["XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"]);
@@ -466,7 +499,8 @@ pub fn plan_patch(
             Some(list) => unique_names(list.iter().map(String::as_str)),
             None => previous.clone(),
         };
-        if let Some(regions) = resulting_faces(patch, before) {
+        people = unique_names(people.iter().chain(&patch.added_people).map(String::as_str));
+        if let Some(regions) = resulting_faces(patch, before, &previous) {
             people = unique_names(
                 people
                     .iter()
@@ -508,10 +542,16 @@ pub fn plan_patch(
 
 pub fn rotation_tags(support: ContainerSupport) -> Vec<&'static str> {
     if support.heif {
-        vec![ORIENTATION_HEIF, ORIENTATION_EXIF, ORIENTATION_XMP]
+        vec![ORIENTATION_HEIF, ORIENTATION_EXIF, ORIENTATION_XMP, REGIONS]
     } else {
-        vec![ORIENTATION_EXIF, ORIENTATION_XMP]
+        vec![ORIENTATION_EXIF, ORIENTATION_XMP, REGIONS]
     }
+}
+
+/// True for a change that only turned a photo, with the faces in it.
+pub fn is_rotation(changed: &TagMap) -> bool {
+    let tags = [ORIENTATION_HEIF, ORIENTATION_EXIF, ORIENTATION_XMP];
+    changed.keys().any(|tag| tags.contains(&tag.as_str()))
 }
 
 /// Rotates by changing the orientation tag only, so the compressed picture is never touched.
@@ -568,7 +608,36 @@ pub fn plan_rotation(
     if tag_text(before, ORIENTATION_XMP).is_some() {
         plan.insert(ORIENTATION_XMP.into(), TagValue::Absent);
     }
+    if let Some(TagValue::Struct(info)) = before.get(REGIONS).filter(|_| quarter_turns > 0) {
+        plan.insert(REGIONS.into(), TagValue::Struct(turned_regions(info, quarter_turns)));
+    }
     Ok(plan)
+}
+
+/// Places describe the picture the way it is shown, so they turn with it.
+fn turned_regions(info: &Value, quarter_turns: i64) -> Value {
+    let mut info = info.clone();
+    let swap = |sides: &mut Value| {
+        let (width, height) = (sides["W"].clone(), sides["H"].clone());
+        (sides["W"], sides["H"]) = (height, width);
+    };
+    for _ in 0..quarter_turns {
+        for region in info.get_mut("RegionList").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(area) = region.get_mut("Area") else { continue };
+            let side = |key: &str| plain_text(area.get(key)?).parse::<f64>().ok();
+            let (Some(x), Some(y)) = (side("X"), side("Y")) else { continue };
+            area["X"] = json!(coordinate(1.0 - y));
+            area["Y"] = json!(coordinate(x));
+            // A point has no sides.
+            if area.get("W").is_some() && area.get("H").is_some() {
+                swap(area);
+            }
+        }
+        if let Some(size) = info.get_mut("AppliedToDimensions").filter(|size| size.is_object()) {
+            swap(size);
+        }
+    }
+    info
 }
 
 /// ExifTool arguments that assign every value of `plan`.
@@ -752,17 +821,9 @@ pub fn face_regions_in(tags: &TagMap) -> Vec<FaceRegion> {
         .collect()
 }
 
-/// People recorded in a file. Files written by earlier versions only stored them as keywords.
+/// People recorded in a file. An ordinary keyword, like "beach", is not one of them.
 pub fn people_in(tags: &TagMap) -> Vec<String> {
-    let people = tag_list(tags, PEOPLE);
-    let source = if !people.is_empty() {
-        people
-    } else if !tag_list(tags, KEYWORDS_IPTC).is_empty() {
-        tag_list(tags, KEYWORDS_IPTC)
-    } else {
-        tag_list(tags, KEYWORDS_XMP)
-    };
-    unique_names(source.iter().map(String::as_str))
+    unique_names(tag_list(tags, PEOPLE).iter().map(String::as_str))
 }
 
 fn unique_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {

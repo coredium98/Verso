@@ -2,6 +2,31 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.59.0] - 2027-01-01
+
+### Added
+
+- **Undo and Redo also bring back albums and watched folders**: a new, renamed or deleted album, photos added or removed, and a folder that is no longer watched. They always revert the latest action, whatever it was, and the menu says which one: "Undo Rename", "Undo New Album".
+
+### Fixed
+
+- **A name that you give in the Finder, or in the file explorer of Windows, stays.** Verso follows the folder or the photo with its albums, its unsaved text and its history, also while it is on pause or closed. Before, renaming a folder gave a number to all of its photos.
+- One deleted photo no longer stops the undo of the others.
+- On a Mac, an album keeps a photo whose accents were written by Windows when that photo gets another name.
+- Named faces follow a photo that you rotate.
+- Another town takes away the museum or the address of the previous one.
+- Names typed for several photos are added to the people of each photo. On Windows, this is also true for one photo, and an emptied field of the large view now removes the names.
+- A person that you remove from a photo is also removed from their face.
+- Ordinary keywords are no longer shown as people.
+- A video has the date of its camera. A date made of zeros is no longer a date. A date that only the XMP part of a photo has is read on a Mac too.
+- Photos that were already in the folder keep their name, also with more than 500 subfolders.
+- A cropped or restored copy, or a part of a scan, keeps the name that Verso announces.
+- The files of one shot, such as RAW and JPEG or a Live Photo, get the same number.
+- The count of an album only has the photos that are still there.
+- A photo sorted by itself in a subfolder can be undone. So can the capital of a folder.
+- Quitting waits for the change that is being written in the photos. After a power cut, Verso removes the unfinished copies.
+- The backup names the shortcuts that it does not follow, and keeps both `A.jpg` and `a.jpg`.
+
 ## [1.58.0] - 2027-01-01
 
 ### Added

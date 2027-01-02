@@ -69,7 +69,6 @@ public final class WatchedFolders {
         public fileprivate(set) var uiLanguage = "fr"
         public fileprivate(set) var preferences = Preferences()
         public fileprivate(set) var masterFilesLocked = false
-        public fileprivate(set) var hasRenames = false
         public fileprivate(set) var folders: [Folder] = []
     }
 
@@ -99,6 +98,7 @@ public final class WatchedFolders {
         state = (try? core.call("hostState", Nothing())) ?? State()
         openFolders()
         watch()
+        catchUp()
     }
 
     public func stop() {
@@ -155,6 +155,19 @@ public final class WatchedFolders {
     public func snapshot() async throws -> CoreJSON {
         await readLoginItem()
         return try await forward("getSnapshot", payload: "{}")
+    }
+
+    /// Waits for the change that is running, so that quitting never stops it in the middle.
+    public func finishChanges() async {
+        await send("finishChanges", Nothing())
+    }
+
+    /// Reads everything again after a change that the core made by itself.
+    public func readAgain() async throws -> CoreJSON {
+        await refresh()
+        let latest = try await snapshot()
+        onAnswer(latest)
+        return latest
     }
 
     public func pushSnapshot() {
@@ -299,7 +312,8 @@ public final class WatchedFolders {
     // MARK: - Changes on the disk
 
     private func watch() {
-        let paths = state.isGloballyPaused ? [] : state.folders.filter(\.isEnabled).map(\.path)
+        // On pause too: a name given in the Finder is never lost.
+        let paths = state.folders.map(\.path)
         guard paths != watchedPaths else { return }
         watchedPaths = paths
         watcher.watch(paths) { [weak self] changes in
@@ -307,6 +321,17 @@ public final class WatchedFolders {
                 self?.changes.formUnion(changes)
                 self?.sortChangedFolders()
             }
+        }
+    }
+
+    /// Names can have changed while Verso was closed. What changes from now on waits for its turn.
+    private func catchUp() {
+        sorting = Task { [weak self] in
+            await self?.send("catchUp", Nothing())
+            guard let self, !Task.isCancelled else { return }
+            sorting = nil
+            pushSnapshot()
+            sortChangedFolders()
         }
     }
 

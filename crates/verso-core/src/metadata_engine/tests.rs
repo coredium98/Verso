@@ -179,7 +179,7 @@ fn every_photo_format_receives_the_whole_patch_and_undo_restores_it() {
         );
     }
 
-    assert_success(&space.engine.undo_latest());
+    assert_success(&space.engine.undo_latest(|_| false));
     for (path, before) in photos.iter().zip(&before) {
         assert_eq!(&space.read(path, WATCHED), before, "{}", path.display());
     }
@@ -228,7 +228,7 @@ fn added_texts_follow_the_caption_of_the_photo_once() {
     space.apply(&path, add(&["Vers 1962"]), "4");
     assert_eq!(read().as_deref(), Some("Au lac.\nIl pleuvait.\nVers 1962"));
     // The last one changed nothing: there is nothing to undo in it.
-    assert_success(&space.engine.undo_latest());
+    assert_success(&space.engine.undo_latest(|_| false));
     assert_eq!(read().as_deref(), Some("Au lac."));
 }
 
@@ -241,13 +241,13 @@ fn undo_goes_back_several_actions_and_survives_a_restart() {
     }
     let restarted = Workspace::engine_for(&space.dir);
     for expected in [Some("deux"), Some("un"), None] {
-        assert_success(&restarted.undo_latest());
+        assert_success(&restarted.undo_latest(|_| false));
         assert_eq!(
             space.text(&path, "XMP-dc:Description-x-default").as_deref(),
             expected
         );
     }
-    assert!(restarted.undo_latest().is_empty());
+    assert!(restarted.undo_latest(|_| false).is_empty());
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn edits_of_one_group_are_undone_together() {
     space.apply(&a, caption("un"), "review-1");
     space.apply(&b, caption("deux"), "review-1");
     space.apply(&a, caption("trois"), "review-1");
-    assert_eq!(space.engine.undo_latest().len(), 2);
+    assert_eq!(space.engine.undo_latest(|_| false).len(), 2);
     for path in [&a, &b] {
         assert_eq!(space.text(path, "XMP-dc:Description-x-default"), None);
     }
@@ -280,7 +280,7 @@ fn undo_follows_renamed_files_and_leaves_photos_edited_elsewhere_alone() {
     };
     assert_success(&other.apply(&[edit], "other"));
 
-    let outcomes = space.engine.undo_latest();
+    let outcomes = space.engine.undo_latest(|_| false);
     let failed: Vec<_> = outcomes.iter().filter(|o| o.error.is_some()).collect();
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].path, b);
@@ -410,7 +410,7 @@ fn undo_follows_a_renamed_folder() {
     let renamed = space.dir.join("Noël 1964");
     fs::rename(&folder, &renamed).unwrap();
     space.engine.follow_renames(&[(folder, renamed.clone())]);
-    assert_success(&space.engine.undo_latest());
+    assert_success(&space.engine.undo_latest(|_| false));
     assert_eq!(
         space.text(&renamed.join("a.jpg"), "XMP-dc:Description-x-default"),
         None
@@ -532,7 +532,7 @@ fn a_large_batch_reports_one_result_per_photo_in_order() {
             .as_deref(),
         Some("photo 59")
     );
-    assert_eq!(space.engine.undo_latest().len(), 60);
+    assert_eq!(space.engine.undo_latest(|_| false).len(), 60);
 }
 
 #[test]
@@ -589,7 +589,7 @@ fn stars_use_the_field_that_photo_programs_share() {
         assert_eq!(space.text(&path, tags::RATING).as_deref(), Some("4"), "{name}");
         assert_eq!(space.text(&path, tags::RATING_EXIF), None, "{name}");
         assert_eq!(space.described(&path).rating, Some(4), "{name}");
-        space.engine.undo_latest();
+        space.engine.undo_latest(|_| false);
         assert_eq!(space.described(&path).rating, None, "{name}");
     }
     let refused = MetadataEdit { path: space.photo("e.jpg"), patch: stars(6) };
@@ -661,7 +661,7 @@ fn a_raw_photo_never_changes_and_its_details_go_beside_it() {
 
     for _ in 0..3 {
         assert!(sidecar.is_file());
-        assert_success(&space.engine.undo_latest());
+        assert_success(&space.engine.undo_latest(|_| false));
     }
     assert!(!sidecar.exists());
     assert_eq!(fs::read(&photo).unwrap(), original);
@@ -675,7 +675,7 @@ fn what_is_removed_from_a_raw_photo_stays_removed() {
     space.apply(&photo, MediaMetadataPatch { caption: Some(String::new()), ..stars(0) }, "clear");
     let found = space.described(&photo);
     assert_eq!((found.caption, found.rating), (None, None));
-    assert_success(&space.engine.undo_latest());
+    assert_success(&space.engine.undo_latest(|_| false));
     let found = space.described(&photo);
     assert_eq!((found.caption.as_deref(), found.rating), (Some("CAMERA"), Some(2)));
 }
@@ -696,7 +696,7 @@ fn a_sidecar_made_by_another_program_keeps_what_verso_does_not_know() {
     space.apply(&photo, caption("Noël"), "caption");
     assert_eq!(space.text(&sidecar, "XMP-crs:Exposure2012").as_deref(), Some("+0.50"));
     assert_eq!(space.described(&photo).caption.as_deref(), Some("Noël"));
-    assert_success(&space.engine.undo_latest());
+    assert_success(&space.engine.undo_latest(|_| false));
     assert_eq!(space.text(&sidecar, "XMP-crs:Exposure2012").as_deref(), Some("+0.50"));
 }
 
@@ -738,4 +738,124 @@ fn a_photoshop_file_holds_its_own_details() {
     assert_eq!((found.caption, found.rating), (full_patch().caption, Some(5)));
     assert_eq!(found.people, full_patch().people.unwrap());
     assert!(found.pixel_width.is_some());
+}
+
+/// Writes with ExifTool itself, like another program would.
+fn write_as_another_program(space: &Workspace, path: &Path, tags: &[&str]) {
+    let mut session = ExifToolSession::start(space.engine.command.as_ref().unwrap()).unwrap();
+    let options = ["-overwrite_original", "-n", "-charset", "filename=utf8"];
+    let mut args: Vec<String> = options.iter().chain(tags).map(|arg| arg.to_string()).collect();
+    args.push(path.to_str().unwrap().into());
+    let output = session.execute(&args).unwrap();
+    assert!(output.stdout.contains("1 image files updated"), "{}", output.stdout);
+}
+
+fn described(space: &Workspace, path: &Path) -> MediaMetadataDTO {
+    let mut found = vec![crate::metadata::fast_media_summary(path, String::new()).unwrap()];
+    space.engine.describe(&mut found);
+    found.remove(0)
+}
+
+#[test]
+fn named_faces_turn_with_the_photo() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let named = FaceRegion { x: 0.2, y: 0.3, ..face("Rose", 0.2) };
+    space.apply(&path, MediaMetadataPatch { face_regions: Some(vec![named]), ..Default::default() }, "face");
+    let place = || {
+        let face = described(&space, &path).face_regions.remove(0);
+        [face.x, face.y, face.width, face.height].map(|side| (side * 100.0).round() as i32)
+    };
+    assert_eq!(place(), [20, 30, 10, 20]);
+    assert_success(&space.engine.rotate(std::slice::from_ref(&path), 90, "right"));
+    assert_eq!(place(), [70, 20, 20, 10]);
+    assert!(space.engine.is_rotation(true));
+    assert_success(&space.engine.rotate(std::slice::from_ref(&path), 180, "half"));
+    assert_eq!(place(), [30, 80, 20, 10]);
+    assert_success(&space.engine.undo_latest(|_| false));
+    assert_success(&space.engine.undo_latest(|_| false));
+    assert_eq!(place(), [20, 30, 10, 20]);
+}
+
+#[test]
+fn ordinary_keywords_are_not_people() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    write_as_another_program(&space, &path, &["-XMP-dc:Subject=vacances", "-XMP-dc:Subject=plage"]);
+    assert!(described(&space, &path).people.is_empty());
+    space.apply(&path, MediaMetadataPatch { people: Some(vec!["Marie".into()]), ..Default::default() }, "people");
+    assert_eq!(described(&space, &path).people, ["Marie"]);
+    assert_eq!(space.text(&path, KEYWORDS).as_deref(), Some("vacances|plage|Marie"));
+}
+
+const KEYWORDS: &str = "XMP-dc:Subject";
+
+#[test]
+fn a_person_can_be_added_or_taken_out_everywhere() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let faces = Some(vec![face("Rose", 0.2), face("Luc", 0.7)]);
+    space.apply(&path, MediaMetadataPatch { face_regions: faces, ..Default::default() }, "faces");
+    space.apply(&path, MediaMetadataPatch { added_people: vec!["Marie".into()], ..Default::default() }, "added");
+    assert_eq!(described(&space, &path).people, ["Rose", "Luc", "Marie"]);
+
+    let people = Some(vec!["Luc".into(), "Marie".into()]);
+    space.apply(&path, MediaMetadataPatch { people, ..Default::default() }, "removed");
+    let found = described(&space, &path);
+    assert_eq!(found.people, ["Luc", "Marie"]);
+    let names: Vec<&str> = found.face_regions.iter().map(|face| face.name.as_str()).collect();
+    assert_eq!(names, ["", "Luc"]);
+}
+
+#[test]
+fn zeros_are_not_a_date() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let zeros = "-ExifIFD:DateTimeOriginal=0000:00:00 00:00:00";
+    write_as_another_program(&space, &path, &[zeros, "-XMP-photoshop:DateCreated=1974:07:12 12:00:00"]);
+    assert_eq!(described(&space, &path).capture_date_raw.as_deref(), Some("1974:07:12 12:00:00"));
+    write_as_another_program(&space, &path, &[zeros, "-XMP-photoshop:DateCreated="]);
+    assert_eq!(described(&space, &path).capture_date_raw, None);
+}
+
+/// The smallest film that programs accept: its header, without a picture.
+fn film(space: &Workspace, name: &str) -> PathBuf {
+    let atom = |kind: &[u8; 4], content: &[u8]| {
+        let size = (content.len() as u32 + 8).to_be_bytes();
+        [&size[..], &kind[..], content].concat()
+    };
+    let mut header = vec![0u8; 100];
+    header[12..16].copy_from_slice(&600u32.to_be_bytes());
+    header[96..].copy_from_slice(&1u32.to_be_bytes());
+    let parts = [atom(b"ftyp", b"qt  \0\0\0\0qt  "), atom(b"moov", &atom(b"mvhd", &header)), atom(b"mdat", b"film")];
+    let path = space.dir.join(name);
+    fs::write(&path, parts.concat()).unwrap();
+    path
+}
+
+#[test]
+fn a_video_says_when_a_camera_filmed_it() {
+    let space = Workspace::new();
+    let date = |path: &Path| described(&space, path).capture_date_raw;
+
+    let phone = film(&space, "phone.mov");
+    write_as_another_program(&space, &phone, &["-Keys:CreationDate=2019:07:12 21:30:00-04:00"]);
+    assert_eq!(date(&phone).as_deref(), Some("2019:07:12 21:30:00"));
+
+    // A program made this file from an old tape. Nobody filmed it that day.
+    let tape = film(&space, "tape.mov");
+    write_as_another_program(&space, &tape, &["-QuickTime:CreateDate=2021:01:05 15:00:00"]);
+    assert_eq!(date(&tape), None);
+
+    let camera = film(&space, "camera.mov");
+    write_as_another_program(
+        &space, &camera, &["-QuickTime:CreateDate=2019:07:12 16:00:00", "-Keys:Make=Canon"],
+    );
+    assert!(date(&camera).is_some_and(|date| date.starts_with("2019:07:1")), "{:?}", date(&camera));
+
+    let patch = MediaMetadataPatch { exif_date_string: Some("1988:12:25 12:00:00".into()), ..full_patch() };
+    space.apply(&tape, patch, "tape");
+    let found = described(&space, &tape);
+    assert_eq!(found.capture_date_raw.as_deref(), Some("1988:12:25 12:00:00"));
+    assert_eq!((found.people.len(), found.city.as_deref()), (2, Some("Québec")));
 }

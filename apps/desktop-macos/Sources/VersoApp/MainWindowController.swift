@@ -562,8 +562,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    var canUndo: Bool { daemon.hasUndoableActivity }
-    var canRedo: Bool { daemon.canRedo }
+    /// What Undo and Redo do next.
+    var steps: ActionSteps { daemon.steps }
     /// No sheet and no other window is in front of the interface.
     var isFrontmost: Bool { window?.isKeyWindow == true }
     var isFullScreen: Bool { window?.styleMask.contains(.fullScreen) == true }
@@ -580,7 +580,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         refresh(from: before)
     }
 
-    /// Undoes the last rename or the last change of the photos.
+    /// Undoes the last action, whatever it changed.
     func undo() {
         Task {
             // The chosen photos stay chosen under the name that comes back.
@@ -608,18 +608,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Says what came back, and keeps the same photos chosen.
     private func replay(
         nothing: String, done: String, count: (Int) -> String,
-        _ action: () async throws -> (ReplayedActionDTO, (WatchedLibrary) -> [String])
+        _ action: () async throws -> (ReplayedAction, (WatchedLibrary) -> [String])
     ) async {
         do {
             let (result, chosen) = try await action()
             switch result {
-            case .none: show(nothing)
-            case let .rename(library):
+            case .nothing: show(nothing)
+            case let .library(library):
                 guard let library, library.lastError == nil else { return }
                 let paths = chosen(library)
                 if !paths.isEmpty { browser.selectWhenListed(Set(paths)) }
                 show(done)
-            case let .metadata(result):
+            case let .photos(result):
                 if let failure = model.text.failure(of: result) { showError(failure) }
                 if result.updatedCount > 0 { show(count(result.updatedCount)) }
             }

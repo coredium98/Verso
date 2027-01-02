@@ -1,7 +1,8 @@
 //! Photos at the root of a watched folder that wait for a subfolder.
 
+use super::batch::RenameBatch;
 use super::files::read_folder;
-use super::model::FolderRule;
+use super::model::{FolderRule, RecordKind};
 use super::problem::Problem;
 use super::RuleBook;
 use crate::naming::{
@@ -101,11 +102,12 @@ impl RuleBook {
             let mut problem = None;
             let mut routes = Vec::new();
             let mut folders = BTreeSet::new();
+            let mut batch = RenameBatch::new();
             for decision in decisions {
                 let Some(target) = decision.target() else {
                     continue;
                 };
-                match self.move_to_subfolder(rule, &decision.filenames, &target) {
+                match move_to_subfolder(&mut batch, rule, &decision.filenames, &target) {
                     Err(found) => {
                         problem.get_or_insert(found);
                         continue;
@@ -127,40 +129,41 @@ impl RuleBook {
             if !routes.is_empty() {
                 self.update_rule(rule_id, |rule| rule.saved_inbox_routes.extend(routes));
             }
-            self.sort_and_number(folders.into_iter().collect());
+            self.sort_and_number_with(batch, folders.into_iter().collect());
         });
     }
+}
 
-    /// Says whether files were moved, and the first one that could not be. Fails without the folder.
-    fn move_to_subfolder(
-        &self,
-        rule: &FolderRule,
-        filenames: &[String],
-        target: &str,
-    ) -> Result<(bool, Option<Problem>), Problem> {
-        let folder = rule.folder(target);
-        fs::create_dir_all(&folder).map_err(|error| Problem::FolderNotCreated {
-            name: target.to_string(),
-            detail: error.to_string(),
-        })?;
-        let mut problem = None;
-        let mut moves = Vec::new();
-        for name in filenames {
-            let from = rule.root().join(name);
-            let is_direct = !name.contains(['/', '\\']) && !is_hidden_or_temp(name);
-            if !is_direct || !from.is_file() {
-                continue;
+/// Says whether files were moved, and the first one that could not be. Fails without the folder.
+fn move_to_subfolder(
+    batch: &mut RenameBatch,
+    rule: &FolderRule,
+    filenames: &[String],
+    target: &str,
+) -> Result<(bool, Option<Problem>), Problem> {
+    let folder = rule.folder(target);
+    fs::create_dir_all(&folder).map_err(|error| Problem::FolderNotCreated {
+        name: target.to_string(),
+        detail: error.to_string(),
+    })?;
+    let mut problem = None;
+    let before = batch.records.len();
+    for name in filenames {
+        let from = rule.root().join(name);
+        let is_direct = !name.contains(['/', '\\']) && !is_hidden_or_temp(name);
+        if !is_direct || !from.is_file() {
+            continue;
+        }
+        let to = free_path(&folder, name);
+        match rename_photo(&from, &to) {
+            Ok(()) => {
+                batch.remember(rule, &from, &to, RecordKind::Move);
             }
-            let to = free_path(&folder, name);
-            match rename_photo(&from, &to) {
-                Ok(()) => moves.push((from, to)),
-                Err(error) => {
-                    let detail = error.to_string();
-                    problem.get_or_insert(Problem::NotMoved { name: name.clone(), detail });
-                }
+            Err(error) => {
+                let detail = error.to_string();
+                problem.get_or_insert(Problem::NotMoved { name: name.clone(), detail });
             }
         }
-        self.follow_renames(&moves);
-        Ok((!moves.is_empty(), problem))
     }
+    Ok((batch.records.len() > before, problem))
 }

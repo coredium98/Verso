@@ -2,7 +2,7 @@
 
 use super::batch::{keep_protected, RenameBatch};
 use super::files::read_folder;
-use super::model::FolderRule;
+use super::model::{FolderRule, RecordKind};
 use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::{
@@ -209,6 +209,9 @@ impl RuleBook {
                         problem.get_or_insert(Problem::NotRenamed { name: plan.name, detail });
                     }
                 }
+            }
+            for (from, to) in &moves {
+                batch.remember(rule, from, to, RecordKind::Folder);
             }
             self.commit(batch, keep_protected);
             self.follow_moved_folders(&moves);

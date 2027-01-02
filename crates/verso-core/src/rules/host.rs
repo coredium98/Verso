@@ -3,10 +3,10 @@
 use super::arrivals::DiskChange;
 use super::commands::{answer, parse, Answer};
 use super::model::Preferences;
-use super::{iso_timestamp, lock, AnswerSource, NewQuestionnaire, Problem, RuleBook};
+use super::{lock, AnswerSource, NewQuestionnaire, Problem, Replayed, RuleBook};
 use crate::known_places::place_named;
 use crate::metadata::GPSCoordinate;
-use crate::metadata_engine::MetadataEdit;
+use crate::metadata_engine::{FileOutcome, MetadataEdit};
 use crate::naming::RuleTargetMode;
 use crate::suggestions::TypedDate;
 use crate::photo_library::PhotoLibrary;
@@ -27,7 +27,6 @@ pub struct HostState {
     pub ui_language: String,
     pub preferences: Preferences,
     pub master_files_locked: bool,
-    pub has_renames: bool,
     pub folders: Vec<HostFolder>,
 }
 
@@ -43,11 +42,12 @@ pub struct HostFolder {
     pub bookmark_data: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// What Undo or Redo did, for an app that reads the changed photos itself.
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum LatestAction {
-    Rename,
-    Metadata,
+struct HostReplay {
+    kind: &'static str,
+    outcomes: Option<Vec<FileOutcome>>,
 }
 
 #[derive(Deserialize)]
@@ -145,19 +145,42 @@ impl RuleBook {
             }),
             "keepVoice" => parse(command, payload)
                 .and_then(|r: Recording| answer(self.keep_voice(&r.photo, &r.recording))),
-            "lookAgain" => answer(milliseconds(self.look_again())),
-            "latestActionKind" => answer(self.latest_action_kind()),
-            "undoneActionKind" => answer(self.undone_action_kind()),
-            "redoRename" => {
-                self.redo_latest_rename();
-                answer(self.snapshot())
+            "catchUp" => {
+                self.catch_up();
+                answer(())
             }
+            "keepNames" => parse(command, payload).and_then(|files: Vec<PathBuf>| {
+                self.keep_names(&files);
+                answer(())
+            }),
+            "lookAgain" => answer(milliseconds(self.look_again())),
+            "finishChanges" => {
+                self.finish_changes();
+                answer(())
+            }
+            "steps" => answer(self.steps()),
+            "undoLatest" => self.answer_replay(self.undo_latest()),
+            "redoLatest" => self.answer_replay(self.redo_latest()),
             "reportProblem" => parse(command, payload).and_then(|problem: HostProblem| {
                 self.report(Some(Problem::Other { detail: problem.detail }));
                 answer(())
             }),
             _ => return None,
         })
+    }
+
+    fn answer_replay(&self, replayed: Replayed) -> Answer {
+        let (kind, outcomes) = match replayed {
+            Replayed::Nothing => ("none", None),
+            Replayed::State => ("state", None),
+            Replayed::Photos(outcomes) => ("photos", Some(outcomes?)),
+        };
+        answer(HostReplay { kind, outcomes })
+    }
+
+    /// Waits for the change that is running, so that quitting never stops it in the middle.
+    pub fn finish_changes(&self) {
+        drop(lock(&self.actions));
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -172,7 +195,6 @@ impl RuleBook {
             ui_language: state.ui_language.clone(),
             preferences: state.preferences.clone(),
             master_files_locked: state.master_files_locked,
-            has_renames: !state.recent_activity.is_empty(),
             folders: state
                 .rules
                 .iter()
@@ -219,6 +241,8 @@ impl RuleBook {
                     patch.city = Some(town.city);
                     patch.state = Some(town.state);
                     patch.country = Some(town.country);
+                    // The museum of the previous town is not in this one.
+                    patch.sublocation.get_or_insert_default();
                 }
                 None => patch.sublocation = Some(text.trim().to_string()),
             }
@@ -264,36 +288,5 @@ impl RuleBook {
             Some(message) => Err(message),
             None => Ok(edit(&self.library)),
         }
-    }
-
-    /// What undoing the most recent action would revert.
-    pub fn latest_action_kind(&self) -> Option<LatestAction> {
-        let edited_at = self.library.latest_action_at();
-        let edited_at = edited_at.map(|millis| iso_timestamp(millis as i64));
-        let renamed_at = self.latest_rename_at();
-        // The details that copies left in the photo that stayed are undone with their departure.
-        let action = self.read(|state| state.recent_activity.first()?.batch_id.clone());
-        if edited_at.is_none() && renamed_at.is_none() {
-            None
-        } else if edited_at >= renamed_at && !self.library.is_latest_action(action.as_deref()) {
-            Some(LatestAction::Metadata)
-        } else {
-            Some(LatestAction::Rename)
-        }
-    }
-
-    /// What can be done again: the action undone last, unless another one came since.
-    pub fn undone_action_kind(&self) -> Option<LatestAction> {
-        let date = |millis: u64| iso_timestamp(millis as i64);
-        let latest = self.library.latest_action_at().map(date).max(self.latest_rename_at());
-        let action = self.read(|state| state.undone.last()?.first()?.batch_id.clone());
-        let is_merge = self.library.is_undone_action(action.as_deref());
-        let edit = if is_merge { LatestAction::Rename } else { LatestAction::Metadata };
-        let edited = self.library.undone_at().map(|at| (date(at), edit));
-        let renamed = self.read(|state| Some(state.undone.last()?.first()?.timestamp.clone()));
-        let renamed = renamed.map(|at| (at, LatestAction::Rename));
-        // The latest one is undone first, so the earliest one was undone last.
-        let (at, kind) = edited.into_iter().chain(renamed).min_by(|a, b| a.0.cmp(&b.0))?;
-        (Some(at) > latest).then_some(kind)
     }
 }

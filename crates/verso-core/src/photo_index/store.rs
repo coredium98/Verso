@@ -25,7 +25,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// Raise it with every change of the tables, and add the matching step to `migrate`.
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 11;
 
 /// Raise it when more dates can be read on the photos: those without one are then read again.
 const TEXT_VERSION: i64 = 2;
@@ -753,20 +753,7 @@ impl PhotoIndex {
     pub fn follow_renames(&self, renames: &[(PathBuf, PathBuf)]) -> Result<(), String> {
         self.run(|connection| {
             let transaction = connection.transaction()?;
-            for (from, to) in renames {
-                let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
-                let (first, last) = paths_inside(&from);
-                for table in ["photos", "metadata", "dismissals", "event_answers"] {
-                    // What was known about a replaced file is not true anymore.
-                    transaction.execute(
-                        &format!(
-                            "UPDATE OR REPLACE {table} SET path = ?2 || substr(path, ?3)
-                             WHERE path = ?1 OR (path > ?4 AND path < ?5)"
-                        ),
-                        params![from, to, from.chars().count() as i64 + 1, first, last],
-                    )?;
-                }
-            }
+            follow_paths(&transaction, &["photos", "metadata", "dismissals", "event_answers"], renames)?;
             transaction.commit()
         })
     }
@@ -965,6 +952,10 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
              DELETE FROM dismissals WHERE scope = 'event:';",
         )?;
     }
+    if version < 11 {
+        // Videos, empty dates and keywords were not read the same way until then.
+        transaction.execute_batch("DELETE FROM metadata;")?;
+    }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
     if has_first_version {
@@ -1067,6 +1058,29 @@ fn split_dismissal(key: &str) -> (&str, &str, &str) {
     let position = rest.match_indices(':').find(|(at, _)| is_position(&rest[at + 1..]));
     let (path, detail) = rest.split_at(position.map_or(rest.len(), |(at, _)| at));
     (scope, path, detail)
+}
+
+/// Changes the paths of files and folders that were renamed or moved, in order.
+pub(crate) fn follow_paths(
+    connection: &Connection,
+    tables: &[&str],
+    renames: &[(PathBuf, PathBuf)],
+) -> rusqlite::Result<()> {
+    for (from, to) in renames {
+        let (from, to) = (from.to_string_lossy(), to.to_string_lossy());
+        let (first, last) = paths_inside(&from);
+        for table in tables {
+            // What was known about a replaced file is not true anymore.
+            connection.execute(
+                &format!(
+                    "UPDATE OR REPLACE {table} SET path = ?2 || substr(path, ?3)
+                     WHERE path = ?1 OR (path > ?4 AND path < ?5)"
+                ),
+                params![from, to, from.chars().count() as i64 + 1, first, last],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Every path inside `folder` is strictly between the two returned texts.

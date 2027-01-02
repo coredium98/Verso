@@ -70,7 +70,7 @@ public enum ScanRestorationEngine {
 
     /// Splits a flatbed scanner sheet containing 1..8 paper photos into straightened individual JPEG copies,
     /// preserving all existing EXIF/IPTC/XMP metadata and leaving the master scan byte-for-byte untouched.
-    public static func splitFlatbedScan(filePath: String) throws -> SplitFlatbedScanResultDTO {
+    public static func splitFlatbedScan(filePath: String, core: SharedCore) throws -> SplitFlatbedScanResultDTO {
         let sourceURL = URL(fileURLWithPath: filePath)
         guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
               let fullCG = decodeUprightFullCGImage(source: source) else {
@@ -171,22 +171,19 @@ public enum ScanRestorationEngine {
 
         let dirURL = sourceURL.deletingLastPathComponent()
         let stem = sourceURL.deletingPathExtension().lastPathComponent
-        var created: [String] = []
-
-        for (index, croppedCG) in croppedImages.enumerated() {
-            let outURL = uniqueSiblingURL(
-                directory: dirURL,
-                baseName: "\(stem)_crop_\(index + 1)",
-                ext: "jpg"
-            )
+        let copies = croppedImages.indices.map {
+            uniqueSiblingURL(directory: dirURL, baseName: "\(stem)_crop_\($0 + 1)", ext: "jpg")
+        }
+        try core.keepNames(copies)
+        for (croppedCG, copy) in zip(croppedImages, copies) {
             try writeJPEGPreservingMetadata(
                 cgImage: croppedCG,
                 metadata: existingMetadata,
-                destinationURL: outURL,
+                destinationURL: copy,
                 quality: 0.94
             )
-            created.append(outURL.path)
         }
+        let created = copies.map(\.path)
 
         return SplitFlatbedScanResultDTO(
             detectedCount: created.count,
@@ -229,6 +226,7 @@ public enum ScanRestorationEngine {
         let stem = sourceURL.deletingPathExtension().lastPathComponent
         let outURL = uniqueSiblingURL(directory: dirURL, baseName: "\(stem)_restored", ext: "jpg")
 
+        try core.keepNames([outURL])
         try writeJPEGPreservingMetadata(
             cgImage: restoredCG,
             metadata: existingMetadata,

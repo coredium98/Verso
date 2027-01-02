@@ -702,3 +702,18 @@ fn each_computer_keeps_its_own_settings() {
     assert_eq!(states(&other), ["two", "one again"]);
     assert_eq!(states(&home), ["one again", "two"]);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_shortcut_is_named_and_what_it_leads_to_is_not_copied() {
+    let home = Home::new();
+    home.write("a.jpg", "photo");
+    let elsewhere = home.base.join("elsewhere.jpg");
+    fs::write(&elsewhere, "elsewhere").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, home.photos.join("link.jpg")).unwrap();
+    std::os::unix::fs::symlink(&home.photos, home.photos.join("loop")).unwrap();
+    let outcome = home.run();
+    assert_eq!(home.copies("Photos"), ["a.jpg=photo"]);
+    assert_eq!((outcome.safe_count, outcome.missing_count), (1, 2));
+    assert!(outcome.missing.iter().all(|missing| missing.reason == Reason::Shortcut));
+}

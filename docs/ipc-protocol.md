@@ -67,7 +67,6 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `mergeDuplicates`          | `{ groups: { keep: string[], leave: string[], answers: WrittenDetailDTO[] }[] }`                                | `AppSnapshot`                        |
 | `saveCroppedCopy`          | `{ filePath: string, degrees: number, area: { x, y, width, height } }`                                          | `{ outputPath: string }`             |
 | `undoRename`               | `{ recordID?: string \| null }`                                                                                 | `AppSnapshot`                        |
-| `undoLatestBatch`          | `{}`                                                                                                            | `AppSnapshot`                        |
 | `undoLatestAction`         | `{}`                                                                                                            | `ReplayedActionDTO`                  |
 | `redoLatestAction`         | `{}`                                                                                                            | `ReplayedActionDTO`                  |
 | `summarizeFolder`          | `{ ruleID: string, relativeSubfolderPath: string \| null }`                                                     | `FolderSummaryDTO`                   |

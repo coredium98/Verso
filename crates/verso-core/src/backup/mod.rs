@@ -101,6 +101,8 @@ pub struct Progress {
 #[serde(rename_all = "camelCase")]
 pub enum Reason {
     OnlyInCloud,
+    /// It only leads to a file or a folder that is somewhere else.
+    Shortcut,
     FolderMissing,
     FolderUnreadable,
     ChangedMeanwhile,

@@ -46,15 +46,12 @@ struct WatchedFoldersTests {
             #expect(folders.folder(id)?.name == "Photos")
 
             try Data("new".utf8).write(to: album.appendingPathComponent("IMG_1.jpg"))
-            // The list of the added folder can already show the photo, just before the state knows it.
-            try await waitUntil { latest?.recentActivity.isEmpty == false && folders.state.hasRenames }
+            try await waitUntil { latest?.recentActivity.isEmpty == false }
             #expect(try names(album) == ["Chalet-1.jpg", "Chalet-2.jpg"])
             #expect(latest?.recentActivity.map(\.newFilename) == ["Chalet-2.jpg"])
-            #expect(folders.state.hasRenames)
 
-            _ = try await folders.forwardChange("undoLatestBatch", payload: "{}")
+            _ = try await folders.forwardChange("undoLatest", payload: "{}")
             #expect(try names(album) == ["Chalet-1.jpg", "IMG_1.jpg"])
-            #expect(!folders.state.hasRenames)
         }
     }
 
@@ -81,8 +78,65 @@ struct WatchedFoldersTests {
             let payload = try JSONSerialization.data(withJSONObject: move)
             _ = try await folders.forwardChange("movePhotos", payload: String(decoding: payload, as: UTF8.self))
             #expect(try names(noel) == ["Noël-1.jpg"])
-            _ = try await folders.forwardChange("undoLatestBatch", payload: "{}")
+            _ = try await folders.forwardChange("undoLatest", payload: "{}")
             #expect(try names(chalet) == ["Chalet-1.jpg"])
+        }
+    }
+
+    @Test("Keeps the names given in the Finder, while Verso runs, pauses or is closed")
+    func keepsFinderNames() async throws {
+        try await inTemporaryFolder { base in
+            let photos = base.appendingPathComponent("Photos", isDirectory: true)
+            let album = photos.appendingPathComponent("Noel", isDirectory: true)
+            try FileManager.default.createDirectory(at: album, withIntermediateDirectories: true)
+            try Data("one".utf8).write(to: album.appendingPathComponent("mamie.jpg"))
+            let folders = WatchedFolders(core: makeSharedCore(in: base))
+            _ = try #require(await folders.add([photos]))
+
+            /// A new photo that got its number shows that Verso looked at the folder.
+            @MainActor func rename(_ folder: URL, _ name: String, number: Int, _ text: String) async throws -> URL {
+                let renamed = photos.appendingPathComponent(name, isDirectory: true)
+                try FileManager.default.moveItem(at: folder, to: renamed)
+                try Data(text.utf8).write(to: renamed.appendingPathComponent("new.jpg"))
+                try await waitUntil { try names(renamed).contains("\(name)-\(number).jpg") }
+                #expect(try names(renamed).contains("mamie.jpg"))
+                return renamed
+            }
+            let renamed = try await rename(album, "Noel 1985", number: 1, "two")
+
+            await folders.change("setGlobalPause", ["paused": true])
+            let paused = photos.appendingPathComponent("Hiver", isDirectory: true)
+            try FileManager.default.moveItem(at: renamed, to: paused)
+            try await Task.sleep(for: .seconds(1))
+            await folders.change("setGlobalPause", ["paused": false])
+            folders.stop()
+
+            let closed = photos.appendingPathComponent("Hiver 1985", isDirectory: true)
+            try FileManager.default.moveItem(at: paused, to: closed)
+            let reopened = WatchedFolders(core: makeSharedCore(in: base))
+            defer { reopened.stop() }
+            _ = try await rename(closed, "Hiver 1986", number: 1, "three")
+        }
+    }
+
+    @Test("The parts of a scan keep their names in a watched folder")
+    func keepsNamesOfCopies() async throws {
+        try await inTemporaryFolder { base in
+            let album = base.appendingPathComponent("Album", isDirectory: true)
+            try FileManager.default.createDirectory(at: album, withIntermediateDirectories: true)
+            let core = makeSharedCore(in: base)
+            let folders = WatchedFolders(core: core)
+            defer { folders.stop() }
+            let scan = album.appendingPathComponent("scan.jpg")
+            try TestPicture.write(TestPicture.grid(cell: 24), to: scan)
+            _ = try #require(await folders.add([album], targetMode: .directFolder))
+            let copy = try await BlockingWork.run {
+                try ScanRestorationEngine.saveRestoredCopy(filePath: scan.path, core: core).outputPath
+            }
+            try Data("new".utf8).write(to: album.appendingPathComponent("new.jpg"))
+            try await waitUntil { try names(album).contains("Album-1.jpg") }
+            #expect(try names(album) == ["Album-1.jpg", "scan.jpg", "scan_restored.jpg"])
+            #expect(copy.hasSuffix("/scan_restored.jpg"))
         }
     }
 

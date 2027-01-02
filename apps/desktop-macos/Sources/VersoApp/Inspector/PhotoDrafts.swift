@@ -64,8 +64,11 @@ struct DraftFields: Codable, Equatable, Sendable {
         text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// What to write in the photos: only the fields that the person filled.
-    var patch: MediaMetadataPatch? {
+    var patch: MediaMetadataPatch? { patch(addingPeople: false) }
+
+    /// What to write in the photos: only the fields that the person filled. `addingPeople` keeps the
+    /// people already named, for photos that do not have the same ones.
+    func patch(addingPeople: Bool) -> MediaMetadataPatch? {
         var patch = MediaMetadataPatch()
         func filled(_ text: String?) -> String? {
             let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -75,12 +78,12 @@ struct DraftFields: Codable, Equatable, Sendable {
         if let chosen = place?.chosen {
             // An empty name removes the one of the previous place.
             (patch.city, patch.state, patch.country) = (chosen.city, chosen.state, chosen.country)
-            (patch.gps, patch.sublocation) = (chosen.gps, filled(chosen.sublocation))
+            (patch.gps, patch.sublocation) = (chosen.gps, filled(chosen.sublocation) ?? "")
         } else {
             patch.sublocation = filled(place?.query)
         }
         // Like the caption: an empty field that the person touched removes what the photo has.
-        patch.people = people.map(Self.names)
+        if addingPeople { patch.addedPeople = people.map(Self.names) } else { patch.people = people.map(Self.names) }
         patch.caption = caption == "" ? "" : filled(caption)
         return patch == MediaMetadataPatch() ? nil : patch
     }

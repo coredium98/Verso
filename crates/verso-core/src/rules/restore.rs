@@ -184,7 +184,7 @@ pub(super) fn renamed(activity: &[RenameRecord]) -> HashMap<PathBuf, Vec<PathBuf
             .collect();
         for (record, earlier) in followed {
             // A photo in the trash is lost.
-            if record.kind != RecordKind::Trash {
+            if !matches!(record.kind, RecordKind::Trash | RecordKind::Folder) {
                 names.insert(record.current_path(), earlier);
             }
         }

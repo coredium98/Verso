@@ -79,23 +79,49 @@ struct SheetTests {
             browser.select([archive.path("Rose.jpg")])
             controller.inspector.rate(3)
             try await until { stars("Rose.jpg") == 3 }
-            #expect(!controller.canRedo)
+            #expect(controller.steps.redo == nil)
 
             controller.undo()
-            try await until { stars("Rose.jpg") ?? 0 == 0 && controller.canRedo }
+            try await until { stars("Rose.jpg") ?? 0 == 0 && controller.steps.redo != nil }
             controller.undo()
-            try await until { archive.names == ["a.jpg", "b.jpg"] && !controller.canUndo }
+            try await until { archive.names == ["a.jpg", "b.jpg"] && controller.steps.undo == nil }
             controller.redo()
             try await until { browser.selectedPhotos.map(\.filename) == ["Rose.jpg"] }
-            try await until { controller.canRedo }
+            try await until { controller.steps.redo != nil }
             controller.redo()
-            try await until { stars("Rose.jpg") == 3 && !controller.canRedo }
+            try await until { stars("Rose.jpg") == 3 && controller.steps.redo == nil }
 
             controller.undo()
-            try await until { controller.canRedo }
+            try await until { controller.steps.redo != nil }
             try await rename("b.jpg", "Paul")
-            try await until { !controller.canRedo }
+            try await until { controller.steps.redo == nil }
         }
+    }
+
+    @Test("The Edit menu names the action that it undoes, albums included")
+    func namesWhatIsUndone() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let (controller, daemon) = (archive.controller, archive.daemon)
+            archive.browser.select([archive.path("a.jpg")])
+            archive.inspector.rate(3)
+            try await until { controller.steps.undo == .details }
+            _ = try await daemon.change(
+                "createAlbum", AlbumRequest(name: "Été", filePaths: [archive.path("a.jpg")])
+            )
+            try await until { controller.steps.undo == .createAlbum }
+            #expect(AppText(language: "fr").undo(controller.steps.undo) == "Annuler la création de l’album")
+
+            controller.undo()
+            try await until { controller.library?.albums.isEmpty == true && controller.steps.undo == .details }
+            #expect(archive.browser.photo(archive.path("a.jpg"))?.rating == 3)
+            controller.redo()
+            try await until { controller.library?.albums.map(\.name) == ["Été"] }
+        }
+    }
+
+    private struct AlbumRequest: Encodable {
+        let name: String
+        let filePaths: [String]
     }
 
     @Test("A photo that is no longer a favorite has its stars again")

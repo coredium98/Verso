@@ -57,6 +57,9 @@ struct Watching {
 
 impl Watching {
     fn run(mut self, received: &Receiver<Message>, on_sorted: impl Fn()) {
+        // Names can have changed while Verso was closed.
+        self.daemon.rules().catch_up();
+        on_sorted();
         let mut sort_at: Option<Instant> = None;
         // Some files were still being copied.
         let mut look_at: Option<Instant> = None;
@@ -164,6 +167,8 @@ mod tests {
             let _ = sorted.send(());
         });
         let watcher = watcher.unwrap();
+        // First it learns the names given while the app was closed.
+        sortings.recv_timeout(Duration::from_secs(20)).unwrap();
         watcher.watch(daemon.watched_folders());
         // The system needs a moment before it reports changes, longer on a busy computer.
         wait_until("the folder is watched", || {

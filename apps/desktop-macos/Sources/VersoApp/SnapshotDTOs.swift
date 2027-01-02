@@ -14,15 +14,28 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
     let firstError: String?
     /// Translated by the interface. `firstError` keeps the technical detail.
     var firstErrorCode: String?
-    let canUndoMetadata: Bool
     var updatedItems: [MediaMetadataSummary] = []
 }
 
+/// What an action did, for the menu that offers to undo it.
+enum ActionLabel: String, Decodable, CaseIterable, Sendable {
+    case rename, move, trash, merge, details, rotate
+    case createAlbum, renameAlbum, removeAlbum, addToAlbum, removeFromAlbum
+    case stopWatching
+}
+
+/// The next step back and the next step forward.
+struct ActionSteps: Decodable, Equatable, Sendable {
+    var undo: ActionLabel?
+    var redo: ActionLabel?
+}
+
 /// What was undone, or done again.
-enum ReplayedActionDTO {
-    case none
-    case rename(WatchedLibrary?)
-    case metadata(ApplyMetadataBatchResultDTO)
+enum ReplayedAction {
+    case nothing
+    /// Names, places, albums or watched folders.
+    case library(WatchedLibrary?)
+    case photos(ApplyMetadataBatchResultDTO)
 }
 
 struct MediaMetadataBatchEventDTO: Codable, Sendable {

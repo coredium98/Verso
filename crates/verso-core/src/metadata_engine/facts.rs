@@ -15,6 +15,8 @@ const FACTS: &[&[&str]] = &[
         DATE_XMP,
         DATE_IPTC,
         TIME_IPTC,
+        DATE_VIDEO_APPLE,
+        DATE_VIDEO,
     ],
     &[
         GPS_LAT, GPS_LAT_REF, GPS_LON, GPS_LON_REF, GPS_ALT, GPS_ALT_REF, GPS_XMP_LAT, GPS_XMP_LON,

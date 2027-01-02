@@ -64,7 +64,7 @@ impl History {
     /// The action to do again, unless something else was changed inside photos since.
     pub fn next_undone(&self) -> Option<JournalGroup> {
         let group = self.undone.earliest_group()?;
-        (Some(group.started_at()) > self.done.latest_started_at()).then_some(group)
+        (Some(group.started_at()) >= self.done.latest_started_at()).then_some(group)
     }
 }
 

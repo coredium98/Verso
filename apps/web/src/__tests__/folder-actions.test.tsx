@@ -60,8 +60,8 @@ describe("the actions of a folder", () => {
         t={frCatalog}
         sidebarCollapsed={false}
         inspectorCollapsed={false}
-        undoBatchCount={1}
-        onUndoLatest={noop}
+        nextUndo="rename"
+        onUndo={noop}
         onQuickLook={noop}
         runCommand={async () => null}
         onStatusNotice={noop}

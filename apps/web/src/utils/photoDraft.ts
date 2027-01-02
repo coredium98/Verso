@@ -1,5 +1,4 @@
 import type { DraftPlaceDTO, MediaMetadataPatchDTO, PlaceSuggestionDTO } from "../types/domain";
-import { placePatch } from "./photoEdits";
 import { photoPlace, type PlaceFields } from "./photoFields";
 
 /** The place of another photo, as if it came from the list. */
@@ -22,8 +21,9 @@ export function placeOfPhoto(place: PlaceFields): PlaceSuggestionDTO {
 export function chosenPlacePatch(place: PlaceSuggestionDTO): MediaMetadataPatchDTO {
   const { latitude, longitude } = place;
   const gps = latitude !== null && longitude !== null ? { latitude, longitude } : undefined;
-  const { city, state, country, sublocation } = place;
-  return placePatch({ gps, city, state, country, sublocation });
+  const { city, state, country, sublocation = "" } = place;
+  // An empty name removes the one of the previous place.
+  return { ...(gps && { gps }), city, state, country, sublocation };
 }
 
 export const NO_PLACE: DraftPlaceDTO = { query: "", chosen: null };
@@ -55,13 +55,12 @@ export function buildPatch({ date, place, people, caption }: DraftFields) {
   if (date.trim()) patch.dateText = date.trim();
   const { chosen, query } = place;
   if (chosen) {
-    // An empty name removes the one of the previous place.
-    const { city, state, country } = chosen;
-    Object.assign(patch, chosenPlacePatch(chosen), { city, state, country });
+    Object.assign(patch, chosenPlacePatch(chosen));
   } else if (query.trim()) {
     patch.sublocation = query.trim();
   }
-  if (people.trim()) patch.people = splitNames(people);
+  // The photos keep the people that they already name.
+  if (people.trim()) patch.addedPeople = splitNames(people);
   if (caption.trim()) patch.caption = caption.trim();
   return Object.keys(patch).length > 0 ? patch : null;
 }

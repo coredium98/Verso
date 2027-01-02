@@ -71,9 +71,27 @@ struct AppText: Equatable, Sendable {
     // Edit menu
     var edit: String { text("Edit", "Édition") }
     var undo: String { text("Undo", "Annuler") }
-    var undoLastAction: String { text("Undo Last Action", "Annuler la dernière action") }
     var redo: String { text("Redo", "Rétablir") }
-    var redoLastAction: String { text("Redo Last Action", "Rétablir la dernière action") }
+    func undo(_ action: ActionLabel?) -> String { action.map { "\(undo) \(name(of: $0))" } ?? undo }
+    func redo(_ action: ActionLabel?) -> String { action.map { "\(redo) \(name(of: $0))" } ?? redo }
+
+    private func name(of action: ActionLabel) -> String {
+        switch action {
+        case .rename: text("Rename", "le renommage")
+        case .move: text("Move", "le déplacement")
+        case .trash: text("Move to Trash", "la mise à la corbeille")
+        case .merge: text("Merge", "la fusion")
+        case .details: text("Change of Details", "la modification des détails")
+        case .rotate: text("Rotate", "la rotation")
+        case .createAlbum: text("New Album", "la création de l’album")
+        case .renameAlbum: text("Rename Album", "le renommage de l’album")
+        case .removeAlbum: text("Delete Album", "la suppression de l’album")
+        case .addToAlbum: text("Add to Album", "l’ajout à l’album")
+        case .removeFromAlbum: text("Remove from Album", "le retrait de l’album")
+        case .stopWatching: text("Remove Folder", "le retrait du dossier")
+        }
+    }
+
     var cut: String { text("Cut", "Couper") }
     var copy: String { text("Copy", "Copier") }
     var paste: String { text("Paste", "Coller") }

@@ -116,7 +116,11 @@ struct OverviewTests {
             overview.date(folder, days)
             try await until { overview.todo?.printedDates.isEmpty == true && !overview.isBusy }
             #expect(Set(paths.map { date(archive, $0) }) == ["1994:07:25", "1994:07:26"])
-            #expect(await archive.daemon.photos.undo().updatedCount == 3)
+            guard case let .photos(undone) = try await archive.daemon.undoLatestAction() else {
+                Issue.record("The photos did not change")
+                return
+            }
+            #expect(undone.updatedCount == 3)
             try await until { paths.allSatisfy { date(archive, $0) == nil } }
         }
     }

@@ -6,6 +6,7 @@ use crate::naming::{
     MediaFilterMode, Numbering, RuleTargetMode,
 };
 use super::albums::Album;
+use super::history::ListChange;
 use crate::photo_index::{LifeYears, Lives, PrintedDatesChoice, PrintedDatesChoices};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -121,7 +122,8 @@ fn folder_name(path: &Path) -> String {
 }
 
 /// Replaces a name, or removes it with `None`, whichever way its accents are stored.
-fn rename_in(names: &mut Names, old: &str, new: Option<&str>) {
+/// Answers whether it was there.
+fn rename_in(names: &mut Names, old: &str, new: Option<&str>) -> bool {
     let found = names.remove(old)
         || !old.is_ascii()
             && (names.remove(&old.nfc().collect::<String>())
@@ -129,6 +131,7 @@ fn rename_in(names: &mut Names, old: &str, new: Option<&str>) {
     if found {
         names.extend(new.map(str::to_string));
     }
+    found
 }
 
 impl FolderRule {
@@ -276,12 +279,19 @@ impl FolderRule {
         }
     }
 
+    pub fn is_protected(&self, relative: &str, filename: &str) -> bool {
+        let mut names = self.protected_files(relative).into_iter().flatten();
+        names.any(|name| same_text(name, filename))
+    }
+
     /// Follows a protected file to its new name, or stops protecting it with `None`.
-    pub fn rename_protected(&mut self, relative: &str, old: &str, new: Option<&str>) {
+    /// Answers whether it was protected.
+    pub fn rename_protected(&mut self, relative: &str, old: &str, new: Option<&str>) -> bool {
         if relative.is_empty() {
-            rename_in(&mut self.baseline_filenames, old, new);
-        } else if self.override_for(relative).is_some() {
-            rename_in(&mut self.override_mut(relative).baseline_filenames, old, new);
+            rename_in(&mut self.baseline_filenames, old, new)
+        } else {
+            self.override_for(relative).is_some()
+                && rename_in(&mut self.override_mut(relative).baseline_filenames, old, new)
         }
     }
 
@@ -369,6 +379,8 @@ pub enum RecordKind {
     Rename,
     Move,
     Trash,
+    /// A folder with another name. The files inside it have no record for that.
+    Folder,
 }
 
 impl RecordKind {
@@ -425,6 +437,12 @@ impl RenameRecord {
 
     pub fn current_path(&self) -> PathBuf {
         Path::new(&self.directory_path).join(&self.new_filename)
+    }
+
+    pub fn follow_moved_folders(&mut self, moves: &[(PathBuf, PathBuf)]) {
+        for folder in [Some(&mut self.directory_path), self.original_directory.as_mut()].into_iter().flatten() {
+            *folder = moved(Path::new(folder), moves).to_string_lossy().to_string();
+        }
     }
 
     fn is_same_action(&self, other: &Self) -> bool {
@@ -526,6 +544,11 @@ pub struct AppState {
     /// Forgotten when the app closes, as in the other apps.
     #[serde(skip)]
     pub undone: Vec<Vec<RenameRecord>>,
+    /// Actions on the albums and on the list of watched folders, the latest at the end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub list_changes: Vec<ListChange>,
+    #[serde(skip)]
+    pub undone_lists: Vec<ListChange>,
 }
 
 impl Default for AppState {
@@ -552,6 +575,8 @@ impl AppState {
             earlier_stars: BTreeMap::new(),
             recent_activity: Vec::new(),
             undone: Vec::new(),
+            list_changes: Vec::new(),
+            undone_lists: Vec::new(),
         }
     }
 
@@ -615,6 +640,9 @@ impl AppState {
 
     /// Protects a file that has its previous name again.
     pub fn protect_restored(&mut self, record: &RenameRecord) {
+        if record.kind == RecordKind::Folder {
+            return;
+        }
         let folder = record.original_folder();
         let id = match self.rules.iter().find(|rule| rule.id == record.rule_id) {
             Some(rule) => Some(rule.id.clone()),
@@ -633,6 +661,9 @@ impl AppState {
 
     /// Keeps a file that left its name again from being numbered under the new one.
     pub fn protect_redone(&mut self, record: &RenameRecord) {
+        if record.kind == RecordKind::Folder {
+            return;
+        }
         let Some(rule) = self.rule_mut(&record.rule_id) else { return };
         if let Some(relative) = rule.relative_path(record.original_folder()) {
             rule.rename_protected(&relative, &record.original_filename, None);
@@ -658,15 +689,12 @@ impl AppState {
     }
 
     pub fn follow_moved_folders(&mut self, moves: &[(PathBuf, PathBuf)]) {
-        for rule in &mut self.rules {
+        let changes = self.list_changes.iter_mut().chain(&mut self.undone_lists);
+        for rule in self.rules.iter_mut().chain(changes.flat_map(ListChange::folders_mut)) {
             rule.follow_moved_folders(moves);
         }
         for record in self.recent_activity.iter_mut().chain(self.undone.iter_mut().flatten()) {
-            let folder = moved(Path::new(&record.directory_path), moves);
-            record.directory_path = folder.to_string_lossy().to_string();
-            if let Some(original) = &mut record.original_directory {
-                *original = moved(Path::new(original), moves).to_string_lossy().to_string();
-            }
+            record.follow_moved_folders(moves);
         }
     }
 }

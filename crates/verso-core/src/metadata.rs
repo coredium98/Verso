@@ -108,6 +108,9 @@ pub struct MediaMetadataPatch {
     /// is no longer a favorite has the stars that it had before.
     pub favorite: Option<bool>,
     pub people: Option<Vec<String>>,
+    /// People to name besides the ones that the photo already names.
+    #[serde(default)]
+    pub added_people: Vec<String>,
     pub face_regions: Option<Vec<FaceRegion>>,
     /// Faces to merge with the ones already stored in the photo.
     pub added_face_regions: Option<Vec<FaceRegion>>,
@@ -239,9 +242,18 @@ fn read_exif(path: &Path) -> Option<exif::Exif> {
     exif::Reader::new().read_from_container(&mut reader).ok()
 }
 
+/// False for the zeros and the spaces that some cameras write when they do not know the date.
+pub fn is_written_date(date: &str) -> bool {
+    date.chars().any(|digit| matches!(digit, '1'..='9'))
+}
+
+fn original_date(exif_data: &exif::Exif) -> Option<String> {
+    exif_ascii(exif_data, exif::Tag::DateTimeOriginal).filter(|date| is_written_date(date))
+}
+
 /// When the photo was taken, as the photo itself says it.
 pub fn capture_date(path: &Path) -> Option<String> {
-    exif_ascii(&read_exif(path)?, exif::Tag::DateTimeOriginal)
+    original_date(&read_exif(path)?)
 }
 
 /// Reads the size and the EXIF tags of a photo. `MetadataEngine::describe` completes them.
@@ -255,7 +267,7 @@ pub fn read_header(dto: &mut MediaMetadataDTO) {
         }
 
         if let Some(exif_data) = read_exif(path) {
-            dto.capture_date_raw = exif_ascii(&exif_data, exif::Tag::DateTimeOriginal);
+            dto.capture_date_raw = original_date(&exif_data);
             dto.camera_make = exif_ascii(&exif_data, exif::Tag::Make);
             dto.camera_model = exif_ascii(&exif_data, exif::Tag::Model);
             dto.caption = exif_ascii(&exif_data, exif::Tag::ImageDescription);
@@ -293,7 +305,7 @@ fn name_in_cloud(filename: &str) -> Option<&str> {
 
 /// The path as the Mac app writes it: an accent is apart from its letter. A name that came from
 /// elsewhere can have them in one piece, and what is known about a photo is found by its path.
-fn as_the_host_writes(path: &Path) -> PathBuf {
+pub(crate) fn as_the_host_writes(path: &Path) -> PathBuf {
     match path.to_str() {
         Some(text) if cfg!(target_os = "macos") => text.nfd().collect::<String>().into(),
         _ => path.to_path_buf(),

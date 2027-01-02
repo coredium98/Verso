@@ -18,9 +18,9 @@ final class DaemonController {
     let stateChanges = Observers<Void>()
     /// The folders and the albums after each change, whoever asked for it.
     let libraryChanges = Observers<CoreJSON>()
-    /// Something was undone, and nothing else was done since. The menus read it without waiting.
-    private(set) var canRedo = false
-    private var redoCheck: Task<Void, Never>?
+    /// The menus read it without waiting.
+    private(set) var steps = ActionSteps()
+    private var stepsReading: Task<Void, Never>?
 
     /// Rust core shared with the Windows app. The only writer of photo metadata.
     private let core: SharedCore
@@ -54,9 +54,10 @@ final class DaemonController {
         libraryChanges.add { _ in Task { await drafts.reload() } }
         Task { await drafts.reload() }
         Task { await describer.read() }
-        stateChanges.add { [weak self] in self?.checkRedo() }
-        libraryChanges.add { [weak self] _ in self?.checkRedo() }
-        photos.edits.add { [weak self] _ in self?.checkRedo() }
+        stateChanges.add { [weak self] in self?.readSteps() }
+        libraryChanges.add { [weak self] _ in self?.readSteps() }
+        photos.edits.add { [weak self] _ in self?.readSteps() }
+        readSteps()
         photoIndex.start()
     }
 
@@ -86,7 +87,6 @@ final class DaemonController {
     }
 
     var language: String { folders.state.uiLanguage }
-    var hasUndoableActivity: Bool { folders.state.hasRenames || photos.canUndo }
 
     /// A change that a person waits for: a refusal of the core is thrown.
     @discardableResult
@@ -97,39 +97,39 @@ final class DaemonController {
         return answer
     }
 
-    /// Reverts the most recent action, whether it renamed photos or changed their metadata.
-    func undoLatestAction() async throws -> ReplayedActionDTO {
-        switch try await actionKind("latestActionKind") {
-        case "rename": try await rename("undoLatestBatch")
-        case "metadata": .metadata(await photos.undo())
-        default: .none
-        }
-    }
+    /// Reverts the most recent action, whatever it changed.
+    func undoLatestAction() async throws -> ReplayedAction { try await replay("undoLatest") }
 
     /// Does again the action that was undone last.
-    func redoLatestAction() async throws -> ReplayedActionDTO {
-        defer { checkRedo() }
-        return switch try await actionKind("undoneActionKind") {
-        case "rename": try await rename("redoRename")
-        case "metadata": .metadata(await photos.redo())
-        default: .none
+    func redoLatestAction() async throws -> ReplayedAction { try await replay("redoLatest") }
+
+    private func replay(_ command: String) async throws -> ReplayedAction {
+        enum Kind: String, Decodable, Sendable { case none, state, photos }
+        struct Answer: Decodable, Sendable {
+            let kind: Kind
+            let outcomes: [SharedCore.FileOutcome]?
+        }
+        defer { readSteps() }
+        let answer: Answer = try await folders.ask(command, [String: String]())
+        return switch answer.kind {
+        case .none: .nothing
+        case .state: .library(WatchedLibrary.read(try await folders.readAgain()))
+        case .photos: .photos(await photos.show(answer.outcomes ?? []))
         }
     }
 
-    private func actionKind(_ command: String) async throws -> String? {
-        try await core.inBackground { try $0.call(command, Optional<Int>.none) }
-    }
-
-    private func rename(_ command: String) async throws -> ReplayedActionDTO {
-        .rename(WatchedLibrary.read(try await folders.forwardChange(command, payload: "{}")))
-    }
-
-    private func checkRedo() {
-        redoCheck?.cancel()
-        redoCheck = Task { [weak self] in
-            let kind = try? await self?.actionKind("undoneActionKind")
-            if !Task.isCancelled { self?.canRedo = kind != nil }
+    private func readSteps() {
+        stepsReading?.cancel()
+        stepsReading = Task { [weak self] in
+            let latest: ActionSteps? = try? await self?.folders.ask("steps", [String: String]())
+            if let latest, !Task.isCancelled { self?.steps = latest }
         }
+    }
+
+    /// Waits for what is being written in the photos.
+    func finishChanges() async {
+        await photos.finish()
+        await folders.finishChanges()
     }
 
     // MARK: - Voice

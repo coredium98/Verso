@@ -1,6 +1,7 @@
 import type { TranslationCatalog } from "../../i18n/types";
-import type { FolderActionID, FolderRuleDTO, WorkbenchTab } from "../../types/domain";
+import type { ActionLabel, FolderActionID, FolderRuleDTO, WorkbenchTab } from "../../types/domain";
 import { splitPathSegments } from "../../utils/paths";
+import { undoStepLabel } from "../../utils/undoStep";
 import { SfIcon, type SfIconName } from "../SfIcons";
 import { FolderActionsMenu } from "./FolderActionsMenu";
 import { PanelToggle } from "./PanelToggle";
@@ -19,13 +20,13 @@ interface WorkbenchToolbarProps {
   rule: FolderRuleDTO;
   activeTab: WorkbenchTab;
   activePath: string;
-  undoBatchCount: number;
+  nextUndo: ActionLabel | null;
   panels: WorkbenchPanels;
   t: TranslationCatalog;
   onChangeTab: (tab: WorkbenchTab) => void;
   onCopyPath: (path: string) => void;
   onFolderAction: (action: FolderActionID, rule: FolderRuleDTO) => void;
-  onUndoLatest: () => void;
+  onUndo: () => void;
 }
 
 /** The bar above the folder, on systems where the window has no native toolbar. */
@@ -33,20 +34,20 @@ export function WorkbenchToolbar({
   rule,
   activeTab,
   activePath,
-  undoBatchCount,
+  nextUndo,
   panels,
   t,
   onChangeTab,
   onCopyPath,
   onFolderAction,
-  onUndoLatest,
+  onUndo,
 }: WorkbenchToolbarProps) {
   const tabs: Array<{ id: WorkbenchTab; icon: SfIconName; label: string }> = [
     { id: "overview", icon: "square.grid.2x2", label: t.tabOverview },
     { id: "studio", icon: "photo.on.rectangle", label: t.tabVersoStudio },
     { id: "organize", icon: "slider.horizontal.3", label: t.tabOrganization },
   ];
-  const hasManyUndos = undoBatchCount > 1;
+  const undoLabel = undoStepLabel(nextUndo, t);
   const pauseLabel = rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction;
 
   return (
@@ -128,17 +129,12 @@ export function WorkbenchToolbar({
           <button
             type="button"
             className="glass-icon-btn"
-            disabled={undoBatchCount === 0}
-            title={
-              hasManyUndos
-                ? `${t.undoLastActionTooltip} (${undoBatchCount})`
-                : t.undoLastActionTooltip
-            }
-            aria-label={t.undoRenameAction}
-            onClick={onUndoLatest}
+            disabled={!nextUndo}
+            title={`${undoLabel} (Ctrl+Z)`}
+            aria-label={undoLabel}
+            onClick={onUndo}
           >
             <SfIcon name="arrow.uturn.backward" size={15} />
-            {hasManyUndos && <span>{undoBatchCount}</span>}
           </button>
           <FolderActionsMenu
             key={rule.id}

@@ -74,6 +74,15 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         try? FileManager.default.removeItem(at: file)
     }
 
+    /// A change that is being written in the photos ends first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await daemon.finishChanges()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         daemon.shutdown()
     }

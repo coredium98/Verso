@@ -56,8 +56,9 @@ struct ScanRestorationEngineTests {
         }
 
         let originalBytes = try Data(contentsOf: sheetURL)
+        let core = makeSharedCore(in: tempDir)
         let res = try await BlockingWork.run {
-            try ScanRestorationEngine.splitFlatbedScan(filePath: sheetURL.path)
+            try ScanRestorationEngine.splitFlatbedScan(filePath: sheetURL.path, core: core)
         }
 
         #expect(res.detectedCount == 2)

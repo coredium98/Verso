@@ -192,11 +192,11 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         case #selector(find):
             return isOpen && (model.showsPhotos || model.screen == .organize || model.screen == .overview)
         case #selector(undo):
-            item.title = isEditingText ? text.undo : text.undoLastAction
-            return isEditingText || windowController.canUndo
+            item.title = isEditingText ? text.undo : text.undo(windowController.steps.undo)
+            return isEditingText || windowController.steps.undo != nil
         case #selector(redo):
-            item.title = isEditingText ? text.redo : text.redoLastAction
-            return isEditingText || windowController.canRedo
+            item.title = isEditingText ? text.redo : text.redo(windowController.steps.redo)
+            return isEditingText || windowController.steps.redo != nil
         case #selector(printPhotos):
             return windowController.canRun(.print)
         case #selector(selectTab):
@@ -231,7 +231,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         return true
     }
 
-    /// Text is undone by macOS. Elsewhere, the same item undoes the last rename or photo edit.
+    /// Text is undone by macOS. Elsewhere, the same item undoes the last action.
     private var isEditingText: Bool {
         windowController.isEditingText || (windowController.isWindowOpen && !windowController.isFrontmost)
     }

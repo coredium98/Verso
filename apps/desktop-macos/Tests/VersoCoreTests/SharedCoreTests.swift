@@ -30,7 +30,6 @@ struct SharedCoreTests {
             let core = makeSharedCore(in: folder)
             let photo = try fixture(name, in: folder)
             let before = try #require(MediaMetadataInspector.inspect(filePath: photo.path))
-            #expect(!core.canUndoMetadata)
 
             try writeMetadata(MediaMetadataPatch(caption: "Première légende"), to: photo, core: core)
             try writeMetadata(MediaMetadataPatch(people: ["Jeanne"]), to: photo, core: core)
@@ -39,14 +38,13 @@ struct SharedCoreTests {
             #expect(edited.caption == "Première légende")
             #expect(edited.people == ["Jeanne"])
 
-            #expect(try core.undoMetadata().allSatisfy { $0.error == nil })
+            _ = try core.callJSON("undoLatest", [String: String]())
             let afterFirstUndo = try #require(MediaMetadataInspector.inspect(filePath: photo.path))
             #expect(afterFirstUndo.people == before.people)
             #expect(afterFirstUndo.caption == "Première légende")
 
-            #expect(try core.undoMetadata().allSatisfy { $0.error == nil })
+            _ = try core.callJSON("undoLatest", [String: String]())
             #expect(MediaMetadataInspector.inspect(filePath: photo.path)?.caption == before.caption)
-            #expect(!core.canUndoMetadata)
         }
     }
 

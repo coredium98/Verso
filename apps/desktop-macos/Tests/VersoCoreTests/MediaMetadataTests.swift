@@ -202,6 +202,30 @@ struct MediaMetadataTests {
         #expect(found != nil && found?.captureDateRaw == nil)
     }
 
+    @Test("Keywords are not people, zeros are not a date, and a date in XMP is one")
+    func readsWhatOtherProgramsWrite() throws {
+        let photo = FileManager.default.temporaryDirectory.appendingPathComponent("other-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: photo) }
+        let details = CGImageMetadataCreateMutable()
+        func set(_ path: String, _ value: CFTypeRef) {
+            #expect(CGImageMetadataSetValueWithPath(details, nil, path as CFString, value))
+        }
+        func write() throws -> MediaMetadataSummary {
+            let file = try #require(CGImageDestinationCreateWithURL(photo as CFURL, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImageAndMetadata(file, TestPicture.grid(cell: 16), details, nil)
+            #expect(CGImageDestinationFinalize(file))
+            return try #require(MediaMetadataInspector.inspect(filePath: photo.path))
+        }
+        set("dc:subject", ["vacances", "plage"] as CFArray)
+        set("exif:DateTimeOriginal", "0000:00:00 00:00:00" as CFString)
+        let unknown = try write()
+        #expect(unknown.people.isEmpty && unknown.captureDateRaw == nil)
+
+        CGImageMetadataRemoveTagWithPath(details, nil, "exif:DateTimeOriginal" as CFString)
+        set("photoshop:DateCreated", "1974-07-12T21:30:00" as CFString)
+        #expect(try write().captureDateRaw == "1974:07:12 21:30:00")
+    }
+
     @Test("Reads the stars of a photo, and removes them")
     func readsStars() throws {
         let folder = FileManager.default.temporaryDirectory

@@ -88,18 +88,10 @@ public final class SharedCore: @unchecked Sendable {
         )
     }
 
-    /// Reverts the latest metadata action. Photos that could not be restored stay in the history.
-    public func undoMetadata() throws -> [FileOutcome] {
-        try call("undoMetadata", Optional<Int>.none)
-    }
-
-    /// Does again the latest metadata action that was undone.
-    public func redoMetadata() throws -> [FileOutcome] {
-        try call("redoMetadata", Optional<Int>.none)
-    }
-
-    public var canUndoMetadata: Bool {
-        (try? call("canUndoMetadata", Optional<Int>.none)) ?? false
+    /// Keeps the names of copies that will appear in a watched folder. Called before they do, so that
+    /// the automatic numbers leave them alone.
+    public func keepNames(_ files: [URL]) throws {
+        _ = try callJSON("keepNames", files.map(\.path))
     }
 
     /// The photos and videos of an album, of a watched folder or of one of its subfolders.
