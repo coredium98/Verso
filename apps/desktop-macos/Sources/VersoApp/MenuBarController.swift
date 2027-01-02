@@ -21,6 +21,7 @@ final class MenuBarController: NSObject {
             self?.updateStatusAppearance()
             self?.rebuildMenu()
         }
+        windowController.releaseNews.add { [weak self] in self?.rebuildMenu() }
     }
 
     private func syncStatusItemVisibility() {
@@ -64,6 +65,15 @@ final class MenuBarController: NSObject {
         menu.addItem(headerItem)
         menu.addItem(.separator())
 
+        if let release = windowController.model.newRelease {
+            let updateItem = NSMenuItem(
+                title: text.updateTo(release.version), action: #selector(handleShowUpdate), keyEquivalent: ""
+            )
+            updateItem.target = self
+            menu.addItem(updateItem)
+            menu.addItem(.separator())
+        }
+
         let openItem = NSMenuItem(title: text.openWindow, action: #selector(handleOpenWindow), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
@@ -103,6 +113,10 @@ final class MenuBarController: NSObject {
 
     @objc private func handleOpenWindow() {
         windowController.showWindow()
+    }
+
+    @objc private func handleShowUpdate() {
+        windowController.showUpdate()
     }
 
     @objc private func handleAddFolder() {

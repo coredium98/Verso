@@ -181,7 +181,7 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
 }
 
 fn touches_people(patch: &MediaMetadataPatch) -> bool {
-    patch.people.is_some() || !patch.added_people.is_empty() || patch.face_regions.is_some() || patch.added_face_regions.is_some()
+    patch.people.is_some() || !patch.added_people.is_empty() || patch.person_change.is_some() || patch.face_regions.is_some() || patch.added_face_regions.is_some()
 }
 
 /// Faces after the edit, or `None` when the patch does not touch them.
@@ -200,6 +200,12 @@ fn resulting_faces(
                 face.name.clear();
                 is_changed = true;
             }
+        }
+    }
+    if let Some(change) = &patch.person_change {
+        for face in faces.iter_mut().filter(|face| same_name(&face.name, &change.from)) {
+            face.name.clone_from(&change.to);
+            is_changed = true;
         }
     }
     if !is_changed {
@@ -512,8 +518,19 @@ pub fn plan_patch(
             Some(list) => unique_names(list.iter().map(String::as_str)),
             None => previous.clone(),
         };
+        if let Some(change) = &patch.person_change {
+            for person in people.iter_mut().filter(|person| same_name(person, &change.from)) {
+                person.clone_from(&change.to);
+            }
+        }
         people = unique_names(people.iter().chain(&patch.added_people).map(String::as_str));
         if let Some(regions) = resulting_faces(patch, before, &previous) {
+            // A face that gets another name was someone else: the earlier name leaves with it.
+            if patch.people.is_none() {
+                let is_under_a_face = |faces: &[FaceRegion], name: &str| faces.iter().any(|face| same_name(&face.name, name));
+                let faces_before = face_regions_in(before);
+                people.retain(|name| !is_under_a_face(&faces_before, name) || is_under_a_face(&regions, name));
+            }
             people = unique_names(
                 people
                     .iter()

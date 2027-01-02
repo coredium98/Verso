@@ -1281,6 +1281,13 @@ fn the_answers_of_the_family_find_a_photo_that_was_renamed_since() {
     archive.book.library.index.save("model", &[analysis]).unwrap();
     let host = |command, payload| archive.book.call_from_host(command, &payload).unwrap();
 
+    // The panel beside the photo shows them.
+    let faces = |files: &[&str]| {
+        let paths: Vec<PathBuf> = files.iter().map(|file| path(file)).collect();
+        archive.call("suggestPhotoDetails", json!({ "filePaths": paths }))["faces"].as_array().unwrap().len()
+    };
+    assert_eq!((faces(&["Lac/a.jpg"]), faces(&["Lac/b.jpg"]), faces(&["Lac/a.jpg", "Lac/b.jpg"])), (2, 0, 0));
+
     // The second file is not a real picture.
     let photos = json!([path("Lac/a.jpg"), path("Lac/b.jpg")]);
     let folder = archive.base.join("Sent");

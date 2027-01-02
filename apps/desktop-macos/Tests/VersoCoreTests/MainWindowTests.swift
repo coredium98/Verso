@@ -102,9 +102,11 @@ struct MainWindowTests {
             @MainActor func allowed() -> [PhotoAction] { PhotoAction.allCases.filter { controller.canRun($0) } }
             #expect(allowed().isEmpty)
             archive.browser.select([archive.path("a.jpg")])
-            #expect(allowed() == PhotoAction.allCases.filter { $0 != .removeFromAlbum })
+            #expect(allowed() == PhotoAction.allCases.filter { ![.removeFromAlbum, .changePerson].contains($0) })
             archive.browser.select([archive.path("a.jpg"), archive.path("b.jpg")])
-            let forOne: [PhotoAction] = [.rename, .crop, .tagFaces, .restoreColors, .splitScan, .removeFromAlbum]
+            let forOne: [PhotoAction] = [
+                .rename, .crop, .tagFaces, .restoreColors, .splitScan, .removeFromAlbum, .changePerson,
+            ]
             #expect(allowed() == PhotoAction.allCases.filter { !forOne.contains($0) })
             let field = NSTextField(string: "Rose")
             controller.window?.contentView?.addSubview(field)

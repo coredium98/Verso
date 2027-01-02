@@ -127,6 +127,8 @@ interface PhotoMenuActions {
   /** Absent without a photo that can be cropped. */
   crop?: () => void;
   tagFaces?: () => void;
+  /** Absent outside the photos of a person. */
+  changePerson?: () => void;
   restoreColors?: () => void;
   splitScan?: () => void;
   exportCopies?: () => void;
@@ -192,6 +194,10 @@ export function photoMenu(
       { id: "tagFaces", label: t.studioTagFacesButton, onSelect: actions.tagFaces },
     ];
     entries.push(...forOne.filter(({ onSelect }) => onSelect));
+  }
+  if (actions.changePerson) {
+    const onSelect = actions.changePerson;
+    entries.push({ id: "changePerson", label: t.wrongPersonAction, onSelect });
   }
   if (actions.exportCopies) {
     entries.push({ id: "export", label: t.exportPhotosAction, onSelect: actions.exportCopies });

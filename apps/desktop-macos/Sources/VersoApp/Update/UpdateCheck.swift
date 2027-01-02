@@ -7,12 +7,30 @@ struct UpdateCheck {
     struct Release: Decodable, Equatable, Sendable {
         let version: String
         let url: URL
+        /// Nothing when Verso could not check what it downloads.
+        var update: File?
+    }
+
+    /// The app itself, and what tells that it came whole.
+    struct File: Decodable, Equatable, Sendable {
+        let url: URL
+        let size: Int
+        let sha256: String
     }
 
     private static let latest = URL(string: "https://api.github.com/repos/coredium98/Verso/releases/latest")
     private static let skippedKey = "SkippedVersion"
 
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+
+    /// Verso stays open for days near the clock: it looks again this often.
+    static let pause = Duration.seconds(60 * 60)
+    /// The person goes from one app to another many times an hour, and GitHub counts the questions.
+    private static let shortestPause: TimeInterval = 10 * 60
+
+    static func isDue(after last: Date?, now: Date = .now) -> Bool {
+        last.map { now.timeIntervalSince($0) >= shortestPause } ?? true
+    }
 
     let folders: WatchedFolders
 

@@ -23,7 +23,7 @@ use crate::introduction::{self, Introduction};
 use crate::release::ReleaseRequest;
 use crate::photo_view::{FolderSummary, PhotoView, PhotoViewRequest};
 use crate::photo_index::{
-    analyze_scans, estimate_date, find_event_place, find_shared_place, is_same_region, scan_insights, DateEstimate, LifeYears,
+    analyze_scans, estimate_date, find_event_place, find_shared_place, merge_faces, scan_insights, unnamed_regions, DateEstimate, LifeYears,
     PrintedDatesChoice, ScanAnalysis, SharedPlace,
 };
 use crate::suggestions::{shared_date, KnownDetails, PhotoSuggestions, SharedDate, SpokenStory, Suggester, TypedDate};
@@ -493,15 +493,8 @@ impl RuleBook {
                 .and_then(|r: ReviewedAnswers| answer(r.effects(&self.language()))),
             "frameCrop" => parse(command, payload)
                 .and_then(|r: FrameRequest| answer(CropFrame::new(&r)?)),
-            "mergeFaces" => parse(command, payload).and_then(|r: FacesRequest| {
-                let mut faces = r.faces;
-                for face in r.detected {
-                    if !faces.iter().any(|known| is_same_region(known, &face)) {
-                        faces.push(face);
-                    }
-                }
-                answer(faces)
-            }),
+            "mergeFaces" => parse(command, payload)
+                .and_then(|r: FacesRequest| answer(merge_faces(r.faces, r.detected))),
             "getIntroduction" => parse(command, payload)
                 .and_then(|r: IntroductionRequest| answer(self.introduction(r.page))),
             "introductionSeen" => {
@@ -689,7 +682,13 @@ impl RuleBook {
         let dismissed = self.library.index.dismissed()?;
         let language = self.language();
         let suggester = Suggester::new(&photos, &insights, &dismissed, &lives, &language);
-        Ok(suggester.for_photos(&request.file_paths))
+        let mut found = suggester.for_photos(&request.file_paths);
+        let single = photos.iter().find(|photo| request.file_paths == [photo.file_path.as_str()]);
+        if let Some(photo) = single {
+            let unnamed = unnamed_regions(&self.library.index, std::slice::from_ref(photo))?.into_values();
+            found.faces = merge_faces(photo.face_regions.clone(), unnamed.flatten().collect());
+        }
+        Ok(found)
     }
 
     /// What was already read in the photos of an album or of a folder.

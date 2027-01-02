@@ -86,7 +86,7 @@ Verso/
 
 ## Download
 
-Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-macOS-arm64.dmg` for Macs with Apple silicon and `Verso-Windows-x64-setup.exe` (or `.msi`) for Windows, with their SHA-256 checksums. The files are not signed by Apple or Microsoft yet, so both systems show a warning the first time.
+Each [release](https://github.com/coredium98/Verso/releases/latest) has `Verso-macOS-arm64.dmg` for Macs with Apple silicon and `Verso-Windows-x64-setup.exe` (or `.msi`) for Windows, with their SHA-256 checksums. After the first time, Verso updates itself on a Mac; on Windows, it downloads the installer. The files are not signed by Apple or Microsoft yet, so both systems show a warning the first time.
 
 ## What Windows Does Differently
 

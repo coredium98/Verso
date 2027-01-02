@@ -118,6 +118,17 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
 }
 
 /// Structured metadata patch for writing capture date, GPS, IPTC location, people, face regions, and caption.
+/// Someone was taken for someone else.
+public struct PersonChange: Codable, Sendable, Equatable {
+    public let from: String
+    public let to: String
+
+    public init(from: String, to: String) {
+        self.from = from
+        self.to = to
+    }
+}
+
 public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     public var exifDateString: String?
     /// A date and a place the way a person writes them. The core reads them.
@@ -138,6 +149,8 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
     public var people: [String]?
     /// People to name with the ones that the photo already has.
     public var addedPeople: [String]?
+    /// Gives another name to someone, in the list and under the faces.
+    public var personChange: PersonChange?
     public var faceRegions: [FaceRegion]?
     /// Faces to merge with the ones already stored in the photo.
     public var addedFaceRegions: [FaceRegion]?
@@ -157,6 +170,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         favorite: Bool? = nil,
         people: [String]? = nil,
         addedPeople: [String]? = nil,
+        personChange: PersonChange? = nil,
         faceRegions: [FaceRegion]? = nil,
         addedFaceRegions: [FaceRegion]? = nil
     ) {
@@ -174,6 +188,7 @@ public struct MediaMetadataPatch: Codable, Sendable, Equatable {
         self.favorite = favorite
         self.people = people
         self.addedPeople = addedPeople
+        self.personChange = personChange
         self.faceRegions = faceRegions
         self.addedFaceRegions = addedFaceRegions
     }

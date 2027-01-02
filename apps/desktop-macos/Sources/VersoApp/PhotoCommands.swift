@@ -51,7 +51,8 @@ extension MainWindowController {
         case .rename: rename(photo)
         case .move: chooseFolder(for: paths)
         case .crop: crop(photo)
-        case .tagFaces: nameFaces(of: photo)
+        case .tagFaces: nameFaces(from: nil)
+        case .changePerson: correctPerson()
         case .restoreColors: restoreColors(of: photo)
         case .trash: Task { await trash(paths) }
         }
@@ -385,14 +386,37 @@ extension MainWindowController {
 
     // MARK: - People
 
-    private func nameFaces(of photo: MediaMetadataSummary) {
-        let faces = FacesModel(photo: photo, daemon: daemon)
+    /// Starts with this face, or with the first one that has no name.
+    func nameFaces(from face: FaceRegion?) {
+        guard let photo = browser.selectedPhotos.first else { return }
+        let faces = FacesModel(photo: photo, faces: inspector.portraits, selection: face?.id, daemon: daemon)
         let names = NameSearch(exports: daemon.exports) { [weak self] in self?.browser.people ?? [] }
         present { [model, inspector] close in
             FacesSheet(model: faces, names: names, text: model.text, save: { faces in
                 await inspector.editor.save(MediaMetadataPatch(faceRegions: faces), in: [photo.filePath]) {
                     $0.savedNotice($1)
                 }.isComplete
+            }, close: close)
+        }
+    }
+
+    /// For the chosen photos, or for all the ones of the open person.
+    func correctPerson() {
+        guard let wrong = model.openPerson else { return }
+        let chosen = browser.selectedPhotos.map(\.filePath)
+        let paths = chosen.isEmpty ? browser.shownPaths : chosen
+        guard !paths.isEmpty else { return }
+        let isEverywhere = paths.count == browser.shownPaths.count
+        let names = NameSearch(exports: daemon.exports) { [weak self] in self?.browser.people.filter { $0 != wrong } ?? [] }
+        present { [weak self, model, inspector] close in
+            PersonSheet(wrongName: wrong, photoCount: paths.count, names: names, text: model.text, answer: { name in
+                Task {
+                    let patch = MediaMetadataPatch(personChange: PersonChange(from: wrong, to: name))
+                    let outcome = await inspector.editor.save(patch, in: paths) { $0.changedNameNotice(wrong, name, $1) }
+                    // Nobody is left here: the photos are on the page of the right person.
+                    guard let self, isEverywhere, outcome.isComplete, model.openPerson == wrong else { return }
+                    name.isEmpty ? self.goBack() : self.open(.person(name))
+                }
             }, close: close)
         }
     }

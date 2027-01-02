@@ -47,9 +47,11 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         root.onFoldersDropped = { [weak self] in self?.windowController.addFolders($0) }
 
         addChild(large)
-        let search = NSHostingView(rootView: PhotoSearchBar(browser: browser, model: model) { [weak self] in
-            self?.askSearchName()
-        }.readable())
+        let search = NSHostingView(rootView: PhotoSearchBar(
+            browser: browser, model: model,
+            save: { [weak self] in self?.askSearchName() },
+            correctPerson: { [weak self] in self?.windowController.correctPerson() }
+        ).readable())
         let status = NSHostingView(rootView: PhotoStatusBar(browser: browser, model: model, large: large.state).readable())
         let empty = NSHostingView(rootView: NoPhotos(browser: browser, model: model) { [weak self] in
             self?.windowController.grantAccess()
@@ -151,7 +153,8 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     }
 
     func showOptions() {
-        let isSearching = (browser.search.isActive || browser.isOtherSearch) && !browser.isLarge
+        let hasBar = browser.search.isActive || browser.isOtherSearch || windowController.model.openPerson != nil
+        let isSearching = hasBar && !browser.isLarge
         searchBar?.isHidden = !isSearching
         belowSearch?.isActive = false
         belowToolbar?.isActive = false

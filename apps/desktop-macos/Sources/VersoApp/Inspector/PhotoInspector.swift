@@ -288,6 +288,11 @@ final class PhotoInspector {
     var proposedCaption: PhotoSuggestions.Caption? {
         needsCaption && textOnBack == nil ? open(suggestions.caption, \.dismissKey) : nil
     }
+    /// The faces of the picture, those that the analysis found too.
+    var portraits: [FaceRegion] {
+        guard let single, single.mediaKind == .photo else { return [] }
+        return suggestions.faces ?? single.faceRegions
+    }
     /// A text that waits for a group with one of these photos.
     var waitingGroup: PhotoDrafts.Draft? { fields.isEmpty ? drafts.group(with: paths) : nil }
 
@@ -347,6 +352,8 @@ final class PhotoInspector {
     var typedPeople: String {
         get { fields.people ?? people.only }
         set {
+            // The field also gives back a name that was just chosen.
+            guard newValue != typedPeople else { return }
             write { $0.people = Self.typed(newValue, over: people) }
             names.look(for: Self.lastName(in: newValue))
         }

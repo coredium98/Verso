@@ -574,6 +574,8 @@ export interface PhotoSuggestionsDTO {
   /** The photos just before and after in the folder. */
   neighborDate: { dateText: string; displayLabel: string; filename: string } | null;
   neighborPlace: { place: PlaceSuggestionDTO; filename: string } | null;
+  /** Everyone on the photo: the faces that it says, then those that still wait for a name. */
+  faces: FaceRegionDTO[];
 }
 
 /** Photos of a folder that can receive the same date. */
@@ -939,6 +941,8 @@ export interface MediaMetadataPatchDTO {
   people?: string[] | null;
   /** People to name with the ones that the photo already has. */
   addedPeople?: string[];
+  /** Gives another name to someone, in the list and under the faces. */
+  personChange?: { from: string; to: string };
   faceRegions?: FaceRegionDTO[] | null;
   /** Faces to add to those of the photo. One at the same place gets the new name. */
   addedFaceRegions?: FaceRegionDTO[];

@@ -80,6 +80,13 @@ impl MediaMetadataDTO {
     }
 }
 
+/// Someone was taken for someone else.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonChange {
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaMetadataPatch {
@@ -112,6 +119,8 @@ pub struct MediaMetadataPatch {
     /// People to name besides the ones that the photo already names.
     #[serde(default)]
     pub added_people: Vec<String>,
+    /// Gives another name to someone, in the list and under the faces.
+    pub person_change: Option<PersonChange>,
     pub face_regions: Option<Vec<FaceRegion>>,
     /// Faces to merge with the ones already stored in the photo.
     pub added_face_regions: Option<Vec<FaceRegion>>,

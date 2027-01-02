@@ -7,6 +7,7 @@ import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type {
   EventPlaceDTO,
+  FaceRegionDTO,
   MediaMetadataDTO,
   PhotoSuggestionsDTO,
   TypedDraftDTO,
@@ -49,7 +50,7 @@ interface StudioInspectorProps {
   onOpen: (filePath: string) => void;
   /** Shows a photo that can be in another folder. */
   onOpenProof: (filePath: string) => void;
-  onTagFaces: (photo: MediaMetadataDTO) => void;
+  onTagFaces: (photo: MediaMetadataDTO, face?: FaceRegionDTO) => void;
   onCrop: (photo: MediaMetadataDTO) => void;
   onRestore: (photo: MediaMetadataDTO) => void;
   onRotate: (degreesClockwise: number) => void;
@@ -267,6 +268,8 @@ export function StudioInspector({
         knownPeople={knownPeople}
         t={t}
         onDismiss={onDismiss}
+        picture={picture ?? undefined}
+        onTagFaces={onTagFaces}
       >
         {single && isLocalPhoto(single) && (
           <PhotoDescriber

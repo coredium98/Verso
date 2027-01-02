@@ -242,7 +242,8 @@ struct SheetTests {
     func namesFaces() async throws {
         try await withArchive(["a.jpg"]) { archive in
             let a = archive.path("a.jpg")
-            let faces = FacesModel(photo: try #require(archive.browser.photo(a)), daemon: archive.daemon)
+            let photo = try #require(archive.browser.photo(a))
+            let faces = FacesModel(photo: photo, faces: [], selection: nil, daemon: archive.daemon)
             await faces.look()
             #expect(faces.faces.isEmpty && !faces.hasChanges, "Nobody is in this picture")
             faces.show(width: 200, height: 100)

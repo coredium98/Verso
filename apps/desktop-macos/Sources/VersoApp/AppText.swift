@@ -512,6 +512,7 @@ struct AppText: Equatable, Sendable {
         case let failure as VoiceDictationFailure: message(for: failure)
         case let failure as CreateContactFailure: message(for: failure)
         case let failure as ApplePhotosFailure: message(for: failure)
+        case let failure as AppUpdate.Failure: message(for: failure)
         default: error.localizedDescription
         }
     }

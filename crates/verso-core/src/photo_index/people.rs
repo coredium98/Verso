@@ -277,6 +277,16 @@ pub fn is_same_region(a: &FaceRegion, b: &FaceRegion) -> bool {
     is_same_place((a.x, a.y, a.width, a.height), (b.x, b.y, b.width, b.height))
 }
 
+/// Adds the faces that are not known yet.
+pub fn merge_faces(mut known: Vec<FaceRegion>, found: Vec<FaceRegion>) -> Vec<FaceRegion> {
+    for face in found {
+        if !known.iter().any(|known| is_same_region(known, &face)) {
+            known.push(face);
+        }
+    }
+    known
+}
+
 /// Each place is its middle and its size.
 fn is_same_place(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
     (a.0 - b.0).abs() < (a.2 + b.2) * 0.35 && (a.1 - b.1).abs() < (a.3 + b.3) * 0.35

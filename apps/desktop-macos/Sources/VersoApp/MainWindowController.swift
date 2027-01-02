@@ -37,6 +37,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var replaying: Task<Void, Never>?
     private lazy var toolbar = WindowToolbar(windowController: self)
     private var stopObserving: [@MainActor () -> Void] = []
+    private var lastUpdateLook: Date?
+    private lazy var updates = UpdateWindowController(daemon: daemon, windowController: self)
+    /// A version of Verso can be downloaded, or the person does not want it.
+    let releaseNews = Observers<Void>()
     /// The settings hold the backup.
     var backUp: () -> Void = {}
     /// Welcomes someone new, or says what an update brought, when the window opens. Not in the tests.
@@ -132,7 +136,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 guard let index = self?.daemon.photoIndex else { return }
                 _ = index.setPaused(!index.progress.isPaused)
             },
-            showUpdate: { [weak self] in self?.checkForUpdates() },
+            showUpdate: { [weak self] in self?.showUpdate() },
             renameAlbum: { [weak self] in self?.nameAlbum($0, $1) }
         )
         let sidebar = NSSplitViewItem(
@@ -193,7 +197,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 run: { [weak self] in self?.press($0) },
                 canRun: { [weak self] in self?.canPress($0) == true },
                 quickLook: { QuickLookController.shared.toggle([$0]) },
-                rename: { [weak self] in self?.rename($0, to: $1) }
+                rename: { [weak self] in self?.rename($0, to: $1) },
+                nameFaces: { [weak self] in self?.nameFaces(from: $0) }
             ),
             organize: organize,
             organizeActions: organizeActions
@@ -459,6 +464,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         return switch action {
         case .removeFromAlbum: browser.canRemoveFromAlbum
         case .move: browser.canMovePhotos
+        case .changePerson: model.openPerson != nil
         case .editElsewhere: photos.contains(where: \.isLocalPhoto)
         case .toggleFavorite, .rotateLeft, .rotateRight: hasPicture
         case .askFamily, .crop, .export, .print, .tagFaces, .restoreColors, .splitScan:
@@ -704,50 +710,27 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Looks for a new version without a question: the sidebar says that there is one.
+    /// Looks for a new version without a question: the sidebar and the menus say that there is one.
     func lookForUpdate() {
+        guard UpdateCheck.isDue(after: lastUpdateLook) else { return }
+        lastUpdateLook = .now
         Task {
             let check = UpdateCheck(folders: daemon.folders)
-            // Nobody asked: a check that fails says nothing, and the next one comes at the next launch.
+            // Nobody asked: a check that fails says nothing, and another one comes later.
             guard let release = try? await check.look(), release.version != check.skipped else { return }
-            model.newVersion = release.version
+            announce(release)
         }
     }
 
-    func checkForUpdates() {
-        showWindow()
-        Task {
-            let check = UpdateCheck(folders: daemon.folders)
-            let text = model.text
-            do {
-                guard let release = try await check.look() else {
-                    await say(text.upToDate, note: text.updateNote(UpdateCheck.current))
-                    return
-                }
-                let note = text.updateNote(UpdateCheck.current)
-                let choices = [text.download, text.later, text.skipVersion]
-                switch await say(text.updateAvailable(release.version), note: note, choices: choices) {
-                case .alertFirstButtonReturn: NSWorkspace.shared.open(release.url)
-                case .alertThirdButtonReturn:
-                    check.skipped = release.version
-                    model.newVersion = nil
-                default: break
-                }
-            } catch {
-                await say(text.updateUnknown, note: text.message(for: error))
-            }
-        }
+    func announce(_ release: UpdateCheck.Release?) {
+        model.newRelease = release
+        releaseNews.send(())
     }
 
-    @discardableResult
-    private func say(_ words: String, note: String, choices: [String] = []) async -> NSApplication.ModalResponse? {
-        guard let window else { return nil }
-        let alert = NSAlert()
-        alert.messageText = words
-        alert.informativeText = note
-        choices.forEach { alert.addButton(withTitle: $0) }
-        return await alert.beginSheetModal(for: window.frontmostSheet)
-    }
+    /// Verso already knows the version: nobody waits for GitHub.
+    func showUpdate() { updates.show(model.newRelease) }
+
+    func checkForUpdates() { updates.show() }
 
     /// The panel comes back when there is room for it.
     func windowDidEndLiveResize(_ notification: Notification) { showContent() }
