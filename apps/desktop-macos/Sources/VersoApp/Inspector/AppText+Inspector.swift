@@ -264,6 +264,30 @@ extension AppText {
     }
     var rotate: String { text("Rotate", "Pivoter") }
     var tagFaces: String { text("Name Faces…", "Nommer les visages…") }
+    var changePerson: String { text("Wrong Person…", "Mauvaise personne…") }
+    func isNot(_ name: String) -> String { text("This Is Not \(name)…", "Ce n’est pas \(name)…") }
+    var changeNameEverywhere: String { text("Change the Name…", "Changer le nom…") }
+    var choosePhotosToCorrect: String {
+        text("Someone else on a photo? Choose the photo first.", "Quelqu’un d’autre sur une photo ? Choisissez-la d’abord.")
+    }
+    func whoIsReally(_ count: Int) -> String {
+        count == 1 ? text("Who is on this photo?", "Qui est sur cette photo ?") : text("Who is on these photos?", "Qui est sur ces photos ?")
+    }
+    func wrongPersonNote(_ name: String, _ count: Int) -> String {
+        text(
+            "The right name replaces “\(name)” \(inPhotos(count)). Without a name, “\(name)” is only removed.",
+            "Le bon nom remplace « \(name) » \(inPhotos(count)). Sans nom, « \(name) » est seulement enlevé."
+        )
+    }
+    var rightNamePrompt: String { text("The right name", "Le bon nom") }
+    var changeName: String { text("Change", "Changer") }
+    var removeName: String { text("Remove the Name", "Enlever le nom") }
+    func changedNameNotice(_ old: String, _ new: String, _ count: Int) -> String {
+        new.isEmpty
+            ? text("“\(old)” removed \(inPhotos(count)).", "« \(old) » enlevé \(inPhotos(count)).")
+            : text("“\(old)” is now “\(new)” \(inPhotos(count)).", "« \(old) » est maintenant « \(new) » \(inPhotos(count)).")
+    }
+    var addName: String { text("Name", "Nommer") }
     func tagFaces(_ count: Int) -> String {
         count == 0 ? tagFaces : text("Name Faces (\(count))…", "Nommer les visages (\(count))…")
     }

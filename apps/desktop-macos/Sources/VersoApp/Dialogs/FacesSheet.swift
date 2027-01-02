@@ -26,11 +26,12 @@ final class FacesModel {
     @ObservationIgnored private let daemon: DaemonController
     @ObservationIgnored private var start: FaceRegion?
 
-    init(photo: MediaMetadataSummary, daemon: DaemonController) {
+    /// `faces` also has the ones that the analysis found.
+    init(photo: MediaMetadataSummary, faces: [FaceRegion], selection: FaceRegion.ID?, daemon: DaemonController) {
         self.photo = photo
         self.daemon = daemon
-        faces = photo.faceRegions
-        selection = faces.first?.id
+        self.faces = faces
+        self.selection = selection ?? (faces.first { $0.name.isEmpty } ?? faces.first)?.id
         rest()
     }
 
@@ -170,7 +171,9 @@ struct FacesSheet: View {
         .task {
             picture = await PhotoThumbnails.shared.load(model.photo, side: 1600)
             if let size = picture?.size { model.show(width: size.width, height: size.height) }
-            if model.faces.isEmpty { await model.look() }
+            if model.photo.faceRegions.isEmpty { await model.look() }
+            // The person can type at once.
+            typedFace = typedFace ?? model.selection
         }
         .onChange(of: typedFace) { _, face in
             if let face { model.selection = face }

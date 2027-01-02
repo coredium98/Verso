@@ -2,6 +2,20 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.66.0] - 2027-01-02
+
+### Added
+
+- **On a Mac, Verso updates itself.** One click downloads the new version, checks it, puts it in the place of the old one and opens it again. Nothing has to be dragged to Applications anymore. Photos and settings stay as they are. Someone who went on with their photos in the meantime chooses when Verso restarts. From a place where it cannot replace itself, such as the disk image, Verso says so and the browser downloads it.
+- **The faces are under "People", beside the photo.** A click on a face names it, or changes its name. Faces that nobody named yet are there too.
+- **Someone named by mistake is corrected in one go.** On the page of a person, **Change the Name…** gives the right name to all the photos, and **This Is Not …** only to the chosen ones. Without a name, the wrong one is only removed. Undo takes it back.
+
+### Fixed
+
+- **A new version is announced while Verso stays open**, not only when it starts: in the window, and on a Mac in the menu near the clock and in the Dock. The button always shows something at once.
+- **The contact stays in the list when its name is typed in full**, and the group of faces stays open when the analysis finds more of them.
+- When a face gets another name, the wrong name also leaves the list of people and the keywords of the photo.
+
 ## [1.65.0] - 2027-01-02
 
 ### Changed

@@ -110,8 +110,12 @@ extension AppText {
                         "Dans l’aperçu d’un dossier, cherchez les visages à nommer dans ce qu’il reste à faire."
                     ),
                     text(
-                        "For one photo, choose \(menuPath(photo, tagFaces)).",
-                        "Pour une seule photo, choisissez \(menuPath(photo, tagFaces))."
+                        "For one photo, click a face under “\(people)”, beside it.",
+                        "Pour une seule photo, cliquez sur un visage sous « \(people) », à côté d’elle."
+                    ),
+                    text(
+                        "Someone has the wrong name? Open them in the overview, then click “\(changeNameEverywhere)”.",
+                        "Quelqu’un a le mauvais nom ? Ouvrez-le dans l’aperçu, puis cliquez sur « \(changeNameEverywhere) »."
                     ),
                     text("The analysis stays on this Mac.", "L’analyse reste sur ce Mac."),
                 ]

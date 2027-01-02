@@ -2,7 +2,7 @@
 //! Run `node scripts/fetch-exiftool.mjs` once before running them.
 
 use super::*;
-use crate::metadata::{FaceRegion, GPSCoordinate};
+use crate::metadata::{FaceRegion, GPSCoordinate, PersonChange};
 use std::sync::atomic::AtomicU32;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -407,7 +407,7 @@ fn describing_photos_returns_what_was_written_in_every_format() {
         assert_eq!(item.caption, full_patch().caption, "{name}");
         assert_eq!(
             item.people,
-            ["Jeanne Côté", "Émile", "Luc", "Lucie"],
+            ["Jeanne Côté", "Émile", "Lucie"],
             "{name}"
         );
         let faces: Vec<_> = item.face_regions.iter().map(|f| f.name.as_str()).collect();
@@ -829,6 +829,40 @@ fn a_person_can_be_added_or_taken_out_everywhere() {
     assert_eq!(found.people, ["Luc", "Marie"]);
     let names: Vec<&str> = found.face_regions.iter().map(|face| face.name.as_str()).collect();
     assert_eq!(names, ["", "Luc"]);
+}
+
+#[test]
+fn someone_taken_for_someone_else_is_corrected_everywhere() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let apply = |patch: MediaMetadataPatch, group: &str| space.apply(&path, patch, group);
+    let people = || {
+        let found = described(&space, &path);
+        (found.people, found.face_regions.into_iter().map(|face| face.name).collect::<Vec<_>>())
+    };
+    let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    let faces = |names: [&str; 2]| Some(vec![face(names[0], 0.2), face(names[1], 0.7)]);
+    apply(MediaMetadataPatch { people: Some(names(&["Paul"])), ..Default::default() }, "typed");
+    apply(MediaMetadataPatch { face_regions: faces(["Marie", "Luc"]), ..Default::default() }, "faces");
+    assert_eq!(people(), (names(&["Paul", "Marie", "Luc"]), names(&["Marie", "Luc"])));
+
+    // On the photo. Paul has no face, and stays.
+    apply(MediaMetadataPatch { face_regions: faces(["Julie", "Luc"]), ..Default::default() }, "one");
+    assert_eq!(people(), (names(&["Paul", "Luc", "Julie"]), names(&["Julie", "Luc"])));
+    assert_eq!(space.text(&path, KEYWORDS).as_deref(), Some("Paul|Luc|Julie"));
+
+    // On many photos at once, with or without a face.
+    let change = |from: &str, to: &str| MediaMetadataPatch {
+        person_change: Some(PersonChange { from: from.into(), to: to.into() }),
+        ..Default::default()
+    };
+    apply(change("julie", "Rose"), "many");
+    apply(change("Paul", "Jean"), "no face");
+    apply(change("Zoé", "Anne"), "not there");
+    assert_eq!(people(), (names(&["Jean", "Luc", "Rose"]), names(&["Rose", "Luc"])));
+    // Nobody knows who it is.
+    apply(change("Rose", ""), "removed");
+    assert_eq!(people(), (names(&["Jean", "Luc"]), names(&["", "Luc"])));
 }
 
 #[test]

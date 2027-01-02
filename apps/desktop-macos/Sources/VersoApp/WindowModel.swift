@@ -63,6 +63,7 @@ enum PhotoAction: String, CaseIterable {
     case rotateRight
     case crop
     case tagFaces
+    case changePerson
     case restoreColors
     case splitScan
     case trash
@@ -96,13 +97,15 @@ final class WindowModel {
     var expandedFolderIDs: Set<String> = []
     /// The photos that the person opened from another screen, in its place.
     private(set) var openPart: FolderPart?
+    /// Whose photos are open.
+    var openPerson: String? { if case let .person(name) = openPart { name } else { nil } }
 
     /// The panel beside the photos and the subfolders.
     var showsInspector = true
     var text = AppText(language: "fr")
     var isWatchingPaused = false
     /// A version of Verso that the person can download.
-    var newVersion: String?
+    var newRelease: UpdateCheck.Release?
     /// The album whose name is being written in the sidebar.
     var renamedAlbumID: String?
     /// The window is too narrow for the panel, until the person asks for it.

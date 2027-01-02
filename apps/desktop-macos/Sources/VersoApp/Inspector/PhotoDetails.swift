@@ -101,6 +101,8 @@ struct PhotoSuggestions: Decodable, Equatable, Sendable {
     /// The photos just before and after in the folder.
     var neighborDate: NeighborDate?
     var neighborPlace: NeighborPlace?
+    /// Everyone on the photo, with a name or not. Nothing before the core answers.
+    var faces: [FaceRegion]?
 }
 
 /// When a photo without a date was probably taken, and the photos that say so.

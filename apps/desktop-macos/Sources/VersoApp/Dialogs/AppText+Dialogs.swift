@@ -173,6 +173,73 @@ extension AppText {
     var download: String { text("Download", "Télécharger") }
     var later: String { text("Later", "Plus tard") }
     var skipVersion: String { text("Skip This Version", "Ignorer cette version") }
+    func updateTo(_ version: String) -> String { text("Update to Verso \(version)…", "Passer à Verso \(version)…") }
+    var close: String { text("Close", "Fermer") }
+    var updateWindow: String { text("Verso Update", "Mise à jour de Verso") }
+    var updateVerso: String { text("Update Verso…", "Mettre à jour Verso…") }
+    var update: String { text("Update", "Mettre à jour") }
+    var updateReopens: String {
+        text(
+            "Verso reopens by itself. Your photos and your settings stay as they are.",
+            "Verso se rouvre tout seul. Vos photos et vos réglages restent tels quels."
+        )
+    }
+    var updateByHand: String {
+        text(
+            "From where it is, Verso cannot replace itself: your browser downloads it, and the next step tells you what to do.",
+            "Là où il est, Verso ne peut pas se remplacer lui-même : votre navigateur le télécharge, et l’étape suivante dit quoi faire."
+        )
+    }
+    func downloadingVersion(_ version: String) -> String {
+        text("Downloading Verso \(version)…", "Téléchargement de Verso \(version)…")
+    }
+    func downloaded(_ part: Int, of size: Int) -> String {
+        let style = ByteCountFormatStyle(style: .file, locale: locale)
+        return text("\(part.formatted(style)) of \(size.formatted(style))", "\(part.formatted(style)) sur \(size.formatted(style))")
+    }
+    func installingVersion(_ version: String) -> String {
+        text("Installing Verso \(version)…", "Installation de Verso \(version)…")
+    }
+    func updateReady(_ version: String) -> String { text("Verso \(version) is ready.", "Verso \(version) est prêt.") }
+    var updateReadyNote: String {
+        text("Finish what you are doing, then restart Verso.", "Finissez ce que vous faites, puis redémarrez Verso.")
+    }
+    var restart: String { text("Restart Verso", "Redémarrer Verso") }
+    var updateFailed: String { text("Verso was not updated.", "Verso n’a pas été mis à jour.") }
+    var downloadWithBrowser: String { text("Download with the Browser", "Télécharger avec le navigateur") }
+    func message(for failure: AppUpdate.Failure) -> String {
+        switch failure {
+        case .damaged:
+            text("The download is damaged. Nothing was changed.", "Le téléchargement est abîmé. Rien n’a été changé.")
+        case let .needsNewerMac(version):
+            text("This version needs macOS \(version) or later.", "Cette version demande macOS \(version) ou plus récent.")
+        case .cannotReplace:
+            text("macOS did not let Verso replace itself.", "macOS n’a pas laissé Verso se remplacer.")
+        }
+    }
+    var lookingForUpdates: String { text("Checking for updates…", "Recherche des mises à jour…") }
+    var downloadInBrowser: String { text("Your browser is downloading Verso.", "Votre navigateur télécharge Verso.") }
+    func installSteps(_ file: String) -> String {
+        text(
+            """
+            1. When the download ends, open “\(file)” in Downloads.
+            2. Quit Verso.
+            3. Drag Verso onto Applications, and choose Replace.
+
+            Your photos and your settings stay as they are.
+            """,
+            """
+            1. À la fin du téléchargement, ouvrez « \(file) » dans Téléchargements.
+            2. Quittez Verso.
+            3. Glissez Verso sur Applications, puis choisissez Remplacer.
+
+            Vos photos et vos réglages restent tels quels.
+            """
+        )
+    }
+    var downloadNotOpened: String {
+        text("Verso could not open your browser. Here is the address:", "Verso n’a pas pu ouvrir votre navigateur. Voici l’adresse :")
+    }
     var upToDate: String { text("Verso is up to date.", "Verso est à jour.") }
     var updateUnknown: String { text("Verso could not check for updates.", "Verso n’a pas pu rechercher les mises à jour.") }
     var ok: String { text("OK", "OK") }

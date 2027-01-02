@@ -31,7 +31,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
             item(.rotateLeft, "r"), item(.rotateRight, "r", [.command, .option]),
             item(.crop, "k"), item(.restoreColors), item(.splitScan),
             .separator(),
-            item(.tagFaces),
+            item(.tagFaces), item(.changePerson),
             .separator(),
             item(.trash, "\u{8}"),
         ]
@@ -44,7 +44,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
             [.addToAlbum, .removeFromAlbum, .sendToApplePhotos, .askFamily, .export, .print],
             [.toggleFavorite, .rename, .move],
             [.rotateLeft, .rotateRight, .crop, .restoreColors, .splitScan],
-            [.tagFaces],
+            [.tagFaces, .changePerson],
             [.trash],
         ]
         let menu = NSMenu()
@@ -207,6 +207,7 @@ extension PhotoAction {
         case .rotateRight: text.rotateRight
         case .crop: text.cropPhoto
         case .tagFaces: text.tagFaces
+        case .changePerson: text.changePerson
         case .restoreColors: text.restoreColors
         case .splitScan: text.splitScan
         case .trash: text.trashPhotos

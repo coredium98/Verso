@@ -27,6 +27,23 @@ function dismissKeys(faces: FaceToNameDTO[]): string[] {
   return faces.map(({ dismissKey }) => dismissKey);
 }
 
+function faceIDs({ tiles }: FaceGroupDTO): string[] {
+  return tiles.flat().map(({ id }) => id);
+}
+
+/** The same group after a new analysis. The core names it after its best face, which can change. */
+function findAgain(opened: FaceGroupDTO, groups: FaceGroupDTO[]): FaceGroupDTO | null {
+  const known = new Set(faceIDs(opened));
+  return (
+    groups.find(({ id }) => id === opened.id) ??
+    groups.find(
+      (group) =>
+        group.personName === opened.personName && faceIDs(group).some((id) => known.has(id)),
+    ) ??
+    null
+  );
+}
+
 /** The faces that wait for a name, grouped by person. A click on a group shows its photos. */
 export function FaceGroups({
   scope,
@@ -38,36 +55,36 @@ export function FaceGroups({
   onBatchApplied,
   onError,
 }: FaceGroupsProps) {
-  const [openGroupID, setOpenGroupID] = useScopedState<string | null>(scope, null);
-  const [checkedIDs, setCheckedIDs] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useScopedState<FaceGroupDTO | null>(scope, null);
+  const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const [newName, setNewName] = useScopedState(scope, "");
   const [showCopies, setShowCopies] = useScopedState(scope, false);
   const { running, run: runAction } = useAction(onError);
   const isBusy = running !== null;
 
   const close = () => {
-    setOpenGroupID(null);
+    setOpened(null);
     setNewName("");
     setShowCopies(false);
   };
 
   const namedCount = groups.filter(({ personName }) => personName !== null).length;
-  const openGroup = groups.find((group) => group.id === openGroupID) ?? null;
+  const openGroup = opened && findAgain(opened, groups);
   const openCount = openGroup?.tiles.flat().length ?? 0;
-  const checkAll = (group: FaceGroupDTO) =>
-    setCheckedIDs(new Set(group.tiles.flat().map(({ id }) => id)));
+  const checkedIDs = new Set(openGroup ? faceIDs(openGroup).filter((id) => !leftOut.has(id)) : []);
+  const checkAll = () => setLeftOut(new Set());
   const toggleGroup = (group: FaceGroupDTO) => {
     close();
-    if (group.id === openGroupID) return;
-    setOpenGroupID(group.id);
-    checkAll(group);
+    if (group === openGroup) return;
+    setOpened(group);
+    checkAll();
   };
   const toggleFaces = (ids: string[], isChecked: boolean) =>
-    setCheckedIDs((current) => {
+    setLeftOut((current) => {
       const next = new Set(current);
       for (const id of ids) {
-        if (isChecked) next.add(id);
-        else next.delete(id);
+        if (isChecked) next.delete(id);
+        else next.add(id);
       }
       return next;
     });
@@ -113,11 +130,7 @@ export function FaceGroups({
 
   const actions = (group: FaceGroupDTO) => (
     <div className="pane-actions">
-      <button
-        type="button"
-        className="btn btn-quiet studio-compact-btn"
-        onClick={() => checkAll(group)}
-      >
+      <button type="button" className="btn btn-quiet studio-compact-btn" onClick={checkAll}>
         {t.peopleClusterSelectAll}
       </button>
       <button
@@ -152,19 +165,19 @@ export function FaceGroups({
             key={group.id}
             group={group}
             fallbackName={`#${index + 1 - namedCount}`}
-            isActive={group.id === openGroupID}
+            isActive={group === openGroup}
             t={t}
             onSelect={() => toggleGroup(group)}
           />
         ))}
       </div>
 
-      {openGroup && (
+      {opened && openGroup && (
         <div className="people-cluster-drawer">
           <div className="people-cluster-drawer-top">
             {openGroup.personName === null ? (
               <PersonNameField
-                key={openGroup.id}
+                key={opened.id}
                 name={newName}
                 knownPeople={knownPeopleNames}
                 t={t}

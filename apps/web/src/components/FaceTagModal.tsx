@@ -6,6 +6,7 @@ import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
 import { useDiscardQuestion } from "../hooks/useDiscardQuestion";
 import { useLatest } from "../hooks/useLatest";
+import { useScopedState } from "../hooks/useScopedState";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { Dialog } from "./Dialog";
 
@@ -13,6 +14,10 @@ const MAX_NAME_SUGGESTIONS = 7;
 
 interface FaceTagModalProps {
   photo: MediaMetadataDTO;
+  /** Also the ones that the analysis found. */
+  knownFaces?: FaceRegionDTO[];
+  /** The face that the person clicked. */
+  firstFaceID?: string;
   knownPeople: string[];
   t: TranslationCatalog;
   onClose: () => void;
@@ -23,13 +28,24 @@ function clamp(v: number, min: number, max: number): number {
   return Math.min(Math.max(v, min), max);
 }
 
-export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTagModalProps) {
-  const [faces, setFaces] = useState<FaceRegionDTO[]>(() => photo.faceRegions ?? []);
+export function FaceTagModal({
+  photo,
+  knownFaces = [],
+  firstFaceID,
+  knownPeople,
+  t,
+  onClose,
+  onSave,
+}: FaceTagModalProps) {
+  const savedFaces = photo.faceRegions ?? [];
+  const firstFaces = knownFaces.length > 0 ? knownFaces : savedFaces;
+  const [faces, setFaces] = useState<FaceRegionDTO[]>(firstFaces);
   const [selectedFaceID, setSelectedFaceID] = useState<string | null>(
-    () => (photo.faceRegions && photo.faceRegions[0]?.id) ?? null,
+    () =>
+      firstFaceID ?? (firstFaces.find((face) => !face.name.trim()) ?? firstFaces[0])?.id ?? null,
   );
-  const hasSavedFaces = (photo.faceRegions ?? []).length > 0;
   // A photo without faces is analyzed as soon as this opens.
+  const hasSavedFaces = savedFaces.length > 0;
   /** The faces that Verso found alone are not work to lose. */
   const [hasChanges, setHasChanges] = useState(false);
   const { close, question } = useDiscardQuestion(hasChanges, onClose, t);
@@ -76,10 +92,11 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
   }, [findFaces, hasSavedFaces]);
 
   const activeName = selectedFace?.name ?? "";
+  const [isTyping, setIsTyping] = useScopedState(selectedFaceID, false);
   const contacts = useContactSearch(activeName);
   const nameSuggestions = useMemo(
-    () => suggestNames(activeName, contacts, knownPeople, MAX_NAME_SUGGESTIONS),
-    [activeName, contacts, knownPeople],
+    () => (isTyping ? suggestNames(activeName, contacts, knownPeople, MAX_NAME_SUGGESTIONS) : []),
+    [activeName, contacts, isTyping, knownPeople],
   );
 
   const editFaces: typeof setFaces = (next) => {
@@ -271,11 +288,13 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
                   <input
                     ref={nameInputRef}
                     type="text"
+                    autoFocus
                     className="input-field"
                     placeholder={t.faceModalNamePlaceholder}
                     value={selectedFace.name}
                     onChange={(e) => {
                       updateFace(selectedFace.id, { name: e.target.value });
+                      setIsTyping(true);
                     }}
                   />
 
@@ -288,6 +307,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
                           className="studio-place-option"
                           onClick={() => {
                             updateFace(selectedFace.id, { name: s.name });
+                            setIsTyping(false);
                           }}
                         >
                           <span className="studio-place-option-label">{s.name}</span>

@@ -294,6 +294,18 @@ export interface TranslationCatalog {
   studioFilterFavorites: string;
   studioBatchLeaveBlankHint: string;
   studioTagFacesButton: string;
+  nameFaceAction: string;
+  nameFacesAction: string;
+  changeNameEverywhereAction: string;
+  isNotPersonAction: string;
+  wrongPersonAction: string;
+  whoIsReallyTitle: string;
+  wrongPersonNote: string;
+  rightNameLabel: string;
+  changeNameAction: string;
+  removeNameAction: string;
+  changedNameNotice: string;
+  removedNameNotice: string;
   faceModalTitle: string;
   faceModalDetectButton: string;
   faceModalDetecting: string;

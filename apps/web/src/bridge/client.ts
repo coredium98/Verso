@@ -482,7 +482,11 @@ export type BridgeCommandMap = {
   /** What GitHub answers about the latest release. `null` when the version that runs is the latest. */
   readRelease: {
     payload: { current: string; release: unknown };
-    result: { version: string; url: string } | null;
+    result: {
+      version: string;
+      url: string;
+      update: { url: string; size: number; sha256: string } | null;
+    } | null;
   };
   setBackupOptions: {
     payload: BackupOptionsDTO;

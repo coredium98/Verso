@@ -138,6 +138,33 @@
   ],
   "news": [
     {
+      "version": "1.66.0",
+      "items": [
+        {
+          "symbol": "person.crop.circle",
+          "title": {
+            "en": "Faces Are Beside the Photo",
+            "fr": "Les visages sont à côté de la photo"
+          },
+          "text": {
+            "en": "Under People, click a face to name it.",
+            "fr": "Sous Personnes, cliquez sur un visage pour le nommer."
+          }
+        },
+        {
+          "symbol": "pencil",
+          "title": {
+            "en": "Correct a Person in One Go",
+            "fr": "Corrigez une personne d’un coup"
+          },
+          "text": {
+            "en": "Open their photos from the overview, then change the name on all of them, or only on some.",
+            "fr": "Ouvrez ses photos depuis l’aperçu, puis changez le nom sur toutes, ou sur quelques-unes."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.65.0",
       "items": [
         {

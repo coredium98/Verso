@@ -56,7 +56,7 @@ struct PhotoScreenTests {
 
             browser.select([archive.path("b.jpg")], reveals: true)
             #expect(grid.selectionIndexPaths == [IndexPath(item: 1, section: 0)])
-            #expect(allowed() == PhotoAction.allCases.filter { $0 != .removeFromAlbum })
+            #expect(allowed() == PhotoAction.allCases.filter { ![.removeFromAlbum, .changePerson].contains($0) })
             let menu = controller.photoMenu.contextMenu()
             #expect(menu.items.first?.title == "Open Large")
             #expect(!menu.items.contains { $0.title == "Remove from Album" })
@@ -448,9 +448,13 @@ struct PhotoScreenTests {
             )
             let scan = ScanIntelligenceEngine.scan(TestPicture.grid(cell: 16), faceRotationDeg: 0)
             let photos = browser.shownPaths.compactMap(browser.photo)
-            try SharedCore(directory: archive.support, language: "en").saveAnalyses(
+            let core = SharedCore(directory: archive.support, language: "en")
+            try core.saveAnalyses(
                 photos.map { PhotoAnalysis(photo: PhotoStamp($0), scan: scan, faces: [face]) }, model: PhotoIndexer.model
             )
+            browser.select([photos[0].filePath])
+            try await until { archive.inspector.portraits.count == 1 }
+            #expect(archive.inspector.portraits[0].name.isEmpty, "The panel shows who waits for a name")
             faces.read()
             try await until { faces.groups.count == 1 }
             let group = try #require(faces.groups.first)
@@ -466,9 +470,32 @@ struct PhotoScreenTests {
             #expect(faces.checked.count == 3)
             #expect(!faces.canConfirm, "Nobody is named yet")
             faces.name = "Rose"
+            // The analysis finds a better face while the person types.
+            let better = DetectedFace(x: 0.5, y: 0.4, width: 0.4, height: 0.4, embedding: face.embedding)
+            try core.saveAnalyses(
+                [PhotoAnalysis(photo: PhotoStamp(photos[1]), scan: scan, faces: [better])], model: PhotoIndexer.model
+            )
+            faces.read()
+            try await until { faces.groups.first?.faces.contains { $0.faceRegion.width > 0.3 } == true }
+            #expect(faces.open != nil && faces.name == "Rose", "The name stays on the screen")
+            #expect(faces.checked.count == 3)
             await faces.confirm()
             try await until { photos.allSatisfy { browser.photo($0.filePath)?.faceRegions.map(\.name) == ["Rose"] } }
             try await until { faces.groups.isEmpty }
+            try await until { archive.inspector.portraits.map(\.name) == ["Rose"] }
+
+            // Rose is Julie. Her photos are on the page of Julie, and nobody is left on the page of Rose.
+            archive.controller.selectTab(.overview)
+            archive.controller.open(.person("Rose"))
+            try await until { browser.shownPaths.count == 3 }
+            #expect(archive.controller.model.openPerson == "Rose")
+            browser.select([photos[0].filePath])
+            #expect(archive.controller.canRun(.changePerson))
+            let change = MediaMetadataPatch(personChange: PersonChange(from: "Rose", to: "Julie"))
+            await archive.inspector.editor.save(change, in: photos.map(\.filePath)) { $0.savedNotice($1) }
+            try await until { photos.allSatisfy { browser.photo($0.filePath)?.faceRegions.map(\.name) == ["Julie"] } }
+            #expect(photos.allSatisfy { browser.photo($0.filePath)?.people == ["Julie"] })
+            try await until { browser.shownPaths.isEmpty }
         }
     }
 

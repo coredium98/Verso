@@ -35,7 +35,7 @@ struct FaceGroup: Equatable, Identifiable, Decodable {
         }
     }
 
-    let id: String
+    fileprivate(set) var id: String
     /// Who it probably is, or `nil` when nobody is known yet.
     let personName: String?
     let photoCount: Int
@@ -50,11 +50,13 @@ final class FaceReview {
     private(set) var groups: [FaceGroup] = []
     private(set) var isAnalyzing = false
     private(set) var openID: String?
-    /// The faces to name, in the open group.
-    private(set) var checked: Set<String> = []
+    /// The faces of the open group that the person unchecked.
+    private var leftOut: Set<String> = []
     var name = ""
 
     var open: FaceGroup? { groups.first { $0.id == openID } }
+    /// The faces to name, in the open group.
+    var checked: Set<String> { Set(open?.faces.map(\.id) ?? []).subtracting(leftOut) }
 
     /// The person named or refused some faces.
     @ObservationIgnored let answers = Observers<Void>()
@@ -91,8 +93,7 @@ final class FaceReview {
                 )
                 let found = try JSONDecoder().decode(Analysis.self, from: Data(answer.text.utf8))
                 guard !Task.isCancelled else { return }
-                groups = found.groups
-                if open == nil { close() }
+                replace(with: found.groups)
             } catch {
                 // The person only waits for an answer after a click.
                 if looksFirst, !Task.isCancelled { editor.fail(error) }
@@ -105,8 +106,21 @@ final class FaceReview {
     func show(_ found: [FaceGroup]) {
         guard !isAnalyzing, found != groups else { return }
         reading?.cancel()
+        replace(with: found)
+    }
+
+    /// The analysis finds more faces while the person types a name. Their group stays open, and keeps
+    /// its `id`: the core makes it from the best face, which can be another one now.
+    private func replace(with found: [FaceGroup]) {
+        let before = open
         groups = found
-        if open == nil { close() }
+        guard open == nil else { return }
+        let known = Set(before?.faces.map(\.id) ?? [])
+        let same = found.firstIndex { group in
+            group.personName == before?.personName && group.faces.contains { known.contains($0.id) }
+        }
+        guard let before, let same else { return close() }
+        groups[same].id = before.id
     }
 
     func stop() { reading?.cancel() }
@@ -116,19 +130,19 @@ final class FaceReview {
         openID = group.id
         name = ""
         names.look(for: "")
-        checkAll(group)
+        checkAll()
     }
 
-    func checkAll(_ group: FaceGroup) { checked = Set(group.faces.map(\.id)) }
+    func checkAll() { leftOut = [] }
 
     func toggle(_ tile: FaceGroup.Tile) {
         let ids = Set(tile.faces.map(\.id))
-        checked = ids.isSubset(of: checked) ? checked.subtracting(ids) : checked.union(ids)
+        leftOut = ids.isSubset(of: checked) ? leftOut.union(ids) : leftOut.subtracting(ids)
     }
 
     private func close() {
         openID = nil
-        checked = []
+        leftOut = []
         name = ""
     }
 

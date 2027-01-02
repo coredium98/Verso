@@ -183,6 +183,7 @@ export function FolderOverview({
             part={part}
             hidePeopleBanner={true}
             compactDrilldownMode={true}
+            onPersonChanged={(name) => (name ? open({ kind: "person", name }) : setPart(null))}
             language={language}
             t={t}
             runCommand={runCommand}

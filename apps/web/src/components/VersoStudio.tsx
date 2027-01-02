@@ -51,6 +51,7 @@ import { CropPhotoDialog } from "./CropPhotoDialog";
 import { PhotoRestorationModal } from "./PhotoRestorationModal";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { NameDialog } from "./NameDialog";
+import { PersonDialog } from "./studio/PersonDialog";
 import { AlbumPickerDialog } from "./studio/AlbumPickerDialog";
 import { FolderPathBar } from "./studio/FolderPathBar";
 import { MovePhotosDialog } from "./studio/MovePhotosDialog";
@@ -93,6 +94,8 @@ interface VersoStudioProps {
   part?: Pick<PhotoViewPayload, "slice" | "among">;
   hidePeopleBanner?: boolean;
   compactDrilldownMode?: boolean;
+  /** All the photos of this page have another person now, or nobody. */
+  onPersonChanged?: (name: string) => void;
   /** Follows the button that shows the panel on the right. */
   isEditorVisible?: boolean;
   onQuickLook: (filePath: string) => void;
@@ -120,6 +123,7 @@ export function VersoStudio({
   part,
   hidePeopleBanner = false,
   compactDrilldownMode = false,
+  onPersonChanged,
   isEditorVisible = true,
   onQuickLook,
   runCommand,
@@ -136,7 +140,12 @@ export function VersoStudio({
     (openSearch.text !== typedSearch.text ||
       openSearch.filter !== filter ||
       JSON.stringify(openSearch.tokens) !== JSON.stringify(searchTokens));
-  const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
+  const [taggedFaces, setTaggedFaces] = useState<{
+    photo: MediaMetadataDTO;
+    known: FaceRegionDTO[];
+    firstID?: string;
+  } | null>(null);
+  const [correctedPaths, setCorrectedPaths] = useState<string[] | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [croppedPhoto, setCroppedPhoto] = useState<MediaMetadataDTO | null>(null);
   const [renamedPhoto, setRenamedPhoto] = useState<MediaMetadataDTO | null>(null);
@@ -320,6 +329,20 @@ export function VersoStudio({
     await saveMetadata([filePath], { faceRegions }, notice);
   };
 
+  const tagFaces = (photo: MediaMetadataDTO, face?: FaceRegionDTO) => {
+    const isInPanel = photo.filePath === selection.single?.filePath;
+    setTaggedFaces({ photo, known: isInPanel ? suggestions.faces : [], firstID: face?.id });
+  };
+
+  const person = part?.slice?.kind === "person" ? part.slice.name : null;
+  const correctPerson = async (from: string, to: string, filePaths: string[]) => {
+    setCorrectedPaths(null);
+    const isEverywhere = filePaths.length === visibleItems.length;
+    const notice = fill(to ? t.changedNameNotice : t.removedNameNotice, { old: from, name: to });
+    const outcome = await saveMetadata(filePaths, { personChange: { from, to } }, notice);
+    if (isEverywhere && outcome?.allSaved) onPersonChanged?.(to);
+  };
+
   const rate = (photos: MediaMetadataDTO[], change: StarsChange) => {
     // Videos have no field for stars that the other apps read.
     const rated = photos.filter((item) => item.mediaKind === "photo");
@@ -482,7 +505,8 @@ export function VersoStudio({
         ? (degrees) => rotatePhotos(photos, degrees)
         : undefined,
       crop: isPicture ? () => setCroppedPhoto(clicked) : undefined,
-      tagFaces: isPicture ? () => setFaceTagPhoto(clicked) : undefined,
+      tagFaces: isPicture ? () => tagFaces(clicked) : undefined,
+      changePerson: person ? () => setCorrectedPaths(paths) : undefined,
       restoreColors: isPicture ? () => setRestorePhoto(clicked) : undefined,
       splitScan: isPicture ? () => void splitScan(filePath) : undefined,
       exportCopies: photos.some(isLocalPhoto) ? () => setIsExportOpen(true) : undefined,
@@ -495,7 +519,8 @@ export function VersoStudio({
 
   // The large view comes back after the dialog, at the same photo.
   const isInDialog = Boolean(
-    faceTagPhoto ||
+    taggedFaces ||
+    correctedPaths ||
     isExportOpen ||
     isAskingFamily ||
     restorePhoto ||
@@ -606,7 +631,7 @@ export function VersoStudio({
       t={t}
       onOpen={openLoupe}
       onOpenProof={onQuickLook}
-      onTagFaces={setFaceTagPhoto}
+      onTagFaces={tagFaces}
       onCrop={setCroppedPhoto}
       onRestore={setRestorePhoto}
       onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
@@ -624,6 +649,18 @@ export function VersoStudio({
   );
 
   const actions: BarAction[] = [];
+  if (person && visibleItems.length > 0) {
+    const chosen = Array.from(selectedPaths);
+    actions.push({
+      id: "correctPerson",
+      label:
+        chosen.length > 0
+          ? fill(t.isNotPersonAction, { name: person })
+          : t.changeNameEverywhereAction,
+      onSelect: () =>
+        setCorrectedPaths(chosen.length > 0 ? chosen : visibleItems.map((item) => item.filePath)),
+    });
+  }
   if (album && openSearch && isOtherSearch) {
     actions.push({
       id: "updateAlbum",
@@ -798,13 +835,26 @@ export function VersoStudio({
     <>
       {layout}
 
-      {faceTagPhoto && (
-        <FaceTagModal
-          photo={faceTagPhoto}
+      {person && correctedPaths && (
+        <PersonDialog
+          wrongName={person}
+          photoCount={correctedPaths.length}
           knownPeople={knownPeople}
           t={t}
-          onClose={() => setFaceTagPhoto(null)}
-          onSave={(faces) => saveFaces(faceTagPhoto.filePath, faces)}
+          onConfirm={(name) => void correctPerson(person, name, correctedPaths)}
+          onClose={() => setCorrectedPaths(null)}
+        />
+      )}
+
+      {taggedFaces && (
+        <FaceTagModal
+          photo={taggedFaces.photo}
+          knownFaces={taggedFaces.known}
+          firstFaceID={taggedFaces.firstID}
+          knownPeople={knownPeople}
+          t={t}
+          onClose={() => setTaggedFaces(null)}
+          onSave={(faces) => saveFaces(taggedFaces.photo.filePath, faces)}
         />
       )}
 
@@ -823,7 +873,7 @@ export function VersoStudio({
           }}
           onRotatePhoto={(filePath, degrees) => void rotate([filePath], degrees)}
           onRate={(photo, change) => rate([photo], change)}
-          onTagFaces={setFaceTagPhoto}
+          onTagFaces={tagFaces}
           onCrop={setCroppedPhoto}
           onRestore={setRestorePhoto}
           onContextMenu={showPhotoMenu}

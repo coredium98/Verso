@@ -17,7 +17,7 @@ pub use story::{KnownDetails, SpokenStory};
 pub use typed_date::{DatePrecision, TypedDate};
 
 use crate::calendar::known_day;
-use crate::metadata::MediaMetadataDTO;
+use crate::metadata::{FaceRegion, MediaMetadataDTO};
 use crate::naming::{split_extension, MediaKind};
 use crate::photo_index::{find_shared_place, has_place, Lives, PlaceChoice, ScanInsight};
 use crate::places::{PlaceSource, PlaceSuggestionDTO};
@@ -118,6 +118,8 @@ pub struct PhotoSuggestions {
     /// The photos just before and after in the folder.
     pub neighbor_date: Option<NeighborDate>,
     pub neighbor_place: Option<NeighborPlace>,
+    /// Everyone on the photo: the faces that it says, then those that still wait for a name.
+    pub faces: Vec<FaceRegion>,
 }
 
 /// Photos of a folder that can receive the same date.
@@ -341,6 +343,7 @@ impl<'a> Suggester<'a> {
             date_problem: problem,
             neighbor_date: neighbor_date.filter(|_| photos.iter().any(|photo| !has_date(photo))),
             neighbor_place: neighbor_place.filter(|_| photos.iter().any(|photo| !has_place(photo))),
+            faces: Vec::new(),
         }
     }
 

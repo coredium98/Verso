@@ -5,6 +5,7 @@ struct PhotoSearchBar: View {
     let browser: PhotoBrowser
     let model: WindowModel
     let save: () -> Void
+    let correctPerson: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -32,6 +33,9 @@ struct PhotoSearchBar: View {
     private var details: some View {
         let text = model.text
         return HStack(spacing: 8) {
+            if model.openPerson != nil, browser.selection.isEmpty, !browser.search.isActive {
+                Text(text.choosePhotosToCorrect).foregroundStyle(.secondary)
+            }
             if let source = browser.source, let subfolder = source.relativePath, browser.search.hasWords {
                 Text(text.searchIn).foregroundStyle(.secondary)
                 Picker(text.searchIn, selection: scope) {
@@ -54,6 +58,10 @@ struct PhotoSearchBar: View {
     }
 
     @ViewBuilder private var actions: some View {
+        if let person = model.openPerson {
+            let title = browser.selection.isEmpty ? model.text.changeNameEverywhere : model.text.isNot(person)
+            Button(title, action: correctPerson).disabled(browser.shownPaths.isEmpty)
+        }
         if browser.isOtherSearch {
             Button(model.text.restoreSearch, action: browser.restoreSearch)
             Button(model.text.updateAlbum) { Task { await browser.updateAlbum() } }

@@ -196,9 +196,10 @@ private struct SidebarFooter: View {
                 }
             }
             if model.isWatchingPaused { paused(text.watchingPaused, resume: actions.toggleWatching) }
-            if let version = model.newVersion {
-                Button(text.updateAvailable(version), symbol: .arrowDownCircle) { actions.showUpdate() }
-                    .buttonStyle(.borderless)
+            if let release = model.newRelease {
+                Button(text.updateVerso, symbol: .arrowDownCircle) { actions.showUpdate() }
+                    .mainButton()
+                    .help(text.updateAvailable(release.version))
             }
             Button(text.addFolder, symbol: .plus) { actions.addFolder() }.buttonStyle(.borderless)
         }

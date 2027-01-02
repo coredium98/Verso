@@ -114,6 +114,8 @@ struct FaceGroupRows: View {
         Binding {
             faces.name
         } set: { name in
+            // The field also gives back a name that was just chosen.
+            guard name != faces.name else { return }
             faces.name = name
             faces.names.look(for: name)
         }
@@ -151,7 +153,7 @@ struct FaceGroupRows: View {
         .accessibilityAddTraits(isChecked ? .isSelected : [])
         .contextMenu {
             Button(text.openInQuickLook) { quickLook(tile.lead.filePath) }
-            if let group = faces.open { Button(text.selectAll) { faces.checkAll(group) } }
+            Button(text.selectAll, action: faces.checkAll)
         }
     }
 

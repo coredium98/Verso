@@ -148,20 +148,23 @@ final class NameSearch {
         let known = people().filter { $0.localizedCaseInsensitiveContains(text) }
         // The contacts that were found for the last letters stay until the next ones.
         let previous = found.filter { $0.isContact && $0.name.localizedCaseInsensitiveContains(text) }
-        show(previous.map(\.name), known, without: text)
+        show(previous.map(\.name), known, for: text)
         search = Task {
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             let contacts = await exports.searchContacts(text)
             guard !Task.isCancelled else { return }
-            show(contacts, known, without: text)
+            show(contacts, known, for: text)
             newContact = contacts.contains { $0.caseInsensitiveCompare(text) == .orderedSame } ? nil : text
         }
     }
 
-    private func show(_ contacts: [String], _ known: [String], without typed: String) {
-        var seen: Set<String> = [typed.lowercased()]
+    /// The name that is typed in full comes first. It stays: the person sees that Verso knows it.
+    private func show(_ contacts: [String], _ known: [String], for typed: String) {
+        var seen: Set<String> = []
         let names = contacts.map { Name(name: $0, isContact: true) } + known.map { Name(name: $0, isContact: false) }
-        found = Array(names.filter { seen.insert($0.id).inserted }.prefix(Self.most))
+        let each = names.filter { seen.insert($0.id).inserted }
+        let isTyped = { (name: Name) in name.id == typed.lowercased() }
+        found = Array((each.filter(isTyped) + each.filter { !isTyped($0) }).prefix(Self.most))
     }
 }

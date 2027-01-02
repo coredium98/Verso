@@ -10,6 +10,8 @@ struct InspectorView: View {
     let canRun: (PhotoAction) -> Bool
     let quickLook: (String) -> Void
     let rename: (MediaMetadataSummary, String) -> Void
+    /// Names the people of the photo, from this face.
+    let nameFaces: (FaceRegion?) -> Void
 
     var body: some View {
         let text = model.text
@@ -27,7 +29,7 @@ struct InspectorView: View {
                     CaptionSection(inspector: inspector, text: text)
                     DateSection(inspector: inspector, text: text, quickLook: quickLook)
                     PlaceSection(inspector: inspector, text: text)
-                    PeopleSection(inspector: inspector, text: text)
+                    PeopleSection(inspector: inspector, text: text, nameFaces: canRun(.tagFaces) ? nameFaces : nil)
                     FileSection(inspector: inspector, text: text)
                 }
                 .formStyle(.grouped)
@@ -373,10 +375,22 @@ struct PlaceField: View {
 private struct PeopleSection: View {
     @Bindable var inspector: PhotoInspector
     let text: AppText
+    /// Nothing for several photos, or for a video.
+    let nameFaces: ((FaceRegion?) -> Void)?
     @State private var contact: NewContact?
 
     var body: some View {
         Section(title: text.people) {
+            if let photo = inspector.single, let nameFaces {
+                if !inspector.portraits.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8, alignment: .top)], spacing: 10) {
+                        ForEach(inspector.portraits) { face in
+                            FaceButton(face: face, photo: photo, text: text) { nameFaces(face) }
+                        }
+                    }
+                }
+                Button(text.tagFaces, symbol: .personCropSquare) { nameFaces(nil) }
+            }
             TextField(
                 text.people, text: $inspector.typedPeople,
                 prompt: Text(inspector.people.prompt(text.peoplePrompt, text)), axis: .vertical
@@ -394,6 +408,39 @@ private struct PeopleSection: View {
                 inspector.editor.say(text.contactReady(name, isNew: isNew))
             }
         }
+    }
+}
+
+/// Someone on the photo. A click names them, or changes their name.
+private struct FaceButton: View {
+    let face: FaceRegion
+    let photo: MediaMetadataSummary
+    let text: AppText
+    let name: () -> Void
+
+    private static let side = 48.0
+
+    var body: some View {
+        Button(action: name) {
+            VStack(spacing: 4) {
+                PhotoPicture(path: photo.filePath, modified: photo.modifiedAtUnixMs, side: Self.side, face: face)
+                    .frame(width: Self.side, height: Self.side)
+                    .clipShape(.circle)
+                if face.name.isEmpty {
+                    Text(text.addName).foregroundStyle(.tint)
+                } else {
+                    Text(face.name)
+                }
+            }
+            .textStyle(.callout)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(face.name.isEmpty ? text.whoIsIt : face.name)
+        .accessibilityLabel(face.name.isEmpty ? text.whoIsIt : face.name)
     }
 }
 

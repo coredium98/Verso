@@ -36,7 +36,20 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         } else {
             windowController.showWindow()
         }
-        // Not from the window itself: the tests open it too, and they never use the network.
+        Task { [weak self] in
+            while let self {
+                lookForUpdate()
+                try? await Task.sleep(for: UpdateCheck.pause)
+            }
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if windowController != nil { lookForUpdate() }
+    }
+
+    /// Not from the window itself: the tests open it too, and they never use the network.
+    private func lookForUpdate() {
         if state.preferences.checksForUpdates { windowController.lookForUpdate() }
     }
 

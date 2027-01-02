@@ -22,6 +22,7 @@ const NOTHING: PhotoSuggestionsDTO = {
   dateProblemKey: null,
   neighborDate: null,
   neighborPlace: null,
+  faces: [],
 };
 
 /** What could fill the empty fields of the selected photos. The person always checks it first. */

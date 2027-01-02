@@ -37,21 +37,21 @@ export function useContactSearch(
   return contacts;
 }
 
-/** Contacts, then people of the folder, without the name that is already typed. */
+/** Contacts, then people of the folder. The name that is typed in full comes first. */
 export function suggestNames(text: string, contacts: string[], known: string[], limit: number) {
   const query = text.trim().toLowerCase();
-  const seen = new Set([query]);
-  return [
+  const seen = new Set<string>();
+  const names = [
     ...contacts.map((name) => ({ name, isContact: true })),
     ...known
       .filter((name) => name.toLowerCase().includes(query))
       .map((name) => ({ name, isContact: false })),
-  ]
-    .filter(({ name }) => {
-      const key = name.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, limit);
+  ].filter(({ name }) => {
+    const key = name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const isTyped = ({ name }: { name: string }) => name.toLowerCase() === query;
+  return [...names.filter(isTyped), ...names.filter((name) => !isTyped(name))].slice(0, limit);
 }
