@@ -34,6 +34,7 @@ import { openWithMenu, photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
 import type { SearchToken } from "../utils/photoSearch";
 import { draftPlaceLabel } from "../utils/photoDraft";
+import { usePhotoEditor } from "../utils/photoAppStore";
 import { hasPhotoDate, hasPhotoPlace, isLocalPhoto, uniqueNames } from "../utils/photoFields";
 import { PHOTO_SORTS } from "../utils/photoSort";
 import { isFavorite, starsForKey, toggledFavorite, type StarsChange } from "../utils/rating";
@@ -392,6 +393,7 @@ export function VersoStudio({
   // Photos as files
 
   const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
+  const editor = usePhotoEditor();
   const albumPhotos = useAlbums({ albums, t, runCommand, onStatusNotice });
   const folders = rule.discoveredSubfolders?.map((folder) => folder.relativePath) ?? [];
   const canMove = rule.targetMode === "subfolders";
@@ -429,6 +431,14 @@ export function VersoStudio({
       .catch((error: unknown) => onError(errorMessage(error)));
   };
 
+  const editElsewhere = editor && {
+    label: fill(t.editInApp, { app: editor.name }),
+    run: (photos: MediaMetadataDTO[]) => {
+      const paths = photos.filter(isLocalPhoto).map((photo) => photo.filePath);
+      openPhotosWith(paths, editor.id);
+    },
+  };
+
   const loadOpenWithMenu = async (filePaths: string[]) => {
     const apps = await versoBridge
       .invoke("listPhotoApps", { filePaths })
@@ -456,6 +466,10 @@ export function VersoStudio({
         shown.catch((error: unknown) => onError(errorMessage(error)));
       },
       openWith: () => loadOpenWithMenu(paths),
+      editElsewhere:
+        editElsewhere && photos.some(isLocalPhoto)
+          ? { label: editElsewhere.label, run: () => editElsewhere.run(photos) }
+          : undefined,
       addToAlbum: () => setAlbumPaths(paths),
       askFamily: photos.some(isLocalPhoto) ? () => setIsAskingFamily(true) : undefined,
       removeFromAlbum: removeFromAlbum ? () => removeFromAlbum(paths) : undefined,
@@ -814,6 +828,7 @@ export function VersoStudio({
             const outcome = await saveMetadata([filePath], patch, t.savedMetadataNotice);
             return outcome?.allSaved ?? false;
           }}
+          editElsewhere={editElsewhere}
           onNativeQuickLook={onQuickLook}
           onTrash={(filePath) => void trashPhotos([filePath])}
           onClose={() => setLoupe(null)}

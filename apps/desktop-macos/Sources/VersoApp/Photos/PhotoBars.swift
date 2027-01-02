@@ -155,8 +155,8 @@ struct NoticeText: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(model.notice ?? "")
-            if model.notice != nil, let undo = model.undoNotice {
-                Button(model.text.undo) { undo() }.controlSize(.small)
+            if model.notice != nil, let action = model.noticeAction {
+                Button(action.title, action: action.run).controlSize(.small).fixedSize()
             }
         }
         .frame(maxWidth: .infinity)

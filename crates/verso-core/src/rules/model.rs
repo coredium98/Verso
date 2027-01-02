@@ -8,6 +8,7 @@ use crate::naming::{
 use super::albums::Album;
 use super::contacts::ContactYear;
 use super::history::ListChange;
+use super::photo_apps::PhotoAppChoices;
 use crate::photo_index::{LifeYears, Lives, PrintedDatesChoice, PrintedDatesChoices};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -534,6 +535,8 @@ pub struct AppState {
     /// The version whose news the person has seen. `None` the first time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seen_version: Option<String>,
+    #[serde(skip_serializing_if = "PhotoAppChoices::is_unset")]
+    pub photo_apps: PhotoAppChoices,
     pub rules: Vec<FolderRule>,
     /// Birth years given by the person, by lowercase name. They help to date photos.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -585,6 +588,7 @@ impl AppState {
             ui_language: if language == "en" { "en" } else { "fr" }.to_string(),
             preferences: Preferences::default(),
             seen_version: None,
+            photo_apps: PhotoAppChoices::default(),
             rules: Vec::new(),
             birth_years: LifeYears::new(),
             death_years: LifeYears::new(),

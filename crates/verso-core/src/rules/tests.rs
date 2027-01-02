@@ -586,6 +586,48 @@ fn a_change_of_one_preference_keeps_the_others_and_is_saved() {
 }
 
 #[test]
+fn a_new_app_for_photos_is_told_once_and_can_edit_them() {
+    let archive = Archive::new(&[]);
+    let app = |name: &str, is_for_photos: bool| {
+        json!({ "id": format!("/Apps/{name}"), "name": name, "isDefault": false, "isForPhotos": is_for_photos })
+    };
+    let arrange = |apps: &[Value]| {
+        archive.call("arrangePhotoApps", json!({ "apps": apps, "looksForNew": true }))
+    };
+    let (viewer, photomator, photoshop) = (app("Viewer", false), app("Photomator", true), app("Photoshop", true));
+
+    // What was there before Verso is not news. One app made for photos needs no question.
+    let first = arrange(&[viewer.clone(), photomator.clone()]);
+    assert_eq!((&first["newAppID"], &first["editorID"]), (&Value::Null, &json!("/Apps/Photomator")));
+
+    let all = [viewer.clone(), photomator.clone(), photoshop, app("Chat", false)];
+    let second = arrange(&all);
+    assert_eq!(second["newAppID"], "/Apps/Photoshop");
+    assert_eq!(second["editorID"], "/Apps/Photomator", "the new one is only offered");
+    assert_eq!(arrange(&all)["newAppID"], Value::Null, "it is only told once");
+
+    archive.call("showPhotoApp", json!({ "appID": "/Apps/Photoshop", "isShown": false }));
+    let hidden = arrange(&all);
+    assert_eq!((&hidden["apps"][2]["isShown"], &hidden["editorID"]), (&json!(false), &json!("/Apps/Photomator")));
+    archive.call("choosePhotoEditor", json!({ "appID": "/Apps/Photoshop" }));
+    let chosen = arrange(&all);
+    assert_eq!((&chosen["apps"][2]["isShown"], &chosen["editorID"]), (&json!(true), &json!("/Apps/Photoshop")));
+
+    // The app that was chosen is gone, and the other one takes its place.
+    assert_eq!(arrange(&[viewer, photomator])["editorID"], "/Apps/Photomator");
+    archive.call("choosePhotoEditor", json!({ "appID": null }));
+    assert_eq!(arrange(&all)["editorID"], Value::Null);
+
+    let other = Archive::new(&[]);
+    let both = other.call("arrangePhotoApps", json!({ "apps": all, "looksForNew": true }));
+    assert_eq!(both["editorID"], Value::Null, "Verso does not choose between two apps");
+
+    archive.call("addPhotoApp", json!({ "appID": "/Apps/Old Editor" }));
+    let host = Archive::open(&archive.base).call_from_host("hostState", &json!({})).unwrap().unwrap();
+    assert_eq!(host["photoApps"]["added"], json!(["/Apps/Old Editor"]));
+}
+
+#[test]
 fn the_host_adds_folders_and_keeps_its_permission_to_open_them() {
     let archive = Archive::new(&[]);
     let other = archive.base.join("Scans");

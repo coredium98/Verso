@@ -403,8 +403,8 @@ describe("photos as files", () => {
   });
 
   const apps = [
-    { id: "preview", name: "Preview", isDefault: true },
-    { id: "pixelmator", name: "Pixelmator", isDefault: false },
+    { id: "preview", name: "Preview", isDefault: true, isForPhotos: false },
+    { id: "pixelmator", name: "Pixelmator", isDefault: false, isForPhotos: true },
   ];
 
   /** The menu that opens the photos in these apps. The apps themselves depend on the computer. */

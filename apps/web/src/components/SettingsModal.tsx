@@ -17,6 +17,7 @@ import { ContactSettings } from "./ContactSettings";
 import { AccentColorPicker } from "./AccentColorPicker";
 import { DescriberSettings } from "./DescriberSettings";
 import { Dialog } from "./Dialog";
+import { PhotoAppSettings } from "./PhotoAppSettings";
 import { SfIcon } from "./SfIcons";
 
 function formatFaceModelName(activeFaceModel: string | undefined, t: TranslationCatalog): string {
@@ -346,6 +347,8 @@ export function SettingsModal({
             <ContactSettings t={t} language={language} onChanged={onContactsChanged} />
           </div>
         </section>
+
+        <PhotoAppSettings t={t} />
 
         {/* Protection & Archival Backup */}
         <section className="settings-group">

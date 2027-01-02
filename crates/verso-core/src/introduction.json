@@ -138,6 +138,44 @@
   ],
   "news": [
     {
+      "version": "1.64.0",
+      "items": [
+        {
+          "symbol": "pencil",
+          "title": {
+            "en": "Edit in Your Favorite App",
+            "fr": "Modifiez dans votre app préférée"
+          },
+          "text": {
+            "en": "Right-click a photo to open it in the app that you use, then see the result in Verso.",
+            "fr": "Un clic droit ouvre la photo dans l’app que vous utilisez. Verso montre ensuite le résultat."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "New Apps Are Noticed",
+            "fr": "Les nouvelles apps sont remarquées"
+          },
+          "text": {
+            "en": "Install an app for photos, and Verso offers to use it. There is nothing to set up.",
+            "fr": "Installez une app pour les photos, et Verso vous la propose. Il n’y a rien à régler."
+          }
+        },
+        {
+          "symbol": "gearshape",
+          "title": {
+            "en": "Choose Your Apps",
+            "fr": "Choisissez vos apps"
+          },
+          "text": {
+            "en": "In the settings, take the apps that you do not use out of “Open With”.",
+            "fr": "Dans les réglages, enlevez de « Ouvrir avec » les apps que vous n’utilisez pas."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.63.0",
       "items": [
         {

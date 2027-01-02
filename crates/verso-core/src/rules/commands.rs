@@ -17,6 +17,7 @@ use super::drafts::Draft;
 use super::family_answers::ReviewedAnswers;
 use super::folder_todo::TodoRequest;
 use super::merge::MergeRequest;
+use super::photo_apps::{AddedApp, EditorRequest, InstalledApps, ShownApp};
 use crate::crop_frame::{CropFrame, FrameRequest};
 use crate::introduction::{self, Introduction};
 use crate::release::ReleaseRequest;
@@ -455,6 +456,11 @@ impl RuleBook {
                         r.checks_for_updates.unwrap_or(kept.checks_for_updates);
                 });
             }),
+            "arrangePhotoApps" => parse(command, payload)
+                .and_then(|r: InstalledApps| answer(self.arrange_photo_apps(r))),
+            "choosePhotoEditor" => run!(|r: EditorRequest| self.choose_photo_editor(r)),
+            "showPhotoApp" => run!(|r: ShownApp| self.show_photo_app(r)),
+            "addPhotoApp" => run!(|r: AddedApp| self.add_photo_app(r.app_id)),
             "viewPhotos" => parse(command, payload)
                 .and_then(|r: PhotoViewRequest| answer(self.view_photos(&r)?)),
             "estimatePhotoDate" => parse(command, payload)

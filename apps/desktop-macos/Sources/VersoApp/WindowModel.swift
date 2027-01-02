@@ -47,6 +47,7 @@ enum WindowTab: String, CaseIterable {
 /// What a person can do with the chosen photos.
 enum PhotoAction: String, CaseIterable {
     case open
+    case editElsewhere
     case quickLook
     case reveal
     case addToAlbum
@@ -67,6 +68,14 @@ enum PhotoAction: String, CaseIterable {
     case trash
 }
 
+/// What the button beside a notice does.
+struct NoticeAction {
+    let title: String
+    /// It takes back what the notice says.
+    var isUndo = false
+    let run: @MainActor () -> Void
+}
+
 /// The state of the window, for its screens, its toolbar and the menus.
 @MainActor
 @Observable
@@ -77,8 +86,8 @@ final class WindowModel {
     private(set) var selectedFormatSamples: [String] = []
     /// What just happened, for a few seconds.
     var notice: String?
-    /// Takes back what the notice says, for the button beside it.
-    @ObservationIgnored var undoNotice: (@MainActor () -> Void)?
+    /// The button beside the notice.
+    @ObservationIgnored var noticeAction: NoticeAction?
     /// The core listed the folders.
     private(set) var isReady = false
     private(set) var folders: [SidebarFolder] = []

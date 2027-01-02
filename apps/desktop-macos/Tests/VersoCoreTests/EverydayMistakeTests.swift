@@ -56,21 +56,21 @@ struct EverydayMistakeTests {
 
             #expect(controller.dropPhotos([URL(fileURLWithPath: a)], on: album))
             try await until { model.notice == model.text.alreadyIn("Rose") }
-            #expect(model.undoNotice == nil)
+            #expect(model.noticeAction == nil)
             #expect(controller.dropPhotos([URL(fileURLWithPath: c)], on: subfolder))
             try await until { model.notice == model.text.alreadyIn("B") }
-            #expect(model.undoNotice == nil)
+            #expect(model.noticeAction == nil)
 
             // Only the photos that were not there count.
             #expect(controller.dropPhotos([a, b].map { URL(fileURLWithPath: $0) }, on: album))
             try await until { model.notice == model.text.addedNotice(1, "Rose") }
-            #expect(model.undoNotice != nil)
+            #expect(model.noticeAction != nil)
             try await until { controller.steps.undo == .addToAlbum }
-            #expect(model.undoNotice != nil)
+            #expect(model.noticeAction != nil)
 
             // Something newer happens: the button of the old notice would undo that.
             await controller.change("renameAlbum", ["albumID": album.id, "name": "Été"])
-            try await until { model.undoNotice == nil }
+            try await until { model.noticeAction == nil }
         }
     }
 

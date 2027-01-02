@@ -109,6 +109,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         stopObserving = [steps.cancel, library.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel, years.cancel]
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] in self?.inspector.recorder.hear($0) }
         Task { await readLibrary() }
+        // The person can come back from installing an app.
+        let activation = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.lookForNewApps() } }
+        stopObserving.append { NotificationCenter.default.removeObserver(activation) }
+        lookForNewApps()
     }
 
     /// The sidebar, and the interface below the toolbar.
@@ -368,10 +374,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     /// What just happened, below the photos. VoiceOver says it too.
     func show(_ notice: String, canUndo: Bool = false) {
+        show(notice, action: canUndo ? NoticeAction(title: model.text.undo, isUndo: true) { [weak self] in self?.undo() } : nil)
+    }
+
+    func show(_ notice: String, action: NoticeAction?) {
         noticeEnd?.cancel()
-        model.undoNotice = nil
         noticeDate = .now
-        if canUndo { model.undoNotice = { [weak self] in self?.undo() } }
+        model.noticeAction = action
         model.notice = notice
         if let window {
             NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
@@ -380,17 +389,17 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         noticeEnd = Task { [weak self] in
             // Someone who reads slowly still has time to click.
-            try? await Task.sleep(for: .seconds(canUndo ? 20 : 8))
+            try? await Task.sleep(for: .seconds(action == nil ? 8 : 20))
             if !Task.isCancelled { self?.model.notice = nil }
         }
     }
 
     /// The button of a notice only undoes what the notice says: a later action takes it away.
     private func forgetOldUndo() {
-        guard model.undoNotice != nil else { return }
+        guard model.noticeAction?.isUndo == true else { return }
         let form = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         let latest = daemon.steps.undoAt.flatMap { try? Date($0, strategy: form) }
-        if latest.map({ $0 > noticeDate }) != false { model.undoNotice = nil }
+        if latest.map({ $0 > noticeDate }) != false { model.noticeAction = nil }
     }
 
     /// When an access is missing, the alert also offers to change it.
@@ -444,6 +453,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         return switch action {
         case .removeFromAlbum: browser.canRemoveFromAlbum
         case .move: browser.canMovePhotos
+        case .editElsewhere: photos.contains(where: \.isLocalPhoto)
         case .toggleFavorite, .rotateLeft, .rotateRight: hasPicture
         case .askFamily, .crop, .export, .print, .tagFaces, .restoreColors, .splitScan:
             photos.contains { $0.mediaKind == .photo && !$0.isCloudEvicted }

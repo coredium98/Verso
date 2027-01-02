@@ -31,7 +31,16 @@ impl VersoDaemon {
                 open_file(&request.text("filePath"));
                 Ok(json!({ "ok": true }))
             }
-            "listPhotoApps" => answer(open_with::apps_for(&request.list("filePaths"))),
+            "listPhotoApps" => {
+                let mut apps = open_with::apps_for(&request.list("filePaths"));
+                let hidden = self.rules.photo_app_choices().hidden;
+                apps.retain(|app| !hidden.contains(&app.id));
+                answer(apps)
+            }
+            "getPhotoApps" => {
+                let found = json!({ "apps": open_with::installed(), "looksForNew": request.flag("looksForNew") });
+                self.rules.call("arrangePhotoApps", &found)?
+            }
             "openPhotosWith" => {
                 let app = request.optional_text("appID");
                 open_with::open(&request.list("filePaths"), app.as_deref())

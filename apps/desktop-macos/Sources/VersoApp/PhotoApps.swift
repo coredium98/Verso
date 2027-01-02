@@ -4,12 +4,48 @@ import UniformTypeIdentifiers
 /// The other apps of this Mac that open photos.
 @MainActor
 enum PhotoApps {
-    struct App: Equatable {
+    struct App: Encodable, Equatable, Sendable {
         /// Where the app is.
         let id: String
         let name: String
         /// macOS opens all of these photos with it.
         let isDefault: Bool
+        /// It is made to work on photos, rather than only to show them.
+        var isForPhotos = false
+    }
+
+    private static let photoCategories: Set = ["public.app-category.photography", "public.app-category.graphics-design"]
+
+    /// The apps of this Mac that open photos, and those that the person found alone.
+    static func installed(added: [String]) -> [App] {
+        let formats = [UTType.jpeg, .tiff, .png, .heic]
+        let found = formats.flatMap { NSWorkspace.shared.urlsForApplications(toOpen: $0) }.filter(isForPeople)
+        let others = added.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let usual = NSWorkspace.shared.urlForApplication(toOpen: UTType.jpeg)
+        var (ids, names) = (Set<URL>(), Set<String>())
+        return (found + others)
+            .filter { ids.insert($0).inserted }
+            .map { App(id: $0.path, name: name(of: $0), isDefault: $0 == usual, isForPhotos: isForPhotos($0)) }
+            .filter { names.insert($0.name).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Developer tools keep browsers and other apps in hidden folders. Nobody opens a photo with them.
+    private static func isForPeople(_ app: URL) -> Bool {
+        app != Bundle.main.bundleURL && !app.pathComponents.contains { $0.hasPrefix(".") }
+    }
+
+    /// An app that says it is about photography or drawing, or that changes pictures. The apps of macOS
+    /// do other things too: a person can choose one, but Verso does not offer it.
+    private static func isForPhotos(_ app: URL) -> Bool {
+        guard !app.path.hasPrefix("/System/"), let info = Bundle(url: app)?.infoDictionary else { return false }
+        if let category = info["LSApplicationCategoryType"] as? String { return photoCategories.contains(category) }
+        let documents = info["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
+        return documents.contains { document in
+            let types = document["LSItemContentTypes"] as? [String] ?? []
+            return document["CFBundleTypeRole"] as? String == "Editor"
+                && types.contains { UTType($0)?.conforms(to: .image) == true }
+        }
     }
 
     /// The apps that open all of these photos. The one that opens them by default comes first.
@@ -25,7 +61,7 @@ enum PhotoApps {
         let usual = defaults.count == 1 ? defaults.first ?? nil : nil
 
         let apps = first
-            .filter { app in app != Bundle.main.bundleURL && common.allSatisfy { $0.contains(app) } }
+            .filter { app in isForPeople(app) && common.allSatisfy { $0.contains(app) } }
             .map { App(id: $0.path, name: name(of: $0), isDefault: $0 == usual) }
         // An app can be installed twice: the default copy stays, or the one that macOS gives first.
         var names = Set<String>()
@@ -38,25 +74,26 @@ enum PhotoApps {
             }
     }
 
-    static func icon(of app: App) -> NSImage {
-        let icon = NSWorkspace.shared.icon(forFile: app.id)
+    static func icon(of app: String) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: app)
         icon.size = NSSize(width: 16, height: 16)
         return icon
     }
 
-    /// Without `appPath`, the person chooses the app, or cancels.
-    static func open(_ paths: [String], with appPath: String?, text: AppText) async throws {
+    /// The person looks for an app, or cancels.
+    static func choose(_ message: String, prompt: String) async -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
+        panel.message = message
+        panel.prompt = prompt
+        return await panel.ask() ? panel.url?.path : nil
+    }
+
+    static func open(_ paths: [String], with appPath: String) async throws {
         let photos = paths.map { URL(fileURLWithPath: $0) }
-        var app = appPath.map { URL(fileURLWithPath: $0) }
-        if app == nil {
-            let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.application]
-            panel.directoryURL = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
-            panel.message = text.chooseApp(for: photos)
-            panel.prompt = text.openWithChosenApp
-            app = await panel.ask() ? panel.url : nil
-        }
-        guard let app, !photos.isEmpty else { return }
+        let app = URL(fileURLWithPath: appPath)
+        guard !photos.isEmpty else { return }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
             NSWorkspace.shared.open(photos, withApplicationAt: app, configuration: .init()) { _, error in
                 if let error {

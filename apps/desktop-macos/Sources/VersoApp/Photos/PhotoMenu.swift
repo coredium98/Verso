@@ -20,7 +20,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     /// Every action, with its shortcut. The ones that do not apply are grey.
     func barItems() -> [NSMenuItem] {
         [
-            item(.open), openWithItem(), item(.reveal),
+            item(.open), openWithItem(), item(.editElsewhere, "e"), item(.reveal),
             .separator(),
             addToAlbumItem(), item(.removeFromAlbum), item(.sendToApplePhotos), item(.export, "e", [.command, .shift]),
             .separator(),
@@ -40,7 +40,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     /// Only what applies, without shortcuts.
     func contextMenu() -> NSMenu {
         let groups: [[PhotoAction]] = [
-            [.open, .quickLook, .reveal],
+            [.open, .editElsewhere, .quickLook, .reveal],
             [.addToAlbum, .removeFromAlbum, .sendToApplePhotos, .askFamily, .export, .print],
             [.toggleFavorite, .rename, .move],
             [.rotateLeft, .rotateRight, .crop, .restoreColors, .splitScan],
@@ -95,7 +95,8 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     private func item(
         _ action: PhotoAction, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
     ) -> NSMenuItem {
-        let item = NSMenuItem(title: action.title(text), action: #selector(run), keyEquivalent: key)
+        let title = action == .editElsewhere ? editTitle : action.title(text)
+        let item = NSMenuItem(title: title, action: #selector(run), keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
         item.target = self
         item.representedObject = action
@@ -108,10 +109,16 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
             return windowController.takesCommands && windowController.model.screen != .noFolder
         }
         if action == .open { item.title = windowController.browser.isLarge ? text.closePhoto : text.openPhoto }
+        if action == .editElsewhere { item.title = editTitle }
         if action == .toggleFavorite {
             item.title = windowController.areFavorites ? text.removeFavorite : text.toggleFavorite
         }
         return windowController.canRun(action)
+    }
+
+    /// With the name of the app, as soon as Verso knows it.
+    private var editTitle: String {
+        windowController.daemon.photoApps.editor.map { text.editInApp($0.name) } ?? text.editInAnotherApp
     }
 
     @objc private func run(_ sender: NSMenuItem) {
@@ -167,6 +174,7 @@ extension PhotoAction {
     fileprivate func title(_ text: AppText) -> String {
         switch self {
         case .open: text.openPhoto
+        case .editElsewhere: text.editInAnotherApp
         case .quickLook: text.quickLook
         case .reveal: text.revealInFinder
         case .addToAlbum: text.addPhotosToAlbum

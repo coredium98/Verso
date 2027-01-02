@@ -7,6 +7,7 @@ import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { useZoomPan } from "../hooks/useZoomPan";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
+import { isLocalPhoto } from "../utils/photoFields";
 import { starsForKey, type StarsChange } from "../utils/rating";
 import { ActionBar, type BarAction } from "./ActionBar";
 import { LoupeFooter } from "./loupe/LoupeFooter";
@@ -27,6 +28,8 @@ interface PhotoLoupeModalProps {
   onOpenFaceTagModal: (photo: MediaMetadataDTO) => void;
   /** Resolves to `true` once the photo is saved. */
   onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<boolean>;
+  /** Absent without an app that edits photos. */
+  editElsewhere?: { label: string; run: (photos: MediaMetadataDTO[]) => void };
   onNativeQuickLook: (filePath: string) => void;
   onTrash?: (filePath: string) => void;
   onClose: () => void;
@@ -44,6 +47,7 @@ export function PhotoLoupeModal({
   onRate,
   onOpenFaceTagModal,
   onApplyMetadata,
+  editElsewhere,
   onNativeQuickLook,
   onTrash,
   onClose,
@@ -161,6 +165,10 @@ export function PhotoLoupeModal({
     });
   }
   if (photo.mediaKind === "photo" && !isPlaying) {
+    if (editElsewhere && isLocalPhoto(photo)) {
+      const { label, run } = editElsewhere;
+      actions.push({ id: "editElsewhere", label, onSelect: () => run([photo]) });
+    }
     actions.push(
       {
         id: "rotateLeft",

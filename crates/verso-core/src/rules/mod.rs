@@ -24,6 +24,7 @@ mod inbox;
 mod known_files;
 mod merge;
 mod model;
+mod photo_apps;
 mod photos;
 mod previews;
 mod problem;

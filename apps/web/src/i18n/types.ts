@@ -182,6 +182,14 @@ export interface TranslationCatalog {
   playVideoAction: string;
   slideshowAction: string;
   renamePhotoAction: string;
+  editInApp: string;
+  useApp: string;
+  newPhotoApp: string;
+  photoAppsSection: string;
+  photoEditorLabel: string;
+  photoEditorNote: string;
+  noPhotoEditor: string;
+  photoAppsInMenu: string;
   openWithAction: string;
   openWithNoApp: string;
   openWithOther: string;

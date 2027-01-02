@@ -36,6 +36,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         Task { await model.followBackup() }
         Task { await model.readContacts() }
         Task { await model.describer.read() }
+        Task { await model.photoApps.read() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -79,6 +80,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         model.readAccess()
         Task { await model.followBackup() }
+        Task { await model.photoApps.read() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -103,7 +105,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 enum SettingsPane: String, CaseIterable {
     case general
     case photos
-    case permissions
+    case apps
     case protection
     case updates
 
@@ -111,7 +113,7 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: .gearshape
         case .photos: .sparkles
-        case .permissions: .handRaised
+        case .apps: .appBadgeCheckmark
         case .protection: .lockShield
         case .updates: .arrowDownCircle
         }
@@ -121,9 +123,24 @@ enum SettingsPane: String, CaseIterable {
         switch self {
         case .general: text.general
         case .photos: text.analysis
-        case .permissions: text.permissions
+        case .apps: text.apps
         case .protection: text.protection
         case .updates: text.updates
+        }
+    }
+}
+
+/// What the person allows, in their words. Dictation is one thing, even if macOS asks two questions.
+enum Permission: CaseIterable {
+    case photos
+    case contacts
+    case dictation
+
+    var parts: [PrivacyAccess] {
+        switch self {
+        case .photos: [.photos]
+        case .contacts: [.contacts]
+        case .dictation: [.microphone, .speech]
         }
     }
 }
@@ -159,6 +176,7 @@ final class SettingsModel {
     }
 
     var describer: Describer { daemon.describer }
+    var photoApps: PhotoAppList { daemon.photoApps }
     var text: AppText { AppText(language: state.uiLanguage) }
 
     func change(_ command: String, _ payload: some Encodable & Sendable) {
@@ -187,6 +205,19 @@ final class SettingsModel {
         waitingAccess.remove(kind)
         readAccess()
         if kind == .contacts { await daemon.contactYears.updateIfOpened() }
+    }
+
+    func status(of permission: Permission) -> PrivacyAccess.Status {
+        let answers = permission.parts.map { access[$0] ?? .notAsked }
+        if answers.contains(.refused) { return .refused }
+        return answers.allSatisfy { $0 == .allowed } ? .allowed : .notAsked
+    }
+
+    /// One click asks for everything that this needs. A refusal stops there.
+    func askEverything(for permission: Permission, question: (PrivacyAccess) async -> Void = { await $0.ask() }) async {
+        for part in permission.parts where status(of: permission) == .notAsked && access[part] != .allowed {
+            await ask(for: part, question: question)
+        }
     }
 
     func readStatistics() async {

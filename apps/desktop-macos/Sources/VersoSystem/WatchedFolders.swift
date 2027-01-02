@@ -53,6 +53,12 @@ public final class WatchedFolders {
         public fileprivate(set) var checksForUpdates = true
     }
 
+    /// What the person decided about the other apps of this Mac.
+    public struct PhotoApps: Decodable, Sendable {
+        /// The apps that macOS does not give for photos.
+        public fileprivate(set) var added: [String] = []
+    }
+
     public struct State: Decodable, Sendable {
         public fileprivate(set) var isGloballyPaused = false
         public fileprivate(set) var launchAtLoginEnabled = false
@@ -60,6 +66,7 @@ public final class WatchedFolders {
         public fileprivate(set) var uiLanguage = "fr"
         public fileprivate(set) var preferences = Preferences()
         public fileprivate(set) var masterFilesLocked = false
+        public fileprivate(set) var photoApps = PhotoApps()
         public fileprivate(set) var folders: [Folder] = []
     }
 

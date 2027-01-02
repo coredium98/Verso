@@ -2,6 +2,19 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.64.0] - 2027-01-02
+
+### Added
+
+- **Edit a photo in the app that you use.** Choose it once, or let Verso take the only app for photos of the computer: **Edit in Photomator**, for instance, is then in the menu of a right click, in the **Photo** menu of the Mac (Command-E) and in the large view on Windows. Verso shows the result when the app saves.
+- **A new app is noticed.** After you install an app for photos, Verso says it once and offers to use it.
+- **The settings have a page for your apps.** It says which app edits the photos, and which ones are in **Open With**. On a Mac, an app that the list does not have can be added, and one that you find with **Other…** stays in the menu.
+
+### Changed
+
+- On a Mac, the microphone and speech recognition are one line in the settings, **Dictation**, with one button.
+- On a Mac, **Open With** no longer lists the apps that developer tools keep in hidden folders.
+
 ## [1.63.0] - 2027-01-02
 
 ### Changed

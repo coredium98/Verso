@@ -15,6 +15,7 @@ final class DaemonController {
     let applePhotos: ApplePhotosController
     let automaticBackup: AutomaticBackup
     let contactYears: ContactYears
+    let photoApps: PhotoAppList
 
     let stateChanges = Observers<Void>()
     /// The folders and the albums after each change, whoever asked for it.
@@ -44,6 +45,7 @@ final class DaemonController {
         applePhotos = ApplePhotosController(core: core)
         automaticBackup = AutomaticBackup(folders: folders)
         contactYears = ContactYears(core: core, folders: folders)
+        photoApps = PhotoAppList(folders: folders)
 
         folders.onStateChange = { [stateChanges] state in
             if !state.showMenuBarExtra {

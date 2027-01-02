@@ -56,6 +56,18 @@ export function AppNotices({
               {t.undoRenameAction}
             </button>
           )}
+          {notice.action && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                notice.action?.run();
+                onDismissNotice();
+              }}
+            >
+              {notice.action.label}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-quiet"
