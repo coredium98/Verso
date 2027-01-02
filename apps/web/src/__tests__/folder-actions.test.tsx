@@ -24,6 +24,7 @@ const rule: FolderRuleDTO = {
   includeNestedSubfolders: true,
   knownPrefixes: [],
   directNextSequencePreview: "Numerisation photo-001",
+  photoCount: 0,
   discoveredSubfolders: [],
   folderTree: [],
 };

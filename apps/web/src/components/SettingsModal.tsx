@@ -128,7 +128,7 @@ export function SettingsModal({
     { keys: "0 – 5", label: t.shortcutRating },
     { keys: ".", label: t.shortcutFavorite },
     { keys: "Delete", label: t.trashPhotosAction },
-    { keys: "Ctrl+↵", label: t.shortcutApplyNext },
+    { keys: "Ctrl+↵", label: t.nextPhotoAction },
     { keys: "Ctrl+R", label: t.shortcutScan },
     { keys: "Ctrl+Shift+N", label: t.shortcutNewFolder },
   ];

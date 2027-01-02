@@ -140,6 +140,9 @@ impl FolderRule {
             id: unique_id("rule"),
             target_mode,
             include_nested_subfolders: false,
+            // Verso only changes names when the person asks for it.
+            is_enabled: false,
+            auto_normalize_subfolders: false,
             created_at: now(),
             folder_path,
             ..Self::default()
@@ -205,17 +208,21 @@ impl FolderRule {
         }
     }
 
-    /// True when the files of this folder are numbered at all.
+    /// True when the new files of this folder get a number without asking.
     pub fn numbers(&self, relative: &str) -> bool {
-        self.is_enabled
-            && match self.target_mode {
-                RuleTargetMode::DirectFolder => relative.is_empty(),
-                RuleTargetMode::Subfolders => {
-                    !relative.is_empty()
-                        && (self.include_nested_subfolders || !relative.contains('/'))
-                        && !self.override_for(relative).is_some_and(|o| o.is_paused)
-                }
+        self.is_enabled && self.can_number(relative)
+    }
+
+    /// True when the files of this folder can have a number at all.
+    pub fn can_number(&self, relative: &str) -> bool {
+        match self.target_mode {
+            RuleTargetMode::DirectFolder => relative.is_empty(),
+            RuleTargetMode::Subfolders => {
+                !relative.is_empty()
+                    && (self.include_nested_subfolders || !relative.contains('/'))
+                    && !self.override_for(relative).is_some_and(|o| o.is_paused)
             }
+        }
     }
 
     /// Uses the chosen prefix, else the one already used in the folder, else its name.

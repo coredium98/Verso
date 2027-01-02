@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { DraftPlaceDTO, MediaMetadataDTO, UILanguage } from "../types/domain";
+import type { DraftPlaceDTO, MediaMetadataDTO, TypedFieldsDTO, UILanguage } from "../types/domain";
 import { carryDraft, forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
 import { buildPatch, draftPlaceLabel, NO_PLACE } from "../utils/photoDraft";
 import { useLatest } from "./useLatest";
@@ -46,6 +46,7 @@ export function usePhotoDraft(language: UILanguage, paths: string[], items: Medi
     date,
     setDate,
     typedDate,
+    isDateUnreadable,
     place,
     setPlace,
     people,
@@ -53,6 +54,8 @@ export function usePhotoDraft(language: UILanguage, paths: string[], items: Medi
     caption,
     setCaption: (value: string) => typeFields(paths, { caption: value || undefined }),
     patch,
+    /** Which details the person filled, for the button that writes them. */
+    filled: Object.keys(fields) as (keyof TypedFieldsDTO)[],
     isEmpty: Object.keys(fields).length === 0,
     clear: () => forgetDraft(paths),
     /** Call it once these photos are saved. */

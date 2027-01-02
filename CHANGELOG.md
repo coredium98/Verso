@@ -2,6 +2,45 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.60.0] - 2027-01-01
+
+### Changed
+
+- **Verso changes no name until you ask.** A new folder keeps all its names, and nothing is offered when you add it. To number the new photos, turn it on in Organization. Folders that you already have keep their settings.
+- **What you write about one photo is saved by itself**, when you leave the field or go to another photo. For several photos, one button says what it does: "Date 7 Photos".
+- **A proposal is saved when you accept it.** To date a photo takes two clicks instead of three, and a click on a day of the calendar is enough.
+- **Fewer questions.** An album or a folder is removed at once, and the message has an **Undo** button. The menu names every change that it takes back, also the birth and death years.
+- **Clearer words**: folders, captions, book, "Look for New Photos", and buttons that say what they do. The help follows.
+- On a Mac, the first screen has one button. The list of the folders shows how many photos each one has, and only speaks when there is something to say.
+- On a Mac, the search is in every tab. The panel starts with the photo, its caption and its date; the stars and the file come last.
+- On a Mac, a new album is made in the sidebar, and named there (`⌘N`). To rename a photo, click its name in the panel. New shortcuts: `⌘R` turns a photo, `⇧⌘E` exports, `⌃⌘R` renames. To refresh a folder, use the menu.
+- On a Mac, **File > Back Up…** starts the first backup as soon as a disk is chosen. Each way to restore has its own line.
+- On a Mac, a new version is told in the sidebar, without an alert.
+- On a Mac, the answers of the family are opened from **Photo > Read Answers…**, without choosing a photo first.
+
+### Added
+
+- **Photos that still have the name of a camera**, such as `IMG_0412.jpg`, are in "To do": one click gives them the name of their folder, and a name that you chose stays.
+- On a Mac, **Text size** in the settings changes the whole window.
+
+### Fixed
+
+- **Dates the way people write them**: "Noël 1985", "dimanche 12 juillet 1978", "12 juillet 78", "début 1970", "entre 1970 et 1975". An impossible day is refused.
+- Another date takes away the note of the previous one: a caption no longer says both "Été 1974" and "Vers 1962".
+- On Windows, the button that saves several photos stays in view, one Undo is left instead of three, and a folder without subfolders no longer asks to sort its photos.
+- On Windows, a photo that an antivirus or the Explorer is reading is saved a moment later, instead of being refused.
+- A text typed while Verso reads the folder again is never replaced by the one before.
+- On a Mac, Undo then Redo, quickly, keeps the same photos chosen.
+- The messages say "your original files" and name the setting that protects them.
+- On a Mac, the list follows a change of language, and Organization announces no number while the numbers are off.
+- On a Mac, a search that answers after the window is closed no longer stops Verso.
+- On a Mac, Organization showed a spinner without end in some folders, and the first letter of a search was lost.
+- A place that Verso does not know takes away the position of the previous one.
+
+### Removed
+
+- On a Mac, the High Contrast setting of Verso: the app follows the one of macOS.
+
 ## [1.59.0] - 2027-01-01
 
 ### Added

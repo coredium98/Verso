@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLatest } from "../hooks/useLatest";
+import { useSavesAlone } from "../hooks/useSavesAlone";
 import { useStoredPhotoDraft } from "../hooks/useStoredPhotoDraft";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { useZoomPan } from "../hooks/useZoomPan";
@@ -72,18 +73,22 @@ export function PhotoLoupeModal({
     return () => window.clearTimeout(timer);
   }, [activeIndex, isPlaying, showNextRef]);
 
-  const save = async (thenNext: boolean) => {
-    if (!filePath || !onApplyMetadata || isSaving) return;
-    if (draft.patch) {
-      setIsSaving(true);
-      try {
-        if (!(await onApplyMetadata(filePath, draft.patch))) return;
-        draft.markSaved();
-      } finally {
-        setIsSaving(false);
-      }
+  const save = async (): Promise<boolean> => {
+    if (!filePath || !onApplyMetadata || !draft.patch) return false;
+    setIsSaving(true);
+    try {
+      const isSaved = await onApplyMetadata(filePath, draft.patch);
+      if (isSaved) draft.markSaved();
+      return isSaved;
+    } finally {
+      setIsSaving(false);
     }
-    if (thenNext) goNext?.();
+  };
+  const isRefused = useSavesAlone(onApplyMetadata ? draft.patch : null, isSaving, save);
+  /** What was typed is saved on the way. */
+  const saveThenNext = async () => {
+    if (draft.patch && !isSaving && !(await save())) return;
+    goNext?.();
   };
 
   const rate =
@@ -96,7 +101,7 @@ export function PhotoLoupeModal({
     const hasModifier = event.ctrlKey;
     if (event.key === "Escape") return isPlaying ? () => setIsPlaying(false) : onClose;
     if (hasModifier && event.key === "Enter" && isInspectorOpen && onApplyMetadata) {
-      return () => void save(true);
+      return () => void saveThenNext();
     }
     if (isTyping(event)) return;
     const stars = photo ? starsForKey(event, [photo]) : null;
@@ -279,11 +284,10 @@ export function PhotoLoupeModal({
             <LoupeInspector
               photo={photo}
               draft={draft}
-              isSaving={isSaving}
-              isLast={!goNext}
+              isRefused={isRefused}
               language={language}
               t={t}
-              onSave={(thenNext) => void save(thenNext)}
+              onNext={goNext && (() => void saveThenNext())}
             />
           )}
         </div>

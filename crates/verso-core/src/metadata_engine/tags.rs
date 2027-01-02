@@ -2,7 +2,9 @@
 
 use super::error::{EditError, ErrorCode};
 use crate::crop::{Area, Framing};
+use crate::calendar::is_day;
 use crate::metadata::{is_written_date, FaceRegion, GPSCoordinate, MediaMetadataDTO, MediaMetadataPatch};
+use crate::suggestions::TypedDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -151,7 +153,7 @@ pub fn tags_for_patch(patch: &MediaMetadataPatch, support: ContainerSupport) -> 
             }
         }
     }
-    if patch.caption.is_some() || !patch.added_captions.is_empty() {
+    if patch.caption.is_some() || !patch.added_captions.is_empty() || patch.exif_date_string.is_some() {
         tags.push(CAPTION_XMP);
         if support.exif {
             tags.push(CAPTION_EXIF);
@@ -214,16 +216,20 @@ fn resulting_faces(
 
 /// Caption after the edit, or `None` when it stays as it is.
 fn resulting_caption(patch: &MediaMetadataPatch, before: &TagMap) -> Option<String> {
-    if patch.added_captions.is_empty() {
+    if patch.added_captions.is_empty() && patch.exif_date_string.is_none() {
         return patch.caption.clone();
     }
-    let kept = patch.caption.clone().or_else(|| {
-        let mut photo = MediaMetadataDTO::default();
-        describe(before, &mut photo);
-        photo.caption
-    });
-    let kept = kept.unwrap_or_default().trim().to_string();
-    let mut caption = kept.clone();
+    let (kept, mut caption) = match &patch.caption {
+        Some(written) => (written.trim().to_string(), written.trim().to_string()),
+        None => {
+            let mut photo = MediaMetadataDTO::default();
+            describe(before, &mut photo);
+            let kept = photo.caption.unwrap_or_default().trim().to_string();
+            let date = photo.capture_date_raw.filter(|_| patch.exif_date_string.is_some());
+            let caption = without_note(&kept, date.as_deref(), &patch.added_captions);
+            (kept, caption)
+        }
+    };
     for added in patch.added_captions.iter().map(|text| text.trim()) {
         if !caption.contains(added) {
             let separator = if caption.is_empty() { "" } else { "\n" };
@@ -231,6 +237,13 @@ fn resulting_caption(patch: &MediaMetadataPatch, before: &TagMap) -> Option<Stri
         }
     }
     if caption == kept { patch.caption.clone() } else { Some(caption) }
+}
+
+/// "Été 1974" says something false once the date is another one.
+fn without_note(caption: &str, earlier_date: Option<&str>, added: &[String]) -> String {
+    let Some(date) = earlier_date else { return caption.to_string() };
+    let is_outdated = |line: &str| TypedDate::is_note_of(line, date) && !added.iter().any(|text| text == line);
+    caption.split('\n').filter(|line| !is_outdated(line)).collect::<Vec<_>>().join("\n")
 }
 
 fn same_place(a: &FaceRegion, b: &FaceRegion) -> bool {
@@ -1011,7 +1024,9 @@ fn split_exif_date(date: &str) -> Result<(String, String), EditError> {
                 part.len() == width && part.bytes().all(|b| b.is_ascii_digit())
             })
     };
-    if shape(day, [4, 2, 2]) && shape(time, [2, 2, 2]) {
+    let number = |range: std::ops::Range<usize>| day.get(range).and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
+    let is_real = || is_day(number(0..4) as i32, number(5..7), number(8..10));
+    if shape(day, [4, 2, 2]) && shape(time, [2, 2, 2]) && is_real() {
         Ok((day.to_string(), time.to_string()))
     } else {
         Err(invalid(format!("Unsupported capture date: {date}")))

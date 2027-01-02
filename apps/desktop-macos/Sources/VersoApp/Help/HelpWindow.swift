@@ -45,7 +45,7 @@ final class HelpWindowController: NSObject, NSWindowDelegate, NSUserInterfaceIte
 
     /// Creates the window without showing it yet.
     func makeWindow() {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: HelpView(model: model)))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: HelpView(model: model).readable()))
         window.identifier = .help
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.collectionBehavior = .fullScreenNone
@@ -119,8 +119,8 @@ private struct HelpView: View {
     private func page(_ topic: HelpTopic) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(topic.title).font(.title).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
-                Text(topic.intro).font(.title3).foregroundStyle(.secondary)
+                Text(topic.title).textStyle(.title1).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                Text(topic.intro).textStyle(.title3).foregroundStyle(.secondary)
                 ForEach(topic.steps, id: \.self) { step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(verbatim: "•").foregroundStyle(.secondary).accessibilityHidden(true)

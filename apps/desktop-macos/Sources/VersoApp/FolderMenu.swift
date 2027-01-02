@@ -26,11 +26,7 @@ final class FolderMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         for action in open.actions {
             if action.isDestructive { menu.addItem(.separator()) }
             let item = NSMenuItem(title: windowController.model.text.title(of: action, for: open), action: #selector(run), keyEquivalent: "")
-            switch action {
-            case .scan: item.keyEquivalent = "r"
-            case .reveal: item.keyEquivalent = "R"
-            default: break
-            }
+            if action == .reveal { item.keyEquivalent = "R" }
             item.target = self
             item.representedObject = action
             menu.addItem(item)

@@ -9,7 +9,6 @@ struct DateSection: View {
 
     var body: some View {
         Section(text.date) {
-            CurrentValue(value: inspector.date, text: text)
             if let problem = inspector.suggestions.dateProblem {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(text.problem(problem), symbol: .exclamationmarkTriangleFill)
@@ -19,7 +18,10 @@ struct DateSection: View {
                     }
                 }
             }
-            DateField(typed: $inspector.typedDate, answer: inspector.readDate, text: text)
+            DateField(
+                typed: $inspector.typedDate, answer: inspector.readDate,
+                prompt: inspector.date.prompt(text.datePrompt, text), text: text, save: inspector.save
+            )
             suggestions
         }
     }
@@ -31,8 +33,8 @@ struct DateSection: View {
                 Proposal(
                     label: text.unclearPrintedDate, note: text.quoted(date.evidence),
                     choices: [
-                        .init(title: date.displayLabel) { inspector.typedDate = date.dateText },
-                        .init(title: text.day(other)) { inspector.typedDate = other },
+                        .init(title: date.displayLabel) { inspector.use(date: date.dateText) },
+                        .init(title: text.day(other)) { inspector.use(date: other) },
                     ],
                     refuse: refuse
                 )
@@ -41,13 +43,13 @@ struct DateSection: View {
                     label: date.source == .printed ? text.printedDate : text.suggestedDate,
                     value: date.displayLabel,
                     note: date.source == .printed ? text.quoted(date.evidence) : text.source(of: date),
-                    choices: [.init(title: text.use) { inspector.typedDate = date.dateText }],
+                    choices: [.init(title: text.useDate) { inspector.use(date: date.dateText) }],
                     refuse: refuse
                 )
             }
         } else if let neighbor = inspector.neighborDate {
             Proposal(label: text.neighborSays, value: neighbor.displayLabel, choices: [
-                .init(title: text.use) { inspector.typedDate = neighbor.dateText },
+                .init(title: text.useDate) { inspector.use(date: neighbor.dateText) },
             ])
         } else if let estimate = inspector.proposedEstimate {
             EstimateRows(estimate: estimate, inspector: inspector, text: text, quickLook: quickLook)
@@ -59,28 +61,32 @@ struct DateSection: View {
 struct DateField: View {
     @Binding var typed: String
     let answer: DateReader.Answer
+    var prompt: String?
     let text: AppText
+    var save: () -> Void = {}
     @State private var isChoosingDay = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                TextField(text.date, text: $typed, prompt: Text(text.datePrompt))
+                TextField(text.date, text: $typed, prompt: Text(prompt ?? text.datePrompt))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
+                    .saves(save)
                 Button { isChoosingDay = true } label: { Image(symbol: .calendar) }
                     .buttonStyle(.borderless)
                     .help(text.chooseDate)
                     .accessibilityLabel(text.chooseDate)
                     .popover(isPresented: $isChoosingDay) {
-                        DayChooser(text: text) { day in
+                        DayChooser(text: text, start: answer.date?.day) { day in
                             typed = day
                             isChoosingDay = false
+                            save()
                         }
                     }
             }
             hint
-                .font(.callout)
+                .textStyle(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -90,26 +96,31 @@ struct DateField: View {
         switch answer {
         case let .date(date): Text("\(date.displayLabel) · \(text.precision(date.precision))")
         case .unreadable: Label(text.dateUnknown, symbol: .exclamationmarkTriangleFill)
+        case .nothing where !typed.isEmpty: EmptyView()
         case .nothing, .reading: Text(text.dateExamples)
         }
     }
 }
 
+/// A click on a day is the answer.
 private struct DayChooser: View {
     let text: AppText
     let choose: (String) -> Void
-    @State private var day = Date.now
+    @State private var day: Date
+
+    init(text: AppText, start: Date?, choose: @escaping (String) -> Void) {
+        self.text = text
+        self.choose = choose
+        _day = State(initialValue: start ?? .now)
+    }
 
     var body: some View {
-        VStack(alignment: .trailing) {
-            DatePicker(text.date, selection: $day, in: Self.days, displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .environment(\.locale, text.locale)
-            Button(text.use) { choose(day.formatted(.iso8601.year().month().day().dateSeparator(.dash))) }
-                .keyboardShortcut(.defaultAction)
-        }
-        .padding()
+        DatePicker(text.date, selection: $day, in: Self.days, displayedComponents: .date)
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .environment(\.locale, text.locale)
+            .onChange(of: day) { choose(day.formatted(.iso8601.year().month().day().dateSeparator(.dash))) }
+            .padding()
     }
 
     private static let days: ClosedRange<Date> = {
@@ -134,18 +145,18 @@ private struct EstimateRows: View {
             Proposal(
                 label: text.probably,
                 value: period.eventDateISO.map { text.onDay(text.day($0)) } ?? text.years(period.earliestYear, period.latestYear),
-                choices: [.init(title: period.eventDateISO == nil ? text.circa(period.bestYear) : text.use) {
-                    inspector.typedDate = period.eventDateISO ?? text.circa(period.bestYear)
+                choices: [.init(title: period.eventDateISO == nil ? text.circa(period.bestYear) : text.useDate) {
+                    inspector.use(date: period.eventDateISO ?? text.circa(period.bestYear))
                 }],
                 refuse: .init(title: text.dismiss) { inspector.refuse(estimate.dismissKey) }
             )
         } else {
-            Text(text.notEnoughClues).font(.callout).foregroundStyle(.secondary)
+            Text(text.notEnoughClues).textStyle(.callout).foregroundStyle(.secondary)
         }
         ForEach(estimate.clues) { clue in
             VStack(alignment: .leading, spacing: 6) {
                 Text(clue.agrees ? text.clue(clue) : "\(text.pointsElsewhere) \(text.clue(clue))")
-                    .font(.callout)
+                    .textStyle(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 if !clue.proofs.isEmpty {
                     HStack { ForEach(clue.proofs, content: proof) }
@@ -153,7 +164,7 @@ private struct EstimateRows: View {
             }
         }
         ForEach(estimate.signs, id: \.self) { sign in
-            Text(text.sign(sign)).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(text.sign(sign)).textStyle(.callout).fixedSize(horizontal: false, vertical: true)
         }
         if !estimate.people.isEmpty {
             DisclosureGroup(text.lifeYears) {
@@ -174,7 +185,7 @@ private struct EstimateRows: View {
                 Text(String(proof.year)).monospacedDigit()
                 if proof.isPrinted { Text(text.printed).foregroundStyle(.secondary) }
             }
-            .font(.caption)
+            .textStyle(.caption1)
         }
         .buttonStyle(.plain)
         .help(text.openProof(proof.year))

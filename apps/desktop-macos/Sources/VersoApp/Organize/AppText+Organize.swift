@@ -17,7 +17,7 @@ extension AppText {
         switch filter {
         case .all: text("All", "Tous")
         case .custom: text("Customized", "Personnalisés")
-        case .paused: text("Paused", "En pause")
+        case .paused: text("Names Kept", "Noms gardés")
         }
     }
     var subfoldersShown: String { text("Subfolders to show", "Sous-dossiers à afficher") }
@@ -38,13 +38,13 @@ extension AppText {
     var showAllSubfolders: String { text("Show All Subfolders", "Afficher tous les sous-dossiers") }
     var subfolderName: String { text("Name", "Nom") }
     func newSubfolderTitle(in folder: String) -> String {
-        text("New Subfolder in “\(folder)”", "Nouveau sous-dossier dans « \(folder) »")
+        text("New Subfolder in “\(folder)”", "Nouveau sous-dossier dans « \(folder) »")
     }
     var showUnnumbered: String { text("Show These Photos", "Afficher ces photos") }
     var showPhotos: String { text("Show Photos", "Afficher les photos") }
     var copyPath: String { text("Copy Path", "Copier le chemin") }
-    var pauseSubfolder: String { text("Pause", "Mettre en pause") }
-    var resumeSubfolder: String { text("Resume", "Reprendre") }
+    var pauseSubfolder: String { text("Stop Numbering New Photos", "Ne plus numéroter les nouvelles photos") }
+    var resumeSubfolder: String { text("Number New Photos", "Numéroter les nouvelles photos") }
     var cleanSpaces: String { text("Clean Up Spaces…", "Nettoyer les espaces…") }
     var numberFiles: String { text("Number the Files…", "Numéroter les fichiers…") }
     func numberFiles(_ number: Int) -> String {
@@ -56,18 +56,18 @@ extension AppText {
     var wholeFolder: String { text("Whole Folder", "Tout le dossier") }
     var numberNewPhotos: String { text("Number new photos", "Numéroter les nouvelles photos") }
     var nameUsed: String { text("Photo name", "Nom des photos") }
-    var nameFromFolder: String { text("Automatic: the name of the folder.", "Automatique : le nom du dossier.") }
+    var nameFromFolder: String { text("Automatic: the name of the folder.", "Automatique : le nom du dossier.") }
     var nameFromPhotos: String {
-        text("Automatic: the name that the photos already have.", "Automatique : le nom que les photos ont déjà.")
+        text("Automatic: the name that the photos already have.", "Automatique : le nom que les photos ont déjà.")
     }
     var useAutomaticName: String { text("Use the Automatic Name", "Revenir au nom automatique") }
     func earlierNames(_ names: [String]) -> String {
-        text("Earlier names: ", "Noms précédents : ") + names.formatted(.list(type: .and).locale(locale))
+        text("Earlier names: ", "Noms précédents : ") + names.formatted(.list(type: .and).locale(locale))
     }
     var series: String { text("Series to continue", "Série à continuer") }
     var organizeSeries: String { text("Organize the Series…", "Organiser les séries…") }
     var nextName: String { text("Next photo", "Prochaine photo") }
-    var resetSettings: String { text("Use the Folder's Settings", "Reprendre les réglages du dossier") }
+    var resetSettings: String { text("Use the Folder’s Settings", "Reprendre les réglages du dossier") }
     var numbers: String { text("Numbers", "Numéros") }
     var sameAsFolder: String { text("Like the folder", "Comme le dossier") }
     func title(_ counter: NamingRules.Counter) -> String {
@@ -80,7 +80,7 @@ extension AppText {
         switch counter {
         case .perPrefix: text("Each name starts at 1.", "Chaque nom repart à 1.")
         case .perFolder:
-            text("The numbers continue from one name to the next.", "Les numéros continuent d'un nom à l'autre.")
+            text("The numbers continue from one name to the next.", "Les numéros continuent d’un nom à l’autre.")
         }
     }
     var photosToName: String { text("Give names", "Nommer") }
@@ -99,16 +99,8 @@ extension AppText {
         }
     }
     var separator: String { text("Before the number", "Avant le numéro") }
-    func separatorName(_ separator: String) -> String {
-        let name = switch separator {
-        case "-": text("Hyphen", "Tiret")
-        case "_": text("Underscore", "Trait de soulignement")
-        case ".": text("Period", "Point")
-        case " ": text("Space", "Espace")
-        default: separator
-        }
-        return "\(name) (\(text("Name", "Nom"))\(separator)1)"
-    }
+    /// An example says more than the name of the sign.
+    func separatorName(_ separator: String) -> String { "\(text("Name", "Nom"))\(separator)1" }
     var digits: String { text("Digits", "Chiffres") }
     var fileKinds: String { text("Files", "Fichiers") }
     func title(_ files: NamingRules.Files) -> String {
@@ -122,17 +114,17 @@ extension AppText {
     var includeNested: String { text("Include subfolders of subfolders", "Inclure les sous-dossiers des sous-dossiers") }
     var tidyNames: String { text("Tidy the names of new subfolders", "Corriger le nom des nouveaux sous-dossiers") }
     var tidyNamesNote: String {
-        text("A capital letter first, and no extra spaces.", "Une majuscule au début, et pas d'espaces en trop.")
+        text("A capital letter first, and no extra spaces.", "Une majuscule au début, et pas d’espaces en trop.")
     }
     var lowercaseExtension: String { text("Extension in lowercase (.jpg)", "Extension en minuscules (.jpg)") }
 
     // Recent activity
     var recentActivity: String { text("Recent Activity", "Activité récente") }
-    var noActivity: String { text("Nothing Renamed Yet", "Rien n'a encore été renommé") }
+    var noActivity: String { text("Nothing Renamed Yet", "Rien n’a encore été renommé") }
     var noActivityNote: String {
         text(
-            "Place photos in a watched folder: their new names appear here.",
-            "Placez des photos dans un dossier surveillé : leurs nouveaux noms apparaissent ici."
+            "Place photos in a folder of Verso: their new names appear here.",
+            "Placez des photos dans un dossier de Verso : leurs nouveaux noms apparaissent ici."
         )
     }
     var clearList: String { text("Clear List", "Vider la liste") }
@@ -142,7 +134,7 @@ extension AppText {
     func undoChange(_ name: String) -> String { text("Undo for \(name)", "Annuler pour \(name)") }
     func day(_ date: Date) -> String {
         let style = Date.FormatStyle(date: .complete, time: .omitted, locale: locale)
-        if Calendar.current.isDateInToday(date) { return text("Today", "Aujourd'hui") }
+        if Calendar.current.isDateInToday(date) { return text("Today", "Aujourd’hui") }
         if Calendar.current.isDateInYesterday(date) { return text("Yesterday", "Hier") }
         return date.formatted(style)
     }

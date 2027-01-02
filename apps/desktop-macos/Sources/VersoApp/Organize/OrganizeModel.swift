@@ -35,7 +35,8 @@ final class OrganizeModel {
     @ObservationIgnored private var library: Observers<CoreJSON>.Observation?
     @ObservationIgnored private var lastChange: Task<Void, Never>?
     @ObservationIgnored private var changesLeft = 0
-    @ObservationIgnored private var place: (rule: String?, subfolder: String?) = (nil, nil)
+    /// The screen follows it: the folder can be known before it is opened.
+    private var place: (rule: String?, subfolder: String?) = (nil, nil)
     /// The subfolders before a new one: it is chosen as soon as the core lists it.
     @ObservationIgnored private var known: Set<String>?
 
@@ -52,7 +53,7 @@ final class OrganizeModel {
 
     /// Shows a watched folder, or only one of its subfolders and those inside it.
     func open(_ ruleID: String?, _ subfolder: String?) {
-        if contents == nil { read() }
+        if contents?.rules.contains(where: { $0.id == ruleID }) != true { read() }
         guard place != (ruleID, subfolder) else { return }
         if place.rule != ruleID { (search, filter) = ("", .all) }
         place = (ruleID, subfolder)
@@ -62,8 +63,11 @@ final class OrganizeModel {
 
     private func read() {
         Task {
-            guard let snapshot = try? await daemon.folders.snapshot() else { return }
-            follow(snapshot)
+            do {
+                follow(try await daemon.folders.snapshot())
+            } catch {
+                fail(error)
+            }
         }
     }
 
@@ -110,6 +114,14 @@ final class OrganizeModel {
             let names = [subfolder.relativePath, subfolder.effectivePrefix] + subfolder.knownPrefixes
             return isKept && (words.isEmpty || names.contains { $0.localizedStandardContains(words) })
         }
+    }
+
+    /// Off for the whole folder, the choices of the subfolders wait.
+    var numbersNewPhotos: Bool { folder?.settings.isEnabled == true }
+
+    /// The name that the next photo gets, if it gets one.
+    func nextName(in subfolder: NamingRules.Subfolder) -> String? {
+        numbersNewPhotos && !subfolder.own.isPaused ? subfolder.nextSequencePreview : nil
     }
 
     // MARK: - Settings

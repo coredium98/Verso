@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useEventAnswers, type EventAnswersOptions } from "../hooks/useEventAnswers";
 import { fill } from "../i18n/fill";
-import type { TranslationCatalog } from "../i18n/types";
 import { describeClues } from "../utils/eventClues";
 import type { NamedEvent } from "../utils/folderTodo";
 import { PhotoSamples, ReviewCard } from "./review/ReviewCard";
@@ -9,19 +8,10 @@ import { SameEventDialog } from "./SameEventDialog";
 
 const MAX_EVENTS = 6;
 const MAX_SAMPLES = 4;
-const MAX_FOLDERS = 3;
 
 interface SameEventsProps extends EventAnswersOptions {
   events: NamedEvent[];
   onQuickLook: (filePath: string) => void;
-}
-
-function nameFolders(folders: string[], t: TranslationCatalog): string {
-  const names = folders.slice(0, MAX_FOLDERS).map((folder) => folder || t.sameEventsThisFolder);
-  const others = folders.length - names.length;
-  return names
-    .concat(others > 0 ? fill(t.sameEventsOtherFolders, { count: others }) : [])
-    .join(", ");
 }
 
 /** Photos that seem to come from the same event, to put together with one date and one place. */
@@ -73,15 +63,5 @@ export function SameEvents({ events, onQuickLook, ...actions }: SameEventsProps)
         />
       )}
     </div>
-  );
-}
-
-/** Why Verso proposes no event in some folders. */
-export function UnclearFolders({ folders, t }: { folders: string[]; t: TranslationCatalog }) {
-  if (folders.length === 0) return null;
-  return (
-    <span className="form-row-hint">
-      {fill(t.sameEventsUnclear, { folders: nameFolders(folders, t) })}
-    </span>
   );
 }

@@ -60,7 +60,7 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
     if (chosenPlace) {
       Object.assign(changes, chosenPlacePatch(chosenPlace));
     } else if (place.trim() && place.trim() !== stored.place) {
-      changes.sublocation = place.trim();
+      changes.placeText = place.trim();
     }
     const names = splitNames(people);
     // An erased field is saved too.

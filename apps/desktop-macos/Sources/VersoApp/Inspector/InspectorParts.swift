@@ -54,9 +54,9 @@ struct Proposal: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.callout).foregroundStyle(.secondary)
+                Text(label).textStyle(.callout).foregroundStyle(.secondary)
                 if let value { Text(value).fontWeight(.medium).textSelection(.enabled) }
-                if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
+                if let note { Text(note).textStyle(.callout).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -72,17 +72,27 @@ struct Proposal: View {
     }
 }
 
-/// What the photos have now. The empty field below is enough when they have nothing.
-struct CurrentValue: View {
-    let value: SharedValue
-    let text: AppText
+extension SharedValue {
+    /// What an empty field says: that the photos do not have the same value, or how to fill it.
+    func prompt(_ hint: String, _ text: AppText) -> String {
+        if case let .mixed(count, all) = self { text.severalValues(count, of: all) } else { hint }
+    }
+}
 
-    var body: some View {
-        switch value {
-        case .missing: EmptyView()
-        case let .value(value): Text(value).textSelection(.enabled)
-        case let .mixed(count, all): Text(text.severalValues(count, of: all)).foregroundStyle(.secondary)
-        }
+extension View {
+    /// Saves what the person typed on Return and when another field or another window takes the keys.
+    func saves(_ save: @escaping () -> Void) -> some View { modifier(SavesWhenLeft(save: save)) }
+}
+
+private struct SavesWhenLeft: ViewModifier {
+    let save: () -> Void
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .onSubmit(save)
+            .onChange(of: isFocused) { if !isFocused { save() } }
     }
 }
 
@@ -141,7 +151,7 @@ struct LifeYearsRow: View {
                 ) { save("setDeathYear", person.name, $0) }
             }
             ForEach(proposed, id: \.year) { birth in
-                Text(text.fromContact(birth.contact)).font(.callout).foregroundStyle(.secondary)
+                Text(text.fromContact(birth.contact)).textStyle(.callout).foregroundStyle(.secondary)
                 Button(text.confirmYear(birth.year)) { save("setBirthYear", person.name, birth.year) }
                     .controlSize(.small)
             }
@@ -195,7 +205,7 @@ struct NameChoices: View {
                 HStack {
                     Label(found.name, symbol: .personCropCircle)
                     Spacer(minLength: 4)
-                    if found.isContact { Text(text.inContacts).font(.callout).foregroundStyle(.secondary) }
+                    if found.isContact { Text(text.inContacts).textStyle(.callout).foregroundStyle(.secondary) }
                 }
                 .contentShape(.rect)
             }

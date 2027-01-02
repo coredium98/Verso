@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { versoBridge } from "../../bridge/client";
 import type { PhotoDraft } from "../../hooks/usePhotoDraft";
+import { useLatest } from "../../hooks/useLatest";
 import { useToldStory } from "../../hooks/useToldStory";
 import { draftPlaceLabel } from "../../utils/photoDraft";
 import type { TranslationCatalog } from "../../i18n/types";
@@ -20,6 +21,8 @@ interface StoryTellerProps {
   t: TranslationCatalog;
   /** The files beside the photo changed, or could not be written. */
   onRecorded: (isVoiceKept: boolean) => void;
+  /** The details of the photo wait for the end of the story, and for the answers about it. */
+  onHold: (isHeld: boolean) => void;
   onNotice: (message: string) => void;
   onError: (error: unknown) => void;
 }
@@ -39,6 +42,7 @@ export function StoryTeller({
   knownPlaces,
   t,
   onRecorded,
+  onHold,
   onNotice,
   onError,
 }: StoryTellerProps) {
@@ -46,6 +50,11 @@ export function StoryTeller({
   const [keepsVoice, setKeepsVoice] = useState(false);
   const [transcript, setTranscript] = useState("");
   const told = useToldStory(draft, details, knownPeople);
+  const { choices, settle, isAsking } = told;
+  const isHeld = step !== "idle" || isAsking;
+  const latestHold = useLatest(onHold);
+  useEffect(() => latestHold.current(isHeld), [isHeld, latestHold]);
+  useEffect(() => () => latestHold.current(false), [latestHold]);
   const isOpen = useRef(false);
   const isListening = useRef(false);
 
@@ -113,7 +122,6 @@ export function StoryTeller({
     t.voiceSpeakHint,
     keepsVoice && (hasVoice ? t.voiceWillReplaceHint : t.voiceWillStayHint),
   ];
-  const { choices, settle } = told;
   return (
     <div className="studio-voice-box">
       <button

@@ -165,6 +165,10 @@ final class DaemonController {
     func pickAndAddFolder(targetMode: WatchedFolders.TargetMode = .subfolders) async -> String? {
         let panel = NSOpenPanel.forFolders(prompt: AppText(language: language).watchFolder)
         panel.allowsMultipleSelection = true
+        // The first time, the photos are most often there.
+        if folders.state.folders.isEmpty {
+            panel.directoryURL = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+        }
 
         guard await panel.ask() else { return nil }
         return await addFolders(panel.urls, targetMode: targetMode)

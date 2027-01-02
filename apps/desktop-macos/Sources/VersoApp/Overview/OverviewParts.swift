@@ -45,7 +45,7 @@ struct ReviewRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).fontWeight(.medium)
                     ForEach(notes.filter { !$0.isEmpty }, id: \.self) {
-                        Text($0).font(.callout).foregroundStyle(.secondary)
+                        Text($0).textStyle(.callout).foregroundStyle(.secondary)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -113,7 +113,7 @@ struct CheckSheet<Content: View, Buttons: View>: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                        Text(title).textStyle(.headline).accessibilityAddTraits(.isHeader)
                         Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

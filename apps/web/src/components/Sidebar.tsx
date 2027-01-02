@@ -222,7 +222,7 @@ export function Sidebar({
                   role="option"
                   aria-selected={isParentSelected}
                   title={rule.folderPath}
-                  className={`source-row ${isParentSelected ? "is-selected" : ""} ${rule.isEnabled ? "" : "is-paused"}`}
+                  className={`source-row ${isParentSelected ? "is-selected" : ""}`}
                   onClick={() => onSelectSubfolder(rule.id, null)}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -252,7 +252,7 @@ export function Sidebar({
                     </span>
                     <span className="source-name">{rule.folderName}</span>
                   </span>
-                  <span className="source-count">{folderDetail(rule, t)}</span>
+                  <span className="source-count">{folderDetail(rule)}</span>
                 </div>
 
                 {hasSubfolders && isExpanded && (

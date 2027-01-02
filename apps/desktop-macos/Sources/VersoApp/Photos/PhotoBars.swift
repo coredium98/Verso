@@ -28,7 +28,7 @@ struct PhotoSearchBar: View {
                 }
             }
             Spacer(minLength: 0)
-            if browser.source?.isAlbum == false {
+            if browser.source?.isAlbum == false, !browser.sections.isEmpty {
                 Button(text.saveSearch, action: save).fixedSize()
             }
         }
@@ -65,11 +65,7 @@ struct PhotoStatusBar: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(count).monospacedDigit().foregroundStyle(.secondary).fixedSize()
-            Text(model.notice ?? "")
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(model.notice ?? "")
-                .frame(maxWidth: .infinity)
+            NoticeText(model: model)
             if browser.isLarge {
                 let action = large.isPlaying ? model.text.stopSlideshow : model.text.playSlideshow
                 Button(action, symbol: large.isPlaying ? .pauseFill : .playFill) { large.play(!large.isPlaying) }
@@ -83,9 +79,9 @@ struct PhotoStatusBar: View {
                 sizeSlider(size, in: PhotoBrowser.tileSizes, model.text.pictureSize)
             }
         }
-        .font(.callout)
+        .textStyle(.callout)
         .padding(.horizontal, 16)
-        .frame(height: 28)
+        .frame(minHeight: 28)
         .overlay(alignment: .top) { Divider() }
     }
 
@@ -121,6 +117,24 @@ struct PhotoStatusBar: View {
         return shown == browser.counts.all
             ? model.text.photoCount(shown)
             : model.text.photoCount(shown, of: browser.counts.all)
+    }
+}
+
+/// What was just done, with the way back.
+struct NoticeText: View {
+    let model: WindowModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(model.notice ?? "")
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(model.notice ?? "")
+            if model.notice != nil, let undo = model.undoNotice {
+                Button(model.text.undo) { undo() }.controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

@@ -10,11 +10,14 @@ struct NoFolderView: View {
         // Nothing until the core listed the folders: they are almost always there.
         if model.isReady {
             ContentUnavailableView {
-                Label(model.text.noWatchedFolder, symbol: .photoOnRectangle)
+                Label(model.text.welcome, symbol: .photoOnRectangle)
             } description: {
-                Text(model.text.noWatchedFolderNote)
+                Text(model.text.welcomeNote).textStyle(.title3)
             } actions: {
-                Button(model.text.addFolder, action: addFolder).buttonStyle(.borderedProminent)
+                Button(action: addFolder) { Text(model.text.chooseFolder).padding(.horizontal, 12) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.extraLarge)
+                    .keyboardShortcut(.defaultAction)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)

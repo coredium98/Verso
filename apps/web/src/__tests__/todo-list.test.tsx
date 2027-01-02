@@ -9,12 +9,14 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { versoBridge } from "../bridge/client";
 import { FolderOverview } from "../components/FolderOverview";
-import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
+import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
+import type { RunCommand } from "../hooks/usePhotoFiles";
 import { useTodoProgress } from "../hooks/useTodoProgress";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { MediaMetadataPatchDTO, TodoKind } from "../types/domain";
+import type { AppSnapshot, MediaMetadataPatchDTO, TodoKind } from "../types/domain";
 import { openArchive, type Archive } from "./archive";
 import { openTodoRow } from "./openTodoRow";
 
@@ -58,7 +60,7 @@ async function open(photos: Record<string, MediaMetadataPatchDTO>) {
 }
 
 /** Gives back what goes wrong. */
-async function renderOverview() {
+async function renderOverview(runCommand: RunCommand = async () => null) {
   const errors: string[] = [];
   const { rules, birthYears, deathYears } = await archive.call("getSnapshot", {});
   render(
@@ -72,7 +74,7 @@ async function renderOverview() {
       t={t}
       onQuickLook={() => {}}
       onOpenStudio={() => {}}
-      runCommand={async () => null}
+      runCommand={runCommand}
       onStatusNotice={() => {}}
       onError={(message) => errors.push(message)}
     />,
@@ -118,6 +120,26 @@ describe("the overview of a folder", () => {
     await screen.findByTestId("retouches");
     await openTodoRow("retouches");
     expect(screen.queryByTestId("retouches")).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("names the photos of a camera after their folder, and only those", async () => {
+    await open({ "Chalet/IMG_0412.jpg": complete, "Chalet/Rose au lac.jpg": complete });
+    await archive.call("setGlobalPause", { paused: false });
+    const errors = await renderOverview(async (command, payload) => {
+      const next = (await versoBridge.invoke(command, payload)) as AppSnapshot;
+      followFiles(next);
+      return next;
+    });
+    const row = await screen.findByTestId("todo-row-cameraNames");
+    within(row).getByText(fill(t.cameraNamesTitle, { count: 1 }));
+    await openTodoRow("cameraNames");
+    expect(await archive.names()).toContain("Chalet/IMG_0412.jpg");
+    fireEvent.click(screen.getByText(fill(t.cameraNamesRename, { count: 1 })));
+    await waitFor(async () =>
+      expect(await archive.names()).toEqual(["Chalet/Chalet-1.jpg", "Chalet/Rose au lac.jpg"]),
+    );
+    await waitFor(() => expect(screen.queryByTestId("todo-row-cameraNames")).toBeNull());
     expect(errors).toEqual([]);
   });
 

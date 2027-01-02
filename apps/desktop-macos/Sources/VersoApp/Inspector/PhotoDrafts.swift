@@ -80,7 +80,9 @@ struct DraftFields: Codable, Equatable, Sendable {
             (patch.city, patch.state, patch.country) = (chosen.city, chosen.state, chosen.country)
             (patch.gps, patch.sublocation) = (chosen.gps, filled(chosen.sublocation) ?? "")
         } else {
-            patch.sublocation = filled(place?.query)
+            // The text replaces the whole place. The core finds the towns that it knows.
+            patch.placeText = filled(place?.query)
+            if patch.placeText != nil { (patch.city, patch.state, patch.country) = ("", "", "") }
         }
         // Like the caption: an empty field that the person touched removes what the photo has.
         if addingPeople { patch.addedPeople = people.map(Self.names) } else { patch.people = people.map(Self.names) }
@@ -107,6 +109,8 @@ final class PhotoDrafts {
     @ObservationIgnored private var unsent: [Draft] = []
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var readings = 0
+    /// How many times the person changed a text.
+    @ObservationIgnored private var edits = 0
 
     init(folders: WatchedFolders) {
         self.folders = folders
@@ -130,13 +134,14 @@ final class PhotoDrafts {
         if !fields.isEmpty { all.append(draft) }
         unsent.removeAll { Self.isSame($0.filePaths, paths) }
         unsent.append(draft)
+        edits += 1
         send()
         changes.send(())
     }
 
-    /// Forgets what was saved, unless the person typed something else in the meantime.
-    func forget(_ paths: [String], saved: DraftFields) {
-        if fields(for: paths) == saved { set(DraftFields(), for: paths) }
+    /// Forgets what was saved, unless the person typed something else in the meantime. `left` stays typed.
+    func forget(_ paths: [String], saved: DraftFields, but left: DraftFields = DraftFields()) {
+        if fields(for: paths) == saved { set(left, for: paths) }
     }
 
     /// The text follows the photos it was typed for, unless the other ones already have a text.
@@ -154,9 +159,10 @@ final class PhotoDrafts {
         let reading = readings
         while true {
             await sending?.value
+            let known = edits
             let kept: [Draft]? = try? await folders.ask("getDrafts", [String: String]())
             // The person typed in the meantime: this answer is already old.
-            if sending != nil { continue }
+            if sending != nil || known != edits { continue }
             // A later reading knows the latest names, even when its answer comes first.
             guard reading == readings, let kept, kept != all else { return }
             all = kept

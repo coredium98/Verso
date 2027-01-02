@@ -92,7 +92,7 @@ struct BirthsSheet: View {
                 .toggleStyle(.checkbox)
             } else {
                 Text(person.name)
-                Text(text.severalContacts).font(.callout).foregroundStyle(.secondary)
+                Text(text.severalContacts).textStyle(.callout).foregroundStyle(.secondary)
                 Picker(text.birthYear(of: person.name), selection: Binding { years[person.name] } set: { years[person.name] = $0 }) {
                     ForEach(person.choices, id: \.year) { Text(String($0.year)).tag(Int?.some($0.year)) }
                 }
@@ -101,7 +101,7 @@ struct BirthsSheet: View {
                 .fixedSize()
             }
             if let year = person.photoYear {
-                Label(text.olderPhoto(year), symbol: .exclamationmarkTriangleFill).font(.callout)
+                Label(text.olderPhoto(year), symbol: .exclamationmarkTriangleFill).textStyle(.callout)
             }
         }
     }

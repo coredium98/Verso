@@ -63,6 +63,7 @@ struct FolderTodo: Decodable {
         case births
         case suggestions
         case retouches
+        case cameraNames
     }
 
     struct Row: Decodable, Equatable, Identifiable {
@@ -134,6 +135,13 @@ struct FolderTodo: Decodable {
         var id: Int { degrees }
     }
 
+    /// Photos that still have the name that a camera gave.
+    struct CameraNames: Decodable {
+        let filePaths: [String]
+        let samples: [FolderTidy.Renamed]
+        let dismissKey: String
+    }
+
     struct Faded: Decodable {
         let filePath: String
         let cast: String
@@ -145,8 +153,6 @@ struct FolderTodo: Decodable {
     let answeredPrintedDates: [PrintedDatesFolder]
     let keyPhotos: [KeyPhoto]
     let events: [PhotoEvent]
-    /// Folders where the order of the photos does not help to find events.
-    let unclearFolders: [String]
     let faces: [FaceGroup]
     let births: Births
     let suggestions: Suggestions
@@ -154,6 +160,7 @@ struct FolderTodo: Decodable {
     let rotations: [Rotation]
     let faded: [Faded]
     let duplicateGroups: [DuplicateGroup]
+    let cameraNames: CameraNames
 }
 
 /// Photos that seem to come from the same moment.

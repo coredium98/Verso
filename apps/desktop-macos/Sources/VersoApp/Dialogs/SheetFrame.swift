@@ -49,7 +49,7 @@ struct SheetTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-            if let note { Text(note).font(.callout).fontWeight(.regular).foregroundStyle(.secondary) }
+            if let note { Text(note).textStyle(.callout).fontWeight(.regular).foregroundStyle(.secondary) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
@@ -79,7 +79,7 @@ struct NameChanges: View {
                 .accessibilityLabel(text.becomes(change.before, change.after))
             }
         }
-        .font(.callout)
+        .textStyle(.callout)
         .lineLimit(1)
         .truncationMode(.middle)
         .frame(maxWidth: .infinity, alignment: .leading)

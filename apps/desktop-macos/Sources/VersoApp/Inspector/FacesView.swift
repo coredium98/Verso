@@ -65,7 +65,7 @@ struct FaceGroupRows: View {
                 if let first = group.tiles.first?.lead { portrait(first, side: 36) }
                 VStack(alignment: .leading) {
                     Text(group.personName.map(text.isIt) ?? text.whoIsIt)
-                    Text(text.photoCount(group.photoCount)).font(.callout).foregroundStyle(.secondary)
+                    Text(text.photoCount(group.photoCount)).textStyle(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 Image(symbol: group.id == faces.openID ? .chevronDown : .chevronRight)
@@ -139,7 +139,7 @@ struct FaceGroupRows: View {
                 .overlay(alignment: .topTrailing) {
                     if tile.faces.count > 1 {
                         Text("×\(tile.faces.count)")
-                            .font(.caption2)
+                            .textStyle(.caption2)
                             .padding(.horizontal, 4)
                             .background(.regularMaterial, in: .capsule)
                     }

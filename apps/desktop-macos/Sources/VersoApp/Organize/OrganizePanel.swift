@@ -56,10 +56,10 @@ struct NameField: View {
                 .onExitCommand { typed = name }
             if isAutomatic {
                 Text(isFromPhotos ? text.nameFromPhotos : text.nameFromFolder)
-                    .font(.callout)
+                    .textStyle(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                Button(text.useAutomaticName) { save("") }.buttonStyle(.link).font(.callout)
+                Button(text.useAutomaticName) { save("") }.buttonStyle(.link).textStyle(.callout)
             }
         }
         .onChange(of: name, initial: true) { typed = name }
@@ -98,10 +98,10 @@ private struct SubfolderSection: View {
                 }
                 Button(text.organizeSeries) { actions.run(.organizeSeries, subfolder.id) }
             } else if !subfolder.earlierPrefixes.isEmpty {
-                Text(text.earlierNames(subfolder.earlierPrefixes)).font(.callout).foregroundStyle(.secondary)
+                Text(text.earlierNames(subfolder.earlierPrefixes)).textStyle(.callout).foregroundStyle(.secondary)
             }
             LabeledContent(text.nextName) {
-                Text(subfolder.nextSequencePreview).textSelection(.enabled)
+                Text(organize.nextName(in: subfolder) ?? "—").textSelection(.enabled)
             }
             Picker(text.numbers, selection: own(\.counterScopeOverride)) {
                 Text(text.sameAsFolder).tag(NamingRules.Counter?.none)
@@ -112,6 +112,7 @@ private struct SubfolderSection: View {
             Toggle(text.numberNewPhotos, isOn: Binding { !subfolder.own.isPaused } set: { isOn in
                 organize.change(subfolder.id) { $0.isPaused = !isOn }
             })
+            .disabled(!organize.numbersNewPhotos)
             if subfolder.unnumberedFileCount > 0 {
                 Button(text.numberFiles(subfolder.unnumberedFileCount)) { actions.run(.numberExisting, subfolder.id) }
             }
@@ -153,12 +154,12 @@ private struct FolderSection: View {
                 Text(text.title(WatchedFolders.TargetMode.subfolders)).tag(WatchedFolders.TargetMode.subfolders)
                 Text(text.title(WatchedFolders.TargetMode.directFolder)).tag(WatchedFolders.TargetMode.directFolder)
             }
-            Text(text.note(settings.targetMode)).font(.callout).foregroundStyle(.secondary)
+            Text(text.note(settings.targetMode)).textStyle(.callout).foregroundStyle(.secondary)
             Picker(text.numbers, selection: setting(\.counterScope)) {
                 Text(text.title(NamingRules.Counter.perPrefix)).tag(NamingRules.Counter.perPrefix)
                 Text(text.title(NamingRules.Counter.perFolder)).tag(NamingRules.Counter.perFolder)
             }
-            Text(text.note(settings.counterScope)).font(.callout).foregroundStyle(.secondary)
+            Text(text.note(settings.counterScope)).textStyle(.callout).foregroundStyle(.secondary)
             Picker(text.separator, selection: setting(\.separator)) {
                 // An earlier version may have saved another one.
                 let others = Self.separators.contains(settings.separator) ? [] : [settings.separator]
@@ -216,6 +217,7 @@ private struct ActivityList: View {
             } description: {
                 Text(text.noActivityNote)
             }
+            .frame(maxHeight: .infinity)
         } else {
             List(selection: $organize.selectedActivity) {
                 ForEach(days) { day in
@@ -254,7 +256,7 @@ private struct ActivityList: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(activity.name).lineLimit(1).truncationMode(.middle)
-                Text(details(activity)).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(details(activity)).textStyle(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
             Button { organize.undo(activity) } label: { Image(symbol: .arrowUturnBackward) }

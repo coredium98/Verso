@@ -11,7 +11,16 @@ struct TypedDate: Decodable, Equatable, Sendable {
     }
 
     let precision: Precision
+    /// `1978:07:21 12:00:00`.
+    let exifDateString: String
     let displayLabel: String
+
+    /// The day, or the first one of a month or a year, for the calendar.
+    var day: Date? {
+        let parts = exifDateString.prefix(10).split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
 }
 
 struct PersonLife: Decodable, Equatable, Identifiable, Sendable {

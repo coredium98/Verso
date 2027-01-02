@@ -91,7 +91,8 @@ pub struct MediaMetadataPatch {
     /// A place the way a person writes it. A town that Verso knows also gets its position.
     pub place_text: Option<String>,
     pub gps: Option<GPSCoordinate>,
-    /// Takes the position away, when `gps` gives no other one. Only a merge asks for it.
+    /// Takes the position away, when `gps` gives no other one. A merge asks for it, and a place
+    /// that replaces another one.
     #[serde(skip)]
     pub(crate) removes_position: bool,
     pub city: Option<String>,

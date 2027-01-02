@@ -106,7 +106,7 @@ impl VersoDaemon {
         &self.rules
     }
 
-    /// Also the ones on pause: a name that a person gives there is never lost.
+    /// Also the ones whose photos keep their names: what a person does there is never lost.
     pub fn watched_folders(&self) -> Vec<PathBuf> {
         self.rules.read(|state| state.rules.iter().map(|rule| rule.root().to_path_buf()).collect())
     }
@@ -115,19 +115,12 @@ impl VersoDaemon {
         &self.library.index
     }
 
-    fn folders_to_index(&self) -> Vec<PathBuf> {
-        self.rules.read(|state| {
-            let rules = state.rules.iter().filter(|rule| rule.is_enabled);
-            rules.map(|rule| rule.root().to_path_buf()).collect()
-        })
-    }
-
     /// Analyzes new and changed photos in the background.
     pub fn start_photo_indexing(self: &Arc<Self>) {
         let daemon = Arc::downgrade(self);
         self.photo_indexer.start(move || {
             let daemon = daemon.upgrade();
-            daemon.map_or_else(Vec::new, |daemon| daemon.folders_to_index())
+            daemon.map_or_else(Vec::new, |daemon| daemon.watched_folders())
         });
     }
 

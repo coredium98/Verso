@@ -5,7 +5,6 @@ import { Dialog } from "./Dialog";
 
 interface NumberExistingDialogProps {
   preview: NumberExistingPreviewDTO;
-  fromAutoOffer?: boolean;
   t: TranslationCatalog;
   onCancel: () => void;
   onConfirm: () => void;
@@ -13,12 +12,11 @@ interface NumberExistingDialogProps {
 
 export function NumberExistingDialog({
   preview,
-  fromAutoOffer,
   t,
   onCancel,
   onConfirm,
 }: NumberExistingDialogProps) {
-  const title = fromAutoOffer ? t.numberExistingAutoTitle : t.numberExistingTitle;
+  const title = t.numberExistingTitle;
   return (
     <Dialog title={title} className="alert-dialog trim-dialog" onClose={onCancel}>
       <div>

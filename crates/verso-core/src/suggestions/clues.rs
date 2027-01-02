@@ -1,6 +1,6 @@
 //! What the names of the files and of the folders say: the roll of film, the event and its date.
 
-use super::typed_date::{DatePrecision, Season, TypedDate};
+use super::typed_date::{Holiday, Season, TypedDate};
 use crate::calendar::month_named;
 use crate::naming::{search_key, split_extension};
 use crate::rules::timestamp::this_year;
@@ -10,24 +10,6 @@ use regex::Regex;
 const MACHINE_NAMES: [&str; 18] = [
     "img", "dsc", "dscn", "dscf", "dcim", "scan", "pict", "photo", "image", "file", "frame", "copy", "copie",
     "untitled", "sans titre", "numerisation", "pxl", "mvimg",
-];
-
-struct Holiday {
-    names: &'static [&'static str],
-    month: u32,
-    /// `None` when the day changes each year.
-    day: Option<u32>,
-    labels: [&'static str; 2],
-    confidence: u32,
-}
-
-const HOLIDAYS: [Holiday; 6] = [
-    Holiday { names: &["noel", "christmas", "xmas"], month: 12, day: Some(25), labels: ["Noël", "Christmas"], confidence: 92 },
-    Holiday { names: &["nouvel an", "jour de l an", "new year"], month: 1, day: Some(1), labels: ["Nouvel An", "New Year"], confidence: 91 },
-    Holiday { names: &["halloween"], month: 10, day: Some(31), labels: ["Halloween", "Halloween"], confidence: 91 },
-    Holiday { names: &["saint jean", "st jean"], month: 6, day: Some(24), labels: ["Saint-Jean", "Saint-Jean"], confidence: 91 },
-    Holiday { names: &["paques", "easter"], month: 4, day: None, labels: ["Pâques", "Easter"], confidence: 85 },
-    Holiday { names: &["action de grace", "thanksgiving"], month: 10, day: None, labels: ["Action de grâce", "Thanksgiving"], confidence: 85 },
 ];
 
 /// Builds a pattern that is part of the program.
@@ -135,15 +117,10 @@ pub(super) fn date_in(name: &str, is_filename: bool, language: &str) -> Option<N
         let is_past = decade[1].parse::<i32>().is_ok_and(is_photo_year);
         return read(format!("{}s", &decade[1]), 70).filter(|_| is_past);
     };
-    let sentence = format!(" {} ", words.join(" "));
-    let says = |names: &[&str]| names.iter().any(|name| sentence.contains(&format!(" {name} ")));
-    if let Some(holiday) = HOLIDAYS.iter().find(|holiday| says(holiday.names)) {
-        let Holiday { month, day, .. } = *holiday;
+    if let Some(holiday) = Holiday::said_in(&words.join(" ")) {
+        let Holiday { month, day, confidence, .. } = *holiday;
         let text = day.map_or(format!("{year}-{month:02}"), |day| format!("{year}-{month:02}-{day:02}"));
-        let label = format!("{} {year}", holiday.labels[usize::from(language == "en")]);
-        let precision = if day.is_some() { DatePrecision::Exact } else { DatePrecision::MonthYear };
-        let date = TypedDate::new(precision, (year, month, day.unwrap_or(1)), label);
-        return Some(NamedDate { text, date, confidence: holiday.confidence });
+        return Some(NamedDate { text, date: holiday.in_year(year, language), confidence });
     }
     if let Some(month) = words.iter().find_map(|word| month_named(word)) {
         return read(format!("{year}-{month:02}"), sure(91, 90));

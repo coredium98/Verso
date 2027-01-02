@@ -41,29 +41,20 @@ private struct MadeQuestionnaire: Decodable, Identifiable, Sendable {
     var id: String { code }
 }
 
-/// Asks the family about photos, then opens what they answered.
+/// Asks the family about photos.
 struct FamilySheet: View {
     /// Same limits as the shared core. A larger questionnaire does not go through email.
     private static let photosEach = 50
     private static let mostPhotos = 500
 
-    private enum Work {
-        case creating
-        case reading
-    }
-
     let paths: [String]
-    let knownPeople: [String]
     let daemon: DaemonController
     let text: AppText
     let created: (QuestionnaireFiles) -> Void
-    let review: (FamilyAnswers) -> Void
     let close: () -> Void
     @State private var page = true
     @State private var pdf = true
-    @State private var message = ""
-    @State private var made: [MadeQuestionnaire] = []
-    @State private var work: Work?
+    @State private var isCreating = false
     @State private var problem: String?
 
     private var isTooMany: Bool { paths.count > Self.mostPhotos }
@@ -72,8 +63,7 @@ struct FamilySheet: View {
     var body: some View {
         SheetFrame(
             width: 520, confirm: text.createQuestions, canConfirm: !isTooMany && !paths.isEmpty && (page || pdf),
-            busy: work.map { $0 == .creating ? text.creatingQuestions : text.readingAnswers }, text: text,
-            action: create, close: close
+            busy: isCreating ? text.creatingQuestions : nil, text: text, action: create, close: close
         ) {
             Form {
                 Section {
@@ -94,15 +84,55 @@ struct FamilySheet: View {
                         Text(text.questionParts(partCount, Self.photosEach)).foregroundStyle(.secondary)
                     }
                 }
-                Section(text.receivedAnswers) {
+                if let problem { SheetProblem(message: problem) }
+            }
+            .formStyle(.grouped)
+        }
+    }
+
+    private func create() {
+        (isCreating, problem) = (true, nil)
+        Task {
+            defer { isCreating = false }
+            do {
+                let request = QuestionnaireRequest(filePaths: paths, page: page, pdf: pdf)
+                let files = try await daemon.exports.createQuestionnaire(request)
+                guard !files.files.isEmpty else { return }
+                close()
+                created(files)
+            } catch {
+                problem = text.message(for: error)
+            }
+        }
+    }
+}
+
+/// Opens what the family answered: in a file, in a message or on paper.
+struct ReceivedAnswersSheet: View {
+    let knownPeople: [String]
+    let daemon: DaemonController
+    let text: AppText
+    let review: (FamilyAnswers) -> Void
+    let close: () -> Void
+    @State private var message = ""
+    @State private var made: [MadeQuestionnaire] = []
+    @State private var isReading = false
+    @State private var problem: String?
+
+    private var hasMessage: Bool { !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        SheetFrame(
+            width: 520, confirm: text.readMessage, canConfirm: hasMessage,
+            busy: isReading ? text.readingAnswers : nil, text: text,
+            action: { read(AnswerSource(text: message)) }, close: close
+        ) {
+            Form {
+                Section {
                     LabeledContent(text.answerFile) { Button(text.openAnswerFile) { read(AnswerSource()) } }
-                    VStack(alignment: .leading) {
-                        TextField(text.answerMessage, text: $message, prompt: Text(text.pasteAnswers), axis: .vertical)
-                            .labelsHidden()
-                            .lineLimit(2...5)
-                        Button(text.readMessage) { read(AnswerSource(text: message)) }
-                            .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
+                    TextField(text.answerMessage, text: $message, prompt: Text(text.pasteAnswers), axis: .vertical)
+                        .labelsHidden()
+                        .lineLimit(3...6)
                     if !made.isEmpty {
                         LabeledContent(text.paperAnswers) {
                             Menu(text.chooseQuestionnaire) {
@@ -115,6 +145,8 @@ struct FamilySheet: View {
                             .fixedSize()
                         }
                     }
+                } header: {
+                    SheetTitle(title: text.receivedAnswers, note: text.receivedAnswersNote)
                 }
                 if let problem { SheetProblem(message: problem) }
             }
@@ -124,31 +156,19 @@ struct FamilySheet: View {
         .task { made = (try? await daemon.folders.ask("getQuestionnaires", [String: String]())) ?? [] }
     }
 
-    private func run(_ kind: Work, _ action: @escaping () async throws -> Void) {
-        (work, problem) = (kind, nil)
-        Task {
-            defer { work = nil }
-            do { try await action() } catch { problem = text.message(for: error) }
-        }
-    }
-
-    private func create() {
-        run(.creating) {
-            let request = QuestionnaireRequest(filePaths: paths, page: page, pdf: pdf)
-            let files = try await daemon.exports.createQuestionnaire(request)
-            guard !files.files.isEmpty else { return }
-            close()
-            created(files)
-        }
-    }
-
     private func read(_ source: AnswerSource) {
-        run(.reading) {
-            var source = source
-            source.knownPeople = knownPeople
-            guard let answers = try await daemon.exports.readQuestionnaire(source) else { return }
-            close()
-            review(answers)
+        (isReading, problem) = (true, nil)
+        Task {
+            defer { isReading = false }
+            do {
+                var source = source
+                source.knownPeople = knownPeople
+                guard let answers = try await daemon.exports.readQuestionnaire(source) else { return }
+                close()
+                review(answers)
+            } catch {
+                problem = text.message(for: error)
+            }
         }
     }
 }

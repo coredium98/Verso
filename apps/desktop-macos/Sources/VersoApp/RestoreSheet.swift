@@ -40,23 +40,12 @@ struct RestoreSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(text.restoreTitle).font(.headline)
+            Text(text.restoreTitle).textStyle(.headline)
             Text(text.restoreNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             found.frame(maxWidth: .infinity, minHeight: 60, maxHeight: 260, alignment: .topLeading)
-            HStack {
-                Button(text.restoreEverything) {
-                    dismiss()
-                    Task { await model.restoreEverything() }
-                }
-                if let folder = lost?.earlierFolder {
-                    Button(text.openEarlierVersions) { model.show(folder: folder) }
-                }
+            if let folder = lost?.earlierFolder {
+                Button(text.openEarlierVersions) { model.show(folder: folder) }
             }
-            Button(text.restoreSettings) {
-                dismiss()
-                Task { await model.restoreSettings() }
-            }
-            .help(text.restoreSettingsNote)
             Divider()
             HStack {
                 Spacer()
@@ -110,7 +99,7 @@ struct RestoreSheet: View {
                     Text(text.restoreMore(moment.count - moment.files.count))
                 }
             }
-            .font(.callout)
+            .textStyle(.callout)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {

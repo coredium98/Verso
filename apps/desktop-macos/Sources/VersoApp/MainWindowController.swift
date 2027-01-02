@@ -17,12 +17,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let settings: UserDefaults
     private(set) var model = WindowModel()
     private(set) var window: NSWindow?
-    private var split: NSSplitViewController?
+    private(set) var split: NSSplitViewController?
     private(set) var content: MainContentController?
     /// What the core said last about the folders and the albums.
     private(set) var library: WatchedLibrary?
     /// The problem that the window already shows.
     private var shownProblem: String?
+    /// What the window asked from the core last.
+    private var lastCommand: String?
     private var inspectorItem: NSSplitViewItem?
     private(set) lazy var browser = PhotoBrowser(daemon: daemon)
     private(set) lazy var inspector = makeInspector()
@@ -30,14 +32,19 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private(set) lazy var organize = makeOrganize()
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     private var noticeEnd: Task<Void, Never>?
+    /// The latest undo or redo.
+    private var replaying: Task<Void, Never>?
     private lazy var toolbar = WindowToolbar(windowController: self)
     private var stopObserving: [@MainActor () -> Void] = []
+    /// The settings hold the backup.
+    var backUp: () -> Void = {}
 
     /// `settings` remembers the open folder.
     init(daemon: DaemonController, settings: UserDefaults = .standard) {
         self.daemon = daemon
         self.settings = settings
         super.init()
+        model.text = AppText(language: daemon.language)
     }
 
     var isWindowOpen: Bool {
@@ -110,10 +117,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             toggleAnalysis: { [weak self] in
                 guard let index = self?.daemon.photoIndex else { return }
                 _ = index.setPaused(!index.progress.isPaused)
-            }
+            },
+            showUpdate: { [weak self] in self?.checkForUpdates() },
+            renameAlbum: { [weak self] in self?.nameAlbum($0, $1) }
         )
         let sidebar = NSSplitViewItem(
-            sidebarWithViewController: NSHostingController(rootView: SidebarView(model: model, actions: actions))
+            sidebarWithViewController: NSHostingController(rootView: SidebarView(model: model, actions: actions).readable())
         )
         sidebar.minimumThickness = 190
         sidebar.maximumThickness = 360
@@ -129,9 +138,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 makeBook: { [weak self] in self?.makeBook() },
                 grantAccess: { [weak self] in self?.grantAccess() },
                 sortInbox: { [weak self] in self?.sortInbox() },
-                merge: { [weak self] in await self?.merge($0) }
+                merge: { [weak self] in await self?.merge($0) },
+                backUp: backUp
             )
-        ))
+        ).readable())
         overviewPage.sizingOptions = []
         let organizeActions = OrganizeActions(
             open: { [weak self] in self?.open($0) },
@@ -146,13 +156,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let organizePage = NSHostingController(rootView: OrganizeView(
             organize: organize, browser: browser, model: model, actions: organizeActions,
             grantAccess: { [weak self] in self?.grantAccess() }
-        ))
+        ).readable())
         organizePage.sizingOptions = []
         let noFolder = NSHostingController(rootView: NoFolderView(
             model: model,
             addFolder: { [weak self] in self?.addFolder() },
             addFolders: { [weak self] in self?.addFolders($0) }
-        ))
+        ).readable())
         noFolder.sizingOptions = []
         let content = MainContentController(
             photos: photos, overview: overviewPage, organize: organizePage, noFolder: noFolder
@@ -168,11 +178,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 model: model,
                 run: { [weak self] in self?.run($0, whileTyping: true) },
                 canRun: { [weak self] in self?.canRun($0, whileTyping: true) == true },
-                quickLook: { QuickLookController.shared.toggle([$0]) }
+                quickLook: { QuickLookController.shared.toggle([$0]) },
+                rename: { [weak self] in self?.rename($0, to: $1) }
             ),
             organize: organize,
             organizeActions: organizeActions
-        ))
+        ).readable())
         // A long text scrolls. It never makes the window larger.
         panel.sizingOptions = []
         let details = NSSplitViewItem(inspectorWithViewController: panel)
@@ -195,7 +206,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             daemon: daemon,
             browser: browser,
             text: { [weak self] in self?.model.text ?? AppText(language: "fr") },
-            say: { [weak self] in self?.show($0) },
+            say: { [weak self] in self?.show($0, canUndo: $1) },
             fail: { [weak self] in self?.showFailure($0) }
         )
     }
@@ -233,7 +244,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         guard library.lastError != shownProblem else { return }
         shownProblem = library.lastError
         if let problem = library.lastError {
-            showError(problem)
+            showError(problem, of: lastCommand)
             Task { await daemon.folders.change("dismissError", [String: String]()) }
         }
     }
@@ -260,11 +271,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Runs a change of the shared core. Nothing when it was refused: the window then says why.
     @discardableResult
     func change(_ command: String, _ payload: some Encodable & Sendable) async -> WatchedLibrary? {
+        lastCommand = command
         do {
             let after = WatchedLibrary.read(try await daemon.change(command, payload))
             return after?.lastError == nil ? after : nil
         } catch {
-            showFailure(error)
+            showFailure(error, of: command)
             return nil
         }
     }
@@ -313,12 +325,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         guard let split, let inspectorItem else { return }
         content?.show(model.screen)
         overview.show(model.screen == .overview)
-        split.splitViewItems[1].minimumThickness = switch model.screen {
+        let least: Double = switch model.screen {
         case .photos: 300
         case .overview: 460
         case .organize: 480
         case .noFolder: 300
         }
+        // The panel closes before the window has to grow.
+        let sidebar = split.splitViewItems[0]
+        let others = (sidebar.isCollapsed ? 0 : sidebar.viewController.view.frame.width) + inspectorItem.minimumThickness
+        let isTooNarrow = model.hasInspector && window.map { $0.contentLayoutRect.width < least + others } == true
+        if model.isTooNarrow != isTooNarrow { model.isTooNarrow = isTooNarrow }
+        split.splitViewItems[1].minimumThickness = least
         let isCollapsed = !model.isInspectorVisible || largePhoto?.state.isPlaying == true
         if inspectorItem.isCollapsed != isCollapsed { inspectorItem.isCollapsed = isCollapsed }
     }
@@ -327,15 +345,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         guard model.hasInspector else { return }
         largePhoto?.play(false)
         guard let inspectorItem else { return }
-        model.showsInspector.toggle()
+        model.showsInspector = !model.isInspectorVisible
+        model.isTooNarrow = false
         settings.set(!model.showsInspector, forKey: Self.inspectorKey)
         inspectorItem.animator().isCollapsed = !model.showsInspector
         toolbar.update(window?.toolbar)
     }
 
     /// What just happened, below the photos. VoiceOver says it too.
-    func show(_ notice: String) {
+    func show(_ notice: String, canUndo: Bool = false) {
         noticeEnd?.cancel()
+        model.undoNotice = nil
+        if canUndo { model.undoNotice = { [weak self] in self?.undo() } }
         model.notice = notice
         if let window {
             NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
@@ -343,25 +364,27 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             ])
         }
         noticeEnd = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(8))
+            // Someone who reads slowly still has time to click.
+            try? await Task.sleep(for: .seconds(canUndo ? 20 : 8))
             if !Task.isCancelled { self?.model.notice = nil }
         }
     }
 
     /// When an access is missing, the alert also offers to change it.
-    func showFailure(_ error: any Error) {
+    func showFailure(_ error: any Error, of command: String? = nil) {
         if let refusal = error as? PrivacyRefusal {
             PrivacyAlert.show(refusal.access, text: model.text, on: window)
         } else {
-            showError(model.text.message(for: error))
+            showError(model.text.message(for: error), of: command)
         }
     }
 
-    func showError(_ message: String) {
+    /// `command` is what the person asked for: the title says that it did not happen.
+    func showError(_ message: String, of command: String? = nil) {
         guard let window else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = model.text.actionFailed
+        alert.messageText = model.text.failed(command)
         alert.informativeText = message
         alert.beginSheetModal(for: window.frontmostSheet)
     }
@@ -422,9 +445,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         if let renamedFile { QuickLookController.shared.toggle([renamedFile]) }
     }
 
-    /// The overview has nothing to search: its photos do.
     func find() {
-        if model.screen == .overview { selectTab(.studio) }
         browser.enlarge(false)
         toolbar.beginSearch()
     }
@@ -441,13 +462,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func present(_ make: (@escaping () -> Void) -> some View) {
         guard let content else { return }
         var close = {}
-        let sheet = NSHostingController(rootView: make { close() })
+        let sheet = NSHostingController(rootView: make { close() }.readable())
         close = { [weak content, weak sheet] in
             if let sheet { content?.dismiss(sheet) }
         }
         // The sheet opens at its size, instead of growing from nothing.
         sheet.view.layoutSubtreeIfNeeded()
         content.presentAsSheet(sheet)
+    }
+
+    /// What the person typed is in the photos before the app closes.
+    func finishSaving() async {
+        if isWindowOpen { await inspector.finishSaving() }
     }
 
     func ask(_ question: NameQuestion, answer: @escaping (String) -> Void) {
@@ -551,13 +577,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func showState() {
         model.isWatchingPaused = daemon.folders.state.isGloballyPaused
         model.analysis = daemon.photoIndex.progress
+        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) { content?.photos.showTexts() }
         let text = AppText(language: daemon.language)
         if model.text != text {
             model.text = text
+            content?.photos.showTexts()
             if window != nil {
                 window?.toolbar = toolbar.make()
                 toolbar.update(window?.toolbar)
-                content?.photos.showOptions()
             }
         }
     }
@@ -582,10 +609,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     /// Undoes the last action, whatever it changed.
     func undo() {
-        Task {
+        afterReplay { [self] in
             // The chosen photos stay chosen under the name that comes back.
             let last = library.map { $0.recentActivity.prefix($0.undoableCount) } ?? []
-            let chosen = last.filter { browser.selection.contains($0.destinationPath) }.map(\.originalPath)
+            let chosen = last.filter { browser.chosen.contains($0.destinationPath) }.map(\.originalPath)
             await replay(nothing: model.text.nothingToUndo, done: model.text.undone, count: model.text.undone) {
                 (try await daemon.undoLatestAction(), { _ in chosen })
             }
@@ -594,14 +621,22 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     /// Does again what was undone last.
     func redo() {
-        Task {
-            let selection = browser.selection
+        afterReplay { [self] in
+            let selection = browser.chosen
             await replay(nothing: model.text.nothingToRedo, done: model.text.redone, count: model.text.redone) {
                 (try await daemon.redoLatestAction(), { library in
                     let last = library.recentActivity.prefix(library.undoableCount)
                     return last.filter { selection.contains($0.originalPath) }.map(\.destinationPath)
                 })
             }
+        }
+    }
+
+    /// One at a time: someone who presses ⌘Z and ⇧⌘Z quickly keeps the same photos chosen.
+    private func afterReplay(_ action: @escaping () async -> Void) {
+        replaying = Task { [replaying] in
+            await replaying?.value
+            await action()
         }
     }
 
@@ -628,27 +663,37 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// An automatic check only speaks when there is something new.
-    func checkForUpdates(isAutomatic: Bool = false) {
-        if !isAutomatic { showWindow() }
+    /// Looks for a new version without a question: the sidebar says that there is one.
+    func lookForUpdate() {
+        Task {
+            let check = UpdateCheck(folders: daemon.folders)
+            // Nobody asked: a check that fails says nothing, and the next one comes at the next launch.
+            guard let release = try? await check.look(), release.version != check.skipped else { return }
+            model.newVersion = release.version
+        }
+    }
+
+    func checkForUpdates() {
+        showWindow()
         Task {
             let check = UpdateCheck(folders: daemon.folders)
             let text = model.text
             do {
                 guard let release = try await check.look() else {
-                    if !isAutomatic { await say(text.upToDate, note: text.updateNote(UpdateCheck.current)) }
+                    await say(text.upToDate, note: text.updateNote(UpdateCheck.current))
                     return
                 }
-                guard !isAutomatic || release.version != check.skipped else { return }
                 let note = text.updateNote(UpdateCheck.current)
                 let choices = [text.download, text.later, text.skipVersion]
                 switch await say(text.updateAvailable(release.version), note: note, choices: choices) {
                 case .alertFirstButtonReturn: NSWorkspace.shared.open(release.url)
-                case .alertThirdButtonReturn: check.skipped = release.version
+                case .alertThirdButtonReturn:
+                    check.skipped = release.version
+                    model.newVersion = nil
                 default: break
                 }
             } catch {
-                if !isAutomatic { await say(text.updateUnknown, note: text.message(for: error)) }
+                await say(text.updateUnknown, note: text.message(for: error))
             }
         }
     }
@@ -662,6 +707,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         choices.forEach { alert.addButton(withTitle: $0) }
         return await alert.beginSheetModal(for: window.frontmostSheet)
     }
+
+    /// The panel comes back when there is room for it.
+    func windowDidEndLiveResize(_ notification: Notification) { showContent() }
 
     func windowWillClose(_ notification: Notification) {
         window?.saveFrame(usingName: Self.frameAutosaveName)
@@ -692,6 +740,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         shownProblem = nil
         window = nil
         model = WindowModel()
+        model.text = AppText(language: daemon.language)
         browser = PhotoBrowser(daemon: daemon)
         inspector = makeInspector()
         overview = makeOverview()

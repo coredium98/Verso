@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n";
@@ -26,22 +26,16 @@ export type PendingCleanup = {
     ruleID: string;
     relativeSubfolderPath: string | null;
     preview: CleanupPreviews[K];
-    /** Offered after a folder was added, not asked by the person. */
-    fromAutoOffer: boolean;
   };
 }[CleanupKind];
-
-/** Capitals come before numbers, so that the numbers use the final names. */
-const OFFER_ORDER: CleanupKind[] = ["trimSpaces", "capitalizeFolders", "numberExisting"];
 
 /** What a cleanup would change, or `null` when there is nothing to do. */
 async function previewCleanup(
   kind: CleanupKind,
   ruleID: string,
   relativeSubfolderPath: string | null,
-  fromAutoOffer: boolean,
 ): Promise<PendingCleanup | null> {
-  const target = { ruleID, relativeSubfolderPath, fromAutoOffer };
+  const target = { ruleID, relativeSubfolderPath };
   switch (kind) {
     case "trimSpaces": {
       const scope = { ruleID, relativeSubfolderPath };
@@ -77,12 +71,11 @@ export function useFolderCleanups({
   onError,
 }: FolderCleanupOptions) {
   const [pending, setPending] = useState<PendingCleanup | null>(null);
-  const offersRef = useRef<{ ruleID: string; kinds: CleanupKind[] }>({ ruleID: "", kinds: [] });
 
   const request = useCallback(
     async (kind: CleanupKind, ruleID: string, relativeSubfolderPath: string | null = null) => {
       try {
-        const cleanup = await previewCleanup(kind, ruleID, relativeSubfolderPath, false);
+        const cleanup = await previewCleanup(kind, ruleID, relativeSubfolderPath);
         if (cleanup) return setPending(cleanup);
         const nothingToDo: Record<CleanupKind, string> = {
           trimSpaces: t.trimSpacesNoneFound,
@@ -97,30 +90,6 @@ export function useFolderCleanups({
     [onError, onNotice, t],
   );
 
-  /** After a folder is added: offers each cleanup that has something to do, one after the other. */
-  const offerAll = useCallback(async (ruleID: string) => {
-    const found = await Promise.all(
-      OFFER_ORDER.map((kind) => previewCleanup(kind, ruleID, null, true).catch(() => null)),
-    );
-    const [first, ...others] = found.filter((cleanup) => cleanup !== null);
-    offersRef.current = { ruleID, kinds: others.map((cleanup) => cleanup.kind) };
-    if (first) setPending(first);
-  }, []);
-
-  const offerNext = async () => {
-    const { ruleID, kinds } = offersRef.current;
-    for (let kind = kinds.shift(); kind; kind = kinds.shift()) {
-      // The cleanup before this one may have changed the names.
-      const cleanup = await previewCleanup(kind, ruleID, null, true).catch(() => null);
-      if (cleanup) return setPending(cleanup);
-    }
-  };
-
-  const cancel = () => {
-    setPending(null);
-    void offerNext();
-  };
-
   const execute = async (run: () => Promise<AppSnapshot>, doneNotice: string) => {
     const latestBefore = snapshot?.recentActivity[0]?.id;
     setPending(null);
@@ -134,8 +103,6 @@ export function useFolderCleanups({
       }
     } catch (error: unknown) {
       onError(error);
-    } finally {
-      void offerNext();
     }
   };
 
@@ -146,8 +113,7 @@ export function useFolderCleanups({
   return {
     pending,
     request,
-    offerAll,
-    cancel,
+    cancel: () => setPending(null),
     trimSpaces: async (kinds: WhitespaceIssueKind[]) => {
       if (!target || kinds.length === 0) return;
       const run = () => versoBridge.invoke("executeWhitespaceCleanup", { ...target, kinds });

@@ -8,7 +8,7 @@ use serde::Serialize;
 const SAMPLES: usize = 6;
 const CAPITAL_SAMPLES: usize = 5;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameSample {
     original_filename: String,
@@ -69,7 +69,7 @@ pub struct CapitalPreview {
     file_samples: Vec<CapitalSample>,
 }
 
-fn rename_samples<'a>(renames: impl Iterator<Item = &'a PlannedRename>) -> Vec<RenameSample> {
+pub(super) fn rename_samples<'a>(renames: impl Iterator<Item = &'a PlannedRename>) -> Vec<RenameSample> {
     let samples = renames.take(SAMPLES).map(|rename| RenameSample {
         original_filename: rename.original_filename.clone(),
         new_filename: rename.new_filename.clone(),
@@ -138,11 +138,11 @@ impl RuleBook {
         SeriesPreview { total_files: plan.len(), samples: rename_samples(plan.iter()) }
     }
 
-    pub fn preview_numbers(&self, rule_id: &str, only: Option<&str>) -> NumberPreview {
+    pub fn preview_numbers(&self, rule_id: &str, only: Option<&str>, only_camera_names: bool) -> NumberPreview {
         let Some(rule) = self.rule(rule_id) else {
             return NumberPreview::default();
         };
-        let plans = self.plan_numbers(&rule, only);
+        let plans = self.plan_numbers(&rule, only, only_camera_names);
         NumberPreview {
             total_files: count(&plans),
             affected_directories: plans.len(),

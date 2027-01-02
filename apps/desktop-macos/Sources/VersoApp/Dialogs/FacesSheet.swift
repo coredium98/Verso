@@ -127,6 +127,7 @@ final class FacesModel {
 
 /// Names the people of a photo, on the photo.
 struct FacesSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @Bindable var model: FacesModel
     let names: NameSearch
     let text: AppText
@@ -149,7 +150,7 @@ struct FacesSheet: View {
         ) {
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
-                    SheetTitle(title: text.facesTitle(model.photo.filename), note: text.facesNote).font(.headline)
+                    SheetTitle(title: text.facesTitle(model.photo.filename), note: text.facesNote).textStyle(.headline)
                     stage.frame(height: 440)
                     HStack {
                         Toggle(text.addFace, isOn: $model.isAdding).toggleStyle(.button)
@@ -241,7 +242,7 @@ struct FacesSheet: View {
             }
             .formStyle(.grouped)
             .onChange(of: model.selection) { _, face in
-                if let face { withAnimation { scroll.scrollTo(face) } }
+                if let face { withAnimation(reducesMotion ? nil : .default) { scroll.scrollTo(face) } }
             }
         }
     }
@@ -319,7 +320,7 @@ private struct FaceFrame: View {
         )
         .overlay(alignment: .bottomTrailing) { if isSelected { handle } }
         .overlay(alignment: .bottom) {
-            Text(name).font(.callout).lineLimit(1).fixedSize()
+            Text(name).textStyle(.callout).lineLimit(1).fixedSize()
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(.black.opacity(0.7), in: .capsule)

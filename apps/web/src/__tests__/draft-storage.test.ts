@@ -66,6 +66,25 @@ it("keeps the text of two photos together when one of them is renamed", async ()
   expect([typedFor([renamed, b]), typedFor([b])]).toEqual([{ caption: "Au lac" }, {}]);
 });
 
+it("keeps what is typed while the texts are read again", async () => {
+  const [a] = await archive.pathsOf(["Lac/a.jpg"]);
+  typeFields([a], { date: "1978" });
+  await waitFor(async () => expect(await kept()).toHaveLength(1));
+  let answer = () => {};
+  archive.delay("getDrafts", new Promise((resolve) => (answer = resolve)));
+  const reading = reloadDrafts();
+  await waitFor(() => expect(archive.asked).toContain("getDrafts"));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  // The core keeps this text before the answer about the old one comes.
+  typeFields([a], { date: "1978", caption: "Au lac" });
+  await waitFor(async () =>
+    expect((await kept())[0].fields).toEqual({ date: "1978", caption: "Au lac" }),
+  );
+  answer();
+  await act(() => reading);
+  expect(typedFor([a])).toEqual({ date: "1978", caption: "Au lac" });
+});
+
 it("gives to the core the texts that an earlier version kept in the page", async () => {
   const [a] = await archive.pathsOf(["Lac/a.jpg"]);
   const old = [{ paths: [a], fields: { people: "Rose" }, at: "2026-01-01T00:00:00.000Z" }];

@@ -160,7 +160,10 @@ mod tests {
         let daemon = VersoDaemon::new(Some(home.join("state.json")), home.join("index.sqlite"));
         let daemon = Arc::new(daemon);
         let folder = json!({ "path": root, "targetMode": "subfolders" });
-        daemon.rules().call_from_host("addFolder", &folder).unwrap().unwrap();
+        let rule_id = daemon.rules().call_from_host("addFolder", &folder).unwrap().unwrap();
+        // A new folder keeps its names until the person asks for the numbers.
+        let numbered = json!({ "ruleID": rule_id, "isEnabled": true });
+        daemon.rules().call("updateRule", &numbered).unwrap().unwrap();
 
         let (sorted, sortings) = channel();
         let watcher = FolderWatcher::start(Arc::clone(&daemon), move || {

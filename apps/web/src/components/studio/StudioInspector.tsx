@@ -55,7 +55,13 @@ interface StudioInspectorProps {
   onSplit: (filePath: string) => void;
   onRotate: (degreesClockwise: number) => void;
   onRate: (change: StarsChange) => void;
-  onApply: (thenNext: boolean) => void;
+  /** One photo is saved by itself. Several wait for the button. */
+  onApply: () => void;
+  /** Absent without another photo. */
+  onNext?: () => void;
+  /** What is typed for this photo could not be saved. */
+  isRefused: boolean;
+  onHold: (isHeld: boolean) => void;
   onRemoveVoice: (filePath: string, voicePath: string) => void;
   /** The voice could not stay beside its photo. */
   onVoiceLost: () => void;
@@ -89,6 +95,9 @@ export function StudioInspector({
   onRotate,
   onRate,
   onApply,
+  onNext,
+  isRefused,
+  onHold,
   onRemoveVoice,
   onVoiceLost,
   onNotice,
@@ -180,6 +189,7 @@ export function StudioInspector({
               if (isVoiceKept) setRecordings((count) => count + 1);
               else onVoiceLost();
             }}
+            onHold={onHold}
             onNotice={onNotice}
             onError={onError}
           />
@@ -274,27 +284,45 @@ export function StudioInspector({
 
       {count > 1 && <span className="form-row-hint">{t.studioBatchLeaveBlankHint}</span>}
 
-      {!draft.isEmpty && <UnsavedNote t={t} onDiscard={draft.clear} />}
+      {!draft.isEmpty && (count > 1 || isRefused || draft.isDateUnreadable) && (
+        <UnsavedNote t={t} onDiscard={draft.clear} />
+      )}
       <div className="studio-apply-footer">
-        <button
-          type="button"
-          className="btn btn-secondary studio-apply-pill-btn"
-          disabled={!canApply}
-          onClick={() => onApply(false)}
-        >
-          {t.studioApplyButton} ({count})
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary studio-apply-pill-btn"
-          data-testid="studio-apply-next-btn"
-          disabled={!canApply}
-          title={`${t.studioApplyAndNextButton} (Ctrl+↵)`}
-          onClick={() => onApply(true)}
-        >
-          {t.studioApplyAndNextButton}
-        </button>
+        {single ? (
+          <button
+            type="button"
+            className="btn btn-secondary studio-apply-pill-btn"
+            data-testid="studio-next-btn"
+            disabled={!onNext}
+            title={`${t.nextPhotoAction} (Ctrl+↵)`}
+            onClick={onNext}
+          >
+            {t.nextPhotoAction}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary studio-apply-pill-btn"
+            data-testid="studio-apply-btn"
+            disabled={!canApply}
+            title={`${applyLabel(draft, count, t)} (Ctrl+↵)`}
+            onClick={onApply}
+          >
+            {applyLabel(draft, count, t)}
+          </button>
+        )}
       </div>
     </div>
   );
+}
+
+/** Says what the button writes, and in how many photos: a mistake there is wide. */
+function applyLabel({ filled }: PhotoDraft, count: number, t: TranslationCatalog): string {
+  const labels = {
+    date: t.applyDate,
+    place: t.applyPlace,
+    people: t.applyPeople,
+    caption: t.applyCaption,
+  };
+  return fill(filled.length === 1 ? labels[filled[0]] : t.applyDetails, { count });
 }

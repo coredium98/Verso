@@ -53,6 +53,7 @@ struct OrganizeView: View {
             TableColumn(text.activeColumn) { subfolder in
                 Toggle(text.activeHint(subfolder.relativePath), isOn: isActive(subfolder))
                     .labelsHidden()
+                    .disabled(!organize.numbersNewPhotos)
                     .help(text.activeHint(subfolder.relativePath))
                     .frame(maxWidth: .infinity)
             }
@@ -79,7 +80,7 @@ struct OrganizeView: View {
             }
             .width(min: 70, ideal: 85, max: 130)
             TableColumn(text.nextColumn, value: \.nextSequencePreview, comparator: .localizedStandard) { subfolder in
-                Text(subfolder.own.isPaused ? "—" : subfolder.nextSequencePreview).help(subfolder.nextSequencePreview)
+                Text(organize.nextName(in: subfolder) ?? "—").help(subfolder.nextSequencePreview)
             }
             .width(min: 90, ideal: 125)
         }
@@ -164,7 +165,7 @@ struct OrganizeView: View {
                     isFromPhotos: folder.isDirectPatternAutoDetected, text: text, save: organize.name
                 )
                 .id(folder.id)
-                LabeledContent(text.nextName, value: folder.directNextSequencePreview)
+                LabeledContent(text.nextName, value: organize.numbersNewPhotos ? folder.directNextSequencePreview : "—")
                 LabeledContent(text.filesColumn) { Text(folder.directFileCount, format: .number) }
                 if folder.directUnnumberedCount > 0 {
                     LabeledContent(text.unnumbered) {
@@ -189,9 +190,9 @@ struct OrganizeView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
-            Text(model.notice ?? "").lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity)
+            NoticeText(model: model)
         }
-        .font(.callout)
+        .textStyle(.callout)
         .padding(.horizontal, 16)
         .frame(height: 28)
         .background(.bar)
@@ -244,6 +245,7 @@ private struct SubfolderMenu: View {
         Button(subfolder.own.isPaused ? text.resumeSubfolder : text.pauseSubfolder) {
             organize.change(id) { $0.isPaused.toggle() }
         }
+        .disabled(!organize.numbersNewPhotos)
         Button(text.resetSettings) { organize.reset(id) }.disabled(subfolder.own.isDefault)
         Divider()
         Button(text.newSubfolder, action: actions.newSubfolder)

@@ -43,6 +43,7 @@ enum Symbol: String, CaseIterable {
     case playFill = "play.fill"
     case plus
     case rectangleStack = "rectangle.stack"
+    case rotateLeft = "rotate.left"
     case sidebarTrailing = "sidebar.trailing"
     case sliderHorizontal = "slider.horizontal.3"
     case sparkles

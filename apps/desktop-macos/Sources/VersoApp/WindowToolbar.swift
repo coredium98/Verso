@@ -55,9 +55,13 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
                 if #available(macOS 15, *) { item.isHidden = !windowController.canGoBack }
                 (item.label, item.toolTip) = (backTitle, backTitle)
             case Item.tabs:
+                if #available(macOS 15, *) { item.isHidden = model.isEmpty }
                 let group = item as? NSToolbarItemGroup
                 group?.selectedIndex = WindowTab.allCases.firstIndex(of: model.activeTab) ?? 0
+            case Item.actions:
+                if #available(macOS 15, *) { item.isHidden = model.isEmpty }
             case Item.inspector:
+                if #available(macOS 15, *) { item.isHidden = model.isEmpty }
                 item.toolTip = model.isInspectorVisible ? text.hideInspector : text.showInspector
             case Item.search:
                 if #available(macOS 15, *) { item.isHidden = !canSearch }
@@ -74,7 +78,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
     }
 
     private var canArrangePhotos: Bool { model.showsPhotos && !browser.isLarge }
-    private var canSearch: Bool { canArrangePhotos || model.screen == .organize }
+    private var canSearch: Bool { model.screen != .noFolder && !browser.isLarge }
     private var backTitle: String {
         if browser.isLarge || model.openPart == nil { return text.closePhoto }
         return model.activeTab == .organize ? text.backToOrganization : text.backToOverview
@@ -128,6 +132,8 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
                 action: #selector(selectLayout)
             )
             group.label = text.layout
+            // The search field keeps its place when the window is narrow.
+            group.visibilityPriority = .low
             group.selectedIndex = layouts.firstIndex(of: browser.layout) ?? 0
             return group
         case Item.options:
@@ -136,6 +142,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
             item.toolTip = text.filterAndSort
             item.image = Symbol.lineHorizontalDecrease.image(text.filterAndSort)
             item.menu.delegate = photoOptions
+            item.visibilityPriority = .low
             return item
         case Item.search:
             return photoSearch.makeItem(identifier, text: text)
@@ -186,6 +193,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidation 
         case Item.layout, Item.options: canArrangePhotos
         case Item.search: canSearch
         case Item.inspector: model.hasInspector
+        case Item.tabs, Item.actions: !model.isEmpty
         default: true
         }
     }

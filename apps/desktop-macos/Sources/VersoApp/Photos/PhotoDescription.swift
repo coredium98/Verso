@@ -29,7 +29,9 @@ struct PhotoDescription {
 
     /// The most precise name, for a narrow line.
     var shortPlace: String? {
-        [photo.sublocation, photo.city].compactMap { $0 }.first { !$0.isEmpty } ?? place
+        if let venue = photo.sublocation, !venue.isEmpty { return venue }
+        let town = [photo.city, photo.state?.isEmpty == false ? photo.state : photo.country].compactMap { $0 }
+        return town.first?.isEmpty == false ? town.filter { !$0.isEmpty }.joined(separator: ", ") : place
     }
 
     var people: String {

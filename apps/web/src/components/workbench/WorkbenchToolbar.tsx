@@ -64,7 +64,7 @@ export function WorkbenchToolbar({
         <div className="pane-title-block">
           <div className="pane-title-line">
             <h1 className="pane-title">{rule.folderName}</h1>
-            {rule.targetMode === "directFolder" && (
+            {rule.isEnabled && rule.targetMode === "directFolder" && (
               <span className="verso-stamp">
                 <span className="verso-stamp-label">{t.nextStampLabel}</span>
                 <span>{rule.directNextSequencePreview}</span>

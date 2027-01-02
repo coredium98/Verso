@@ -57,7 +57,7 @@ export function buildPatch({ date, place, people, caption }: DraftFields) {
   if (chosen) {
     Object.assign(patch, chosenPlacePatch(chosen));
   } else if (query.trim()) {
-    patch.sublocation = query.trim();
+    patch.placeText = query.trim();
   }
   // The photos keep the people that they already name.
   if (people.trim()) patch.addedPeople = splitNames(people);

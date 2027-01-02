@@ -64,6 +64,8 @@ pub struct FolderRuleSnapshot {
     pub direct_next_sequence_preview: String,
     /// The files directly inside.
     pub direct_file_count: usize,
+    /// With the ones of the subfolders below.
+    pub photo_count: usize,
     pub direct_unnumbered_count: usize,
     pub root_inbox_count: usize,
     /// See `files_key`, for the files directly inside and in the folders that are not listed below.
@@ -215,13 +217,12 @@ impl RuleBook {
         let names = names.unwrap_or_default();
         let sorts_subfolders = rule.target_mode == RuleTargetMode::Subfolders && !needs_permission;
         let root = rule.numbering("", &names);
-        let waiting = if sorts_subfolders {
-            self.plan_inbox(&rule, &names).groups
-        } else {
-            Vec::new()
-        };
         let subfolders = if sorts_subfolders { self.describe_subfolders(&rule) } else { Vec::new() };
+        // Without a subfolder, no photo is out of place.
+        let waiting = if subfolders.is_empty() { Vec::new() } else { self.plan_inbox(&rule, &names).groups };
+        let direct_file_count = names.iter().filter(|name| rule.media_filter.accepts(name)).count();
         FolderRuleSnapshot {
+            photo_count: direct_file_count + subfolders.iter().map(|folder| folder.media_file_count).sum::<usize>(),
             folder_tree: folder_tree(&subfolders),
             discovered_subfolders: subfolders,
             folder_name: rule.folder_name(),
@@ -231,7 +232,7 @@ impl RuleBook {
             direct_detected_prefix: root.series.first().map(|series| series.prefix.clone()),
             is_direct_pattern_auto_detected: root.is_detected,
             direct_next_sequence_preview: root.numbering.next_name(&names),
-            direct_file_count: names.iter().filter(|name| rule.media_filter.accepts(name)).count(),
+            direct_file_count,
             direct_unnumbered_count: if rule.numbers("") { root.numbering.unnumbered(&names, []).len() } else { 0 },
             root_inbox_count: waiting.iter().map(|group| group.filenames.len()).sum(),
             id: rule.id,

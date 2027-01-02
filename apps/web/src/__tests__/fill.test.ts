@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getCatalog } from "../i18n";
+import { getCatalog, getShownCatalog } from "../i18n";
 import { enCatalog } from "../i18n/en";
 import { fill } from "../i18n/fill";
 import { frCatalog } from "../i18n/fr";
@@ -33,6 +33,13 @@ describe("fill", () => {
     };
     expect(write("en")).toBe("12,345 photos, 1985");
     expect(write("fr")).toBe(`12\u202f345 photos, 1985`);
+  });
+
+  it("keeps a French sign on the line of its word, and leaves English as it is", () => {
+    const shown = Object.values(getShownCatalog("fr"));
+    expect(shown.filter((text) => / [:?!;»]|« /.test(text))).toEqual([]);
+    expect(shown.some((text) => text.includes("\u00a0?"))).toBe(true);
+    expect(getShownCatalog("en")).toEqual(getCatalog("en"));
   });
 
   it("is never replaced by « photo(s) » in the texts", () => {

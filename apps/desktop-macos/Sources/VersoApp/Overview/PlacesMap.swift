@@ -68,7 +68,7 @@ struct PlacesMap: View {
         }
         ForEach(Self.names(of: places, width: width), id: \.id) { name in
             Text(name.id)
-                .font(.callout)
+                .textStyle(.callout)
                 .fixedSize()
                 .padding(.horizontal, 3)
                 .background(.background.opacity(0.75), in: .rect(cornerRadius: 4))
@@ -110,7 +110,7 @@ struct PlacesMap: View {
         var taken = places.map { spot, point in
             CGRect(origin: point, size: .zero).insetBy(dx: -spot.pinSide / 2, dy: -spot.pinSide / 2)
         }
-        let font = NSFont.preferredFont(forTextStyle: .callout)
+        let font = TextSize.shared.font(.callout)
         var names: [(id: String, center: CGPoint)] = []
         for (spot, point) in places.sorted(by: { $0.0.filePaths.count > $1.0.filePaths.count }) {
             let size = (spot.name as NSString).size(withAttributes: [.font: font])

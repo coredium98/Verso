@@ -105,7 +105,7 @@ struct MergeSheet: View {
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 SheetTitle(title: text.mergeTitle, note: text.mergeNote)
-                    .font(.headline)
+                    .textStyle(.headline)
                     .padding([.horizontal, .top])
                     .padding(.bottom, 12)
                 if review.groups.count == 1, let group = review.groups.first {
@@ -114,7 +114,7 @@ struct MergeSheet: View {
                     SeveralGroups(review: review, text: text)
                 }
                 if let problem = review.problem {
-                    Label(problem, symbol: .exclamationmarkTriangleFill).font(.callout).padding()
+                    Label(problem, symbol: .exclamationmarkTriangleFill).textStyle(.callout).padding()
                 }
             }
         }
@@ -132,6 +132,7 @@ struct MergeSheet: View {
 
 /// The photos side by side. The person can keep another one, or several.
 private struct OneGroup: View {
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     let group: DuplicateGroup
     let review: MergeReview
     let text: AppText
@@ -166,7 +167,7 @@ private struct OneGroup: View {
                     .frame(height: isPair ? 200 : 130)
             }
             .opacity(keeps.wrappedValue ? 1 : 0.45)
-            .animation(.easeOut(duration: 0.15), value: keeps.wrappedValue)
+            .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: keeps.wrappedValue)
             Toggle(isOn: keeps) {
                 Text(photo.filename).lineLimit(1).truncationMode(.middle)
             }
@@ -176,7 +177,7 @@ private struct OneGroup: View {
                 Text(text.details(of: photo))
                 if !photo.details.isEmpty { Text(text.list(photo.details)) }
             }
-            .font(.callout)
+            .textStyle(.callout)
             .foregroundStyle(.secondary)
             .lineLimit(2)
         }
@@ -260,7 +261,7 @@ private struct MayDiffer: View {
 
     var body: some View {
         Label(text.mayDiffer, symbol: .exclamationmarkTriangleFill)
-            .font(.callout)
+            .textStyle(.callout)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -292,7 +293,7 @@ private struct MergeResult: View {
                 Text(text.readingPhotos).foregroundStyle(.secondary)
             }
         }
-        .font(.callout)
+        .textStyle(.callout)
         .fixedSize(horizontal: false, vertical: true)
     }
 

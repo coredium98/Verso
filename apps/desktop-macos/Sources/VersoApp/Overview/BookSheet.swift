@@ -55,7 +55,7 @@ struct BookSheet: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(text.bookTitle) · \(text.photoCount(plan.paths.count))")
-                        Text(text.bookNote).font(.callout).fontWeight(.regular).foregroundStyle(.secondary)
+                        Text(text.bookNote).textStyle(.callout).fontWeight(.regular).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

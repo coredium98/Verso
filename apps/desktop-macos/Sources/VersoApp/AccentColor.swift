@@ -110,13 +110,13 @@ struct AccentColorPicker: View {
                 .overlay {
                     if isChosen { Circle().fill(.white).shadow(radius: 1).frame(width: 6, height: 6) }
                 }
-                .frame(width: 18, height: 18)
+                .frame(width: 20, height: 20)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) {
             if isChosen {
-                Text(name).font(.caption).foregroundStyle(.secondary).fixedSize().offset(y: 18)
+                Text(name).textStyle(.caption1).foregroundStyle(.secondary).fixedSize().offset(y: 18)
             }
         }
         .help(name)

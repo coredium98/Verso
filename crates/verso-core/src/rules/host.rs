@@ -244,7 +244,11 @@ impl RuleBook {
                     // The museum of the previous town is not in this one.
                     patch.sublocation.get_or_insert_default();
                 }
-                None => patch.sublocation = Some(text.trim().to_string()),
+                None => {
+                    patch.sublocation = Some(text.trim().to_string());
+                    // The position belonged to the town that this text replaces.
+                    patch.removes_position = patch.city.as_deref() == Some("");
+                }
             }
         }
         edits

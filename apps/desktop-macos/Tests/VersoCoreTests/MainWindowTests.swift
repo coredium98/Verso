@@ -14,7 +14,7 @@ struct MainWindowTests {
             archive.controller.selectFolder("\(id)/1990s/Lake")
             #expect(model.expandedFolderIDs == [id, "\(id)/1990s"])
             #expect(model.selectedRule?.id == id && model.openSubfolder == "1990s/Lake")
-            #expect(archive.controller.window?.subtitle.hasSuffix("Archive / 1990s / Lake") == true)
+            #expect(archive.controller.window?.subtitle == "1990s/Lake · 1 photo")
 
             model.expandedFolderIDs = []
             await archive.controller.readLibrary()
@@ -41,7 +41,7 @@ struct MainWindowTests {
             await controller.readLibrary()
             let album = try #require(model.albums.first)
             controller.selectFolder(album.id)
-            #expect(model.openItem?.name == "Rose" && model.subtitle == "Album")
+            #expect(model.openItem?.name == "Rose" && model.subtitle == "Album · 1 photo")
             #expect(model.openItem?.actions == [.renameAlbum, .removeAlbum])
             // The commands of a watched folder, such as looking for new photos, do not apply.
             #expect(model.selectedRule == nil && model.activeTab == .studio)
@@ -237,7 +237,7 @@ struct MainWindowTests {
             let controller = archive.controller
             let window = try #require(controller.window)
             controller.selectTab(.overview)
-            #expect(window.title == "Archive" && window.subtitle.hasSuffix(" / Archive"))
+            #expect(window.title == "Archive" && window.subtitle == "2 photos")
             let items = try #require(window.toolbar?.items)
             let tabs = try #require(items.compactMap { $0 as? NSToolbarItemGroup }.first)
             #expect(tabs.subitems.map(\.label) == ["Overview", "Photos", "Organization"])
@@ -247,12 +247,12 @@ struct MainWindowTests {
             let menu = NSMenu()
             FolderMenu(windowController: controller).menuNeedsUpdate(menu)
             #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
-                controller.model.text.makeBook, "Scan", "Clean Up Spaces…", "Capitalize Subfolders…", "Number the Files…",
-                "Copy Path", "Show in Finder", "Pause Watching", "Stop Watching…",
+                controller.model.text.makeBook, "Refresh", "Clean Up Spaces…", "Capitalize Subfolders…", "Number the Files…",
+                "Number New Photos", "Copy Path", "Show in Finder", "Remove from Verso",
             ])
 
             await archive.daemon.folders.change("setLanguage", ["language": "fr"])
-            #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l'inspecteur" } == true)
+            #expect(window.toolbar?.items.contains { $0.toolTip == "Afficher l’inspecteur" } == true)
         }
     }
 }

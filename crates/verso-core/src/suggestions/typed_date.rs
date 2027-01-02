@@ -54,6 +54,56 @@ impl Season {
     }
 }
 
+/// Only for a typed date: in the name of a folder, `Début` says something else.
+const PARTS_OF_YEAR: [Season; 2] = [
+    Season { names: &["debut", "early"], month: 1, labels: ["Début", "Early"] },
+    Season { names: &["fin", "late"], month: 12, labels: ["Fin", "Late"] },
+];
+
+pub(super) struct Holiday {
+    names: &'static [&'static str],
+    pub month: u32,
+    /// `None` when the day changes each year.
+    pub day: Option<u32>,
+    labels: [&'static str; 2],
+    /// How sure the date is when only the name of a file says it.
+    pub confidence: u32,
+}
+
+const HOLIDAYS: [Holiday; 6] = [
+    Holiday { names: &["noel", "christmas", "xmas"], month: 12, day: Some(25), labels: ["Noël", "Christmas"], confidence: 92 },
+    Holiday { names: &["nouvel an", "jour de l an", "new year"], month: 1, day: Some(1), labels: ["Nouvel An", "New Year"], confidence: 91 },
+    Holiday { names: &["halloween"], month: 10, day: Some(31), labels: ["Halloween", "Halloween"], confidence: 91 },
+    Holiday { names: &["saint jean", "st jean"], month: 6, day: Some(24), labels: ["Saint-Jean", "Saint-Jean"], confidence: 91 },
+    Holiday { names: &["paques", "easter"], month: 4, day: None, labels: ["Pâques", "Easter"], confidence: 85 },
+    Holiday { names: &["action de grace", "thanksgiving"], month: 10, day: None, labels: ["Action de grâce", "Thanksgiving"], confidence: 85 },
+];
+
+impl Holiday {
+    /// `words` have no accents, no capitals and no signs between them.
+    pub fn said_in(words: &str) -> Option<&'static Self> {
+        let sentence = format!(" {words} ");
+        let says = |name: &&str| sentence.contains(&format!(" {name} "));
+        HOLIDAYS.iter().find(|holiday| holiday.names.iter().any(says))
+    }
+
+    /// `Noël 1985`, which can be read again.
+    pub fn in_year(&self, year: i32, language: &str) -> TypedDate {
+        let label = format!("{} {year}", self.labels[usize::from(language == "en")]);
+        let precision = if self.day.is_some() { DatePrecision::Exact } else { DatePrecision::MonthYear };
+        TypedDate::new(precision, (year, self.month, self.day.unwrap_or(1)), label)
+    }
+}
+
+/// They say nothing that the date does not say.
+const BEFORE_A_DAY: [&str; 16] = [
+    "le", "the", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche", "monday", "tuesday",
+    "wednesday", "thursday", "friday", "saturday", "sunday",
+];
+
+/// Two dates further apart say almost nothing.
+const MOST_YEARS_BETWEEN: i32 = 30;
+
 fn number(text: &str) -> Option<u32> {
     text.bytes().all(|byte| byte.is_ascii_digit()).then(|| text.parse().ok())?
 }
@@ -61,6 +111,13 @@ fn number(text: &str) -> Option<u32> {
 fn year(text: &str) -> Option<i32> {
     let year = number(text).filter(|_| text.len() == 4)? as i32;
     (1800..=2099).contains(&year).then_some(year)
+}
+
+/// `1978`, or `78` and `'78` after a month. `12` could also be a day, or 2012.
+fn year_after_month(text: &str) -> Option<i32> {
+    let text = text.trim_start_matches(['\'', '’']);
+    let short = number(text).filter(|short| text.len() == 2 && *short > 31);
+    year(text).or(short.map(|short| 1900 + short as i32))
 }
 
 /// `12`, `1er`, `3rd`.
@@ -90,9 +147,10 @@ impl TypedDate {
     /// Nothing for what Verso does not understand.
     pub fn read(text: &str, language: &str) -> Option<Self> {
         let key = search_key(text).replace(',', " ");
-        let words: Vec<&str> = key.split_whitespace().collect();
+        let words: Vec<&str> = key.split_whitespace().skip_while(|word| BEFORE_A_DAY.contains(word)).collect();
         let text = words.join(" ");
         Self::around(&text, language)
+            .or_else(|| Self::between(&words, language))
             .or_else(|| Self::decade(&text, language))
             .or_else(|| Self::in_numbers(&text, language))
             .or_else(|| Self::in_words(&words, language))
@@ -104,6 +162,19 @@ impl TypedDate {
         let year = year(rest.trim_start())?;
         let label = if language == "en" { format!("Circa {year}") } else { format!("Vers {year}") };
         Some(Self::new(DatePrecision::Circa, (year, 1, 1), label))
+    }
+
+    /// `entre 1970 et 1975`, `1970-1975`. The year in the middle is written.
+    fn between(words: &[&str], language: &str) -> Option<Self> {
+        let (first, last) = match words {
+            ["entre", first, "et", last] | ["between", first, "and", last] => (*first, *last),
+            [only] => only.split_once('-')?,
+            _ => return None,
+        };
+        let (first, last) = (year(first)?, year(last)?);
+        let is_close = (1..=MOST_YEARS_BETWEEN).contains(&(last - first));
+        let label = if language == "en" { format!("Between {first} and {last}") } else { format!("Entre {first} et {last}") };
+        is_close.then(|| Self::new(DatePrecision::Circa, ((first + last) / 2, 1, 1), label))
     }
 
     /// `années 1970`, `années 70`, `1970s`. The middle of the decade is written.
@@ -144,24 +215,30 @@ impl TypedDate {
         }
     }
 
-    /// `12 septembre 1978`, `le 1er mai 1965`, `September 12, 1978`, `juil. 1978`, `été 1978`.
+    /// `12 septembre 1978`, `1er mai 65`, `September 12, 1978`, `juil. 1978`, `été 1978`, `Noël 1978`.
     fn in_words(words: &[&str], language: &str) -> Option<Self> {
         let month = |word: &str| month_named(word.strip_suffix('.').unwrap_or(word));
+        let (last, before) = words.split_last()?;
+        let holiday = before.join(" ").replace(['-', '\'', '’'], " ");
+        if let Some(holiday) = HOLIDAYS.iter().find(|known| known.names.contains(&holiday.as_str())) {
+            return year_after_month(last).map(|year| holiday.in_year(year, language));
+        }
         match words {
             [season_or_month, last] => {
-                let year = year(last)?;
-                if let Some(season) = Season::named(season_or_month) {
+                let year = year_after_month(last)?;
+                let part = PARTS_OF_YEAR.iter().find(|part| part.names.contains(season_or_month));
+                if let Some(season) = Season::named(season_or_month).or(part) {
                     let label = season.label(year, language);
                     return Some(Self::new(DatePrecision::Circa, (year, season.month, 1), label));
                 }
                 Self::month(year, month(season_or_month)?, language)
             }
-            [first, second, last] | ["le", first, second, last] => {
+            [first, second, last] => {
                 let (day, month) = match month(first) {
                     Some(month) => (day_number(second)?, month),
                     None => (day_number(first)?, month(second)?),
                 };
-                Self::day(year(last)?, month, day, language)
+                Self::day(year_after_month(last)?, month, day, language)
             }
             _ => None,
         }
@@ -170,6 +247,13 @@ impl TypedDate {
     /// An approximate date is written as a day. These words keep that it is only a guess.
     pub fn note(&self) -> Option<&str> {
         (self.precision == DatePrecision::Circa).then_some(self.display_label.as_str())
+    }
+
+    /// True for the note that Verso left with this date, in one language or the other.
+    pub fn is_note_of(line: &str, exif_date: &str) -> bool {
+        ["fr", "en"].iter().filter_map(|language| Self::read(line, language)).any(|date| {
+            date.note() == Some(line) && date.exif_date_string == exif_date
+        })
     }
 }
 
@@ -210,6 +294,18 @@ mod tests {
             ("années 1970", Circa, "1975:01:01", "Années 1970"),
             ("années 70", Circa, "1975:01:01", "Années 1970"),
             ("1970s", Circa, "1975:01:01", "Années 1970"),
+            ("dimanche le 12 juillet 1978", Exact, "1978:07:12", "12 juillet 1978"),
+            ("le dimanche 12/07/1978", Exact, "1978:07:12", "12 juillet 1978"),
+            ("12 juillet 78", Exact, "1978:07:12", "12 juillet 1978"),
+            ("juillet '78", MonthYear, "1978:07:01", "Juillet 1978"),
+            ("Noël 1985", Exact, "1985:12:25", "Noël 1985"),
+            ("Saint-Jean 1976", Exact, "1976:06:24", "Saint-Jean 1976"),
+            ("jour de l'an 1980", Exact, "1980:01:01", "Nouvel An 1980"),
+            ("Pâques 1976", MonthYear, "1976:04:01", "Pâques 1976"),
+            ("début 1970", Circa, "1970:01:01", "Début 1970"),
+            ("fin 1970", Circa, "1970:12:01", "Fin 1970"),
+            ("entre 1970 et 1975", Circa, "1972:01:01", "Entre 1970 et 1975"),
+            ("1970-1975", Circa, "1972:01:01", "Entre 1970 et 1975"),
         ] {
             let expected = Some((precision, day.to_string(), label.to_string()));
             assert_eq!(read(text), expected, "{text}");
@@ -221,7 +317,7 @@ mod tests {
         for text in [
             "", "hier", "1978 1979", "31/02/1978", "32 mai 1978", "12 1978 mai", "1975s", "années 10",
             "1799", "2100", "13/13/1978", "juillet", "12 foo 1978", "19780912", "1978-07-12-04", "vers juillet",
-            "é", "l'année du verglas",
+            "é", "l'année du verglas", "12 juillet 12", "5 7 94", "Noël", "entre 1975 et 1970", "1900-1990", "dimanche",
         ] {
             assert_eq!(read(text), None, "{text}");
         }
@@ -246,7 +342,7 @@ mod tests {
     #[test]
     fn reads_its_own_labels() {
         for language in ["fr", "en"] {
-            for text in ["12 mai 1978", "mai 1978", "1978", "vers 1978", "hiver 1978", "années 1970"] {
+            for text in ["12 mai 1978", "mai 1978", "1978", "vers 1978", "hiver 1978", "années 1970", "Noël 1978", "jour de l'an 1978", "début 1978", "1970-1975"] {
                 let date = TypedDate::read(text, language).unwrap();
                 assert_eq!(TypedDate::read(&date.display_label, language).as_ref(), Some(&date), "{text}");
             }

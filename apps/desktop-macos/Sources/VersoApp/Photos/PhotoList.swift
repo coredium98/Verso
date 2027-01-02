@@ -30,7 +30,6 @@ final class PhotoList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = true
         table.allowsColumnReordering = true
-        table.rowHeight = 28
         table.autosaveName = "VersoPhotoList"
         table.autosaveTableColumns = true
         table.setDraggingSourceOperationMask(.copy, forLocal: false)
@@ -50,6 +49,7 @@ final class PhotoList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     func showPhotos() {
         paths = browser.shownPaths
         isShowingState = true
+        table.rowHeight = (28 * TextSize.shared.factor).rounded()
         table.reloadData()
         isShowingState = false
         showSelection(reveals: false)
@@ -70,6 +70,7 @@ final class PhotoList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             guard let sort = PhotoSort(rawValue: column.identifier.rawValue) else { continue }
             column.title = sort.title(text)
         }
+        table.headerView?.needsDisplay = true
         table.setAccessibilityLabel(text.photos)
         let order = NSSortDescriptor(key: browser.sort.rawValue, ascending: !browser.isDescending)
         guard table.sortDescriptors.first != order else { return }
@@ -175,6 +176,7 @@ private final class PhotoListCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("Made in code") }
 
     func show(_ value: String, isMissing: Bool, picture: MediaMetadataSummary?, scale: CGFloat) {
+        textField?.font = TextSize.shared.font(.body)
         textField?.stringValue = value
         textField?.textColor = isMissing ? .secondaryLabelColor : .labelColor
         if let picture {

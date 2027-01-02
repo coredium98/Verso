@@ -13,6 +13,10 @@ export function useWindowKeyDown(onKeyDown: (event: KeyboardEvent) => void) {
 
 /** Typing in a field must not trigger the shortcuts of the view. */
 export function isTyping(event: KeyboardEvent): boolean {
-  const tag = (event.target as HTMLElement | null)?.tagName;
+  return isTextField(event.target);
+}
+
+export function isTextField(target: EventTarget | null): boolean {
+  const tag = (target as HTMLElement | null)?.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }

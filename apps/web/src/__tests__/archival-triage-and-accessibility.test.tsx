@@ -47,7 +47,9 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
     const dateInput = await screen.findByPlaceholderText<HTMLInputElement>(
       t.studioDateInputPlaceholder,
     );
+    dateInput.focus();
     fireEvent.change(dateInput, { target: { value: "juillet 1978" } });
+    screen.getByPlaceholderText(t.studioPlacePlaceholder).focus();
     fireEvent.change(screen.getByPlaceholderText(t.studioPlacePlaceholder), {
       target: { value: "Mo" },
     });
@@ -59,17 +61,19 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
     });
     await screen.findByText(t.studioPlaceSearchOsm);
     fireEvent.click(await screen.findByRole("button", { name: /^Montréal/ }));
-    fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
 
+    // Nothing else to click: the choice is the answer.
     const saved = { captureDateRaw: expect.stringMatching(/^1978:07/), city: "Montréal" };
-    await waitFor(async () => expect(await archive.photo("1978/001.jpg")).toMatchObject(saved));
+    await waitFor(async () => {
+      expect(errors).toEqual([]);
+      expect(await archive.photo("1978/001.jpg")).toMatchObject(saved);
+    });
 
-    // Automatically advanced to 002.jpg and exposed the "Reuse previous date & place" button
+    fireEvent.click(screen.getByTestId("studio-next-btn"));
+    // The next photo can take the same date and place.
     const reuseBtn = await screen.findByTestId("studio-reuse-prev-btn");
     await waitFor(() => expect(dateInput.value).toBe(""));
     fireEvent.click(reuseBtn);
-    expect(dateInput.value).toBe("juillet 1978");
-    fireEvent.click(screen.getByTestId("studio-apply-next-btn"));
     await waitFor(async () => expect(await archive.photo("1978/002.jpg")).toMatchObject(saved));
     expect(errors).toEqual([]);
     expect(archive.asked).not.toContain("searchPlaces");

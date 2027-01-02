@@ -30,3 +30,12 @@ export function withSingularZero<Catalog extends object>(catalog: Catalog): Cata
   ]);
   return Object.fromEntries(entries) as Catalog;
 }
+
+/** In French, a sign such as « : » stays on the line of its word. */
+export function withFrenchSpaces<Catalog extends object>(catalog: Catalog): Catalog {
+  const entries = Object.entries(catalog).map(([key, text]: [string, string]) => [
+    key,
+    text.replace(/ (?=[:?!;»])/g, "\u00a0").replace(/« /g, "«\u00a0"),
+  ]);
+  return Object.fromEntries(entries) as Catalog;
+}

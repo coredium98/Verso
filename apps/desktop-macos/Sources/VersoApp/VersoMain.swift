@@ -17,6 +17,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         menuBarController = MenuBarController(daemon: daemon, windowController: windowController)
 
         let settings = SettingsWindowController(daemon: daemon, windowController: windowController)
+        windowController.backUp = { settings.backUp() }
         mainMenu = MainMenu(daemon: daemon, windowController: windowController, settings: settings)
         showState()
         daemon.stateChanges.add { [weak self] in self?.showState() }
@@ -34,7 +35,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
             windowController.showWindow()
         }
         // Not from the window itself: the tests open it too, and they never use the network.
-        if state.preferences.checksForUpdates { windowController.checkForUpdates(isAutomatic: true) }
+        if state.preferences.checksForUpdates { windowController.lookForUpdate() }
     }
 
     /// Follows the language, the appearance and the colour that the person chose.
@@ -77,6 +78,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
     /// A change that is being written in the photos ends first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
+            await windowController.finishSaving()
             await daemon.finishChanges()
             sender.reply(toApplicationShouldTerminate: true)
         }

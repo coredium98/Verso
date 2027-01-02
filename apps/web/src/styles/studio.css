@@ -317,7 +317,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 2px 2px 24px;
+  padding: 2px 2px 0;
 }
 
 .studio-selection-banner {
@@ -421,8 +421,13 @@
   background: var(--color-bg-elevated);
 }
 
+/* The button stays in view while the form scrolls. */
 .studio-apply-footer {
-  padding-top: 4px;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 10px 0 14px;
+  background: var(--color-bg-canvas);
 }
 
 .studio-apply-pill-btn {

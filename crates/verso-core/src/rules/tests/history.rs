@@ -187,6 +187,8 @@ fn a_photo_sorted_by_itself_goes_back_and_stays_there() {
     // The person can still sort both.
     let waiting = archive.call("getSnapshot", json!({}));
     assert_eq!(waiting["rules"][0]["rootInboxCount"], 2);
+    let flat = Archive::new(&["Chalet quai.jpg"]);
+    assert_eq!(flat.call("getSnapshot", json!({}))["rules"][0]["rootInboxCount"], 0);
 }
 
 #[test]
@@ -218,4 +220,26 @@ fn an_album_only_counts_the_photos_that_it_shows() {
     assert_eq!(count(), Some(2));
     fs::remove_file(&family.photos[0]).unwrap();
     assert_eq!(count(), Some(1));
+}
+
+#[test]
+fn the_years_of_a_person_are_undone_and_those_of_the_others_stay() {
+    let family = Family::new();
+    let births = || family.archive.book.read(|state| state.birth_years.clone().into_iter().collect::<Vec<_>>());
+    family.call("setBirthYear", json!({ "name": "Rose", "year": 1931 }));
+    family.call("setBirthYears", json!({ "people": [{ "name": "Rose", "year": 1932 }, { "name": "Paul", "year": 1960 }] }));
+    assert_eq!(family.steps().0, Some(ActionLabel::LifeYears));
+    family.undo();
+    assert_eq!(births(), [("rose".to_string(), 1931)]);
+    family.redo();
+    assert_eq!(births(), [("paul".to_string(), 1960), ("rose".to_string(), 1932)]);
+
+    family.call("setDeathYear", json!({ "name": "Rose", "year": 2001 }));
+    family.undo();
+    assert!(family.archive.book.read(|state| state.death_years.is_empty()));
+    assert_eq!(births().len(), 2);
+
+    // The same answer again is not an action.
+    family.call("setBirthYear", json!({ "name": "Paul", "year": 1960 }));
+    assert_eq!(family.steps().1, Some(ActionLabel::LifeYears), "Nothing new: the redo stays");
 }

@@ -21,7 +21,6 @@ export function FolderCleanupDialog({ cleanups, t }: FolderCleanupDialogProps) {
           ruleID={pending.ruleID}
           relativeSubfolderPath={pending.relativeSubfolderPath}
           initialPreview={pending.preview}
-          fromAutoOffer={pending.fromAutoOffer}
           t={t}
           onCancel={cancel}
           onConfirm={(kinds) => void cleanups.trimSpaces(kinds)}
@@ -31,7 +30,6 @@ export function FolderCleanupDialog({ cleanups, t }: FolderCleanupDialogProps) {
       return (
         <CapitalizeFoldersDialog
           preview={pending.preview}
-          fromAutoOffer={pending.fromAutoOffer}
           t={t}
           onCancel={cancel}
           onConfirm={(syncFilenames) => void cleanups.capitalizeFolders(syncFilenames)}
@@ -41,7 +39,6 @@ export function FolderCleanupDialog({ cleanups, t }: FolderCleanupDialogProps) {
       return (
         <NumberExistingDialog
           preview={pending.preview}
-          fromAutoOffer={pending.fromAutoOffer}
           t={t}
           onCancel={cancel}
           onConfirm={() => void cleanups.numberExisting()}

@@ -54,7 +54,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `previewCapitalizeFolders` | `{ ruleID: string }`                                                                                            | `CapitalizationPreviewDTO`           |
 | `executeCapitalizeFolders` | `{ ruleID: string, syncFilenames: boolean }`                                                                    | `AppSnapshot`                        |
 | `previewNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                                    | `NumberExistingPreviewDTO`           |
-| `executeNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null }`                                                    | `AppSnapshot`                        |
+| `executeNumberExisting`    | `{ ruleID: string, relativeSubfolderPath?: string \| null, onlyCameraNames?: boolean }`                         | `AppSnapshot`                        |
 | `previewRootInbox`         | `{ ruleID: string }`                                                                                            | `RootInboxPreviewDTO`                |
 | `createSubfolder`          | `{ ruleID: string, folderName: string }`                                                                        | `AppSnapshot`                        |
 | `applyRootInboxRouting`    | `ApplyInboxRoutingPayload`                                                                                      | `AppSnapshot`                        |

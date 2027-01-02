@@ -28,7 +28,11 @@ export function PlaceResults({ search, t, onChoose }: PlaceResultsProps) {
   const { suggestions, isSearching, hasFailed, isUnknown, searchOnline } = search;
   if (suggestions.length === 0 && !isSearching && !isUnknown && !searchOnline) return null;
   return (
-    <div className="studio-place-dropdown">
+    <div
+      className="studio-place-dropdown"
+      // The field keeps the keys: leaving it would save the letters before the choice.
+      onMouseDown={(event) => event.preventDefault()}
+    >
       {suggestions.map((found) => {
         const [name, rest] = placeLines(found);
         return (

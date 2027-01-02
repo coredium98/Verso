@@ -33,7 +33,9 @@ impl Archive {
         }
         let book = Self::open(&base);
         let rule_id = book.add_folder(&root, mode).unwrap();
-        Self { base, root, book, rule_id }
+        let archive = Self { base, root, book, rule_id };
+        archive.call("updateRule", json!({ "isEnabled": true, "autoNormalizeSubfolders": true }));
+        archive
     }
 
     fn open(base: &Path) -> RuleBook {
@@ -150,7 +152,7 @@ fn an_undo_that_is_not_possible_says_why_and_can_be_tried_again() {
     let reason = "Cannot undo: b.jpg already exists in that folder.";
     assert_eq!(refused["lastError"], reason);
     assert_eq!(archive.call("setLanguage", json!({ "language": "fr" }))["lastError"],
-        "Impossible d'annuler : b.jpg existe déjà dans ce dossier.");
+        "Impossible d’annuler : b.jpg existe déjà dans ce dossier.");
     fs::remove_file(archive.root.join("Lot/b.jpg")).unwrap();
     let id = refused["recentActivity"][0]["id"].clone();
     let undone = archive.call("undoRename", json!({ "recordID": id }));
@@ -222,7 +224,7 @@ fn a_paused_subfolder_and_a_protected_library_are_left_alone() {
     archive.call("scanRuleNow", json!({}));
     archive.call("setMasterFilesLocked", json!({ "locked": true }));
     let locked = archive.call("executeNumberExisting", json!({}));
-    assert!(locked["lastError"].as_str().unwrap().contains("Master files lock"));
+    assert!(locked["lastError"].as_str().unwrap().contains("Protect Original Files"));
     assert_eq!(archive.names("Lot"), ["a.jpg", "x.txt"]);
     assert_eq!(archive.names("Photos.photoslibrary/originals"), ["a.jpg", "x.txt"]);
 }
@@ -301,7 +303,7 @@ fn a_folder_is_watched_once_and_system_folders_are_refused() {
     assert_eq!(again.as_ref(), Some(&archive.rule_id));
     let home = dirs::home_dir().unwrap();
     assert_eq!(archive.book.add_folder(&home, RuleTargetMode::Subfolders), None);
-    assert!(archive.book.snapshot().last_error.unwrap().contains("cannot be watched"));
+    assert!(archive.book.snapshot().last_error.unwrap().contains("cannot use this whole folder"));
     archive.add(&["b.jpg"]);
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names(""), ["Photos-1.jpg", "a.jpg"]);
@@ -1057,7 +1059,7 @@ fn a_restored_photo_keeps_its_name_and_a_renamed_one_is_not_lost() {
     assert!(archive.rule().protected_files("Lake").unwrap().contains("IMG_2.jpg"));
 
     let watched = host("restoreBackupTo", json!(archive.root)).unwrap_err();
-    assert_eq!(watched, "Choose a folder that Verso does not watch, outside the backup.");
+    assert_eq!(watched, "Choose a folder that is not in Verso, outside the backup.");
     host("restoreBackupTo", json!(archive.base)).unwrap();
     assert!(wait()["restored"].as_str().unwrap().ends_with("Restored Photos”: 2."));
     assert!(archive.base.join("Restored Photos/Photos/Lake/IMG_1.jpg").is_file());
@@ -1600,6 +1602,10 @@ fn reads_what_a_person_types_or_says() {
     let written = read(json!({ "dateText": "about 1962", "placeText": " grandma's ", "caption": "At the lake" }));
     assert!(written.added_captions.is_empty());
     assert_eq!((written.city, written.sublocation.as_deref()), (None, Some("grandma's")));
+    // With another place, the town of before and its position go away together.
+    assert!(!written.removes_position);
+    let moved = read(json!({ "placeText": "grandma's", "city": "" }));
+    assert!(moved.removes_position && moved.sublocation.as_deref() == Some("grandma's"));
     assert!(read(json!({ "dateText": "1962" })).added_captions.is_empty());
     // The engine refuses this text, and then changes nothing in the photo.
     assert_eq!(read(json!({ "dateText": "the ice storm" })).exif_date_string.as_deref(), Some("the ice storm"));
@@ -1708,4 +1714,41 @@ fn a_face_that_is_found_again_keeps_its_name() {
     let merged = archive.call("mergeFaces", request);
     assert_eq!((&merged[0]["name"], &merged[1]["id"]), (&json!("Rose"), &json!("c")));
     assert_eq!(merged.as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_new_folder_keeps_the_names_of_its_photos_until_the_person_asks() {
+    let archive = Archive::new(&["Chalet/IMG_0410.jpg", "Chalet/Paul au lac.jpg", "Chalet/20190714_153012.jpg"]);
+    let everything = archive.base.join("Autres");
+    write(&everything.join("été  1985/DSC00012.jpg"));
+    let id = archive.book.add_folder(&everything, RuleTargetMode::Subfolders).unwrap();
+    write(&everything.join("été  1985/DSC00013.jpg"));
+    let change = DiskChange { path: everything.clone(), includes_subfolders: true };
+    archive.book.disk_changed(&[change]);
+    assert_eq!(files::read_folder(&everything.join("été  1985")).unwrap(), ["DSC00012.jpg", "DSC00013.jpg"]);
+
+    // The ones that a person named are left alone.
+    let request = json!({ "ruleID": archive.rule_id, "onlyCameraNames": true });
+    let preview = archive.book.call("previewNumberExisting", &request).unwrap().unwrap();
+    assert_eq!(preview["totalFiles"], 2);
+    archive.call("executeNumberExisting", json!({ "onlyCameraNames": true }));
+    assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg", "Paul au lac.jpg"]);
+
+    // Asked by the person, it also works in a folder that does not number its new photos.
+    archive.book.call("executeNumberExisting", &json!({ "ruleID": id })).unwrap().unwrap();
+    assert_eq!(files::read_folder(&everything.join("été  1985")).unwrap(), ["été  1985-1.jpg", "été  1985-2.jpg"]);
+}
+
+#[test]
+fn the_names_of_a_camera_are_proposed_once_when_the_person_refuses() {
+    let archive = Archive::new(&["Chalet/IMG_0410.jpg", "Chalet/Paul au lac.jpg"]);
+    let found = || {
+        let found = archive.book.find_camera_names(&archive.rule_id, None).unwrap();
+        (serde_json::to_value(&found.samples).unwrap(), found)
+    };
+    let (samples, names) = found();
+    assert_eq!(samples, json!([{ "originalFilename": "IMG_0410.jpg", "newFilename": "Chalet-1.jpg" }]));
+    assert_eq!(names.file_paths, [archive.rule().folder("Chalet/IMG_0410.jpg").to_string_lossy()]);
+    archive.book.library.index.dismiss(&[names.dismiss_key]).unwrap();
+    assert!(found().1.file_paths.is_empty());
 }

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { FolderCleanupDialog } from "../components/FolderCleanupDialog";
 import { useAppSnapshot } from "../hooks/useAppSnapshot";
-import { useFolderCleanups } from "../hooks/useFolderCleanups";
+import { useFolderCleanups, type CleanupKind } from "../hooks/useFolderCleanups";
 import { enCatalog as t } from "../i18n/en";
 import { openArchive, type Archive } from "./archive";
 
@@ -13,8 +13,8 @@ afterEach(async () => {
   await archive?.close();
 });
 
-/** What the window does after a folder was chosen in the dialog of the system. */
-function AddedFolder({ ruleID }: { ruleID: string }) {
+/** What the menu of a folder does. */
+function FolderMenu({ ruleID }: { ruleID: string }) {
   const { snapshot, applySnapshot, notice, setNotice, reportError } = useAppSnapshot();
   const cleanups = useFolderCleanups({
     t,
@@ -23,34 +23,42 @@ function AddedFolder({ ruleID }: { ruleID: string }) {
     onNotice: setNotice,
     onError: reportError,
   });
+  const kinds: CleanupKind[] = ["trimSpaces", "capitalizeFolders", "numberExisting"];
   return (
     <>
-      <button type="button" onClick={() => void cleanups.offerAll(ruleID)}>
-        Added
-      </button>
+      {kinds.map((kind) => (
+        <button key={kind} type="button" onClick={() => void cleanups.request(kind, ruleID)}>
+          {kind}
+        </button>
+      ))}
       <p>{notice?.message}</p>
       <FolderCleanupDialog cleanups={cleanups} t={t} />
     </>
   );
 }
 
-describe("the cleanups of a folder that was just added", () => {
-  it("are offered one after the other, and each one changes nothing before the answer", async () => {
+describe("the cleanups of a folder", () => {
+  it("come one at a time when they are asked, and change nothing before the answer", async () => {
     archive = await openArchive(["chalet/ a.jpg", "chalet/ b.jpg", "chalet/c.jpg"]);
-    render(<AddedFolder ruleID={archive.ruleID} />);
-    fireEvent.click(screen.getByRole("button", { name: "Added" }));
-    await screen.findByRole("heading", { name: t.trimSpacesAutoOfferTitle });
+    render(<FolderMenu ruleID={archive.ruleID} />);
+    const choose = (kind: CleanupKind) =>
+      fireEvent.click(screen.getByRole("button", { name: kind }));
+    choose("trimSpaces");
+    await screen.findByRole("heading", { name: t.trimSpacesConfirmTitle });
     expect(await archive.names()).toContain("chalet/ a.jpg");
     fireEvent.click(screen.getByRole("button", { name: `${t.trimSpacesConfirmButton} (2)` }));
-
-    await screen.findByRole("heading", { name: t.capitalizeFoldersAutoTitle });
+    await screen.findByText("Cleaned 2 filenames.");
     const cleaned = ["chalet/a.jpg", "chalet/b.jpg", "chalet/c.jpg"];
     expect(await archive.names()).toEqual(cleaned);
-    screen.getByText("Cleaned 2 filenames.");
-    fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
+    expect(screen.queryByRole("heading")).toBeNull();
 
-    await screen.findByRole("heading", { name: t.numberExistingAutoTitle });
+    choose("capitalizeFolders");
+    await screen.findByRole("heading", { name: t.capitalizeFoldersTitle });
+    fireEvent.click(screen.getByRole("button", { name: t.cancelAction }));
     expect(await archive.names()).toEqual(cleaned);
+
+    choose("numberExisting");
+    await screen.findByRole("heading", { name: t.numberExistingTitle });
     fireEvent.click(screen.getByRole("button", { name: `${t.numberExistingConfirmButton} (3)` }));
     await screen.findByText("Numbered 3 existing files.");
     expect(await archive.names()).toEqual([1, 2, 3].map((number) => `chalet/chalet-${number}.jpg`));

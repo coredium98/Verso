@@ -97,6 +97,8 @@ function SubfolderRow({
 
   const hasCustomSettings =
     sub.customPrefix.length > 0 || sub.isPaused || sub.counterScopeOverride !== null;
+  // Off for the whole folder, the choice of a subfolder waits.
+  const isNumbered = rule.isEnabled && !sub.isPaused;
   const fullSubPath = joinDisplayPath(rule.folderPath, sub.relativePath);
 
   return (
@@ -268,13 +270,14 @@ function SubfolderRow({
         </div>
       </td>
       <td>
-        <span className="verso-stamp">{sub.nextSequencePreview}</span>
+        <span className="verso-stamp">{isNumbered ? sub.nextSequencePreview : "—"}</span>
       </td>
       <td>
         <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
           <button
             type="button"
             className="btn btn-quiet"
+            disabled={!rule.isEnabled}
             onClick={() =>
               onSaveOverride({
                 ruleID: rule.id,
@@ -285,7 +288,7 @@ function SubfolderRow({
               })
             }
           >
-            {sub.isPaused ? t.ruleDisabled : t.ruleEnabled}
+            {isNumbered ? t.ruleEnabled : t.ruleDisabled}
           </button>
           {hasCustomSettings && (
             <button

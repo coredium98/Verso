@@ -53,6 +53,8 @@ export interface FolderRuleDTO {
   autoNormalizeSubfolders?: boolean;
   knownPrefixes: string[];
   directNextSequencePreview: string;
+  /** The photos and the videos of the folder and of its subfolders. */
+  photoCount: number;
   rootInboxCount?: number;
   /** Same as in a subfolder, for the files directly inside. */
   filesKey?: string;
@@ -635,7 +637,8 @@ export type TodoKind =
   | "faces"
   | "births"
   | "suggestions"
-  | "retouches";
+  | "retouches"
+  | "cameraNames";
 
 /** A face, or a whole photo when there is no face to show. */
 export interface PortraitDTO {
@@ -675,6 +678,8 @@ export interface FolderTodoDTO {
   rotations: Array<{ degrees: number; filePaths: string[] }>;
   faded: Array<{ filePath: string; cast: string }>;
   duplicateGroups: DuplicateScanGroupDTO[];
+  /** Photos that still have the name that a camera gave, and what some of them would become. */
+  cameraNames: { filePaths: string[]; samples: SeriesRenameSampleDTO[]; dismissKey: string };
 }
 
 /** What can be wrong or missing in a photo. */
@@ -1044,7 +1049,8 @@ export type ActionLabel =
   | "removeAlbum"
   | "addToAlbum"
   | "removeFromAlbum"
-  | "stopWatching";
+  | "stopWatching"
+  | "lifeYears";
 
 /** The next step back and the next step forward. */
 export interface ActionStepsDTO {

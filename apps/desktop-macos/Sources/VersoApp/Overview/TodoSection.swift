@@ -9,6 +9,19 @@ struct TodoSection: View {
 
     var body: some View {
         Section {
+            if overview.browser.inboxCount > 0 {
+                LabeledContent(text.inboxCount(overview.browser.inboxCount)) {
+                    Button(text.sortInbox, action: actions.sortInbox)
+                }
+            }
+            if overview.needsBackup {
+                LabeledContent {
+                    Button(text.backUp, action: actions.backUp)
+                } label: {
+                    Text(text.noBackup)
+                    Text(text.noBackupNote)
+                }
+            }
             if let todo = overview.todo, !overview.allRows.isEmpty {
                 ForEach(overview.rows) { row in
                     line(row, todo)
@@ -23,16 +36,12 @@ struct TodoSection: View {
                     ProgressView().controlSize(.small)
                     Text(text.lookingAtPhotos).foregroundStyle(.secondary)
                 }
-            } else {
+            } else if overview.browser.inboxCount == 0, !overview.needsBackup {
                 Text(text.nothingToDo).foregroundStyle(.secondary)
             }
             ForEach(overview.todo?.answeredPrintedDates ?? [], content: answered)
         } header: {
             Text(text.toDo)
-        } footer: {
-            if let folders = overview.todo?.unclearFolders, !folders.isEmpty {
-                Text(text.unclearFolders(folders)).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -49,7 +58,7 @@ struct TodoSection: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title(row, todo)).fontWeight(.medium)
-                Text(detail(row, todo)).font(.callout).foregroundStyle(.secondary)
+                Text(detail(row, todo)).textStyle(.callout).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -70,6 +79,7 @@ struct TodoSection: View {
         case .births: text.births
         case .suggestions: text.suggestions
         case .retouches: text.retouches
+        case .cameraNames: text.cameraNames(row.photoCount)
         }
     }
 
@@ -86,6 +96,7 @@ struct TodoSection: View {
                 ? text.birthsMissing(todo.births.unknown.count) : text.birthsFound(todo.births.people.count)
         case .suggestions: text.suggestionsDetail(count)
         case .retouches: text.retouchesDetail(count)
+        case .cameraNames: text.cameraNamesDetail
         }
     }
 
@@ -102,10 +113,11 @@ struct TodoSection: View {
             EventRows(events: todo.events, overview: overview, text: text, quickLook: actions.quickLook)
         case .faces:
             FaceGroupRows(faces: overview.faces, editor: overview.editor, text: text, quickLook: actions.quickLook)
-            Text(text.facesStayHere).font(.callout).foregroundStyle(.secondary)
+            Text(text.facesStayHere).textStyle(.callout).foregroundStyle(.secondary)
         case .births: BirthRows(births: todo.births, overview: overview, text: text)
         case .suggestions: SuggestionRows(todo: todo, overview: overview, text: text, quickLook: actions.quickLook)
         case .retouches: RetouchRows(todo: todo, overview: overview, text: text, quickLook: actions.quickLook)
+        case .cameraNames: CameraNameRows(names: todo.cameraNames, overview: overview, text: text)
         }
     }
 
@@ -118,6 +130,27 @@ struct TodoSection: View {
             Button(text.changeAnswer) { overview.trust(folder, nil) }.controlSize(.small).disabled(overview.isBusy)
         } label: {
             Text(answer).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What the photos that still have the name of a camera would become. Nothing changes without an answer.
+private struct CameraNameRows: View {
+    let names: FolderTodo.CameraNames
+    let overview: FolderOverviewModel
+    let text: AppText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NameChanges(
+                changes: names.samples.prefix(3).map { .init(before: $0.originalFilename, after: $0.newFilename) },
+                text: text
+            )
+            HStack {
+                Button(text.renamePhotos(names.filePaths.count), action: overview.replaceCameraNames)
+                Button(text.keepTheseNames) { overview.dismiss([names.dismissKey]) }.buttonStyle(.borderless)
+            }
+            .disabled(overview.isBusy)
         }
     }
 }

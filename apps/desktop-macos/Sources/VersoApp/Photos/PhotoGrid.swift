@@ -84,7 +84,7 @@ final class PhotoGrid: NSObject, NSCollectionViewDelegate {
             section.contentInsets = .init(top: 10, leading: margin, bottom: 18, trailing: margin)
             if let self, browser.sections.count > 1 {
                 let header = NSCollectionLayoutBoundarySupplementaryItem(
-                    layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(34)),
+                    layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(34 * TextSize.shared.factor)),
                     elementKind: NSCollectionView.elementKindSectionHeader,
                     alignment: .top
                 )
@@ -239,10 +239,8 @@ final class PhotoFolderHeader: NSVisualEffectView, NSCollectionViewElement {
         super.init(frame: frame)
         material = .windowBackground
         blendingMode = .withinWindow
-        title.font = .preferredFont(forTextStyle: .headline)
         title.lineBreakMode = .byTruncatingHead
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        count.font = .preferredFont(forTextStyle: .subheadline)
         count.textColor = .secondaryLabelColor
         // The accent colour of macOS alone is too pale for a small text on white.
         button.bezelStyle = .accessoryBarAction
@@ -262,6 +260,8 @@ final class PhotoFolderHeader: NSVisualEffectView, NSCollectionViewElement {
     required init?(coder: NSCoder) { fatalError("Made in code") }
 
     func show(title: String, count: String, action: String, _ run: @escaping () -> Void) {
+        self.title.font = TextSize.shared.font(.headline)
+        self.count.font = TextSize.shared.font(.subheadline)
         self.title.stringValue = title
         self.count.stringValue = count
         button.title = action

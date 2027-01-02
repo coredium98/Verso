@@ -29,7 +29,7 @@ struct RestoreColorsSheet: View {
             busy: isSaving ? text.savingCopy : nil, text: text, action: save, close: close
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                SheetTitle(title: text.restoreColorsTitle(photo.filename), note: text.restoreColorsNote).font(.headline)
+                SheetTitle(title: text.restoreColorsTitle(photo.filename), note: text.restoreColorsNote).textStyle(.headline)
                 comparison.frame(height: 380).frame(maxWidth: .infinity)
                 Grid(alignment: .leading, verticalSpacing: 8) {
                     GridRow {
@@ -79,7 +79,7 @@ struct RestoreColorsSheet: View {
                 .accessibilityLabel(text.cast(shown.cast))
             }
             .overlay(alignment: .bottom) {
-                Text(text.cast(shown.cast)).font(.callout).padding(.horizontal, 10).padding(.vertical, 4)
+                Text(text.cast(shown.cast)).textStyle(.callout).padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.regularMaterial, in: .capsule).padding(8).accessibilityHidden(true)
             }
         } else if problem == nil {
@@ -90,7 +90,7 @@ struct RestoreColorsSheet: View {
     }
 
     private func mark(_ title: String) -> some View {
-        Text(title).font(.callout).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 3)
+        Text(title).textStyle(.callout).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 3)
             .background(.black.opacity(0.65), in: .capsule).padding(8)
     }
 

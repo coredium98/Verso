@@ -11,6 +11,7 @@ import { useDateEstimate } from "../hooks/useDateEstimate";
 import { useEventPlace } from "../hooks/useEventPlace";
 import { usePhotoSuggestions } from "../hooks/usePhotoSuggestions";
 import { usePhotoView } from "../hooks/usePhotoView";
+import { useSavesAlone } from "../hooks/useSavesAlone";
 import { useSimilarScenes } from "../hooks/useSimilarScenes";
 import { isTyping, useWindowKeyDown } from "../hooks/useWindowKeyDown";
 import { fill, grouped } from "../i18n/fill";
@@ -161,9 +162,13 @@ export function VersoStudio({
     subfolderPath,
     onError,
   );
-  const { canUndoMetadata, isSaving, showEditOutcome, runEdit, undoMetadata } = usePhotoEditOutcome(
-    { t, applyUpdatedItemsInPlace, reload, onStatusNotice, onError },
-  );
+  const { isSaving, showEditOutcome, runEdit } = usePhotoEditOutcome({
+    t,
+    applyUpdatedItemsInPlace,
+    reload,
+    onStatusNotice,
+    onError,
+  });
   const { dismissedKeys, dismiss } = useDismissals();
   const view = usePhotoView();
   const shown = useShownPhotos(
@@ -266,18 +271,33 @@ export function VersoStudio({
     selection.moveTo(next);
   };
 
-  const applyDraft = async (thenNext: boolean) => {
+  const applyDraft = async (): Promise<boolean> => {
     const { patch, typedDate, place } = draft;
-    if (!patch || selectedPaths.size === 0) return;
+    if (!patch || selectedPaths.size === 0) return false;
     const saved = new Set(selectedPaths);
     const outcome = await saveMetadata(Array.from(saved), patch, t.savedMetadataNotice);
-    if (!outcome) return;
+    if (!outcome) return false;
     if (outcome.allSaved) draft.markSaved();
     if (outcome.result.updatedCount > 0) {
       const label = [typedDate?.displayLabel, draftPlaceLabel(place)];
       void similar.lookFor(saved, patch, label.filter(Boolean).join(" · "));
     }
-    if (thenNext && outcome.allSaved && visibleItems.length > 1) selectNext(saved);
+    return outcome.allSaved;
+  };
+
+  const [isStoryOpen, setIsStoryOpen] = useState(false);
+  const isRefused = useSavesAlone(
+    selection.single ? draft.patch : null,
+    // The large view saves its own text.
+    isSaving || isStoryOpen || loupe !== null,
+    applyDraft,
+  );
+
+  /** What was typed is saved on the way. */
+  const goToNext = async () => {
+    const left = new Set(selectedPaths);
+    if (draft.patch && !isSaving && !(await applyDraft())) return;
+    selectNext(left);
   };
 
   /** Chooses the photos of a waiting text again, without the ones that left the folder. */
@@ -481,7 +501,8 @@ export function VersoStudio({
     };
     // Works from every field of the inspector, the caption included.
     if (hasModifier && event.key === "Enter") {
-      if (selectedPaths.size > 0 && draft.patch && !isSaving) run(() => void applyDraft(true));
+      if (selection.single) run(() => void goToNext());
+      else if (selectedPaths.size > 0 && draft.patch && !isSaving) run(() => void applyDraft());
       return;
     }
     if (isTyping(event)) return;
@@ -578,7 +599,10 @@ export function VersoStudio({
       onSplit={(filePath) => void splitScan(filePath)}
       onRotate={(degrees) => rotatePhotos(selectedItems, degrees)}
       onRate={(change) => rate(selectedItems, change)}
-      onApply={(thenNext) => void applyDraft(thenNext)}
+      onApply={() => void applyDraft()}
+      onNext={visibleItems.length > 1 ? () => void goToNext() : undefined}
+      isRefused={isRefused}
+      onHold={setIsStoryOpen}
       onRemoveVoice={(filePath, voicePath) => void files.removeVoice(filePath, voicePath)}
       onVoiceLost={() => void runCommand("getSnapshot", {})}
       onNotice={onStatusNotice}
@@ -623,16 +647,6 @@ export function VersoStudio({
 
           <div className="studio-toolbar-right">
             <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
-            {canUndoMetadata && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                disabled={isSaving}
-                onClick={() => void undoMetadata()}
-              >
-                ↩ {t.studioUndoMetadataButton}
-              </button>
-            )}
             {!album && (hasActiveSearch || filter !== "all") && (
               <button
                 type="button"

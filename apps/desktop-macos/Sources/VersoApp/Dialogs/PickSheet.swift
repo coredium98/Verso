@@ -59,7 +59,7 @@ struct PickSheet: View {
             canConfirm: chosen != nil, text: text, action: confirm, close: close
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                SheetTitle(title: question.title).font(.headline)
+                SheetTitle(title: question.title).textStyle(.headline)
                 TextField(question.prompt, text: $words)
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()

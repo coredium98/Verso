@@ -25,6 +25,7 @@ pub use text::{
 };
 
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,6 +109,22 @@ pub fn classify_media(filename: &str) -> MediaKind {
     }
 }
 
+/// What cameras, phones and scanners write before the number of a photo.
+const CAMERA_WORDS: [&str; 24] = [
+    "img", "dsc", "dscn", "dscf", "dscart", "dcim", "pxl", "mvi", "mov", "vid", "gopr", "dji", "sam", "cimg", "pict",
+    "pic", "kif", "hpim", "imgp", "image", "photo", "scan", "numérisation", "p",
+];
+
+/// A name that nobody chose, such as `IMG_0412.jpg`, `20190714_153012.jpg` or `Scan 3.tif`.
+pub fn is_camera_name(filename: &str) -> bool {
+    let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
+    let stem = stem.nfc().collect::<String>().to_lowercase();
+    let digits = stem.chars().filter(char::is_ascii_digit).count();
+    let mut words = stem.split(|letter: char| !letter.is_alphabetic()).filter(|word| !word.is_empty()).peekable();
+    // Without a word, only a whole date and time: a person can name a photo `1985`.
+    digits > 0 && (words.peek().is_some() || digits >= 8) && words.all(|word| CAMERA_WORDS.contains(&word))
+}
+
 pub fn is_camera_raw(filename: &str) -> bool {
     has_extension(filename, CAMERA_RAW_EXTENSIONS)
 }
@@ -129,4 +146,20 @@ pub fn is_hidden_or_temp(filename: &str) -> bool {
         || filename.eq_ignore_ascii_case("thumbs.db")
         || filename.eq_ignore_ascii_case("desktop.ini")
         || is_unfinished(filename)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_the_names_that_nobody_chose() {
+        let camera = [
+            "IMG_0412.jpg", "DSC00012.JPG", "20190714_153012.jpg", "Scan 3.tif", "PXL_20230101_120000123.jpg",
+            "P1010001.RW2", "Nume\u{301}risation 4.jpg",
+        ];
+        camera.iter().for_each(|name| assert!(is_camera_name(name), "{name}"));
+        let person = ["1985.jpg", "1985-07.jpg", "Paul 3.jpg", "Scan de Paul 2.jpg", "Image.jpg", "Été 1985-2.jpg"];
+        person.iter().for_each(|name| assert!(!is_camera_name(name), "{name}"));
+    }
 }

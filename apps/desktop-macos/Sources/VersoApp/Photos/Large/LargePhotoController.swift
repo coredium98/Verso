@@ -56,7 +56,7 @@ final class LargePhotoController: NSViewController {
 
     override func loadView() {
         let root = NSView()
-        let legend = NSHostingView(rootView: PhotoLegend(browser: browser, model: model, state: state))
+        let legend = NSHostingView(rootView: PhotoLegend(browser: browser, model: model, state: state).readable())
         for part in [stage, legend] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
@@ -283,7 +283,7 @@ private struct PhotoLegend: View {
                 VStack(spacing: 3) {
                     if !caption.isEmpty { Text(caption).lineLimit(4) }
                     if !facts.isEmpty {
-                        Text(facts.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                        Text(facts.joined(separator: " · ")).textStyle(.callout).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
                 .multilineTextAlignment(.center)

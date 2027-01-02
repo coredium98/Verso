@@ -233,6 +233,30 @@ fn added_texts_follow_the_caption_of_the_photo_once() {
 }
 
 #[test]
+fn another_date_takes_away_the_note_of_the_previous_one() {
+    let space = Workspace::new();
+    let path = space.photo("a.jpg");
+    let date = |exif: &str, note: Option<&str>| MediaMetadataPatch {
+        exif_date_string: Some(exif.to_string()),
+        added_captions: note.iter().map(|text| text.to_string()).collect(),
+        ..Default::default()
+    };
+    let read = || space.text(&path, "XMP-dc:Description-x-default");
+    space.apply(&path, caption("Au lac en été 1974."), "1");
+    space.apply(&path, date("1974:07:01 12:00:00", Some("Été 1974")), "2");
+    assert_eq!(read().as_deref(), Some("Au lac en été 1974.\nÉté 1974"));
+    space.apply(&path, date("1962:01:01 12:00:00", Some("Vers 1962")), "3");
+    assert_eq!(read().as_deref(), Some("Au lac en été 1974.\nVers 1962"));
+    space.apply(&path, date("1962:05:12 12:00:00", None), "4");
+    assert_eq!(read().as_deref(), Some("Au lac en été 1974."));
+    assert_success(&space.engine.undo_latest(|_| false));
+    assert_eq!(read().as_deref(), Some("Au lac en été 1974.\nVers 1962"));
+    let impossible = MetadataEdit { path: path.clone(), patch: date("1978:13:45 12:00:00", None) };
+    let refused = space.engine.apply(&[impossible], "5");
+    assert!(refused[0].error.is_some());
+}
+
+#[test]
 fn undo_goes_back_several_actions_and_survives_a_restart() {
     let space = Workspace::new();
     let path = space.photo("a.jpg");

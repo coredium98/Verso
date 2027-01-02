@@ -20,6 +20,8 @@ final class DateReader {
             case .reading, .unreadable: false
             }
         }
+
+        var date: TypedDate? { if case let .date(date) = self { date } else { nil } }
     }
 
     private(set) var answer = Answer.nothing
@@ -39,10 +41,17 @@ final class DateReader {
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return answer = .nothing }
         answer = .reading
         reading = Task {
-            let dates: [TypedDate?]? = try? await folders.ask("readDates", ["texts": [text]])
+            let date = await understand(text)
             guard !Task.isCancelled else { return }
-            answer = dates?.first.flatMap { $0 }.map(Answer.date) ?? .unreadable
+            answer = date.map(Answer.date) ?? .unreadable
         }
+    }
+
+    /// Nothing for a date that Verso cannot read.
+    func understand(_ text: String) async -> TypedDate? {
+        if case let .date(date) = answer, text == self.text { return date }
+        let dates: [TypedDate?]? = try? await folders.ask("readDates", ["texts": [text]])
+        return dates?.first.flatMap { $0 }
     }
 }
 

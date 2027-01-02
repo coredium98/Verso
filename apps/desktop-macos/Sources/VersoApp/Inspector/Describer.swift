@@ -81,7 +81,7 @@ struct DescriberDownload: View {
             ProgressView(value: Double(status.downloadedBytes), total: Double(max(status.sizeBytes, 1)))
                 .accessibilityLabel(text.photoDescriptions)
             Text(text.downloadProgress(status.downloadedBytes, of: status.sizeBytes))
-                .font(.callout)
+                .textStyle(.callout)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
@@ -167,7 +167,7 @@ struct DescriptionRow: View {
                         if status.isInstalled { inspector.describe() } else { isAskingToDownload = true }
                     }
                     if let note = inspector.description == .nothing ? text.nothingToDescribe : describer.problem {
-                        Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(note).textStyle(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -176,7 +176,7 @@ struct DescriptionRow: View {
 
     private func choices(_ caption: String, _ completed: String?) -> [Proposal.Choice] {
         if inspector.typedCaption.isEmpty {
-            return [.init(title: text.insert) { inspector.useDescription(caption) }]
+            return [.init(title: text.useCaption) { inspector.useDescription(caption) }]
         }
         let replace = Proposal.Choice(title: text.replaceCaption) { inspector.useDescription(caption) }
         guard let completed else { return [replace] }

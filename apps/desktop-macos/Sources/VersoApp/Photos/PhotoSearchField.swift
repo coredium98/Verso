@@ -18,6 +18,7 @@ final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
         let item = NSSearchToolbarItem(itemIdentifier: identifier)
         item.label = text.search
         item.preferredWidthForSearchField = 220
+        item.visibilityPriority = .high
         let field = item.searchField
         field.placeholderString = text.search
         field.delegate = self
@@ -37,7 +38,10 @@ final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
 
     func controlTextDidChange(_ notification: Notification) {
         guard let field = notification.object as? NSSearchField else { return }
-        if findsSubfolders { organize.search = field.stringValue } else { browser.look(for: field.stringValue) }
+        if findsSubfolders { return organize.search = field.stringValue }
+        browser.look(for: field.stringValue)
+        // The overview describes the photos: what is searched is among them.
+        if windowController.model.screen == .overview, browser.search.isActive { windowController.selectTab(.studio) }
     }
 }
 
@@ -50,8 +54,10 @@ extension PhotoSearchField: NSTextSuggestionsDelegate {
         provideUpdatedSuggestions respond: @escaping (NSSuggestionItemResponse<SearchSuggestion>) -> Void
     ) {
         let text = textField.stringValue
-        Task {
-            let found = findsSubfolders || text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : await browser.suggestions(for: text)
+        let hasNone = findsSubfolders || text.trimmingCharacters(in: .whitespaces).isEmpty
+        // The answer can come after the window is gone.
+        Task { [browser] in
+            let found = hasNone ? [] : await browser.suggestions(for: text)
             guard textField.stringValue == text else { return }
             respond(NSSuggestionItemResponse(items: found.map { suggestion in
                 var item = NSSuggestionItem(representedValue: suggestion, title: suggestion.label)
@@ -68,6 +74,7 @@ extension PhotoSearchField: NSTextSuggestionsDelegate {
     ) -> String? { nil }
 
     func textField(_ textField: NSTextField, didSelect item: NSSuggestionItem<SearchSuggestion>) {
+        if windowController.model.screen == .overview { windowController.selectTab(.studio) }
         browser.add(item.representedValue.token)
         textField.stringValue = ""
     }

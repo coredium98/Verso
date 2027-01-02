@@ -1,5 +1,6 @@
 //! What a folder asks from the person, in one list: the rows, and all that their tools need.
 
+use super::previews::{rename_samples, RenameSample};
 use super::contacts::{BirthYears, BirthYearsRequest};
 use super::RuleBook;
 use crate::metadata::MediaMetadataDTO;
@@ -28,10 +29,11 @@ pub enum TodoKind {
     Births,
     Suggestions,
     Retouches,
+    CameraNames,
 }
 
 impl TodoKind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::ImpossibleDate,
         Self::PrintedDates,
         Self::KeyPhotos,
@@ -40,6 +42,7 @@ impl TodoKind {
         Self::Births,
         Self::Suggestions,
         Self::Retouches,
+        Self::CameraNames,
     ];
 
     /// What misleads comes first, then the answers that serve many photos, then what can wait.
@@ -49,6 +52,7 @@ impl TodoKind {
             Self::PrintedDates | Self::KeyPhotos | Self::SameEvents | Self::Faces | Self::Births => 2,
             Self::Suggestions => 3,
             Self::Retouches => 4,
+            Self::CameraNames => 5,
         }
     }
 }
@@ -100,6 +104,15 @@ pub struct FadedPhoto {
     pub cast: String,
 }
 
+/// Photos that still have the name that a camera gave, and what some of them would become.
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraNames {
+    pub file_paths: Vec<String>,
+    pub samples: Vec<RenameSample>,
+    pub dismiss_key: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct FolderTodo {
@@ -121,6 +134,7 @@ pub(super) struct FolderTodo {
     rotations: Vec<RotationGroup>,
     faded: Vec<FadedPhoto>,
     duplicate_groups: Vec<DuplicateGroup>,
+    camera_names: CameraNames,
 }
 
 /// At the same level, the row that serves the most photos comes first.
@@ -252,11 +266,31 @@ impl RuleBook {
             rotations: rotations_of(&photos, &scans.insights),
             faded: faded_of(&photos, &scans.insights),
             duplicate_groups: scans.duplicate_groups,
+            camera_names: self.find_camera_names(&rule_id, subfolder.as_deref())?,
         };
         let impossible = photos.iter().filter(|photo| date_problem(photo, &lives).is_some());
         let rows = todo.photos_of_rows(&photos, impossible.map(|photo| &photo.file_path).collect());
         todo.rows = rows_to_show(rows, &kept);
         Ok(todo)
+    }
+
+    /// Nothing for a folder where the person wants to keep them.
+    pub(super) fn find_camera_names(&self, rule_id: &str, subfolder: Option<&str>) -> Result<CameraNames, String> {
+        let Some(rule) = self.rule(rule_id) else { return Ok(CameraNames::default()) };
+        let dismiss_key = format!("camera_names:{}", rule.folder(subfolder.unwrap_or_default()).display());
+        if self.library.index.dismissed()?.contains(&dismiss_key) {
+            return Ok(CameraNames::default());
+        }
+        let plans = self.plan_numbers(&rule, subfolder, true);
+        let paths = plans.iter().flat_map(|plan| {
+            let folder = rule.folder(&plan.relative);
+            plan.items.iter().map(move |item| folder.join(&item.original_filename).to_string_lossy().to_string())
+        });
+        Ok(CameraNames {
+            file_paths: paths.collect(),
+            samples: rename_samples(plans.iter().flat_map(|plan| &plan.items)),
+            dismiss_key,
+        })
     }
 }
 
@@ -315,6 +349,7 @@ impl FolderTodo {
             (TodoKind::Births, RowPhotos::of(of_births.map(|photo| &photo.file_path)).with_picture(portrait)),
             (TodoKind::Suggestions, RowPhotos::of(suggested)),
             (TodoKind::Retouches, RowPhotos::of(retouched)),
+            (TodoKind::CameraNames, RowPhotos::of(&self.camera_names.file_paths)),
         ])
     }
 }
@@ -355,8 +390,11 @@ mod tests {
             (Births, 3),
             (Suggestions, 300),
             (Retouches, 500),
+            (CameraNames, 900),
         ];
-        let rows = [ImpossibleDate, SameEvents, KeyPhotos, Faces, PrintedDates, Births, Suggestions, Retouches];
+        let rows = [
+            ImpossibleDate, SameEvents, KeyPhotos, Faces, PrintedDates, Births, Suggestions, Retouches, CameraNames,
+        ];
         assert_eq!(order(&counts, &[]), rows);
         assert_eq!(order(&[(Faces, 0)], &[]), []);
     }

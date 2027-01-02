@@ -11,6 +11,7 @@ struct OverviewActions {
     let grantAccess: () -> Void
     let sortInbox: () -> Void
     let merge: ([CopiesToMerge]) async -> Void
+    let backUp: () -> Void
 }
 
 /// What a folder holds: who, when, where, and what is still missing.
@@ -51,17 +52,10 @@ struct OverviewView: View {
 
     private func page(_ summary: FolderSummary) -> some View {
         Form {
-            if browser.inboxCount > 0 {
-                Section {
-                    LabeledContent(text.inboxCount(browser.inboxCount)) {
-                        Button(text.sortInbox, action: actions.sortInbox)
-                    }
-                }
-            }
+            TodoSection(overview: overview, text: text, actions: actions)
             FiguresSection(summary: summary, isReading: browser.isReadingDetails, text: text, open: actions.open) {
                 Button(text.makeBook, action: actions.makeBook).disabled(!browser.hasLocalPhotos)
             }
-            TodoSection(overview: overview, text: text, actions: actions)
             PeopleSection(people: summary.people, overview: overview, text: text, open: actions.open)
             DatesSection(summary: summary, text: text, open: actions.open)
             PlacesSection(places: summary.places, text: text, open: actions.open)
@@ -72,7 +66,7 @@ struct OverviewView: View {
                         .id(summary.map.map(\.id))
                         .padding(.vertical, 4)
                     HStack {
-                        Text(text.mapNote).font(.callout).foregroundStyle(.secondary)
+                        Text(text.mapNote).textStyle(.callout).foregroundStyle(.secondary)
                         Spacer()
                         Button(text.enlargeMap) { overview.sheet = .map }
                     }
@@ -82,11 +76,11 @@ struct OverviewView: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let notice = model.notice {
-                Text(notice)
-                    .font(.callout)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, minHeight: 28)
+            if model.notice != nil {
+                NoticeText(model: model)
+                    .textStyle(.callout)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 28)
                     .background(.bar)
                     .overlay(alignment: .top) { Divider() }
             }
@@ -115,7 +109,7 @@ private struct FiguresSection<Tool: View>: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.figures)
-                    Text(extent).font(.callout).fontWeight(.regular).foregroundStyle(.secondary)
+                    Text(extent).textStyle(.callout).fontWeight(.regular).foregroundStyle(.secondary)
                 }
                 Spacer()
                 tool
@@ -139,13 +133,13 @@ private struct FiguresSection<Tool: View>: View {
         return Button { open(.gap(gap)) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(text.figure(gap)).foregroundStyle(.secondary)
-                Text(percent).font(.title2).fontWeight(.semibold).monospacedDigit()
+                Text(percent).textStyle(.title2).fontWeight(.semibold).monospacedDigit()
                 ProgressView(value: share).accessibilityHidden(true)
                 HStack(spacing: 2) {
                     Text(isReading ? " " : text.missing(missing))
                     if !isReading, missing > 0 { Image(symbol: .chevronRight).imageScale(.small) }
                 }
-                .font(.callout)
+                .textStyle(.callout)
                 .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -204,7 +198,7 @@ private struct PeopleSection: View {
                 .frame(width: Self.side, height: Self.side)
                 .clipShape(.circle)
                 Text(person.name).lineLimit(1)
-                Text(text.photoCount(person.photoCount)).font(.callout).foregroundStyle(.secondary)
+                Text(text.photoCount(person.photoCount)).textStyle(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
@@ -287,7 +281,7 @@ private struct DatesSection: View {
         .opacity(pointed == nil || isPointed ? 1 : 0.5)
         .annotation(position: .top, spacing: 2) {
             if isPointed || periods.count <= 12 {
-                Text(label).font(.caption).foregroundStyle(.secondary).fixedSize()
+                Text(label).textStyle(.caption1).foregroundStyle(.secondary).fixedSize()
             }
         }
         .accessibilityLabel(name(period))
@@ -419,10 +413,10 @@ private struct DuplicatesSection: View {
                 HStack {
                     Text(photo.filename).lineLimit(1).truncationMode(.middle)
                     if photo.isRecommendedMaster {
-                        Label(text.bestOriginal, symbol: .checkmarkCircleFill).font(.callout).foregroundStyle(.secondary)
+                        Label(text.bestOriginal, symbol: .checkmarkCircleFill).textStyle(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Text(text.details(of: photo)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(text.details(of: photo)).textStyle(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button(text.revealInFinder) { actions.reveal(photo.filePath) }.controlSize(.small)
