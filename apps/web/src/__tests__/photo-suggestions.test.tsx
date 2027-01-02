@@ -83,7 +83,10 @@ describe("the suggestions of the panel", () => {
     expect((await archive.photo(`${folder}/${second}.jpg`)).captureDateRaw ?? null).toBeNull();
 
     // Clicking the 1-click propagation button writes the verified date, and only it, to the second
-    fireEvent.click(screen.getByTestId("similar-scene-apply-btn"));
+    // The photo is written a little before the interface is ready for the next change.
+    const apply = screen.getByTestId<HTMLButtonElement>("similar-scene-apply-btn");
+    await waitFor(() => expect(apply.disabled).toBe(false));
+    fireEvent.click(apply);
     await waitFor(async () =>
       expect((await archive.photo(`${folder}/${second}.jpg`)).captureDateRaw).toBe(christmas),
     );

@@ -320,6 +320,14 @@ export interface TranslationCatalog {
   languageLabel: string;
   menuBarIconLabel: string;
   launchAtLoginLabel: string;
+  introductionWelcome: string;
+  introductionNews: string;
+  introductionContinue: string;
+  introductionBack: string;
+  introductionLater: string;
+  introductionDone: string;
+  introductionChooseFolder: string;
+  introductionPage: string;
   settingsUpdatesSection: string;
   settingsLocalPrivacyNote: string;
   settingsCheckUpdatesButton: string;

@@ -5,7 +5,12 @@ import { DialogError } from "./DialogError";
 import { useEffect, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { TranslationCatalog } from "../i18n/types";
-import type { PreferencesDTO, UILanguage, VersoIndexStatsDTO } from "../types/domain";
+import type {
+  IntroductionKind,
+  PreferencesDTO,
+  UILanguage,
+  VersoIndexStatsDTO,
+} from "../types/domain";
 import { APP_VERSION, type UpdateCheckResult } from "../utils/updateChecker";
 import { BackupSettings } from "./BackupSettings";
 import { ContactSettings } from "./ContactSettings";
@@ -51,6 +56,7 @@ interface SettingsModalProps {
   onToggleLaunchAtLogin: (enabled: boolean) => void;
   onContactsChanged: () => void;
   onCheckUpdatesNow: () => void;
+  onShowIntroduction: (page: IntroductionKind) => void;
   onClose: () => void;
 }
 
@@ -68,6 +74,7 @@ export function SettingsModal({
   onToggleLaunchAtLogin,
   onContactsChanged,
   onCheckUpdatesNow,
+  onShowIntroduction,
   onClose,
 }: SettingsModalProps) {
   const [aiStats, setAiStats] = useState<VersoIndexStatsDTO | null>(null);
@@ -446,6 +453,23 @@ export function SettingsModal({
                 )}
               </div>
             )}
+
+            <div className="settings-row settings-introductions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onShowIntroduction("news")}
+              >
+                {t.introductionNews}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onShowIntroduction("welcome")}
+              >
+                {t.introductionWelcome}
+              </button>
+            </div>
 
             <div className="settings-row">
               <span className="settings-row-label">{t.settingsAutoCheckLabel}</span>

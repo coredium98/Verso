@@ -34,7 +34,8 @@ export type SfIconName =
   | "heart.fill"
   | "star.fill"
   | "checkmark"
-  | "crop";
+  | "crop"
+  | "lock";
 
 export function SfIcon({
   name,
@@ -175,6 +176,13 @@ export function SfIcon({
       return (
         <svg {...common}>
           <path d="M7.5 5l5 5-5 5" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg {...common}>
+          <rect x="4" y="9" width="12" height="8" rx="2" />
+          <path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" />
         </svg>
       );
     case "pencil":

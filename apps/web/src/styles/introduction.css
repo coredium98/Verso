@@ -1,0 +1,106 @@
+/* The welcome and the news */
+.modal-sheet.introduction {
+  width: min(560px, 92vw);
+  max-width: 560px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 32px 36px 20px;
+}
+
+.introduction-pages {
+  display: grid;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.introduction-pages section {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+
+.introduction-pages section[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.introduction-pages h2 {
+  margin: 8px 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.introduction-note {
+  margin: 0;
+  font-size: 15px;
+  color: var(--color-text-secondary);
+}
+
+.introduction-pages ul {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.introduction-pages li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.introduction-pages li svg {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
+
+.introduction-pages li strong {
+  font-size: 15px;
+}
+
+.introduction-pages li p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+.introduction-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.introduction-buttons > :last-child {
+  display: flex;
+  gap: 8px;
+}
+
+.introduction-buttons .btn {
+  height: 32px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+.introduction-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.introduction-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--color-text-secondary);
+  opacity: 0.35;
+}
+
+.introduction-dots .is-current {
+  background-color: var(--color-text-primary);
+  opacity: 1;
+}

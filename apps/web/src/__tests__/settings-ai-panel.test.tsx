@@ -31,6 +31,7 @@ async function openSettings() {
       onToggleShowMenuBarExtra={() => {}}
       onToggleLaunchAtLogin={() => {}}
       onContactsChanged={() => {}}
+      onShowIntroduction={() => {}}
       onCheckUpdatesNow={() => {}}
       onClose={() => {}}
     />,

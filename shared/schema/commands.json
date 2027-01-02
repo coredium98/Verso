@@ -96,6 +96,8 @@
     "frameCrop",
     "reviewAnswers",
     "mergeFaces",
+    "getIntroduction",
+    "introductionSeen",
     "readRelease",
     "setBackupOptions",
     "findLostPhotos",

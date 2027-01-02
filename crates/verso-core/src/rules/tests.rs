@@ -1827,3 +1827,24 @@ fn the_names_of_a_camera_are_proposed_once_when_the_person_refuses() {
     archive.book.library.index.dismiss(&[names.dismiss_key]).unwrap();
     assert!(found().1.file_paths.is_empty());
 }
+
+#[test]
+fn the_welcome_comes_once_and_the_news_only_after_an_update() {
+    let archive = Archive::new(&["Lake/Lake-1.jpg"]);
+    let new = Archive::open(&archive.base.join("New computer"));
+    let ask = |book: &RuleBook, payload: Value| book.call("getIntroduction", &payload).unwrap().unwrap();
+    let call = |book: &RuleBook| book.call("introductionSeen", &json!({})).unwrap().unwrap();
+
+    // Someone who has never used Verso.
+    assert_eq!(ask(&new, json!({}))["kind"], "welcome");
+    call(&new);
+    assert_eq!(ask(&new, json!({})), Value::Null);
+    // It stays in the Help menu, with the news.
+    assert_eq!(ask(&new, json!({ "page": "welcome" }))["kind"], "welcome");
+    assert_eq!(ask(&new, json!({ "page": "news" }))["kind"], "news");
+
+    // Someone whose folders are already there only reads what changed, once.
+    assert_eq!(ask(&archive.book, json!({}))["kind"], "news");
+    call(&archive.book);
+    assert_eq!(ask(&Archive::open(&archive.base), json!({})), Value::Null);
+}

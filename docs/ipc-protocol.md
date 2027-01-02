@@ -76,6 +76,8 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `findEventPlace`           | `{ filePaths: string[] }`                                                                                       | `EventPlaceDTO \| null`              |
 | `findSharedDetails`        | `{ groups: string[][] }`                                                                                        | `SharedDetailsDTO[]`                 |
 | `readDates`                | `{ texts: string[] }`                                                                                           | `(TypedDateDTO \| null)[]`           |
+| `getIntroduction`          | `{ page?: "welcome" \| "news" }`: without it, what the person has not seen yet                                  | `IntroductionDTO \| null`            |
+| `introductionSeen`         | `{}`                                                                                                            | `AppSnapshot`                        |
 | `getDrafts`                | `{}`                                                                                                            | `TypedDraftDTO[]`                    |
 | `saveDraft`                | `TypedDraftDTO`: without any field, the text is forgotten                                                       | `null`                               |
 | `findKnownPlaces`          | `{ text: string }`                                                                                              | `PlaceSuggestionDTO[]`               |

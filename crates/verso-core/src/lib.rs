@@ -10,6 +10,7 @@ pub mod describer;
 mod dictation;
 pub mod duplicates;
 pub mod grouping;
+mod introduction;
 pub mod inventory_export;
 pub mod local_faces;
 pub mod release;
