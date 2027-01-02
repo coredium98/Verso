@@ -64,7 +64,10 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
 
     // Nothing else to click: the choice is the answer.
     const saved = { captureDateRaw: expect.stringMatching(/^1978:07/), city: "Montréal" };
-    await waitFor(async () => expect(await archive.photo("1978/001.jpg")).toMatchObject(saved));
+    await waitFor(async () => {
+      expect(errors).toEqual([]);
+      expect(await archive.photo("1978/001.jpg")).toMatchObject(saved);
+    });
 
     fireEvent.click(screen.getByTestId("studio-next-btn"));
     // The next photo can take the same date and place.

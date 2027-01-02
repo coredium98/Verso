@@ -323,6 +323,9 @@ final class PhotoBrowser {
         if isLarge, shown.isEmpty { enlarge(false) }
     }
 
+    /// The chosen photos, also the ones that the list does not show yet.
+    var chosen: Set<String> { awaited.isEmpty ? selection : awaited }
+
     func selectAll() { select(Set(shownPaths)) }
 
     /// Like `select`, for photos that the list may not know yet.

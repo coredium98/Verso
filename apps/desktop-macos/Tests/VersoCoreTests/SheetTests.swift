@@ -83,6 +83,18 @@ struct SheetTests {
 
             controller.undo()
             try await until { stars("Rose.jpg") ?? 0 == 0 && controller.steps.redo != nil }
+            // The list shows the old name, and is read once more before the photo is chosen under it.
+            var isQuick = false
+            let quickly = browser.changes.add { _ in
+                guard !isQuick, archive.names == ["a.jpg", "b.jpg"] else { return }
+                isQuick = true
+                browser.reload()
+                controller.redo()
+            }
+            controller.undo()
+            try await until { isQuick && controller.steps.redo == .details }
+            quickly.cancel()
+            try await until { browser.selectedPhotos.map(\.filename) == ["Rose.jpg"] }
             controller.undo()
             try await until { archive.names == ["a.jpg", "b.jpg"] && controller.steps.undo == nil }
             controller.redo()

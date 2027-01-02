@@ -109,6 +109,8 @@ final class PhotoDrafts {
     @ObservationIgnored private var unsent: [Draft] = []
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var readings = 0
+    /// How many times the person changed a text.
+    @ObservationIgnored private var edits = 0
 
     init(folders: WatchedFolders) {
         self.folders = folders
@@ -132,6 +134,7 @@ final class PhotoDrafts {
         if !fields.isEmpty { all.append(draft) }
         unsent.removeAll { Self.isSame($0.filePaths, paths) }
         unsent.append(draft)
+        edits += 1
         send()
         changes.send(())
     }
@@ -156,9 +159,10 @@ final class PhotoDrafts {
         let reading = readings
         while true {
             await sending?.value
+            let known = edits
             let kept: [Draft]? = try? await folders.ask("getDrafts", [String: String]())
             // The person typed in the meantime: this answer is already old.
-            if sending != nil { continue }
+            if sending != nil || known != edits { continue }
             // A later reading knows the latest names, even when its answer comes first.
             guard reading == readings, let kept, kept != all else { return }
             all = kept

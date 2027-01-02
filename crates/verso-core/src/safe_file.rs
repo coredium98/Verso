@@ -47,6 +47,42 @@ pub fn is_held_by_a_writer(_path: &Path) -> bool {
     false
 }
 
+/// Windows refuses to move or replace a file while another program reads it, such as an antivirus
+/// or the Explorer. They let it go in a moment.
+#[cfg(windows)]
+fn once_released<T>(file: &Path, act: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
+    const LONGEST_WAIT: Duration = Duration::from_secs(2);
+    let start = std::time::Instant::now();
+    loop {
+        let done = act();
+        let code = done.as_ref().err().and_then(io::Error::raw_os_error).map(|code| code as u32);
+        let is_refused = code == Some(ERROR_SHARING_VIOLATION.0) || code == Some(ERROR_ACCESS_DENIED.0);
+        if !is_refused || start.elapsed() > LONGEST_WAIT {
+            return done;
+        }
+        // A folder that forbids the change would refuse it again.
+        if code == Some(ERROR_ACCESS_DENIED.0) && !is_open_elsewhere(file) {
+            return act();
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[cfg(windows)]
+fn is_open_elsewhere(file: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
+    let opened = File::options().read(true).share_mode(0).open(file);
+    opened.is_err_and(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION.0 as i32))
+}
+
+/// Other systems move a file at any time.
+#[cfg(not(windows))]
+fn once_released<T>(_file: &Path, act: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    act()
+}
+
 /// True when a relative path, once joined to a folder, cannot leave that folder.
 pub fn stays_inside(relative: &str) -> bool {
     let mut parts = Path::new(relative).components().peekable();
@@ -86,7 +122,7 @@ pub fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
         return rename_to_free_name(from, to);
     }
     let hop = temporary_sibling(from);
-    fs::rename(from, &hop)?;
+    once_released(from, || fs::rename(from, &hop))?;
     // Once the file has left, a file that is still there is another one.
     rename_to_free_name(&hop, to).map_err(|error| match fs::rename(&hop, from) {
         Ok(()) => error,
@@ -99,7 +135,7 @@ fn rename_to_free_name(from: &Path, to: &Path) -> io::Result<()> {
     if to.symlink_metadata().is_ok() {
         return Err(io::Error::new(io::ErrorKind::AlreadyExists, "this name is already used"));
     }
-    match rename_exclusively(from, to) {
+    match once_released(from, || rename_exclusively(from, to)) {
         // Some network disks cannot do it in one step.
         Err(error) if error.kind() == io::ErrorKind::Unsupported => fs::rename(from, to),
         renamed => renamed,
@@ -242,8 +278,8 @@ impl TemporaryFile {
 
     /// Flushes the file to disk, then puts it in place of `target`.
     pub fn replace(mut self, target: &Path) -> io::Result<()> {
-        File::options().write(true).open(&self.path)?.sync_all()?;
-        fs::rename(&self.path, target)?;
+        once_released(&self.path, || File::options().write(true).open(&self.path))?.sync_all()?;
+        once_released(target, || fs::rename(&self.path, target))?;
         self.kept = true;
         Ok(())
     }
@@ -346,6 +382,31 @@ mod tests {
         assert!(rename_without_replacing(&dir.join("absent.jpg"), &dir.join("Absent.jpg")).is_err());
         assert_eq!(free_path(&dir, "b", "jpg"), dir.join("b (2).jpg"));
         assert_eq!(fs::read(dir.join("b.jpg")).unwrap(), b"b");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Another program reads the photo, without letting anyone move it, and closes it a moment later.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_another_program_reads_is_changed_once_it_is_closed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        let dir = temporary_sibling(&std::env::temp_dir().join("held"));
+        let (photo, renamed) = (dir.join("a.jpg"), dir.join("b.jpg"));
+        write_atomically(&photo, b"one").unwrap();
+        let hold = |path: &Path| {
+            let reader = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(path).unwrap();
+            assert!(fs::rename(path, dir.join("moved.jpg")).is_err());
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                drop(reader);
+            })
+        };
+        hold(&photo);
+        write_atomically(&photo, b"two").unwrap();
+        hold(&photo);
+        rename_without_replacing(&photo, &renamed).unwrap();
+        assert_eq!(fs::read(&renamed).unwrap(), b"two");
         fs::remove_dir_all(&dir).unwrap();
     }
 

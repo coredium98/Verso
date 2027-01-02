@@ -32,6 +32,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private(set) lazy var organize = makeOrganize()
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     private var noticeEnd: Task<Void, Never>?
+    /// The latest undo or redo.
+    private var replaying: Task<Void, Never>?
     private lazy var toolbar = WindowToolbar(windowController: self)
     private var stopObserving: [@MainActor () -> Void] = []
     /// The settings hold the backup.
@@ -607,10 +609,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     /// Undoes the last action, whatever it changed.
     func undo() {
-        Task {
+        afterReplay { [self] in
             // The chosen photos stay chosen under the name that comes back.
             let last = library.map { $0.recentActivity.prefix($0.undoableCount) } ?? []
-            let chosen = last.filter { browser.selection.contains($0.destinationPath) }.map(\.originalPath)
+            let chosen = last.filter { browser.chosen.contains($0.destinationPath) }.map(\.originalPath)
             await replay(nothing: model.text.nothingToUndo, done: model.text.undone, count: model.text.undone) {
                 (try await daemon.undoLatestAction(), { _ in chosen })
             }
@@ -619,14 +621,22 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     /// Does again what was undone last.
     func redo() {
-        Task {
-            let selection = browser.selection
+        afterReplay { [self] in
+            let selection = browser.chosen
             await replay(nothing: model.text.nothingToRedo, done: model.text.redone, count: model.text.redone) {
                 (try await daemon.redoLatestAction(), { library in
                     let last = library.recentActivity.prefix(library.undoableCount)
                     return last.filter { selection.contains($0.originalPath) }.map(\.destinationPath)
                 })
             }
+        }
+    }
+
+    /// One at a time: someone who presses ⌘Z and ⇧⌘Z quickly keeps the same photos chosen.
+    private func afterReplay(_ action: @escaping () async -> Void) {
+        replaying = Task { [replaying] in
+            await replaying?.value
+            await action()
         }
     }
 

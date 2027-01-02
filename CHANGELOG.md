@@ -28,6 +28,9 @@ All notable changes to Verso are documented in this file.
 - **Dates the way people write them**: "Noël 1985", "dimanche 12 juillet 1978", "12 juillet 78", "début 1970", "entre 1970 et 1975". An impossible day is refused.
 - Another date takes away the note of the previous one: a caption no longer says both "Été 1974" and "Vers 1962".
 - On Windows, the button that saves several photos stays in view, one Undo is left instead of three, and a folder without subfolders no longer asks to sort its photos.
+- On Windows, a photo that an antivirus or the Explorer is reading is saved a moment later, instead of being refused.
+- A text typed while Verso reads the folder again is never replaced by the one before.
+- On a Mac, Undo then Redo, quickly, keeps the same photos chosen.
 - The messages say "your original files" and name the setting that protects them.
 - On a Mac, the list follows a change of language, and Organization announces no number while the numbers are off.
 - On a Mac, a search that answers after the window is closed no longer stops Verso.

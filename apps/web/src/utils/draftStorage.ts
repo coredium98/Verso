@@ -17,6 +17,8 @@ let isLoaded = false;
 /** The latest text of each group of photos that the core does not have yet. */
 const unsent = new Map<string, TypedDraftDTO>();
 let sending: Promise<void> | null = null;
+/** How many times the person changed a text. */
+let changes = 0;
 
 function keyOf(paths: Iterable<string>): string {
   return Array.from(paths).sort().join("\n");
@@ -39,6 +41,7 @@ async function sendAll() {
 }
 
 function save(draft: TypedDraftDTO) {
+  changes += 1;
   unsent.set(keyOf(draft.filePaths), draft);
   sending ??= sendAll();
 }
@@ -62,9 +65,10 @@ export async function reloadDrafts() {
   if (!isLoaded) sendOldDrafts();
   isLoaded = true;
   await sending;
+  const known = changes;
   const found = await versoBridge.invoke("getDrafts").catch(() => null);
   // The person typed in the meantime: this answer is already old.
-  if (sending) return reloadDrafts();
+  if (sending || known !== changes) return reloadDrafts();
   if (found && JSON.stringify(found) !== JSON.stringify(Array.from(drafts.values()))) {
     replaceDrafts(found);
   }
