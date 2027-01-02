@@ -1,7 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
+import { useSimilarScenes } from "../hooks/useSimilarScenes";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import { closeDrafts } from "../utils/draftStorage";
@@ -93,6 +102,44 @@ describe("the suggestions of the panel", () => {
     expect((await archive.photo(`${folder}/${second}.jpg`)).caption ?? null).toBeNull();
     await waitFor(() => expect(notices).toContain(fill(t.similarSceneAppliedNotice, { count: 1 })));
     expect(errors).toEqual([]);
+  }, 30_000);
+
+  it("only offers what the similar photos miss, and only for the last save", async () => {
+    archive = await openArchive(["Lac/a.jpg"]);
+    const { call, ruleID } = archive;
+    await call("setGlobalPause", { paused: true });
+    const [filePath] = await archive.pathsOf(["Lac/a.jpg"]);
+    const area = { x: 0.02, y: 0.02, width: 0.96, height: 0.96 };
+    for (const name of ["b", "c"]) {
+      const copy = await call("saveCroppedCopy", { filePath, degrees: 0, area });
+      await call("renamePhoto", { filePath: copy.outputPath, name });
+    }
+    await archive.write("Lac/b.jpg", { dateText: "1974" });
+    await archive.write("Lac/c.jpg", { city: "Percé" });
+    await call("analyzeFolderPeople", { ruleID, forceIndex: true });
+    const [b, c] = await archive.pathsOf(["Lac/b.jpg", "Lac/c.jpg"]);
+
+    const { result, rerender } = renderHook(({ folder }) => useSimilarScenes(ruleID, folder), {
+      initialProps: { folder: "Lac" as string | null },
+    });
+    const saved = { dateText: "1981", city: "Gaspé" };
+    await act(() => result.current.lookFor(new Set([filePath]), saved, "1981"));
+    expect(result.current.scenes?.edits).toEqual([
+      { filePaths: [c], patch: { dateText: "1981" } },
+      { filePaths: [b], patch: { city: "Gaspé" } },
+    ]);
+    act(() => result.current.close());
+
+    // The person goes to another folder before the answer.
+    let answer = () => {};
+    archive.delay("findVisuallySimilarPhotos", new Promise((resolve) => (answer = resolve)));
+    const late = result.current.lookFor(new Set([filePath]), saved, "1981");
+    rerender({ folder: null });
+    answer();
+    await act(() => late);
+    expect(result.current.scenes).toBeNull();
+    rerender({ folder: "Lac" });
+    expect(result.current.scenes).toBeNull();
   }, 30_000);
 
   it("keeps the caption when a date is approximate, and never saves a text that is no date", async () => {

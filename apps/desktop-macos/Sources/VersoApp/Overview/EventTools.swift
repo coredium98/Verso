@@ -140,7 +140,9 @@ struct EventSheet: View {
             let paths = chosen
             let found = await overview.sharedDetails(of: paths)
             guard !Task.isCancelled else { return }
-            (shared, sharedPaths, clickedPlace) = (found, paths, nil)
+            // The number of a place is about the places before. "No place" stays an answer.
+            if clickedPlace != Self.noPlace { clickedPlace = nil }
+            (shared, sharedPaths) = (found, paths)
         }
     }
 

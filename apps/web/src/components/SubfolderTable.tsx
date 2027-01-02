@@ -9,6 +9,7 @@ import type {
 } from "../types/domain";
 import type { TranslationCatalog } from "../i18n";
 import { joinDisplayPath } from "../utils/paths";
+import { useConfirm } from "../hooks/useConfirm";
 import { useChange, useScopedState } from "../hooks/useScopedState";
 
 type SubfolderFilterMode = "all" | "custom" | "paused";
@@ -20,7 +21,8 @@ interface SubfolderTableProps {
   onSelectSubfolder?: (relativePath: string | null) => void;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   newFolderTrigger?: number;
-  onCreateSubfolder?: (ruleID: string, folderName: string) => void;
+  /** False when it failed: the typed name then stays. */
+  onCreateSubfolder?: (ruleID: string, folderName: string) => Promise<boolean>;
   onSaveOverride: (payload: SetSubfolderOverridePayload) => void;
   onResetOverride: (ruleID: string, relativePath: string) => void;
   onOpenSeriesOrganizer?: (rule: FolderRuleDTO, sub: DiscoveredSubfolderDTO) => void;
@@ -342,12 +344,14 @@ export function SubfolderTable({
     if (newFolderTrigger) setTimeout(() => newFolderInputRef.current?.focus(), 0);
   }, [newFolderTrigger]);
 
+  const closeNewFolder = () => {
+    setIsCreatingFolder(false);
+    setNewFolderName("");
+  };
+  const { isBusy, confirm } = useConfirm(closeNewFolder);
   const submitNewFolder = () => {
     const trimmed = newFolderName.trim();
-    if (!trimmed || !onCreateSubfolder) return;
-    onCreateSubfolder(rule.id, trimmed);
-    setNewFolderName("");
-    setIsCreatingFolder(false);
+    if (trimmed && onCreateSubfolder) void confirm(() => onCreateSubfolder(rule.id, trimmed));
   };
 
   const filteredSubfolders = useMemo(() => {
@@ -477,27 +481,19 @@ export function SubfolderTable({
                 if (e.key === "Enter") {
                   submitNewFolder();
                 } else if (e.key === "Escape") {
-                  setIsCreatingFolder(false);
-                  setNewFolderName("");
+                  closeNewFolder();
                 }
               }}
             />
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!newFolderName.trim()}
+              disabled={isBusy || !newFolderName.trim()}
               onClick={submitNewFolder}
             >
               {t.createAction}
             </button>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              onClick={() => {
-                setIsCreatingFolder(false);
-                setNewFolderName("");
-              }}
-            >
+            <button type="button" className="btn btn-quiet" onClick={closeNewFolder}>
               {t.cancelAction}
             </button>
           </div>

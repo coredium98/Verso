@@ -21,8 +21,8 @@ struct PhotoScreenTests {
             try await until { archive.names == ["1.jpg", "scan 9.jpg", "scan 10.jpg"] }
             let list = try #require(find(PhotoTableView.self, in: archive.controller.window?.contentView))
             #expect(list.numberOfRows == 3)
-            #expect(list.enclosingScrollView?.isHidden == false)
-            #expect(grid.enclosingScrollView?.isHidden == true)
+            #expect(isSeen(list))
+            #expect(!isSeen(grid))
 
             // A click on the heading sends this.
             list.sortDescriptors = [NSSortDescriptor(key: "name", ascending: false)]
@@ -164,13 +164,13 @@ struct PhotoScreenTests {
         try await withArchive(["a.jpg"]) { archive in
             let controller = archive.controller
             let screen = try #require(find(PhotoCollectionView.self, in: controller.window?.contentView))
-            #expect(!screen.isHiddenOrHasHiddenAncestor)
+            #expect(isSeen(screen))
             @MainActor func search() -> NSToolbarItem? {
                 controller.window?.toolbar?.items.first { $0 is NSSearchToolbarItem }
             }
             if #available(macOS 15, *) { #expect(search()?.isHidden == false) }
             controller.selectTab(.overview)
-            #expect(screen.isHiddenOrHasHiddenAncestor)
+            #expect(!isSeen(screen))
             if #available(macOS 15, *) { #expect(search()?.isHidden == false) }
             let field = try #require((search() as? NSSearchToolbarItem)?.searchField)
             field.stringValue = "a"
@@ -302,7 +302,7 @@ struct PhotoScreenTests {
             await panel.apply()
             try await until { panel.caption.only == "Christmas at Mamie's" && panel.fields.isEmpty }
 
-            panel.recorder.onStory("It was July 1978 in Montréal with Paul", false)
+            panel.recorder.onStory("It was July 1978 in Montréal with Paul", archive.path("a.jpg"), false)
             try await until { !panel.storyChoices.isEmpty }
             let completed = "Christmas at Mamie's. It was July 1978 in Montréal with Paul"
             #expect(panel.typedCaption == completed)
@@ -323,7 +323,7 @@ struct PhotoScreenTests {
             // A photo that says nothing takes the whole story, without any question.
             archive.browser.select([archive.path("b.jpg")])
             #expect(panel.storyChoices.isEmpty)
-            panel.recorder.onStory("July 1978 in Montréal with Paul", false)
+            panel.recorder.onStory("July 1978 in Montréal with Paul", archive.path("b.jpg"), false)
             try await until { !panel.typedCaption.isEmpty }
             #expect(panel.typedDate == "July 1978" && panel.typedPeople == "Paul")
             #expect(panel.storyChoices.isEmpty)
@@ -566,7 +566,7 @@ struct PhotoScreenTests {
             let stage = try #require(find(PhotoStage.self, in: window.contentView))
             let back = { window.toolbar?.items.first { $0.itemIdentifier.rawValue == "back" } }
             let folderTitle = window.title
-            #expect(stage.isHiddenOrHasHiddenAncestor)
+            #expect(!isSeen(stage))
             #expect(back()?.isNavigational == true)
 
             window.makeFirstResponder(grid)
@@ -574,7 +574,7 @@ struct PhotoScreenTests {
             try press(" ", in: grid)
             #expect(browser.largePhoto?.filename == "a.jpg")
             #expect(browser.selection.count == 1, "Only the photo on the screen can be changed")
-            #expect(grid.isHiddenOrHasHiddenAncestor && !stage.isHiddenOrHasHiddenAncestor)
+            #expect(!isSeen(grid) && isSeen(stage))
             #expect(window.firstResponder === stage)
             #expect(window.title == "a.jpg")
             #expect(archive.inspector.single?.filename == "a.jpg")
@@ -664,7 +664,7 @@ struct PhotoScreenTests {
             #expect(browser.largePhoto?.filePath == second)
             #expect(archive.names == ["1.jpg", "2.jpg", "3.jpg"])
             browser.enlarge(false)
-            try await until { archive.names == ["1.jpg", "3.jpg"] }
+            #expect(browser.selection == [second], "Its details stay in the panel")
 
             struct Move: Encodable, Sendable {
                 let ruleID: String
@@ -672,6 +672,7 @@ struct PhotoScreenTests {
                 let relativePath: String
             }
             browser.select([first])
+            try await until { archive.names == ["1.jpg", "3.jpg"] }
             controller.run(.open)
             await archive.daemon.folders.change(
                 "movePhotos", Move(ruleID: archive.ruleID, filePaths: [first], relativePath: "")

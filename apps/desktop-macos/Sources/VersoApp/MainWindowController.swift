@@ -144,6 +144,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 guard let index = self?.daemon.photoIndex else { return }
                 _ = index.setPaused(!index.progress.isPaused)
             },
+            useBattery: { [weak self] in self?.daemon.photoIndex.useBattery() },
             showUpdate: { [weak self] in self?.showUpdate() },
             renameAlbum: { [weak self] in self?.nameAlbum($0, $1) }
         )
@@ -164,7 +165,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 makeBook: { [weak self] in self?.makeBook() },
                 grantAccess: { [weak self] in self?.grantAccess() },
                 sortInbox: { [weak self] in self?.sortInbox() },
-                merge: { [weak self] in await self?.merge($0) },
+                merge: { [weak self] in await self?.merge($0) ?? true },
                 backUp: backUp
             )
         ).readable())
@@ -355,6 +356,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         guard let split, let inspectorItem else { return }
         content?.show(model.screen)
         overview.show(model.screen == .overview)
+        inspector.show(model.screen == .photos)
         let least: Double = switch model.screen {
         case .photos: 300
         case .overview: 460
@@ -687,6 +689,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Undoes the last action, whatever it changed.
     func undo() {
         afterReplay { [self] in
+            inspector.forgetSimilar()
             // The chosen photos stay chosen under the name that comes back.
             let last = library.map { $0.recentActivity.prefix($0.undoableCount) } ?? []
             let chosen = last.filter { browser.chosen.contains($0.destinationPath) }.map(\.originalPath)

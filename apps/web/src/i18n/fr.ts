@@ -240,7 +240,7 @@ export const frCatalog: TranslationCatalog = {
   albumRenameAction: "Renommer l’album…",
   albumRenameTitle: "Renommer l’album",
   albumNameLabel: "Nom de l’album",
-  albumRemoveAction: "Supprimer l’album…",
+  albumRemoveAction: "Supprimer l’album",
   albumEmpty:
     "Cet album est vide. Choisissez des photos dans un dossier, puis « Ajouter à un album… ».",
   saveSearchAction: "Enregistrer la recherche…",

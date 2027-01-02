@@ -265,10 +265,13 @@ struct SimilarScene: Equatable {
         let matches: [Match]
     }
 
-    let filePaths: [String]
-    /// The date and the place to copy.
-    let patch: MediaMetadataPatch
+    /// The folder where they were found.
+    let ruleID: String
+    let subfolder: String?
+    /// The date for the photos without one, and the place for those without one.
+    let edits: [PhotoEdit]
     let label: String
+    var filePaths: [String] { Set(edits.flatMap(\.paths)).sorted() }
 }
 
 /// What several photos say about the same detail.

@@ -1,7 +1,14 @@
+/// <reference types="vite/client" />
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Dialog } from "../components/Dialog";
+
+const STYLES = import.meta.glob<string>("../styles/*.css", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 afterEach(cleanup);
 
@@ -79,6 +86,36 @@ describe("Dialog (real DOM)", () => {
     fireEvent.click(document.querySelector(".dialog-backdrop") as Element);
     fireEvent.click(dialog);
     expect(screen.getByRole("dialog")).toBe(dialog);
+  });
+
+  it("keeps the keys after a click outside", () => {
+    render(<Page />);
+    const seen: string[] = [];
+    const listen = (event: KeyboardEvent) => seen.push(event.key);
+    window.addEventListener("keydown", listen);
+    openDialog();
+    // The browser would give the focus to the page behind.
+    expect(fireEvent.mouseDown(document.querySelector(".dialog-backdrop") as Element)).toBe(false);
+
+    // Something else can still take the focus, such as another window of the computer.
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(seen).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    window.removeEventListener("keydown", listen);
+    expect(seen).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves the message of an error above it", () => {
+    const layerOf = (selector: string) => {
+      const css = Object.values(STYLES).join("\n");
+      const [, body] = new RegExp(`^\\${selector} \\{([^}]*)\\}`, "m").exec(css) ?? [];
+      return Number(/z-index: (\d+)/.exec(body)?.[1]);
+    };
+    expect(layerOf(".error-toast")).toBeGreaterThan(layerOf(".dialog-backdrop"));
   });
 
   it("hides its keys and clicks from the page behind", () => {

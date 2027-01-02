@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../hooks/useConfirm";
 import type { TranslationCatalog } from "../i18n/types";
 import { Dialog } from "./Dialog";
 
@@ -13,7 +14,8 @@ interface NameDialogProps {
   suffix?: string;
   confirmLabel: string;
   t: TranslationCatalog;
-  onConfirm: (name: string) => void;
+  /** False when nothing was done: the dialog then stays open. */
+  onConfirm: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -31,9 +33,10 @@ export function NameDialog({
   onClose,
 }: NameDialogProps) {
   const [name, setName] = useState(initialName);
-  const canConfirm = name.trim().length > 0 && name.trim() !== initialName;
+  const { isBusy, confirm } = useConfirm(onClose);
+  const canConfirm = !isBusy && name.trim().length > 0 && name.trim() !== initialName;
   return (
-    <Dialog title={title} className="alert-dialog" onClose={onClose}>
+    <Dialog title={title} className="alert-dialog" busy={isBusy} onClose={onClose}>
       <h2 className="alert-title">{title}</h2>
       {hint && <p className="muted-note">{hint}</p>}
       <label className="photo-name-field">
@@ -58,7 +61,7 @@ export function NameDialog({
           className="btn btn-primary"
           data-default-action
           disabled={!canConfirm}
-          onClick={() => onConfirm(name.trim())}
+          onClick={() => void confirm(() => onConfirm(name.trim()))}
         >
           {confirmLabel}
         </button>

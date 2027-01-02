@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PeopleClusterBanner } from "../components/PeopleClusterBanner";
+import { SubfolderVisualOrganize } from "../components/SubfolderVisualOrganize";
 import { clearAllMediaScopeCaches, useFolderMedia } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { openArchive, type Archive } from "./archive";
+
+const t = getCatalog("fr");
 
 let archive: Archive;
 
@@ -47,8 +50,41 @@ describe("going from one subfolder to another", () => {
     expect(screen.getByTestId("probe-loading").textContent).toBe("ready");
   });
 
+  it("forgets the typed prefix with Escape, and keeps it with Return", async () => {
+    archive = await openArchive(["1978/a.jpg"]);
+    const { rules } = await archive.call("getSnapshot", {});
+    const saved: string[] = [];
+    render(
+      <SubfolderVisualOrganize
+        rule={rules[0]}
+        subfolder={rules[0].discoveredSubfolders[0]}
+        viewMode="list"
+        onChangeViewMode={() => {}}
+        language="fr"
+        t={t}
+        onBackToParent={() => {}}
+        onQuickLook={() => {}}
+        onSaveOverride={({ customPrefix }) => saved.push(customPrefix)}
+        onNumberExisting={() => {}}
+        onOpenSeriesOrganizer={() => {}}
+        onRevealPath={() => {}}
+        onCopyPath={() => {}}
+        onError={() => {}}
+      />,
+    );
+    const prefix = screen.getByLabelText<HTMLInputElement>(t.prefixLabel);
+    const type = (text: string, key: string) => {
+      prefix.focus();
+      fireEvent.change(prefix, { target: { value: text } });
+      fireEvent.keyDown(prefix, { key });
+    };
+    type("Chalet", "Escape");
+    expect([prefix.value, saved]).toEqual(["1978", []]);
+    type("Lac", "Enter");
+    expect(saved).toEqual(["Lac"]);
+  });
+
   const files = ["1995/a.jpg", "1995/b.jpg", "1995/c.jpg"];
-  const t = getCatalog("fr");
   const indexedCount = async () => (await archive.call("getAIIndexStats", {})).indexedPhotoCount;
 
   async function showFaces() {

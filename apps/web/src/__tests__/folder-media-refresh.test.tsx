@@ -1,6 +1,7 @@
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
+import { useAIIndexRevision } from "../hooks/useAIIndexRevision";
 import {
   clearAllMediaScopeCaches,
   followFiles,
@@ -8,11 +9,13 @@ import {
   useFolderMedia,
 } from "../hooks/useFolderMediaStore";
 import { openArchive, type Archive } from "./archive";
+import { showWindow } from "./showWindow";
 
 let archive: Archive;
 
 afterEach(async () => {
   cleanup();
+  showWindow(true);
   clearAllMediaScopeCaches();
   await archive.close();
 });
@@ -23,6 +26,37 @@ function FileNames({ ruleID }: { ruleID: string }) {
   });
   return <p data-testid="names">{items.map((item) => item.filename).join(" ")}</p>;
 }
+
+it("reads the results of the analysis once, when somebody can see them", async () => {
+  archive = await openArchive([]);
+  const { result } = renderHook(useAIIndexRevision);
+  const tell = (isIndexing: boolean) =>
+    act(() =>
+      window.__VERSO_AI_PROGRESS__?.({
+        isIndexing,
+        isPaused: false,
+        processedCount: 1,
+        totalCount: 2,
+      }),
+    );
+  tell(true);
+  tell(true);
+  expect(result.current).toBe(0);
+  tell(false);
+  expect(result.current).toBe(1);
+
+  tell(true);
+  showWindow(false);
+  tell(false);
+  tell(true);
+  tell(false);
+  expect(result.current).toBe(1);
+  showWindow(true);
+  expect(result.current).toBe(2);
+  showWindow(false);
+  showWindow(true);
+  expect(result.current).toBe(2);
+});
 
 describe("photo lists follow the disk", () => {
   it.each([

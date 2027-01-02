@@ -40,7 +40,6 @@ interface FolderTodoProps {
   onQuickLook: (filePath: string) => void;
   onShowImpossibleDates: () => void;
   onEdited: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
-  onReloadNeeded: () => Promise<void>;
   onStatusNotice: (message: string) => void;
   onError: (message: string) => void;
 }
@@ -59,7 +58,6 @@ export function FolderTodo({
   onQuickLook,
   onShowImpossibleDates,
   onEdited,
-  onReloadNeeded,
   onStatusNotice,
   onError,
 }: FolderTodoProps) {
@@ -196,7 +194,6 @@ export function FolderTodo({
               {...shared}
               found={todo}
               onBatchApplied={onEdited}
-              onReloadNeeded={onReloadNeeded}
               onAnswered={refresh}
               onDismiss={dismiss}
             />

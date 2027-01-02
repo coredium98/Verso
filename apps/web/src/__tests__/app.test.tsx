@@ -1,6 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
+import { useAppSnapshot } from "../hooks/useAppSnapshot";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
@@ -184,6 +194,75 @@ describe("the whole interface", () => {
     await screen.findByText(fill(t.albumRemovedNotice, { name: "Rose" }));
     fireEvent.click(screen.getAllByRole("button", { name: t.undoRenameAction })[0]);
     await waitFor(async () => expect(await albumNames()).toEqual(["Rose"]));
+  });
+
+  it("keeps the window of a name open, with the text, when the name is taken", async () => {
+    await openApp();
+    press("2");
+    fireEvent.contextMenu((await screen.findAllByAltText("a.jpg"))[0]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: t.renamePhotoAction }));
+    const field = await screen.findByLabelText<HTMLInputElement>(t.renamePhotoLabel);
+    fireEvent.change(field, { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
+    const reason = await screen.findByRole("alert");
+    expect(reason.textContent).toContain((await snapshot()).lastError);
+    expect(screen.queryByLabelText(t.renamePhotoLabel)).toBe(field);
+    expect(field.value).toBe("b");
+    expect(await archive.names()).toEqual(two);
+
+    // Another name then works.
+    fireEvent.change(field, { target: { value: "c" } });
+    fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
+    await waitFor(() => expect(screen.queryByLabelText(t.renamePhotoLabel)).toBeNull());
+    expect(await archive.names()).toEqual(["1978/b.jpg", "1978/c.jpg"]);
+  });
+
+  it("stays in the open subfolder when it gets another name, and its old one back", async () => {
+    await openApp(["lac/a.jpg", "1981/z.jpg"]);
+    press("2");
+    fireEvent.click(await screen.findByRole("option", { name: /^lac/ }));
+    await waitFor(() => expect(screen.queryAllByAltText("z.jpg")).toEqual([]));
+    fireEvent.click(screen.getByRole("button", { name: t.moreActionsTooltip }));
+    fireEvent.click(screen.getByRole("menuitem", { name: `${t.capitalizeFoldersAction}…` }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: new RegExp(`^${t.capitalizeFoldersConfirmButton}`),
+      }),
+    );
+    const isOpen = (name: RegExp) =>
+      waitFor(() =>
+        expect(screen.getByRole("option", { name }).getAttribute("aria-selected")).toBe("true"),
+      );
+    await isOpen(/^Lac/);
+    await screen.findAllByAltText("a.jpg");
+    press("z");
+    await isOpen(/^lac/);
+  });
+
+  it("opens a folder that was dropped on the window", async () => {
+    await openApp();
+    await archive.addFile("1990/new.jpg");
+    await archive.host("addFolder", { path: `${archive.root}/1990`, targetMode: "subfolders" });
+    await act(async () => void (await archive.lookAgain()));
+    await screen.findByRole("heading", { level: 1, name: "1990" });
+  });
+
+  it("draws and asks nothing again when the app says what is already known", async () => {
+    await open(two);
+    const { result } = renderHook(useAppSnapshot);
+    await waitFor(() => expect(result.current.snapshot).not.toBeNull());
+    const { snapshot: known, lives } = result.current;
+    await act(async () => void (await archive.lookAgain()));
+    expect(result.current.snapshot).toBe(known);
+
+    // Something else changed: the questions about the age of the people stay the same.
+    await archive.call("setGlobalPause", { paused: true });
+    await act(async () => void (await archive.lookAgain()));
+    expect(result.current.snapshot?.isGloballyPaused).toBe(true);
+    expect(result.current.lives).toBe(lives);
+    await archive.call("setBirthYear", { name: "Rose", year: 1983 });
+    await act(async () => void (await archive.lookAgain()));
+    expect(result.current.lives?.birthYears).toEqual({ rose: 1983 });
   });
 
   it("offers the actions of a folder and of a renamed photo with a right click", async () => {

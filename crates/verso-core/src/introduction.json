@@ -138,6 +138,33 @@
   ],
   "news": [
     {
+      "version": "1.68.0",
+      "items": [
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "Faster and Lighter",
+            "fr": "Plus rapide et plus léger"
+          },
+          "text": {
+            "en": "Folders and photos open faster, and Verso rests when there is nothing to do.",
+            "fr": "Les dossiers et les photos s’ouvrent plus vite, et Verso se repose quand il n’a rien à faire."
+          }
+        },
+        {
+          "symbol": "photo.on.rectangle",
+          "title": {
+            "en": "What You Chose Stays There",
+            "fr": "Ce que vous choisissez reste là"
+          },
+          "text": {
+            "en": "A photo or an answer no longer leaves the screen while Verso looks at your other photos.",
+            "fr": "Une photo ou une réponse ne quitte plus l’écran pendant que Verso regarde vos autres photos."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.67.0",
       "items": [
         {
@@ -174,8 +201,8 @@
             "fr": "Les visages sont à côté de la photo"
           },
           "text": {
-            "en": "Under People, click a face to name it.",
-            "fr": "Sous Personnes, cliquez sur un visage pour le nommer."
+            "en": "Beside the photo, click a face to name it.",
+            "fr": "À côté de la photo, cliquez sur un visage pour le nommer."
           }
         },
         {

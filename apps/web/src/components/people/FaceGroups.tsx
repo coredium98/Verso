@@ -108,6 +108,10 @@ export function FaceGroups({
           faceRegion: personName === null ? { ...faceRegion, name } : faceRegion,
         })),
       });
+      const notice = personName === null ? t.peopleIdentifiedNotice : t.peopleConfirmedNotice;
+      const tell = () => onBatchApplied(result, fill(notice, { name, count: result.updatedCount }));
+      // The reason is shown, and the choices stay on the screen.
+      if (result.updatedCount === 0) return tell();
       // The faces left out are someone else.
       const keys =
         personName === null ? [] : dismissKeys(faces.filter(({ id }) => !checkedIDs.has(id)));
@@ -115,8 +119,7 @@ export function FaceGroups({
         await versoBridge.invoke("dismissAISuggestions", { keys, completesLast: true });
       }
       close();
-      const notice = personName === null ? t.peopleIdentifiedNotice : t.peopleConfirmedNotice;
-      onBatchApplied(result, fill(notice, { name, count: result.updatedCount }));
+      tell();
     });
   };
 

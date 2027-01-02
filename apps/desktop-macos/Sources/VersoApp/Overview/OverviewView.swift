@@ -10,7 +10,7 @@ struct OverviewActions {
     let makeBook: () -> Void
     let grantAccess: () -> Void
     let sortInbox: () -> Void
-    let merge: ([CopiesToMerge]) async -> Void
+    let merge: ([CopiesToMerge]) async -> Bool
     let backUp: () -> Void
 }
 

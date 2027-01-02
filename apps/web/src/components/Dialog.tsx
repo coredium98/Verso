@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 const FOCUSABLE =
@@ -45,7 +51,25 @@ export function Dialog({
     };
   }, []);
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  // A button that leaves the screen while it has the focus gives it to the page behind: what is
+  // typed next is still for this dialog.
+  useEffect(() => {
+    const bringBack = (event: KeyboardEvent) => {
+      const panel = panelRef.current;
+      const { target } = event;
+      if (target instanceof Element && target.closest('.dialog-backdrop, [role="menu"]')) return;
+      const isInFront =
+        Array.from(document.querySelectorAll(".dialog-backdrop")).at(-1) === panel?.parentElement;
+      if (!panel || !isInFront) return;
+      event.stopImmediatePropagation();
+      panel.focus();
+      if (!panel.dispatchEvent(new KeyboardEvent("keydown", event))) event.preventDefault();
+    };
+    window.addEventListener("keydown", bringBack, true);
+    return () => window.removeEventListener("keydown", bringBack, true);
+  }, []);
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // The window behind the dialog must not react to its keys.
     event.stopPropagation();
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -90,5 +114,14 @@ export function Dialog({
       {children}
     </div>
   );
-  return createPortal(<div className="dialog-backdrop">{panel}</div>, document.body);
+  return createPortal(
+    <div
+      className="dialog-backdrop"
+      // A click outside leaves the focus in the dialog.
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      {panel}
+    </div>,
+    document.body,
+  );
 }

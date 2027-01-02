@@ -88,7 +88,7 @@ final class WindowModel {
     /// What just happened, for a few seconds.
     var notice: String?
     /// The button beside the notice.
-    @ObservationIgnored var noticeAction: NoticeAction?
+    var noticeAction: NoticeAction?
     /// The core listed the folders.
     private(set) var isReady = false
     private(set) var folders: [SidebarFolder] = []

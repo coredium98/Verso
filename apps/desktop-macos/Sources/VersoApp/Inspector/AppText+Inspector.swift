@@ -23,6 +23,8 @@ extension AppText {
     var useDate: String { text("Use This Date", "Utiliser cette date") }
     var usePlace: String { text("Use This Place", "Utiliser ce lieu") }
     var dimensions: String { text("Dimensions", "Dimensions") }
+    var device: String { text("Camera or Scanner", "Appareil ou numériseur") }
+    var showEachCopy: String { text("Show Each Copy", "Afficher chaque copie") }
     var fileSize: String { text("Size", "Taille") }
     var fileDetails: String { text("Stars and File", "Étoiles et fichier") }
 

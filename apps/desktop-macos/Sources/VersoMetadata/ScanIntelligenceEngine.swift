@@ -6,8 +6,9 @@ import Vision
 /// Looks at one photo with Apple Vision, only on this Mac: what it shows, the text and the date
 /// printed on it, its sharpness, its colors and its orientation. Never changes a file.
 public enum ScanIntelligenceEngine {
-    /// `faceRotationDeg` is the rotation suggested by the faces, 0 when there is none.
-    static func scan(_ cgImage: CGImage, faceRotationDeg: Int) -> PhotoScan {
+    /// `faceRotationDeg` is the rotation suggested by the faces, 0 when there is none. Faces that were found
+    /// already tell how the photo is turned: nobody is looked for a second time.
+    static func scan(_ cgImage: CGImage, hasFaces: Bool = false, faceRotationDeg: Int) -> PhotoScan {
         let dhash = computeDHash64(cgImage: cgImage)
         let sharpnessScore = computeSharpnessScore(cgImage: cgImage)
         let colorCast = ScanRestorationEngine.classifyColorCast(cgImage: cgImage)
@@ -25,10 +26,9 @@ public enum ScanIntelligenceEngine {
             featurePrint = []
         }
 
-        let suggestedRotation = detectSuggestedRotationDeg(
-            cgImage: cgImage,
-            fallbackRotationDeg: faceRotationDeg
-        )
+        let suggestedRotation = hasFaces
+            ? faceRotationDeg
+            : detectSuggestedRotationDeg(cgImage: cgImage, fallbackRotationDeg: faceRotationDeg)
 
         let sceneTags: [String] = (classifyReq.results ?? [])
             .filter { $0.confidence >= 0.22 }

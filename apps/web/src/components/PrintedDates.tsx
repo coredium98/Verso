@@ -144,7 +144,7 @@ export function PrintedDates({
       </div>
       {open && (
         <PrintedDatesDialog
-          key={`${open.folderPath}::${open.order}`}
+          key={open.folderPath}
           folder={open}
           folderName={folderName(open, t)}
           busy={isBusy}

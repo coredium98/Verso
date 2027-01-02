@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SettingsModal } from "../components/SettingsModal";
+import { AnalysisProgress } from "../components/AnalysisProgress";
 import { Sidebar } from "../components/Sidebar";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
@@ -120,14 +121,19 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
           onAlbumContextMenu={() => {}}
           selectedSubfolderPath={null}
           hasUpdateAvailable={false}
-          aiProgress={{
-            isIndexing: true,
-            isPaused: false,
-            processedCount: 142,
-            totalCount: 502,
-            currentFilename: "Vacance-1985-001.tif",
-          }}
-          onToggleAIIndexPaused={(paused) => pauseEvents.push(paused)}
+          analysis={
+            <AnalysisProgress
+              progress={{
+                isIndexing: true,
+                isPaused: false,
+                processedCount: 142,
+                totalCount: 502,
+                currentFilename: "Vacance-1985-001.tif",
+              }}
+              t={t}
+              onTogglePaused={(paused) => pauseEvents.push(paused)}
+            />
+          }
           onSelectRule={() => {}}
           onSelectSubfolder={() => {}}
           onRuleContextMenu={() => {}}

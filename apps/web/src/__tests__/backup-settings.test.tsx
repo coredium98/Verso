@@ -4,6 +4,7 @@ import { BackupSettings } from "../components/BackupSettings";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
 import { openArchive, type Archive } from "./archive";
+import { showWindow } from "./showWindow";
 
 const t = getCatalog("fr");
 
@@ -14,6 +15,7 @@ let archive: Archive;
 
 afterEach(async () => {
   cleanup();
+  showWindow(true);
   await archive.close();
 });
 
@@ -75,6 +77,17 @@ describe("BackupSettings", { timeout: 60_000 }, () => {
     fireEvent.click(screen.getByRole("switch", { name: t.backupAutomatic }));
     await waitFor(() => expect(switches()).toEqual(["false", "true"]));
     expect(await status()).toMatchObject({ isAutomatic: false, includesCloud: true });
+  });
+
+  it("asks nothing while the window is hidden, and looks at once when it is back", async () => {
+    archive = await openArchive(["a.jpg"]);
+    render(<BackupSettings t={t} language="fr" />);
+    await waitFor(() => expect(archive.asked).toHaveLength(1));
+    showWindow(false);
+    await new Promise((resolve) => setTimeout(resolve, 5_500));
+    expect(archive.asked).toHaveLength(1);
+    showWindow(true);
+    expect(archive.asked).toHaveLength(2);
   });
 
   it("puts back the photos that the person chooses", async () => {

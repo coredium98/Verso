@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
 import type { AppSnapshot, MediaMetadataBatchEventDTO, MediaMetadataDTO } from "../types/domain";
 import { errorMessage } from "../utils/errors";
+import { noteMoves } from "../utils/fileMoves";
 import { useLatest } from "./useLatest";
 import { useChange } from "./useScopedState";
 
@@ -32,6 +33,7 @@ function describeFiles(snapshot: AppSnapshot): string {
 
 /** Reads the lists again when a state, pushed or answered by a command, has other files. */
 export function followFiles(snapshot: AppSnapshot): void {
+  noteMoves(snapshot.recentActivity);
   const files = describeFiles(snapshot);
   // The first snapshot counts too: nothing says that the lists shown are as recent.
   if (files === lastSeenFiles) return;

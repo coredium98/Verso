@@ -5,13 +5,14 @@ struct TidySheet: View {
     let tidy: FolderTidy
     let folder: String
     let text: AppText
-    let run: (FolderTidy.Choice) async -> Void
+    /// False when it did not work.
+    let run: (FolderTidy.Choice) async -> Bool
     let close: () -> Void
     @State private var choice: FolderTidy.Choice
     @State private var isRunning = false
 
     init(
-        tidy: FolderTidy, folder: String, text: AppText, run: @escaping (FolderTidy.Choice) async -> Void,
+        tidy: FolderTidy, folder: String, text: AppText, run: @escaping (FolderTidy.Choice) async -> Bool,
         close: @escaping () -> Void
     ) {
         self.tidy = tidy
@@ -32,8 +33,8 @@ struct TidySheet: View {
             action: {
                 isRunning = true
                 Task {
-                    await run(choice)
-                    close()
+                    // After a failure, the choices stay on the screen.
+                    if await run(choice) { close() } else { isRunning = false }
                 }
             },
             close: close

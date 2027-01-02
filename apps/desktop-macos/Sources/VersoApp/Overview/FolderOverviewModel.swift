@@ -36,7 +36,6 @@ final class FolderOverviewModel {
     }
 
     private static let pause = Duration.milliseconds(250)
-    private static let pauseBetweenAnalyses = Duration.seconds(5)
 
     private(set) var summary: FolderSummary?
     private(set) var todo: FolderTodo?
@@ -65,7 +64,7 @@ final class FolderOverviewModel {
     @ObservationIgnored private var kept: [FolderTodo.Kind] = []
     /// The questions about a photo that the person already saw.
     private var passed: Set<String> = []
-    private var shownKey: KeyPhoto.ID?
+    private var shownKey: KeyPhoto?
     /// The photo that was just dated or located, while its event is on the screen.
     @ObservationIgnored private var checked: KeyPhoto?
     @ObservationIgnored private var isShown = false
@@ -75,7 +74,6 @@ final class FolderOverviewModel {
     @ObservationIgnored private var lastQuestion = 0
     @ObservationIgnored private var lastAnswer = 0
     @ObservationIgnored private var working: Task<Void, Never>?
-    @ObservationIgnored private var lastAnalysis = ContinuousClock.now
 
     init(daemon: DaemonController, browser: PhotoBrowser, inspector: PhotoInspector, text: @escaping () -> AppText) {
         self.daemon = daemon
@@ -91,7 +89,7 @@ final class FolderOverviewModel {
         }
         let library = daemon.libraryChanges.add { [weak self] _ in self?.ask() }
         let named = faces.answers.add { [weak self] in self?.ask() }
-        let analyses = daemon.photoIndex.progressChanges.add { [weak self] in self?.follow($0) }
+        let analyses = daemon.photoIndex.discoveries.add { [weak self] in self?.ask() }
         let dismissals = daemon.photoIndex.dismissals.add { [weak self] in self?.ask() }
         observations = [photos.cancel, library.cancel, named.cancel, analyses.cancel, dismissals.cancel]
     }
@@ -121,13 +119,6 @@ final class FolderOverviewModel {
     }
 
     // MARK: - Questions to the core
-
-    private func follow(_ progress: AIIndexProgressEventDTO) {
-        let now = ContinuousClock.now
-        guard !progress.isIndexing || now - lastAnalysis > Self.pauseBetweenAnalyses else { return }
-        lastAnalysis = now
-        ask()
-    }
 
     /// Asks once at a time. What changes in the meantime is asked right after.
     private func ask() {
@@ -170,7 +161,7 @@ final class FolderOverviewModel {
         if let summary { self.summary = summary }
         if let todo {
             self.todo = todo
-            shownKey = keyPhoto?.id
+            shownKey = keyPhoto
             faces.show(todo.faces)
         }
     }
@@ -203,8 +194,14 @@ final class FolderOverviewModel {
     /// The event of a photo that was just dated was already seen: it is not asked about twice.
     var keyPhotos: [KeyPhoto] { (todo?.keyPhotos ?? []).filter { !passed.contains($0.id) } }
 
-    /// The one on the screen stays there when the list changes: the person can be typing its date.
-    var keyPhoto: KeyPhoto? { keyPhotos.first { $0.id == shownKey } ?? keyPhotos.first }
+    /// The one on the screen stays there when the list changes: the person can be typing its date. The
+    /// analysis can also find another photo of its event, which then has another name.
+    var keyPhoto: KeyPhoto? {
+        guard let shownKey else { return keyPhotos.first }
+        if let same = keyPhotos.first(where: { $0.id == shownKey.id }) { return same }
+        guard let same = keyPhotos.first(where: shownKey.asksTheSame(as:)) else { return keyPhotos.first }
+        return same.shown(as: shownKey)
+    }
 
     var allRows: [FolderTodo.Row] {
         (todo?.rows ?? []).filter { $0.kind != .keyPhotos || !keyPhotos.isEmpty }
@@ -364,11 +361,14 @@ final class FolderOverviewModel {
     /// Writes the answer in this photo, then opens its event for the others.
     func answer(_ key: KeyPhoto, for path: String, with fields: DraftFields) {
         guard let patch = fields.patch else { return }
+        let scope = scope
         run { [self] in
             let outcome = await editor.save(patch, in: [path]) { text, _ in text.keyPhotoSaved }
-            guard outcome.updatedCount > 0 else { return }
+            // The event of a folder does not open over another one.
+            guard outcome.updatedCount > 0, scope == self.scope else { return }
             // The list must know the answer before the event opens: its question is then another one.
             await refresh()
+            guard scope == self.scope else { return }
             checked = KeyPhoto(
                 filePath: key.filePath, event: key.event,
                 missesDate: key.missesDate && patch.dateText == nil,
@@ -385,7 +385,7 @@ final class FolderOverviewModel {
     func sheetClosed() {
         if let checked { passed.insert(checked.id) }
         checked = nil
-        shownKey = keyPhoto?.id
+        shownKey = keyPhoto
     }
 
     // MARK: - Events

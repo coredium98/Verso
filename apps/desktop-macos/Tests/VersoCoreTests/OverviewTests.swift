@@ -58,7 +58,7 @@ struct OverviewTests {
 
             let overview = try showOverview(of: archive)
             #expect(controller.model.screen == .overview)
-            #expect(grid.isHiddenOrHasHiddenAncestor)
+            #expect(!isSeen(grid))
             #expect(split.splitViewItems.last?.isCollapsed == true)
             #expect(browser.selection.isEmpty && !controller.canRun(.trash), "Nothing hidden can be changed")
             #expect(!controller.canGoBack)

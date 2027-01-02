@@ -4,10 +4,11 @@ import {
   carryDraft,
   forgetDraft,
   isSameChoice,
+  isWholeList,
   typeFields,
   useTypedFields,
 } from "../utils/draftStorage";
-import { buildPatch, draftPlaceLabel, NO_PLACE } from "../utils/photoDraft";
+import { buildPatch, draftPlaceLabel, NO_PLACE, splitNames } from "../utils/photoDraft";
 import { useLatest } from "./useLatest";
 import { useReadDate } from "./useReadDate";
 
@@ -44,11 +45,18 @@ export function usePhotoDraft(language: UILanguage, paths: string[], items: Medi
   const isDateUnreadable = date.trim().length > 0 && typedDate === null;
   // The large view can erase the caption of a photo. This form only leaves it as it is.
   const erasesCaption = fields.caption === "";
+  // It can also take people away, when they were typed there.
+  const replacesPeople = isWholeList(paths, fields.people);
   const patch = useMemo(() => {
     if (isDateUnreadable) return null;
-    const changes = buildPatch({ date, place, people, caption });
-    return erasesCaption ? { ...changes, caption: "" } : changes;
-  }, [caption, date, erasesCaption, isDateUnreadable, people, place]);
+    const changes = buildPatch({ date, place, people: replacesPeople ? "" : people, caption });
+    if (!erasesCaption && !replacesPeople) return changes;
+    return {
+      ...changes,
+      ...(erasesCaption && { caption: "" }),
+      ...(replacesPeople && { people: splitNames(people) }),
+    };
+  }, [caption, date, erasesCaption, isDateUnreadable, people, place, replacesPeople]);
   const setDate = (value: string) => typeFields(paths, { date: value || undefined });
   const setPlace = (value: DraftPlaceDTO) =>
     typeFields(paths, { place: value.query || value.chosen ? value : undefined });

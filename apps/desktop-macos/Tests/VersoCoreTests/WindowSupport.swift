@@ -79,6 +79,10 @@ func find<View: NSView>(_ type: View.Type, in view: NSView?) -> View? {
     (view as? View) ?? view?.subviews.lazy.compactMap { find(type, in: $0) }.first
 }
 
+/// A hidden view can also be out of the window.
+@MainActor
+func isSeen(_ view: NSView) -> Bool { view.window != nil && !view.isHiddenOrHasHiddenAncestor }
+
 @MainActor
 func press(_ key: String, in view: NSView) throws {
     let event = try #require(NSEvent.keyEvent(

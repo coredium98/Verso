@@ -85,6 +85,9 @@ function Album({ ruleID, start }: { ruleID: string; start: MediaMetadataDTO[] })
       <button type="button" onClick={() => void undo()}>
         {t.undoRenameAction}
       </button>
+      <button type="button" onClick={() => void refresh()}>
+        read again
+      </button>
       <KeyPhotos {...answers} found={found} language="fr" onQuickLook={() => {}} />
       <KeyPhotoEvent {...answers} found={found} runCommand={runCommand} onStatusNotice={() => {}} />
     </>
@@ -148,6 +151,25 @@ it("writes in the photo that the person recognizes, then opens its event, then g
   const { albums } = await album.call("getSnapshot", {});
   expect(albums).toMatchObject([{ name: "12 juillet 1974", photoCount: 4 }]);
   await waitFor(async () => expect((await album.waiting()).keyPhotos).toHaveLength(1));
+});
+
+it("keeps what is typed when the analysis adds an earlier photo to the event", async () => {
+  const album = await openAlbum(["a2", "a3", "a4"]);
+  // The analysis did not see this one yet.
+  await album.addFile(fileOf("a1"));
+  await album.lookAgain();
+  await renderAlbum(album);
+  typeDate("juillet 1974");
+  await album.saveAnalysis(fileOf("a1"), { dhash: 7, featurePrint: LAKE });
+  const folder = { ruleID: album.ruleID, relativeSubfolderPath: null };
+  await album.call("analyzeFolderPeople", { ...folder, forceIndex: true });
+  fireEvent.click(screen.getByText("read again"));
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("group", { name: t.keyPhotoOthers })).queryByLabelText("a1.jpg"),
+    ).not.toBeNull(),
+  );
+  expect(when()?.value).toBe("juillet 1974");
 });
 
 it("goes on when the window of the event is closed, and an undo asks again", async () => {

@@ -65,11 +65,13 @@ extension MainWindowController {
             guard !tidy.isEmpty else { return show(model.text.alreadyTidy) }
             present { [model] close in
                 TidySheet(tidy: tidy, folder: name, text: model.text, run: { [weak self] choice in
-                    guard let self else { return }
+                    guard let self else { return true }
                     do {
                         show(model.text.renamedFiles(try await tidy.run(choice, daemon: daemon)), canUndo: true)
+                        return true
                     } catch {
                         showFailure(error)
+                        return false
                     }
                 }, close: close)
             }

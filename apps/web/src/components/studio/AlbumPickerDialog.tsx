@@ -8,8 +8,8 @@ interface AlbumPickerDialogProps {
   photoCount: number;
   albums: AlbumDTO[];
   t: TranslationCatalog;
-  onPick: (albumID: string) => void;
-  onCreate: (name: string) => void;
+  onPick: (albumID: string) => Promise<boolean>;
+  onCreate: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 

@@ -2,6 +2,32 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.68.0] - 2027-01-02
+
+### Added
+
+- **Folders can be dropped on Verso on Windows**, as on a Mac.
+- On a Mac, the analysis of the photos can be paused where its progress is shown. File Details names the camera or the scanner, and the copies of a face can be seen one by one.
+
+### Changed
+
+- **Verso does nothing when there is nothing to do.** On a Mac, a window left open used up to 23% of a processor core without a reason; it now uses none. On Windows, a hidden window no longer asks for anything.
+- **On a Mac, the analysis waits when the battery is in use or when the Mac is hot**, and goes on by itself afterwards. **Resume** does not wait for the power. It also leaves the graphics processor to the screen.
+- **New photos are analyzed when they arrive**, and not only at the next start. Opening Verso again no longer reads what is already known.
+- **Folders, tabs and photos open faster.** What left the screen is no longer prepared or drawn, and small pictures are made for what is being looked at.
+
+### Fixed
+
+- **The chosen photo stays** when a name, a date or a search takes it out of the list, until another one is chosen.
+- **What is being typed or answered stays on the screen** while the analysis finds something new: questions, faces, printed dates and events.
+- **A window that failed stays open** with what was typed, and says why: new folder, album, name of a photo, merge, faces and cleanup.
+- An answer that arrives late goes to the photo or folder it was about, and not to the one that was opened since.
+- Choosing the contact of a person can be undone.
+- An action that works no longer repeats the message of an earlier problem.
+- What is copied to similar photos goes to those of the folder it was asked for, and one undo takes everything back.
+- On a Mac, the overview also says how many photos stay at the top of a folder.
+- On Windows, a photo in large stays open when it is renamed or moved, and Escape leaves the words added to names as they were.
+
 ## [1.67.0] - 2027-01-02
 
 ### Added

@@ -308,9 +308,10 @@ extension MainWindowController {
     }
 
     /// One photo of each group stays, with what the others said. One undo brings everything back.
-    func merge(_ groups: [CopiesToMerge]) async {
-        guard await change("mergeDuplicates", ["groups": groups]) != nil else { return }
+    func merge(_ groups: [CopiesToMerge]) async -> Bool {
+        guard await change("mergeDuplicates", ["groups": groups]) != nil else { return false }
         show(model.text.mergedNotice(groups.map(\.leave.count).reduce(0, +)), canUndo: true)
+        return true
     }
 
     // MARK: - Paper

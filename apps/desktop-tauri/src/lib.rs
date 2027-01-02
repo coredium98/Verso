@@ -9,15 +9,19 @@ use folder_watcher::FolderWatcher;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::env;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, DragDropEvent, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use thumbnail_protocol::ThumbnailProtocol;
 use tray::Tray;
 use verso_core::daemon::VersoDaemon;
+use verso_core::naming::RuleTargetMode;
 use verso_core::photo_index::PhotoIndex;
 use verso_core::release;
 use verso_core::rules::{Appearance, RuleBook};
@@ -148,6 +152,29 @@ fn dispatch(
     answer
 }
 
+/// Watches the folders among these files, like the button that chooses one. Answers whether there
+/// was any.
+fn add_folders(rules: &RuleBook, files: &[PathBuf]) -> bool {
+    let folders: Vec<_> = files.iter().filter(|file| file.is_dir()).collect();
+    for folder in &folders {
+        rules.add_folder(folder, RuleTargetMode::Subfolders);
+    }
+    !folders.is_empty()
+}
+
+/// The person dropped files on the window.
+fn receive_drop(app: &AppHandle, files: Vec<PathBuf>) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let daemon = Arc::clone(&app.state::<Arc<VersoDaemon>>());
+        if add_folders(daemon.rules(), &files) {
+            follow_settings(&app, &daemon);
+            push(&app, "__VERSO_PUSH_SNAPSHOT__", &daemon.rules().snapshot());
+            daemon.start_photo_indexing();
+        }
+    });
+}
+
 /// Runs a command chosen outside the interface, then shows its result there.
 fn run_command(app: &AppHandle, command: &'static str, payload: Value) {
     let app = app.clone();
@@ -207,6 +234,9 @@ fn start(app: &AppHandle, daemon: &Arc<VersoDaemon>) {
     let (backup_app, backup_daemon) = (app.clone(), Arc::clone(daemon));
     // Windows has no simple message for a disk that comes. Looking for a folder costs nothing.
     let backup = thread::Builder::new().name("verso-automatic-backup".into()).spawn(move || loop {
+        if let Some(watcher) = backup_app.state::<SharedWatcher>().get() {
+            watcher.watch(backup_daemon.watched_folders());
+        }
         if backup_daemon.rules().back_up_if_due() {
             push(&backup_app, "__VERSO_PUSH_SNAPSHOT__", &backup_daemon.rules().snapshot());
         }
@@ -253,6 +283,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the Verso application")
         .run(|app, event| {
+            if let RunEvent::WindowEvent {
+                event: WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
+                ..
+            } = &event
+            {
+                receive_drop(app, paths.clone());
+            }
             // Nobody can stop the microphone once the window is gone.
             if let RunEvent::WindowEvent { event: WindowEvent::Destroyed, .. } = &event {
                 let daemon = Arc::clone(&app.state::<Arc<VersoDaemon>>());
@@ -267,4 +304,26 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use verso_core::safe_file::{canonical, temporary_sibling};
+
+    #[test]
+    fn only_the_folders_that_are_dropped_are_watched() {
+        let home = temporary_sibling(&canonical(&env::temp_dir()).unwrap().join("drop"));
+        let (folder, photo) = (home.join("Photos"), home.join("a.jpg"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&photo, "photo").unwrap();
+        let daemon = VersoDaemon::new(Some(home.join("state.json")), home.join("index.sqlite"));
+
+        assert!(!add_folders(daemon.rules(), std::slice::from_ref(&photo)));
+        assert!(daemon.watched_folders().is_empty());
+        assert!(add_folders(daemon.rules(), &[photo, folder.clone()]));
+        assert_eq!(daemon.watched_folders(), [folder]);
+        let _ = fs::remove_dir_all(&home);
+    }
 }

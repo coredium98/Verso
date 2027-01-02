@@ -75,7 +75,7 @@ describe("the actions of a folder", () => {
         onForgetFolder={() => {}}
         onNumberExistingSubfolder={noop}
         onOpenRootInbox={noop}
-        onCreateSubfolder={noop}
+        onCreateSubfolder={async () => true}
         onReauthorizeFolder={noop}
         onRevealPath={noop}
         onCopyPath={noop}

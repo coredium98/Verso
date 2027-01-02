@@ -41,7 +41,6 @@ struct AppText: Equatable, Sendable {
     var newSmartAlbum: String { text("New Smart Album…", "Nouvel album intelligent…") }
     var untitledAlbum: String { text("Untitled Album", "Album sans titre") }
     var backUp: String { text("Back Up…", "Sauvegarder…") }
-    var backingUp: String { text("The backup started. Its progress is in Settings.", "La sauvegarde a commencé. Son avancement est dans les réglages.") }
     var printPhotos: String { text("Print…", "Imprimer…") }
     var closeWindow: String { text("Close Window", "Fermer la fenêtre") }
 
@@ -191,6 +190,12 @@ struct AppText: Equatable, Sendable {
     var resume: String { text("Resume", "Reprendre") }
     var analyzing: String { text("Analyzing photos", "Analyse des photos") }
     var analysisPaused: String { text("Analysis paused", "Analyse en pause") }
+    var analysisWaitsForPower: String {
+        text("The analysis continues when your Mac is plugged in.", "L’analyse continue quand votre Mac est branché.")
+    }
+    var analysisWaitsForCooling: String {
+        text("The analysis continues when your Mac is less warm.", "L’analyse continue quand votre Mac est moins chaud.")
+    }
     var pauseAnalysis: String { text("Pause Analysis", "Suspendre l’analyse") }
     var resumeAnalysis: String { text("Resume Analysis", "Reprendre l’analyse") }
 

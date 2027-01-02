@@ -25,7 +25,7 @@ final class PhotoThumbnails {
     func load(path: String, modified: Int64, side: Int, crop: String? = nil) async -> NSImage? {
         let key = Self.key(path, modified, side, crop)
         if let image = ready.object(forKey: key) { return image }
-        let decoded = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+        let decoding = Task.detached(priority: .userInitiated) { () -> CGImage? in
             let data = await ThumbnailService.shared.thumbnailJPEG(
                 forFilePath: path, mtimeHint: modified, requestedSize: side, cropParam: crop
             )
@@ -33,7 +33,9 @@ final class PhotoThumbnails {
             // Decoded here, so that scrolling never waits for it.
             let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
             return CGImageSourceCreateImageAtIndex(source, 0, options)
-        }.value
+        }
+        // A photo that left the screen leaves its place to those that are on it.
+        let decoded = await withTaskCancellationHandler { await decoding.value } onCancel: { decoding.cancel() }
         guard let decoded else { return nil }
         let image = NSImage(cgImage: decoded, size: NSSize(width: decoded.width, height: decoded.height))
         ready.setObject(image, forKey: key, cost: decoded.bytesPerRow * decoded.height)

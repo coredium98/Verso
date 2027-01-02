@@ -37,7 +37,7 @@ struct FaceGroup: Equatable, Identifiable, Decodable {
 
     fileprivate(set) var id: String
     /// Who it probably is, or `nil` when nobody is known yet.
-    let personName: String?
+    fileprivate(set) var personName: String?
     let photoCount: Int
     let tiles: [Tile]
     var faces: [FaceToName] { tiles.flatMap(\.faces) }
@@ -76,6 +76,9 @@ final class FaceReview {
     func choose(_ ruleID: String?, subfolder: String?) {
         guard source?.ruleID != ruleID || source?.subfolder != subfolder else { return }
         source = ruleID.map { ($0, subfolder) }
+        // What was being looked for belongs to the folder before.
+        reading?.cancel()
+        isAnalyzing = false
         groups = []
         close()
         read()
@@ -117,10 +120,13 @@ final class FaceReview {
         guard open == nil else { return }
         let known = Set(before?.faces.map(\.id) ?? [])
         let same = found.firstIndex { group in
-            group.personName == before?.personName && group.faces.contains { known.contains($0.id) }
+            (before?.personName == nil || group.personName == before?.personName)
+                && group.faces.contains { known.contains($0.id) }
         }
         guard let before, let same else { return close() }
         groups[same].id = before.id
+        // Verso now thinks that it knows them, but the person is writing who it is.
+        if before.personName == nil, !name.isEmpty { groups[same].personName = nil }
     }
 
     func stop() { reading?.cancel() }
@@ -165,7 +171,7 @@ final class FaceReview {
         guard outcome.updatedCount > 0 else { return }
         // The faces left out are someone else.
         if open.personName != nil { await dismiss(others, completesLast: true) }
-        finish()
+        finish(open)
     }
 
     /// The checked faces are not this person, or do not matter.
@@ -173,11 +179,12 @@ final class FaceReview {
         guard let open else { return }
         let chosen = open.faces.filter { checked.contains($0.id) }
         await dismiss(chosen.isEmpty ? open.faces : chosen)
-        finish()
+        finish(open)
     }
 
-    private func finish() {
-        close()
+    private func finish(_ group: FaceGroup) {
+        // The person can have opened another group while this one was written.
+        if openID == group.id { close() }
         read()
         answers.send(())
     }

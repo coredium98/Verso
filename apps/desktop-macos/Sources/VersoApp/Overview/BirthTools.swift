@@ -63,29 +63,34 @@ private struct UnknownBirth: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .lastTextBaseline) {
+                // A year that is typed while another one is saved waits for its turn.
                 LifeYearsRow(person: life ?? PersonLife(name: name, birthYear: nil, deathYear: nil), text: text) {
                     overview.saveYear($0, of: $1, $2)
                 }
-                if canChoose {
-                    Button(text.chooseContact) { isChoosing = true }
-                        .accessibilityLabel("\(text.chooseContact) \(name)")
-                        .popover(isPresented: $isChoosing) {
-                            ContactChoice(name: name, names: overview.contactSearch(), text: text) { contact in
-                                isChoosing = false
-                                overview.link(name, to: contact)
+                Group {
+                    if canChoose {
+                        Button(text.chooseContact) { isChoosing = true }
+                            .accessibilityLabel("\(text.chooseContact) \(name)")
+                            .popover(isPresented: $isChoosing) {
+                                ContactChoice(name: name, names: overview.contactSearch(), text: text) { contact in
+                                    isChoosing = false
+                                    overview.link(name, to: contact)
+                                }
                             }
-                        }
+                    }
+                    Button(text.iDoNotKnow) { overview.forgetBirth(of: name) }
+                        .accessibilityLabel("\(text.iDoNotKnow), \(name)")
                 }
-                Button(text.iDoNotKnow) { overview.forgetBirth(of: name) }
-                    .accessibilityLabel("\(text.iDoNotKnow), \(name)")
+                .disabled(overview.isBusy)
             }
             .buttonStyle(.borderless)
-            .disabled(overview.isBusy)
             if let contact {
                 Text(text.contactWithoutYear(contact)).textStyle(.callout).foregroundStyle(.secondary)
             }
         }
-        .task { life = await overview.life(of: name) }
+        .task(id: overview.isBusy) {
+            if !overview.isBusy { life = await overview.life(of: name) }
+        }
     }
 }
 

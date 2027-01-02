@@ -271,6 +271,25 @@ struct MediaMetadataTests {
         #expect(fast?.relativeFolder == "1995 - Été")
     }
 
+    @Test("The times of the files are those of the index, so that an update analyzes nothing again")
+    func keepsTheSameTimes() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("VersoTimes-\(UUID().uuidString).jpg")
+        try Data("photo".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        // Scans can be dated before 1970. The fractions are those that a disk really gives.
+        for step in 0..<2000 {
+            var times = [timespec](repeating: timespec(tv_sec: -900_000_000 + step * 1_350_017, tv_nsec: step * 499_979 % 1_000_000_000), count: 2)
+            #expect(utimensat(AT_FDCWD, file.path, &times, 0) == 0)
+            var url = file
+            url.removeAllCachedResourceValues()
+            let values = try url.resourceValues(forKeys: [.contentModificationDateKey, .totalFileSizeKey])
+            let date = try #require(values.contentModificationDate)
+            let state = MediaMetadataInspector.resolveFileURLAndCloudState(rawPath: file.path)
+            #expect(state.modifiedAtUnixMs == Int64(date.timeIntervalSince1970 * 1000))
+            #expect(state.fileSizeBytes == Int64(values.totalFileSize ?? 0) && !state.isCloudEvicted)
+        }
+    }
+
     @Test("ThumbnailService buckets Retina sizes predictably and caches JPEGs on disk")
     func thumbnailServiceDiskCache() async throws {
         let tempDir = FileManager.default.temporaryDirectory

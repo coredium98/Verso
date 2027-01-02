@@ -1,5 +1,6 @@
 import Foundation
 import VersoMetadata
+import VersoSystem
 
 struct ApplyMetadataBatchPayloadDTO: Codable, Sendable {
     let filePaths: [String]
@@ -56,9 +57,11 @@ struct ApproveFaceSuggestionsPayloadDTO: Codable, Sendable {
     let undoGroupID: String?
 }
 
-struct AIIndexProgressEventDTO: Codable, Sendable, Equatable {
+struct AIIndexProgressEventDTO: Sendable, Equatable {
     var isIndexing: Bool
     var isPaused: Bool
+    /// The Mac has nothing to spare now. The analysis goes on by itself later.
+    var waitsFor: PowerState.Wait?
     var processedCount: Int
     var totalCount: Int
     var currentFilename: String?

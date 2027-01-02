@@ -68,6 +68,14 @@ public struct MediaMetadataSummary: Codable, Sendable, Equatable {
     public var isCloudEvicted: Bool
     public var metadataLoaded: Bool
 
+    /// What took or scanned the photo. Many models already start with the name of their maker.
+    public var device: String? {
+        let (make, model) = (cameraMake ?? "", cameraModel ?? "")
+        let isNamed = model.lowercased().hasPrefix(make.lowercased())
+        let name = (isNamed ? model : "\(make) \(model)").trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
     public init(
         filePath: String,
         filename: String,
@@ -215,52 +223,31 @@ public enum MediaMetadataInspector {
         return stripped.isEmpty ? nil : stripped
     }
 
-    /// Resolves file attributes and iCloud/FileProvider eviction status using lightweight metadata syscalls without reading file contents.
+    /// What the disk says of a file, in one question: a folder of thousands of photos asks it for each.
+    /// A photo that is only in the cloud has no content here, as in `is_only_in_cloud` of the core.
     public static func resolveFileURLAndCloudState(rawPath: String) -> ResolvedFileState {
         // Not standardized: the core only knows the photo by the path it gave.
         let rawURL = URL(fileURLWithPath: rawPath)
         let rawName = rawURL.lastPathComponent
-        let keys: Set<URLResourceKey> = [
-            .isRegularFileKey,
-            .fileSizeKey,
-            .totalFileSizeKey,
-            .contentModificationDateKey,
-            .isUbiquitousItemKey,
-            .ubiquitousItemDownloadingStatusKey,
-        ]
-        let vals = try? rawURL.resourceValues(forKeys: keys)
-        let mtimeMs: Int64
-        if let modDate = vals?.contentModificationDate {
-            mtimeMs = Int64(modDate.timeIntervalSince1970 * 1000.0)
-        } else {
-            mtimeMs = 0
-        }
-        let size = Int64(vals?.totalFileSize ?? vals?.fileSize ?? 0)
-
-        if let stubRealName = extractICloudStubRealName(rawName) {
-            let logicalURL = rawURL.deletingLastPathComponent().appendingPathComponent(stubRealName)
-            return ResolvedFileState(
-                url: rawURL,
-                canonicalPath: logicalURL.path,
-                displayFilename: stubRealName,
-                fileSizeBytes: size,
-                modifiedAtUnixMs: mtimeMs,
-                isCloudEvicted: true
-            )
-        }
-
-        let isUbiquitous = vals?.isUbiquitousItem ?? false
-        let dlStatus = vals?.ubiquitousItemDownloadingStatus
-        let evicted = isUbiquitous && dlStatus != nil && dlStatus != .current
-
+        var file = stat()
+        let isThere = lstat(rawURL.path, &file) == 0
+        let stubRealName = extractICloudStubRealName(rawName)
         return ResolvedFileState(
             url: rawURL,
-            canonicalPath: rawURL.path,
-            displayFilename: rawName,
-            fileSizeBytes: size,
-            modifiedAtUnixMs: mtimeMs,
-            isCloudEvicted: evicted
+            canonicalPath: stubRealName.map { rawURL.deletingLastPathComponent().appendingPathComponent($0).path }
+                ?? rawURL.path,
+            displayFilename: stubRealName ?? rawName,
+            fileSizeBytes: isThere ? Int64(file.st_size) : 0,
+            modifiedAtUnixMs: isThere ? milliseconds(file.st_mtimespec) : 0,
+            isCloudEvicted: stubRealName != nil || (isThere && file.st_flags & UInt32(SF_DATALESS) != 0)
         )
+    }
+
+    /// Rounded like `Date`, which gave the times that the index already holds.
+    private static func milliseconds(_ time: timespec) -> Int64 {
+        let date = Date(timeIntervalSinceReferenceDate:
+            Double(time.tv_sec) - Date.timeIntervalBetween1970AndReferenceDate + Double(time.tv_nsec) * 1e-9)
+        return Int64(date.timeIntervalSince1970 * 1000)
     }
 
     /// Describes a file without opening it. `metadataLoaded` stays `false` when it has more to say.

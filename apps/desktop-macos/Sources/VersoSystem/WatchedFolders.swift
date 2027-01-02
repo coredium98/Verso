@@ -78,6 +78,9 @@ public final class WatchedFolders {
     /// Receives the answer of each command that changed something.
     public var onAnswer: (CoreJSON) -> Void = { _ in }
 
+    /// Files that arrived, changed or left.
+    public var onFilesChange: ([String]) -> Void = { _ in }
+
     private let core: SharedCore
     private let watcher = DirectoryTreeWatcher(latencySeconds: 0.35)
     private var startedReads = 0
@@ -349,6 +352,7 @@ public final class WatchedFolders {
             planNextLook(after: wait ?? nil)
             await refresh()
             pushSnapshot()
+            if !changes.isEmpty { onFilesChange(changes.map(\.path)) }
             sortChangedFolders()
         }
     }

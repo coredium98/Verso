@@ -55,6 +55,7 @@ final class DaemonController {
             stateChanges.send(())
         }
         folders.onSnapshot = { [libraryChanges] in libraryChanges.send($0) }
+        folders.onFilesChange = { [photoIndex] in photoIndex.look(at: $0) }
         folders.onAnswer = { [libraryChanges] in libraryChanges.send($0) }
         // A text follows its photos when they are renamed or moved.
         libraryChanges.add { _ in Task { await drafts.reload() } }

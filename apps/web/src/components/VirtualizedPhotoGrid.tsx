@@ -5,12 +5,11 @@ import type { MediaMetadataDTO } from "../types/domain";
 
 export interface VirtualGridSection {
   key: string;
-  header?: ReactNode;
   entries: Array<{ item: MediaMetadataDTO; flatIndex: number }>;
 }
 
 type VirtualRow =
-  | { kind: "header"; key: string; header: ReactNode }
+  | { kind: "header"; key: string; sectionIndex: number }
   | {
       kind: "tiles";
       key: string;
@@ -18,6 +17,7 @@ type VirtualRow =
     };
 
 interface VirtualizedPhotoGridProps {
+  /** The same list until the photos change: the rows are only made again then. */
   sections: VirtualGridSection[];
   scopeKey?: string;
   minTileWidth?: number;
@@ -27,6 +27,8 @@ interface VirtualizedPhotoGridProps {
   cursorIndex?: number;
   /** Goes to another photo with the arrows. Absent while something is open over the grid. */
   onMoveCursor?: (flatIndex: number, extend: boolean) => void;
+  /** Absent when the sections have no title. */
+  renderHeader?: (sectionIndex: number) => ReactNode;
   renderTile: (item: MediaMetadataDTO, flatIndex: number) => ReactNode;
 }
 
@@ -38,6 +40,7 @@ export function VirtualizedPhotoGrid({
   metaHeight = 46,
   cursorIndex = -1,
   onMoveCursor,
+  renderHeader,
   renderTile,
 }: VirtualizedPhotoGridProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -63,12 +66,11 @@ export function VirtualizedPhotoGrid({
   // 4:3 thumbnail + 12px vertical padding + metadata text height + row gap
   const estimatedTileRowHeight = Math.round(tileWidth * 0.75 + metaHeight + 12 + gap);
 
+  const hasHeaders = renderHeader !== undefined;
   const rows = useMemo<VirtualRow[]>(() => {
     const out: VirtualRow[] = [];
-    for (const sec of sections) {
-      if (sec.header) {
-        out.push({ kind: "header", key: `hdr:${sec.key}`, header: sec.header });
-      }
+    for (const [sectionIndex, sec] of sections.entries()) {
+      if (hasHeaders) out.push({ kind: "header", key: `hdr:${sec.key}`, sectionIndex });
       for (let i = 0; i < sec.entries.length; i += columnCount) {
         out.push({
           kind: "tiles",
@@ -78,7 +80,7 @@ export function VirtualizedPhotoGrid({
       }
     }
     return out;
-  }, [sections, columnCount]);
+  }, [columnCount, hasHeaders, sections]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -165,7 +167,7 @@ export function VirtualizedPhotoGrid({
               }}
             >
               {row.kind === "header" ? (
-                row.header
+                renderHeader?.(row.sectionIndex)
               ) : (
                 <div
                   className="virtual-grid-tiles-row"
