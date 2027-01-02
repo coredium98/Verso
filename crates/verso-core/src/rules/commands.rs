@@ -18,6 +18,7 @@ use super::family_answers::ReviewedAnswers;
 use super::folder_todo::TodoRequest;
 use super::merge::MergeRequest;
 use crate::crop_frame::{CropFrame, FrameRequest};
+use crate::introduction::{self, Introduction};
 use crate::release::ReleaseRequest;
 use crate::photo_view::{FolderSummary, PhotoView, PhotoViewRequest};
 use crate::photo_index::{
@@ -96,6 +97,12 @@ struct ChangedPreferences {
     text_scale: Option<TextScale>,
     high_contrast: Option<bool>,
     checks_for_updates: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct IntroductionRequest {
+    /// What the person asks for. Without it: what they have not seen yet.
+    page: Option<introduction::Kind>,
 }
 
 /// One subfolder, or all of them.
@@ -475,6 +482,12 @@ impl RuleBook {
                 }
                 answer(faces)
             }),
+            "getIntroduction" => parse(command, payload)
+                .and_then(|r: IntroductionRequest| answer(self.introduction(r.page))),
+            "introductionSeen" => {
+                self.update(|state| state.seen_version = Some(env!("CARGO_PKG_VERSION").to_string()));
+                answer(self.snapshot())
+            }
             "readRelease" => parse(command, payload).and_then(|r: ReleaseRequest| answer(r.newer())),
             "getDrafts" => answer(self.drafts()),
             "saveDraft" => parse(command, payload).and_then(|draft: Draft| answer(self.save_draft(draft)?)),
@@ -688,6 +701,22 @@ impl RuleBook {
             _ => scan_insights(&self.library.index, &photos, &choices)?,
         };
         Ok(request.view(&photos, &insights, &language))
+    }
+
+    /// The pages to show. When nobody asks, they only come once.
+    fn introduction(&self, asked: Option<introduction::Kind>) -> Option<Introduction> {
+        let current = env!("CARGO_PKG_VERSION");
+        let (language, seen, is_first) = self.read(|state| {
+            let is_used = !state.rules.is_empty() || !state.recent_activity.is_empty();
+            let is_first = state.seen_version.is_none() && !is_used;
+            (state.ui_language.clone(), state.seen_version.clone(), is_first)
+        });
+        match asked {
+            Some(introduction::Kind::Welcome) => Some(introduction::welcome(&language)),
+            Some(introduction::Kind::News) => introduction::news(None, current, &language),
+            None if is_first => Some(introduction::welcome(&language)),
+            None => introduction::news(seen.as_deref(), current, &language),
+        }
     }
 
     pub fn analyze_scans(&self, photos: &[MediaMetadataDTO]) -> Result<ScanAnalysis, String> {

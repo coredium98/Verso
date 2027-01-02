@@ -1277,3 +1277,18 @@ export interface LostMomentDTO {
   /** The first ones only. */
   files: string[];
 }
+
+export type IntroductionKind = "welcome" | "news";
+
+export interface IntroductionItemDTO {
+  /** The name of an icon. */
+  symbol: string;
+  title: string;
+  text: string;
+}
+
+/** The pages that welcome someone, or what is new after an update. */
+export interface IntroductionDTO {
+  kind: IntroductionKind;
+  pages: { title: string; note: string; items: IntroductionItemDTO[] }[];
+}

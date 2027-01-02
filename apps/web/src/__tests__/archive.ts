@@ -60,6 +60,9 @@ export async function openArchive(files: string[], targetMode = "subfolders") {
     payload: BridgeCommandMap[K]["payload"],
   ): Promise<BridgeCommandMap[K]["result"]> => ask(`call/${id}`, { command, payload });
 
+  // The person already knows Verso. A new one is in `introduction.test.tsx`.
+  await call("introductionSeen", {});
+
   let isOpen = true;
   /** The commands that the interface sent, in their order. */
   const asked: string[] = [];

@@ -2,6 +2,14 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.62.0] - 2027-01-01
+
+### Added
+
+- **A welcome for someone new.** The first time, three short pages say what Verso does, where things are, and how to begin. The last one opens the first folder. They can be left at any time.
+- **What is new after an update.** When a version brings something to see, Verso says it once, in a few lines. A version that only corrects problems shows nothing.
+- Both can be read again: in the **Help** menu on a Mac, and in the settings on Windows.
+
 ## [1.61.1] - 2027-01-01
 
 ### Fixed

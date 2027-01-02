@@ -64,7 +64,7 @@ pub fn open_in_browser(url: &str) {
 }
 
 /// `1.50` is the same version as `1.50.0`. What follows a hyphen does not count.
-fn numbers(version: &str) -> Option<[u32; 3]> {
+pub(crate) fn numbers(version: &str) -> Option<[u32; 3]> {
     let parts: Vec<_> = version.trim().split('-').next()?.split('.').collect();
     let mut numbers = [0; 3];
     if !(2..=3).contains(&parts.len()) {

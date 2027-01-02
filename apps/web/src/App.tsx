@@ -6,6 +6,7 @@ import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { NameDialog } from "./components/NameDialog";
 import { type FinderViewMode } from "./components/FinderViewSwitcher";
 import { FolderCleanupDialog } from "./components/FolderCleanupDialog";
+import { IntroductionDialog } from "./components/IntroductionDialog";
 import { InboxTriageDialog } from "./components/InboxTriageDialog";
 import { RuleWorkbench } from "./components/RuleWorkbench";
 import { SeriesOrganizerDialog } from "./components/SeriesOrganizerDialog";
@@ -16,6 +17,7 @@ import { useActivitySelection } from "./hooks/useActivitySelection";
 import { useAIIndexProgress } from "./hooks/useAIIndexProgress";
 import { useAppCommands } from "./hooks/useAppCommands";
 import { useAppSnapshot } from "./hooks/useAppSnapshot";
+import { useIntroduction } from "./hooks/useIntroduction";
 import { useFolderCleanups } from "./hooks/useFolderCleanups";
 import { clearMediaScopeCacheForRule, publishUpdatedMediaItems } from "./hooks/useFolderMediaStore";
 import { useRootInbox } from "./hooks/useRootInbox";
@@ -70,6 +72,7 @@ export function App() {
   const inspector = useSplitPane("inspector");
   const indexing = useAIIndexProgress();
   const updates = useUpdateCheck(preferences?.checksForUpdates ?? false);
+  const introduction = useIntroduction(reportError);
   const activity = useActivitySelection(reportError);
   const inbox = useRootInbox(reportError);
   const cleanups = useFolderCleanups({
@@ -529,7 +532,18 @@ export function App() {
           onToggleLaunchAtLogin={(enabled) => void runCommand("setLaunchAtLogin", { enabled })}
           onContactsChanged={() => void runCommand("getSnapshot")}
           onCheckUpdatesNow={() => void updates.check()}
+          onShowIntroduction={introduction.show}
           onClose={() => setIsSettingsOpen(false)}
+        />
+      )}
+
+      {introduction.shown && snapshot && (
+        <IntroductionDialog
+          introduction={introduction.shown}
+          needsFolder={snapshot.rules.length === 0}
+          t={t}
+          onChooseFolder={addFolder}
+          onClose={introduction.close}
         />
       )}
     </div>

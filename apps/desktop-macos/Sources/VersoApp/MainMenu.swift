@@ -158,6 +158,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private func helpMenu() -> NSMenu {
         let menu = menu(text.help, [
             item(text.versoHelp, #selector(openHelp), "?", target: self),
+            item(text.welcomeToVerso, #selector(welcome), target: self),
+            item(text.whatsNew, #selector(showNews), target: self),
             .separator(),
             item(text.reportProblem, #selector(reportProblem), target: self),
         ])
@@ -195,7 +197,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item.title = daemon.photoIndex.progress.isPaused ? text.resumeAnalysis : text.pauseAnalysis
         case #selector(toggleMenuBarIcon):
             item.state = daemon.folders.state.showMenuBarExtra ? .on : .off
-        case #selector(addFolder):
+        case #selector(addFolder), #selector(welcome), #selector(showNews):
             return !windowController.hasSheet
         case #selector(newSubfolder):
             return isOpen && windowController.canCreateSubfolder
@@ -319,6 +321,14 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     @objc private func openHelp() { help.show() }
+    @objc private func welcome() { introduce(.welcome) }
+    @objc private func showNews() { introduce(.news) }
+
+    private func introduce(_ kind: Introduction.Kind) {
+        windowController.showWindow()
+        windowController.introduce(kind)
+    }
+
     @objc private func printPhotos() { windowController.run(.print) }
 
     @objc private func reportProblem() {

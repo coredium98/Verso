@@ -38,6 +38,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var stopObserving: [@MainActor () -> Void] = []
     /// The settings hold the backup.
     var backUp: () -> Void = {}
+    /// Welcomes someone new, or says what an update brought, when the window opens. Not in the tests.
+    var introducesItself = false
 
     /// `settings` remembers the open folder.
     init(daemon: DaemonController, settings: UserDefaults = .standard) {
@@ -245,6 +247,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         model.show(library)
         if isFirst { reopen() }
         refresh(from: before)
+        if isFirst, introducesItself { introduce() }
         guard library.lastError != shownProblem else { return }
         shownProblem = library.lastError
         if let problem = library.lastError {

@@ -531,6 +531,9 @@ pub struct AppState {
     pub show_menu_bar_extra: bool,
     pub ui_language: String,
     pub preferences: Preferences,
+    /// The version whose news the person has seen. `None` the first time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seen_version: Option<String>,
     pub rules: Vec<FolderRule>,
     /// Birth years given by the person, by lowercase name. They help to date photos.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -581,6 +584,7 @@ impl AppState {
             show_menu_bar_extra: true,
             ui_language: if language == "en" { "en" } else { "fr" }.to_string(),
             preferences: Preferences::default(),
+            seen_version: None,
             rules: Vec::new(),
             birth_years: LifeYears::new(),
             death_years: LifeYears::new(),

@@ -37,6 +37,8 @@ Verso follows **Semantic Versioning (`MAJOR.MINOR.PATCH`)** driven automatically
   npm run version:bump -- minor   # or patch / major / auto
   ```
 
+- When a version brings something that people will see, add it at the top of `news` in `crates/verso-core/src/introduction.json`, in both languages, with the new version. Both apps show it once after the update. Write one to four items, in plain words: what the person can do now, not how it works. A correction needs none.
+
 - On every merge into `main`, `.github/workflows/auto-release.yml` reads the version in `package.json`. When it has no GitHub Release yet, the workflow publishes it, which notifies the people who use Verso. A merge without a new version publishes nothing.
 
 ## Privacy and Repository Hygiene

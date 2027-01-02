@@ -18,6 +18,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
 
         let settings = SettingsWindowController(daemon: daemon, windowController: windowController)
         windowController.backUp = { settings.backUp() }
+        windowController.introducesItself = true
         mainMenu = MainMenu(daemon: daemon, windowController: windowController, settings: settings)
         showState()
         daemon.stateChanges.add { [weak self] in self?.showState() }

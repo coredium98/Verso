@@ -25,6 +25,8 @@ import type {
   EventPlaceDTO,
   FaceRegionDTO,
   FolderSummaryDTO,
+  IntroductionDTO,
+  IntroductionKind,
   FolderTodoDTO,
   LostPhotosDTO,
   MasterFilesLockStateDTO,
@@ -457,6 +459,15 @@ export type BridgeCommandMap = {
   mergeFaces: {
     payload: { faces: FaceRegionDTO[]; detected: FaceRegionDTO[] };
     result: FaceRegionDTO[];
+  };
+  /** The pages that the person asks for or, without `page`, those that they have not seen yet. */
+  getIntroduction: {
+    payload: { page?: IntroductionKind };
+    result: IntroductionDTO | null;
+  };
+  introductionSeen: {
+    payload: Record<string, never>;
+    result: AppSnapshot;
   };
   /** What GitHub answers about the latest release. `null` when the version that runs is the latest. */
   readRelease: {
