@@ -13,6 +13,7 @@ export type SfIconName =
   | "mappin.and.ellipse"
   | "person.crop.circle"
   | "sparkles"
+  | "chevron.left"
   | "chevron.right"
   | "pencil"
   | "text.bubble"
@@ -35,6 +36,11 @@ export type SfIconName =
   | "star.fill"
   | "checkmark"
   | "crop"
+  | "rotate.left"
+  | "wand.and.stars"
+  | "person.crop.square"
+  | "checkmark.circle"
+  | "eye"
   | "lock";
 
 export function SfIcon({
@@ -170,6 +176,12 @@ export function SfIcon({
         <svg {...common}>
           <path d="M10 2.6l1.4 4.2 4.2 1.4-4.2 1.4L10 13.8l-1.4-4.2-4.2-1.4 4.2-1.4L10 2.6z" />
           <path d="M15.4 13.4l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6.6-1.8z" />
+        </svg>
+      );
+    case "chevron.left":
+      return (
+        <svg {...common}>
+          <path d="M12.5 5l-5 5 5 5" />
         </svg>
       );
     case "chevron.right":
@@ -329,6 +341,45 @@ export function SfIcon({
         <svg {...common}>
           <path d="M5.5 2v12.5H18" />
           <path d="M2 5.5h12.5V18" />
+        </svg>
+      );
+    case "rotate.left":
+      return (
+        <svg {...common}>
+          <rect x="3" y="7.6" width="9.8" height="9.8" rx="1.8" />
+          <path d="M17 10.2V7.4a3.2 3.2 0 0 0-3.2-3.2H9.6" />
+          <path d="M11.8 1.8L9.4 4.2l2.4 2.4" />
+        </svg>
+      );
+    case "wand.and.stars":
+      return (
+        <svg {...common}>
+          <path d="M3 17l8.6-8.6" />
+          <path d="M13 2.4v3M11.5 3.9h3" />
+          <path d="M16.6 8.2v2.6M15.3 9.5h2.6" />
+          <path d="M6.4 4.4v2.4M5.2 5.6h2.4" />
+        </svg>
+      );
+    case "person.crop.square":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="14" height="14" rx="2.4" />
+          <circle cx="10" cy="8.4" r="2.3" />
+          <path d="M5.6 16.6a4.8 4.8 0 0 1 8.8 0" />
+        </svg>
+      );
+    case "checkmark.circle":
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="10" r="7.2" />
+          <path d="M6.9 10.3l2.2 2.2 4.1-4.7" />
+        </svg>
+      );
+    case "eye":
+      return (
+        <svg {...common}>
+          <path d="M1.8 10S4.8 4.8 10 4.8 18.2 10 18.2 10 15.2 15.2 10 15.2 1.8 10 1.8 10z" />
+          <circle cx="10" cy="10" r="2.3" />
         </svg>
       );
     case "trash":

@@ -129,13 +129,36 @@ describe("Editing photos", () => {
     fireEvent.keyDown(window, { key: "a", ctrlKey: true });
     fireEvent.keyDown(window, { code: "Space", key: " " });
     // The loupe is drawn after the studio, which has the same button for the whole selection.
+    // The Alt key turns the other way.
     await screen.findByTestId("loupe-inspector-panel");
-    fireEvent.click(screen.getAllByTitle(t.rotateRightTooltip).at(-1) as HTMLElement);
+    fireEvent.click(screen.getAllByTitle(t.rotateHint).at(-1) as HTMLElement, { altKey: true });
 
     await waitFor(async () =>
       expect((await archive.photo("1978/a.jpg")).modifiedAtUnixMs).not.toBe(modifiedAtUnixMs),
     );
     expect(await archive.photo("1978/b.jpg")).toEqual(before);
+  });
+
+  it("comes back to the large photo after a dialog, from its bar or its menu", async () => {
+    await open(["1978/a.jpg", "1978/b.jpg"]);
+    await renderStudio();
+    await selectPhoto("a.jpg");
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    const large = () => screen.queryByRole("dialog", { name: "a.jpg" });
+    const bar = await screen.findByRole("dialog", { name: "a.jpg" });
+
+    fireEvent.click(within(bar).getByTitle(t.cropAction));
+    const dialog = await screen.findByRole("dialog", { name: t.cropTitle });
+    expect(large()).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: t.cancelAction }));
+    await waitFor(() => expect(large()).not.toBeNull());
+
+    fireEvent.contextMenu(within(large() as HTMLElement).getByAltText("a.jpg"));
+    // The photo is already open.
+    expect(screen.queryByRole("menuitem", { name: t.loupeOpenButton })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: t.renamePhotoAction }));
+    fireEvent.click(await screen.findByRole("button", { name: t.cancelAction }));
+    await waitFor(() => expect(large()).not.toBeNull());
   });
 
   it("goes through every photo when saving removes them from the active filter", async () => {
@@ -200,10 +223,13 @@ describe("Editing photos", () => {
         t={t}
         onChangeIndex={() => {}}
         onRotatePhoto={() => {}}
-        onOpenFaceTagModal={() => {}}
+        onTagFaces={() => {}}
+        onCrop={() => {}}
+        onRestore={() => {}}
+        onContextMenu={() => {}}
         // The photo refuses the text, which then stays with it.
         onApplyMetadata={async () => false}
-        onNativeQuickLook={() => {}}
+        onPlayVideo={() => {}}
         onClose={() => {}}
       />
     );

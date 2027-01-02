@@ -116,10 +116,10 @@ export function ActivityAndInspector({
         )}
       </section>
 
-      <section className="inspector-box">
-        <div className="sidebar-section-header" style={{ padding: 0 }}>
-          <span className="sidebar-section-title">{t.inspectorTitle}</span>
-          {inspectedMetadata && (
+      {inspectedMetadata && (
+        <section className="inspector-box">
+          <div className="sidebar-section-header" style={{ padding: 0 }}>
+            <span className="sidebar-section-title">{t.inspectorTitle}</span>
             <button
               type="button"
               className="btn btn-quiet"
@@ -127,59 +127,53 @@ export function ActivityAndInspector({
             >
               {t.quickLookAction}
             </button>
-          )}
-        </div>
-        {!inspectedMetadata ? (
-          <p className="muted-note">{t.inspectorEmpty}</p>
-        ) : (
-          <>
-            <div className="meta-list" data-no-drag="true">
-              <div className="meta-row">
-                <span className="meta-key">{t.metaKind}</span>
-                <span className="meta-val">{formatKind(inspectedMetadata.mediaKind)}</span>
-              </div>
-              <div className="meta-row">
-                <span className="meta-key">{t.metaSize}</span>
-                <span className="meta-val">
-                  {formatBytes(inspectedMetadata.fileSizeBytes, language)}
-                </span>
-              </div>
-              {inspectedMetadata.pixelWidth && inspectedMetadata.pixelHeight && (
-                <div className="meta-row">
-                  <span className="meta-key">{t.metaDimensions}</span>
-                  <span className="meta-val">
-                    {inspectedMetadata.pixelWidth} × {inspectedMetadata.pixelHeight}
-                  </span>
-                </div>
-              )}
-              <div className="meta-row">
-                <span className="meta-key">{t.metaCaptureDate}</span>
-                <span className="meta-val">
-                  {inspectedMetadata.captureDateRaw ?? t.metaNoExifDate}
-                </span>
-              </div>
-              {(inspectedMetadata.cameraMake || inspectedMetadata.cameraModel) && (
-                <div className="meta-row">
-                  <span className="meta-key">{t.metaDevice}</span>
-                  <span className="meta-val">
-                    {[inspectedMetadata.cameraMake, inspectedMetadata.cameraModel]
-                      .filter(Boolean)
-                      .join(" ")}
-                  </span>
-                </div>
-              )}
-              <div className="meta-row">
-                <span className="meta-key">{t.metaLocation}</span>
-                <span className="meta-val">
-                  {inspectedMetadata.gps
-                    ? `${inspectedMetadata.gps.latitude.toFixed(5)}, ${inspectedMetadata.gps.longitude.toFixed(5)}`
-                    : t.metaNoLocation}
-                </span>
-              </div>
+          </div>
+          <div className="meta-list" data-no-drag="true">
+            <div className="meta-row">
+              <span className="meta-key">{t.metaKind}</span>
+              <span className="meta-val">{formatKind(inspectedMetadata.mediaKind)}</span>
             </div>
-          </>
-        )}
-      </section>
+            <div className="meta-row">
+              <span className="meta-key">{t.metaSize}</span>
+              <span className="meta-val">
+                {formatBytes(inspectedMetadata.fileSizeBytes, language)}
+              </span>
+            </div>
+            {inspectedMetadata.pixelWidth && inspectedMetadata.pixelHeight && (
+              <div className="meta-row">
+                <span className="meta-key">{t.metaDimensions}</span>
+                <span className="meta-val">
+                  {inspectedMetadata.pixelWidth} × {inspectedMetadata.pixelHeight}
+                </span>
+              </div>
+            )}
+            <div className="meta-row">
+              <span className="meta-key">{t.metaCaptureDate}</span>
+              <span className="meta-val">
+                {inspectedMetadata.captureDateRaw ?? t.metaNoExifDate}
+              </span>
+            </div>
+            {(inspectedMetadata.cameraMake || inspectedMetadata.cameraModel) && (
+              <div className="meta-row">
+                <span className="meta-key">{t.metaDevice}</span>
+                <span className="meta-val">
+                  {[inspectedMetadata.cameraMake, inspectedMetadata.cameraModel]
+                    .filter(Boolean)
+                    .join(" ")}
+                </span>
+              </div>
+            )}
+            <div className="meta-row">
+              <span className="meta-key">{t.metaLocation}</span>
+              <span className="meta-val">
+                {inspectedMetadata.gps
+                  ? `${inspectedMetadata.gps.latitude.toFixed(5)}, ${inspectedMetadata.gps.longitude.toFixed(5)}`
+                  : t.metaNoLocation}
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
     </aside>
   );
 }

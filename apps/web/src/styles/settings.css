@@ -223,7 +223,6 @@
 
 .backup-progress progress {
   width: 100%;
-  accent-color: var(--color-accent);
 }
 
 .backup-actions {

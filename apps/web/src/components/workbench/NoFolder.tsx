@@ -21,14 +21,6 @@ export function NoFolder({ panels, t, onAddFolder }: NoFolderProps) {
             onToggle={panels.onToggleSidebar}
           />
         </div>
-        <div className="glass-capsule">
-          <PanelToggle
-            side="right"
-            label={t.toggleInspectorTooltip}
-            isOpen={!panels.inspectorCollapsed}
-            onToggle={panels.onToggleInspector}
-          />
-        </div>
       </div>
       <div className="empty-workbench">
         <h2>{t.noFoldersTitle}</h2>

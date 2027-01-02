@@ -2,9 +2,7 @@ import { usePlaceSearch } from "../../hooks/usePlaceSearch";
 import type { StoredPhotoDraft } from "../../hooks/useStoredPhotoDraft";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { MediaMetadataDTO, UILanguage } from "../../types/domain";
-import { formatExistingExifDate } from "../../utils/photoDate";
 import { PlaceResults } from "../studio/PlaceResults";
-import { photoPeople, shortPhotoPlace } from "../../utils/photoFields";
 import { UnsavedNote } from "../studio/UnsavedNote";
 
 const MOST_PLACES = 5;
@@ -20,7 +18,7 @@ interface LoupeInspectorProps {
   onNext?: () => void;
 }
 
-/** What the open photo says, and the form that changes it. */
+/** What the open photo says, in the fields that change it. */
 export function LoupeInspector({
   photo,
   draft,
@@ -31,46 +29,9 @@ export function LoupeInspector({
 }: LoupeInspectorProps) {
   const { fields, setField, typedDate, isDateUnreadable } = draft;
   const places = usePlaceSearch(draft.placeQuery, language, MOST_PLACES);
-  const rows = [
-    {
-      label: t.studioFieldDate,
-      value: formatExistingExifDate(photo.captureDateRaw, language),
-      missing: t.studioValueMissing,
-    },
-    {
-      label: t.studioFieldPlace,
-      value: shortPhotoPlace(photo),
-      missing: t.studioValueMissing,
-    },
-    {
-      label: t.studioFieldPeople,
-      value: photoPeople(photo).join(", ") || null,
-      missing: t.studioValueNone,
-    },
-  ];
 
   return (
     <aside className="loupe-inspector-drawer" data-testid="loupe-inspector-panel">
-      <div className="loupe-inspector-section">
-        <div className="loupe-inspector-heading">{t.studioCurrentHeading}</div>
-        <div className="loupe-inspector-meta-list">
-          {rows.map(({ label, value, missing }) => (
-            <div key={label} className="studio-current-row">
-              <span className="studio-current-label">{label}</span>
-              <span className={`studio-current-val ${value ? "" : "is-missing"}`}>
-                {value ?? missing}
-              </span>
-            </div>
-          ))}
-          {photo.relativeFolder && (
-            <div className="studio-current-row">
-              <span className="studio-current-label">{t.studioFolderLabel}</span>
-              <span className="studio-current-val">{photo.relativeFolder}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
       <div className="loupe-inspector-section">
         <label className="loupe-field">
           <span className="loupe-inspector-heading">{t.studioWhenHeading}</span>
@@ -118,13 +79,19 @@ export function LoupeInspector({
           <span className="loupe-inspector-heading">{t.studioFieldStory}</span>
           <textarea
             rows={3}
-            className="input-field"
+            className="studio-textarea"
             data-testid="loupe-story-input"
             placeholder={t.studioCaptionPlaceholder}
             value={fields.caption}
             onChange={(event) => setField("caption", event.target.value)}
           />
         </label>
+        {photo.relativeFolder && (
+          <div className="studio-current-row">
+            <span className="studio-current-label">{t.studioFolderLabel}</span>
+            <span className="studio-current-val">{photo.relativeFolder}</span>
+          </div>
+        )}
       </div>
 
       {!draft.isEmpty && (isRefused || isDateUnreadable) && (

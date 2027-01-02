@@ -47,13 +47,13 @@
   outline: none;
 }
 
-/* Error Toast */
+/* What happened, and its Undo: also above the large photo and the dialogs. */
 .error-toast {
   position: fixed;
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 85;
+  z-index: 140;
   max-width: min(520px, calc(100vw - 32px));
   display: flex;
   align-items: center;

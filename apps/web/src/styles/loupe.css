@@ -66,7 +66,6 @@
 .studio-voice-controls input {
   flex: 1;
   min-width: 0;
-  accent-color: var(--color-accent);
 }
 
 .studio-voice-toggle {
@@ -265,6 +264,14 @@
 
 .loupe-meta-chip svg {
   color: var(--color-accent-text);
+}
+
+.loupe-view-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--color-text-secondary);
 }
 
 .loupe-story-text {
@@ -852,16 +859,6 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--color-text-secondary);
-}
-
-.loupe-inspector-meta-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--color-bg-control);
-  border: 1px solid var(--color-hairline);
 }
 
 .loupe-field {

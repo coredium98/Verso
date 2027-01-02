@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 const CENTER = { x: 0, y: 0 };
-const MAX_ZOOM = 3;
+export const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.5;
 
 /** Enlarges a picture and moves it with the mouse. */

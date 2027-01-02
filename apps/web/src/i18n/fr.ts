@@ -176,7 +176,6 @@ export const frCatalog: TranslationCatalog = {
   undoStepRemoveFromAlbum: "Annuler le retrait de l’album",
   undoStepStopWatching: "Annuler le retrait du dossier",
   inspectorTitle: "Fichier sélectionné",
-  inspectorEmpty: "Sélectionnez un fichier (ou appuyez sur Espace pour l’ouvrir).",
   metaKind: "Nature",
   metaSize: "Taille",
   metaDimensions: "Dimensions",
@@ -268,6 +267,10 @@ export const frCatalog: TranslationCatalog = {
   photoSortNewest: "Les plus récentes d’abord",
   photoSortModified: "Modifiées récemment",
   photoSortRating: "Plus d’étoiles",
+  photoZoomLabel: "Zoom de la photo",
+  stopSlideshowAction: "Arrêter le diaporama",
+  editPhotoAction: "Modifier",
+  rotateHint: "Pivoter à gauche. Avec la touche Alt : à droite.",
   photoSizeLabel: "Taille des vignettes",
   studioSelectAll: "Tout sélectionner",
   studioDeselectAll: "Désélectionner",
@@ -328,9 +331,6 @@ export const frCatalog: TranslationCatalog = {
   faceModalSaveButton: "Enregistrer les visages",
   faceModalSizeLabel: "Taille du cercle",
   faceModalContactsHint: "Contacts",
-  overviewDatedLabel: "Datées",
-  overviewLocatedLabel: "Localisées",
-  overviewPeopleLabel: "Avec personnes",
   overviewPeopleHeading: "Personnes identifiées",
   overviewNoPeopleYet:
     "Aucune personne identifiée dans ce dossier. Ouvrez une photo dans Photos et cliquez sur « Nommer les visages ».",
@@ -474,7 +474,7 @@ export const frCatalog: TranslationCatalog = {
   duplicatesUnread:
     "Verso ne peut pas lire ce qui est écrit dans {name}. Ce groupe reste comme il est.",
   loupeOpenButton: "Ouvrir en grand",
-  loupeShowFacesToggle: "Cadres visages",
+  loupeShowFacesToggle: "Afficher les noms des visages",
   exportToolbarButton: "Exporter {count} {count:photo|photos}…",
   exportDialogTitle: "Exporter des copies prêtes à partager",
   exportDialogSubtitle:
@@ -515,10 +515,9 @@ export const frCatalog: TranslationCatalog = {
   aiProgressIndexingLabel: "Analyse des photos",
   aiProgressPausedLabel: "Analyse en pause",
   studioReusePrevDatePlaceButton: "Reprendre date et lieu précédents",
-  scanRestoreColorButton: "Restaurer couleurs",
+  scanRestoreColorButton: "Restaurer les couleurs…",
   scanSplitFlatbedButton: "Découper l’image numérisée",
   cropAction: "Recadrer et redresser…",
-  cropButton: "Recadrer…",
   cropTitle: "Recadrer et redresser",
   cropNote:
     "Verso enregistre une copie avec la date, le lieu, les personnes et la légende. L’original ne change pas.",
@@ -575,7 +574,7 @@ export const frCatalog: TranslationCatalog = {
   exportBookSortChronoLabel: "Trier les photos par ordre chronologique",
   exportBookConfirmButton: "Créer le livre…",
   exportBookGenerating: "Création du PDF…",
-  loupeInspectorToggle: "Modifier",
+  loupeInspectorToggle: "Informations",
   settingsProtectionSection: "Protection et sauvegarde",
   settingsMasterLockLabel: "Protéger les fichiers originaux",
   settingsMasterLockNote:
@@ -721,7 +720,7 @@ export const frCatalog: TranslationCatalog = {
   todoNothing: "Rien à faire ici.",
   todoShowAll: "Tout voir ({count})",
   todoReading: "Verso regarde les photos…",
-  todoOpen: "Voir",
+  todoOpen: "Afficher",
   todoCorrect: "Corriger",
   todoImpossibleDateDetail:
     "{count} {count:photo|photos} avec une date avant une naissance, après un décès ou dans le futur.",
@@ -736,7 +735,6 @@ export const frCatalog: TranslationCatalog = {
   todoSuggestionsDetail: "Dates, lieux et légendes proposés pour {count} {count:photo|photos}.",
   todoRetouches: "Retouches",
   todoRetouchesDetail: "{count} {count:photo|photos} à tourner ou aux couleurs passées.",
-  overviewStoryLabel: "Avec légende",
   overviewExplore: "Explorer",
   overviewFindFaces: "Rechercher d’autres visages",
   birthsNoContact:

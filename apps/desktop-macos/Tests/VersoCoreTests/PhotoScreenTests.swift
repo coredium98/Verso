@@ -560,6 +560,42 @@ struct PhotoScreenTests {
         }
     }
 
+    @Test("An open photo has its own toolbar, where each tool is an icon")
+    func showsPhotoToolbar() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            let controller = archive.controller, browser = archive.browser
+            let window = try #require(controller.window)
+            let folderItems = window.toolbar?.items.map(\.itemIdentifier)
+            browser.select([archive.path("a.jpg")])
+            controller.run(.open)
+
+            @MainActor func item(_ action: PhotoAction) -> NSToolbarItem? {
+                window.toolbar?.items.first { $0.itemIdentifier.rawValue == "photo.\(action.rawValue)" }
+            }
+            @MainActor func press(_ action: PhotoAction) throws {
+                let button = try #require(item(action))
+                #expect(NSApp.sendAction(try #require(button.action), to: button.target, from: button))
+            }
+            for tool in PhotoAction.tools {
+                #expect(item(tool)?.image != nil && item(tool)?.toolTip?.isEmpty == false)
+            }
+            #expect(window.toolbar?.items.contains { $0.itemIdentifier.rawValue == "tabs" } == false)
+
+            try press(.toggleFavorite)
+            try await until { browser.largePhoto?.rating == 5 }
+            try await until { item(.toggleFavorite)?.toolTip == controller.model.text.removeFavorite }
+            try await until { controller.canPress(.rotateLeft) }
+            @MainActor func bytes(_ name: String) -> Data? { FileManager.default.contents(atPath: archive.path(name)) }
+            let before = bytes("a.jpg"), other = bytes("b.jpg")
+            try press(.rotateLeft)
+            try await until { bytes("a.jpg") != before }
+            #expect(bytes("b.jpg") == other)
+
+            browser.enlarge(false)
+            #expect(window.toolbar?.items.map(\.itemIdentifier) == folderItems)
+        }
+    }
+
     @Test("The open photo stays when it leaves the filter, and another one takes its place when it is moved")
     func keepsOpenPhoto() async throws {
         try await withArchive(["B/1.jpg", "B/2.jpg", "B/3.jpg"]) { archive in

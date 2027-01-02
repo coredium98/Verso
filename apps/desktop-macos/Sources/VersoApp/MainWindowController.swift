@@ -75,7 +75,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         win.identifier = .main
         win.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         win.toolbarStyle = .unified
-        win.toolbar = toolbar.make()
+        toolbar.renew(in: win)
         win.title = daemon.folders.state.folders.first?.name ?? "Verso"
         win.collectionBehavior.insert(.fullScreenPrimary)
         win.isReleasedWhenClosed = false
@@ -190,8 +190,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             photos: InspectorView(
                 inspector: inspector,
                 model: model,
-                run: { [weak self] in self?.run($0, whileTyping: true) },
-                canRun: { [weak self] in self?.canRun($0, whileTyping: true) == true },
+                run: { [weak self] in self?.press($0) },
+                canRun: { [weak self] in self?.canPress($0) == true },
                 quickLook: { QuickLookController.shared.toggle([$0]) },
                 rename: { [weak self] in self?.rename($0, to: $1) }
             ),
@@ -279,7 +279,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         showTitle()
         showContent()
         if model.screen != before { moveKeys() }
-        toolbar.update(window?.toolbar)
+        toolbar.update(window)
         guard model.isReady, let id = model.selectedFolderID else { return }
         settings.set(id, forKey: Self.openFolderKey)
         settings.set(model.activeTab.rawValue, forKey: Self.openTabKey)
@@ -366,7 +366,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         model.isTooNarrow = false
         settings.set(!model.showsInspector, forKey: Self.inspectorKey)
         inspectorItem.animator().isCollapsed = !model.showsInspector
-        toolbar.update(window?.toolbar)
+        toolbar.update(window)
     }
 
     /// Larger texts need more room.
@@ -426,19 +426,25 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func follow(_ change: PhotoBrowser.Change) {
         switch change {
         case .photos: break
-        case .details: showTitle()
-        case .options: toolbar.update(window?.toolbar)
+        case .details: showPhotoState()
+        case .options: toolbar.update(window)
         case .large:
             showTitle()
-            toolbar.update(window?.toolbar)
+            toolbar.update(window)
         case .selection:
             let photos = browser.selectedPhotos
             let formats = Dictionary(photos.map { (URL(fileURLWithPath: $0.filePath).pathExtension.lowercased(), $0) }) {
                 first, _ in first
             }
             model.choosePhotos(photos.count, formats.values.map(\.filePath))
-            showTitle()
+            showPhotoState()
         }
+    }
+
+    /// The title and the buttons speak of the photo that is open in large.
+    private func showPhotoState() {
+        showTitle()
+        if browser.isLarge { toolbar.update(window) }
     }
 
     var isEditingText: Bool { window?.firstResponder is NSText }
@@ -619,8 +625,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             model.text = text
             content?.photos.showTexts()
             if window != nil {
-                window?.toolbar = toolbar.make()
-                toolbar.update(window?.toolbar)
+                toolbar.renew(in: window)
             }
         }
     }

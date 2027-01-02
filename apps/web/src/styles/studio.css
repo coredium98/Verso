@@ -365,42 +365,6 @@
   color: var(--color-accent-text);
 }
 
-.studio-faces-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
-  background: var(--color-accent-tint);
-  color: var(--color-accent-text);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 100ms ease;
-}
-
-.studio-faces-pill-btn:hover {
-  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
-}
-
-.studio-faces-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--color-accent);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .studio-calendar-icon-btn {
   width: 30px;
   height: 30px;
@@ -768,7 +732,6 @@
 
 .studio-size-slider {
   width: 96px;
-  accent-color: var(--color-accent);
 }
 
 /* The dot of the other details is at the bottom, the stars and the mark at the top. */

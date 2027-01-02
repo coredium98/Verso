@@ -73,7 +73,6 @@ async function renderOverview(runCommand: RunCommand = async () => null) {
       language="fr"
       t={t}
       onQuickLook={() => {}}
-      onOpenStudio={() => {}}
       runCommand={runCommand}
       onStatusNotice={() => {}}
       onError={(message) => errors.push(message)}
@@ -88,7 +87,7 @@ describe("the overview of a folder", () => {
     const errors = await renderOverview();
     await screen.findByText(t.todoNothing);
     const card = screen.getByTestId("stat-missingStory") as HTMLButtonElement;
-    expect(within(card).getByText("100%")).toBeTruthy();
+    expect(within(card).getByText(/^100\s%$/)).toBeTruthy();
     expect(card.disabled).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -97,7 +96,7 @@ describe("the overview of a folder", () => {
     await open({ "a.jpg": complete, "b.jpg": { ...complete, caption: null } });
     const errors = await renderOverview();
     const card = await screen.findByTestId("stat-missingStory");
-    await within(card).findByText("50%");
+    await within(card).findByText(/^50\s%$/);
     fireEvent.click(within(card).getByText(`${t.todoMissingStory} : 1`));
     const studio = within(await screen.findByTestId("overview-drilldown-studio"));
     await studio.findAllByAltText("b.jpg");
@@ -116,7 +115,7 @@ describe("the overview of a folder", () => {
     within(row).getByTestId("ai-queue-rotate-90-btn");
 
     fireEvent.click(screen.getByTestId("stat-missingPlace"));
-    fireEvent.click(await screen.findByText(t.overviewBackToSummary));
+    fireEvent.click(await screen.findByRole("button", { name: t.overviewBackToSummary }));
     await screen.findByTestId("retouches");
     await openTodoRow("retouches");
     expect(screen.queryByTestId("retouches")).toBeNull();

@@ -11,6 +11,7 @@ import type {
 import { joinDisplayPath } from "../utils/paths";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { ActionBar } from "./ActionBar";
+import { BackButton } from "./BackButton";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
@@ -99,15 +100,7 @@ export function SubfolderVisualOrganize({
       {/* Top breadcrumb & quick folder actions */}
       <div className="overview-drilldown-bar">
         <div className="org-subfolder-heading">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            aria-label={t.studioAllFoldersOption}
-            title={t.studioAllFoldersOption}
-            onClick={onBackToParent}
-          >
-            ← <span className="back-words">{t.studioAllFoldersOption}</span>
-          </button>
+          <BackButton label={t.studioAllFoldersOption} onClick={onBackToParent} />
           <div className="overview-drilldown-title">
             <strong className="org-subfolder-name">{subfolder.relativePath}</strong>
             <span className="meta-muted">
@@ -120,14 +113,14 @@ export function SubfolderVisualOrganize({
           actions={[
             {
               id: "reveal",
-              label: t.revealInFinder,
-              isPlain: true,
+              title: t.revealInFinder,
+              icon: "folder",
               onSelect: () => onRevealPath(fullSubfolderPath),
             },
             {
               id: "copyPath",
-              label: t.copyPathAction,
-              isPlain: true,
+              title: t.copyPathAction,
+              icon: "doc.on.doc",
               onSelect: () => onCopyPath(fullSubfolderPath),
             },
           ]}

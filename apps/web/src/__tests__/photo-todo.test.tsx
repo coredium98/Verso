@@ -37,7 +37,6 @@ it("opens the photos to complete, and says why a date is wrong", async () => {
       language="fr"
       t={t}
       onQuickLook={() => {}}
-      onOpenStudio={() => {}}
       runCommand={async (command, payload) =>
         (await versoBridge.invoke(command, payload)) as AppSnapshot
       }
@@ -80,7 +79,6 @@ it("never asks again about a date that the person says is right", async () => {
       language="fr"
       t={t}
       onQuickLook={() => {}}
-      onOpenStudio={() => {}}
       runCommand={async (command, payload) =>
         (await versoBridge.invoke(command, payload)) as AppSnapshot
       }

@@ -57,6 +57,22 @@ extension MainWindowController {
         }
     }
 
+    /// A button of the toolbar or of the panel: it also works while a person types.
+    func press(_ action: PhotoAction) {
+        // As in Photos, the Option key turns the other way.
+        let turnsRight = action == .rotateLeft && NSEvent.modifierFlags.contains(.option)
+        run(turnsRight ? .rotateRight : action, whileTyping: true)
+    }
+
+    func canPress(_ action: PhotoAction) -> Bool {
+        !inspector.editor.isBusy && canRun(action, whileTyping: true)
+    }
+
+    /// With the name of the app, as soon as Verso knows it.
+    var editTitle: String {
+        daemon.photoApps.editor.map { model.text.editInApp($0.name) } ?? model.text.editInAnotherApp
+    }
+
     /// Without an app, the person chooses one.
     func openPhotos(with app: String?) {
         let paths = browser.selectedPhotos.map(\.filePath)

@@ -95,7 +95,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     private func item(
         _ action: PhotoAction, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command
     ) -> NSMenuItem {
-        let title = action == .editElsewhere ? editTitle : action.title(text)
+        let title = action == .editElsewhere ? windowController.editTitle : action.title(text)
         let item = NSMenuItem(title: title, action: #selector(run), keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
         item.target = self
@@ -109,16 +109,11 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
             return windowController.takesCommands && windowController.model.screen != .noFolder
         }
         if action == .open { item.title = windowController.browser.isLarge ? text.closePhoto : text.openPhoto }
-        if action == .editElsewhere { item.title = editTitle }
+        if action == .editElsewhere { item.title = windowController.editTitle }
         if action == .toggleFavorite {
             item.title = windowController.areFavorites ? text.removeFavorite : text.toggleFavorite
         }
         return windowController.canRun(action)
-    }
-
-    /// With the name of the app, as soon as Verso knows it.
-    private var editTitle: String {
-        windowController.daemon.photoApps.editor.map { text.editInApp($0.name) } ?? text.editInAnotherApp
     }
 
     @objc private func run(_ sender: NSMenuItem) {
@@ -171,7 +166,29 @@ final class AlbumMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
 }
 
 extension PhotoAction {
-    fileprivate func title(_ text: AppText) -> String {
+    /// What people do most with a picture, in the toolbar and in the panel. The menus have the others.
+    static let tools: [PhotoAction] = [.toggleFavorite, .rotateLeft, .crop, .tagFaces, .restoreColors]
+
+    /// For the actions that can be a button.
+    var symbol: Symbol? {
+        switch self {
+        case .toggleFavorite: .heart
+        case .rotateLeft: .rotateLeft
+        case .rotateRight: .rotateRight
+        case .crop: .cropRotate
+        case .tagFaces: .personCropSquare
+        case .restoreColors: .wandAndStars
+        case .splitScan: .squareSplit
+        case .export: .squareAndArrowUpOnSquare
+        case .trash: .trash
+        default: nil
+        }
+    }
+
+    /// What its button says when the pointer stays on it.
+    func hint(_ text: AppText) -> String { self == .rotateLeft ? text.rotateHint : title(text) }
+
+    func title(_ text: AppText) -> String {
         switch self {
         case .open: text.openPhoto
         case .editElsewhere: text.editInAnotherApp

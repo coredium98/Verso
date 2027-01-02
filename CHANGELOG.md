@@ -2,6 +2,23 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.65.0] - 2027-01-02
+
+### Changed
+
+- **The tools of an open photo are icons above it**, in the same order on a Mac and on Windows: rotate, crop, name faces and restore colors. Nothing common waits in a "…" menu. Rotate turns left, and right with the Option or Alt key. On a Mac, the toolbar also has Favorite, Share and **Edit**, and the tabs of the folder come back with the other photos.
+- On Windows, a slider sets the zoom of a photo in large, a right click shows the menu of the photo, and the slideshow is beside the zoom.
+- On Windows, the overview looks like the one of the Mac: what there is to do comes first, and the empty panel at the right is gone.
+- On Windows, the panel of a large photo no longer says the date, the place and the people twice.
+
+### Fixed
+
+- **On Windows, a photo in large comes back after a dialog.** Naming faces, cropping or restoring closed it.
+- On Windows, the message that offers Undo shows above a photo in large, instead of behind it.
+- On Windows, the button that showed the details of a photo said "Edit".
+- On Windows, a percentage no longer says 100% when a photo is still missing something.
+- On a Mac, in a small window, the message that offers Undo was reduced to dots.
+
 ## [1.64.0] - 2027-01-02
 
 ### Added

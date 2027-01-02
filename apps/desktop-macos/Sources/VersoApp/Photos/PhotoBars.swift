@@ -15,7 +15,7 @@ struct PhotoSearchBar: View {
                 .frame(minWidth: 120)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { actions }.fixedSize()
-                Menu { actions } label: { Image(symbol: .ellipsisCircle) }
+                Menu { actions } label: { Image(symbol: .ellipsis) }
                     .fixedSize()
                     .accessibilityLabel(model.text.moreActions)
                     .help(model.text.moreActions)
@@ -88,6 +88,18 @@ struct PhotoStatusBar: View {
     let large: LargePhotoState
 
     var body: some View {
+        // In a narrow window, what just happened takes the place of the slider for a few seconds.
+        ViewThatFits(in: .horizontal) {
+            row(hasSlider: true)
+            row(hasSlider: model.notice == nil)
+        }
+        .textStyle(.callout)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 28)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func row(hasSlider: Bool) -> some View {
         HStack(spacing: 12) {
             Text(count).monospacedDigit().foregroundStyle(.secondary).fixedSize()
             NoticeText(model: model)
@@ -98,16 +110,14 @@ struct PhotoStatusBar: View {
                     .buttonStyle(.borderless)
                     .disabled(!large.canPlay)
                     .help(action)
-                sizeSlider(zoom, in: 0...max(1, log2(large.largestZoom)), model.text.photoZoom)
-                    .disabled(large.isPlaying)
-            } else if browser.layout == .grid {
+                if hasSlider {
+                    sizeSlider(zoom, in: 0...max(1, log2(large.largestZoom)), model.text.photoZoom)
+                        .disabled(large.isPlaying)
+                }
+            } else if browser.layout == .grid, hasSlider {
                 sizeSlider(size, in: PhotoBrowser.tileSizes, model.text.pictureSize)
             }
         }
-        .textStyle(.callout)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 28)
-        .overlay(alignment: .top) { Divider() }
     }
 
     private func sizeSlider(_ value: Binding<Double>, in range: ClosedRange<Double>, _ title: String) -> some View {

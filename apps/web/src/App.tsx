@@ -272,6 +272,7 @@ export function App() {
   };
 
   const hasOpenFolder = Boolean(selectedRule || selectedAlbum);
+  const showsActivity = hasOpenFolder && activeTab === "organize";
   const selectedRecord = recentActivity.find((record) => record.id === activity.selectedID);
 
   useAppCommands({
@@ -289,9 +290,7 @@ export function App() {
       selectedRule && !selectedAlbum ? () => void scanFolder(selectedRule.id) : undefined,
     // In the studio, Space opens the photo.
     quickLookWithSpace:
-      selectedRecord && activeTab !== "studio"
-        ? () => quickLook(selectedRecord.destinationPath)
-        : undefined,
+      selectedRecord && showsActivity ? () => quickLook(selectedRecord.destinationPath) : undefined,
   });
 
   if (!snapshot) {
@@ -442,8 +441,8 @@ export function App() {
         onSubfolderContextMenu={showSubfolderMenu}
       />
 
-      {/* Beside the photos, the panel on the right describes the chosen photo instead. */}
-      {!inspector.isCollapsed && !(hasOpenFolder && activeTab === "studio") && (
+      {/* Beside photos, the panel on the right describes the chosen photo instead. */}
+      {!inspector.isCollapsed && showsActivity && (
         <>
           <SplitDivider pane={inspector} label={t.toggleInspectorTooltip} />
           <ActivityAndInspector

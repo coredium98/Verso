@@ -8,6 +8,7 @@ import { useZoomPan } from "../hooks/useZoomPan";
 import type { TranslationCatalog } from "../i18n/types";
 import type { MediaMetadataDTO, MediaMetadataPatchDTO, UILanguage } from "../types/domain";
 import { isLocalPhoto } from "../utils/photoFields";
+import { photoTools } from "../utils/photoTools";
 import { starsForKey, type StarsChange } from "../utils/rating";
 import { ActionBar, type BarAction } from "./ActionBar";
 import { LoupeFooter } from "./loupe/LoupeFooter";
@@ -25,12 +26,15 @@ interface PhotoLoupeModalProps {
   onChangeIndex: (nextIndex: number) => void;
   onRotatePhoto: (filePath: string, degreesClockwise: number) => void;
   onRate?: (photo: MediaMetadataDTO, change: StarsChange) => void;
-  onOpenFaceTagModal: (photo: MediaMetadataDTO) => void;
+  onTagFaces: (photo: MediaMetadataDTO) => void;
+  onCrop: (photo: MediaMetadataDTO) => void;
+  onRestore: (photo: MediaMetadataDTO) => void;
+  onContextMenu: (photo: MediaMetadataDTO, event: React.MouseEvent) => void;
   /** Resolves to `true` once the photo is saved. */
   onApplyMetadata?: (filePath: string, patch: MediaMetadataPatchDTO) => Promise<boolean>;
   /** Absent without an app that edits photos. */
   editElsewhere?: { label: string; run: (photos: MediaMetadataDTO[]) => void };
-  onNativeQuickLook: (filePath: string) => void;
+  onPlayVideo: (filePath: string) => void;
   onTrash?: (filePath: string) => void;
   onClose: () => void;
 }
@@ -45,10 +49,13 @@ export function PhotoLoupeModal({
   onChangeIndex,
   onRotatePhoto,
   onRate,
-  onOpenFaceTagModal,
+  onTagFaces,
+  onCrop,
+  onRestore,
+  onContextMenu,
   onApplyMetadata,
   editElsewhere,
-  onNativeQuickLook,
+  onPlayVideo,
   onTrash,
   onClose,
 }: PhotoLoupeModalProps) {
@@ -144,77 +151,54 @@ export function PhotoLoupeModal({
 
   if (!photo) return null;
   const faceCount = photo.faceRegions?.length ?? 0;
+  const showsInspector = isInspectorOpen && onApplyMetadata !== undefined && !isPlaying;
 
+  // In the same order as on a Mac.
   const actions: BarAction[] = [];
-  if (onApplyMetadata && !isPlaying) {
-    actions.push({
-      id: "details",
-      label: t.loupeInspectorToggle,
-      icon: "info.circle",
-      isOn: isInspectorOpen,
-      onSelect: () => setIsInspectorOpen((isOpen) => !isOpen),
-    });
-  }
-  if (items.length > 1) {
-    actions.push({
-      id: "slideshow",
-      label: t.slideshowAction,
-      icon: isPlaying ? "pause.fill" : "play.fill",
-      isOn: isPlaying,
-      onSelect: () => setIsPlaying((playing) => !playing),
-    });
-  }
   if (photo.mediaKind === "photo" && !isPlaying) {
-    if (editElsewhere && isLocalPhoto(photo)) {
-      const { label, run } = editElsewhere;
-      actions.push({ id: "editElsewhere", label, onSelect: () => run([photo]) });
-    }
     actions.push(
-      {
-        id: "rotateLeft",
-        label: "↺ 90°",
-        title: t.rotateLeftTooltip,
-        onSelect: () => onRotatePhoto(photo.filePath, 270),
-      },
-      {
-        id: "rotateRight",
-        label: "↻ 90°",
-        title: t.rotateRightTooltip,
-        onSelect: () => onRotatePhoto(photo.filePath, 90),
-      },
-      {
-        id: "nameFaces",
-        label: t.studioTagFacesButton,
-        icon: "person.crop.circle",
-        onSelect: () => {
-          onClose();
-          onOpenFaceTagModal(photo);
-        },
-      },
+      ...photoTools(t, {
+        onRotate: (degrees) => onRotatePhoto(photo.filePath, degrees),
+        onCrop: () => onCrop(photo),
+        onTagFaces: () => onTagFaces(photo),
+        onRestore: () => onRestore(photo),
+      }),
     );
     if (faceCount > 0) {
       actions.push({
         id: "showFaces",
-        label: `${t.loupeShowFacesToggle} (${faceCount})`,
+        title: t.loupeShowFacesToggle,
+        icon: "eye",
         isOn: showFaces,
         onSelect: () => setShowFaces((isShown) => !isShown),
       });
     }
   }
-  actions.push({
-    id: "open",
-    label: t.quickLookAction,
-    isPlain: true,
-    onSelect: () => onNativeQuickLook(photo.filePath),
-  });
   if (onTrash && !isPlaying) {
     actions.push({
       id: "trash",
       title: t.trashPhotosAction,
       icon: "trash",
-      isPlain: true,
       isDestructive: true,
       onSelect: () => onTrash(photo.filePath),
+    });
+  }
+  if (editElsewhere && photo.mediaKind === "photo" && isLocalPhoto(photo) && !isPlaying) {
+    const { label, run } = editElsewhere;
+    actions.push({
+      id: "editElsewhere",
+      label: t.editPhotoAction,
+      title: label,
+      onSelect: () => run([photo]),
+    });
+  }
+  if (onApplyMetadata && !isPlaying) {
+    actions.push({
+      id: "details",
+      title: t.loupeInspectorToggle,
+      icon: "info.circle",
+      isOn: isInspectorOpen,
+      onSelect: () => setIsInspectorOpen((isOpen) => !isOpen),
     });
   }
 
@@ -240,18 +224,6 @@ export function PhotoLoupeModal({
           </div>
 
           <ActionBar actions={actions} t={t} />
-          <div className="segmented">
-            {[1, 1.75, 2.5].map((level) => (
-              <button
-                key={level}
-                type="button"
-                className={`segment-btn ${zoomPan.zoom === level ? "is-active" : ""}`}
-                onClick={() => zoomPan.setZoom(level)}
-              >
-                {level}×
-              </button>
-            ))}
-          </div>
           <button
             type="button"
             className="btn btn-quiet"
@@ -268,11 +240,12 @@ export function PhotoLoupeModal({
             zoomPan={zoomPan}
             showFaces={showFaces && !isPlaying}
             t={t}
-            onPlayVideo={() => onNativeQuickLook(photo.filePath)}
+            onPlayVideo={() => onPlayVideo(photo.filePath)}
+            onContextMenu={(event) => onContextMenu(photo, event)}
             onPrevious={goPrevious}
             onNext={goNext}
           />
-          {isInspectorOpen && onApplyMetadata && !isPlaying && (
+          {showsInspector && (
             <LoupeInspector
               photo={photo}
               draft={draft}
@@ -284,7 +257,16 @@ export function PhotoLoupeModal({
           )}
         </div>
 
-        <LoupeFooter photo={photo} language={language} t={t} onRate={rate} />
+        <LoupeFooter
+          photo={photo}
+          language={language}
+          t={t}
+          zoomPan={zoomPan}
+          showsDetails={!showsInspector}
+          isPlaying={isPlaying}
+          onPlay={items.length > 1 ? setIsPlaying : undefined}
+          onRate={rate}
+        />
       </div>
     </div>,
     document.body,

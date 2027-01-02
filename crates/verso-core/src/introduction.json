@@ -138,6 +138,33 @@
   ],
   "news": [
     {
+      "version": "1.65.0",
+      "items": [
+        {
+          "symbol": "rotate.left",
+          "title": {
+            "en": "Tools at a Glance",
+            "fr": "Les outils sous la main"
+          },
+          "text": {
+            "en": "Open a photo: rotate, crop, name faces and restore colors are icons above it.",
+            "fr": "Ouvrez une photo : pivoter, recadrer, nommer les visages et restaurer les couleurs sont des icônes au-dessus."
+          }
+        },
+        {
+          "symbol": "photo.on.rectangle",
+          "title": {
+            "en": "You Stay on Your Photo",
+            "fr": "Vous restez sur votre photo"
+          },
+          "text": {
+            "en": "Crop it or name a face, then find it again, still open in large.",
+            "fr": "Recadrez-la ou nommez un visage, puis retrouvez-la, toujours ouverte en grand."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.64.0",
       "items": [
         {

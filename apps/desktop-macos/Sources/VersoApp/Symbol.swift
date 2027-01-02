@@ -16,7 +16,8 @@ enum Symbol: String, CaseIterable {
     case chevronDown = "chevron.down"
     case chevronLeft = "chevron.left"
     case chevronRight = "chevron.right"
-    case ellipsisCircle = "ellipsis.circle"
+    case cropRotate = "crop.rotate"
+    case ellipsis
     case exclamationmarkTriangleFill = "exclamationmark.triangle.fill"
     case externaldriveBadgeXmark = "externaldrive.badge.xmark"
     case externaldrive
@@ -35,6 +36,7 @@ enum Symbol: String, CaseIterable {
     case pauseFill = "pause.fill"
     case pencil
     case person
+    case personCropSquare = "person.crop.square"
     case personCropCircle = "person.crop.circle"
     case personCropCircleBadgePlus = "person.crop.circle.badge.plus"
     case photo
@@ -44,14 +46,18 @@ enum Symbol: String, CaseIterable {
     case plus
     case rectangleStack = "rectangle.stack"
     case rotateLeft = "rotate.left"
+    case rotateRight = "rotate.right"
     case sidebarTrailing = "sidebar.trailing"
     case sliderHorizontal = "slider.horizontal.3"
     case sparkles
+    case squareAndArrowUpOnSquare = "square.and.arrow.up.on.square"
+    case squareSplit = "square.split.2x1"
     case squareGrid = "square.grid.2x2"
     case star
     case starFill = "star.fill"
     case stopFill = "stop.fill"
     case trash
+    case wandAndStars = "wand.and.stars"
     case xmark
     case xmarkCircleFill = "xmark.circle.fill"
 

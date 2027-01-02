@@ -53,7 +53,6 @@ async function renderOverview() {
       language="fr"
       t={t}
       onQuickLook={() => {}}
-      onOpenStudio={() => {}}
       runCommand={runCommand}
       onStatusNotice={(notice) => notices.push(notice)}
       onError={(message) => notices.push(message)}

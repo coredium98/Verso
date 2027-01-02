@@ -57,7 +57,6 @@ describe("FolderOverview side-panel editing, Loupe editor, and PDF book export",
         language="fr"
         t={t}
         onQuickLook={() => {}}
-        onOpenStudio={() => {}}
         runCommand={async () => null}
         onStatusNotice={() => {}}
         onError={(message) => errors.push(message)}

@@ -111,10 +111,6 @@
   user-select: none;
 }
 
-.checkbox-label input {
-  accent-color: var(--color-accent);
-}
-
 .disclosure-row {
   display: flex;
   align-items: center;
