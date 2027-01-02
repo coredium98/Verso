@@ -270,7 +270,6 @@ export const enCatalog: TranslationCatalog = {
   studioWhoWhatHeading: "Who and what",
   studioPeoplePlaceholder: "Add people (comma-separated, e.g. Jeanne, Paul)",
   studioCaptionPlaceholder: "Caption (e.g. Family museum visit)",
-  studioUndoMetadataButton: "Undo",
   studioNoDateBadge: "No date",
   studioCurrentHeading: "Current information",
   studioFieldDate: "Date",
@@ -435,7 +434,7 @@ export const enCatalog: TranslationCatalog = {
   exportToolbarButton: "Export…",
   exportDialogTitle: "Export Share-Ready Copies",
   exportDialogSubtitle:
-    "Your master files (.tif / .jpg) stay untouched. All metadata (date, GPS, place, people, face boxes) is preserved.",
+    "Your original files (.tif / .jpg) stay untouched. All metadata (date, GPS, place, people, face boxes) is preserved.",
   exportFormatLabel: "Export format",
   exportFormatJpeg: "High-quality JPEG (universal & sharing)",
   exportFormatOriginal: "Original format copy without conversion",
@@ -500,7 +499,7 @@ export const enCatalog: TranslationCatalog = {
   croppedCopyNotice: "Saved cropped copy: {name}",
   restoreModalTitle: "Color Restoration (Non-Destructive)",
   restoreModalSubtitle:
-    "Your original master file stays untouched. Compare before/after and save a restored copy preserving all metadata.",
+    "Your original file stays untouched. Compare before/after and save a restored copy preserving all metadata.",
   restoreStrengthLabel: "Restoration strength",
   restoreBeforeLabel: "Original",
   restoreAfterLabel: "Restored",
@@ -534,7 +533,7 @@ export const enCatalog: TranslationCatalog = {
   exportBookGenerating: "Creating PDF…",
   loupeInspectorToggle: "Edit",
   settingsProtectionSection: "Protection & Archival Backup",
-  settingsMasterLockLabel: "Lock master files (read-only)",
+  settingsMasterLockLabel: "Protect original files",
   settingsMasterLockNote:
     "Prevents any metadata writes, rotations, or renames on original files. Exports, restored copies, and PDF books stay enabled.",
   settingsInventoryExportLabel: "Complete list (Excel and JSON)",

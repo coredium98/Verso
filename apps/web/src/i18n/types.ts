@@ -252,7 +252,6 @@ export interface TranslationCatalog {
   studioWhoWhatHeading: string;
   studioPeoplePlaceholder: string;
   studioCaptionPlaceholder: string;
-  studioUndoMetadataButton: string;
   studioNoDateBadge: string;
   studioCurrentHeading: string;
   studioFieldDate: string;

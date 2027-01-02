@@ -217,12 +217,9 @@ impl RuleBook {
         let names = names.unwrap_or_default();
         let sorts_subfolders = rule.target_mode == RuleTargetMode::Subfolders && !needs_permission;
         let root = rule.numbering("", &names);
-        let waiting = if sorts_subfolders {
-            self.plan_inbox(&rule, &names).groups
-        } else {
-            Vec::new()
-        };
         let subfolders = if sorts_subfolders { self.describe_subfolders(&rule) } else { Vec::new() };
+        // Without a subfolder, no photo is out of place.
+        let waiting = if subfolders.is_empty() { Vec::new() } else { self.plan_inbox(&rule, &names).groups };
         let direct_file_count = names.iter().filter(|name| rule.media_filter.accepts(name)).count();
         FolderRuleSnapshot {
             photo_count: direct_file_count + subfolders.iter().map(|folder| folder.media_file_count).sum::<usize>(),

@@ -274,7 +274,6 @@ export const frCatalog: TranslationCatalog = {
   studioWhoWhatHeading: "Qui et quoi",
   studioPeoplePlaceholder: "Ajouter des personnes (séparées par des virgules, ex. Jeanne, Paul)",
   studioCaptionPlaceholder: "Légende (ex. Visite au musée en famille)",
-  studioUndoMetadataButton: "Annuler",
   studioNoDateBadge: "Sans date",
   studioCurrentHeading: "Informations actuelles",
   studioFieldDate: "Date",
@@ -543,9 +542,9 @@ export const frCatalog: TranslationCatalog = {
   exportBookGenerating: "Création du PDF…",
   loupeInspectorToggle: "Modifier",
   settingsProtectionSection: "Protection et sauvegarde",
-  settingsMasterLockLabel: "Verrouiller les fichiers maîtres (lecture seule)",
+  settingsMasterLockLabel: "Protéger les fichiers originaux",
   settingsMasterLockNote:
-    "Empêche toute écriture ou renommage sur les originaux. Les exports, copies restaurées et albums PDF restent disponibles.",
+    "Empêche toute écriture ou renommage sur les originaux. Les exports, les copies restaurées et les livres PDF restent disponibles.",
   settingsInventoryExportLabel: "Liste complète (Excel et JSON)",
   settingsInventoryExportNote:
     "Dates, lieux, personnes et légendes, dans un fichier CSV pour Excel et un fichier JSON.",

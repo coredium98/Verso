@@ -162,9 +162,13 @@ export function VersoStudio({
     subfolderPath,
     onError,
   );
-  const { canUndoMetadata, isSaving, showEditOutcome, runEdit, undoMetadata } = usePhotoEditOutcome(
-    { t, applyUpdatedItemsInPlace, reload, onStatusNotice, onError },
-  );
+  const { isSaving, showEditOutcome, runEdit } = usePhotoEditOutcome({
+    t,
+    applyUpdatedItemsInPlace,
+    reload,
+    onStatusNotice,
+    onError,
+  });
   const { dismissedKeys, dismiss } = useDismissals();
   const view = usePhotoView();
   const shown = useShownPhotos(
@@ -643,16 +647,6 @@ export function VersoStudio({
 
           <div className="studio-toolbar-right">
             <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
-            {canUndoMetadata && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                disabled={isSaving}
-                onClick={() => void undoMetadata()}
-              >
-                ↩ {t.studioUndoMetadataButton}
-              </button>
-            )}
             {!album && (hasActiveSearch || filter !== "all") && (
               <button
                 type="button"

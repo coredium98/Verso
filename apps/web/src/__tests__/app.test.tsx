@@ -105,7 +105,7 @@ describe("the whole interface", () => {
     press("r");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain((await snapshot()).lastError);
-    expect(alert.textContent).toContain("Master files lock is enabled");
+    expect(alert.textContent).toContain("Your original files are protected");
     expect(await archive.names()).toContain("1978/new.jpg");
     fireEvent.click(within(alert).getByRole("button"));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());

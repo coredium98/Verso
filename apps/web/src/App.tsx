@@ -22,7 +22,7 @@ import { useRootInbox } from "./hooks/useRootInbox";
 import { useSplitPane } from "./hooks/useSplitPane";
 import { useUpdateCheck } from "./hooks/useUpdateCheck";
 import { useWindowActive } from "./hooks/useWindowActive";
-import { getCatalog } from "./i18n";
+import { getShownCatalog } from "./i18n";
 import { fill } from "./i18n/fill";
 import type {
   AlbumActionID,
@@ -62,7 +62,7 @@ export function App() {
     notice,
     setNotice,
   } = useAppSnapshot();
-  const t = getCatalog(snapshot?.uiLanguage ?? "fr");
+  const t = getShownCatalog(snapshot?.uiLanguage ?? "fr");
   const preferences = snapshot?.preferences;
 
   const isActive = useWindowActive();

@@ -152,7 +152,7 @@ fn an_undo_that_is_not_possible_says_why_and_can_be_tried_again() {
     let reason = "Cannot undo: b.jpg already exists in that folder.";
     assert_eq!(refused["lastError"], reason);
     assert_eq!(archive.call("setLanguage", json!({ "language": "fr" }))["lastError"],
-        "Impossible d'annuler : b.jpg existe déjà dans ce dossier.");
+        "Impossible d’annuler : b.jpg existe déjà dans ce dossier.");
     fs::remove_file(archive.root.join("Lot/b.jpg")).unwrap();
     let id = refused["recentActivity"][0]["id"].clone();
     let undone = archive.call("undoRename", json!({ "recordID": id }));
@@ -224,7 +224,7 @@ fn a_paused_subfolder_and_a_protected_library_are_left_alone() {
     archive.call("scanRuleNow", json!({}));
     archive.call("setMasterFilesLocked", json!({ "locked": true }));
     let locked = archive.call("executeNumberExisting", json!({}));
-    assert!(locked["lastError"].as_str().unwrap().contains("Master files lock"));
+    assert!(locked["lastError"].as_str().unwrap().contains("Protect Original Files"));
     assert_eq!(archive.names("Lot"), ["a.jpg", "x.txt"]);
     assert_eq!(archive.names("Photos.photoslibrary/originals"), ["a.jpg", "x.txt"]);
 }
@@ -303,7 +303,7 @@ fn a_folder_is_watched_once_and_system_folders_are_refused() {
     assert_eq!(again.as_ref(), Some(&archive.rule_id));
     let home = dirs::home_dir().unwrap();
     assert_eq!(archive.book.add_folder(&home, RuleTargetMode::Subfolders), None);
-    assert!(archive.book.snapshot().last_error.unwrap().contains("cannot be watched"));
+    assert!(archive.book.snapshot().last_error.unwrap().contains("cannot use this whole folder"));
     archive.add(&["b.jpg"]);
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names(""), ["Photos-1.jpg", "a.jpg"]);
@@ -1059,7 +1059,7 @@ fn a_restored_photo_keeps_its_name_and_a_renamed_one_is_not_lost() {
     assert!(archive.rule().protected_files("Lake").unwrap().contains("IMG_2.jpg"));
 
     let watched = host("restoreBackupTo", json!(archive.root)).unwrap_err();
-    assert_eq!(watched, "Choose a folder that Verso does not watch, outside the backup.");
+    assert_eq!(watched, "Choose a folder that is not in Verso, outside the backup.");
     host("restoreBackupTo", json!(archive.base)).unwrap();
     assert!(wait()["restored"].as_str().unwrap().ends_with("Restored Photos”: 2."));
     assert!(archive.base.join("Restored Photos/Photos/Lake/IMG_1.jpg").is_file());

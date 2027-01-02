@@ -215,7 +215,7 @@ fn startup_ai_indexer_populates_sqlite_and_feeds_people_and_scan_insights() {
         .unwrap();
     assert_eq!(cleared["indexedPhotoCount"], 0);
 
-    // Master files read-only lock blocks mutations while permitting archival CSV/JSON inventory export
+    // The protection of the originals blocks changes while permitting archival CSV/JSON inventory export
     let locked = daemon
         .dispatch("setMasterFilesLocked", json!({ "locked": true }), Arc::clone(&noop))
         .unwrap();

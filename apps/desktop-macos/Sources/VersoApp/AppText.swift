@@ -54,7 +54,7 @@ struct AppText: Equatable, Sendable {
     var exportPhotosMessage: String {
         text(
             "Choose a destination folder for exported share-ready photos (master originals stay untouched).",
-            "Choisissez le dossier où exporter les copies prêtes à partager (vos fichiers maîtres restent intacts)."
+            "Choisissez le dossier où exporter les copies prêtes à partager (vos fichiers originaux restent intacts)."
         )
     }
 

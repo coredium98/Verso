@@ -87,7 +87,7 @@ export function FolderOverview({
     selectedSubfolderPath,
     onError,
   );
-  const { canUndoMetadata, isSaving, showEditOutcome, undoMetadata } = usePhotoEditOutcome({
+  const { showEditOutcome } = usePhotoEditOutcome({
     t,
     applyUpdatedItemsInPlace,
     reload,
@@ -196,16 +196,6 @@ export function FolderOverview({
           </span>
         </div>
         <div className="pane-actions">
-          {canUndoMetadata && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={isSaving}
-              onClick={() => void undoMetadata()}
-            >
-              ↩ {t.studioUndoMetadataButton}
-            </button>
-          )}
           {bookButton(scopeTitle, dateRange)}
           <button type="button" className="btn btn-secondary" onClick={onOpenStudio}>
             {t.tabVersoStudio}

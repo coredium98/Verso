@@ -25,6 +25,12 @@ All notable changes to Verso are documented in this file.
 
 ### Fixed
 
+- **Dates the way people write them**: "Noël 1985", "dimanche 12 juillet 1978", "12 juillet 78", "début 1970", "entre 1970 et 1975". An impossible day is refused.
+- Another date takes away the note of the previous one: a caption no longer says both "Été 1974" and "Vers 1962".
+- On Windows, the button that saves several photos stays in view, one Undo is left instead of three, and a folder without subfolders no longer asks to sort its photos.
+- The messages say "your original files" and name the setting that protects them.
+- On a Mac, the list follows a change of language, and Organization announces no number while the numbers are off.
+- On a Mac, a search that answers after the window is closed no longer stops Verso.
 - On a Mac, Organization showed a spinner without end in some folders, and the first letter of a search was lost.
 - A place that Verso does not know takes away the position of the previous one.
 

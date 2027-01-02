@@ -313,7 +313,7 @@ extension AppText {
         text("Unsaved text for \(number(count)) photos.", "Texte en attente pour \(number(count)) photos.")
     }
     var chooseThem: String { text("Select Them", "Les sélectionner") }
-    var useLastSaved: String { text("Use the Last Date and Place", "Reprendre la dernière date et le dernier lieu") }
+    var useLastSaved: String { text("Use Last Date and Place", "Reprendre date et lieu") }
     var discard: String { text("Discard", "Abandonner") }
     /// Says what the button writes, and in how many photos.
     func save(_ fields: DraftFields, in count: Int) -> String {
