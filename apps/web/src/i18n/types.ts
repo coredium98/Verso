@@ -923,4 +923,20 @@ export interface TranslationCatalog {
   cameraNamesKeep: string;
   cameraNamesRename: string;
   undoStepLifeYears: string;
+  undoStepAnswer: string;
+  answerKeptNotice: string;
+  restoreSuggestionsAction: string;
+  resetAnalysisQuestion: string;
+  resetAnalysisNote: string;
+  resetAnalysisConfirm: string;
+  writeYearHint: string;
+  birthAndContactAction: string;
+  birthAndContactTitle: string;
+  knownAsContact: string;
+  rememberedFoldersLabel: string;
+  rememberedFoldersHint: string;
+  photosNamedLabel: string;
+  staysAtTopLabel: string;
+  forgetFolderAction: string;
+  splittingScanNotice: string;
 }

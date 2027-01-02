@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { SaveLifeYear } from "../../hooks/useDateEstimate";
 import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
@@ -33,6 +33,7 @@ export function LifeYearsField({ person, births = [], t, onSave, onError }: Life
           last={deathYear ?? thisYear}
           label={fill(t.birthYearLabel, { name })}
           placeholder={t.birthYearPlaceholder}
+          t={t}
           onSave={saveBirth}
         />
         <YearField
@@ -42,6 +43,7 @@ export function LifeYearsField({ person, births = [], t, onSave, onError }: Life
           last={thisYear}
           label={fill(t.deathYearLabel, { name })}
           placeholder={t.deathYearPlaceholder}
+          t={t}
           onSave={(year) => void onSave("setDeathYear", name, year).catch(onError)}
         />
       </div>
@@ -74,6 +76,7 @@ interface YearFieldProps {
   last: number;
   label: string;
   placeholder: string;
+  t: TranslationCatalog;
   onSave: (year: number | null) => void;
 }
 
@@ -85,11 +88,14 @@ function YearField({
   last,
   label,
   placeholder,
+  t,
   onSave,
 }: YearFieldProps) {
   const before = known === null ? "" : String(known);
   /** What the person typed. A year that is proposed later does not replace it. */
   const [typed, setTyped] = useState<string | null>(null);
+  const [isRefused, setIsRefused] = useState(false);
+  const hintID = useId();
   const text = typed ?? (before || String(proposed ?? ""));
 
   const save = (isConfirmed: boolean) => {
@@ -99,26 +105,39 @@ function YearField({
     if (/^\d{4}$/.test(year) && Number(year) >= first && Number(year) <= last) {
       return onSave(Number(year));
     }
-    setTyped(null);
+    // The text stays, with what Verso expects.
+    setIsRefused(true);
   };
 
   return (
-    <input
-      type="text"
-      inputMode="numeric"
-      maxLength={4}
-      className="input-field"
-      placeholder={placeholder}
-      title={label}
-      aria-label={label}
-      value={text}
-      onChange={(event) => setTyped(event.target.value)}
-      onBlur={() => save(false)}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter") return;
-        save(true);
-        event.currentTarget.blur();
-      }}
-    />
+    <div className="life-years-field">
+      <input
+        type="text"
+        inputMode="numeric"
+        maxLength={4}
+        className="input-field"
+        placeholder={placeholder}
+        title={label}
+        aria-label={label}
+        aria-invalid={isRefused}
+        aria-describedby={isRefused ? hintID : undefined}
+        value={text}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setIsRefused(false);
+        }}
+        onBlur={() => save(false)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          save(true);
+          event.currentTarget.blur();
+        }}
+      />
+      {isRefused && (
+        <span id={hintID} className="form-row-hint" role="alert">
+          {fill(t.writeYearHint, { first: String(first), last: String(last) })}
+        </span>
+      )}
+    </div>
   );
 }

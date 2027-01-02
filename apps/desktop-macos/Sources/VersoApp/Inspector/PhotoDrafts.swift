@@ -50,8 +50,7 @@ struct DraftPlace: Codable, Equatable, Sendable {
     var label: String { chosen?.shortLabel ?? query.trimmingCharacters(in: .whitespaces) }
 }
 
-/// What the person typed. A field that is `nil` was not touched. An empty one erases the people or the
-/// caption. A date and a place can only be replaced.
+/// What the person typed. A field that is `nil` was not touched. An empty one erases what the photo has.
 struct DraftFields: Codable, Equatable, Sendable {
     var date: String?
     var place: DraftPlace?
@@ -74,17 +73,16 @@ struct DraftFields: Codable, Equatable, Sendable {
             let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return text.isEmpty ? nil : text
         }
-        patch.dateText = filled(date)
+        patch.dateText = date.map { filled($0) ?? "" }
         if let chosen = place?.chosen {
             // An empty name removes the one of the previous place.
             (patch.city, patch.state, patch.country) = (chosen.city, chosen.state, chosen.country)
             (patch.gps, patch.sublocation) = (chosen.gps, filled(chosen.sublocation) ?? "")
         } else {
             // The text replaces the whole place. The core finds the towns that it knows.
-            patch.placeText = filled(place?.query)
+            patch.placeText = place.map { filled($0.query) ?? "" }
             if patch.placeText != nil { (patch.city, patch.state, patch.country) = ("", "", "") }
         }
-        // Like the caption: an empty field that the person touched removes what the photo has.
         if addingPeople { patch.addedPeople = people.map(Self.names) } else { patch.people = people.map(Self.names) }
         patch.caption = caption == "" ? "" : filled(caption)
         return patch == MediaMetadataPatch() ? nil : patch

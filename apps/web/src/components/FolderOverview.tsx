@@ -61,6 +61,25 @@ interface FolderOverviewProps {
   onError: (message: string) => void;
 }
 
+/** The last name that was corrected on every photo of a person. */
+interface CorrectedName {
+  wrong: string;
+  right: string;
+}
+
+/** After an undo, the photos of the open person have the other name again. */
+function followName(
+  part: FolderPart | null,
+  corrected: CorrectedName | null,
+  people: string[],
+): FolderPart | null {
+  const slice = part && "slice" in part ? part.slice : null;
+  if (!corrected || slice?.kind !== "person" || people.includes(slice.name)) return part;
+  const { wrong, right } = corrected;
+  const other = slice.name === right ? wrong : slice.name === wrong ? right : "";
+  return people.includes(other) ? { slice: { kind: "person", name: other } } : part;
+}
+
 /** What a folder holds: who, when, where, and what is still missing. */
 export function FolderOverview({
   rule,
@@ -79,7 +98,8 @@ export function FolderOverview({
   onError,
 }: FolderOverviewProps) {
   const scope = `${rule.id}::${selectedSubfolderPath ?? ""}`;
-  const [part, setPart] = useScopedState<FolderPart | null>(scope, null);
+  const [openPart, setPart] = useScopedState<FolderPart | null>(scope, null);
+  const [corrected, setCorrected] = useState<CorrectedName | null>(null);
   const open = (slice: FolderSliceDTO) => setPart({ slice });
   const progress = useTodoProgress(scope);
   const [ownViewMode, setOwnViewMode] = useState<FinderViewMode>("icons");
@@ -89,6 +109,11 @@ export function FolderOverview({
     rule.id,
     selectedSubfolderPath,
     onError,
+  );
+  const knownPeople = useKnownPeople(items);
+  const part = useMemo(
+    () => followName(openPart, corrected, knownPeople),
+    [corrected, knownPeople, openPart],
   );
   const { showEditOutcome } = usePhotoEditOutcome({
     t,
@@ -100,7 +125,6 @@ export function FolderOverview({
   const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
   const folder = { ruleID: rule.id, relativeSubfolderPath: selectedSubfolderPath };
   const summary = useFolderSummary(folder, items, onError);
-  const knownPeople = useKnownPeople(items);
   const found = useFolderTodo({
     ...folder,
     items,
@@ -183,7 +207,11 @@ export function FolderOverview({
             part={part}
             hidePeopleBanner={true}
             compactDrilldownMode={true}
-            onPersonChanged={(name) => (name ? open({ kind: "person", name }) : setPart(null))}
+            onPersonChanged={(wrong, right) => {
+              setCorrected({ wrong, right });
+              if (right) open({ kind: "person", name: right });
+              else setPart(null);
+            }}
             language={language}
             t={t}
             runCommand={runCommand}

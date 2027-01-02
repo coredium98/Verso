@@ -46,7 +46,7 @@ impl VersoDaemon {
                 };
                 self.rules.making_copies(save, copy).and_then(|made| {
                     // It has its copy: it is not offered again. The copy matters more than this.
-                    let _ = self.index().dismiss(&[format!("color_cast:{}", file_path())]);
+                    let _ = self.index().forget_color_cast(&file_path());
                     answer(made)
                 })
             }

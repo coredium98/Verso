@@ -31,6 +31,7 @@ async function openSettings() {
       onToggleShowMenuBarExtra={() => {}}
       onToggleLaunchAtLogin={() => {}}
       onContactsChanged={() => {}}
+      onRestoreSuggestions={async () => null}
       onShowIntroduction={() => {}}
       onCheckUpdatesNow={() => {}}
       onClose={() => {}}
@@ -60,7 +61,12 @@ describe("the analysis of the photos, in the settings", () => {
     expect(shown("ai-db-size")).toBe(formatBytes(databaseSizeBytes, "fr"));
     expect(screen.getByText(`Verso v${APP_VERSION}`)).toBeTruthy();
 
+    // It takes a long time to do again: Verso asks first.
     fireEvent.click(screen.getByTestId("ai-reset-index-btn"));
+    fireEvent.click(await screen.findByRole("button", { name: t.cancelAction }));
+    expect(await stats()).toMatchObject({ indexedPhotoCount: 2, dismissedSuggestionCount: 1 });
+    fireEvent.click(screen.getByTestId("ai-reset-index-btn"));
+    fireEvent.click(await screen.findByRole("button", { name: t.resetAnalysisConfirm }));
     await waitFor(() => expect(shown("ai-indexed-photos")).toBe("0"));
     expect(shown("ai-indexed-faces")).toBe("0");
     expect(shown("ai-dismissed-count")).toBe("0");

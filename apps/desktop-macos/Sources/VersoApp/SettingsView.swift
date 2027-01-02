@@ -110,7 +110,16 @@ private struct AnalysisSettings: View {
         Section {
             row(text.analyzedPhotos, model.statistics?.indexedPhotoCount.formatted())
             row(text.foundFaces, model.statistics?.indexedFaceCount.formatted())
-            row(text.dismissedSuggestions, model.statistics?.dismissedSuggestionCount.formatted())
+            LabeledContent(text.dismissedSuggestions) {
+                HStack {
+                    Text(model.statistics?.dismissedSuggestionCount.formatted() ?? "–").monospacedDigit()
+                    if let count = model.statistics?.dismissedSuggestionCount, count > 0 {
+                        Button(text.restoreSuggestions) { Task { await model.restoreSuggestions() } }
+                            .controlSize(.small)
+                            .disabled(model.isWorking)
+                    }
+                }
+            }
             row(text.analysisSize, model.statistics?.databaseSizeBytes.formatted(.byteCount(style: .file).locale(text.locale)))
         } footer: {
             VStack(alignment: .leading, spacing: 10) {

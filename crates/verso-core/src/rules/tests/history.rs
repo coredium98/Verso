@@ -67,6 +67,27 @@ impl Family {
 }
 
 #[test]
+fn one_undo_takes_back_an_event_with_its_dates_and_its_album() {
+    let family = Family::new();
+    family.tell_story(&[0, 1], "Au lac");
+    let album = json!({ "name": "Lac", "filePaths": family.photos, "completesLast": true });
+    family.call("createAlbum", album);
+    let answer = json!({ "filePaths": family.photos, "isSameEvent": true, "completesLast": true });
+    family.call("answerEvent", answer);
+    let state = || {
+        let answers = family.archive.book.library.index.event_answers().unwrap().len();
+        (family.caption(1), family.albums().len(), answers)
+    };
+    let done = (Some("Au lac".to_string()), 1, 2);
+    assert_eq!((state(), family.steps()), (done.clone(), (Some(ActionLabel::Details), None)));
+    family.undo();
+    assert_eq!((state().1, state().2, family.steps()), (0, 0, (None, Some(ActionLabel::Details))));
+    assert_ne!(state().0, done.0);
+    family.redo();
+    assert_eq!((state(), family.steps()), (done, (Some(ActionLabel::Details), None)));
+}
+
+#[test]
 fn actions_on_albums_are_undone_in_their_turn() {
     let family = Family::new();
     let before = family.caption(0);

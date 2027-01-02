@@ -93,13 +93,16 @@ pub struct MediaMetadataPatch {
     /// `1978:07:21 12:00:00`.
     pub exif_date_string: Option<String>,
     /// A date the way a person writes it. `RuleBook::read_choices` turns it into
-    /// `exif_date_string` before the photos change.
+    /// `exif_date_string` before the photos change. An empty one takes the date away.
     pub date_text: Option<String>,
-    /// A place the way a person writes it. A town that Verso knows also gets its position.
+    #[serde(skip)]
+    pub(crate) removes_date: bool,
+    /// A place the way a person writes it. A town that Verso knows also gets its position. An empty
+    /// one takes the place away.
     pub place_text: Option<String>,
     pub gps: Option<GPSCoordinate>,
-    /// Takes the position away, when `gps` gives no other one. A merge asks for it, and a place
-    /// that replaces another one.
+    /// Takes the position away, when `gps` gives no other one. A merge asks for it, a place that
+    /// replaces another one, and a place that is erased.
     #[serde(skip)]
     pub(crate) removes_position: bool,
     pub city: Option<String>,

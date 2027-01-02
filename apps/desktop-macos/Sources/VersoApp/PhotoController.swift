@@ -216,7 +216,7 @@ final class PhotoController {
             try await Task.detached(priority: .userInitiated) { [core] in
                 let copy = try ScanRestorationEngine.saveRestoredCopy(filePath: path, strength: strength, core: core)
                 // It has its copy: it is not offered again. The copy matters more than this.
-                _ = try? core.dismissSuggestions(["color_cast:\(path)"])
+                try? core.forgetColorCast(of: path)
                 return copy
             }.value
         }

@@ -267,8 +267,11 @@ extension AppText {
     var changePerson: String { text("Wrong Person…", "Mauvaise personne…") }
     func isNot(_ name: String) -> String { text("This Is Not \(name)…", "Ce n’est pas \(name)…") }
     var changeNameEverywhere: String { text("Change the Name…", "Changer le nom…") }
+    var birthAndContact: String { text("Birth and Contact…", "Naissance et contact…") }
+    func inContacts(as contact: String) -> String { text("In Contacts: \(contact)", "Dans Contacts : \(contact)") }
+    var chooseOtherContact: String { text("Choose Another Contact…", "Choisir un autre contact…") }
     var choosePhotosToCorrect: String {
-        text("Someone else on a photo? Choose the photo first.", "Quelqu’un d’autre sur une photo ? Choisissez-la d’abord.")
+        text("Only one photo is wrong? Choose it.", "Une seule est fausse ? Choisissez-la.")
     }
     func whoIsReally(_ count: Int) -> String {
         count == 1 ? text("Who is on this photo?", "Qui est sur cette photo ?") : text("Who is on these photos?", "Qui est sur ces photos ?")

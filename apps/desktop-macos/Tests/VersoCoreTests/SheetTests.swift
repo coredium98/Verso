@@ -221,6 +221,27 @@ struct SheetTests {
         }
     }
 
+    @Test("A choice for new photos stays when a word is ignored, and a place that is always used can be forgotten")
+    func keepsAndForgetsPlaces() async throws {
+        try await withArchive(["Lake/Lake-1.jpg", "Rome.jpg", "scan_Paris.jpg"]) { archive in
+            let inbox = try #require(try await InboxModel.open(archive.ruleID, daemon: archive.daemon))
+            let rome = try #require(inbox.contents.groups.first { $0.displayKeyword == "Rome" }?.id)
+            inbox.choices[rome]?.newName = "Italy"
+            inbox.choices[rome]?.isRemembered = true
+            await inbox.ignore("scan_")
+            #expect(inbox.contents.groups.contains { $0.displayKeyword == "Paris" })
+            #expect(inbox.choices[rome]?.newName == "Italy")
+            #expect(await inbox.move() == 2)
+
+            archive.controller.selectTab(.organize)
+            let organize = archive.controller.organize
+            try await until { organize.folder?.rememberedFolders.values.contains("Italy") == true }
+            let word = try #require(organize.folder?.rememberedFolders.first { $0.value == "Italy" }?.key)
+            organize.forgetFolder(of: word)
+            try await until { organize.folder?.rememberedFolders[word] == nil }
+        }
+    }
+
     @Test("The frame of a crop follows the mouse, and the copy has its size")
     func crops() async throws {
         try await withArchive(["a.jpg"]) { archive in

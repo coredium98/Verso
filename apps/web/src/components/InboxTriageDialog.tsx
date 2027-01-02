@@ -1,9 +1,8 @@
 import { fill } from "../i18n/fill";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { TranslationCatalog } from "../i18n";
 import type { InboxRoutingDecisionDTO, RootInboxPreviewDTO } from "../types/domain";
 import { Dialog } from "./Dialog";
-import { useScopedState } from "../hooks/useScopedState";
 
 interface InboxTriageDialogProps {
   preview: RootInboxPreviewDTO;
@@ -53,14 +52,12 @@ export function InboxTriageDialog({
   onConfirm,
 }: InboxTriageDialogProps) {
   const [customPrefixInput, setCustomPrefixInput] = useState("");
-  // The groups change when the person ignores a prefix: their choices then start again.
-  const [drafts, setDrafts] = useScopedState(preview.groups, () => firstDrafts(preview));
+  /** What the person chose. The groups change with an ignored prefix, and those that stay keep it. */
+  const [chosen, setChosen] = useState<Record<string, GroupDraft>>({});
+  const drafts = useMemo(() => ({ ...firstDrafts(preview), ...chosen }), [chosen, preview]);
 
   const updateDraft = (key: string, patch: Partial<GroupDraft>) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], ...patch },
-    }));
+    setChosen((prev) => ({ ...prev, [key]: { ...drafts[key], ...prev[key], ...patch } }));
   };
 
   const activeFileCount = preview.groups.reduce((sum, g) => {

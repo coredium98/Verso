@@ -21,10 +21,6 @@ impl VersoDaemon {
             "detectFaces" => answer(detect_faces_in_file(&request.text("filePath"))),
             "analyzeFolderPeople" => self.analyze_folder_people(request),
             "findVisuallySimilarPhotos" => self.find_similar(request),
-            "dismissAISuggestions" => {
-                let count = self.index().dismiss(&request.list::<String>("keys"));
-                count.map(|count| json!({ "dismissedCount": count }))
-            }
             "getAIIndexStats" => self.index_stats(),
             "clearAIIndex" => self.clear_index(),
             "getAIIndexProgress" => answer(self.photo_indexer.progress()),

@@ -40,6 +40,7 @@ const initialRuleFixture: FolderRuleDTO = {
     },
   ],
   folderTree: [],
+  rememberedFolders: {},
 };
 
 function StatefulSubfolderHarness({ seedRule }: { seedRule: FolderRuleDTO }) {

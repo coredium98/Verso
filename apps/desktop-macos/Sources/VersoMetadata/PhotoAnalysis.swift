@@ -157,9 +157,9 @@ extension SharedCore {
         return try callJSON("findSimilarPhotos", request)
     }
 
-    /// Never shows these suggestions again. Returns how many were not refused before.
-    public func dismissSuggestions(_ keys: [String]) throws -> Int {
-        try call("dismissSuggestions", keys)
+    /// The colors of this photo were corrected in a copy: nothing offers it again.
+    public func forgetColorCast(of path: String) throws {
+        let _: Int? = try call("forgetColorCast", path)
     }
 
     public func indexStats(model: String) throws -> CoreJSON {

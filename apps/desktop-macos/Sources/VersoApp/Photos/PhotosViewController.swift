@@ -50,7 +50,8 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         let search = NSHostingView(rootView: PhotoSearchBar(
             browser: browser, model: model,
             save: { [weak self] in self?.askSearchName() },
-            correctPerson: { [weak self] in self?.windowController.correctPerson() }
+            correctPerson: { [weak self] in self?.windowController.correctPerson() },
+            years: { [windowController] in windowController.makePersonYears($0) }
         ).readable())
         let status = NSHostingView(rootView: PhotoStatusBar(browser: browser, model: model, large: large.state).readable())
         let empty = NSHostingView(rootView: NoPhotos(browser: browser, model: model) { [weak self] in

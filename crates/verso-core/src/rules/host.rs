@@ -233,6 +233,7 @@ impl RuleBook {
         let mut edits = edits.to_vec();
         self.read_favorites(&mut edits);
         for MetadataEdit { patch, .. } in &mut edits {
+            patch.removes_date = patch.date_text.take_if(|text| text.trim().is_empty()).is_some();
             if let Some(text) = patch.date_text.take() {
                 let date = TypedDate::typed(&text, &language);
                 let is_captioned = patch.caption.as_deref().is_some_and(|text| !text.trim().is_empty());
@@ -243,6 +244,12 @@ impl RuleBook {
                 patch.exif_date_string = Some(date.map_or(text, |date| date.exif_date_string));
             }
             let Some(text) = patch.place_text.take() else { continue };
+            if text.trim().is_empty() {
+                let names = [&mut patch.city, &mut patch.state, &mut patch.country, &mut patch.sublocation];
+                names.into_iter().for_each(|name| *name = Some(String::new()));
+                patch.removes_position = true;
+                continue;
+            }
             match place_named(&text) {
                 Some(town) => {
                     let position = town.latitude.zip(town.longitude);

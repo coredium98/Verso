@@ -45,7 +45,7 @@ async function openRose(files: string[]) {
       viewMode="gallery"
       onChangeViewMode={() => {}}
       part={{ slice: { kind: "person", name: "Rose" } }}
-      onPersonChanged={(name) => opened.push(name)}
+      onPersonChanged={(wrong, right) => opened.push(`${wrong} → ${right}`)}
       language="fr"
       t={t}
       onQuickLook={() => {}}
@@ -68,7 +68,7 @@ it("someone named by mistake gets the right name on all the photos", async () =>
   fireEvent.click(await screen.findByText(t.changeNameEverywhereAction));
   fireEvent.change(screen.getByLabelText(t.rightNameLabel), { target: { value: "Julie" } });
   fireEvent.click(screen.getByText(t.changeNameAction));
-  await waitFor(() => expect(opened).toEqual(["Julie"]));
+  await waitFor(() => expect(opened).toEqual(["Rose → Julie"]));
   for (const file of ["a.jpg", "b.jpg"]) {
     expect(await peopleOn(file)).toEqual([["Julie"], ["Julie"]]);
   }

@@ -33,6 +33,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     private var noticeEnd: Task<Void, Never>?
     private var noticeDate = Date.distantPast
+    /// The latest answer that was told, or when the window opened.
+    private var lastAnswer = Date.distantPast
+    /// The last name that was corrected on every photo of a person.
+    var correctedPerson: (wrong: String, right: String)?
     /// The latest undo or redo.
     private var replaying: Task<Void, Never>?
     private lazy var toolbar = WindowToolbar(windowController: self)
@@ -109,7 +113,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             guard let self else { return }
             inspector.editor.say(model.text.yearsTaken(count))
         }
-        let steps = daemon.stepChanges.add { [weak self] in self?.forgetOldUndo() }
+        lastAnswer = .now
+        let steps = daemon.stepChanges.add { [weak self] in
+            self?.forgetOldUndo()
+            self?.tellAnswer()
+        }
         stopObserving = [steps.cancel, library.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel, years.cancel]
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] in self?.inspector.recorder.hear($0) }
         Task { await readLibrary() }
@@ -402,9 +410,31 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// The button of a notice only undoes what the notice says: a later action takes it away.
     private func forgetOldUndo() {
         guard model.noticeAction?.isUndo == true else { return }
-        let form = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-        let latest = daemon.steps.undoAt.flatMap { try? Date($0, strategy: form) }
-        if latest.map({ $0 > noticeDate }) != false { model.noticeAction = nil }
+        if latestAction.map({ $0 > noticeDate }) != false { model.noticeAction = nil }
+    }
+
+    /// When the action that Undo takes back was done.
+    private var latestAction: Date? {
+        daemon.steps.undoAt.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+    }
+
+    /// A suggestion that was refused leaves the screen: the person can take it back, wherever it was.
+    private func tellAnswer() {
+        guard daemon.steps.undo == .answer, let latestAction, latestAction > lastAnswer else { return }
+        lastAnswer = latestAction
+        show(model.text.answerKept, canUndo: true)
+    }
+
+    /// The photos of a person whose name was corrected have the other name again: their page follows.
+    private func followPerson(in changed: [MediaMetadataSummary]) {
+        guard let (wrong, right) = correctedPerson, let open = model.openPerson, [wrong, right].contains(open),
+              !browser.search.isActive
+        else { return }
+        let paths = Set(changed.map(\.filePath))
+        let isGone = changed.allSatisfy { !$0.people.contains(open) && !$0.faceRegions.map(\.name).contains(open) }
+        guard isGone, paths.isSuperset(of: browser.shownPaths) else { return }
+        let other = open == right ? wrong : right
+        other.isEmpty ? goBack() : self.open(.person(other))
     }
 
     /// When an access is missing, the alert also offers to change it.
@@ -704,6 +734,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             case let .photos(result):
                 if let failure = model.text.failure(of: result) { showError(failure) }
                 if result.updatedCount > 0 { show(count(result.updatedCount)) }
+                followPerson(in: result.updatedItems)
             }
         } catch {
             showFailure(error)

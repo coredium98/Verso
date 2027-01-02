@@ -47,8 +47,8 @@ fn date_problem(photo: &MediaMetadataDTO, lives: &Lives) -> Option<DateProblem> 
     }
     photo.everyone().into_iter().find_map(|name| {
         let key = name.to_lowercase();
-        let (birth_year, death_year) = (lives.births.get(&key).copied(), lives.deaths.get(&key).copied());
-        let person = PersonLife { name, birth_year, death_year, birth_contact: lives.contacts.get(&key).cloned() };
+        let person = lives.of(&name, &key);
+        let (birth_year, death_year) = (person.birth_year, person.death_year);
         if birth_year.is_some_and(|birth| birth > year) {
             Some(DateProblem::BeforeBirth { person })
         } else if death_year.is_some_and(|death| death < year) {

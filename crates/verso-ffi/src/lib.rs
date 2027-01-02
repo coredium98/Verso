@@ -253,10 +253,8 @@ impl VersoCore {
                     request.min_similarity_pct,
                 )?)
             }
-            "dismissSuggestions" => {
-                let keys: Vec<String> = parse(payload)?;
-                answer(index.dismiss(&keys)?)
-            }
+            // It has its copy: it is not offered again. Nobody answered, so there is nothing to undo.
+            "forgetColorCast" => answer(index.forget_color_cast(&parse::<String>(payload)?)?),
             "indexStats" => answer(index.stats(&parse::<String>(payload)?)?),
             "clearIndex" => answer(index.clear()?),
             "listMedia" => {

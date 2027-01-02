@@ -98,12 +98,14 @@ struct NamingRules: Decodable, Equatable, Sendable {
         let directNextSequencePreview: String
         let directFileCount: Int
         let directUnnumberedCount: Int
+        /// Where the new photos go by themselves, by the word of their names. Empty for those that stay.
+        let rememberedFolders: [String: String]
         var discoveredSubfolders: [Subfolder]
         var settings: Settings
 
         private enum CodingKeys: CodingKey {
             case id, folderPath, folderName, customPrefix, effectiveDirectPrefix, isDirectPatternAutoDetected
-            case directNextSequencePreview, directFileCount, directUnnumberedCount, discoveredSubfolders
+            case directNextSequencePreview, directFileCount, directUnnumberedCount, discoveredSubfolders, rememberedFolders
         }
 
         init(from decoder: Decoder) throws {
@@ -117,6 +119,7 @@ struct NamingRules: Decodable, Equatable, Sendable {
             directNextSequencePreview = try values.decode(String.self, forKey: .directNextSequencePreview)
             directFileCount = try values.decode(Int.self, forKey: .directFileCount)
             directUnnumberedCount = try values.decode(Int.self, forKey: .directUnnumberedCount)
+            rememberedFolders = try values.decode([String: String].self, forKey: .rememberedFolders)
             discoveredSubfolders = try values.decode([Subfolder].self, forKey: .discoveredSubfolders)
             settings = try Settings(from: decoder)
         }

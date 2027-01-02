@@ -1,6 +1,6 @@
 use super::*;
 use crate::metadata_engine::ExifToolCommand;
-use crate::photo_index::{
+use crate::photo_index::{EventAnswer, 
     PhotoAnalysis, PhotoScan, PhotoStamp, PrintedDatesChoice, PrintedDatesTrust,
 };
 use serde_json::{json, Value};
@@ -280,6 +280,15 @@ fn photos_at_the_root_go_where_the_person_decides() {
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names("Mariage léa"), ["Mariage léa-1.jpg", "Mariage léa-2.jpg"]);
     assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg"]);
+
+    // A wrong folder is seen, then forgotten: the next photo waits again.
+    let remembered = || archive.call("getSnapshot", json!({}))["rules"][0]["rememberedFolders"].clone();
+    assert_eq!(remembered(), json!({ "mariage": "Mariage léa" }));
+    archive.call("forgetInboxFolder", json!({ "word": "mariage" }));
+    assert_eq!(remembered(), json!({}));
+    archive.add(&["mariage.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names(""), ["mariage.jpg", "ski.txt", "xy.jpg"]);
 }
 
 #[test]
@@ -991,6 +1000,14 @@ fn the_contacts_never_replace_what_the_person_wrote() {
     archive.call("linkContact", json!({ "name": "Maman", "contact": "Louise Tremblay" }));
     archive.call("useContacts", contacts(1953));
     assert!(births().contains(&of("maman", 1953)));
+
+    // The wrong contact was chosen: its year leaves with it, and comes back with Undo.
+    let known = || archive.call("getKnownPerson", json!({ "name": "Maman" }));
+    assert_eq!((&known()["birthYear"], &known()["contact"]), (&json!(1953), &json!("Louise Tremblay")));
+    archive.call("linkContact", json!({ "name": "Maman", "contact": "Zoé Roy" }));
+    assert_eq!((&known()["birthYear"], &known()["contact"]), (&json!(null), &json!("Zoé Roy")));
+    archive.undo();
+    assert_eq!(known()["birthYear"], 1953);
 }
 
 #[test]
@@ -1758,6 +1775,65 @@ fn proposes_what_the_photos_of_a_folder_miss() {
 }
 
 #[test]
+fn an_answer_given_by_mistake_is_taken_back() {
+    let archive = Archive::new(&["1.jpg", "2.jpg"]);
+    let index = &archive.book.library.index;
+    let path = |name: &str| archive.root.join(name).to_string_lossy().to_string();
+    let paths = [path("1.jpg"), path("2.jpg")];
+    let refused = || {
+        let mut keys: Vec<String> = index.dismissed().unwrap().into_iter().collect();
+        keys.sort();
+        keys
+    };
+    let next = || archive.book.steps().undo;
+
+    let keys = [format!("face:{}:120:80", paths[0]), format!("ocr_date:{}", paths[1])];
+    for key in &keys {
+        archive.call("dismissAISuggestions", json!({ "keys": [key] }));
+    }
+    // A refusal that was already there is not taken back with the next one.
+    archive.call("dismissAISuggestions", json!({ "keys": [keys[1]] }));
+    assert_eq!((refused(), next()), (keys.to_vec(), Some(ActionLabel::Answer)));
+    archive.undo();
+    assert_eq!(refused(), keys[..1]);
+    archive.redo();
+    assert_eq!(refused(), keys);
+
+    // The suggestion comes back for the photo where it is now.
+    let moved = path("3.jpg");
+    fs::rename(&paths[1], &moved).unwrap();
+    archive.book.follow_renames(&[(paths[1].clone().into(), moved.clone().into())]);
+    assert_eq!(refused(), [keys[0].clone(), format!("ocr_date:{moved}")]);
+    archive.undo();
+    archive.undo();
+    assert_eq!((refused(), next()), (vec![], None));
+
+    // One click that also made an album is one action, and one undo.
+    let paths = [paths[0].clone(), moved];
+    archive.call("answerEvent", json!({ "filePaths": paths, "isSameEvent": false }));
+    archive.call("createAlbum", json!({ "name": "Lac", "filePaths": paths }));
+    archive.call("answerEvent", json!({ "filePaths": paths, "isSameEvent": true, "completesLast": true }));
+    let albums = || archive.book.read(|state| state.albums.len());
+    let is_confirmed = || {
+        let answers = index.event_answers().unwrap();
+        paths.each_ref().map(|path| answers.get(path).map(|answer| *answer != EventAnswer::Refused))
+    };
+    assert_eq!(next(), Some(ActionLabel::CreateAlbum));
+    archive.undo();
+    assert_eq!((albums(), is_confirmed(), next()), (0, [Some(false); 2], Some(ActionLabel::Answer)));
+    archive.redo();
+    assert_eq!((albums(), is_confirmed(), archive.book.steps().redo), (1, [Some(true); 2], None));
+
+    // Everything that was refused can be asked again, and this too is undone.
+    archive.undo();
+    archive.call("dismissAISuggestions", json!({ "keys": [keys[0]] }));
+    archive.call("restoreSuggestions", json!({}));
+    assert_eq!((refused(), is_confirmed()), (vec![], [None; 2]));
+    archive.undo();
+    assert_eq!((refused(), is_confirmed()), (vec![keys[0].clone()], [Some(false); 2]));
+}
+
+#[test]
 fn a_folder_with_trusted_printed_dates_is_not_proposed_twice() {
     let archive = Archive::new(&["Lac/1.jpg", "Lac/2.jpg", "Lac/3.jpg"]);
     let listed = archive.book.list_media(&archive.rule_id, None, true).into_iter();
@@ -1787,6 +1863,13 @@ fn reads_what_a_person_types_or_says() {
     let archive = Archive::new(&[]);
     let dates = archive.call("readDates", json!({ "texts": ["summer 1962", "the ice storm"] }));
     assert_eq!((&dates[0]["exifDateString"], &dates[1]), (&json!("1962:07:01 12:00:00"), &Value::Null));
+    // An erased field takes away what the photo says.
+    let text = json!({ "filePath": "", "dateText": " ", "placeText": "" });
+    let edit = crate::metadata_engine::MetadataEdit { path: "a.jpg".into(), patch: serde_json::from_value(text).unwrap() };
+    let erased = archive.book.read_choices(&[edit]).remove(0).patch;
+    assert!(erased.removes_date && erased.removes_position && erased.exif_date_string.is_none());
+    assert_eq!((erased.city.as_deref(), erased.sublocation.as_deref()), (Some(""), Some("")));
+
     let said = json!({ "text": "Christmas 1974 with Rose in Montréal", "knownPeople": ["Rose"] });
     let story = archive.call("readStory", said);
     assert_eq!((&story["people"], &story["place"]["city"]), (&json!(["Rose"]), &json!("Montréal")));

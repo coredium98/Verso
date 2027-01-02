@@ -31,6 +31,18 @@ pub struct Lives {
     pub contacts: BTreeMap<String, String>,
 }
 
+impl Lives {
+    /// `key` is the name in lowercase.
+    pub fn of(&self, name: &str, key: &str) -> PersonLife {
+        PersonLife {
+            name: name.to_string(),
+            birth_year: self.births.get(key).copied(),
+            death_year: self.deaths.get(key).copied(),
+            birth_contact: self.contacts.get(key).cloned(),
+        }
+    }
+}
+
 /// The first photo of all was taken in this decade.
 pub(crate) const FIRST_YEAR: i32 = 1820;
 /// Part of the likelihood that the proposed period holds.
@@ -282,12 +294,7 @@ pub fn estimate_date(
     described.sort_by_key(|clue| !clue.agrees);
     mark_printed(index, &dated, &mut described)?;
     let named = recognized.names.iter().chain(&names_of_event);
-    let people = named.map(|(key, name)| PersonLife {
-        name: name.clone(),
-        birth_year: lives.births.get(key).copied(),
-        death_year: lives.deaths.get(key).copied(),
-        birth_contact: lives.contacts.get(key).cloned(),
-    });
+    let people = named.map(|(key, name)| lives.of(name, key));
     let people = people.collect();
     let (scans, settings) = (index.scans(&[path])?, index.settings(&[path])?);
     let signs = scans.get(path).map(|scan| season_signs(scan, settings.get(path), target.gps.as_ref()));

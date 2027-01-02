@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderRuleDTO, MediaFilterMode, UpdateRulePayload } from "../../types/domain";
 import { Segmented } from "../Segmented";
@@ -18,6 +19,8 @@ interface RuleSettingsProps {
   open: OpenSettings;
   onOpenChange: (open: OpenSettings) => void;
   onUpdateRule: (payload: UpdateRulePayload) => void;
+  /** The next photos with this word in their name wait for the person again. */
+  onForgetFolder: (word: string) => void;
 }
 
 interface SettingRowProps {
@@ -212,8 +215,51 @@ function MainSettings({ rule, t, onChange, showAdvanced, onToggleAdvanced }: Mai
   );
 }
 
+interface RememberedFoldersProps {
+  folders: Record<string, string>;
+  t: TranslationCatalog;
+  onForget: (word: string) => void;
+}
+
+/** Where new photos go without a question, since the person once said "always". */
+function RememberedFolders({ folders, t, onForget }: RememberedFoldersProps) {
+  return (
+    <div className="grouped-tray" style={{ marginTop: "8px" }} data-testid="remembered-folders">
+      <div className="form-row">
+        <div className="form-row-label">
+          <span className="form-row-title">{t.rememberedFoldersLabel}</span>
+          <span className="form-row-hint">{t.rememberedFoldersHint}</span>
+        </div>
+      </div>
+      {Object.entries(folders).map(([word, folder]) => (
+        <SettingRow
+          key={word}
+          title={fill(t.photosNamedLabel, { word })}
+          hint={folder || t.staysAtTopLabel}
+        >
+          <button
+            type="button"
+            className="btn btn-quiet studio-compact-btn"
+            aria-label={`${t.forgetFolderAction} : ${word}`}
+            onClick={() => onForget(word)}
+          >
+            {t.forgetFolderAction}
+          </button>
+        </SettingRow>
+      ))}
+    </div>
+  );
+}
+
 /** How a folder numbers its files: a summary that opens on the settings. */
-export function RuleSettings({ rule, t, open, onOpenChange, onUpdateRule }: RuleSettingsProps) {
+export function RuleSettings({
+  rule,
+  t,
+  open,
+  onOpenChange,
+  onUpdateRule,
+  onForgetFolder,
+}: RuleSettingsProps) {
   return (
     <section className="section-block">
       <div className="grouped-tray org-summary-bar">
@@ -244,6 +290,9 @@ export function RuleSettings({ rule, t, open, onOpenChange, onUpdateRule }: Rule
           onToggleAdvanced={() => onOpenChange({ ...open, advanced: !open.advanced })}
           onChange={(change) => onUpdateRule({ ruleID: rule.id, ...change })}
         />
+      )}
+      {open.main && Object.keys(rule.rememberedFolders).length > 0 && (
+        <RememberedFolders folders={rule.rememberedFolders} t={t} onForget={onForgetFolder} />
       )}
     </section>
   );

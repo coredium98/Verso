@@ -53,6 +53,16 @@ extension AppText {
 
     // Names
     var names: String { text("Names", "Noms") }
+    var rememberedFolders: String { text("Sorted Automatically", "Rangé automatiquement") }
+    var rememberedFoldersNote: String {
+        text(
+            "You asked Verso to always put these new photos at the same place.",
+            "Vous avez demandé à Verso de toujours mettre ces nouvelles photos au même endroit."
+        )
+    }
+    func photosNamed(_ word: String) -> String { text("“\(word)” photos", "Photos « \(word) »") }
+    var staysAtTop: String { text("Stay where they are", "Restent où elles sont") }
+    var forgetFolder: String { text("Forget", "Oublier") }
     var wholeFolder: String { text("Whole Folder", "Tout le dossier") }
     var numberNewPhotos: String { text("Number new photos", "Numéroter les nouvelles photos") }
     var nameUsed: String { text("Photo name", "Nom des photos") }

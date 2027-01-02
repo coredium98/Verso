@@ -406,19 +406,28 @@ extension MainWindowController {
         let chosen = browser.selectedPhotos.map(\.filePath)
         let paths = chosen.isEmpty ? browser.shownPaths : chosen
         guard !paths.isEmpty else { return }
-        let isEverywhere = paths.count == browser.shownPaths.count
         let names = NameSearch(exports: daemon.exports) { [weak self] in self?.browser.people.filter { $0 != wrong } ?? [] }
-        present { [weak self, model, inspector] close in
+        present { [weak self, model] close in
             PersonSheet(wrongName: wrong, photoCount: paths.count, names: names, text: model.text, answer: { name in
-                Task {
-                    let patch = MediaMetadataPatch(personChange: PersonChange(from: wrong, to: name))
-                    let outcome = await inspector.editor.save(patch, in: paths) { $0.changedNameNotice(wrong, name, $1) }
-                    // Nobody is left here: the photos are on the page of the right person.
-                    guard let self, isEverywhere, outcome.isComplete, model.openPerson == wrong else { return }
-                    name.isEmpty ? self.goBack() : self.open(.person(name))
-                }
+                Task { await self?.changePerson(wrong, to: name, in: paths) }
             }, close: close)
         }
+    }
+
+    /// An empty name takes the wrong one away.
+    func changePerson(_ wrong: String, to name: String, in paths: [String]) async {
+        let isEverywhere = paths.count == browser.shownPaths.count
+        let patch = MediaMetadataPatch(personChange: PersonChange(from: wrong, to: name))
+        let outcome = await inspector.editor.save(patch, in: paths) { $0.changedNameNotice(wrong, name, $1) }
+        // Nobody is left here: the photos are on the page of the right person.
+        guard isEverywhere, outcome.isComplete, model.openPerson == wrong else { return }
+        correctedPerson = (wrong, name)
+        name.isEmpty ? goBack() : open(.person(name))
+    }
+
+    /// The years and the contact of the open person.
+    func makePersonYears(_ name: String) -> PersonYears {
+        PersonYears(name: name, daemon: daemon) { [weak self] in self?.showFailure($0) }
     }
 
     private func askFamily(about paths: [String]) {

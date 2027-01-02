@@ -12,7 +12,7 @@ use crate::naming::{
 };
 use crate::photo_index::LifeYears;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -71,6 +71,8 @@ pub struct FolderRuleSnapshot {
     pub root_inbox_count: usize,
     /// Photos that the person leaves at the top of the folder.
     pub root_staying_count: usize,
+    /// Where the new photos go by themselves, by the word of their names. Empty for the ones that stay.
+    pub remembered_folders: BTreeMap<String, String>,
     /// See `files_key`, for the files directly inside and in the folders that are not listed below.
     pub files_key: String,
     pub discovered_subfolders: Vec<DiscoveredSubfolder>,
@@ -254,6 +256,7 @@ impl RuleBook {
             include_nested_subfolders: rule.include_nested_subfolders,
             auto_normalize_subfolders: rule.auto_normalize_subfolders,
             known_prefixes: rule.known_prefixes,
+            remembered_folders: rule.saved_inbox_routes,
         }
     }
 

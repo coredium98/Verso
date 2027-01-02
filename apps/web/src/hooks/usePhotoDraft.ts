@@ -18,7 +18,11 @@ import { useReadDate } from "./useReadDate";
  */
 export function usePhotoDraft(language: UILanguage, paths: string[], items: MediaMetadataDTO[]) {
   /** The date and the place saved last, to use them again on other photos. */
-  const [lastSaved, setLastSaved] = useState<{ date: string; place: DraftPlaceDTO } | null>(null);
+  const [lastSaved, setLastSaved] = useState<{
+    paths: string[];
+    date: string;
+    place: DraftPlaceDTO;
+  } | null>(null);
 
   // Choosing one more photo, or one less, keeps the text on the screen. When a photo was renamed or
   // moved, the core does it.
@@ -65,11 +69,24 @@ export function usePhotoDraft(language: UILanguage, paths: string[], items: Medi
     filled: Object.keys(fields) as (keyof TypedFieldsDTO)[],
     isEmpty: Object.keys(fields).length === 0,
     clear: () => forgetDraft(paths),
-    /** Call it once these photos are saved. */
-    markSaved: () => {
-      if (date.trim() || place.query.trim() || place.chosen) setLastSaved({ date, place });
-      forgetDraft(paths, fields);
+    /**
+     * Call it when a save starts: the next photo can be there before it ends. One photo saves its
+     * date and its place apart, so they add up.
+     */
+    markSaving: () => {
+      const hasPlace = draftPlaceLabel(place) !== "";
+      if (!date.trim() && !hasPlace) return;
+      setLastSaved((last) => {
+        const before = last && last.paths.join("\n") === paths.join("\n") ? last : null;
+        return {
+          paths,
+          date: date.trim() ? date : (before?.date ?? ""),
+          place: hasPlace ? place : (before?.place ?? NO_PLACE),
+        };
+      });
     },
+    /** Call it once these photos are saved. */
+    markSaved: () => forgetDraft(paths, fields),
     reuseLastSaved: lastSaved
       ? () => {
           if (lastSaved.date) setDate(lastSaved.date);

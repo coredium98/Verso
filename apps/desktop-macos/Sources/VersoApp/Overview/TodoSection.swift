@@ -107,7 +107,7 @@ struct TodoSection: View {
         case .printedDates:
             PrintedDatesRows(folders: todo.printedDates, overview: overview, text: text, quickLook: actions.quickLook)
         case .keyPhotos:
-            if let key = overview.keyPhotos.first {
+            if let key = overview.keyPhoto {
                 KeyPhotoForm(key: key, overview: overview, text: text, quickLook: actions.quickLook).id(key.id)
             }
         case .sameEvents:

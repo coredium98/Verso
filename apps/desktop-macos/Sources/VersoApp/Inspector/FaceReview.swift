@@ -164,7 +164,7 @@ final class FaceReview {
         let outcome = await editor.approve(faces) { $0.namedNotice(person, $1) }
         guard outcome.updatedCount > 0 else { return }
         // The faces left out are someone else.
-        if open.personName != nil { await dismiss(others) }
+        if open.personName != nil { await dismiss(others, completesLast: true) }
         finish()
     }
 
@@ -182,9 +182,12 @@ final class FaceReview {
         answers.send(())
     }
 
-    private func dismiss(_ faces: [FaceToName]) async {
-        guard !faces.isEmpty else { return }
-        _ = try? await daemon.photoIndex.dismissSuggestions(faces.map(\.dismissKey))
+    private func dismiss(_ faces: [FaceToName], completesLast: Bool = false) async {
+        do {
+            try await daemon.refuse(faces.map(\.dismissKey), completesLast: completesLast)
+        } catch {
+            editor.fail(error)
+        }
     }
 
     private struct Analysis: Decodable {

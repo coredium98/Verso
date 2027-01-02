@@ -187,6 +187,12 @@ final class OrganizeModel {
         save("createSubfolder", ["ruleID": folder.id, "folderName": name])
     }
 
+    /// The next photos with this word in their name wait for the person again.
+    func forgetFolder(of word: String) {
+        guard let folder else { return }
+        save("forgetInboxFolder", ["ruleID": folder.id, "word": word])
+    }
+
     // MARK: - Activity
 
     func undo(_ activity: NamingRules.Activity) { save("undoRename", ["recordID": activity.id]) }

@@ -185,6 +185,25 @@ private struct FolderSection: View {
             }
             .disabled(!settings.isEnabled)
         }
+        if !remembered.isEmpty {
+            Section(title: text.rememberedFolders) {
+                Text(text.rememberedFoldersNote).textStyle(.callout).foregroundStyle(.secondary)
+                ForEach(remembered, id: \.key) { word, folder in
+                    LabeledContent {
+                        Button(text.forgetFolder) { organize.forgetFolder(of: word) }
+                            .controlSize(.small)
+                            .accessibilityLabel("\(text.forgetFolder), \(text.photosNamed(word))")
+                    } label: {
+                        Text(text.photosNamed(word))
+                        Text(folder.isEmpty ? text.staysAtTop : folder)
+                    }
+                }
+            }
+        }
+    }
+
+    private var remembered: [(key: String, value: String)] {
+        (organize.folder?.rememberedFolders ?? [:]).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
     }
 
     private func setting<Value>(_ field: WritableKeyPath<NamingRules.Settings, Value>) -> Binding<Value> {

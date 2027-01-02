@@ -4,6 +4,7 @@
 
 mod actions;
 mod albums;
+mod answers;
 mod arrivals;
 mod auto_rename;
 mod backup;

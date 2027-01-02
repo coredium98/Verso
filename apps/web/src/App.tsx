@@ -220,6 +220,20 @@ export function App() {
   const undoAt = snapshot?.steps.undoAt;
   const isLatestStep = Boolean(undoAt && notice && Date.parse(undoAt) <= notice.shownAt);
 
+  // A suggestion that was refused leaves the screen: the person can take it back, wherever it was.
+  const isAnswer = snapshot?.steps.undo === "answer";
+  const isOpen = snapshot !== null;
+  const toldAnswerAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const told = toldAnswerAt.current;
+    const latest = undoAt ?? "";
+    toldAnswerAt.current = told && told > latest ? told : latest;
+    if (told !== null && isAnswer && latest > told) {
+      setNotice({ message: t.answerKeptNotice, canUndo: true });
+    }
+  }, [isAnswer, isOpen, setNotice, t, undoAt]);
+
   /** Shows what an undo or a redo did, whether it renamed photos or edited them. */
   const replay = async (
     command: "undoLatestAction" | "redoLatestAction",
@@ -422,6 +436,7 @@ export function App() {
         onToggleInspector={inspector.toggle}
         onAddFolder={addFolder}
         onUpdateRule={(payload) => void runCommand("updateRule", payload)}
+        onForgetFolder={(ruleID, word) => void runCommand("forgetInboxFolder", { ruleID, word })}
         onFolderAction={runFolderAction}
         onNumberExistingSubfolder={(ruleID, relativePath) =>
           void cleanups.request("numberExisting", ruleID, relativePath)
@@ -539,6 +554,7 @@ export function App() {
           }
           onToggleLaunchAtLogin={(enabled) => void runCommand("setLaunchAtLogin", { enabled })}
           onContactsChanged={() => void runCommand("getSnapshot")}
+          onRestoreSuggestions={() => runCommand("restoreSuggestions")}
           onCheckUpdatesNow={() => void updates.check()}
           onShowIntroduction={introduction.show}
           onClose={() => setIsSettingsOpen(false)}

@@ -58,6 +58,8 @@ export interface FolderRuleDTO {
   rootInboxCount?: number;
   /** Photos that the person leaves at the top of the folder. */
   rootStayingCount?: number;
+  /** Where the new photos go by themselves, by the word of their names. Empty for those that stay. */
+  rememberedFolders: Record<string, string>;
   /** Same as in a subfolder, for the files directly inside. */
   filesKey?: string;
   discoveredSubfolders: DiscoveredSubfolderDTO[];
@@ -473,6 +475,12 @@ export interface EstimatedPeriodDTO {
   bestYear: number;
   /** The day of the same event, when a photo of the same scene has one. */
   eventDateISO: string | null;
+}
+
+/** What Verso knows of someone. */
+export interface KnownPersonDTO extends PersonLifeDTO {
+  /** Who it is in the contacts, when the person said so. */
+  contact: string | null;
 }
 
 export interface PersonLifeDTO {
@@ -1085,7 +1093,8 @@ export type ActionLabel =
   | "addToAlbum"
   | "removeFromAlbum"
   | "stopWatching"
-  | "lifeYears";
+  | "lifeYears"
+  | "answer";
 
 /** The next step back and the next step forward. */
 export interface ActionStepsDTO {

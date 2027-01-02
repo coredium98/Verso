@@ -50,6 +50,8 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
     dateInput.focus();
     fireEvent.change(dateInput, { target: { value: "juillet 1978" } });
     screen.getByPlaceholderText(t.studioPlacePlaceholder).focus();
+    // The date is saved alone, when its field is left. The place comes later.
+    await waitFor(() => expect(dateInput.value).toBe(""));
     fireEvent.change(screen.getByPlaceholderText(t.studioPlacePlaceholder), {
       target: { value: "Mo" },
     });
@@ -152,6 +154,7 @@ describe("Archival triage flow, accessibility settings, and live startup indexin
           onToggleShowMenuBarExtra={() => {}}
           onToggleLaunchAtLogin={() => {}}
           onContactsChanged={() => {}}
+          onRestoreSuggestions={async () => null}
           onShowIntroduction={() => {}}
           onCheckUpdatesNow={() => {}}
           onClose={() => {}}
