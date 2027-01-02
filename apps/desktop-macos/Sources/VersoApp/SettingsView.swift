@@ -83,11 +83,6 @@ private struct GeneralSettings: View {
                 Text(text.textSizeNormal).tag(WatchedFolders.TextScale.normal)
                 Text(text.textSizeLarge).tag(WatchedFolders.TextScale.large)
             }
-            Toggle(text.highContrast, isOn: Binding {
-                preferences.highContrast
-            } set: {
-                model.change("setPreferences", ["highContrast": $0])
-            })
             Picker(text.language, selection: Binding {
                 model.state.uiLanguage
             } set: {
@@ -123,7 +118,7 @@ private struct AnalysisSettings: View {
             row(text.analyzedPhotos, model.statistics?.indexedPhotoCount.formatted())
             row(text.foundFaces, model.statistics?.indexedFaceCount.formatted())
             row(text.dismissedSuggestions, model.statistics?.dismissedSuggestionCount.formatted())
-            row(text.analysisSize, model.statistics?.databaseSizeBytes.formatted(.byteCount(style: .file)))
+            row(text.analysisSize, model.statistics?.databaseSizeBytes.formatted(.byteCount(style: .file).locale(text.locale)))
         } footer: {
             VStack(alignment: .leading, spacing: 10) {
                 Text(text.analysisNote)
@@ -131,7 +126,9 @@ private struct AnalysisSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
-                    Button(text.clearAnalysis) { isAsking = true }.disabled(model.isWorking)
+                    Button(text.clearAnalysis) { isAsking = true }
+                        .buttonStyle(.link)
+                        .disabled(model.isWorking)
                 }
             }
         }

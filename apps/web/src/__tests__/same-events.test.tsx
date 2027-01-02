@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { versoBridge } from "../bridge/client";
-import { SameEvents, UnclearFolders } from "../components/SameEvents";
+import { SameEvents } from "../components/SameEvents";
 import type { RunCommand } from "../hooks/usePhotoFiles";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
@@ -163,21 +163,6 @@ it("never proposes again what the person refused", async () => {
   await isDone(album);
   expect(await album.each("captureDateRaw")).toEqual([DAY, null, null, null]);
   expect((await album.call("getSnapshot", {})).albums).toEqual([]);
-});
-
-describe("the folders without any proposal", () => {
-  it("says why nothing is proposed when the order of the photos does not help", () => {
-    render(<UnclearFolders folders={["Boîte", ""]} t={t} />);
-    const folders = `Boîte, ${t.sameEventsThisFolder}`;
-    expect(screen.getByText(fill(t.sameEventsUnclear, { folders }))).toBeTruthy();
-  });
-
-  it("names a few folders and counts the others", () => {
-    render(<UnclearFolders folders={["A", "B", "C", "D", "E"]} t={t} />);
-    const others = fill(t.sameEventsOtherFolders, { count: 2 });
-    const folders = `A, B, C, ${others}`;
-    expect(screen.getByText(fill(t.sameEventsUnclear, { folders }))).toBeTruthy();
-  });
 });
 
 describe("the place of an event", () => {

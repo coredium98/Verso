@@ -86,8 +86,10 @@ describe("FolderOverview side-panel editing, Loupe editor, and PDF book export",
     fireEvent.click(await screen.findByTestId("studio-inspector-preview-btn"));
     await screen.findByTestId("loupe-inspector-panel");
     const caption = "Souvenir inoubliable à Montréal";
-    fireEvent.change(screen.getByTestId("loupe-story-input"), { target: { value: caption } });
-    fireEvent.click(screen.getByTestId("loupe-apply-btn"));
+    const story = screen.getByTestId("loupe-story-input");
+    story.focus();
+    fireEvent.change(story, { target: { value: caption } });
+    story.blur();
 
     await waitFor(async () =>
       expect(await archive.photo("1978/montreal.jpg")).toMatchObject({

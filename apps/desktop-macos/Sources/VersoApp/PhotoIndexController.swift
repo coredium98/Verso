@@ -29,7 +29,7 @@ final class PhotoIndexController {
 
     /// Analyzes new and changed photos, so that opening a folder never has to.
     func start() {
-        let folders = self.folders().filter(\.isEnabled)
+        let folders = self.folders()
         guard !progress.isPaused, !folders.isEmpty else { return }
 
         let previous = task

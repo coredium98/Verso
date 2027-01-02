@@ -6,7 +6,6 @@ import { Dialog } from "./Dialog";
 
 interface CapitalizeFoldersDialogProps {
   preview: CapitalizationPreviewDTO;
-  fromAutoOffer?: boolean;
   t: TranslationCatalog;
   onCancel: () => void;
   onConfirm: (syncFilenames: boolean) => void;
@@ -14,7 +13,6 @@ interface CapitalizeFoldersDialogProps {
 
 export function CapitalizeFoldersDialog({
   preview,
-  fromAutoOffer,
   t,
   onCancel,
   onConfirm,
@@ -30,7 +28,7 @@ export function CapitalizeFoldersDialog({
         : t.capitalizeFoldersSummary,
     { folders, files },
   );
-  const title = fromAutoOffer ? t.capitalizeFoldersAutoTitle : t.capitalizeFoldersTitle;
+  const title = t.capitalizeFoldersTitle;
 
   return (
     <Dialog title={title} className="alert-dialog trim-dialog" onClose={onCancel}>

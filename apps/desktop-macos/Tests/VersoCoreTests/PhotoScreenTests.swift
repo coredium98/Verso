@@ -153,7 +153,7 @@ struct PhotoScreenTests {
         }
     }
 
-    @Test("The search belongs to the photos: the other screens have their own")
+    @Test("The search is always there: in the overview, it opens the photos that it finds")
     func showsPhotoTools() async throws {
         try await withArchive(["a.jpg"]) { archive in
             let controller = archive.controller
@@ -165,11 +165,16 @@ struct PhotoScreenTests {
             if #available(macOS 15, *) { #expect(search()?.isHidden == false) }
             controller.selectTab(.overview)
             #expect(screen.isHiddenOrHasHiddenAncestor)
-            if #available(macOS 15, *) { #expect(search()?.isHidden == true) }
+            if #available(macOS 15, *) { #expect(search()?.isHidden == false) }
+            let field = try #require((search() as? NSSearchToolbarItem)?.searchField)
+            field.stringValue = "a"
+            field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+            #expect(controller.model.screen == .photos && archive.browser.search.isActive)
+            #expect(field.stringValue == "a", "The first letter stays in the field")
         }
     }
 
-    @Test("The panel writes what the person types in the photos, then goes to the next one")
+    @Test("One photo is saved without a button, and a date that Verso cannot read stays in its field")
     func describesPhotos() async throws {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
             let browser = archive.browser, panel = archive.inspector
@@ -179,26 +184,31 @@ struct PhotoScreenTests {
             #expect(!panel.canApply)
 
             panel.typedDate = "yesterday evening"
-            try await until { panel.readDate == .unreadable }
-            #expect(!panel.canApply, "The rest would be saved without the date")
-            panel.typedDate = "July 1978"
-            try await until { panel.canApply }
-            panel.typedPeople = "Rose, Paul"
             panel.typedCaption = "At the lake."
-            await panel.apply(thenNext: true)
+            await panel.finishSaving()
+            #expect(MediaMetadataInspector.inspect(filePath: a)?.caption == "At the lake.")
+            #expect(panel.typedDate == "yesterday evening" && panel.readDate == .unreadable)
+
+            panel.typedDate = "July 1978"
+            panel.typedPeople = "Rose, Paul"
+            panel.goToNext()
+            #expect(browser.selection == [b])
+            try await until { archive.daemon.drafts.all.isEmpty }
             let saved = try #require(MediaMetadataInspector.inspect(filePath: a))
             #expect(saved.captureDateRaw?.hasPrefix("1978:07") == true)
             #expect(saved.people == ["Rose", "Paul"])
             #expect(saved.caption == "At the lake.")
-            #expect(browser.selection == [b])
             #expect(archive.controller.model.notice == "Saved in 1 photo.")
-            #expect(archive.daemon.drafts.all.isEmpty)
+
+            // The field shows what the photo has.
+            browser.select([a])
+            try await until { panel.typedDate.contains("1978") }
 
             // An emptied field removes what the photo had. The others stay.
             browser.select([a])
             #expect(panel.typedCaption == "At the lake.")
             panel.typedCaption = ""
-            await panel.apply(thenNext: false)
+            await panel.apply()
             try await until { browser.photo(a)?.caption == nil }
             #expect(browser.photo(a)?.people == ["Rose", "Paul"])
 
@@ -236,7 +246,7 @@ struct PhotoScreenTests {
             try await until { inspector.photos.count == 2 }
             inspector.typedPeople = "Marie"
             inspector.choose(town("Montréal", nil))
-            await inspector.apply(thenNext: false)
+            await inspector.apply()
             try await until { details("a.jpg")?.people == ["Paul", "Marie"] }
             #expect(details("b.jpg")?.people == ["Rose", "Marie"])
             #expect(details("a.jpg")?.city == "Montréal")
@@ -270,7 +280,7 @@ struct PhotoScreenTests {
             panel.typedPeople = "Rose"
             panel.typedDate = "1985"
             try await until { panel.canApply }
-            await panel.apply(thenNext: false)
+            await panel.apply()
             try await until { panel.caption.only == "Christmas at Mamie's" && panel.fields.isEmpty }
 
             panel.recorder.onStory("It was July 1978 in Montréal with Paul", false)
@@ -316,7 +326,9 @@ struct PhotoScreenTests {
             #expect(panel.typedCaption.isEmpty)
 
             panel.useDescription("Two children in the snow.")
-            #expect(panel.typedCaption == "Two children in the snow." && panel.canApply)
+            await panel.finishSaving()
+            #expect(panel.typedCaption == "Two children in the snow." && !panel.canApply)
+            #expect(MediaMetadataInspector.inspect(filePath: archive.path("a.jpg"))?.caption == "Two children in the snow.")
         }
     }
 
@@ -325,11 +337,8 @@ struct PhotoScreenTests {
         try await withArchive(["a.jpg", "b.jpg", "c.jpg"]) { archive in
             let browser = archive.browser, panel = archive.inspector, drafts = archive.daemon.drafts
             let a = archive.path("a.jpg"), b = archive.path("b.jpg")
-            browser.select([a])
-            panel.typedCaption = "At the lake."
-            // One more photo is chosen for the same text.
             browser.select([a, b])
-            #expect(panel.typedCaption == "At the lake.")
+            panel.typedCaption = "At the lake."
             browser.select([archive.path("c.jpg")])
             #expect(panel.typedCaption.isEmpty)
             #expect(drafts.unsavedPaths == [a, b])
@@ -553,7 +562,7 @@ struct PhotoScreenTests {
 
             archive.inspector.typedDate = "1985"
             try await until { archive.inspector.canApply }
-            await archive.inspector.apply(thenNext: false)
+            await archive.inspector.apply()
             try await until { browser.counts.missingDate == 2 }
             #expect(browser.largePhoto?.filePath == second)
             #expect(archive.names == ["1.jpg", "2.jpg", "3.jpg"])

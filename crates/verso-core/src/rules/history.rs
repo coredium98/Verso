@@ -4,8 +4,10 @@
 use super::model::{AppState, FolderRule, RecordKind};
 use super::timestamp::now;
 use super::{iso_timestamp, lock, Album, RuleBook};
+use crate::photo_index::LifeYears;
 use crate::metadata_engine::FileOutcome;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const MAX_LIST_CHANGES: usize = 100;
@@ -26,6 +28,7 @@ pub enum ActionLabel {
     AddToAlbum,
     RemoveFromAlbum,
     StopWatching,
+    LifeYears,
 }
 
 /// The next step back and the next step forward.
@@ -75,14 +78,45 @@ impl<T: Clone> Change<T> {
     }
 }
 
+/// The year of one person before and after an answer. `None` when it was not known.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct YearChange {
+    name: String,
+    before: Option<i32>,
+    after: Option<i32>,
+}
+
+impl YearChange {
+    fn between(before: &LifeYears, after: &LifeYears) -> Vec<Self> {
+        let names: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+        let changes = names.into_iter().map(|name| Self {
+            name: name.clone(),
+            before: before.get(name).copied(),
+            after: after.get(name).copied(),
+        });
+        changes.filter(|change| change.before != change.after).collect()
+    }
+
+    /// The years of the other people stay, also those that came since.
+    fn replay(changes: &[Self], years: &mut LifeYears, is_undo: bool) {
+        for change in changes {
+            match if is_undo { change.before } else { change.after } {
+                Some(year) => drop(years.insert(change.name.clone(), year)),
+                None => drop(years.remove(&change.name)),
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Changed {
     Album(Change<Album>),
     Folder(Box<Change<FolderRule>>),
+    Years { births: Vec<YearChange>, deaths: Vec<YearChange> },
 }
 
-/// An action on the albums, or on the list of watched folders.
+/// An action on the albums, on the list of watched folders, or on the years of the people.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListChange {
     pub timestamp: String,
@@ -94,7 +128,7 @@ impl ListChange {
     pub(super) fn albums_mut(&mut self) -> impl Iterator<Item = &mut Album> {
         let albums = match &mut self.changed {
             Changed::Album(change) => [change.before.as_mut(), change.after.as_mut()],
-            Changed::Folder(_) => [None, None],
+            _ => [None, None],
         };
         albums.into_iter().flatten()
     }
@@ -102,7 +136,7 @@ impl ListChange {
     pub(super) fn folders_mut(&mut self) -> impl Iterator<Item = &mut FolderRule> {
         let folders = match &mut self.changed {
             Changed::Folder(change) => [change.before.as_mut(), change.after.as_mut()],
-            Changed::Album(_) => [None, None],
+            _ => [None, None],
         };
         folders.into_iter().flatten()
     }
@@ -142,12 +176,27 @@ impl AppState {
         self.remember_change(ActionLabel::StopWatching, Changed::Folder(change));
     }
 
+    /// Changes when people were born or died, in a way that can be undone.
+    pub(super) fn change_years(&mut self, change: impl FnOnce(&mut Self)) {
+        let before = self.lives();
+        change(self);
+        let births = YearChange::between(&before.births, &self.birth_years);
+        let deaths = YearChange::between(&before.deaths, &self.death_years);
+        if !births.is_empty() || !deaths.is_empty() {
+            self.remember_change(ActionLabel::LifeYears, Changed::Years { births, deaths });
+        }
+    }
+
     fn replay_list(&mut self, is_undo: bool) {
         let source = if is_undo { &mut self.list_changes } else { &mut self.undone_lists };
         let Some(action) = source.pop() else { return };
         match &action.changed {
             Changed::Album(change) => change.replay(&mut self.albums, is_undo, |album| &album.id),
             Changed::Folder(change) => change.replay(&mut self.rules, is_undo, |rule| &rule.id),
+            Changed::Years { births, deaths } => {
+                YearChange::replay(births, &mut self.birth_years, is_undo);
+                YearChange::replay(deaths, &mut self.death_years, is_undo);
+            }
         }
         if is_undo { &mut self.undone_lists } else { &mut self.list_changes }.push(action);
     }

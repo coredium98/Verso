@@ -55,7 +55,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item(text.settings, #selector(openSettings), ",", target: self),
             item(text.checkForUpdates, #selector(checkForUpdates), target: self),
             .separator(),
-            item(text.pauseWatching, #selector(toggleWatching), "p", [.command, .shift], target: self),
+            item(text.pauseWatching, #selector(toggleWatching), target: self),
+            item(text.pauseAnalysis, #selector(toggleAnalysis), target: self),
             item(text.showInMenuBar, #selector(toggleMenuBarIcon), target: self),
             .separator(),
             services,
@@ -72,6 +73,13 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         menu(text.file, [
             item(text.addFolder, #selector(addFolder), "o", target: self),
             item(text.newSubfolder, #selector(newSubfolder), "n", [.command, .shift], target: self),
+            .separator(),
+            item(text.newAlbum, #selector(newAlbum), "n", target: self),
+            item(text.newAlbumWithSelection, #selector(newAlbumWithSelection), "n", [.command, .control], target: self),
+            item(text.newSmartAlbum, #selector(newSmartAlbum), "n", [.command, .option], target: self),
+            .separator(),
+            item(text.share, #selector(sharePhotos), target: self),
+            item(text.backUp, #selector(backUp), target: self),
             .separator(),
             item(text.printPhotos, #selector(printPhotos), "p", target: self),
             .separator(),
@@ -183,14 +191,24 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         switch item.action {
         case #selector(toggleWatching):
             item.title = daemon.folders.state.isGloballyPaused ? text.resumeWatching : text.pauseWatching
+        case #selector(toggleAnalysis):
+            item.title = daemon.photoIndex.progress.isPaused ? text.resumeAnalysis : text.pauseAnalysis
         case #selector(toggleMenuBarIcon):
             item.state = daemon.folders.state.showMenuBarExtra ? .on : .off
         case #selector(addFolder):
             return !windowController.hasSheet
         case #selector(newSubfolder):
             return isOpen && windowController.canCreateSubfolder
+        case #selector(newAlbum):
+            return isOpen && !model.folders.isEmpty
+        case #selector(newAlbumWithSelection), #selector(sharePhotos):
+            return isOpen && windowController.canRun(.addToAlbum)
+        case #selector(newSmartAlbum):
+            return isOpen && !model.folders.isEmpty
+        case #selector(backUp):
+            return !windowController.hasSheet && !daemon.folders.state.folders.isEmpty
         case #selector(find):
-            return isOpen && (model.showsPhotos || model.screen == .organize || model.screen == .overview)
+            return isOpen && model.screen != .noFolder
         case #selector(undo):
             item.title = isEditingText ? text.undo : text.undo(windowController.steps.undo)
             return isEditingText || windowController.steps.undo != nil
@@ -246,6 +264,16 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func openSettings() { settings.show() }
     @objc private func checkForUpdates() { windowController.checkForUpdates() }
     @objc private func toggleWatching() { Task { await daemon.togglePause() } }
+    @objc private func toggleAnalysis() {
+        _ = daemon.photoIndex.setPaused(!daemon.photoIndex.progress.isPaused)
+    }
+    @objc private func newAlbum() { windowController.makeAlbum(withSelection: false) }
+    @objc private func newAlbumWithSelection() { windowController.makeAlbum(withSelection: true) }
+    @objc private func newSmartAlbum() { windowController.makeSmartAlbum() }
+    @objc private func backUp() { settings.backUp() }
+
+    @objc private func sharePhotos() { windowController.sharePhotos() }
+
     @objc private func toggleMenuBarIcon() { Task { await daemon.toggleMenuBarExtra() } }
     @objc private func addFolder() { windowController.addFolder() }
     @objc private func newSubfolder() { windowController.askForSubfolder() }

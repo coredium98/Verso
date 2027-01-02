@@ -8,7 +8,7 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: selection) {
-            Section(model.text.watchedFolders) {
+            Section(model.isEmpty ? "" : model.text.folders) {
                 ForEach(model.folders) { folder in
                     FolderRow(folder: folder, model: model, actions: actions)
                 }
@@ -19,6 +19,7 @@ struct SidebarView: View {
                         SidebarLabel(
                             item: album,
                             symbol: album.isSmart == true ? .gearshape : .rectangleStack,
+                            isRenaming: model.renamedAlbumID == album.id,
                             text: model.text,
                             actions: actions
                         )
@@ -34,7 +35,7 @@ struct SidebarView: View {
             return true
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            SidebarFooter(model: model, actions: actions)
+            if !model.isEmpty { SidebarFooter(model: model, actions: actions) }
         }
     }
 
@@ -58,6 +59,9 @@ struct SidebarActions {
     let dropPhotos: ([URL], SidebarFolder) -> Bool
     let toggleWatching: () -> Void
     let toggleAnalysis: () -> Void
+    let showUpdate: () -> Void
+    /// Nothing when the person gives up.
+    let renameAlbum: (SidebarFolder, String?) -> Void
 }
 
 private struct FolderRow: View {
@@ -96,13 +100,14 @@ private struct FolderRow: View {
 private struct SidebarLabel: View {
     let item: SidebarFolder
     let symbol: Symbol
+    var isRenaming = false
     let text: AppText
     let actions: SidebarActions
 
     var body: some View {
-        Label(item.name, symbol: symbol)
-            .badge(item.detail.isEmpty ? nil : Text(item.detail))
-            .foregroundStyle(item.isPaused ? .secondary : .primary)
+        label
+            .textStyle(.body)
+            .badge(item.photoCount == 0 ? nil : Text(item.photoCount.formatted(.number.locale(text.locale))))
             .help(item.relativePath ?? item.name)
             .tag(item.id)
             .dropDestination(for: URL.self) { urls, _ in
@@ -122,51 +127,82 @@ private struct SidebarLabel: View {
                 }
             }
     }
+
+    @ViewBuilder private var label: some View {
+        if isRenaming {
+            Label {
+                NameInPlace(label: text.albumName, current: item.name) { actions.renameAlbum(item, $0) }
+            } icon: {
+                Image(symbol: symbol)
+            }
+        } else {
+            Label(item.name, symbol: symbol)
+        }
+    }
 }
 
+/// A name that is changed where it is. Return keeps the new one, and Escape the old one.
+struct NameInPlace: View {
+    let label: String
+    let current: String
+    /// Nothing when the person gives up.
+    let finish: (String?) -> Void
+    @State private var name = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(label, text: $name)
+            .labelsHidden()
+            .focused($isFocused)
+            .onAppear {
+                name = current
+                isFocused = true
+            }
+            .onSubmit { finish(name) }
+            .onExitCommand { finish(nil) }
+            .onChange(of: isFocused) { if !isFocused { finish(name) } }
+    }
+}
+
+/// What runs, what is paused and what is new. Nothing when there is nothing to say.
 private struct SidebarFooter: View {
     let model: WindowModel
     let actions: SidebarActions
 
+    private var text: AppText { model.text }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let analysis = model.analysis, analysis.processedCount < analysis.totalCount,
-               analysis.isIndexing || analysis.isPaused {
-                HStack {
+            if let analysis = model.analysis, analysis.processedCount < analysis.totalCount {
+                if analysis.isPaused {
+                    paused(text.analysisPaused, resume: actions.toggleAnalysis)
+                } else if analysis.isIndexing {
                     ProgressView(value: Double(analysis.processedCount), total: Double(analysis.totalCount)) {
-                        Text(analysis.isPaused ? model.text.analysisPaused : model.text.analyzing)
+                        Text(text.analyzing)
                     } currentValueLabel: {
                         Text("\(analysis.processedCount) / \(analysis.totalCount)").monospacedDigit()
                     }
                     .controlSize(.small)
-                    button(
-                        analysis.isPaused ? model.text.resumeAnalysis : model.text.pauseAnalysis,
-                        symbol: analysis.isPaused ? .playFill : .pauseFill,
-                        action: actions.toggleAnalysis
-                    )
                 }
             }
-            HStack {
-                button(model.text.addFolder, symbol: .plus, action: actions.addFolder)
-                Text(model.isWatchingPaused ? model.text.watchingPaused : model.text.watching)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer()
-                button(
-                    model.isWatchingPaused ? model.text.resumeWatching : model.text.pauseWatching,
-                    symbol: model.isWatchingPaused ? .playFill : .pauseFill,
-                    action: actions.toggleWatching
-                )
+            if model.isWatchingPaused { paused(text.watchingPaused, resume: actions.toggleWatching) }
+            if let version = model.newVersion {
+                Button(text.updateAvailable(version), symbol: .arrowDownCircle) { actions.showUpdate() }
+                    .buttonStyle(.borderless)
             }
+            Button(text.addFolder, symbol: .plus) { actions.addFolder() }.buttonStyle(.borderless)
         }
-        .font(.callout)
+        .textStyle(.callout)
+        .lineLimit(2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
     }
 
-    private func button(_ title: String, symbol: Symbol, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, symbol: symbol) }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .help(title)
+    private func paused(_ title: String, resume: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            Button(text.resume, action: resume).controlSize(.small)
+        }
     }
 }

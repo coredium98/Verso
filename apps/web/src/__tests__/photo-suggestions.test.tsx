@@ -64,8 +64,7 @@ describe("the suggestions of the panel", () => {
     fireEvent.click(await screen.findByTestId("verify-predicted-date-btn"));
     fireEvent.click(await screen.findByTestId("insert-ai-caption-btn"));
 
-    // Clicking Apply writes to the first photo AND pops up the banner for the second one
-    fireEvent.click(screen.getByRole("button", { name: /Appliquer \(1\)/i }));
+    // Accepting writes to the first photo AND pops up the banner for the second one
     const banner = await screen.findByTestId("similar-scene-propagation-banner");
     const { matches } = await call("findVisuallySimilarPhotos", {
       ruleID,
@@ -74,9 +73,13 @@ describe("the suggestions of the panel", () => {
     expect(matches.map((match) => match.filename)).toEqual([`${second}.jpg`]);
     expect(banner.textContent).toContain(`${matches[0].similarityPct}%`);
     const christmas = "1997:12:25 12:00:00";
-    const saved = await archive.photo(`${folder}/${first}`);
-    expect(saved).toMatchObject({ captureDateRaw: christmas, people: ["Maman"] });
-    expect(saved.caption).toContain("Maman");
+    await waitFor(async () =>
+      expect(await archive.photo(`${folder}/${first}`)).toMatchObject({
+        captureDateRaw: christmas,
+        people: ["Maman"],
+        caption: expect.stringContaining("Maman"),
+      }),
+    );
     expect((await archive.photo(`${folder}/${second}.jpg`)).captureDateRaw ?? null).toBeNull();
 
     // Clicking the 1-click propagation button writes the verified date, and only it, to the second
@@ -114,14 +117,16 @@ describe("the suggestions of the panel", () => {
     const image = await screen.findByAltText("a.jpg");
     fireEvent.click(image.closest("button") ?? image);
     const date = await screen.findByLabelText(t.studioWhenHeading);
-    const apply = () => screen.getByRole<HTMLButtonElement>("button", { name: /Appliquer \(1\)/i });
+    date.focus();
     fireEvent.change(date, { target: { value: "l'année du verglas" } });
     await screen.findByText(t.studioDateInvalidHint);
-    expect(apply().disabled).toBe(true);
+    date.blur();
+    expect(archive.asked).not.toContain("applyMetadataBatch");
 
+    date.focus();
     fireEvent.change(date, { target: { value: "vers 1962" } });
     await screen.findByText(t.datePrecisionApproximate);
-    fireEvent.click(apply());
+    date.blur();
     await waitFor(async () =>
       expect(await archive.photo("a.jpg")).toMatchObject({
         captureDateRaw: "1962:01:01 12:00:00",

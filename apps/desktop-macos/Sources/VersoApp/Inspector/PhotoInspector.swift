@@ -45,6 +45,8 @@ final class PhotoInspector {
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var estimating: Task<Void, Never>?
     @ObservationIgnored private var describing: Task<Void, Never>?
+    /// What is being written in the photos, one change after the other.
+    @ObservationIgnored private var saving: Task<Void, Never>?
     /// The photos that were just turned, as they are since then.
     @ObservationIgnored private var turned: [String: Int64] = [:]
     @ObservationIgnored private var lastAnalysis = ContinuousClock.now
@@ -54,7 +56,7 @@ final class PhotoInspector {
         daemon: DaemonController,
         browser: PhotoBrowser,
         text: @escaping () -> AppText,
-        say: @escaping (String) -> Void,
+        say: @escaping (_ notice: String, _ canUndo: Bool) -> Void,
         fail: @escaping (any Error) -> Void
     ) {
         self.daemon = daemon
@@ -86,6 +88,7 @@ final class PhotoInspector {
     }
 
     func close() {
+        save()
         observations.forEach { $0() }
         observations = []
         [asking, estimating].forEach { $0?.cancel() }
@@ -131,10 +134,13 @@ final class PhotoInspector {
         let (previous, chosen) = (photos, browser.selectedPhotos)
         photos = chosen
         if Set(previous.map(\.filePath)) != Set(paths) {
-            // Choosing one more photo, or one less, keeps the text on the screen. A photo that left the
-            // screen was not taken out by the person: its text stays, and the core moves it with its name.
+            // A text for one photo is saved with it. For several, choosing one more or one less keeps the
+            // text on the screen. A photo that left the screen was not taken out by the person: its text
+            // stays, and the core moves it with its name.
             let before = previous.map(\.filePath)
-            if !drafts.fields(for: before).isEmpty, Set(browser.shownPaths).isSuperset(of: before) {
+            if before.count == 1 {
+                save(before[0])
+            } else if !drafts.fields(for: before).isEmpty, Set(browser.shownPaths).isSuperset(of: before) {
                 drafts.carry(from: before, to: paths)
             }
             forgetAnswers()
@@ -299,16 +305,24 @@ final class PhotoInspector {
         text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
     }
 
+    /// Shows the date that the photos have. An emptied field shows it again once the person leaves it.
     var typedDate: String {
-        get { fields.date ?? "" }
-        set { write { $0.date = newValue.isEmpty ? nil : newValue } }
+        get { fields.date ?? date.only }
+        set { write { $0.date = Self.typed(newValue, over: date) } }
     }
 
+    /// An answer that is complete: one photo takes it at once.
+    func use(date: String) {
+        typedDate = date
+        save()
+    }
+
+    /// Shows the place that the photos have, like the date.
     var typedPlace: String {
-        get { fields.place?.query ?? "" }
+        get { fields.place?.query ?? place.only }
         set {
             guard newValue != typedPlace else { return }
-            write { $0.place = newValue.isEmpty ? nil : DraftPlace(query: newValue) }
+            write { $0.place = Self.typed(newValue, over: place).map(DraftPlace.init(query:)) }
             places.look(for: newValue)
         }
     }
@@ -316,6 +330,7 @@ final class PhotoInspector {
     func choose(_ place: PlaceSuggestion) {
         write { $0.place = DraftPlace(place) }
         places.look(for: "")
+        save()
     }
 
     func clearPlace() { write { $0.place = nil } }
@@ -335,6 +350,12 @@ final class PhotoInspector {
         let names = before.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } + [name]
         typedPeople = names.joined(separator: ", ")
         self.names.look(for: "")
+        save()
+    }
+
+    func use(caption: String) {
+        typedCaption = caption
+        save()
     }
 
     private static func lastName(in text: String) -> String {
@@ -362,6 +383,7 @@ final class PhotoInspector {
             if let date = lastSaved.date { $0.date = date }
             if let place = lastSaved.place { $0.place = place }
         }
+        save()
     }
 
     func discard() { drafts.set(DraftFields(), for: paths) }
@@ -379,24 +401,65 @@ final class PhotoInspector {
         return readDate.canSave
     }
 
-    func apply(thenNext: Bool) async {
+    /// Several photos wait for a button that says how many they are: a mistake there is wide.
+    func apply() async {
+        await saving?.value
         guard canApply, let patch else { return }
-        let (saved, fields) = (paths, fields)
-        // Once it is saved, a photo can leave the list, for example when it only shows undated ones.
-        let next = thenNext ? nextPhoto(after: Set(saved)) : nil
-        var label: [String] = []
-        if case let .date(date) = readDate { label.append(date.displayLabel) }
-        if let place = fields.place?.label, !place.isEmpty { label.append(place) }
+        await write(patch, from: fields, in: paths, date: dates.answer.date)
+    }
 
-        let outcome = await editor.save(patch, in: saved) { $0.savedNotice($1) }
+    /// One photo is saved when the person leaves a field, chooses an answer or goes to another photo.
+    func save() {
+        if let single { save(single.filePath) }
+    }
+
+    private func save(_ path: String) {
+        guard !drafts.fields(for: [path]).isEmpty else { return }
+        let before = saving
+        saving = Task {
+            await before?.value
+            let typed = drafts.fields(for: [path])
+            // A photo with a new name takes its text there.
+            guard !typed.isEmpty, FileManager.default.fileExists(atPath: path) else { return }
+            var (ready, left) = (typed, DraftFields())
+            var date: TypedDate?
+            if let text = typed.date, !isBlank(text) {
+                date = await dates.understand(text)
+                // The rest is saved. The date stays in its field, with what Verso says about it.
+                if date == nil { (ready.date, left.date) = (nil, text) }
+            }
+            guard let patch = ready.patch else { return drafts.forget([path], saved: typed, but: left) }
+            await write(patch, from: typed, but: left, in: [path], date: date)
+        }
+    }
+
+    /// Ends what is being saved, before the app closes.
+    func finishSaving() async {
+        save()
+        await saving?.value
+    }
+
+    private func write(
+        _ patch: MediaMetadataPatch, from fields: DraftFields, but left: DraftFields = DraftFields(),
+        in paths: [String], date: TypedDate?
+    ) async {
+        let place = fields.place?.label ?? ""
+        let outcome = await editor.save(patch, in: paths) { $0.savedNotice($1) }
         if outcome.isComplete {
-            if fields.date != nil || fields.place != nil { lastSaved = (fields.date, fields.place) }
-            drafts.forget(saved, saved: fields)
+            if date != nil || fields.place != nil { lastSaved = (date == nil ? nil : fields.date, fields.place) }
+            drafts.forget(paths, saved: fields, but: left)
         }
         if outcome.updatedCount > 0 {
-            lookForSimilar(to: saved, patch, label: label.joined(separator: " · "))
+            let label = [date?.displayLabel ?? "", place].filter { !$0.isEmpty }
+            lookForSimilar(to: paths, patch, label: label.joined(separator: " · "))
         }
-        if outcome.isComplete, let next { browser.select([next], reveals: true) }
+    }
+
+    var canGoToNext: Bool { nextPhoto(after: Set(paths)) != nil }
+
+    /// What was typed is saved on the way.
+    func goToNext() {
+        if let next = nextPhoto(after: Set(paths)) { browser.select([next], reveals: true) }
     }
 
     /// The photo after the saved ones, first one that still misses a date or a place.
@@ -413,12 +476,12 @@ final class PhotoInspector {
     /// Photos of the same scene that miss the same date or place.
     private func lookForSimilar(to saved: [String], _ patch: MediaMetadataPatch, label: String) {
         var copied = MediaMetadataPatch()
-        copied.dateText = patch.dateText
+        (copied.dateText, copied.placeText) = (patch.dateText, patch.placeText)
         func filled(_ name: String?) -> String? { name?.isEmpty == false ? name : nil }
         (copied.gps, copied.sublocation) = (patch.gps, filled(patch.sublocation))
         (copied.city, copied.state, copied.country) = (filled(patch.city), filled(patch.state), filled(patch.country))
         let hasDate = copied.dateText != nil
-        let hasPlace = copied.gps != nil || copied.city != nil || copied.sublocation != nil
+        let hasPlace = copied.placeText != nil || copied.gps != nil || copied.city != nil || copied.sublocation != nil
         guard let source = browser.source, let first = saved.first, hasDate || hasPlace else { return }
         let subfolder = browser.openSubfolder
         Task {
@@ -548,7 +611,7 @@ final class PhotoInspector {
     }
 
     func useDescription(_ caption: String) {
-        typedCaption = caption
+        use(caption: caption)
         description = nil
     }
 
@@ -577,6 +640,9 @@ final class PhotoInspector {
                 if chosen == paths {
                     storyChoices = choices
                     readTypedDate()
+                    saveStory()
+                } else if chosen.count == 1 {
+                    save(chosen[0])
                 }
                 editor.say(isVoiceKept ? text.voiceKeptWithStory : text.storyReady)
             } catch {
@@ -620,26 +686,42 @@ final class PhotoInspector {
         return choices
     }
 
+    /// Nothing is written before the last answer.
+    private func saveStory() {
+        if storyChoices.isEmpty { save() }
+    }
+
     func useStoryOnly() {
         typedCaption = storyChoices.story
         storyChoices.caption = nil
+        saveStory()
     }
 
     func keepCaptionFromBefore() {
         typedCaption = storyChoices.caption ?? typedCaption
         storyChoices.caption = nil
+        saveStory()
     }
 
     func useStoryDate() {
         typedDate = storyChoices.date ?? typedDate
         storyChoices.date = nil
+        saveStory()
     }
 
     func useStoryPlace() {
         write { $0.place = storyChoices.place }
         storyChoices.place = nil
+        saveStory()
     }
 
-    func ignoreStoryDate() { storyChoices.date = nil }
-    func ignoreStoryPlace() { storyChoices.place = nil }
+    func ignoreStoryDate() {
+        storyChoices.date = nil
+        saveStory()
+    }
+
+    func ignoreStoryPlace() {
+        storyChoices.place = nil
+        saveStory()
+    }
 }

@@ -22,30 +22,25 @@ extension MainWindowController {
             NSPasteboard.general.replace(with: item.path ?? "")
             show(model.text.pathCopied)
         case .reveal: daemon.revealInFinder(path: item.path ?? "")
-        case .togglePause:
-            struct Pause: Encodable, Sendable {
+        case .numberNew:
+            struct Numbering: Encodable, Sendable {
                 let ruleID: String
                 let isEnabled: Bool
             }
-            let pause = Pause(ruleID: item.ruleID, isEnabled: item.isPaused)
-            Task { await change("updateRule", pause) }
+            let numbering = Numbering(ruleID: item.ruleID, isEnabled: !item.numbersNewPhotos)
+            Task { await change("updateRule", numbering) }
         case .remove: Task { await stopWatching(item) }
-        case .renameAlbum: renameAlbum(item)
+        case .renameAlbum: model.renamedAlbumID = item.id
         case .removeAlbum: Task { await removeAlbum(item) }
         }
     }
 
-    /// Looks for new files, then asks where the ones at the top of the folder go.
+    /// Looks for new files. The ones that wait for a subfolder have their own line in the overview.
     func scan(_ folder: SidebarFolder) async {
         let before = library
         guard let after = await change("scanRuleNow", RuleRequest(ruleID: folder.ruleID)) else { return }
         let count = after.renamedCount(since: before)
-        let rule = after.folder(folder.ruleID)
-        if rule?.targetMode == .subfolders, rule?.rootInboxCount ?? 0 > 0 {
-            await sortInbox(of: folder)
-        } else {
-            show(count > 0 ? model.text.renamedFiles(count) : model.text.scanned)
-        }
+        show(count > 0 ? model.text.renamedFiles(count) : model.text.scanned)
     }
 
     /// The photos at the top of the folder go to its subfolders.
@@ -56,7 +51,7 @@ extension MainWindowController {
             }
             present { [model] close in
                 InboxSheet(model: inbox, folder: folder.name, text: model.text, done: { [weak self] in
-                    self?.show(model.text.movedFiles($0))
+                    self?.show(model.text.movedFiles($0), canUndo: true)
                 }, close: close)
             }
         } catch {
@@ -64,19 +59,15 @@ extension MainWindowController {
         }
     }
 
-    /// `isOffered` is for a folder that was just added: nothing is said when its names are in order.
-    func tidy(_ tasks: [FolderTidy.Task], in place: FolderTidy.Place, named name: String, isOffered: Bool = false) async {
+    func tidy(_ tasks: [FolderTidy.Task], in place: FolderTidy.Place, named name: String) async {
         do {
-            let tidy = try await FolderTidy.find(tasks, in: place, isOffered: isOffered, folders: daemon.folders)
-            guard !tidy.isEmpty else {
-                if !isOffered { show(model.text.alreadyTidy) }
-                return
-            }
+            let tidy = try await FolderTidy.find(tasks, in: place, folders: daemon.folders)
+            guard !tidy.isEmpty else { return show(model.text.alreadyTidy) }
             present { [model] close in
                 TidySheet(tidy: tidy, folder: name, text: model.text, run: { [weak self] choice in
                     guard let self else { return }
                     do {
-                        show(model.text.renamedFiles(try await tidy.run(choice, daemon: daemon)))
+                        show(model.text.renamedFiles(try await tidy.run(choice, daemon: daemon)), canUndo: true)
                     } catch {
                         showFailure(error)
                     }
@@ -99,39 +90,29 @@ extension MainWindowController {
             let series = SeriesModel(subfolder: found, ruleID: rule.ruleID, daemon: daemon)
             present { [model] close in
                 SeriesSheet(model: series, text: model.text, done: { [weak self] in
-                    self?.show(model.text.renamedFiles($0))
+                    self?.show(model.text.renamedFiles($0), canUndo: true)
                 }, close: close)
             }
         }
     }
 
     private func stopWatching(_ folder: SidebarFolder) async {
-        guard let window else { return }
-        let text = model.text
-        guard await NSAlert.confirm(
-            text.stopWatchingQuestion(folder.name), note: text.stopWatchingNote, button: text.stopWatching,
-            isDestructive: true, text: text, on: window
-        ) else { return }
-        await change("removeRule", RuleRequest(ruleID: folder.ruleID))
-    }
-
-    private func renameAlbum(_ album: SidebarFolder) {
-        let text = model.text
-        ask(NameQuestion(
-            title: text.renameAlbumTitle, label: text.albumName, name: album.name, confirm: text.rename
-        )) { [weak self] name in
-            Task { await self?.change("renameAlbum", AlbumRequest(albumID: album.ruleID, name: name)) }
-        }
+        guard await change("removeRule", RuleRequest(ruleID: folder.ruleID)) != nil else { return }
+        show(model.text.folderRemoved(folder.name), canUndo: true)
     }
 
     private func removeAlbum(_ album: SidebarFolder) async {
-        guard let window else { return }
-        let text = model.text
-        guard await NSAlert.confirm(
-            text.removeAlbumQuestion(album.name), note: text.removeAlbumNote, button: text.removeAlbum,
-            isDestructive: true, text: text, on: window
-        ) else { return }
-        await change("removeAlbum", AlbumRequest(albumID: album.ruleID))
+        guard await change("removeAlbum", AlbumRequest(albumID: album.ruleID)) != nil else { return }
+        show(model.text.albumRemoved(album.name), canUndo: true)
+    }
+
+    /// The name that the person wrote in the sidebar, or nothing when they gave up.
+    func nameAlbum(_ album: SidebarFolder, _ name: String?) {
+        guard model.renamedAlbumID == album.id else { return }
+        model.renamedAlbumID = nil
+        let name = name?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !name.isEmpty, name != album.name else { return }
+        Task { await change("renameAlbum", AlbumRequest(albumID: album.ruleID, name: name)) }
     }
 
     // MARK: - New folders
@@ -150,13 +131,12 @@ extension MainWindowController {
         }
     }
 
-    /// Shows the folder, and proposes once to put its names in order.
+    /// The person comes to see photos: they are what opens first.
     private func openNewFolder(_ id: String) async {
         await readLibrary()
-        guard let folder = library?.folder(id) else { return }
+        guard library?.folder(id) != nil else { return }
         selectFolder(id)
-        let tasks = FolderTidy.Task.allCases.filter { $0 != .capitalizeFolders || folder.targetMode == .subfolders }
-        await tidy(tasks, in: .init(ruleID: id), named: folder.folderName, isOffered: true)
+        selectTab(.studio)
     }
 
     var canCreateSubfolder: Bool { model.selectedRule != nil && browser.canMovePhotos }

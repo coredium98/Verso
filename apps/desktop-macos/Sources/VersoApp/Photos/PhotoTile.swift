@@ -44,7 +44,7 @@ final class PhotoTileView: NSView {
     }
 
     /// The name and the date under the picture.
-    static let textHeight = 44.0
+    static var textHeight: Double { 44 * TextSize.shared.factor }
     private static let margin = 6.0
 
     var picture: NSImage? {
@@ -84,8 +84,6 @@ final class PhotoTileView: NSView {
             label.lineBreakMode = .byTruncatingMiddle
             label.allowsExpansionToolTips = true
         }
-        nameLabel.font = .preferredFont(forTextStyle: .callout)
-        detailLabel.font = .preferredFont(forTextStyle: .subheadline)
         detailLabel.textColor = .secondaryLabelColor
         detailLabel.lineBreakMode = .byTruncatingTail
         [pictureView, nameLabel, detailLabel, starsMark, videoMark, cloudMark, unsavedMark].forEach(addSubview)
@@ -101,6 +99,8 @@ final class PhotoTileView: NSView {
 
     func show(_ details: PhotoDescription, isUnsaved: Bool) {
         let photo = details.photo
+        nameLabel.font = TextSize.shared.font(.callout)
+        detailLabel.font = TextSize.shared.font(.subheadline)
         nameLabel.stringValue = photo.filename
         let lines = [details.date ?? details.text.noDate, details.shortPlace].compactMap { $0 }
         detailLabel.stringValue = lines.joined(separator: " · ")
@@ -193,7 +193,6 @@ private final class PhotoMark: NSStackView {
         symbol.symbolConfiguration = .init(textStyle: .caption1, scale: .medium)
         symbol.contentTintColor = .white
         label.textColor = .white
-        label.font = .preferredFont(forTextStyle: .caption1)
         setViews([symbol, label], in: .leading)
     }
 
@@ -203,6 +202,7 @@ private final class PhotoMark: NSStackView {
     func show(_ icon: Symbol?, _ text: String = "") {
         isHidden = icon == nil
         symbol.image = icon?.image()
+        label.font = TextSize.shared.font(.caption1)
         label.stringValue = text
         label.isHidden = text.isEmpty
     }

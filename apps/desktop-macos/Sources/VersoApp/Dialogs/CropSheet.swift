@@ -165,7 +165,7 @@ struct CropSheet: View {
             close: close
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                SheetTitle(title: text.cropTitle(model.photo.filename), note: text.cropNote).font(.headline)
+                SheetTitle(title: text.cropTitle(model.photo.filename), note: text.cropNote).textStyle(.headline)
                 stage.frame(height: 400).frame(maxWidth: .infinity)
                 controls
                 if let problem = model.problem { SheetProblem(message: problem) }

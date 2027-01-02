@@ -163,7 +163,7 @@ private struct AnswerCard: View {
     }
 
     private func note(_ words: String) -> some View {
-        Text(words).font(.callout).foregroundStyle(.secondary)
+        Text(words).textStyle(.callout).foregroundStyle(.secondary)
     }
 
     /// What the photo already says. The answer only replaces it when the person asks.

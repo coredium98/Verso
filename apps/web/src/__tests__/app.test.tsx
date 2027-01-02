@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { clearAllMediaScopeCaches } from "../hooks/useFolderMediaStore";
 import { getCatalog } from "../i18n";
+import { fill } from "../i18n/fill";
 import { closeDrafts } from "../utils/draftStorage";
 import { saveLayout } from "../utils/layoutStorage";
 import { openArchive, type Archive } from "./archive";
@@ -69,7 +70,8 @@ describe("the whole interface", () => {
 
   it("answers the keyboard shortcuts of Windows", async () => {
     await openApp();
-    // Only what arrived after the folder was added gets a number.
+    // Nothing gets another name until the person asks. Then only what arrives gets a number.
+    await archive.call("updateRule", { ruleID: archive.ruleID, isEnabled: true });
     await archive.addFile("1978/new.jpg");
     press("r");
     await waitFor(async () => expect(await archive.names()).toEqual(["1978/1978-1.jpg", ...two]));
@@ -129,12 +131,13 @@ describe("the whole interface", () => {
     expect(window.localStorage.getItem("verso.inspectorWidth")).toBe("300");
   });
 
-  it("changes its color at once, and keeps the text that is not saved yet", async () => {
+  it("changes its color at once, and loses nothing that was typed", async () => {
     await openApp();
     press("2");
     fireEvent.click((await screen.findAllByAltText("a.jpg"))[0]);
     const date = () => screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
     await waitFor(date);
+    date().focus();
     fireEvent.change(date(), { target: { value: "July 1978" } });
     press(",");
     fireEvent.click(await screen.findByRole("radio", { name: t.accentGreen }));
@@ -142,7 +145,10 @@ describe("the whole interface", () => {
     const settings = screen.getByRole("dialog", { name: t.settingsTitle });
     fireEvent.click(within(settings).getByRole("button", { name: t.closeAction }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(date().value).toBe("July 1978");
+    const [filePath] = await archive.pathsOf(["1978/a.jpg"]);
+    await waitFor(async () =>
+      expect((await archive.photo("1978/a.jpg")).captureDateRaw, filePath).toMatch(/^1978:07/),
+    );
     expect((await snapshot()).preferences.accentColor).toBe("green");
   });
 
@@ -167,13 +173,14 @@ describe("the whole interface", () => {
 
     fireEvent.contextMenu(screen.getByRole("option", { name: /Rose/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: t.albumRemoveAction }));
-    const confirm = await screen.findByRole("button", { name: t.albumRemoveConfirm });
-    expect(await albumNames()).toEqual(["Rose"]);
-    fireEvent.click(confirm);
     // The folder that was open before comes back.
     await screen.findByRole("heading", { level: 1, name: "Archive" });
     expect(await albumNames()).toEqual([]);
     expect(await archive.names()).toEqual([...two, "1981/z.jpg"]);
+    // Nothing was asked: the message takes it back.
+    await screen.findByText(fill(t.albumRemovedNotice, { name: "Rose" }));
+    fireEvent.click(screen.getAllByRole("button", { name: t.undoRenameAction })[0]);
+    await waitFor(async () => expect(await albumNames()).toEqual(["Rose"]));
   });
 
   it("offers the actions of a folder and of a renamed photo with a right click", async () => {
@@ -184,8 +191,8 @@ describe("the whole interface", () => {
     const [row] = await screen.findAllByText("Archive");
     fireEvent.contextMenu(row);
     expect(await screen.findByRole("menuitem", { name: t.copyPathAction })).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitem", { name: t.pauseRuleAction }));
-    await waitFor(async () => expect((await snapshot()).rules[0].isEnabled).toBe(false));
+    fireEvent.click(screen.getByRole("menuitem", { name: t.resumeRuleAction }));
+    await waitFor(async () => expect((await snapshot()).rules[0].isEnabled).toBe(true));
 
     fireEvent.contextMenu(screen.getByText("Grand-maman.jpg", { selector: ".activity-new" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: t.undoRenameAction }));
@@ -217,11 +224,11 @@ describe("the whole interface", () => {
     await waitFor(() => expect(screen.queryAllByAltText("a.jpg")).toEqual([]));
 
     fireEvent.click(screen.getByRole("button", { name: t.moreActionsTooltip }));
-    fireEvent.click(screen.getByRole("menuitem", { name: `${t.removeFolder}…` }));
-    const confirm = await screen.findByRole("button", { name: t.removeFolder });
-    expect((await snapshot()).rules).toHaveLength(1);
-    fireEvent.click(confirm);
+    fireEvent.click(screen.getByRole("menuitem", { name: t.removeFolder }));
     await waitFor(async () => expect((await snapshot()).rules).toEqual([]));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Archive" })).toBeNull());
+    await screen.findByText(fill(t.folderRemovedNotice, { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: t.undoRenameAction }));
+    await waitFor(async () => expect((await snapshot()).rules).toHaveLength(1));
   });
 });

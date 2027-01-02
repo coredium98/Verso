@@ -80,7 +80,9 @@ struct DraftFields: Codable, Equatable, Sendable {
             (patch.city, patch.state, patch.country) = (chosen.city, chosen.state, chosen.country)
             (patch.gps, patch.sublocation) = (chosen.gps, filled(chosen.sublocation) ?? "")
         } else {
-            patch.sublocation = filled(place?.query)
+            // The text replaces the whole place. The core finds the towns that it knows.
+            patch.placeText = filled(place?.query)
+            if patch.placeText != nil { (patch.city, patch.state, patch.country) = ("", "", "") }
         }
         // Like the caption: an empty field that the person touched removes what the photo has.
         if addingPeople { patch.addedPeople = people.map(Self.names) } else { patch.people = people.map(Self.names) }
@@ -134,9 +136,9 @@ final class PhotoDrafts {
         changes.send(())
     }
 
-    /// Forgets what was saved, unless the person typed something else in the meantime.
-    func forget(_ paths: [String], saved: DraftFields) {
-        if fields(for: paths) == saved { set(DraftFields(), for: paths) }
+    /// Forgets what was saved, unless the person typed something else in the meantime. `left` stays typed.
+    func forget(_ paths: [String], saved: DraftFields, but left: DraftFields = DraftFields()) {
+        if fields(for: paths) == saved { set(left, for: paths) }
     }
 
     /// The text follows the photos it was typed for, unless the other ones already have a text.

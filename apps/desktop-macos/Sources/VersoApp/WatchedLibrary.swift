@@ -21,8 +21,8 @@ struct WatchedLibrary: Decodable, Equatable, Sendable {
         let folderName: String
         let isEnabled: Bool
         let targetMode: WatchedFolders.TargetMode
-        /// The name of the next photo of a folder that holds its photos itself.
-        let directNextSequencePreview: String
+        /// With the ones of all its subfolders.
+        let photoCount: Int
         /// The photos at the top of the folder that wait for a subfolder.
         let rootInboxCount: Int
         let discoveredSubfolders: [Subfolder]
@@ -60,15 +60,13 @@ struct WatchedLibrary: Decodable, Equatable, Sendable {
 
     // MARK: - Sidebar
 
-    func folderRows(_ text: AppText) -> [SidebarFolder] {
+    func folderRows() -> [SidebarFolder] {
         rules.map { rule in
             let holdsPhotos = rule.targetMode == .directFolder
             return SidebarFolder(
                 id: rule.id, ruleID: rule.id, name: rule.folderName,
-                detail: !rule.isEnabled ? text.folderPaused
-                    : holdsPhotos ? rule.directNextSequencePreview : String(rule.discoveredSubfolders.count),
-                isPaused: !rule.isEnabled, path: rule.folderPath,
-                nextName: holdsPhotos ? rule.directNextSequencePreview : nil,
+                photoCount: rule.photoCount,
+                numbersNewPhotos: rule.isEnabled, path: rule.folderPath,
                 actions: FolderAction.allCases.filter { action in
                     !action.isForAlbum && !(holdsPhotos && action == .capitalizeFolders)
                 },
@@ -80,7 +78,7 @@ struct WatchedLibrary: Decodable, Equatable, Sendable {
     private static func row(_ node: Node, in rule: Folder) -> SidebarFolder {
         SidebarFolder(
             id: "\(rule.id)/\(node.relativePath)", ruleID: rule.id, relativePath: node.relativePath, name: node.name,
-            detail: node.mediaFileCount > 0 ? String(node.mediaFileCount) : "",
+            photoCount: node.mediaFileCount,
             path: "\(rule.folderPath)/\(node.relativePath)", children: node.children.map { row($0, in: rule) }
         )
     }
@@ -88,7 +86,7 @@ struct WatchedLibrary: Decodable, Equatable, Sendable {
     var albumRows: [SidebarFolder] {
         albums.map { album in
             SidebarFolder(
-                id: album.id, ruleID: album.id, name: album.name, detail: album.photoCount.map(String.init) ?? "",
+                id: album.id, ruleID: album.id, name: album.name, photoCount: album.photoCount ?? 0,
                 isSmart: album.isSmart, actions: FolderAction.allCases.filter(\.isForAlbum)
             )
         }

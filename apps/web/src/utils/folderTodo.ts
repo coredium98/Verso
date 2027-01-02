@@ -38,7 +38,6 @@ export interface FolderTodo {
   answeredPrintedDates: PrintedDatesFolder[];
   keyPhotos: KeyPhoto[];
   events: NamedEvent[];
-  unclearFolders: string[];
   faces: FaceGroupDTO[];
   births: FolderTodoDTO["births"];
   dates: DateGroup[];
@@ -48,6 +47,7 @@ export interface FolderTodo {
   rotations: RotationGroup[];
   faded: FadedPhoto[];
   duplicateGroups: FolderTodoDTO["duplicateGroups"];
+  cameraNames: FolderTodoDTO["cameraNames"];
 }
 
 export function facesOf(groups: FaceGroupDTO[]): FaceToNameDTO[] {

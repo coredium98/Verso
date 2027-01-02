@@ -36,6 +36,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Shows the backup, and starts it.
+    func backUp() {
+        show()
+        if let position = SettingsPane.allCases.firstIndex(of: .protection) { tabs?.selectedTabViewItemIndex = position }
+        Task { await model.backUp() }
+    }
+
     /// Creates the window without showing it yet.
     func makeWindow() {
         let tabs = NSTabViewController()
@@ -43,7 +50,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         for pane in SettingsPane.allCases {
             let page = NSHostingController(rootView: SettingsPaneView(pane: pane, model: model) { [weak self] in
                 self?.windowController.checkForUpdates()
-            })
+            }.readable())
             page.sizingOptions = .preferredContentSize
             let item = NSTabViewItem(viewController: page)
             item.identifier = pane.rawValue
@@ -52,7 +59,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         let window = NSWindow(contentViewController: tabs)
         window.identifier = .settings
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        // Like in the other apps, settings do not go in the Dock.
+        window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -229,6 +237,14 @@ final class SettingsModel {
             try await $0.folders.forward("startBackup", payload: #"{"checkEverything":\#(checkEverything)}"#)
         }
         await followBackup()
+    }
+
+    /// The first time, the person chooses the disk, and the backup starts at once.
+    func backUp() async {
+        await readBackup()
+        if backup?.folder == nil { await chooseBackupFolder() }
+        guard let backup, backup.folder != nil, backup.isConnected, backup.progress == nil else { return }
+        await startBackup()
     }
 
     func setBackupOptions(isAutomatic: Bool, includesCloud: Bool) async {

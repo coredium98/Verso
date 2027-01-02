@@ -106,6 +106,9 @@ struct ScopeRequest {
     rule_id: String,
     relative_subfolder_path: Option<String>,
     kinds: Option<SpaceIssues>,
+    /// Only the photos that still have the name that a camera gave.
+    #[serde(default)]
+    only_camera_names: bool,
 }
 
 impl ScopeRequest {
@@ -499,11 +502,15 @@ impl RuleBook {
                 });
                 answer(self.find_birth_years(r, &photos)?)
             }),
-            "setBirthYears" => run!(|r: LifeYearsRequest| self.update(|state| {
+            "setBirthYears" => run!(|r: LifeYearsRequest| self.update(|state| state.change_years(|state| {
                 r.people.iter().for_each(|person| person.save(&mut state.birth_years));
-            })),
-            "setBirthYear" => run!(|r: LifeYear| self.update(|state| r.save(&mut state.birth_years))),
-            "setDeathYear" => run!(|r: LifeYear| self.update(|state| r.save(&mut state.death_years))),
+            }))),
+            "setBirthYear" => run!(|r: LifeYear| {
+                self.update(|state| state.change_years(|state| r.save(&mut state.birth_years)));
+            }),
+            "setDeathYear" => run!(|r: LifeYear| {
+                self.update(|state| state.change_years(|state| r.save(&mut state.death_years)));
+            }),
             "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
             "renameAlbum" => run!(|r: AlbumName| self.rename_album(&r.id, &r.name)),
             "removeAlbum" => run!(|r: AlbumRequest| self.remove_album(&r.id)),
@@ -550,10 +557,10 @@ impl RuleBook {
                 self.capitalize_folders(&r.rule_id, r.sync_filenames);
             }),
             "previewNumberExisting" => preview!(|r: ScopeRequest| {
-                self.preview_numbers(&r.rule_id, r.only())
+                self.preview_numbers(&r.rule_id, r.only(), r.only_camera_names)
             }),
             "executeNumberExisting" => run!(|r: ScopeRequest| {
-                self.number_existing(&r.rule_id, r.only());
+                self.number_existing(&r.rule_id, r.only(), r.only_camera_names);
             }),
 
             "createSubfolder" => run!(|r: FolderNameRequest| {

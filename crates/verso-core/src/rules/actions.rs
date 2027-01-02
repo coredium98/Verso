@@ -6,7 +6,7 @@ use super::model::{FolderRule, RecordKind};
 use super::problem::Problem;
 use super::{lock, RuleBook};
 use crate::naming::{
-    capitalize_first_letter, new_folder_name, plan_combine_series, plan_matching_capitals,
+    capitalize_first_letter, is_camera_name, new_folder_name, plan_combine_series, plan_matching_capitals,
     plan_rename_series, plan_space_cleanup, same_text, PlannedRename, SeriesTarget, SpaceCleanup,
     SpaceIssues,
 };
@@ -109,19 +109,21 @@ impl RuleBook {
         &self,
         rule: &FolderRule,
         only: Option<&str>,
+        only_camera_names: bool,
     ) -> Vec<FolderPlan<PlannedRename>> {
         let mut folders = self.folders_of(rule, only);
-        folders.retain(|relative| rule.numbers(relative));
+        folders.retain(|relative| rule.can_number(relative));
         self.plan_folders(rule, folders, |relative, names| {
-            rule.numbering(relative, names).numbering.plan(names, [])
+            let chosen = names.iter().filter(|name| only_camera_names && !is_camera_name(name));
+            rule.numbering(relative, names).numbering.plan(names, chosen)
         })
     }
 
     /// Also numbers the files that were there before the folder was watched.
-    pub fn number_existing(&self, rule_id: &str, only: Option<&str>) {
+    pub fn number_existing(&self, rule_id: &str, only: Option<&str>, only_camera_names: bool) {
         self.act(rule_id, |rule| {
             let mut batch = RenameBatch::new();
-            for plan in self.plan_numbers(rule, only) {
+            for plan in self.plan_numbers(rule, only, only_camera_names) {
                 for rename in plan.items {
                     batch.rename(rule, &plan.relative, rename);
                 }

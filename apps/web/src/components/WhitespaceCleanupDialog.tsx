@@ -13,7 +13,6 @@ interface WhitespaceCleanupDialogProps {
   ruleID: string;
   relativeSubfolderPath?: string | null;
   initialPreview: WhitespaceCleanupPreviewDTO;
-  fromAutoOffer?: boolean;
   t: TranslationCatalog;
   onCancel: () => void;
   onConfirm: (selectedKinds: WhitespaceIssueKind[]) => void;
@@ -86,7 +85,6 @@ export function WhitespaceCleanupDialog({
   ruleID,
   relativeSubfolderPath,
   initialPreview,
-  fromAutoOffer,
   t,
   onCancel,
   onConfirm,
@@ -138,7 +136,7 @@ export function WhitespaceCleanupDialog({
     }
   };
 
-  const title = fromAutoOffer ? t.trimSpacesAutoOfferTitle : t.trimSpacesConfirmTitle;
+  const title = t.trimSpacesConfirmTitle;
 
   return (
     <Dialog title={title} className="alert-dialog trim-dialog" onClose={onCancel}>

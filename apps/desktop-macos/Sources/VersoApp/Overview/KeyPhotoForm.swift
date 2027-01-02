@@ -26,11 +26,11 @@ struct KeyPhotoForm: View {
                 HStack(spacing: 6) { ForEach(key.event.filePaths, id: \.self, content: small) }.padding(2)
             }
             .scrollIndicators(.never)
-            Text(text.otherPhotosHint).font(.callout).foregroundStyle(.secondary)
+            Text(text.otherPhotosHint).textStyle(.callout).foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 2) {
             Text(text.keyPhotoReason(key)).fontWeight(.medium)
-            Text(text.clues(key.event.clues)).font(.callout).foregroundStyle(.secondary)
+            Text(text.clues(key.event.clues)).textStyle(.callout).foregroundStyle(.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
         if key.missesDate {

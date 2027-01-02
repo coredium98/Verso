@@ -9,6 +9,7 @@ struct InspectorView: View {
     let run: (PhotoAction) -> Void
     let canRun: (PhotoAction) -> Bool
     let quickLook: (String) -> Void
+    let rename: (MediaMetadataSummary, String) -> Void
 
     var body: some View {
         let text = model.text
@@ -21,19 +22,21 @@ struct InspectorView: View {
                 NothingChosen(faces: inspector.faces, editor: inspector.editor, text: text, quickLook: quickLook)
             } else {
                 Form {
-                    Section { PictureHeader(inspector: inspector, text: text, run: run, canRun: canRun) }
-                    if !inspector.pictures.isEmpty {
-                        Section { VoiceRow(inspector: inspector, text: text) }
-                    }
+                    Section { PictureHeader(inspector: inspector, text: text, run: run, canRun: canRun, rename: rename) }
                     Notes(inspector: inspector, text: text)
+                    CaptionSection(inspector: inspector, text: text)
                     DateSection(inspector: inspector, text: text, quickLook: quickLook)
                     PlaceSection(inspector: inspector, text: text)
                     PeopleSection(inspector: inspector, text: text)
-                    StorySection(inspector: inspector, text: text)
+                    FileSection(inspector: inspector, text: text)
                 }
                 .formStyle(.grouped)
                 Divider()
-                ApplyBar(inspector: inspector, text: text)
+                if inspector.photos.count > 1 {
+                    ApplyBar(inspector: inspector, text: text)
+                } else {
+                    NextBar(inspector: inspector, text: text)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -46,8 +49,11 @@ private struct PictureHeader: View {
     let text: AppText
     let run: (PhotoAction) -> Void
     let canRun: (PhotoAction) -> Bool
+    let rename: (MediaMetadataSummary, String) -> Void
 
     private static let side = 250.0
+    /// The photo whose name is being changed.
+    @State private var renamed: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -62,11 +68,7 @@ private struct PictureHeader: View {
                 .accessibilityLabel(text.openPhoto)
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(inspector.single?.filename ?? text.chosenCount(inspector.photos.count))
-                    .font(.headline)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
+                title.textStyle(.headline)
                 Spacer(minLength: 4)
                 if !inspector.isBesideLargePhoto {
                     Button(action: inspector.deselect) { Image(symbol: .xmarkCircleFill).foregroundStyle(.secondary) }
@@ -75,17 +77,18 @@ private struct PictureHeader: View {
                         .accessibilityLabel(text.deselect)
                 }
             }
-            if let details { Text(details).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
             if !inspector.pictures.isEmpty {
-                HStack {
-                    StarRating(stars: inspector.stars, text: text, rate: inspector.rate)
-                    Spacer()
+                HStack(spacing: 14) {
                     Button(action: inspector.toggleFavorite) {
                         Image(symbol: isFavorite ? .heartFill : .heart)
                     }
                     .help(isFavorite ? text.removeFavorite : text.toggleFavorite)
                     .accessibilityLabel(isFavorite ? text.removeFavorite : text.toggleFavorite)
+                    Button { inspector.rotate(degreesClockwise: 270) } label: { Image(symbol: .rotateLeft) }
+                        .help(text.rotateLeft)
+                        .accessibilityLabel(text.rotateLeft)
                     tools
+                    Spacer()
                 }
                 .buttonStyle(.borderless)
                 .disabled(inspector.editor.isBusy)
@@ -95,13 +98,25 @@ private struct PictureHeader: View {
 
     private var isFavorite: Bool { inspector.stars == PhotoDescription.mostStars }
 
-    /// The size of the picture, of the file, and the folder.
-    private var details: String? {
-        guard let photo = inspector.single else { return nil }
-        let size = photo.pixelWidth.flatMap { width in photo.pixelHeight.map { "\(width) × \($0)" } }
-        let bytes = photo.fileSizeBytes.formatted(.byteCount(style: .file).locale(text.locale))
-        let folder = photo.relativeFolder.isEmpty ? nil : photo.relativeFolder
-        return [size, bytes, folder].compactMap { $0 }.joined(separator: " · ")
+    /// A click on the name changes it.
+    @ViewBuilder private var title: some View {
+        if let photo = inspector.single, renamed == photo.filePath {
+            NameInPlace(label: text.newName, current: (photo.filename as NSString).deletingPathExtension) { name in
+                guard renamed == photo.filePath else { return }
+                renamed = nil
+                let name = name?.trimmingCharacters(in: .whitespaces) ?? ""
+                if !name.isEmpty, name != (photo.filename as NSString).deletingPathExtension { rename(photo, name) }
+            }
+        } else if let photo = inspector.single {
+            Button { renamed = photo.filePath } label: {
+                Text(photo.filename).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canRun(.rename))
+            .help(text.renamePhoto)
+        } else {
+            Text(text.chosenCount(inspector.photos.count))
+        }
     }
 
     private var tools: some View {
@@ -121,6 +136,35 @@ private struct PictureHeader: View {
         .fixedSize()
         .help(text.moreTools)
         .accessibilityLabel(text.moreTools)
+    }
+}
+
+/// What few people look for: the stars, the size and the folder. Closed until someone opens it.
+private struct FileSection: View {
+    let inspector: PhotoInspector
+    let text: AppText
+    @AppStorage("ShowsFileDetails") private var isOpen = false
+
+    var body: some View {
+        Section {
+            DisclosureGroup(text.fileDetails, isExpanded: $isOpen) {
+                if !inspector.pictures.isEmpty {
+                    LabeledContent(text.rating) { StarRating(stars: inspector.stars, text: text, rate: inspector.rate) }
+                        .disabled(inspector.editor.isBusy)
+                }
+                if let photo = inspector.single {
+                    if let width = photo.pixelWidth, let height = photo.pixelHeight {
+                        LabeledContent(text.dimensions, value: "\(width) × \(height)")
+                    }
+                    LabeledContent(
+                        text.fileSize, value: photo.fileSizeBytes.formatted(.byteCount(style: .file).locale(text.locale))
+                    )
+                    if !photo.relativeFolder.isEmpty {
+                        LabeledContent(text.folder) { Text(photo.relativeFolder).textSelection(.enabled) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -170,7 +214,7 @@ private struct VoiceRow: View {
             }
             if recorder.isListening {
                 Text(recorder.transcript.isEmpty ? hint(recorder) : recorder.transcript)
-                    .font(.callout)
+                    .textStyle(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if recorder.voicePath != nil {
@@ -187,7 +231,7 @@ private struct VoiceRow: View {
                             .controlSize(.mini)
                             .accessibilityValue(time(recorder.position))
                         Text("\(time(recorder.position)) / \(time(recorder.duration))")
-                            .font(.callout)
+                            .textStyle(.callout)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     } else {
@@ -249,10 +293,10 @@ private struct PlaceSection: View {
 
     var body: some View {
         Section(text.place) {
-            CurrentValue(value: inspector.place, text: text)
             PlaceField(
-                typed: $inspector.typedPlace, chosen: inspector.fields.place?.chosen, places: inspector.places, text: text,
-                choose: inspector.choose, clear: inspector.clearPlace
+                typed: $inspector.typedPlace, chosen: inspector.fields.place?.chosen, places: inspector.places,
+                prompt: inspector.place.prompt(text.placePrompt, text), text: text,
+                choose: inspector.choose, clear: inspector.clearPlace, save: inspector.save
             )
             if let event = inspector.proposedEventPlace {
                 Proposal(label: text.eventPlace(event), choices: event.place.choices.map { choice in
@@ -261,7 +305,7 @@ private struct PlaceSection: View {
                 })
             } else if let place = inspector.neighborPlace {
                 Proposal(label: text.neighborSays, value: place.label, choices: [
-                    .init(title: text.use) { inspector.choose(place) },
+                    .init(title: text.usePlace) { inspector.choose(place) },
                 ])
             }
         }
@@ -273,16 +317,18 @@ struct PlaceField: View {
     @Binding var typed: String
     let chosen: PlaceSuggestion?
     let places: PlaceSearch
+    var prompt: String?
     let text: AppText
     let choose: (PlaceSuggestion) -> Void
     let clear: () -> Void
+    var save: () -> Void = {}
 
     var body: some View {
         if let chosen {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(chosen.label).fontWeight(.medium)
-                    Text(details(chosen)).font(.callout).foregroundStyle(.secondary)
+                    Text(details(chosen)).textStyle(.callout).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 Button(action: clear) { Image(symbol: .xmarkCircleFill).foregroundStyle(.secondary) }
@@ -291,15 +337,16 @@ struct PlaceField: View {
                     .accessibilityLabel(text.removePlace)
             }
         } else {
-            TextField(text.place, text: $typed, prompt: Text(text.placePrompt))
+            TextField(text.place, text: $typed, prompt: Text(prompt ?? text.placePrompt))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
+                .saves(save)
             if !typed.isEmpty {
                 ForEach(places.found) { place in
                     Button { choose(place) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(place.label)
-                            Text(text.source(of: place)).font(.callout).foregroundStyle(.secondary)
+                            Text(text.source(of: place)).textStyle(.callout).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
@@ -323,10 +370,10 @@ struct PlaceField: View {
             }
         case .done:
             if !places.found.contains(where: { $0.source == .openstreetmap }) {
-                Text(text.placeNotFound).font(.callout).foregroundStyle(.secondary)
+                Text(text.placeNotFound).textStyle(.callout).foregroundStyle(.secondary)
             }
         case .failed:
-            Text(text.placeSearchFailed).font(.callout)
+            Text(text.placeSearchFailed).textStyle(.callout)
             askOnline
         }
     }
@@ -349,9 +396,13 @@ private struct PeopleSection: View {
 
     var body: some View {
         Section(text.people) {
-            TextField(text.people, text: $inspector.typedPeople, prompt: prompt, axis: .vertical)
+            TextField(
+                text.people, text: $inspector.typedPeople,
+                prompt: Text(inspector.people.prompt(text.peoplePrompt, text)), axis: .vertical
+            )
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
+                .saves(inspector.save)
             NameChoices(names: inspector.names, text: text, choose: inspector.choose) { name in
                 contact = NewContact(name: name)
             }
@@ -363,23 +414,24 @@ private struct PeopleSection: View {
             }
         }
     }
-
-    private var prompt: Text {
-        if case let .mixed(count, all) = inspector.people { return Text(text.severalValues(count, of: all)) }
-        return Text(text.peoplePrompt)
-    }
 }
 
-private struct StorySection: View {
+/// What the photo tells, typed or said aloud.
+private struct CaptionSection: View {
     @Bindable var inspector: PhotoInspector
     let text: AppText
 
     var body: some View {
         Section {
-            TextField(text.story, text: $inspector.typedCaption, prompt: prompt, axis: .vertical)
+            TextField(
+                text.story, text: $inspector.typedCaption,
+                prompt: Text(inspector.caption.prompt(text.storyPrompt, text)), axis: .vertical
+            )
                 .labelsHidden()
-                .lineLimit(3...12)
+                .lineLimit(2...12)
                 .textFieldStyle(.roundedBorder)
+                .saves(inspector.save)
+            if !inspector.pictures.isEmpty { VoiceRow(inspector: inspector, text: text) }
             if let found = inspector.textOnBack {
                 proposal(found, text.textOnBack)
             } else if let found = inspector.proposedCaption {
@@ -393,49 +445,47 @@ private struct StorySection: View {
         }
     }
 
-    private var prompt: Text {
-        if case let .mixed(count, all) = inspector.caption { return Text(text.severalValues(count, of: all)) }
-        return Text(text.storyPrompt)
-    }
-
     private func proposal(_ found: PhotoSuggestions.Caption, _ label: String) -> some View {
         Proposal(
             label: label, value: found.caption,
-            choices: [.init(title: text.insert) { inspector.typedCaption = found.caption }],
+            choices: [.init(title: text.useCaption) { inspector.use(caption: found.caption) }],
             refuse: .init(title: text.dismiss) { inspector.refuse(found.dismissKey) }
         )
     }
 }
 
+/// What is typed for several photos waits here: the button says how many it changes.
 private struct ApplyBar: View {
     let inspector: PhotoInspector
     let text: AppText
 
     var body: some View {
-        VStack(spacing: 8) {
-            if !inspector.fields.isEmpty {
-                HStack {
-                    Label(text.unsaved, symbol: .pencil).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(text.discard, action: inspector.discard).buttonStyle(.borderless)
-                }
-                .font(.callout)
+        HStack {
+            if !inspector.fields.isEmpty { Button(text.cancel, action: inspector.discard) }
+            Button { Task { await inspector.apply() } } label: {
+                Text(text.save(inspector.fields, in: inspector.photos.count)).frame(maxWidth: .infinity)
             }
-            HStack {
-                Button { Task { await inspector.apply(thenNext: false) } } label: {
-                    Text(text.apply(inspector.photos.count)).fixedSize()
-                }
-                Button { Task { await inspector.apply(thenNext: true) } } label: {
-                    Text(text.applyAndNext).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-                .help("\(text.applyAndNext) (⌘↩)")
-            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return, modifiers: .command)
             .disabled(!inspector.canApply)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+}
+
+/// One photo is already saved: only the way to the next one is left.
+private struct NextBar: View {
+    let inspector: PhotoInspector
+    let text: AppText
+
+    var body: some View {
+        Button(action: inspector.goToNext) { Text(text.nextPhoto).frame(maxWidth: .infinity) }
+            .keyboardShortcut(.return, modifiers: .command)
+            .help("\(text.nextPhoto) (⌘↩)")
+            .disabled(!inspector.canGoToNext)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
     }
 }
 

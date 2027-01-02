@@ -16,20 +16,20 @@ extension AppText {
         case .missingPeople: text("Without People", "Sans personnes")
         case .missingDate: text("Without a Date", "Sans date")
         case .missingPlace: text("Without a Place", "Sans lieu")
-        case .missingStory: text("Without a Story", "Sans histoire")
+        case .missingStory: text("Without a Caption", "Sans légende")
         }
     }
-    var backToOverview: String { text("Back to Overview", "Retour à l'aperçu") }
-    var backToOrganization: String { text("Back to Organization", "Retour à l'organisation") }
+    var backToOverview: String { text("Back to Overview", "Retour à l’aperçu") }
+    var backToOrganization: String { text("Back to Organization", "Retour à l’organisation") }
 
     // Figures
-    var figures: String { text("What the Photos Tell", "Ce que disent les photos") }
+    var figures: String { text("About These Photos", "Renseignements sur les photos") }
     func figure(_ gap: PhotoGap) -> String {
         switch gap {
         case .missingDate, .impossibleDate: text("Date", "Date")
         case .missingPlace: text("Place", "Lieu")
         case .missingPeople: text("People", "Personnes")
-        case .missingStory: text("Story", "Histoire")
+        case .missingStory: text("Caption", "Légende")
         }
     }
     func percent(_ share: Double) -> String {
@@ -55,7 +55,9 @@ extension AppText {
     var show: String { text("Show", "Afficher") }
     var hide: String { text("Hide", "Masquer") }
     var correct: String { text("Correct…", "Corriger…") }
-    var look: String { text("Look", "Chercher") }
+    var noBackup: String { text("These photos have only one copy", "Ces photos n’ont qu’une seule copie") }
+    var noBackupNote: String { text("If this Mac breaks, they are lost. Choose another disk for a second copy.", "Si ce Mac se brise, elles sont perdues. Choisissez un autre disque pour une deuxième copie.") }
+    var look: String { text("Look", "Rechercher") }
 
     func impossibleDates(_ number: Int) -> String {
         count(
@@ -83,7 +85,7 @@ extension AppText {
     var printedDatesQuestion: String {
         text(
             "Can the dates printed on these photos be trusted? One answer serves the whole folder.",
-            "Peut-on se fier aux dates imprimées sur ces photos ? Une seule réponse sert à tout le dossier."
+            "Peut-on se fier aux dates imprimées sur ces photos ? Une seule réponse sert à tout le dossier."
         )
     }
     var thisFolder: String { text("This Folder", "Ce dossier") }
@@ -95,19 +97,19 @@ extension AppText {
         count(number, ("# date looks doubtful", "# dates look doubtful"), ("# date semble douteuse", "# dates semblent douteuses"))
     }
     func hiddenDates(_ folder: String, _ number: Int) -> String {
-        folder + text(": ", " : ") + count(
+        folder + text(": ", " : ") + count(
             number, ("# printed date is hidden", "# printed dates are hidden"),
             ("# date imprimée est masquée", "# dates imprimées sont masquées")
         )
     }
     func datesAlone(_ folder: String, _ number: Int) -> String {
-        folder + text(": ", " : ") + count(
+        folder + text(": ", " : ") + count(
             number, ("# printed date to check by itself", "# printed dates to check one by one"),
             ("# date imprimée à vérifier à part", "# dates imprimées à vérifier une par une")
         )
     }
     var changeAnswer: String { text("Change", "Changer") }
-    func printedDates(of folder: String) -> String { text("Printed Dates: \(folder)", "Dates imprimées : \(folder)") }
+    func printedDates(of folder: String) -> String { text("Printed Dates: \(folder)", "Dates imprimées : \(folder)") }
     var printedDatesHint: String {
         text(
             "Doubtful dates come first and are not selected. Click a photo to leave it out. A photo that already has a date does not change.",
@@ -115,7 +117,7 @@ extension AppText {
         )
     }
     func orderQuestion(_ printed: String) -> String {
-        text("In this folder, \(quoted(printed)) means:", "Dans ce dossier, \(quoted(printed)) veut dire :")
+        text("In this folder, \(quoted(printed)) means:", "Dans ce dossier, \(quoted(printed)) veut dire :")
     }
     func either(_ values: [String]) -> String { values.formatted(.list(type: .or).locale(locale)) }
     func doubt(_ doubt: PrintedDatesFolder.Doubt) -> String {
@@ -140,8 +142,8 @@ extension AppText {
     // Photos to date or to locate first
     func keyPhotos(_ number: Int) -> String {
         count(
-            number, ("# Photo to Date or Locate First", "# Photos to Date or Locate First"),
-            ("# photo à dater ou à situer en premier", "# photos à dater ou à situer en premier")
+            number, ("Start with This Photo", "Start with These # Photos"),
+            ("Commencez par cette photo", "Commencez par ces # photos")
         )
     }
     func keyPhotosDetail(_ number: Int) -> String {
@@ -170,7 +172,7 @@ extension AppText {
         text("Click another photo if it tells you more.", "Cliquez sur une autre photo si elle vous en dit plus.")
     }
     var saveAndContinue: String { text("Save and Continue", "Enregistrer et continuer") }
-    var iDoNotKnow: String { text("I Don't Know", "Je ne sais pas") }
+    var iDoNotKnow: String { text("I Don’t Know", "Je ne sais pas") }
     var keyPhotoSaved: String { text("Photo saved.", "Photo enregistrée.") }
 
     // Events
@@ -205,19 +207,7 @@ extension AppText {
             ("Événement confirmé · # photo sans lieu", "Événement confirmé · # photos sans lieu")
         )
     }
-    func unclearFolders(_ folders: [String]) -> String {
-        let most = 3
-        var names = folders.prefix(most).map { $0.isEmpty ? thisFolder : $0 }
-        if folders.count > most {
-            names.append(count(folders.count - most, ("# other folder", "# other folders"), ("# autre dossier", "# autres dossiers")))
-        }
-        let list = names.formatted(.list(type: .and).locale(locale))
-        return text(
-            "No event is proposed for \(list): the order of the photos does not help there.",
-            "Aucun événement n'est proposé pour \(list) : l'ordre des photos n'aide pas."
-        )
-    }
-    var sameEventQuestion: String { text("Are these photos from the same event?", "Ces photos viennent-elles du même événement ?") }
+    var sameEventQuestion: String { text("Are these photos from the same event?", "Ces photos viennent-elles du même événement ?") }
     var sameEventHint: String {
         text("Click a photo to take it out of the group. The files do not move.", "Cliquez sur une photo pour la retirer du groupe. Les fichiers ne bougent pas.")
     }
@@ -232,16 +222,16 @@ extension AppText {
     func giveDate(_ date: String, _ number: Int) -> String {
         count(
             number, ("Give the date \(quoted(date)) to the photo that has none", "Give the date \(quoted(date)) to the # photos that have none"),
-            ("Donner la date \(quoted(date)) à la photo qui n'en a pas", "Donner la date \(quoted(date)) aux # photos qui n'en ont pas")
+            ("Donner la date \(quoted(date)) à la photo qui n’en a pas", "Donner la date \(quoted(date)) aux # photos qui n’en ont pas")
         )
     }
     func placeToGive(_ number: Int) -> String {
         count(
             number, ("Place for the photo that has none", "Place for the # photos that have none"),
-            ("Lieu de la photo qui n'en a pas", "Lieu des # photos qui n'en ont pas")
+            ("Lieu de la photo qui n’en a pas", "Lieu des # photos qui n’en ont pas")
         )
     }
-    var placesDiffer: String { text("These photos have different places: the choice is yours.", "Ces photos ont des lieux différents : c'est à vous de choisir.") }
+    var placesDiffer: String { text("These photos have different places: the choice is yours.", "Ces photos ont des lieux différents : c’est à vous de choisir.") }
     var noPlaceToAdd: String { text("Do not add a place", "Ne pas ajouter de lieu") }
     var notSameEvent: String { text("Not the Same Event", "Pas le même événement") }
     func groupPhotos(_ number: Int) -> String { text("Group \(number) Photos", "Regrouper \(number) photos") }
@@ -270,13 +260,13 @@ extension AppText {
         count(number, ("# person without a birth year.", "# people without a birth year."), ("# personne sans année de naissance.", "# personnes sans année de naissance."))
     }
     var birthsNote: String {
-        text("They help to date photos. Nothing counts before your answer.", "Elles aident à dater les photos. Rien ne compte avant votre réponse.")
+        text("They help to date photos. Nothing is saved without your agreement.", "Elles aident à dater les photos. Rien n’est enregistré sans votre accord.")
     }
     var checkBirths: String { text("Check…", "Vérifier…") }
     var birthsHint: String {
-        text("Verso keeps only the year. A line to check is not selected.", "Verso retient seulement l'année. Une ligne à vérifier n'est pas cochée.")
+        text("Verso keeps only the year. A line to check is not selected.", "Verso retient seulement l’année. Une ligne à vérifier n’est pas cochée.")
     }
-    var severalContacts: String { text("Several contacts have this name. Choose the year:", "Plusieurs contacts portent ce nom. Choisissez l'année :") }
+    var severalContacts: String { text("Several contacts have this name. Choose the year:", "Plusieurs contacts portent ce nom. Choisissez l’année :") }
     func olderPhoto(_ year: Int) -> String {
         text("A photo of this person is dated \(year), before this birth.", "Une photo de cette personne est datée de \(year), avant cette naissance.")
     }
@@ -287,10 +277,10 @@ extension AppText {
         count(number, ("# birth year confirmed.", "# birth years confirmed."), ("# année de naissance confirmée.", "# années de naissance confirmées."))
     }
     var askContacts: String {
-        text("Verso can look for these years in the Contacts app, or you can write them here.", "Verso peut chercher ces années dans l'app Contacts, ou vous pouvez les écrire ici.")
+        text("Verso can look for these years in the Contacts app, or you can write them here.", "Verso peut chercher ces années dans l’app Contacts, ou vous pouvez les écrire ici.")
     }
     var noContactTells: String {
-        text("No contact gives the year of these people. Write it here if you know it.", "Aucun contact ne donne l'année de ces personnes. Écrivez-la ici si vous la connaissez.")
+        text("No contact gives the year of these people. Write it here if you know it.", "Aucun contact ne donne l’année de ces personnes. Écrivez-la ici si vous la connaissez.")
     }
     func othersAfter(_ number: Int) -> String {
         count(number, ("And # more after these.", "And # more after these."), ("Et # autre ensuite.", "Et # autres ensuite."))
@@ -302,7 +292,7 @@ extension AppText {
         text("Dates, places and captions proposed for \(photoCount(photos)).", "Dates, lieux et légendes proposés pour \(photoCount(photos)).")
     }
     var suggestionsNote: String {
-        text("Verso finds them on this Mac. Nothing is written before your answer, and you can undo.", "Verso les trouve sur ce Mac. Rien n'est écrit avant votre réponse, et vous pouvez annuler.")
+        text("Verso finds them on this Mac. Nothing is written before your answer, and you can undo.", "Verso les trouve sur ce Mac. Rien n’est écrit avant votre réponse, et vous pouvez annuler.")
     }
     func applySafe(_ number: Int) -> String {
         count(number, ("Accept the Safest One", "Accept the # Safest"), ("Accepter la plus sûre", "Accepter les # plus sûres"))
@@ -310,7 +300,7 @@ extension AppText {
     func safeFaces(_ number: Int) -> String {
         count(
             number, ("Including # face of someone who already has a name.", "Including # faces of people who already have a name."),
-            ("Dont # visage d'une personne déjà nommée.", "Dont # visages de personnes déjà nommées.")
+            ("Dont # visage d’une personne déjà nommée.", "Dont # visages de personnes déjà nommées.")
         )
     }
     func suggestionsApplied(_ number: Int) -> String {
@@ -334,18 +324,24 @@ extension AppText {
     func retouchesDetail(_ photos: Int) -> String {
         count(photos, ("# photo to turn, or with faded colors.", "# photos to turn, or with faded colors."), ("# photo à tourner ou aux couleurs passées.", "# photos à tourner ou aux couleurs passées."))
     }
+    func cameraNames(_ photos: Int) -> String {
+        count(photos, ("# Photo Has the Name of a Camera", "# Photos Have the Name of a Camera"), ("# photo a un nom d’appareil", "# photos ont un nom d’appareil"))
+    }
+    var cameraNamesDetail: String { text("They can get the name of their folder.", "Elles peuvent prendre le nom de leur dossier.") }
+    func renamePhotos(_ number: Int) -> String { count(number, ("Rename # Photo", "Rename # Photos"), ("Renommer # photo", "Renommer # photos")) }
+    var keepTheseNames: String { text("Keep These Names", "Garder ces noms") }
     func turn(_ degrees: Int) -> String {
         switch degrees {
         case 90: text("To turn right", "À tourner vers la droite")
         case 270, -90: text("To turn left", "À tourner vers la gauche")
-        default: text("Upside down", "À l'envers")
+        default: text("Upside down", "À l’envers")
         }
     }
     func rotatePhotos(_ number: Int) -> String { count(number, ("Turn # Photo", "Turn # Photos"), ("Tourner # photo", "Tourner # photos")) }
     func cast(_ cast: String) -> String {
         switch cast {
         case "warm_yellow": text("Yellowed colors", "Couleurs jaunies")
-        case "magenta": text("Colors turned to pink", "Couleurs virées au rose")
+        case "magenta": text("Faded colors", "Couleurs passées")
         default: text("Faded colors", "Couleurs passées")
         }
     }
@@ -359,27 +355,27 @@ extension AppText {
     func restoring(_ done: Int, of all: Int) -> String { text("\(done) of \(all) copies", "\(done) copies sur \(all)") }
 
     // Explore
-    var findFaces: String { text("Look for More Faces", "Chercher d'autres visages") }
+    var findFaces: String { text("Look for More Faces", "Rechercher d’autres visages") }
     var nobodyYet: String {
-        text("Nobody has a name yet. Answer \(quoted(whoIsIt)) above, or name the faces of a photo.", "Personne n'a encore de nom. Répondez à \(quoted(whoIsIt)) plus haut, ou nommez les visages d'une photo.")
+        text("Nobody has a name yet. Answer \(quoted(whoIsIt)) above, or name the faces of a photo.", "Personne n’a encore de nom. Répondez à \(quoted(whoIsIt)) plus haut, ou nommez les visages d’une photo.")
     }
     var dates: String { text("Dates", "Dates") }
     var byYear: String { text("Years", "Années") }
     var byDecade: String { text("Decades", "Décennies") }
-    var noDatesYet: String { text("No photo has a date yet.", "Aucune photo n'a encore de date.") }
+    var noDatesYet: String { text("No photo has a date yet.", "Aucune photo n’a encore de date.") }
     var places: String { text("Places", "Lieux") }
-    var noPlacesYet: String { text("No photo has a place yet.", "Aucune photo n'a encore de lieu.") }
+    var noPlacesYet: String { text("No photo has a place yet.", "Aucune photo n’a encore de lieu.") }
     var map: String { text("Map", "Carte") }
     var enlargeMap: String { text("Enlarge the Map", "Agrandir la carte") }
     var done: String { text("Done", "Terminé") }
     var noMap: String {
-        text("The map needs an internet connection.", "La carte a besoin d'une connexion Internet.")
+        text("The map needs an internet connection.", "La carte a besoin d’une connexion Internet.")
     }
     var tryAgain: String { text("Try Again", "Réessayer") }
     var mapNote: String {
         text(
             "Map from Apple Maps. Apple receives the region it shows, never your photos.",
-            "Carte de Plans, d'Apple. Apple reçoit la région affichée, jamais vos photos."
+            "Carte de Plans, d’Apple. Apple reçoit la région affichée, jamais vos photos."
         )
     }
     var duplicates: String { text("Pictures That Look the Same", "Images qui se ressemblent") }
@@ -392,11 +388,11 @@ extension AppText {
     }
     var mergeCopies: String { text("Merge…", "Fusionner…") }
     func mergeAll(_ groups: Int) -> String { text("Merge All \(groups) Groups…", "Fusionner les \(groups) groupes…") }
-    var mergeTitle: String { text("Merge These Photos?", "Fusionner ces photos ?") }
+    var mergeTitle: String { text("Merge These Photos?", "Fusionner ces photos ?") }
     var mergeNote: String {
         text(
             "The best photo stays and receives what the others say. The others go to the Trash. You can undo it.",
-            "La meilleure photo reste et reçoit ce que disent les autres. Les autres vont à la corbeille. Vous pourrez l'annuler."
+            "La meilleure photo reste et reçoit ce que disent les autres. Les autres vont à la corbeille. Vous pourrez l’annuler."
         )
     }
     var merge: String { text("Merge", "Fusionner") }
@@ -422,7 +418,7 @@ extension AppText {
     }
     func list(_ details: [WrittenDetail]) -> String { details.map(written).joined(separator: " · ") }
     func receives(_ details: [WrittenDetail]) -> String {
-        text("It receives: \(list(details))", "Elle reçoit : \(list(details))")
+        text("It receives: \(list(details))", "Elle reçoit : \(list(details))")
     }
     var nothingToReceive: String { text("It already says everything.", "Elle dit déjà tout.") }
     var mayDiffer: String {
@@ -431,12 +427,12 @@ extension AppText {
             "Ce sont peut-être des photos différentes. Regardez bien avant de fusionner."
         )
     }
-    var whichDate: String { text("Which date is right?", "Quelle date est la bonne ?") }
-    var whichPlace: String { text("Which place is right?", "Quel lieu est le bon ?") }
+    var whichDate: String { text("Which date is right?", "Quelle date est la bonne ?") }
+    var whichPlace: String { text("Which place is right?", "Quel lieu est le bon ?") }
     func cannotStay(_ details: [WrittenDetail]) -> String {
         text(
             "Cannot stay, and goes to the Trash: \(list(details))",
-            "Ne peut pas rester et part à la corbeille : \(list(details))"
+            "Ne peut pas rester et part à la corbeille : \(list(details))"
         )
     }
     func copiesNotRead(_ names: [String]) -> String {
@@ -448,15 +444,15 @@ extension AppText {
     }
     var sharpest: String { text("the sharpest", "la plus nette") }
     var exactCopy: String {
-        text("Exact copy: the picture is the same, point for point.", "Copie exacte : l'image est la même, point par point.")
+        text("Exact copy: the picture is the same, point for point.", "Copie exacte : l’image est la même, point par point.")
     }
     func enlarge(_ name: String) -> String { text("Enlarge \(name)", "Agrandir \(name)") }
 
     // PDF album
-    var makeBook: String { text("PDF Album…", "Album PDF…") }
-    var bookTitle: String { text("PDF Album", "Album PDF") }
+    var makeBook: String { text("PDF Book…", "Livre PDF…") }
+    var bookTitle: String { text("PDF Book", "Livre PDF") }
     var bookNote: String {
-        text("One file to print or to share, with the date, the place, the people and the story of each photo.", "Un fichier à imprimer ou à partager, avec la date, le lieu, les personnes et l'histoire de chaque photo.")
+        text("One file to print or to share, with the date, the place, the people and the caption of each photo.", "Un fichier à imprimer ou à partager, avec la date, le lieu, les personnes et la légende de chaque photo.")
     }
     var bookName: String { text("Title", "Titre") }
     var bookSubtitle: String { text("Subtitle", "Sous-titre") }
@@ -468,8 +464,8 @@ extension AppText {
     var bookWhite: String { text("White", "Blanc") }
     var bookLinen: String { text("Ivory", "Ivoire") }
     var bookDark: String { text("Black", "Noir") }
-    var bookSorted: String { text("In the order of the dates", "Dans l'ordre des dates") }
+    var bookSorted: String { text("In the order of the dates", "Dans l’ordre des dates") }
     var createPDF: String { text("Create…", "Créer…") }
     var creatingPDF: String { text("Creating the PDF…", "Création du PDF…") }
-    func bookCreated(_ photos: Int) -> String { text("PDF album created with \(photoCount(photos)).", "Album PDF créé avec \(photoCount(photos)).") }
+    func bookCreated(_ photos: Int) -> String { text("PDF book created with \(photoCount(photos)).", "Livre PDF créé avec \(photoCount(photos)).") }
 }

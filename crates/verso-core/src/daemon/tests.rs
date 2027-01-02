@@ -33,6 +33,7 @@ fn dispatches_rule_lifecycle_renames_undo_and_two_phase_media_listing() {
     ));
 
     let rule_id = daemon.rules.add_folder(&root, RuleTargetMode::Subfolders).unwrap();
+    daemon.rules.call("updateRule", &json!({ "ruleID": rule_id, "isEnabled": true })).unwrap().unwrap();
 
     let noop: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> = Arc::new(|_| {});
 
@@ -137,7 +138,7 @@ fn startup_ai_indexer_populates_sqlite_and_feeds_people_and_scan_insights() {
         pe_clone.lock().unwrap().push(evt);
     }));
 
-    daemon.photo_indexer.run(&daemon.folders_to_index(), std::time::Duration::ZERO);
+    daemon.photo_indexer.run(&daemon.watched_folders(), std::time::Duration::ZERO);
 
     let noop: Arc<dyn Fn(MediaMetadataBatchEventDTO) + Send + Sync> = Arc::new(|_| {});
     let prog = daemon
@@ -262,9 +263,11 @@ impl Archive {
         let root = base.join("Photos");
         fs::create_dir_all(&root).unwrap();
         let daemon = Self::start(&base);
-        let rule_id = daemon.rules.add_folder(&root, RuleTargetMode::Subfolders);
+        let rule_id = daemon.rules.add_folder(&root, RuleTargetMode::Subfolders).unwrap();
+        let numbered = json!({ "ruleID": rule_id, "isEnabled": true, "autoNormalizeSubfolders": true });
+        daemon.rules.call("updateRule", &numbered).unwrap().unwrap();
         Self {
-            rule_id: rule_id.unwrap(),
+            rule_id,
             base,
             root,
             daemon,

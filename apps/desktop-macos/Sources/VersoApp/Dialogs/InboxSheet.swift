@@ -164,14 +164,16 @@ struct InboxSheet: View {
                 ForEach(model.contents.groups) { group in
                     Section { choices(of: group) }
                 }
-                Section(text.ignoredPrefixes) {
-                    HStack {
-                        TextField(text.ignoredPrefix, text: $prefix, prompt: Text(text.ignoredPrefixPrompt))
-                        Button(text.add, action: ignore).disabled(typed.isEmpty)
-                    }
-                    ForEach(model.contents.ignoredRootPrefixes ?? [], id: \.self) { ignored in
-                        LabeledContent(ignored) {
-                            Button(text.stopIgnoring) { Task { await model.ignore(ignored, false) } }
+                Section {
+                    DisclosureGroup(text.ignoredPrefixes) {
+                        HStack {
+                            TextField(text.ignoredPrefix, text: $prefix, prompt: Text(text.ignoredPrefixPrompt))
+                            Button(text.add, action: ignore).disabled(typed.isEmpty)
+                        }
+                        ForEach(model.contents.ignoredRootPrefixes ?? [], id: \.self) { ignored in
+                            LabeledContent(ignored) {
+                                Button(text.stopIgnoring) { Task { await model.ignore(ignored, false) } }
+                            }
                         }
                     }
                 }
@@ -193,7 +195,7 @@ struct InboxSheet: View {
         if let choice = Binding($model.choices[group.id]) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.inboxGroup(group.displayKeyword, group.filenames.count))
-                Text(text.examples(group.filenames)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(text.examples(group.filenames)).textStyle(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             .help(group.filenames.prefix(20).joined(separator: "\n"))
             Picker(text.destination, selection: choice.target) {

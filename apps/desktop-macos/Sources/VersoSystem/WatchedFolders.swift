@@ -58,7 +58,6 @@ public final class WatchedFolders {
         public fileprivate(set) var appearance = Appearance.system
         public fileprivate(set) var accentColor = AccentColor.system
         public fileprivate(set) var textScale = TextScale.normal
-        public fileprivate(set) var highContrast = false
         public fileprivate(set) var checksForUpdates = true
     }
 

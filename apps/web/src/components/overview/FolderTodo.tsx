@@ -21,7 +21,8 @@ import { KeyPhotoEvent, KeyPhotos } from "../KeyPhotos";
 import { PrintedDates, PrintedDatesAnswered } from "../PrintedDates";
 import { Retouches } from "../review/Retouches";
 import { Suggestions } from "../review/Suggestions";
-import { SameEvents, UnclearFolders } from "../SameEvents";
+import { SameEvents } from "../SameEvents";
+import { CameraNames } from "./CameraNames";
 import { TodoRow, type TodoRowContent } from "./TodoRow";
 
 const IMAGE_SIZE = 96;
@@ -201,6 +202,24 @@ export function FolderTodo({
             />
           ),
         };
+      case "cameraNames":
+        return {
+          icon: "photo.on.rectangle",
+          title: fill(t.cameraNamesTitle, { count }),
+          detail: t.cameraNamesDetail,
+          actionLabel: t.todoOpen,
+          panel: (
+            <CameraNames
+              folder={folder}
+              names={todo.cameraNames}
+              t={t}
+              runCommand={runCommand}
+              refresh={refresh}
+              dismiss={dismiss}
+              onError={onError}
+            />
+          ),
+        };
     }
   };
 
@@ -255,7 +274,6 @@ export function FolderTodo({
         onAnswered={refresh}
         onError={onError}
       />
-      <UnclearFolders folders={todo?.unclearFolders ?? []} t={t} />
     </section>
   );
 }

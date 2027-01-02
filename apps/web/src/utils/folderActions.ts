@@ -1,3 +1,4 @@
+import { grouped } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n";
 import type { FolderActionDTO, FolderActionID, FolderRuleDTO } from "../types/domain";
 
@@ -17,14 +18,11 @@ export function folderActions(rule: FolderRuleDTO, t: TranslationCatalog): Folde
     action("copyPath", t.copyPathAction),
     action("reveal", t.revealInFinder),
     action("togglePause", rule.isEnabled ? t.pauseRuleAction : t.resumeRuleAction),
-    { id: "remove", title: `${t.removeFolder}…`, isDestructive: true },
+    { id: "remove", title: t.removeFolder, isDestructive: true },
   ];
 }
 
-/** The text at the end of the row of a watched folder. */
-export function folderDetail(rule: FolderRuleDTO, t: TranslationCatalog): string {
-  if (!rule.isEnabled) return t.ruleDisabled;
-  return rule.targetMode === "subfolders"
-    ? String(rule.discoveredSubfolders.length)
-    : rule.directNextSequencePreview;
+/** How many photos a folder has. A folder without any shows nothing. */
+export function folderDetail({ photoCount }: FolderRuleDTO): string {
+  return photoCount > 0 ? grouped(photoCount) : "";
 }

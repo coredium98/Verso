@@ -34,7 +34,7 @@ extension AppText {
     // Actions
     var removeFavorite: String { text("Remove from Favorites", "Retirer des favoris") }
     var revealInFinder: String { text("Show in Finder", "Afficher dans le Finder") }
-    var removeFromAlbum: String { text("Remove from Album", "Retirer de l'album") }
+    var removeFromAlbum: String { text("Remove from Album", "Retirer de l’album") }
     var sendToApplePhotos: String { text("Send to Apple Photos…", "Envoyer vers Apple Photos…") }
     var exportPhotos: String { text("Export Copies…", "Exporter des copies…") }
     var share: String { text("Share…", "Partager…") }
@@ -88,32 +88,32 @@ extension AppText {
 
     // Search
     var search: String { text("Search", "Rechercher") }
-    var searchIn: String { text("Search:", "Rechercher :") }
+    var searchIn: String { text("Search:", "Rechercher :") }
     func removeFromSearch(_ name: String) -> String {
-        text("Remove “\(name)” from the search", "Retirer « \(name) » de la recherche")
+        text("Remove “\(name)” from the search", "Retirer « \(name) » de la recherche")
     }
-    var saveSearch: String { text("Save…", "Enregistrer…") }
+    var saveSearch: String { text("Create a Smart Album…", "Créer un album intelligent…") }
     var saveSearchTitle: String { text("New Smart Album", "Nouvel album intelligent") }
     var saveSearchNote: String {
         text(
-            "It shows the photos of all your watched folders that match this search, even the ones you add later.",
-            "Il montre les photos de tous vos dossiers surveillés qui correspondent à cette recherche, même celles que vous ajouterez plus tard."
+            "It shows the photos of all your folders that match this search, even the ones you add later.",
+            "Il montre les photos de tous vos dossiers qui correspondent à cette recherche, même celles que vous ajouterez plus tard."
         )
     }
-    var albumName: String { text("Album name", "Nom de l'album") }
-    var createAlbum: String { text("Create Album", "Créer l'album") }
+    var albumName: String { text("Album name", "Nom de l’album") }
+    var createAlbum: String { text("Create Album", "Créer l’album") }
 
-    var actionFailed: String { text("Verso could not finish this action.", "Verso n'a pas pu terminer cette action.") }
+    var actionFailed: String { text("Verso could not finish this action.", "Verso n’a pas pu terminer cette action.") }
 
     // Without photos
     var noPhoto: String { text("No Photos", "Aucune photo") }
     var emptyFolderNote: String {
-        text("Photos that you add to this folder appear here.", "Les photos ajoutées à ce dossier s'affichent ici.")
+        text("Photos that you add to this folder appear here.", "Les photos ajoutées à ce dossier s’affichent ici.")
     }
     var emptyAlbumNote: String {
         text(
             "Drag photos from a folder onto this album in the sidebar.",
-            "Glissez des photos d'un dossier sur cet album, dans la barre latérale."
+            "Glissez des photos d’un dossier sur cet album, dans la barre latérale."
         )
     }
     var noResult: String { text("No Results", "Aucun résultat") }
@@ -121,14 +121,14 @@ extension AppText {
         text("No photo matches this search.", "Aucune photo ne correspond à cette recherche.")
     }
     func searchInFolder(_ name: String) -> String {
-        text("Search in “\(name)”", "Rechercher dans « \(name) »")
+        text("Search in “\(name)”", "Rechercher dans « \(name) »")
     }
     var showEverything: String { text("Show All Photos", "Afficher toutes les photos") }
     var noAccess: String { text("No Access to This Folder", "Aucun accès à ce dossier") }
     var noAccessNote: String {
         text(
             "macOS does not let Verso read it. Choose the folder again to allow it.",
-            "macOS ne laisse pas Verso le lire. Choisissez de nouveau le dossier pour l'autoriser."
+            "macOS ne laisse pas Verso le lire. Choisissez de nouveau le dossier pour l’autoriser."
         )
     }
     var grantAccessAgain: String { text("Choose Folder…", "Choisir le dossier…") }

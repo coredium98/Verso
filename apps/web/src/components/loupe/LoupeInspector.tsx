@@ -12,26 +12,25 @@ const MOST_PLACES = 5;
 interface LoupeInspectorProps {
   photo: MediaMetadataDTO;
   draft: StoredPhotoDraft;
-  isSaving: boolean;
-  isLast: boolean;
+  /** What is typed could not be saved. */
+  isRefused: boolean;
   language: UILanguage;
   t: TranslationCatalog;
-  onSave: (thenNext: boolean) => void;
+  /** Absent on the last photo. */
+  onNext?: () => void;
 }
 
 /** What the open photo says, and the form that changes it. */
 export function LoupeInspector({
   photo,
   draft,
-  isSaving,
-  isLast,
+  isRefused,
   language,
   t,
-  onSave,
+  onNext,
 }: LoupeInspectorProps) {
   const { fields, setField, typedDate, isDateUnreadable } = draft;
   const places = usePlaceSearch(draft.placeQuery, language, MOST_PLACES);
-  const canSave = draft.patch !== null && !isSaving;
   const rows = [
     {
       label: t.studioFieldDate,
@@ -128,26 +127,19 @@ export function LoupeInspector({
         </label>
       </div>
 
-      {!draft.isEmpty && <UnsavedNote t={t} onDiscard={draft.clear} />}
+      {!draft.isEmpty && (isRefused || isDateUnreadable) && (
+        <UnsavedNote t={t} onDiscard={draft.clear} />
+      )}
       <div className="loupe-inspector-actions">
         <button
           type="button"
           className="btn btn-secondary studio-apply-pill-btn"
-          data-testid="loupe-apply-btn"
-          disabled={!canSave}
-          onClick={() => onSave(false)}
+          data-testid="loupe-next-btn"
+          disabled={!onNext}
+          title={`${t.nextPhotoAction} (Ctrl+↵)`}
+          onClick={onNext}
         >
-          {t.studioApplyButton}
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary studio-apply-pill-btn"
-          data-testid="loupe-apply-next-btn"
-          disabled={!canSave && isLast}
-          title={`${t.studioApplyAndNextButton} (Ctrl+↵)`}
-          onClick={() => onSave(true)}
-        >
-          {t.studioApplyAndNextButton}
+          {t.nextPhotoAction}
         </button>
       </div>
     </aside>

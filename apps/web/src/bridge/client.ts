@@ -168,7 +168,12 @@ export type BridgeCommandMap = {
     result: NumberExistingPreviewDTO;
   };
   executeNumberExisting: {
-    payload: { ruleID: string; relativeSubfolderPath?: string | null };
+    payload: {
+      ruleID: string;
+      relativeSubfolderPath?: string | null;
+      /** Leaves the names that a person chose. */
+      onlyCameraNames?: boolean;
+    };
     result: AppSnapshot;
   };
   previewRootInbox: {

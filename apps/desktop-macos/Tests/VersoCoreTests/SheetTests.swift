@@ -143,7 +143,7 @@ struct SheetTests {
         try await withArchive(["lake/ a  b.jpg", "lake/c.jpg"]) { archive in
             let place = FolderTidy.Place(ruleID: archive.ruleID)
             let tidy = try await FolderTidy.find(
-                FolderTidy.Task.allCases, in: place, isOffered: true, folders: archive.daemon.folders
+                FolderTidy.Task.allCases, in: place, folders: archive.daemon.folders
             )
             #expect(tidy.spaces?.categories.map(\.kind) == [.leading, .doubleSpaces])
             #expect(tidy.capitals?.totalFolders == 1)
@@ -155,7 +155,7 @@ struct SheetTests {
             #expect(try files(in: archive.folder) == ["Lake/a b.jpg", "Lake/c.jpg"])
 
             let rest = try await FolderTidy.find(
-                [.trimSpaces, .numberExisting], in: place, isOffered: false, folders: archive.daemon.folders
+                [.trimSpaces, .numberExisting], in: place, folders: archive.daemon.folders
             )
             #expect(rest.spaces == nil)
             #expect(try await rest.run(rest.everything, daemon: archive.daemon) == 2)

@@ -31,6 +31,15 @@ struct WatchedFoldersTests {
         }
     }
 
+    /// A new folder keeps the names of its photos until the person asks for numbers.
+    private func number(_ id: String, in folders: WatchedFolders) async {
+        struct Numbering: Encodable, Sendable {
+            let ruleID: String
+            let isEnabled = true
+        }
+        await folders.change("updateRule", Numbering(ruleID: id))
+    }
+
     @Test("Numbers a photo as soon as it arrives, tells the interface, and undoes it")
     func numbersNewPhotos() async throws {
         try await inTemporaryFolder { base in
@@ -44,6 +53,7 @@ struct WatchedFoldersTests {
             folders.onSnapshot = { latest = try? JSONDecoder().decode(Snapshot.self, from: Data($0.text.utf8)) }
             let id = try #require(await folders.add([album.deletingLastPathComponent()]))
             #expect(folders.folder(id)?.name == "Photos")
+            await number(id, in: folders)
 
             try Data("new".utf8).write(to: album.appendingPathComponent("IMG_1.jpg"))
             try await waitUntil { latest?.recentActivity.isEmpty == false }
@@ -71,6 +81,7 @@ struct WatchedFoldersTests {
             let folders = WatchedFolders(core: makeSharedCore(in: base))
             defer { folders.stop() }
             let id = try #require(await folders.add([photos]))
+            await number(id, in: folders)
             let listed = try #require(MediaMetadataInspector.fastSummary(fileURL: photo))
             #expect(listed.filePath == photo.path)
 
@@ -129,7 +140,7 @@ struct WatchedFoldersTests {
             defer { folders.stop() }
             let scan = album.appendingPathComponent("scan.jpg")
             try TestPicture.write(TestPicture.grid(cell: 24), to: scan)
-            _ = try #require(await folders.add([album], targetMode: .directFolder))
+            await number(try #require(await folders.add([album], targetMode: .directFolder)), in: folders)
             let copy = try await BlockingWork.run {
                 try ScanRestorationEngine.saveRestoredCopy(filePath: scan.path, core: core).outputPath
             }
@@ -147,7 +158,7 @@ struct WatchedFoldersTests {
             try FileManager.default.createDirectory(at: album, withIntermediateDirectories: true)
             let folders = WatchedFolders(core: makeSharedCore(in: base))
             defer { folders.stop() }
-            _ = try #require(await folders.add([album], targetMode: .directFolder))
+            await number(try #require(await folders.add([album], targetMode: .directFolder)), in: folders)
 
             // An empty file is a copy that has not started. The other photo shows that Verso looked.
             let copy = album.appendingPathComponent("scan.jpg")
@@ -171,6 +182,7 @@ struct WatchedFoldersTests {
             try FileManager.default.createDirectory(at: album, withIntermediateDirectories: true)
             let first = WatchedFolders(core: makeSharedCore(in: base))
             let id = try #require(await first.add([album], targetMode: .directFolder))
+            await number(id, in: first)
             await first.change("setGlobalPause", ["paused": true])
             first.stop()
 

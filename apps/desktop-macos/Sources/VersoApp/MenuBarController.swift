@@ -58,7 +58,7 @@ final class MenuBarController: NSObject {
         let menu = NSMenu()
         let statusTitle = state.isGloballyPaused
             ? text.statusPaused
-            : text.statusWatching(state.folders.filter(\.isEnabled).count)
+            : text.statusWatching(state.folders.count)
         let headerItem = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         headerItem.isEnabled = false
         menu.addItem(headerItem)
@@ -80,12 +80,8 @@ final class MenuBarController: NSObject {
         if !state.folders.isEmpty {
             menu.addItem(.separator())
             for rule in state.folders.prefix(8) {
-                let prefixNote = rule.targetMode == .directFolder
-                    ? " [\(rule.customPrefix.isEmpty ? rule.name : rule.customPrefix)]"
-                    : ""
-                let stateDot = rule.isEnabled ? "● " : "❚❚ "
                 let item = NSMenuItem(
-                    title: "\(stateDot)\(rule.name)\(prefixNote)",
+                    title: rule.name,
                     action: #selector(handleRevealRuleFolder(_:)),
                     keyEquivalent: ""
                 )

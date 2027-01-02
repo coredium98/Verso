@@ -53,10 +53,13 @@ export function useToldStory(draft: PhotoDraft, details: CurrentDetails, knownPe
   const settle = (field: "caption" | "date" | "place") =>
     setChoices((current) => current && { ...current, [field]: null });
 
+  // Once the form is saved or emptied, there is nothing left to decide.
+  const left = draft.isEmpty ? null : choices;
   return {
     fill,
     settle,
-    // Once the form is saved or emptied, there is nothing left to decide.
-    choices: draft.isEmpty ? null : choices,
+    choices: left,
+    /** Nothing is written before the last answer. */
+    isAsking: Boolean(left && (left.caption ?? left.date ?? left.place)),
   };
 }

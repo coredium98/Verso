@@ -10,7 +10,7 @@ interface PhotoEditOutcomeOptions {
   t: TranslationCatalog;
   applyUpdatedItemsInPlace: (items: MediaMetadataDTO[]) => void;
   reload: (forceRefresh?: boolean) => Promise<void>;
-  onStatusNotice: (message: string) => void;
+  onStatusNotice: (message: string, canUndo?: boolean) => void;
   onError: (message: string) => void;
 }
 
@@ -27,12 +27,16 @@ export function usePhotoEditOutcome({
 
   /** Returns `true` when every photo was saved. */
   const showEditOutcome = useCallback(
-    async (result: ApplyMetadataBatchResultDTO, successNotice: string): Promise<boolean> => {
+    async (
+      result: ApplyMetadataBatchResultDTO,
+      successNotice: string,
+      canUndo = true,
+    ): Promise<boolean> => {
       setCanUndoMetadata(result.canUndoMetadata);
       const failure = describeEditFailure(result, t);
       if (failure) onError(failure);
       if (result.updatedCount > 0) {
-        onStatusNotice(successNotice);
+        onStatusNotice(successNotice, canUndo && result.canUndoMetadata);
         if (result.updatedItems && result.updatedItems.length > 0) {
           applyUpdatedItemsInPlace(result.updatedItems);
         } else {
@@ -49,11 +53,12 @@ export function usePhotoEditOutcome({
     async (
       edit: () => Promise<ApplyMetadataBatchResultDTO>,
       describe: (updatedCount: number) => string,
+      canUndo = true,
     ): Promise<{ result: ApplyMetadataBatchResultDTO; allSaved: boolean } | null> => {
       setIsSaving(true);
       try {
         const result = await edit();
-        const allSaved = await showEditOutcome(result, describe(result.updatedCount));
+        const allSaved = await showEditOutcome(result, describe(result.updatedCount), canUndo);
         return { result, allSaved };
       } catch (error: unknown) {
         onError(errorMessage(error));
@@ -70,6 +75,7 @@ export function usePhotoEditOutcome({
       runEdit(
         () => versoBridge.invoke("undoMetadataBatch"),
         (count) => fill(t.undoMetadataNotice, { count }),
+        false,
       ),
     [runEdit, t],
   );

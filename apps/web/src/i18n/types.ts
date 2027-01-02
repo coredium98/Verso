@@ -20,8 +20,6 @@ export interface TranslationCatalog {
   copyPathTooltip: string;
   pathCopiedNotice: string;
   removeFolder: string;
-  confirmRemoveTitle: string;
-  confirmRemoveBody: string;
   cancelAction: string;
   toggleSidebarTooltip: string;
   toggleInspectorTooltip: string;
@@ -83,11 +81,9 @@ export interface TranslationCatalog {
   trimSpacesConfirmTitle: string;
   trimSpacesConfirmButton: string;
   trimSpacesNoneFound: string;
-  trimSpacesAutoOfferTitle: string;
   trimSpacesDoneNotice: string;
   capitalizeFoldersAction: string;
   capitalizeFoldersTitle: string;
-  capitalizeFoldersAutoTitle: string;
   capitalizeFoldersNoneFound: string;
   capitalizeSyncFilesLabel: string;
   capitalizeSyncFilesHint: string;
@@ -98,7 +94,6 @@ export interface TranslationCatalog {
   numberExistingAction: string;
   numberExistingTitle: string;
   numberExistingSummary: string;
-  numberExistingAutoTitle: string;
   numberExistingConfirmButton: string;
   numberExistingNoneFound: string;
   numberExistingDoneNotice: string;
@@ -211,9 +206,6 @@ export interface TranslationCatalog {
   albumRenameTitle: string;
   albumNameLabel: string;
   albumRemoveAction: string;
-  albumRemoveTitle: string;
-  albumRemoveBody: string;
-  albumRemoveConfirm: string;
   albumEmpty: string;
   saveSearchAction: string;
   saveSearchTitle: string;
@@ -260,7 +252,6 @@ export interface TranslationCatalog {
   studioWhoWhatHeading: string;
   studioPeoplePlaceholder: string;
   studioCaptionPlaceholder: string;
-  studioApplyButton: string;
   studioUndoMetadataButton: string;
   studioNoDateBadge: string;
   studioCurrentHeading: string;
@@ -450,9 +441,7 @@ export interface TranslationCatalog {
   settingsHighContrastLabel: string;
   aiProgressIndexingLabel: string;
   aiProgressPausedLabel: string;
-  studioApplyAndNextButton: string;
   studioReusePrevDatePlaceButton: string;
-  shortcutApplyNext: string;
   scanRestoreColorButton: string;
   scanSplitFlatbedButton: string;
   cropAction: string;
@@ -724,9 +713,6 @@ export interface TranslationCatalog {
   keyPhotoSaved: string;
   sameEventsHeading: string;
   sameEventsSubtitle: string;
-  sameEventsUnclear: string;
-  sameEventsThisFolder: string;
-  sameEventsOtherFolders: string;
   sameEventOpen: string;
   sameEventTitle: string;
   sameEventHint: string;
@@ -875,4 +861,16 @@ export interface TranslationCatalog {
   voiceNotPlayable: string;
   voiceRemoveAction: string;
   voiceRemovedNotice: string;
+  applyDate: string;
+  applyPlace: string;
+  applyPeople: string;
+  applyCaption: string;
+  applyDetails: string;
+  folderRemovedNotice: string;
+  albumRemovedNotice: string;
+  cameraNamesTitle: string;
+  cameraNamesDetail: string;
+  cameraNamesKeep: string;
+  cameraNamesRename: string;
+  undoStepLifeYears: string;
 }

@@ -72,8 +72,6 @@ struct FolderTidy: Equatable, Sendable {
     }
 
     let place: Place
-    /// The folder was just added: Verso proposes, nobody asked.
-    let isOffered: Bool
     var spaces: Spaces?
     var capitals: Capitals?
     var numbers: Numbers?
@@ -88,8 +86,8 @@ struct FolderTidy: Equatable, Sendable {
 
     /// Only keeps the tasks that would change something.
     @MainActor
-    static func find(_ tasks: [Task], in place: Place, isOffered: Bool, folders: WatchedFolders) async throws -> FolderTidy {
-        var found = FolderTidy(place: place, isOffered: isOffered)
+    static func find(_ tasks: [Task], in place: Place, folders: WatchedFolders) async throws -> FolderTidy {
+        var found = FolderTidy(place: place)
         let rule = Place(ruleID: place.ruleID)
         async let spaces: Spaces? = tasks.contains(.trimSpaces) ? folders.ask("previewWhitespaceCleanup", place) : nil
         async let capitals: Capitals? = tasks.contains(.capitalizeFolders) ? folders.ask("previewCapitalizeFolders", rule) : nil

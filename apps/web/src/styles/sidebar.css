@@ -113,20 +113,12 @@
   display: inline-flex;
 }
 
-.source-row.is-paused .source-icon {
-  color: var(--color-text-tertiary);
-}
-
 .source-name {
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.source-row.is-paused .source-name {
-  color: var(--color-text-secondary);
 }
 
 .source-count {

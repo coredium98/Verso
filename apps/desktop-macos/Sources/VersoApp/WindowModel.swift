@@ -7,9 +7,9 @@ enum FolderAction: CaseIterable, Identifiable {
     case trimSpaces
     case capitalizeFolders
     case numberExisting
+    case numberNew
     case copyPath
     case reveal
-    case togglePause
     case remove
     case renameAlbum
     case removeAlbum
@@ -26,14 +26,14 @@ struct SidebarFolder: Equatable, Identifiable {
     /// `nil` for a watched folder itself.
     var relativePath: String?
     let name: String
-    var detail = ""
-    var isPaused = false
+    /// The photos in it and below it. 0 when it is not known.
+    var photoCount = 0
+    /// New photos get the name of the folder and a number.
+    var numbersNewPhotos = false
     /// For an album that looks for its photos itself. `nil` for a folder.
     var isSmart: Bool?
     /// Where the folder is. An album is nowhere.
     var path: String?
-    /// The name that the next photo of this folder gets.
-    var nextName: String?
     var actions: [FolderAction] = []
     var children: [SidebarFolder] = []
 }
@@ -77,6 +77,8 @@ final class WindowModel {
     private(set) var selectedFormatSamples: [String] = []
     /// What just happened, for a few seconds.
     var notice: String?
+    /// Takes back what the notice says, for the button beside it.
+    @ObservationIgnored var undoNotice: (@MainActor () -> Void)?
     /// The core listed the folders.
     private(set) var isReady = false
     private(set) var folders: [SidebarFolder] = []
@@ -90,6 +92,12 @@ final class WindowModel {
     var showsInspector = true
     var text = AppText(language: "fr")
     var isWatchingPaused = false
+    /// A version of Verso that the person can download.
+    var newVersion: String?
+    /// The album whose name is being written in the sidebar.
+    var renamedAlbumID: String?
+    /// The window is too narrow for the panel, until the person asks for it.
+    var isTooNarrow = false
     var analysis: AIIndexProgressEventDTO?
 
     /// Where the person comes back from an album.
@@ -110,15 +118,17 @@ final class WindowModel {
 
     var activeTab: WindowTab { selectedAlbum == nil ? folderTab : .studio }
 
+    /// Nothing was added yet: the window only welcomes the person.
+    var isEmpty: Bool { isReady && folders.isEmpty && albums.isEmpty }
+
     var title: String { openItem?.name ?? "" }
 
-    /// The end of the path, and the name of the next photo of a folder that holds its photos itself.
+    /// How many photos it holds.
     var subtitle: String {
-        if let selectedAlbum { return selectedAlbum.isSmart == true ? text.smartAlbum : text.album }
-        guard let rule = selectedRule, let id = selectedFolderID else { return "" }
-        let path = Self.find(id, in: folders)?.path ?? rule.path ?? ""
-        let end = path.split(separator: "/").suffix(4).joined(separator: " / ")
-        return rule.nextName.map { "\(end) · \(text.nextName) : \($0)" } ?? end
+        guard let id = selectedFolderID, let item = Self.find(id, in: folders + albums) else { return "" }
+        let kind = item.isSmart.map { $0 ? text.smartAlbum : text.album }
+        let count = item.photoCount > 0 ? text.photoCount(item.photoCount) : nil
+        return [item.relativePath, kind, count].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// What is between the sidebar and the inspector.
@@ -142,7 +152,7 @@ final class WindowModel {
     var showsPhotos: Bool { screen == .photos }
 
     var hasInspector: Bool { screen == .photos || screen == .organize }
-    var isInspectorVisible: Bool { hasInspector && showsInspector }
+    var isInspectorVisible: Bool { hasInspector && showsInspector && !isTooNarrow }
 
     /// The subfolder that is chosen in the sidebar.
     var openSubfolder: String? { selectedFolderID.flatMap { Self.find($0, in: folders)?.relativePath } }
@@ -163,7 +173,7 @@ final class WindowModel {
     }
 
     func show(_ library: WatchedLibrary) {
-        let (folders, albums) = (library.folderRows(text), library.albumRows)
+        let (folders, albums) = (library.folderRows(), library.albumRows)
         if folders != self.folders { self.folders = folders }
         if albums != self.albums { self.albums = albums }
         isReady = true

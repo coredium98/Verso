@@ -65,6 +65,11 @@ jobs:
           swift test
           ./scripts/test-one-thread.sh
 
+      # macOS writes the report a few seconds after the crash.
+      - name: Show where the tests crashed
+        if: ${{ failure() }}
+        run: sleep 15 && node scripts/show-crashes.mjs
+
   verify-rust-cross-platform:
     strategy:
       fail-fast: false

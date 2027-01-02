@@ -8,8 +8,8 @@ extension AppText {
     var nothingChosen: String { text("No Photo Selected", "Aucune photo sélectionnée") }
     var nothingChosenNote: String {
         text(
-            "Select one or more photos to write their date, their place and their story.",
-            "Sélectionnez une ou plusieurs photos pour inscrire leur date, leur lieu et leur histoire."
+            "Select one or more photos to write their date, their place and their caption.",
+            "Sélectionnez une ou plusieurs photos pour inscrire leur date, leur lieu et leur légende."
         )
     }
     func chosenCount(_ count: Int) -> String {
@@ -19,9 +19,13 @@ extension AppText {
         text("Several values (\(count) of \(all))", "Plusieurs valeurs (\(count) sur \(all))")
     }
     var rating: String { text("Rating", "Note") }
-    var moreTools: String { text("Edit Picture", "Modifier l'image") }
+    var moreTools: String { text("Edit Picture", "Modifier l’image") }
     var dismiss: String { text("Dismiss", "Ignorer") }
-    var use: String { text("Use", "Utiliser") }
+    var useDate: String { text("Use This Date", "Utiliser cette date") }
+    var usePlace: String { text("Use This Place", "Utiliser ce lieu") }
+    var dimensions: String { text("Dimensions", "Dimensions") }
+    var fileSize: String { text("Size", "Taille") }
+    var fileDetails: String { text("Stars and File", "Étoiles et fichier") }
 
     // Date
     var date: String { text("Date", "Date") }
@@ -29,7 +33,7 @@ extension AppText {
     var dateExamples: String {
         text(
             "For example: September 12, 1978, July 1978, 1978 or circa 1965.",
-            "Par exemple : 12 septembre 1978, juillet 1978, 1978 ou vers 1965."
+            "Par exemple : 12 septembre 1978, juillet 1978, 1978 ou vers 1965."
         )
     }
     var dateUnknown: String {
@@ -51,38 +55,38 @@ extension AppText {
         let name = problem.person?.name ?? ""
         switch problem.kind {
         case .future: return text("This date is in the future.", "Cette date est dans le futur.")
-        case .tooOld: return text("Photography did not exist yet.", "La photographie n'existait pas encore.")
+        case .tooOld: return text("Photography did not exist yet.", "La photographie n’existait pas encore.")
         case .unreadable:
-            return text("The date in this photo does not exist.", "La date inscrite dans cette photo n'existe pas.")
+            return text("The date in this photo does not exist.", "La date inscrite dans cette photo n’existe pas.")
         case .beforeBirth:
             let year = problem.person?.birthYear.map(String.init) ?? ""
             return text(
                 "The date is before the birth of \(name) (\(year)). Correct the date, or the year of birth:",
-                "La date précède la naissance de \(name) (\(year)). Corrigez la date, ou l'année de naissance :"
+                "La date précède la naissance de \(name) (\(year)). Corrigez la date, ou l’année de naissance :"
             )
         case .afterDeath:
             let year = problem.person?.deathYear.map(String.init) ?? ""
             return text(
                 "The date is after the death of \(name) (\(year)). Correct the date, or the year of death:",
-                "La date suit le décès de \(name) (\(year)). Corrigez la date, ou l'année de décès :"
+                "La date suit le décès de \(name) (\(year)). Corrigez la date, ou l’année de décès :"
             )
         }
     }
     var unclearPrintedDate: String {
-        text("This printed date can be read in two ways:", "Cette date imprimée se lit de deux façons :")
+        text("This printed date can be read in two ways:", "Cette date imprimée se lit de deux façons :")
     }
-    var printedDate: String { text("Date printed on the photo, to check:", "Date imprimée sur la photo, à vérifier :") }
-    var suggestedDate: String { text("Suggested date:", "Date suggérée :") }
-    var neighborSays: String { text("From the photo beside it:", "Selon la photo voisine :") }
-    func quoted(_ text: String) -> String { self.text("“\(text)”", "« \(text) »") }
+    var printedDate: String { text("Date printed on the photo, to check:", "Date imprimée sur la photo, à vérifier :") }
+    var suggestedDate: String { text("Suggested date:", "Date suggérée :") }
+    var neighborSays: String { text("From the photo beside it:", "Selon la photo voisine :") }
+    func quoted(_ text: String) -> String { self.text("“\(text)”", "« \(text) »") }
     func source(of date: PhotoSuggestions.Date) -> String {
         let evidence = quoted(date.evidence)
         let source = switch date.source {
-        case .printed: text("printed: \(evidence)", "imprimée : \(evidence)")
+        case .printed: text("printed: \(evidence)", "imprimée : \(evidence)")
         case .roll:
             text("same roll as \(evidence)", "même rouleau que \(evidence)")
-        case .filename: text("from the name \(evidence)", "d'après le nom \(evidence)")
-        case .folder: text("from the folder \(evidence)", "d'après le dossier \(evidence)")
+        case .filename: text("from the name \(evidence)", "d’après le nom \(evidence)")
+        case .folder: text("from the folder \(evidence)", "d’après le dossier \(evidence)")
         }
         return text("\(date.confidence)% sure, \(source)", "sûr à \(date.confidence) %, \(source)")
     }
@@ -90,7 +94,7 @@ extension AppText {
     // Estimate
     var probably: String { text("Probably", "Probablement") }
     var notEnoughClues: String {
-        text("Not enough clues yet to suggest a period.", "Pas encore assez d'indices pour proposer une époque.")
+        text("Not enough clues yet to suggest a period.", "Pas encore assez d’indices pour proposer une époque.")
     }
     func onDay(_ day: String) -> String { text("on \(day)", "le \(day)") }
     func circa(_ year: Int) -> String { text("Circa \(year)", "Vers \(year)") }
@@ -118,30 +122,30 @@ extension AppText {
         case .place where clue.names.isEmpty:
             return text(
                 "For your information: \(photos) within 200 m, mostly \(when)",
-                "Pour information : \(photos) à moins de 200 m, surtout \(when)"
+                "Pour information : \(photos) à moins de 200 m, surtout \(when)"
             )
         case .place:
             return text(
                 "For your information: \(photos) of the same place (\(names)), mostly \(when)",
-                "Pour information : \(photos) du même endroit (\(names)), surtout \(when)"
+                "Pour information : \(photos) du même endroit (\(names)), surtout \(when)"
             )
         case .print:
             return text("Same shape and colors as \(photos), \(when)", "Même format et mêmes couleurs que \(photos), \(when)")
-        case .birth: return text("Birth of \(names): \(clue.firstYear)", "Naissance de \(names) : \(clue.firstYear)")
-        case .death: return text("Death of \(names): \(clue.firstYear)", "Décès de \(names) : \(clue.firstYear)")
+        case .birth: return text("Birth of \(names): \(clue.firstYear)", "Naissance de \(names) : \(clue.firstYear)")
+        case .death: return text("Death of \(names): \(clue.firstYear)", "Décès de \(names) : \(clue.firstYear)")
         case .eventBirth:
             return text(
                 "Birth of \(names), in another photo of the same event: \(clue.firstYear)",
-                "Naissance de \(names), sur une autre photo du même événement : \(clue.firstYear)"
+                "Naissance de \(names), sur une autre photo du même événement : \(clue.firstYear)"
             )
         case .eventDeath:
             return text(
                 "Death of \(names), in another photo of the same event: \(clue.firstYear)",
-                "Décès de \(names), sur une autre photo du même événement : \(clue.firstYear)"
+                "Décès de \(names), sur une autre photo du même événement : \(clue.firstYear)"
             )
         }
     }
-    var pointsElsewhere: String { text("Points elsewhere:", "Indice contraire :") }
+    var pointsElsewhere: String { text("Points elsewhere:", "Indice contraire :") }
     func openProof(_ year: Int) -> String { text("Open the photo of \(year)", "Ouvrir la photo de \(year)") }
     var printed: String { text("printed", "imprimée") }
     func sign(_ sign: DateEstimate.Sign) -> String {
@@ -149,12 +153,12 @@ extension AppText {
         case .christmas:
             text(
                 "A Christmas tree or decoration is visible: probably during the holidays",
-                "Sapin ou décor de Noël visible : probablement pendant les Fêtes"
+                "Sapin ou décor de Noël visible : probablement pendant les Fêtes"
             )
         case .halloween:
             text(
                 "A carved pumpkin is visible: probably around Halloween",
-                "Citrouille sculptée visible : probablement autour de l'Halloween"
+                "Citrouille sculptée visible : probablement autour de l’Halloween"
             )
         case .snow: text("Snow is visible (cold season)", "Neige visible (saison froide)")
         case .snowNovemberToApril:
@@ -173,7 +177,7 @@ extension AppText {
         text("Year of death of \(name), if it is known", "Année de décès de \(name), si elle est connue")
     }
     func fromContact(_ name: String) -> String {
-        text("From the contact “\(name)”, to confirm", "Selon le contact « \(name) », à confirmer")
+        text("From the contact “\(name)”, to confirm", "Selon le contact « \(name) », à confirmer")
     }
     func confirmYear(_ year: Int) -> String { text("Confirm \(year)", "Confirmer \(year)") }
 
@@ -181,19 +185,19 @@ extension AppText {
     var place: String { text("Place", "Lieu") }
     var placePrompt: String { text("City, museum, address…", "Ville, musée, adresse…") }
     var removePlace: String { text("Remove This Place", "Retirer ce lieu") }
-    var searchPlacesOnline: String { text("Search OpenStreetMap", "Chercher dans OpenStreetMap") }
+    var searchPlacesOnline: String { text("Search on the Map", "Rechercher sur la carte") }
     var searchPlacesOnlineNote: String {
         text("The text of this field is sent to OpenStreetMap.", "Le texte de ce champ est envoyé à OpenStreetMap.")
     }
-    var searchingPlaces: String { text("Searching OpenStreetMap…", "Recherche dans OpenStreetMap…") }
+    var searchingPlaces: String { text("Searching on the map…", "Recherche sur la carte…") }
     var placeNotFound: String {
         text(
-            "OpenStreetMap does not know this place. You can keep what you typed.",
-            "OpenStreetMap ne connaît pas ce lieu. Vous pouvez garder ce que vous avez tapé."
+            "The map does not know this place. You can keep what you typed.",
+            "La carte ne connaît pas ce lieu. Vous pouvez garder ce que vous avez tapé."
         )
     }
     var placeSearchFailed: String {
-        text("The search did not work. Check the connection.", "La recherche n'a pas fonctionné. Vérifiez la connexion.")
+        text("The search did not work. Check the connection.", "La recherche n’a pas fonctionné. Vérifiez la connexion.")
     }
     func source(of place: PlaceSuggestion) -> String {
         switch place.source {
@@ -204,11 +208,11 @@ extension AppText {
     }
     func eventPlace(_ event: EventPlace) -> String {
         if !event.place.isSure {
-            return text("This event has several places. Choose the right one:", "Cet événement a plusieurs lieux. Choisissez le bon :")
+            return text("This event has several places. Choose the right one:", "Cet événement a plusieurs lieux. Choisissez le bon :")
         }
         return event.isConfirmed
-            ? text("Place of this event:", "Lieu de cet événement :")
-            : text("Place of photos that seem to be from the same event:", "Lieu de photos qui semblent du même événement :")
+            ? text("Place of this event:", "Lieu de cet événement :")
+            : text("Place of photos that seem to be from the same event:", "Lieu de photos qui semblent du même événement :")
     }
 
     // People and story
@@ -216,13 +220,13 @@ extension AppText {
     var peoplePrompt: String { text("Jeanne, Paul…", "Jeanne, Paul…") }
     var inContacts: String { text("In Contacts", "Dans Contacts") }
     func createContact(_ name: String) -> String {
-        text("Create “\(name)” in Contacts…", "Créer « \(name) » dans Contacts…")
+        text("Create “\(name)” in Contacts…", "Créer « \(name) » dans Contacts…")
     }
-    var story: String { text("Story", "Histoire") }
-    var storyPrompt: String { text("What happened that day…", "Ce qui s'est passé ce jour-là…") }
-    var textOnBack: String { text("Text read on the photo, to check:", "Texte lu sur la photo, à vérifier :") }
-    var suggestedCaption: String { text("Suggested caption:", "Légende suggérée :") }
-    var insert: String { text("Insert", "Insérer") }
+    var story: String { text("Caption", "Légende") }
+    var storyPrompt: String { text("What happened that day…", "Ce qui s’est passé ce jour-là…") }
+    var textOnBack: String { text("Text read on the photo, to check:", "Texte lu sur la photo, à vérifier :") }
+    var suggestedCaption: String { text("Suggested caption:", "Légende proposée :") }
+    var useCaption: String { text("Use This Caption", "Utiliser cette légende") }
     var emptyFieldsNote: String {
         text("A field left as it is changes nothing in the photos.", "Un champ laissé tel quel ne change rien dans les photos.")
     }
@@ -230,7 +234,7 @@ extension AppText {
     // Contact
     var newContact: String { text("New Contact", "Nouveau contact") }
     var newContactNote: String {
-        text("This person is added to the Contacts app of this Mac.", "Cette personne est ajoutée à l'app Contacts de ce Mac.")
+        text("This person is added to the Contacts app of this Mac.", "Cette personne est ajoutée à l’app Contacts de ce Mac.")
     }
     var firstName: String { text("First name", "Prénom") }
     var lastName: String { text("Last name", "Nom de famille") }
@@ -241,21 +245,21 @@ extension AppText {
     var create: String { text("Create", "Créer") }
     func contactReady(_ name: String, isNew: Bool) -> String {
         isNew
-            ? text("“\(name)” was added to Contacts.", "« \(name) » a été ajouté à Contacts.")
-            : text("“\(name)” was already in Contacts.", "« \(name) » était déjà dans Contacts.")
+            ? text("“\(name)” was added to Contacts.", "« \(name) » a été ajouté à Contacts.")
+            : text("“\(name)” was already in Contacts.", "« \(name) » était déjà dans Contacts.")
     }
 
     // Picture
     func suggestedRotation(_ degrees: Int) -> String {
-        text("This photo seems turned. Rotate it by \(degrees)°?", "Cette photo semble tournée. La pivoter de \(degrees)° ?")
+        text("This photo seems turned. Rotate it by \(degrees)°?", "Cette photo semble tournée. La pivoter de \(degrees)° ?")
     }
     var rotate: String { text("Rotate", "Pivoter") }
-    var tagFaces: String { text("Identify Faces…", "Identifier les visages…") }
+    var tagFaces: String { text("Name Faces…", "Nommer les visages…") }
     func tagFaces(_ count: Int) -> String {
-        count == 0 ? tagFaces : text("Identify Faces (\(count))…", "Identifier les visages (\(count))…")
+        count == 0 ? tagFaces : text("Name Faces (\(count))…", "Nommer les visages (\(count))…")
     }
     var restoreColors: String { text("Restore Colors…", "Restaurer les couleurs…") }
-    var splitScan: String { text("Split the Scan", "Découper le scan") }
+    var splitScan: String { text("Split the Scanned Image", "Découper l’image numérisée") }
 
     // Voice
     var tellStory: String { text("Tell the Story", "Raconter la photo") }
@@ -263,45 +267,45 @@ extension AppText {
     var speakNaturally: String {
         text(
             "Speak naturally, for example: “July 1978 in Montreal with Jeanne and Paul”. Nothing leaves this Mac.",
-            "Parlez naturellement, par exemple : « Juillet 1978 à Montréal avec Jeanne et Paul ». Rien ne quitte ce Mac."
+            "Parlez naturellement, par exemple : « Juillet 1978 à Montréal avec Jeanne et Paul ». Rien ne quitte ce Mac."
         )
     }
     var voiceWillStay: String { text("Your voice will stay beside the photo.", "Votre voix sera gardée à côté de la photo.") }
     var voiceWillReplace: String {
         text(
             "Your voice will stay beside the photo, and the older one will go to the Trash.",
-            "Votre voix sera gardée à côté de la photo, et l'ancienne ira à la corbeille."
+            "Votre voix sera gardée à côté de la photo, et l’ancienne ira à la corbeille."
         )
     }
     var playVoice: String { text("Listen to the Voice", "Écouter la voix") }
     var pauseVoice: String { text("Pause the Voice", "Mettre la voix en pause") }
-    var voicePosition: String { text("Position in the recording", "Position dans l'enregistrement") }
+    var voicePosition: String { text("Position in the recording", "Position dans l’enregistrement") }
     var removeVoice: String { text("Move the Voice to the Trash", "Mettre la voix à la corbeille") }
     var voiceNotPlayable: String { text("This recording cannot be played.", "Cet enregistrement ne peut pas être lu.") }
     var voiceKept: String { text("Voice kept beside the photo.", "Voix gardée à côté de la photo.") }
     var voiceKeptWithStory: String {
         text(
-            "Voice kept beside the photo. Check the story, then click Apply.",
-            "Voix gardée à côté de la photo. Vérifiez le récit, puis cliquez sur Appliquer."
+            "Voice kept beside the photo. Its words are in the caption.",
+            "Voix gardée à côté de la photo. Ses mots sont dans la légende."
         )
     }
     var storyReady: String {
-        text("Check the story, then click Apply.", "Vérifiez le récit, puis cliquez sur Appliquer.")
+        text("Your words are in the caption.", "Vos mots sont dans la légende.")
     }
     var storyCompletedCaption: String {
         text(
-            "This photo already had a caption. The story was added to it.",
-            "Cette photo avait déjà une légende. Le récit a été ajouté à la suite."
+            "This photo already had a caption. Your words were added to it.",
+            "Cette photo avait déjà une légende. Vos mots ont été ajoutés à la suite."
         )
     }
-    var useStoryOnly: String { text("Only the Story", "Seulement le récit") }
-    var keepCaptionFromBefore: String { text("Keep the Old One", "Garder l'ancienne") }
-    var storySaysDate: String { text("The photo has another date. You said:", "La photo a une autre date. Vous avez dit :") }
+    var useStoryOnly: String { text("Only My Words", "Seulement mes mots") }
+    var keepCaptionFromBefore: String { text("Keep the Old One", "Garder l’ancienne") }
+    var storySaysDate: String { text("The photo has another date. You said:", "La photo a une autre date. Vous avez dit :") }
     var replaceDate: String { text("Replace the Date", "Remplacer la date") }
-    var storySaysPlace: String { text("The photo has another place. You said:", "La photo a un autre lieu. Vous avez dit :") }
+    var storySaysPlace: String { text("The photo has another place. You said:", "La photo a un autre lieu. Vous avez dit :") }
     var replacePlace: String { text("Replace the Place", "Remplacer le lieu") }
     var voiceRemoved: String {
-        text("Voice moved to the Trash. The photo did not change.", "Voix mise à la corbeille. La photo n'a pas changé.")
+        text("Voice moved to the Trash. The photo did not change.", "Voix mise à la corbeille. La photo n’a pas changé.")
     }
 
     // Saving
@@ -309,13 +313,19 @@ extension AppText {
         text("Unsaved text for \(number(count)) photos.", "Texte en attente pour \(number(count)) photos.")
     }
     var chooseThem: String { text("Select Them", "Les sélectionner") }
-    var useLastSaved: String { text("Use the Last Date and Place", "Reprendre les derniers date et lieu") }
-    var unsaved: String { text("Not Saved", "Non enregistré") }
+    var useLastSaved: String { text("Use the Last Date and Place", "Reprendre la dernière date et le dernier lieu") }
     var discard: String { text("Discard", "Abandonner") }
-    func apply(_ count: Int) -> String {
-        count == 1 ? text("Apply", "Appliquer") : text("Apply (\(number(count)))", "Appliquer (\(number(count)))")
+    /// Says what the button writes, and in how many photos.
+    func save(_ fields: DraftFields, in count: Int) -> String {
+        let photos = number(count)
+        return switch (fields.date != nil, fields.place != nil, fields.people != nil, fields.caption != nil) {
+        case (true, false, false, false): text("Date \(photos) Photos", "Dater \(photos) photos")
+        case (false, true, false, false): text("Place \(photos) Photos", "Situer \(photos) photos")
+        case (false, false, true, false): text("Name People in \(photos) Photos", "Nommer dans \(photos) photos")
+        case (false, false, false, true): text("Caption \(photos) Photos", "Légender \(photos) photos")
+        default: text("Save in \(photos) Photos", "Enregistrer dans \(photos) photos")
+        }
     }
-    var applyAndNext: String { text("Apply & Next", "Appliquer et suivante") }
 
     // Results
     private func inPhotos(_ count: Int) -> String {
@@ -323,7 +333,7 @@ extension AppText {
     }
     func savedNotice(_ count: Int) -> String { text("Saved \(inPhotos(count)).", "Enregistré \(inPhotos(count)).") }
     func namedNotice(_ name: String, _ count: Int) -> String {
-        text("\(name) is now named \(inPhotos(count)).", "\(name) : nom inscrit \(inPhotos(count)).")
+        text("\(name) is now named \(inPhotos(count)).", "\(name) : nom inscrit \(inPhotos(count)).")
     }
     func ratedNotice(_ stars: Int) -> String {
         switch stars {
@@ -336,7 +346,7 @@ extension AppText {
         switch (isFavorite, count) {
         case (true, 1): text("The photo is a favorite.", "La photo est dans les favoris.")
         case (true, _): text("\(count) photos are favorites.", "\(count) photos sont dans les favoris.")
-        case (false, 1): text("The photo is no longer a favorite.", "La photo n'est plus dans les favoris.")
+        case (false, 1): text("The photo is no longer a favorite.", "La photo n’est plus dans les favoris.")
         case (false, _): text("\(count) photos are no longer favorites.", "\(count) photos ne sont plus dans les favoris.")
         }
     }
@@ -347,11 +357,11 @@ extension AppText {
     }
     func splitNotice(_ count: Int) -> String {
         count == 1
-            ? text("1 photo cut out of the scan. The original did not change.", "1 photo découpée du scan. L'original n'a pas changé.")
-            : text("\(count) photos cut out of the scan. The original did not change.", "\(count) photos découpées du scan. L'original n'a pas changé.")
+            ? text("1 photo cut out of the image. The original did not change.", "1 photo découpée de l’image. L’original n’a pas changé.")
+            : text("\(count) photos cut out of the image. The original did not change.", "\(count) photos découpées de l’image. L’original n’a pas changé.")
     }
     var nothingToSplit: String {
-        text("Verso does not see separate photos in this scan.", "Verso ne voit pas de photos séparées dans ce scan.")
+        text("Verso does not see separate photos in this image.", "Verso ne voit pas de photos séparées dans cette image.")
     }
 
     /// Why photos were not changed, or `nil` when they all were.
@@ -360,11 +370,11 @@ extension AppText {
         let reason = result.firstErrorCode.flatMap(reason) ?? result.firstError ?? ""
         return switch result.failedCount {
         case 0: reason
-        case 1: text("1 photo did not change. \(reason)", "1 photo n'a pas changé. \(reason)")
+        case 1: text("1 photo did not change. \(reason)", "1 photo n’a pas changé. \(reason)")
         default:
             text(
                 "\(number(result.failedCount)) photos did not change. \(reason)",
-                "\(number(result.failedCount)) photos n'ont pas changé. \(reason)"
+                "\(number(result.failedCount)) photos n’ont pas changé. \(reason)"
             )
         }
     }
@@ -374,30 +384,30 @@ extension AppText {
         case "toolMissing":
             text("The component that edits photos is missing. Reinstall Verso.", "Le composant qui modifie les photos est absent. Réinstallez Verso.")
         case "toolFailed":
-            text("The component that edits photos stopped. Try again.", "Le composant qui modifie les photos s'est arrêté. Réessayez.")
-        case "fileMissing": text("The file is no longer in this folder.", "Le fichier n'est plus dans ce dossier.")
+            text("The component that edits photos stopped. Try again.", "Le composant qui modifie les photos s’est arrêté. Réessayez.")
+        case "fileMissing": text("The file is no longer in this folder.", "Le fichier n’est plus dans ce dossier.")
         case "fileLocked": text("The file is locked or read-only.", "Le fichier est verrouillé ou en lecture seule.")
         case "fileUnreadable":
             text("The file cannot be read. It may be damaged.", "Le fichier est illisible. Il est peut-être endommagé.")
         case "changedElsewhere":
-            text("Another app changed the file, so Verso left it as is.", "Une autre app a modifié le fichier. Verso n'y a pas touché.")
+            text("Another app changed the file, so Verso left it as is.", "Une autre app a modifié le fichier. Verso n’y a pas touché.")
         case "writeFailed":
             text(
                 "The disk refused the change. Check the free space and the permissions of the folder.",
-                "Le disque a refusé la modification. Vérifiez l'espace libre et les autorisations du dossier."
+                "Le disque a refusé la modification. Vérifiez l’espace libre et les autorisations du dossier."
             )
         case "verificationFailed":
             text(
                 "The saved values did not match, so the original was kept.",
-                "Les valeurs enregistrées ne correspondaient pas. L'original est resté intact."
+                "Les valeurs enregistrées ne correspondaient pas. L’original est resté intact."
             )
         case "rotationUnsupported":
             text("This format cannot be rotated without losing quality.", "Ce format ne peut pas être pivoté sans perte de qualité.")
-        case "invalidValue": text("One of the values is not valid.", "Une des valeurs n'est pas valide.")
+        case "invalidValue": text("One of the values is not valid.", "Une des valeurs n’est pas valide.")
         case "historyUnavailable":
             text(
                 "The undo history could not be saved, so nothing was changed.",
-                "L'historique d'annulation n'a pas pu être enregistré. Rien n'a été modifié."
+                "L’historique d’annulation n’a pas pu être enregistré. Rien n’a été modifié."
             )
         default: nil
         }
@@ -413,32 +423,32 @@ extension AppText {
             )
     }
     func applyToSimilar(_ count: Int) -> String {
-        count == 1 ? text("Apply to This Photo", "Appliquer à cette photo") : text("Apply to \(number(count)) Photos", "Appliquer aux \(number(count)) photos")
+        count == 1 ? text("Write in This Photo", "Inscrire dans cette photo") : text("Write in \(number(count)) Photos", "Inscrire dans \(number(count)) photos")
     }
 
     // Description
     var describePhoto: String { text("Describe the Photo", "Décrire la photo") }
     var describing: String { text("Looking at the photo…", "Verso regarde la photo…") }
-    var proposedDescription: String { text("Proposed description", "Description proposée") }
+    var proposedDescription: String { text("Suggested caption", "Légende proposée") }
     var addAfterCaption: String { text("Add After", "Ajouter à la suite") }
     var replaceCaption: String { text("Replace", "Remplacer") }
     var nothingToDescribe: String {
-        text("Verso has nothing sure enough to propose.", "Verso n'a rien d'assez sûr à proposer.")
+        text("Verso has nothing sure enough to propose.", "Verso n’a rien d’assez sûr à proposer.")
     }
-    var photoDescriptions: String { text("Photo descriptions", "Description des photos") }
+    var photoDescriptions: String { text("Captions Written by AI", "Légendes écrites par l’IA") }
     func photoDescriptionsNote(_ size: Int64) -> String {
         text(
-            "An open model, Qwen3.5, proposes a sentence about a photo, and you decide. It takes \(bytes(size)) and runs on this Mac: no photo is sent.",
-            "Un modèle libre, Qwen3.5, propose une phrase sur une photo, et vous décidez. Il prend \(bytes(size)) et travaille sur ce Mac : aucune photo n'est envoyée."
+            "An AI writes a caption for a photo, and you decide. It takes \(bytes(size)) and runs on this Mac: no photo is sent.",
+            "Une IA écrit une légende pour une photo, et vous décidez. Elle prend \(bytes(size)) et travaille sur ce Mac : aucune photo n’est envoyée."
         )
     }
     var downloadModelQuestion: String {
-        text("Download the model that describes photos?", "Télécharger le modèle qui décrit les photos ?")
+        text("Download the model that describes photos?", "Télécharger le modèle qui décrit les photos ?")
     }
     func downloadModelNote(_ size: Int64) -> String {
         text(
-            "Qwen3.5 comes from the site Hugging Face and takes \(bytes(size)) on this Mac. Your photos never leave it. You can remove the model in Settings.",
-            "Qwen3.5 vient du site Hugging Face et prend \(bytes(size)) sur ce Mac. Vos photos n'en sortent jamais. Vous pourrez retirer le modèle dans les réglages."
+            "An AI writes the text, and it can be wrong. Its model, Qwen3.5, comes from the site Hugging Face and takes \(bytes(size)) on this Mac. Your photos never leave it. You can remove the model in Settings.",
+            "Une IA écrit le texte, et elle peut se tromper. Son modèle, Qwen3.5, vient du site Hugging Face et prend \(bytes(size)) sur ce Mac. Vos photos n’en sortent jamais. Vous pourrez retirer le modèle dans les réglages."
         )
     }
     var continueDownload: String { text("Continue", "Continuer") }
@@ -452,11 +462,11 @@ extension AppText {
 
     // Faces
     var facesToName: String { text("Faces to Identify", "Visages à identifier") }
-    var facesStayHere: String { text("The analysis stays on this Mac.", "L'analyse reste sur ce Mac.") }
+    var facesStayHere: String { text("The analysis stays on this Mac.", "L’analyse reste sur ce Mac.") }
     var lookingForFaces: String { text("Looking for faces…", "Recherche des visages…") }
     var lookAgain: String { text("Look Again", "Actualiser") }
-    var whoIsIt: String { text("Who is this?", "Qui est-ce ?") }
-    func isIt(_ name: String) -> String { text("Is this \(name)?", "Est-ce \(name) ?") }
+    var whoIsIt: String { text("Who is this?", "Qui est-ce ?") }
+    func isIt(_ name: String) -> String { text("Is this \(name)?", "Est-ce \(name) ?") }
     var personName: String { text("Name", "Nom") }
     var notThisPerson: String { text("Not This Person", "Pas cette personne") }
     var ignoreFaces: String { text("Ignore", "Ignorer") }
@@ -464,5 +474,5 @@ extension AppText {
     func copies(_ count: Int) -> String {
         text("\(count) copies of the same picture", "\(count) copies de la même image")
     }
-    var openInQuickLook: String { text("Open in Quick Look", "Ouvrir dans Coup d'œil") }
+    var openInQuickLook: String { text("Open in Quick Look", "Ouvrir dans Coup d’œil") }
 }

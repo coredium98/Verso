@@ -49,11 +49,11 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         addChild(large)
         let search = NSHostingView(rootView: PhotoSearchBar(browser: browser, model: model) { [weak self] in
             self?.askSearchName()
-        })
-        let status = NSHostingView(rootView: PhotoStatusBar(browser: browser, model: model, large: large.state))
+        }.readable())
+        let status = NSHostingView(rootView: PhotoStatusBar(browser: browser, model: model, large: large.state).readable())
         let empty = NSHostingView(rootView: NoPhotos(browser: browser, model: model) { [weak self] in
             self?.windowController.grantAccess()
-        })
+        }.readable())
         for view in [photos, large.view, empty, search, status] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
@@ -126,6 +126,13 @@ final class PhotosViewController: NSViewController, PhotoGestures {
             showLarge()
             if isFree { view.window?.makeFirstResponder(photosView) }
         }
+    }
+
+    /// The texts have another size.
+    func showTextSize() {
+        guard isViewLoaded else { return }
+        showPhotos()
+        large.update()
     }
 
     private func showLarge() {
@@ -220,7 +227,13 @@ final class PhotosViewController: NSViewController, PhotoGestures {
 
     // MARK: - Search
 
-    private func askSearchName() {
+    /// Where a photo is in the view that shows the photos.
+    func frame(of path: String, in view: NSView) -> NSRect? {
+        guard isGrid, !browser.isLarge, let window = view.window, let frame = grid.screenFrame(of: path) else { return nil }
+        return view.convert(window.convertFromScreen(frame), from: nil)
+    }
+
+    func askSearchName() {
         let text = windowController.model.text
         windowController.ask(NameQuestion(
             title: text.saveSearchTitle, label: text.albumName, note: text.saveSearchNote, confirm: text.createAlbum

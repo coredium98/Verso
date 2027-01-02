@@ -140,7 +140,7 @@ struct PrintedDatesSheet: View {
             .toggleStyle(.checkbox)
             .disabled(date == nil || overview.isBusy)
             ForEach(day.doubts, id: \.self) { doubt in
-                Label(text.doubt(doubt), symbol: .exclamationmarkTriangleFill).font(.callout)
+                Label(text.doubt(doubt), symbol: .exclamationmarkTriangleFill).textStyle(.callout)
             }
             if day.datesISO.count > 1, !folder.asksOrder {
                 Picker(text.date, selection: Binding { date } set: { chosen in

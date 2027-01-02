@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "./bridge/client";
 import { ActivityAndInspector } from "./components/ActivityAndInspector";
 import { AppNotices } from "./components/AppNotices";
-import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { NameDialog } from "./components/NameDialog";
 import { type FinderViewMode } from "./components/FinderViewSwitcher";
@@ -92,8 +91,6 @@ export function App() {
   const [viewMode, setViewMode] = useState(readViewMode);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [albumToRename, setAlbumToRename] = useState<AlbumDTO | null>(null);
-  const [albumToRemove, setAlbumToRemove] = useState<AlbumDTO | null>(null);
-  const [ruleToRemove, setRuleToRemove] = useState<FolderRuleDTO | null>(null);
   const [seriesTarget, setSeriesTarget] = useState<{ ruleID: string; relativePath: string } | null>(
     null,
   );
@@ -143,16 +140,11 @@ export function App() {
 
   // Folders
 
-  const openAddedFolder = (ruleID: string) => {
-    selectRule(ruleID);
-    void cleanups.offerAll(ruleID);
-  };
-
   const addFolder = async () => {
     const known = new Set(rules?.map((rule) => rule.id));
     const next = await runCommand("pickAndAddFolder", { targetMode: "subfolders" });
     const added = next?.rules.find((rule) => !known.has(rule.id));
-    if (added) openAddedFolder(added.id);
+    if (added) selectRule(added.id);
   };
 
   const scanFolder = async (ruleID: string) => {
@@ -163,6 +155,16 @@ export function App() {
     if (scanned?.targetMode === "subfolders" && (scanned.rootInboxCount ?? 0) > 0) {
       await inbox.open(ruleID);
     }
+  };
+
+  /** Nothing is asked before: the files stay, and one undo brings the rest back. */
+  const removeFolder = async ({ id, folderName: name }: FolderRuleDTO) => {
+    const next = await runCommand("removeRule", { ruleID: id });
+    if (next) setNotice({ message: fill(t.folderRemovedNotice, { name }), canUndo: true });
+  };
+  const removeAlbum = async ({ id, name }: AlbumDTO) => {
+    const next = await runCommand("removeAlbum", { albumID: id });
+    if (next) setNotice({ message: fill(t.albumRemovedNotice, { name }), canUndo: true });
   };
 
   const runFolderAction = (action: FolderActionID, rule: FolderRuleDTO) => {
@@ -180,7 +182,7 @@ export function App() {
       case "togglePause":
         return void runCommand("updateRule", { ruleID: rule.id, isEnabled: !rule.isEnabled });
       case "remove":
-        return setRuleToRemove(rule);
+        return void removeFolder(rule);
     }
   };
 
@@ -189,7 +191,7 @@ export function App() {
       case "renameAlbum":
         return setAlbumToRename(album);
       case "removeAlbum":
-        return setAlbumToRemove(album);
+        return void removeAlbum(album);
     }
   };
 
@@ -468,34 +470,6 @@ export function App() {
           onConfirm={(name) => {
             setAlbumToRename(null);
             void runCommand("renameAlbum", { albumID: albumToRename.id, name });
-          }}
-        />
-      )}
-
-      {albumToRemove && (
-        <ConfirmDialog
-          title={fill(t.albumRemoveTitle, { name: albumToRemove.name })}
-          body={t.albumRemoveBody}
-          cancelLabel={t.cancelAction}
-          confirmLabel={t.albumRemoveConfirm}
-          onCancel={() => setAlbumToRemove(null)}
-          onConfirm={() => {
-            setAlbumToRemove(null);
-            void runCommand("removeAlbum", { albumID: albumToRemove.id });
-          }}
-        />
-      )}
-
-      {ruleToRemove && (
-        <ConfirmDialog
-          title={t.confirmRemoveTitle}
-          body={t.confirmRemoveBody}
-          cancelLabel={t.cancelAction}
-          confirmLabel={t.removeFolder}
-          onCancel={() => setRuleToRemove(null)}
-          onConfirm={() => {
-            setRuleToRemove(null);
-            void runCommand("removeRule", { ruleID: ruleToRemove.id });
           }}
         />
       )}

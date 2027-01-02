@@ -89,16 +89,57 @@ extension MainWindowController {
         }
     }
 
+    /// The new album opens, with its name ready to be changed.
+    func makeAlbum(withSelection: Bool) {
+        let paths = withSelection ? browser.selectedPhotos.map(\.filePath) : []
+        let known = Set(library?.albums.map(\.id) ?? [])
+        Task {
+            let album = NewAlbum(name: model.text.untitledAlbum, filePaths: paths)
+            guard let after = await change("createAlbum", album),
+                  let made = after.albums.first(where: { !known.contains($0.id) }) else { return }
+            await readLibrary()
+            if !paths.isEmpty { show(model.text.addedNotice(paths.count, made.name), canUndo: true) }
+            if split?.splitViewItems.first?.isCollapsed == true { toggleSidebar() }
+            if !withSelection { selectFolder(made.id) }
+            model.renamedAlbumID = made.id
+        }
+    }
+
+    /// An album that looks for its photos needs to know for what.
+    func makeSmartAlbum() {
+        if model.screen != .photos { selectTab(.studio) }
+        guard browser.search.isActive else {
+            find()
+            return show(model.text.searchFirst)
+        }
+        content?.photos.askSearchName()
+    }
+
+    func addSelection(toAlbum id: String) {
+        let paths = browser.selectedPhotos.map(\.filePath)
+        guard !paths.isEmpty else { return }
+        Task { await add(paths, toAlbum: id) }
+    }
+
+    /// The list of macOS, beside the photos.
+    func sharePhotos() {
+        guard let view = content?.photos.photosView else { return }
+        let files = browser.selectedPhotos.map { URL(fileURLWithPath: $0.filePath) }
+        let frame = browser.selection.count == 1 ? content?.photos.frame(of: browser.selectedPhotos[0].filePath, in: view) : nil
+        let place = frame ?? NSRect(x: view.visibleRect.midX, y: view.visibleRect.midY, width: 1, height: 1)
+        NSSharingServicePicker(items: files).show(relativeTo: place, of: view, preferredEdge: .minY)
+    }
+
     private func add(_ paths: [String], toAlbum id: String) async {
         guard let after = await change("addPhotosToAlbum", AlbumPhotos(albumID: id, filePaths: paths)),
               let album = after.albums.first(where: { $0.id == id }) else { return }
-        show(model.text.addedNotice(paths.count, album.name))
+        show(model.text.addedNotice(paths.count, album.name), canUndo: true)
     }
 
     private func takeOut(_ paths: [String]) async {
         guard let album = model.openItem else { return }
         guard await change("removePhotosFromAlbum", AlbumPhotos(albumID: album.ruleID, filePaths: paths)) != nil else { return }
-        show(model.text.takenOutNotice(paths.count))
+        show(model.text.takenOutNotice(paths.count), canUndo: true)
     }
 
     // MARK: - Files
@@ -135,7 +176,7 @@ extension MainWindowController {
     private func move(_ paths: [String], to folder: String, in ruleID: String) async {
         let move = Move(ruleID: ruleID, filePaths: paths, relativePath: folder)
         guard let after = await change("movePhotos", move) else { return }
-        show(model.text.movedNotice(paths.count, folder.isEmpty ? after.folder(ruleID)?.folderName ?? "" : folder))
+        show(model.text.movedNotice(paths.count, folder.isEmpty ? after.folder(ruleID)?.folderName ?? "" : folder), canUndo: true)
     }
 
     /// Photos that a person drops on a row of the sidebar.
@@ -162,15 +203,16 @@ extension MainWindowController {
         ask(NameQuestion(
             title: text.renameTitle(photo.filename), label: text.newName,
             name: (photo.filename as NSString).deletingPathExtension, confirm: text.rename
-        )) { [weak self] name in
-            Task {
-                guard let self else { return }
-                let before = self.library
-                let after = await self.change("renamePhoto", NewPhotoName(filePath: photo.filePath, name: name))
-                guard let after, after.renamedCount(since: before) > 0, let renamed = after.recentActivity.first else { return }
-                self.browser.selectWhenListed([renamed.destinationPath])
-                self.show(text.photoRenamed)
-            }
+        )) { [weak self] in self?.rename(photo, to: $0) }
+    }
+
+    func rename(_ photo: MediaMetadataSummary, to name: String) {
+        Task {
+            let before = library
+            let after = await change("renamePhoto", NewPhotoName(filePath: photo.filePath, name: name))
+            guard let after, after.renamedCount(since: before) > 0, let renamed = after.recentActivity.first else { return }
+            browser.selectWhenListed([renamed.destinationPath])
+            show(model.text.photoRenamed, canUndo: true)
         }
     }
 
@@ -182,13 +224,13 @@ extension MainWindowController {
         let next = shown[last...].first { !gone.contains($0) } ?? shown[..<last].last { !gone.contains($0) }
         guard await change("trashPhotos", ["filePaths": paths]) != nil else { return }
         if let next { browser.selectWhenListed([next]) }
-        show(model.text.trashedNotice(paths.count))
+        show(model.text.trashedNotice(paths.count), canUndo: true)
     }
 
     /// One photo of each group stays, with what the others said. One undo brings everything back.
     func merge(_ groups: [CopiesToMerge]) async {
         guard await change("mergeDuplicates", ["groups": groups]) != nil else { return }
-        show(model.text.mergedNotice(groups.map(\.leave.count).reduce(0, +)))
+        show(model.text.mergedNotice(groups.map(\.leave.count).reduce(0, +)), canUndo: true)
     }
 
     // MARK: - Paper
@@ -275,15 +317,24 @@ extension MainWindowController {
 
     private func askFamily(about paths: [String]) {
         let text = model.text
-        present { [daemon, browser] close in
+        present { [daemon] close in
             FamilySheet(
-                paths: paths, knownPeople: browser.people, daemon: daemon, text: text,
+                paths: paths, daemon: daemon, text: text,
                 created: { [weak self] made in
                     self?.show(text.questionsReady(made.photoCount, skipped: made.skippedCount))
                     if let first = made.files.first { self?.daemon.revealInFinder(path: first) }
                 },
-                review: { [weak self] in self?.review($0) },
                 close: close
+            )
+        }
+    }
+
+    /// Needs no chosen photo: the answers say which ones they are about.
+    func readAnswers() {
+        present { [daemon, browser, model] close in
+            ReceivedAnswersSheet(
+                knownPeople: browser.people, daemon: daemon, text: model.text,
+                review: { [weak self] in self?.review($0) }, close: close
             )
         }
     }

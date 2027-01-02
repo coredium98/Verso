@@ -327,7 +327,7 @@ private final class FaceMarks: NSView {
     private func draw(_ name: String, under frame: NSRect) {
         guard !name.isEmpty else { return }
         let label = NSAttributedString(string: name, attributes: [
-            .font: NSFont.preferredFont(forTextStyle: .callout), .foregroundColor: NSColor.white,
+            .font: TextSize.shared.font(.callout), .foregroundColor: NSColor.white,
         ])
         let size = label.size()
         let plate = NSRect(

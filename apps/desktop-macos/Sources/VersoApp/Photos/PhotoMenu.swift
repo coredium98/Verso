@@ -5,13 +5,16 @@ import AppKit
 final class PhotoMenu: NSObject, NSMenuItemValidation {
     private unowned let windowController: MainWindowController
     private let openWith: OpenWithMenu
+    private let albums: AlbumMenu
     /// macOS shows its services as long as this exists.
     private var sharing: NSSharingServicePicker?
-    private var text: AppText { windowController.model.text }
+    /// The menu bar exists before the window knows its language.
+    private var text: AppText { AppText(language: windowController.daemon.language) }
 
     init(windowController: MainWindowController) {
         self.windowController = windowController
         openWith = OpenWithMenu(windowController: windowController)
+        albums = AlbumMenu(windowController: windowController)
     }
 
     /// Every action, with its shortcut. The ones that do not apply are grey.
@@ -19,11 +22,13 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
         [
             item(.open), openWithItem(), item(.reveal),
             .separator(),
-            item(.addToAlbum), item(.removeFromAlbum), item(.sendToApplePhotos), item(.askFamily), item(.export),
+            addToAlbumItem(), item(.removeFromAlbum), item(.sendToApplePhotos), item(.export, "e", [.command, .shift]),
             .separator(),
-            item(.toggleFavorite), item(.rename), item(.move, "m", [.command, .shift]),
+            item(.askFamily), readAnswersItem(),
             .separator(),
-            item(.rotateLeft, "r", [.command, .shift]), item(.rotateRight, "r", [.command, .option]),
+            item(.toggleFavorite), item(.rename, "r", [.command, .control]), item(.move, "m", [.command, .shift]),
+            .separator(),
+            item(.rotateLeft, "r"), item(.rotateRight, "r", [.command, .option]),
             item(.crop, "k"), item(.restoreColors), item(.splitScan),
             .separator(),
             item(.tagFaces),
@@ -44,7 +49,7 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
         ]
         let menu = NSMenu()
         for (index, group) in groups.enumerated() {
-            var items = group.filter { windowController.canRun($0) }.map { item($0) }
+            var items = group.filter { windowController.canRun($0) }.map { $0 == .addToAlbum ? addToAlbumItem() : item($0) }
             if index == 0 { items.insert(openWithItem(), at: min(1, items.count)) }
             if index == 1, let share = shareItem() { items.insert(share, at: 0) }
             guard !items.isEmpty else { continue }
@@ -65,6 +70,21 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
         return item
     }
 
+    private func addToAlbumItem() -> NSMenuItem {
+        let item = NSMenuItem(title: text.addPhotosToAlbum, action: nil, keyEquivalent: "")
+        item.submenu = NSMenu(title: text.addPhotosToAlbum)
+        item.submenu?.delegate = albums
+        return item
+    }
+
+    private func readAnswersItem() -> NSMenuItem {
+        let item = NSMenuItem(title: text.readAnswers, action: #selector(readAnswers), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func readAnswers() { windowController.readAnswers() }
+
     private func openWithItem() -> NSMenuItem {
         let item = NSMenuItem(title: text.openPhotosWith, action: nil, keyEquivalent: "")
         item.submenu = NSMenu(title: text.openPhotosWith)
@@ -83,7 +103,10 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let action = item.representedObject as? PhotoAction else { return false }
+        // The answers say which photos they are about.
+        guard let action = item.representedObject as? PhotoAction else {
+            return windowController.takesCommands && windowController.model.screen != .noFolder
+        }
         if action == .open { item.title = windowController.browser.isLarge ? text.closePhoto : text.openPhoto }
         if action == .toggleFavorite {
             item.title = windowController.areFavorites ? text.removeFavorite : text.toggleFavorite
@@ -94,6 +117,49 @@ final class PhotoMenu: NSObject, NSMenuItemValidation {
     @objc private func run(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? PhotoAction else { return }
         windowController.run(action)
+    }
+}
+
+/// The albums that can take the chosen photos.
+@MainActor
+final class AlbumMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
+    /// A longer list is easier to read in its sheet, where it can be searched.
+    private static let most = 12
+
+    private unowned let windowController: MainWindowController
+
+    init(windowController: MainWindowController) {
+        self.windowController = windowController
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let text = windowController.model.text
+        let albums = windowController.model.albums.filter { $0.isSmart != true }
+        menu.removeAllItems()
+        menu.addItem(item(text.newAlbumWithSelection, #selector(makeAlbum)))
+        if !albums.isEmpty { menu.addItem(.separator()) }
+        for album in albums.prefix(Self.most) {
+            let choice = item(album.name, #selector(add))
+            choice.representedObject = album.ruleID
+            menu.addItem(choice)
+        }
+        if albums.count > Self.most { menu.addItem(item(text.otherAlbum, #selector(chooseAlbum))) }
+    }
+
+    private func item(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { windowController.canRun(.addToAlbum) }
+
+    @objc private func makeAlbum() { windowController.makeAlbum(withSelection: true) }
+    @objc private func chooseAlbum() { windowController.run(.addToAlbum) }
+
+    @objc private func add(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        windowController.addSelection(toAlbum: id)
     }
 }
 

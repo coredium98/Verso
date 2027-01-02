@@ -27,7 +27,7 @@ struct TidySheet: View {
 
     var body: some View {
         SheetFrame(
-            width: 520, confirm: confirm, cancel: tidy.isOffered ? text.notNow : nil, canConfirm: !choice.isEmpty,
+            width: 520, confirm: confirm, canConfirm: !choice.isEmpty,
             busy: isRunning ? text.renamingFiles : nil, text: text,
             action: {
                 isRunning = true
@@ -52,7 +52,7 @@ struct TidySheet: View {
     }
 
     private var title: String {
-        guard isAlone, !tidy.isOffered else { return text.tidyFolder(folder) }
+        guard isAlone else { return text.tidyFolder(folder) }
         if tidy.spaces != nil { return text.cleanSpaces(in: folder) }
         return tidy.capitals != nil ? text.capitalizeFolders(in: folder) : text.numberPhotos(in: folder)
     }

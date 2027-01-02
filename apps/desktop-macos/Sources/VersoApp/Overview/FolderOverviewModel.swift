@@ -46,6 +46,8 @@ final class FolderOverviewModel {
     /// An answer of the person is being written.
     private(set) var isWorking = false
     private(set) var isFindingFaces = false
+    /// The photos have no second copy on another disk.
+    private(set) var needsBackup = false
     /// The copies that are ready, while faded photos are restored.
     private(set) var restored: (done: Int, all: Int)?
 
@@ -145,7 +147,14 @@ final class FolderOverviewModel {
         await read()
     }
 
+    private func readBackup() async {
+        guard let answer = try? await daemon.folders.forward("getBackupStatus", payload: "{}"),
+              let backup = try? JSONDecoder().decode(BackupStatus.self, from: Data(answer.text.utf8)) else { return }
+        needsBackup = backup.folder == nil
+    }
+
     private func read() async {
+        await readBackup()
         guard let scope else { return }
         lastQuestion += 1
         let question = lastQuestion
@@ -224,6 +233,21 @@ final class FolderOverviewModel {
         guard !keys.isEmpty else { return }
         _ = try await daemon.photoIndex.dismissSuggestions(keys)
         await refresh()
+    }
+
+    /// The photos that still have the name of a camera get the one of their folder. One undo brings it back.
+    func replaceCameraNames() {
+        struct Request: Encodable, Sendable {
+            let ruleID: String
+            let relativeSubfolderPath: String?
+            let onlyCameraNames = true
+        }
+        guard let scope else { return }
+        let request = Request(ruleID: scope.ruleID, relativeSubfolderPath: scope.relativeSubfolderPath)
+        run { [self] in
+            try await daemon.change("executeNumberExisting", request)
+            await refresh()
+        }
     }
 
     // MARK: - People

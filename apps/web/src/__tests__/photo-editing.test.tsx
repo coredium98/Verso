@@ -149,11 +149,11 @@ describe("Editing photos", () => {
 
     for (const file of three) {
       const date = await screen.findByTestId("loupe-date-input");
+      date.focus();
       fireEvent.change(date, { target: { value: "juillet 1978" } });
-      await waitFor(() =>
-        expect((screen.getByTestId("loupe-apply-btn") as HTMLButtonElement).disabled).toBe(false),
-      );
-      fireEvent.click(screen.getByTestId("loupe-apply-next-btn"));
+      await screen.findAllByText("✓ Juillet 1978");
+      if (file !== three.at(-1)) fireEvent.click(screen.getByTestId("loupe-next-btn"));
+      else date.blur();
       await waitFor(async () =>
         expect((await archive.photo(file)).captureDateRaw).toMatch(/^1978:07/),
       );
@@ -201,7 +201,8 @@ describe("Editing photos", () => {
         onChangeIndex={() => {}}
         onRotatePhoto={() => {}}
         onOpenFaceTagModal={() => {}}
-        onApplyMetadata={async () => true}
+        // The photo refuses the text, which then stays with it.
+        onApplyMetadata={async () => false}
         onNativeQuickLook={() => {}}
         onClose={() => {}}
       />
@@ -218,7 +219,7 @@ describe("Editing photos", () => {
     // The text waits with its photo, until it is discarded.
     view.rerender(show({ ...a, caption: "Autre" }));
     expect(valueOf(story)).toBe("Au chalet");
-    fireEvent.click(screen.getByText(t.discardAction));
+    fireEvent.click(await screen.findByText(t.discardAction));
     expect(valueOf(story)).toBe("Autre");
   });
 });
@@ -253,36 +254,53 @@ describe("photos as files", () => {
     await openGrid();
     const click = (name: string, options = {}) => fireEvent.click(tile(name), options);
     const date = () => screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
-    const save = () => fireEvent.keyDown(date(), { key: "Enter", ctrlKey: true });
 
+    // Several photos wait for the button, which says how many they are.
     click("a.jpg");
+    click("b.jpg", { ctrlKey: true });
     fireEvent.change(date(), { target: { value: "1978" } });
-    click("b.jpg");
+    expect(screen.getByText(fill(t.applyDate, { count: 2 }))).toBeTruthy();
+    click("c.jpg");
     expect(date().value).toBe("");
-    expect(screen.getAllByRole("img", { name: t.unsavedTextLabel })).toHaveLength(1);
-    save();
-    expect(archive.asked).not.toContain("applyMetadataBatch");
+    expect(screen.getAllByRole("img", { name: t.unsavedTextLabel })).toHaveLength(2);
 
     // The window can close and open again.
     cleanup();
     await renderStudio("icons");
-    click("a.jpg");
-    expect(date().value).toBe("1978");
-
-    // One more photo keeps the text on the screen, then it waits for both.
-    click("b.jpg", { ctrlKey: true });
-    expect(date().value).toBe("1978");
-    click("c.jpg");
-    expect(date().value).toBe("");
+    expect(archive.asked).not.toContain("applyMetadataBatch");
     click("b.jpg");
     fireEvent.click(screen.getByText(t.unsavedGroupChooseAction));
     expect(date().value).toBe("1978");
-    save();
+    await screen.findByText("✓ 1978");
+    fireEvent.click(screen.getByTestId("studio-apply-btn"));
     await waitFor(() => expect(screen.queryByTestId("unsaved-note")).toBeNull());
     for (const file of ["1978/a.jpg", "1978/b.jpg"]) {
       expect((await archive.photo(file)).captureDateRaw).toMatch(/^1978/);
     }
     await untouched("1978/c.jpg");
+  });
+
+  it("saves one photo when the person leaves the field, and keeps what Verso cannot read", async () => {
+    const errors = await openGrid();
+    fireEvent.click(tile("a.jpg"));
+    const caption = screen.getByPlaceholderText<HTMLTextAreaElement>(t.studioCaptionPlaceholder);
+    caption.focus();
+    fireEvent.change(caption, { target: { value: "Au chalet" } });
+    expect(archive.asked).not.toContain("applyMetadataBatch");
+    caption.blur();
+    await onDisk("1978/a.jpg", { caption: "Au chalet" });
+    await waitFor(() => expect(caption.value).toBe(""));
+
+    fireEvent.click(tile("b.jpg"));
+    const date = screen.getByPlaceholderText<HTMLInputElement>(t.studioDateInputPlaceholder);
+    date.focus();
+    fireEvent.change(date, { target: { value: "la tempête" } });
+    await screen.findByText(t.studioDateInvalidHint);
+    date.blur();
+    expect(screen.getByTestId("unsaved-note")).toBeTruthy();
+    expect(date.value).toBe("la tempête");
+    await untouched("1978/b.jpg");
+    expect(errors).toEqual([]);
   });
 
   it("moves with the arrows and extends the selection with Shift", async () => {

@@ -189,9 +189,9 @@ struct OrganizeView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
-            Text(model.notice ?? "").lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity)
+            NoticeText(model: model)
         }
-        .font(.callout)
+        .textStyle(.callout)
         .padding(.horizontal, 16)
         .frame(height: 28)
         .background(.bar)

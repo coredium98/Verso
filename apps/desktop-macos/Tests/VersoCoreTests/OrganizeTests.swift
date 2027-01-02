@@ -12,7 +12,14 @@ struct OrganizeTests {
         archive.controller.selectTab(.organize)
         let organize = archive.controller.organize
         try await until { organize.folder != nil }
+        // The table takes the place of the spinner, also when the folders were known before the screen opened.
+        try await until { find(NSTableView.self, in: self.screen(of: archive)) != nil }
         return organize
+    }
+
+    private func screen(of archive: Archive) -> NSView? {
+        let content = archive.controller.window?.contentViewController?.children.first { $0 is MainContentController }
+        return (content as? MainContentController)?.organize.view
     }
 
     private func subfolder(_ organize: OrganizeModel, _ path: String) -> NamingRules.Subfolder? {
@@ -78,7 +85,10 @@ struct OrganizeTests {
         try await withArchive(["B/B-1.jpg", "B/old.jpg", "B/Deep/other.jpg", "top.jpg"]) { archive in
             let controller = archive.controller
             let organize = try await showOrganization(of: archive)
-            #expect(subfolder(organize, "B")?.unnumberedFileCount == 1)
+            let item = try #require(controller.model.folders.first)
+            #expect(!item.numbersNewPhotos && subfolder(organize, "B")?.unnumberedFileCount == 0)
+            controller.run(.numberNew, on: item)
+            try await until { subfolder(organize, "B")?.unnumberedFileCount == 1 }
             controller.open(.unnumbered("B"))
             #expect(controller.model.screen == .photos && controller.canGoBack)
             try await until { archive.names == ["old.jpg"] }
@@ -129,7 +139,7 @@ struct OrganizeTests {
             let content = try #require(controller.window?.contentViewController?.children.first { $0 is MainContentController })
             #expect(content.presentedViewControllers?.count == 1)
             let organize = try await showOrganization(of: archive)
-            organize.createSubfolder("winter  1972")
+            organize.createSubfolder(" Winter 1972 ")
             try await until { organize.subfolder?.relativePath == "Winter 1972" }
             var isFolder: ObjCBool = false
             #expect(FileManager.default.fileExists(atPath: archive.path("Winter 1972"), isDirectory: &isFolder) && isFolder.boolValue)

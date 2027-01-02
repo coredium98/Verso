@@ -29,20 +29,22 @@ final class PhotoEditor {
 
     @ObservationIgnored private let photos: PhotoController
     @ObservationIgnored private let text: () -> AppText
-    @ObservationIgnored let say: (String) -> Void
+    @ObservationIgnored private let tell: (_ notice: String, _ canUndo: Bool) -> Void
     @ObservationIgnored let fail: (any Error) -> Void
 
     init(
         photos: PhotoController,
         text: @escaping () -> AppText,
-        say: @escaping (String) -> Void,
+        say: @escaping (_ notice: String, _ canUndo: Bool) -> Void,
         fail: @escaping (any Error) -> Void
     ) {
         self.photos = photos
         self.text = text
-        self.say = say
+        tell = say
         self.fail = fail
     }
+
+    func say(_ notice: String, canUndo: Bool = false) { tell(notice, canUndo) }
 
     @discardableResult
     func save(_ patch: MediaMetadataPatch, in paths: [String], notice: (AppText, Int) -> String) async -> Outcome {
@@ -134,7 +136,7 @@ final class PhotoEditor {
         let result = await edit()
         let text = text()
         if let failure = text.failure(of: result) { fail(PlainFailure(message: failure)) }
-        if result.updatedCount > 0 { say(notice(text, result.updatedCount)) }
+        if result.updatedCount > 0 { say(notice(text, result.updatedCount), canUndo: true) }
         return Outcome(
             updatedCount: result.updatedCount, isComplete: result.failedCount == 0 && result.firstError == nil
         )

@@ -25,6 +25,7 @@ const initialRuleFixture: FolderRuleDTO = {
   includeNestedSubfolders: true,
   knownPrefixes: [],
   directNextSequencePreview: "Collections-1",
+  photoCount: 0,
   discoveredSubfolders: [
     {
       relativePath: "ABC/Prints",

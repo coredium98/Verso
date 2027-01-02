@@ -114,7 +114,12 @@ struct BackupSettings: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if backup.hasCopies {
-                    Button(text.restore) { isRestoring = true }
+                    Menu(text.restore) {
+                        Button(text.restoreLost) { isRestoring = true }
+                        Button(text.restoreEverything) { Task { await model.restoreEverything() } }
+                        Button(text.restoreSettings) { Task { await model.restoreSettings() } }
+                    }
+                    .fixedSize()
                 }
                 Spacer()
                 if backup.completedAt != nil {
@@ -154,7 +159,7 @@ struct BackupSettings: View {
             DisclosureGroup {
                 ScrollView {
                     Text(notice.files.joined(separator: "\n"))
-                        .font(.callout)
+                        .textStyle(.callout)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
