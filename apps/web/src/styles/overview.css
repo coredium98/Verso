@@ -12,7 +12,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
 }
 
 .overview-scope-title {
@@ -23,7 +22,11 @@
 }
 
 .overview-drilldown-title {
+  min-width: 0;
   font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text-primary);
 }
 
@@ -207,7 +210,10 @@ button.overview-kpi-card:not(:disabled):hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+}
+
+.overview-section-header > h3 {
+  white-space: nowrap;
 }
 
 .overview-people-grid {

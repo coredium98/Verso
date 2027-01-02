@@ -4,6 +4,7 @@ use super::arrivals::DiskChange;
 use super::commands::{answer, parse, Answer};
 use super::model::Preferences;
 use super::{lock, AnswerSource, NewQuestionnaire, Problem, Replayed, RuleBook};
+use crate::copies::CopyKind;
 use crate::known_places::place_named;
 use crate::metadata::GPSCoordinate;
 use crate::metadata_engine::{FileOutcome, MetadataEdit};
@@ -72,6 +73,13 @@ struct FolderAccess {
 struct ApplePhoto {
     path: PathBuf,
     id: String,
+}
+
+#[derive(Deserialize)]
+struct NewCopies {
+    photo: PathBuf,
+    kind: CopyKind,
+    count: usize,
 }
 
 #[derive(Deserialize)]
@@ -149,10 +157,8 @@ impl RuleBook {
                 self.catch_up();
                 answer(())
             }
-            "keepNames" => parse(command, payload).and_then(|files: Vec<PathBuf>| {
-                self.keep_names(&files);
-                answer(())
-            }),
+            "copyPaths" => parse(command, payload)
+                .and_then(|r: NewCopies| answer(self.copy_paths(&r.photo, r.kind, r.count))),
             "lookAgain" => answer(milliseconds(self.look_again())),
             "finishChanges" => {
                 self.finish_changes();
@@ -225,7 +231,7 @@ impl RuleBook {
         self.read_favorites(&mut edits);
         for MetadataEdit { patch, .. } in &mut edits {
             if let Some(text) = patch.date_text.take() {
-                let date = TypedDate::read(&text, &language);
+                let date = TypedDate::typed(&text, &language);
                 let is_captioned = patch.caption.as_deref().is_some_and(|text| !text.trim().is_empty());
                 if let Some(note) = date.as_ref().and_then(TypedDate::note).filter(|_| !is_captioned) {
                     patch.added_captions.push(note.to_string());

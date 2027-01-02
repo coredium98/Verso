@@ -215,6 +215,9 @@ export function App() {
     if (activity.selectedID === recordID) activity.clear();
   };
 
+  const undoAt = snapshot?.steps.undoAt;
+  const isLatestStep = Boolean(undoAt && notice && Date.parse(undoAt) <= notice.shownAt);
+
   /** Shows what an undo or a redo did, whether it renamed photos or edited them. */
   const replay = async (
     command: "undoLatestAction" | "redoLatestAction",
@@ -341,7 +344,7 @@ export function App() {
         error={error}
         notice={notice}
         update={updates.showsBanner ? updates.result : null}
-        canUndo={Boolean(snapshot?.steps.undo)}
+        canUndo={isLatestStep}
         onDismissError={() => void dismissError()}
         onDismissNotice={() => setNotice(null)}
         onDismissUpdate={updates.skipVersion}
@@ -524,7 +527,11 @@ export function App() {
           launchAtLogin={snapshot.launchAtLoginEnabled}
           updateState={updates.result}
           checkingUpdate={updates.isChecking}
-          onChangeLanguage={(language) => void runCommand("setLanguage", { language })}
+          onChangeLanguage={(language) => {
+            // It would stay in the other language.
+            setNotice(null);
+            void runCommand("setLanguage", { language });
+          }}
           onChangePreferences={(change) => void runCommand("setPreferences", change)}
           onToggleShowMenuBarExtra={(visible) =>
             void runCommand("setShowMenuBarExtra", { visible })
@@ -541,6 +548,7 @@ export function App() {
         <IntroductionDialog
           introduction={introduction.shown}
           needsFolder={snapshot.rules.length === 0}
+          accentColor={snapshot.preferences.accentColor}
           t={t}
           onChooseFolder={addFolder}
           onClose={introduction.close}

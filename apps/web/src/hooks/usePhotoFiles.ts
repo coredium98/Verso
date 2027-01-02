@@ -51,14 +51,22 @@ export function usePhotoFiles({ rule, t, runCommand, onStatusNotice }: PhotoFile
     return next;
   };
 
-  const move = (filePaths: string[], relativePath: string) =>
-    run(
-      "movePhotos",
-      { ruleID: rule.id, filePaths, relativePath },
-      fill(t.movedPhotosNotice, { count: filePaths.length, folder: relativePath }),
-      filePaths,
-      "move",
-    );
+  const move = async (filePaths: string[], relativePath: string) => {
+    const next = await runCommand("movePhotos", { ruleID: rule.id, filePaths, relativePath });
+    if (!next || next.lastError) return null;
+    // Windows can write a path in both ways.
+    const plain = (path: string) => path.replaceAll("\\", "/");
+    const root = next.rules.find(({ id }) => id === rule.id)?.folderPath ?? "";
+    const target = [plain(root), relativePath].filter(Boolean).join("/");
+    // The photos that were already there did not move: an undo would revert an older action.
+    const moved = filePaths.filter((path) => plain(path).replace(/\/[^/]*$/, "") !== target);
+    if (moved.length === 0) onStatusNotice(t.alreadyInFolderNotice);
+    else {
+      const notice = fill(t.movedPhotosNotice, { count: moved.length, folder: relativePath });
+      onStatusNotice(notice, isLatestAction(next, moved, "move"));
+    }
+    return next;
+  };
 
   return {
     trash: (filePaths: string[]) =>

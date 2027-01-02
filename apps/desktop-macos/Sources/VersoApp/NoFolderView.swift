@@ -15,7 +15,7 @@ struct NoFolderView: View {
                 Text(model.text.welcomeNote).textStyle(.title3)
             } actions: {
                 Button(action: addFolder) { Text(model.text.chooseFolder).padding(.horizontal, 12) }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .controlSize(.extraLarge)
                     .keyboardShortcut(.defaultAction)
             }

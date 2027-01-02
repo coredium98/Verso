@@ -333,7 +333,7 @@ impl FolderRule {
                 (new_path, settings)
             })
             .collect();
-        for target in self.saved_inbox_routes.values_mut() {
+        for target in self.saved_inbox_routes.values_mut().filter(|target| !target.is_empty()) {
             *target = relative(target);
         }
         let choices = std::mem::take(&mut self.printed_dates).into_iter();

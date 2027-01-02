@@ -32,6 +32,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private(set) lazy var organize = makeOrganize()
     private(set) lazy var photoMenu = PhotoMenu(windowController: self)
     private var noticeEnd: Task<Void, Never>?
+    private var noticeDate = Date.distantPast
     /// The latest undo or redo.
     private var replaying: Task<Void, Never>?
     private lazy var toolbar = WindowToolbar(windowController: self)
@@ -104,7 +105,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             guard let self else { return }
             inspector.editor.say(model.text.yearsTaken(count))
         }
-        stopObserving = [library.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel, years.cancel]
+        let steps = daemon.stepChanges.add { [weak self] in self?.forgetOldUndo() }
+        stopObserving = [steps.cancel, library.cancel, drafts.cancel, progress.cancel, states.cancel, photos.cancel, years.cancel]
         VoiceStoryController.shared.onTranscriptUpdate = { [weak self] in self?.inspector.recorder.hear($0) }
         Task { await readLibrary() }
     }
@@ -193,7 +195,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // A long text scrolls. It never makes the window larger.
         panel.sizingOptions = []
         let details = NSSplitViewItem(inspectorWithViewController: panel)
-        details.minimumThickness = 280
+        details.minimumThickness = Self.leastInspectorWidth
         details.maximumThickness = 420
         details.canCollapse = true
         inspectorItem = details
@@ -248,6 +250,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         if isFirst { reopen() }
         refresh(from: before)
         if isFirst, introducesItself { introduce() }
+        // The next problem can come from somewhere else, such as the panel of the Organization.
+        if library.lastError == nil { lastCommand = nil }
         guard library.lastError != shownProblem else { return }
         shownProblem = library.lastError
         if let problem = library.lastError {
@@ -359,10 +363,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         toolbar.update(window?.toolbar)
     }
 
+    /// Larger texts need more room.
+    private static var leastInspectorWidth: CGFloat { TextSize.shared.scale == .large ? 330 : 280 }
+
     /// What just happened, below the photos. VoiceOver says it too.
     func show(_ notice: String, canUndo: Bool = false) {
         noticeEnd?.cancel()
         model.undoNotice = nil
+        noticeDate = .now
         if canUndo { model.undoNotice = { [weak self] in self?.undo() } }
         model.notice = notice
         if let window {
@@ -375,6 +383,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             try? await Task.sleep(for: .seconds(canUndo ? 20 : 8))
             if !Task.isCancelled { self?.model.notice = nil }
         }
+    }
+
+    /// The button of a notice only undoes what the notice says: a later action takes it away.
+    private func forgetOldUndo() {
+        guard model.undoNotice != nil else { return }
+        let form = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let latest = daemon.steps.undoAt.flatMap { try? Date($0, strategy: form) }
+        if latest.map({ $0 > noticeDate }) != false { model.undoNotice = nil }
     }
 
     /// When an access is missing, the alert also offers to change it.
@@ -584,7 +600,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func showState() {
         model.isWatchingPaused = daemon.folders.state.isGloballyPaused
         model.analysis = daemon.photoIndex.progress
-        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) { content?.photos.showTexts() }
+        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) {
+            content?.photos.showTexts()
+            if window != nil { inspectorItem?.minimumThickness = Self.leastInspectorWidth }
+        }
         let text = AppText(language: daemon.language)
         if model.text != text {
             model.text = text

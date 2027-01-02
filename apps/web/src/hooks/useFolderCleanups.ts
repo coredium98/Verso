@@ -10,7 +10,7 @@ import type {
   WhitespaceIssueKind,
 } from "../types/domain";
 import { latestBatch } from "../utils/activity";
-import type { StatusNotice } from "./useAppSnapshot";
+import type { NewNotice } from "./useAppSnapshot";
 
 interface CleanupPreviews {
   trimSpaces: WhitespaceCleanupPreviewDTO;
@@ -58,7 +58,7 @@ interface FolderCleanupOptions {
   t: TranslationCatalog;
   snapshot: AppSnapshot | null;
   applySnapshot: (next: AppSnapshot) => void;
-  onNotice: (notice: StatusNotice) => void;
+  onNotice: (notice: NewNotice) => void;
   onError: (error: unknown) => void;
 }
 

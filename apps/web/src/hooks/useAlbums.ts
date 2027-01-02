@@ -19,9 +19,12 @@ export function useAlbums({ albums, t, runCommand, onStatusNotice }: AlbumsOptio
 
   return {
     add: async (albumID: string, filePaths: string[]) => {
-      const name = albums.find((album) => album.id === albumID)?.name ?? "";
+      const before = albums.find((album) => album.id === albumID);
       const next = await runCommand("addPhotosToAlbum", { albumID, filePaths });
-      say(next, added(filePaths.length, name));
+      const after = next?.albums.find((album) => album.id === albumID);
+      const count = (after?.photoCount ?? 0) - (before?.photoCount ?? 0);
+      const name = before?.name ?? "";
+      say(next, count > 0 ? added(count, name) : fill(t.alreadyInAlbumNotice, { album: name }));
     },
     create: async (name: string, filePaths: string[]) =>
       say(await runCommand("createAlbum", { name, filePaths }), added(filePaths.length, name)),
@@ -29,6 +32,12 @@ export function useAlbums({ albums, t, runCommand, onStatusNotice }: AlbumsOptio
       say(
         await runCommand("createAlbum", { name, search }),
         fill(t.smartAlbumCreatedNotice, { album: name }),
+      ),
+    /** The open smart album looks for something else from now on. */
+    updateSearch: async (album: AlbumDTO, search: AlbumSearchDTO) =>
+      say(
+        await runCommand("changeAlbumSearch", { albumID: album.id, search }),
+        fill(t.albumUpdatedNotice, { album: album.name }),
       ),
     remove: async (albumID: string, filePaths: string[]) => {
       const next = await runCommand("removePhotosFromAlbum", { albumID, filePaths });

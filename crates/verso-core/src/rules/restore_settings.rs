@@ -256,6 +256,10 @@ fn complete(rule: &mut FolderRule, place: &Place) -> bool {
         }
     }
     for (prefix, target) in &saved.saved_inbox_routes {
+        // The top of the saved folder is not the top of this one.
+        if target.is_empty() && !place.inside.is_empty() {
+            continue;
+        }
         let target = join(&place.inside, target);
         rule.saved_inbox_routes.entry(prefix.clone()).or_insert(target);
     }

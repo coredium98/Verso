@@ -26,10 +26,19 @@ function firstDrafts(preview: RootInboxPreviewDTO): Record<string, GroupDraft> {
     preview.groups.map((group) => [
       group.normalizedKeyword,
       {
-        mode: group.suggestedExistingSubfolder ? "moveToExisting" : "createAndMove",
+        mode: group.staysHere
+          ? "skip"
+          : group.suggestedExistingSubfolder
+            ? "moveToExisting"
+            : // The names of a camera say nothing: these photos stay until the person decides.
+              group.suggestedNewFolderName
+              ? "createAndMove"
+              : "skip",
         existingTarget: group.suggestedExistingSubfolder ?? preview.availableSubfolders[0] ?? "",
         newFolderName: group.suggestedNewFolderName,
-        rememberRoute: true,
+        rememberRoute:
+          group.staysHere === true ||
+          Boolean(group.suggestedExistingSubfolder || group.suggestedNewFolderName),
       },
     ]),
   );
@@ -61,6 +70,11 @@ export function InboxTriageDialog({
     return target ? sum + g.filenames.length : sum;
   }, 0);
 
+  const changesHabits = preview.groups.some((g) => {
+    const d = drafts[g.normalizedKeyword];
+    return d?.mode === "skip" && d.rememberRoute !== (g.staysHere ?? false);
+  });
+
   const handleApply = () => {
     const decisions: InboxRoutingDecisionDTO[] = preview.groups.map((g) => {
       const d = drafts[g.normalizedKeyword];
@@ -70,7 +84,7 @@ export function InboxTriageDialog({
           filenames: g.filenames,
           mode: "skip",
           targetSubfolder: "",
-          rememberRoute: false,
+          rememberRoute: d?.rememberRoute ?? false,
         };
       }
       return {
@@ -238,20 +252,18 @@ export function InboxTriageDialog({
                 )}
               </div>
 
-              {d.mode !== "skip" && (
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={d.rememberRoute}
-                    onChange={(e) =>
-                      updateDraft(g.normalizedKeyword, { rememberRoute: e.target.checked })
-                    }
-                  />
-                  <span className="form-row-hint" style={{ color: "var(--color-text-secondary)" }}>
-                    {t.inboxRememberRouteLabel}
-                  </span>
-                </label>
-              )}
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={d.rememberRoute}
+                  onChange={(e) =>
+                    updateDraft(g.normalizedKeyword, { rememberRoute: e.target.checked })
+                  }
+                />
+                <span className="form-row-hint" style={{ color: "var(--color-text-secondary)" }}>
+                  {d.mode === "skip" ? t.inboxRememberStayLabel : t.inboxRememberRouteLabel}
+                </span>
+              </label>
             </div>
           );
         })}
@@ -265,10 +277,12 @@ export function InboxTriageDialog({
           type="button"
           className="btn btn-primary"
           data-default-action
-          disabled={activeFileCount === 0}
+          disabled={activeFileCount === 0 && !changesHabits}
           onClick={handleApply}
         >
-          {t.inboxApplyButton} ({activeFileCount})
+          {activeFileCount === 0 && changesHabits
+            ? t.inboxSaveChoice
+            : `${t.inboxApplyButton} (${activeFileCount})`}
         </button>
       </div>
     </Dialog>

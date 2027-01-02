@@ -84,7 +84,7 @@ export function WorkbenchToolbar({
       </div>
 
       <div className="pane-toolbar-right">
-        <div className="glass-capsule" role="tablist" aria-label={t.viewTabsLabel}>
+        <div className="glass-capsule pane-views" role="tablist" aria-label={t.viewTabsLabel}>
           {tabs.map(({ id, icon, label }) => (
             <button
               key={id}

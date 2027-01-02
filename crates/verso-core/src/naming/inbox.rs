@@ -3,7 +3,7 @@
 use super::folders::normalize_folder_name;
 use super::series::{split_trailing_digits, SEPARATORS};
 use super::text::{name_key, sanitize_prefix, sort_naturally, split_extension, strip_prefix_ignoring_case};
-use super::MediaFilterMode;
+use super::{is_camera_name, MediaFilterMode};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use unicode_normalization::char::is_combining_mark;
@@ -24,8 +24,15 @@ pub struct InboxGroup {
     pub display_keyword: String,
     pub filenames: Vec<String>,
     pub suggested_existing_subfolder: Option<String>,
+    /// Empty for the names of a camera, which say nothing about the photos.
     pub suggested_new_folder_name: String,
+    /// The person leaves these photos at the top of the folder: nothing asks about them any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stays_here: bool,
 }
+
+/// The saved place of the photos that the person leaves at the top of the folder.
+pub const TOP_OF_FOLDER: &str = "";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InboxPlan {
@@ -128,13 +135,15 @@ impl<'a> Subfolders<'a> {
     }
 }
 
-/// `stays` tells the files that only the person moves.
+/// `stays` tells the files that only the person moves. With `only_saved`, a file moves by itself when
+/// the person asked for it, and not because its name looks like a folder.
 pub fn plan_inbox(
     filenames: &[String],
     subfolders: &[String],
     saved_routes: &BTreeMap<String, String>,
     ignored_prefixes: &[String],
     media_filter: MediaFilterMode,
+    only_saved: bool,
     stays: impl Fn(&str) -> bool,
 ) -> InboxPlan {
     let places = Subfolders::new(subfolders);
@@ -149,19 +158,23 @@ pub fn plan_inbox(
         if key.is_empty() {
             continue;
         }
-        let saved = saved_routes.get(&key).filter(|path| existing.contains(&name_key(path)));
+        let saved = saved_routes.get(&key);
+        let stays_here = saved.is_some_and(|path| path == TOP_OF_FOLDER);
+        let saved = saved.filter(|path| existing.contains(&name_key(path)));
+        let is_certain = saved.is_some() || !only_saved;
         let place = saved.cloned().or_else(|| places.certain(&key, name));
-        if let Some(path) = place.clone().filter(|_| !stays(name)) {
+        if let Some(path) = place.clone().filter(|_| is_certain && !stays_here && !stays(name)) {
             plan.routes.push((name.clone(), path));
         } else if let Some(group) = plan.groups.iter_mut().find(|g| g.normalized_keyword == key) {
             group.filenames.push(name.clone());
         } else {
             plan.groups.push(InboxGroup {
                 suggested_existing_subfolder: place.or_else(|| places.likely(&key)),
-                suggested_new_folder_name: normalize_folder_name(&display),
+                suggested_new_folder_name: if is_camera_name(name) || is_camera_name(&display) { String::new() } else { normalize_folder_name(&display) },
                 normalized_keyword: key,
                 display_keyword: display,
                 filenames: vec![name.clone()],
+                stays_here,
             });
         }
     }

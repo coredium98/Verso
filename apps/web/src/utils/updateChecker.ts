@@ -14,6 +14,20 @@ export interface UpdateCheckResult {
   errorMessage?: string;
 }
 
+/** What the answer of GitHub means for the version that runs. */
+export async function readRelease(
+  release: unknown,
+  currentVersion: string,
+): Promise<UpdateCheckResult> {
+  const newer = await versoBridge.invoke("readRelease", { current: currentVersion, release });
+  return {
+    status: newer ? "update_available" : "up_to_date",
+    currentVersion,
+    latestVersion: newer?.version ?? currentVersion,
+    releaseUrl: newer?.url ?? RELEASES_PAGE_URL,
+  };
+}
+
 export async function checkForVersoUpdate(
   currentVersion: string = APP_VERSION,
 ): Promise<UpdateCheckResult> {
@@ -41,14 +55,7 @@ export async function checkForVersoUpdate(
         errorMessage: `HTTP ${response.status}`,
       };
     }
-    const release: unknown = await response.json();
-    const newer = await versoBridge.invoke("readRelease", { current: currentVersion, release });
-    return {
-      status: newer ? "update_available" : "up_to_date",
-      currentVersion,
-      latestVersion: newer?.version ?? currentVersion,
-      releaseUrl: newer?.url ?? RELEASES_PAGE_URL,
-    };
+    return await readRelease(await response.json(), currentVersion);
   } catch (err: unknown) {
     return {
       status: "error",

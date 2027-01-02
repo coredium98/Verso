@@ -31,7 +31,12 @@ export function AppNotices({
     return (
       <div className="error-toast" role="alert">
         <span>{error}</span>
-        <button type="button" className="btn btn-ghost" onClick={onDismissError}>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          aria-label={t.closeAction}
+          onClick={onDismissError}
+        >
           ✕
         </button>
       </div>
@@ -51,7 +56,12 @@ export function AppNotices({
               {t.undoRenameAction}
             </button>
           )}
-          <button type="button" className="btn btn-quiet" onClick={onDismissNotice}>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            aria-label={t.closeAction}
+            onClick={onDismissNotice}
+          >
             ✕
           </button>
         </div>

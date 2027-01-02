@@ -571,6 +571,24 @@ describe("photos as files", () => {
     expect(await archive.names()).toEqual(three.slice(0, 2));
   });
 
+  it("changes what a smart album looks for, and only when the person says so", async () => {
+    await open(three);
+    await archive.write("1978/a.jpg", { favorite: true });
+    const search = { text: "", tokens: [], filter: "favorites" as const };
+    await archive.call("createAlbum", { name: "Étoiles", search });
+    const { albums } = await archive.call("getSnapshot", {});
+    await renderStudio("icons", { album: albums[0] });
+    expect(screen.queryByRole("button", { name: t.updateAlbumAction })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${t.studioFilterMissingDate}`) }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: t.updateAlbumAction }));
+    await waitFor(async () => {
+      const after = await archive.call("getSnapshot", {});
+      expect(after.albums[0].search?.filter).toBe("missingDate");
+    });
+  });
+
   it("opens a smart album with its search, and saves a search as a smart album", async () => {
     await open(three.slice(0, 2));
     await archive.write("1978/a.jpg", { rating: 5 });
@@ -648,6 +666,39 @@ describe("photos as files", () => {
 
     act(() => draft.clear());
     expect(result.current.told.choices).toBeNull();
+  });
+
+  it("leaves out the photos that another filter hides, and keeps the circle for one more", async () => {
+    await open(three);
+    await archive.write("1978/b.jpg", { favorite: true });
+    await renderStudio("icons");
+    fireEvent.click(screen.getByRole("button", { name: t.studioSelectAll }));
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${t.studioFilterFavorites}`) }),
+    );
+    await waitFor(() => expect(screen.queryByAltText("a.jpg")).toBeNull());
+    fireEvent.keyDown(window, { key: "4" });
+    await waitFor(async () => expect((await archive.photo("1978/b.jpg")).rating).toBe(4));
+    expect((await archive.photo("1978/a.jpg")).rating ?? 0).toBe(0);
+
+    // An empty filter says so, and shows everything again.
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${t.studioFilterFavorites}`) }),
+    );
+    await screen.findByText(t.studioNothingInFilter);
+    fireEvent.click(screen.getByRole("button", { name: t.studioShowAllPhotos }));
+    const shownTile = async (name: string) => {
+      await screen.findByAltText(name);
+      return tile(name);
+    };
+    const circle = async (name: string) =>
+      (await shownTile(name)).getElementsByClassName("studio-tile-check")[0];
+    fireEvent.click(await shownTile("a.jpg"));
+    fireEvent.click(await circle("c.jpg"));
+    expect((await shownTile("a.jpg")).className).toContain("is-selected");
+    expect((await shownTile("c.jpg")).className).toContain("is-selected");
+    fireEvent.click(await circle("a.jpg"));
+    expect((await shownTile("a.jpg")).className).not.toContain("is-selected");
   });
 
   it("sorts by date, with the photos without a date at the end", async () => {

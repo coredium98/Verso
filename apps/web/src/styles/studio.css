@@ -24,25 +24,12 @@
 .studio-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: nowrap;
+  gap: 8px;
   min-width: 0;
 }
 
-.studio-toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-}
-
-.studio-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+.studio-toolbar .finder-path-bar {
+  max-width: 45%;
 }
 
 .studio-compact-btn {
@@ -447,8 +434,21 @@
 .studio-filter-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* The list takes the place of the filters, which stay there to be measured. */
+.photo-filters {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 96px;
+}
+
+.photo-filters .select-field {
+  position: absolute;
+  inset: 0 auto 0 0;
+  margin: auto 0;
+  max-width: 100%;
 }
 
 .studio-filter-pill {
@@ -759,7 +759,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-left: auto;
+  min-width: 0;
+}
+
+.studio-view-options .select-field {
+  min-width: 0;
 }
 
 .studio-size-slider {

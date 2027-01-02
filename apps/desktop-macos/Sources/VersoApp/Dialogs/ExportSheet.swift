@@ -6,6 +6,8 @@ struct ExportSheet: View {
     private static let sizes = [0, 3840, 2048]
 
     let paths: [String]
+    /// Why some of the chosen files are not copied.
+    var leftOut: String?
     let exports: ExportController
     let text: AppText
     /// The second value is true when the person stopped it.
@@ -23,10 +25,10 @@ struct ExportSheet: View {
             Form {
                 Section {
                     Picker(text.format, selection: $format) {
-                        ForEach(PhotoExportOptions.Format.allCases, id: \.self) { Text(text.title($0)) }
+                        ForEach(PhotoExportOptions.Format.allCases, id: \.self) { Text(text.title($0)).inMenu() }
                     }
                     Picker(text.largestSize, selection: $longestSide) {
-                        ForEach(Self.sizes, id: \.self) { Text(text.exportSize($0 == 0 ? nil : $0)) }
+                        ForEach(Self.sizes, id: \.self) { Text(text.exportSize($0 == 0 ? nil : $0)).inMenu() }
                     }
                     .disabled(format == .original)
                     Toggle(isOn: $datesFiles) {
@@ -34,7 +36,7 @@ struct ExportSheet: View {
                         Text(text.dateFilesNote)
                     }
                 } header: {
-                    SheetTitle(title: text.exportTitle(paths.count), note: text.exportNote)
+                    SheetTitle(title: text.exportTitle(paths.count), note: [leftOut, text.exportNote].compactMap { $0 }.joined(separator: " "))
                 }
             }
             .formStyle(.grouped)

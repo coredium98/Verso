@@ -1,0 +1,32 @@
+{
+  "assets": [
+    {
+      "browser_download_url": "https://github.com/coredium98/Verso/releases/download/v1.62.0/SHA256SUMS-macos.txt",
+      "name": "SHA256SUMS-macos.txt"
+    },
+    {
+      "browser_download_url": "https://github.com/coredium98/Verso/releases/download/v1.62.0/SHA256SUMS-windows.txt",
+      "name": "SHA256SUMS-windows.txt"
+    },
+    {
+      "browser_download_url": "https://github.com/coredium98/Verso/releases/download/v1.62.0/Verso-macOS-arm64.dmg",
+      "name": "Verso-macOS-arm64.dmg"
+    },
+    {
+      "browser_download_url": "https://github.com/coredium98/Verso/releases/download/v1.62.0/Verso-macOS-arm64.zip",
+      "name": "Verso-macOS-arm64.zip"
+    },
+    {
+      "browser_download_url": "https://github.com/coredium98/Verso/releases/download/v1.62.0/Verso-Windows-x64-setup.exe",
+      "name": "Verso-Windows-x64-setup.exe"
+    },
+    {
+      "browser_download_url": "https://github.com/coredium98/Verso/releases/download/v1.62.0/Verso-Windows-x64.msi",
+      "name": "Verso-Windows-x64.msi"
+    }
+  ],
+  "draft": false,
+  "html_url": "https://github.com/coredium98/Verso/releases/tag/v1.62.0",
+  "prerelease": false,
+  "tag_name": "v1.62.0"
+}

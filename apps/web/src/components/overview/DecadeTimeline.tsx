@@ -1,3 +1,4 @@
+import { fill } from "../../i18n/fill";
 import type { TranslationCatalog } from "../../i18n/types";
 import type { FolderSummaryDTO } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
@@ -34,7 +35,7 @@ export function DecadeTimeline({ decades, t, onOpen }: DecadeTimelineProps) {
               <div className="overview-decade-bar-wrap">
                 <div className="overview-decade-bar" style={{ height: `${height}%` }} />
               </div>
-              <span className="overview-decade-label">{decade}s</span>
+              <span className="overview-decade-label">{fill(t.decadeLabel, { year: decade })}</span>
             </button>
           );
         })}

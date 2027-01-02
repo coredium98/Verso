@@ -29,9 +29,9 @@ struct BookSheet: View {
     let close: () -> Void
     @State private var title: String
     @State private var subtitle: String
-    @State private var layout = Layout.onePerPage
-    @State private var style = Style.appleWhite
-    @State private var isSorted = true
+    @AppStorage("BookLayout") private var layout = Layout.onePerPage
+    @AppStorage("BookStyle") private var style = Style.appleWhite
+    @AppStorage("BookIsSorted") private var isSorted = true
     @State private var isCreating = false
 
     init(
@@ -61,10 +61,10 @@ struct BookSheet: View {
                 }
                 Section {
                     Picker(text.bookLayout, selection: $layout) {
-                        ForEach(Layout.allCases, id: \.self) { Text(title(of: $0)) }
+                        ForEach(Layout.allCases, id: \.self) { Text(title(of: $0)).inMenu() }
                     }
                     Picker(text.bookStyle, selection: $style) {
-                        ForEach(Style.allCases, id: \.self) { Text(title(of: $0)) }
+                        ForEach(Style.allCases, id: \.self) { Text(title(of: $0)).inMenu() }
                     }
                     Toggle(text.bookSorted, isOn: $isSorted)
                 }

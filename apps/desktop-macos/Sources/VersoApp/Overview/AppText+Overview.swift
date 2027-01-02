@@ -45,6 +45,12 @@ extension AppText {
             ("# photo attend son dossier", "# photos attendent leur dossier")
         )
     }
+    func stayingCount(_ number: Int) -> String {
+        count(
+            number, ("# photo stays at the top of the folder", "# photos stay at the top of the folder"),
+            ("# photo reste en haut du dossier", "# photos restent en haut du dossier")
+        )
+    }
     var sortInbox: String { text("File Them…", "Les classer…") }
 
     // To do

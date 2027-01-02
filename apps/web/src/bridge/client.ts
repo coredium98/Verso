@@ -278,6 +278,7 @@ export type BridgeCommandMap = {
   findSharedDetails: { payload: { groups: string[][] }; result: SharedDetailsDTO[] };
   /** One answer for each text, and `null` for one that is no date. */
   readDates: { payload: { texts: string[] }; result: Array<TypedDateDTO | null> };
+  readUnclearDate: { payload: { text: string }; result: TypedDateDTO[] };
   getDrafts: { payload?: Record<string, never>; result: TypedDraftDTO[] };
   saveDraft: { payload: TypedDraftDTO; result: null };
   findKnownPlaces: { payload: { text: string }; result: PlaceSuggestionDTO[] };
@@ -291,6 +292,10 @@ export type BridgeCommandMap = {
   };
   createAlbum: {
     payload: { name: string; filePaths?: string[]; search?: AlbumSearchDTO };
+    result: AppSnapshot;
+  };
+  changeAlbumSearch: {
+    payload: { albumID: string; search: AlbumSearchDTO };
     result: AppSnapshot;
   };
   renameAlbum: { payload: { albumID: string; name: string }; result: AppSnapshot };

@@ -7,7 +7,7 @@ use super::problem::Problem;
 use super::RuleBook;
 use crate::naming::{
     is_hidden_or_temp, new_folder_name, same_name, suggest_ignored_prefix,
-    InboxGroup, RuleTargetMode,
+    InboxGroup, RuleTargetMode, TOP_OF_FOLDER,
 };
 use crate::safe_file::stays_inside;
 use crate::sidecar::{free_path, rename_photo};
@@ -104,7 +104,11 @@ impl RuleBook {
             let mut folders = BTreeSet::new();
             let mut batch = RenameBatch::new();
             for decision in decisions {
+                let key = &decision.normalized_keyword;
                 let Some(target) = decision.target() else {
+                    if decision.mode == InboxMode::Skip {
+                        routes.push((key.clone(), decision.remember_route.then(|| TOP_OF_FOLDER.to_string())));
+                    }
                     continue;
                 };
                 match move_to_subfolder(&mut batch, rule, &decision.filenames, &target) {
@@ -121,13 +125,25 @@ impl RuleBook {
                         }
                     }
                 }
-                if decision.remember_route && !decision.normalized_keyword.is_empty() {
-                    routes.push((decision.normalized_keyword.clone(), target));
-                }
+                routes.push((key.clone(), decision.remember_route.then_some(target)));
             }
             self.report_any(problem);
+            let saved = &rule.saved_inbox_routes;
+            // Photos that leave once the top of the folder do not stay there by habit any more.
+            let is_new = |(key, place): &(String, Option<String>)| match place {
+                Some(_) => !key.is_empty() && saved.get(key) != place.as_ref(),
+                None => saved.get(key).is_some_and(|saved| saved == TOP_OF_FOLDER),
+            };
+            routes.retain(is_new);
             if !routes.is_empty() {
-                self.update_rule(rule_id, |rule| rule.saved_inbox_routes.extend(routes));
+                self.update_rule(rule_id, |rule| {
+                    for (key, place) in routes {
+                        match place {
+                            Some(place) => rule.saved_inbox_routes.insert(key, place),
+                            None => rule.saved_inbox_routes.remove(&key),
+                        };
+                    }
+                });
             }
             self.sort_and_number_with(batch, folders.into_iter().collect());
         });

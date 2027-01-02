@@ -30,8 +30,8 @@ extension AppText {
     var noSubfolder: String { text("No Subfolders", "Aucun sous-dossier") }
     var noSubfolderNote: String {
         text(
-            "Each subfolder gives its name to its photos. Create one here or in the Finder.",
-            "Chaque sous-dossier donne son nom à ses photos. Créez-en un ici ou dans le Finder."
+            "Create one here or in the Finder.",
+            "Créez-en un ici ou dans le Finder."
         )
     }
     var noMatchNote: String { text("No subfolder matches.", "Aucun sous-dossier ne correspond.") }
@@ -98,6 +98,7 @@ extension AppText {
             text("The photos placed directly in this folder get its name.", "Les photos placées directement dans ce dossier prennent son nom.")
         }
     }
+    var namesKept: String { text("New photos keep their names.", "Les nouvelles photos gardent leurs noms.") }
     var separator: String { text("Before the number", "Avant le numéro") }
     /// An example says more than the name of the sign.
     func separatorName(_ separator: String) -> String { "\(text("Name", "Nom"))\(separator)1" }
@@ -123,8 +124,8 @@ extension AppText {
     var noActivity: String { text("Nothing Renamed Yet", "Rien n’a encore été renommé") }
     var noActivityNote: String {
         text(
-            "Place photos in a folder of Verso: their new names appear here.",
-            "Placez des photos dans un dossier de Verso : leurs nouveaux noms apparaissent ici."
+            "The photos that change name appear here.",
+            "Les photos qui changent de nom apparaissent ici."
         )
     }
     var clearList: String { text("Clear List", "Vider la liste") }

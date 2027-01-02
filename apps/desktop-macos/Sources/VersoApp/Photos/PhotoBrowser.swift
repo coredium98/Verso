@@ -165,6 +165,8 @@ final class PhotoBrowser {
     var needsPermission: Bool { folder?.needsPermission == true }
     /// The photos at the top of a folder that has subfolders.
     var inboxCount: Int { canMovePhotos ? folder?.rootInboxCount ?? 0 : 0 }
+    /// Those that the person leaves there. Nothing asks about them, but they can still go elsewhere.
+    var stayingCount: Int { canMovePhotos ? folder?.rootStayingCount ?? 0 : 0 }
     /// Only the photos of a folder that has subfolders can go somewhere else in it.
     var canMovePhotos: Bool { folder?.targetMode == WatchedFolders.TargetMode.subfolders.rawValue }
     /// A smart album chooses its photos itself.
@@ -433,6 +435,16 @@ final class PhotoBrowser {
         searchChanged()
     }
 
+    /// The person looks for something else than the open smart album.
+    var isOtherSearch: Bool { album?.search.map { $0 != search } ?? false }
+
+    /// Looks again for what the open smart album looks for.
+    func restoreSearch() {
+        guard let saved = album?.search, saved != search else { return }
+        search = saved
+        searchChanged()
+    }
+
     func clearSearch() {
         guard search.isActive else { return }
         search = PhotoSearch()
@@ -497,6 +509,16 @@ final class PhotoBrowser {
         guard let request = request(for: search) else { return [] }
         let view: PhotoView? = try? await daemon.folders.ask("viewPhotos", request)
         return view?.suggestions ?? []
+    }
+
+    /// The open smart album looks for this from now on.
+    func updateAlbum() async {
+        struct Change: Encodable, Sendable {
+            let albumID: String
+            let search: PhotoSearch
+        }
+        guard let source, isOtherSearch, search.isActive else { return }
+        await daemon.folders.change("changeAlbumSearch", Change(albumID: source.ruleID, search: search))
     }
 
     func saveSearch(as name: String) async {

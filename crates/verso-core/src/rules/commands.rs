@@ -174,6 +174,11 @@ struct FacesRequest {
 }
 
 #[derive(Deserialize)]
+struct UnclearDate {
+    text: String,
+}
+
+#[derive(Deserialize)]
 struct TextsRequest {
     texts: Vec<String>,
 }
@@ -292,6 +297,13 @@ struct NewAlbum {
 struct AlbumRequest {
     #[serde(rename = "albumID")]
     id: String,
+}
+
+#[derive(Deserialize)]
+struct AlbumSearch {
+    #[serde(rename = "albumID")]
+    id: String,
+    search: Value,
 }
 
 #[derive(Deserialize)]
@@ -467,8 +479,10 @@ impl RuleBook {
             }),
             "readDates" => parse(command, payload).and_then(|r: TextsRequest| {
                 let language = self.language();
-                answer(r.texts.iter().map(|text| TypedDate::read(text, &language)).collect::<Vec<_>>())
+                answer(r.texts.iter().map(|text| TypedDate::typed(text, &language)).collect::<Vec<_>>())
             }),
+            "readUnclearDate" => parse(command, payload)
+                .and_then(|r: UnclearDate| answer(TypedDate::readings(&r.text, &self.language()))),
             "reviewAnswers" => parse(command, payload)
                 .and_then(|r: ReviewedAnswers| answer(r.effects(&self.language()))),
             "frameCrop" => parse(command, payload)
@@ -530,6 +544,7 @@ impl RuleBook {
                 self.update(|state| state.change_years(|state| r.save(&mut state.death_years)));
             }),
             "createAlbum" => run!(|r: NewAlbum| self.create_album(&r.name, r.file_paths, r.search)),
+            "changeAlbumSearch" => run!(|r: AlbumSearch| self.change_album_search(&r.id, r.search)),
             "renameAlbum" => run!(|r: AlbumName| self.rename_album(&r.id, &r.name)),
             "removeAlbum" => run!(|r: AlbumRequest| self.remove_album(&r.id)),
             "addPhotosToAlbum" => run!(|r: AlbumPhotos| self.add_to_album(&r.id, r.photos)),
@@ -634,7 +649,7 @@ impl RuleBook {
         self.library.index.known_metadata(&folders)
     }
 
-    pub(super) fn language(&self) -> String {
+    pub fn language(&self) -> String {
         self.read(|state| state.ui_language.clone())
     }
 
@@ -761,7 +776,17 @@ impl RuleBook {
             Some(_) => self.current_files(&request.rule_id, ""),
             None => Vec::new(),
         };
+        // Only the photos that come from now on get a number.
+        let starts = request.is_enabled == Some(true);
+        let rule = self.rule(&request.rule_id).filter(|rule| starts && !rule.is_enabled);
+        let folders = rule.map_or_else(Vec::new, |rule| {
+            let folders = self.folders_of(&rule, None).into_iter().chain([String::new()]);
+            folders.map(|folder| (self.current_files(&rule.id, &folder), folder)).collect()
+        });
         self.update_rule(&request.rule_id, |rule| {
+            for (names, folder) in folders {
+                rule.protect(&folder, names);
+            }
             fn set<T>(field: &mut T, value: Option<T>) {
                 if let Some(value) = value {
                     *field = value;

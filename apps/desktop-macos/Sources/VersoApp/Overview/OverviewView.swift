@@ -60,7 +60,7 @@ struct OverviewView: View {
             DatesSection(summary: summary, text: text, open: actions.open)
             PlacesSection(places: summary.places, text: text, open: actions.open)
             if !summary.map.isEmpty {
-                Section(text.map) {
+                Section(title: text.map) {
                     PlacesMap(spots: summary.map, text: text, open: actions.open)
                         // Another folder has other places.
                         .id(summary.map.map(\.id))
@@ -108,7 +108,7 @@ private struct FiguresSection<Tool: View>: View {
         } header: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(text.figures)
+                    SectionTitle(text.figures)
                     Text(extent).textStyle(.callout).fontWeight(.regular).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -176,7 +176,7 @@ private struct PeopleSection: View {
             }
         } header: {
             HStack {
-                Text(text.people)
+                SectionTitle(text.people)
                 Spacer()
                 if overview.isFindingFaces {
                     ProgressView().controlSize(.small).accessibilityLabel(text.lookingForFaces)
@@ -237,7 +237,7 @@ private struct DatesSection: View {
             }
         } header: {
             HStack {
-                Text(text.dates)
+                SectionTitle(text.dates)
                 Spacer()
                 if summary.decades.count > 1 {
                     Picker(text.dates, selection: Binding { isByDecade } set: { showsDecades = $0 }) {
@@ -341,7 +341,7 @@ private struct PlacesSection: View {
     private static let most = 6
 
     var body: some View {
-        Section(text.places) {
+        Section(title: text.places) {
             if places.isEmpty { Text(text.noPlacesYet).foregroundStyle(.secondary) }
             ForEach(showsAll ? places : Array(places.prefix(Self.most))) { place in
                 Button { open(.place(place.place)) } label: {
@@ -393,7 +393,7 @@ private struct DuplicatesSection: View {
                 }
             } header: {
                 HStack {
-                    Text(text.duplicates)
+                    SectionTitle(text.duplicates)
                     Spacer()
                     if groups.count > 1 {
                         Button(text.mergeAll(groups.count)) { overview.sheet = .duplicates(groups) }

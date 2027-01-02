@@ -140,14 +140,14 @@ struct LifeYearsRow: View {
         let proposed = person.birthYear == nil ? births : []
         VStack(alignment: .leading, spacing: 4) {
             Text(person.name)
-            HStack {
+            HStack(alignment: .top) {
                 YearField(
                     known: person.birthYear, years: Self.oldestBirth...max(person.deathYear ?? thisYear, Self.oldestBirth),
-                    prompt: text.birth, label: text.birthYear(of: person.name)
+                    prompt: text.birth, label: text.birthYear(of: person.name), refusal: text.writeYear
                 ) { save("setBirthYear", person.name, $0) }
                 YearField(
                     known: person.deathYear, years: min(person.birthYear ?? Self.oldestBirth, thisYear)...thisYear,
-                    prompt: text.death, label: text.deathYear(of: person.name)
+                    prompt: text.death, label: text.deathYear(of: person.name), refusal: text.writeYear
                 ) { save("setDeathYear", person.name, $0) }
             }
             if let contact = person.birthContact {
@@ -168,12 +168,24 @@ private struct YearField: View {
     let years: ClosedRange<Int>
     let prompt: String
     let label: String
+    let refusal: (ClosedRange<Int>) -> String
     let save: (Int?) -> Void
     @State private var typed: String?
+    @State private var isRefused = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField(label, text: Binding { typed ?? before } set: { typed = $0 }, prompt: Text(prompt))
+        VStack(alignment: .leading, spacing: 2) {
+            field
+            // The text stays, with what Verso expects.
+            if isRefused {
+                Text(refusal(years)).textStyle(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var field: some View {
+        TextField(label, text: Binding { typed ?? before } set: { (typed, isRefused) = ($0, false) }, prompt: Text(prompt))
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .monospacedDigit()
@@ -181,17 +193,18 @@ private struct YearField: View {
             .help(label)
             .onSubmit(commit)
             .onChange(of: isFocused) { if !isFocused { commit() } }
-            .onChange(of: known) { typed = nil }
+            .onChange(of: known) { (typed, isRefused) = (nil, false) }
     }
 
     private var before: String { known.map(String.init) ?? "" }
 
     private func commit() {
         guard let year = typed?.trimmingCharacters(in: .whitespaces) else { return }
+        let number = year.count == 4 ? Int(year).flatMap { years.contains($0) ? $0 : nil } : nil
+        isRefused = !year.isEmpty && year != before && number == nil
+        guard !isRefused else { return }
         typed = nil
-        guard year != before else { return }
-        if year.isEmpty { return save(nil) }
-        if year.count == 4, let year = Int(year), years.contains(year) { save(year) }
+        if year != before { save(number) }
     }
 }
 

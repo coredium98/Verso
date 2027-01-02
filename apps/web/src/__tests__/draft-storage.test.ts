@@ -94,3 +94,15 @@ it("gives to the core the texts that an earlier version kept in the page", async
   expect(await kept()).toHaveLength(1);
   expect(window.localStorage.getItem("verso.photoDrafts")).toBeNull();
 });
+
+it("leaves a text with its group when one photo of it is clicked", async () => {
+  const paths = await archive.pathsOf(["Lac/a.jpg", "Lac/b.jpg"]);
+  const folder = { ruleID: archive.ruleID, includeMetadata: true };
+  const items = await archive.call("listFolderMedia", folder);
+  const form = renderHook((props: Parameters<typeof usePhotoDraft>) => usePhotoDraft(...props), {
+    initialProps: ["fr", paths, items],
+  });
+  act(() => form.result.current.setCaption("Chez grand-papa"));
+  form.rerender(["fr", [paths[0]], items]);
+  expect([typedFor([paths[0]]), typedFor(paths)]).toEqual([{}, { caption: "Chez grand-papa" }]);
+});

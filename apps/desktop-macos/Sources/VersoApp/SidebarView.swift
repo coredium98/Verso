@@ -8,13 +8,13 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: selection) {
-            Section(model.isEmpty ? "" : model.text.folders) {
+            Section(title: model.isEmpty ? "" : model.text.folders) {
                 ForEach(model.folders) { folder in
                     FolderRow(folder: folder, model: model, actions: actions)
                 }
             }
             if !model.albums.isEmpty {
-                Section(model.text.albums) {
+                Section(title: model.text.albums) {
                     ForEach(model.albums) { album in
                         SidebarLabel(
                             item: album,
@@ -148,6 +148,7 @@ struct NameInPlace: View {
     /// Nothing when the person gives up.
     let finish: (String?) -> Void
     @State private var name = ""
+    @State private var isFinished = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -156,11 +157,20 @@ struct NameInPlace: View {
             .focused($isFocused)
             .onAppear {
                 name = current
-                isFocused = true
+                // Once the field is in the window: before, the keys go to another field.
+                Task { isFocused = true }
             }
-            .onSubmit { finish(name) }
-            .onExitCommand { finish(nil) }
-            .onChange(of: isFocused) { if !isFocused { finish(name) } }
+            .onSubmit { end(name) }
+            .onExitCommand { end(nil) }
+            .onChange(of: isFocused) { if !isFocused { end(name) } }
+            // A click on another photo can take the field away before it loses the keys.
+            .onDisappear { end(name) }
+    }
+
+    private func end(_ name: String?) {
+        guard !isFinished else { return }
+        isFinished = true
+        finish(name)
     }
 }
 

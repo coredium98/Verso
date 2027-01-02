@@ -4,6 +4,7 @@ import { App } from "../App";
 import { IntroductionDialog } from "../components/IntroductionDialog";
 import { SfIcon, type SfIconName } from "../components/SfIcons";
 import { getCatalog } from "../i18n";
+import type { AccentColor } from "../types/domain";
 import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("en");
@@ -57,6 +58,7 @@ describe("the welcome and the news", () => {
       <IntroductionDialog
         introduction={introduction}
         needsFolder
+        accentColor="system"
         t={t}
         onChooseFolder={() => done.push("folder")}
         onClose={() => done.push("close")}
@@ -87,5 +89,31 @@ describe("the welcome and the news", () => {
     click(t.introductionDone);
     await waitFor(() => expect(archive.asked).toContain("introductionSeen"));
     expect(screen.queryByRole("dialog", { name: t.introductionNews })).toBeNull();
+  });
+
+  it("shows the logo in the color that the person chose", async () => {
+    await open();
+    const introduction = await read("news");
+    const logoIn = (accentColor: AccentColor) => {
+      const { container, unmount } = render(
+        <IntroductionDialog
+          introduction={introduction}
+          needsFolder={false}
+          accentColor={accentColor}
+          t={t}
+          onChooseFolder={() => undefined}
+          onClose={() => undefined}
+        />,
+      );
+      const source = container.ownerDocument
+        .querySelector(".introduction img")
+        ?.getAttribute("src");
+      unmount();
+      return source;
+    };
+    const colors = ["blue", "purple", "red", "orange", "yellow", "green", "graphite"] as const;
+    for (const color of colors) expect(logoIn(color)).toContain(`${color}-144`);
+    expect(logoIn("pink")).toContain("128x128@2x");
+    expect(logoIn("system")).toBe(logoIn("pink"));
   });
 });

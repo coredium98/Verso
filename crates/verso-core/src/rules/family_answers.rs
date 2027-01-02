@@ -89,7 +89,7 @@ impl ReviewedPhoto {
     fn effect(self, language: &str) -> AnswerEffect {
         let Self { photo, faces, draft } = self;
         let (when, place, story) = (draft.when.trim(), draft.place.trim(), draft.story.trim());
-        let date = TypedDate::read(when, language);
+        let date = TypedDate::typed(when, language);
         let caption = photo.caption.as_deref().unwrap_or_default();
         let mut added_captions = vec![story.to_string()];
         if date.is_none() && !when.is_empty() {

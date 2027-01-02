@@ -88,11 +88,14 @@ extension AppText {
 
     // Search
     var search: String { text("Search", "Rechercher") }
+    var moreActions: String { text("More actions", "Plus d’actions") }
     var searchIn: String { text("Search:", "Rechercher :") }
     func removeFromSearch(_ name: String) -> String {
         text("Remove “\(name)” from the search", "Retirer « \(name) » de la recherche")
     }
     var saveSearch: String { text("Create a Smart Album…", "Créer un album intelligent…") }
+    var restoreSearch: String { text("Show the Album Again", "Revenir à l’album") }
+    var updateAlbum: String { text("Update Album", "Mettre à jour l’album") }
     var saveSearchTitle: String { text("New Smart Album", "Nouvel album intelligent") }
     var saveSearchNote: String {
         text(

@@ -13,6 +13,7 @@ export function undoStepLabel(step: ActionLabel | null, t: TranslationCatalog): 
     rotate: t.undoStepRotate,
     createAlbum: t.undoStepCreateAlbum,
     renameAlbum: t.undoStepRenameAlbum,
+    changeAlbumSearch: t.undoStepChangeAlbumSearch,
     removeAlbum: t.undoStepRemoveAlbum,
     addToAlbum: t.undoStepAddToAlbum,
     removeFromAlbum: t.undoStepRemoveFromAlbum,

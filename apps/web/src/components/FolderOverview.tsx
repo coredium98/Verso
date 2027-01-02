@@ -18,6 +18,8 @@ import type {
 } from "../types/domain";
 import { errorMessage } from "../utils/errors";
 import { partTitle, type FolderPart } from "../utils/folderSlice";
+import { isLocalPhoto } from "../utils/photoFields";
+import { ActionBar, type BarAction } from "./ActionBar";
 import type { FinderViewMode } from "./FinderViewSwitcher";
 import { OfflineGeoMap } from "./OfflineGeoMap";
 import { BarList } from "./overview/BarList";
@@ -25,7 +27,7 @@ import { DecadeTimeline } from "./overview/DecadeTimeline";
 import { DuplicateGroups } from "./overview/DuplicateGroups";
 import { FolderTodo } from "./overview/FolderTodo";
 import { PeoplePortraits } from "./overview/PeoplePortraits";
-import { SouvenirBookButton } from "./overview/SouvenirBookButton";
+import { SouvenirBook } from "./overview/SouvenirBook";
 import { StatCards } from "./overview/StatCards";
 import { VersoStudio } from "./VersoStudio";
 import { useScopedState } from "../hooks/useScopedState";
@@ -82,6 +84,7 @@ export function FolderOverview({
   const open = (slice: FolderSliceDTO) => setPart({ slice });
   const progress = useTodoProgress(scope);
   const [ownViewMode, setOwnViewMode] = useState<FinderViewMode>("icons");
+  const [isMakingBook, setIsMakingBook] = useState(false);
 
   const { items, loading, streamingMetadata, reload, applyUpdatedItemsInPlace } = useFolderMedia(
     rule.id,
@@ -127,25 +130,43 @@ export function FolderOverview({
     return <div className="studio-empty">{t.loadingLabel}</div>;
   }
 
-  const bookButton = (title: string, subtitle: string) => (
-    <SouvenirBookButton
-      items={part ? partItems : items}
-      title={title}
-      subtitle={subtitle}
-      language={language}
-      t={t}
-      onStatusNotice={onStatusNotice}
-      onError={onError}
-    />
-  );
+  const bookPhotos = (part ? partItems : items).filter(isLocalPhoto);
+  const actions: BarAction[] = [{ id: "photos", label: t.tabVersoStudio, onSelect: onOpenStudio }];
+  if (bookPhotos.length > 0) {
+    actions.unshift({
+      id: "book",
+      label: t.exportBookButton,
+      icon: "square.and.arrow.up",
+      onSelect: () => setIsMakingBook(true),
+    });
+  }
+  const book = (title: string, subtitle: string) =>
+    isMakingBook && (
+      <SouvenirBook
+        photos={bookPhotos}
+        title={title}
+        subtitle={subtitle}
+        language={language}
+        t={t}
+        onStatusNotice={onStatusNotice}
+        onError={onError}
+        onClose={() => setIsMakingBook(false)}
+      />
+    );
 
   if (part) {
     const title = partTitle(part, t);
     return (
       <div className="overview-container overview-drilldown-shell">
         <div className="overview-drilldown-bar">
-          <button type="button" className="btn btn-secondary" onClick={() => setPart(null)}>
-            {t.overviewBackToSummary}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-label={t.overviewBackToSummary}
+            title={t.overviewBackToSummary}
+            onClick={() => setPart(null)}
+          >
+            ← <span className="back-words">{t.overviewBackToSummary}</span>
           </button>
           <div className="overview-drilldown-title">
             <strong>{title}</strong>
@@ -154,12 +175,8 @@ export function FolderOverview({
               · {fill(t.photoCountLabel, { count: partItems.length })}
             </span>
           </div>
-          <div className="pane-actions">
-            {bookButton(title, scopeTitle)}
-            <button type="button" className="btn btn-quiet" onClick={onOpenStudio}>
-              {t.tabVersoStudio}
-            </button>
-          </div>
+          <ActionBar actions={actions} t={t} />
+          {book(title, scopeTitle)}
         </div>
 
         <div className="overview-drilldown-workspace" data-testid="overview-drilldown-studio">
@@ -198,12 +215,8 @@ export function FolderOverview({
             {streamingMetadata ? ` · ${t.readingPhotosLabel}` : ""}
           </span>
         </div>
-        <div className="pane-actions">
-          {bookButton(scopeTitle, dateRange)}
-          <button type="button" className="btn btn-secondary" onClick={onOpenStudio}>
-            {t.tabVersoStudio}
-          </button>
-        </div>
+        <ActionBar actions={actions} t={t} />
+        {book(scopeTitle, dateRange)}
       </div>
 
       <StatCards

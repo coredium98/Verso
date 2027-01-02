@@ -88,10 +88,14 @@ public final class SharedCore: @unchecked Sendable {
         )
     }
 
-    /// Keeps the names of copies that will appear in a watched folder. Called before they do, so that
-    /// the automatic numbers leave them alone.
-    public func keepNames(_ files: [URL]) throws {
-        _ = try callJSON("keepNames", files.map(\.path))
+    public enum CopyKind: String, Encodable, Sendable { case restored, part }
+
+    /// Names for copies that will appear beside a photo. Asked before they do, so that the automatic
+    /// numbers leave them alone.
+    public func copyPaths(of photo: URL, _ kind: CopyKind, count: Int = 1) throws -> [URL] {
+        struct Request: Encodable { let photo: String, kind: CopyKind, count: Int }
+        let paths: [String] = try call("copyPaths", Request(photo: photo.path, kind: kind, count: count))
+        return paths.map(URL.init(fileURLWithPath:))
     }
 
     /// The photos and videos of an album, of a watched folder or of one of its subfolders.

@@ -47,7 +47,7 @@ impl Family {
     }
 
     fn steps(&self) -> (Option<ActionLabel>, Option<ActionLabel>) {
-        let Steps { undo, redo } = self.archive.book.steps();
+        let Steps { undo, redo, .. } = self.archive.book.steps();
         (undo, redo)
     }
 

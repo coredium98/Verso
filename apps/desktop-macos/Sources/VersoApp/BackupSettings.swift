@@ -116,10 +116,12 @@ struct BackupSettings: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if backup.hasCopies {
-                    Menu(text.restore) {
+                    Menu {
                         Button(text.restoreLost) { isRestoring = true }
                         Button(text.restoreEverything) { Task { await model.restoreEverything() } }
                         Button(text.restoreSettings) { Task { await model.restoreSettings() } }
+                    } label: {
+                        Text(text.restore).inMenu()
                     }
                     .fixedSize()
                 }
@@ -128,7 +130,7 @@ struct BackupSettings: View {
                     Button(text.checkCopies) { Task { await model.startBackup(checkEverything: true) } }
                 }
                 Button(text.backUpNow) { Task { await model.startBackup() } }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
             }
             .disabled(!backup.isConnected)
         }

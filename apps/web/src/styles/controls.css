@@ -97,6 +97,38 @@
   outline-offset: 1px;
 }
 
+/* A bar stays on one line. What does not fit wraps to a second line, which is cut: the "…" menu or a
+   list shows it instead. The padding leaves room for the focus ring. */
+.one-line-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 0;
+  gap: 12px 7px;
+  min-width: 0;
+  height: var(--bar-height, 36px);
+  margin: -3px;
+  padding: 3px;
+  overflow: hidden;
+}
+
+.one-line-bar.is-trailing {
+  justify-content: flex-end;
+}
+
+.one-line-bar > .is-cut {
+  visibility: hidden;
+}
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  gap: 6px;
+  min-width: 28px;
+}
+
 /* The choice between a few views */
 .segmented {
   display: inline-flex;

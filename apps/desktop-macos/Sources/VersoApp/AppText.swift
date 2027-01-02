@@ -36,7 +36,7 @@ struct AppText: Equatable, Sendable {
     var file: String { text("File", "Fichier") }
     var addFolder: String { text("Add Folder…", "Ajouter un dossier…") }
     var newSubfolder: String { text("New Subfolder…", "Nouveau sous-dossier…") }
-    var newAlbum: String { text("New Album…", "Nouvel album…") }
+    var newAlbum: String { text("New Album", "Nouvel album") }
     var newAlbumWithSelection: String { text("New Album with Selection", "Nouvel album avec la sélection") }
     var newSmartAlbum: String { text("New Smart Album…", "Nouvel album intelligent…") }
     var untitledAlbum: String { text("Untitled Album", "Album sans titre") }
@@ -91,6 +91,7 @@ struct AppText: Equatable, Sendable {
         case .rotate: text("Rotate", "la rotation")
         case .createAlbum: text("New Album", "la création de l’album")
         case .renameAlbum: text("Rename Album", "le renommage de l’album")
+        case .changeAlbumSearch: text("Change of Album", "la modification de l’album")
         case .removeAlbum: text("Delete Album", "la suppression de l’album")
         case .addToAlbum: text("Add to Album", "l’ajout à l’album")
         case .removeFromAlbum: text("Remove from Album", "le retrait de l’album")
@@ -185,14 +186,10 @@ struct AppText: Equatable, Sendable {
     var protection: String { text("Protection", "Protection") }
     var updates: String { text("Updates", "Mises à jour") }
     var settingFailed: String { text("Verso could not do this.", "Verso n’a pas pu le faire.") }
-    var appearance: String { text("Appearance", "Apparence") }
-    var appearanceSystem: String { text("System", "Système") }
-    var appearanceLight: String { text("Light", "Clair") }
-    var appearanceDark: String { text("Dark", "Sombre") }
     var accentColor: String { text("Color", "Couleur") }
     func accentColorName(_ color: WatchedFolders.AccentColor) -> String {
         switch color {
-        case .system: appearanceSystem
+        case .system: text("System", "Système")
         case .blue: text("Blue", "Bleu")
         case .purple: text("Purple", "Violet")
         case .pink: text("Pink", "Rose")
@@ -207,6 +204,14 @@ struct AppText: Equatable, Sendable {
     var textSizeNormal: String { text("Standard", "Standard") }
     var textSizeLarge: String { text("Large", "Grande") }
     var language: String { text("Language", "Langue") }
+    var languageName: String { text("English", "Français") }
+    var changeLanguage: String { text("Change…", "Changer…") }
+    var macSettingsNote: String {
+        text(
+            "Light or dark comes from your Mac. Its settings also have the language: choose Verso under Applications, then open Verso again.",
+            "Le clair ou le sombre vient de votre Mac. La langue se choisit aussi dans ses réglages : prenez Verso sous Applications, puis rouvrez Verso."
+        )
+    }
     var launchAtLogin: String { text("Open at Login", "Ouvrir à l’ouverture de session") }
     var analyzedPhotos: String { text("Analyzed Photos", "Photos analysées") }
     var foundFaces: String { text("Faces Found", "Visages trouvés") }
@@ -459,6 +464,7 @@ struct AppText: Equatable, Sendable {
         case "mergeDuplicates": text("The photos were not merged.", "Les photos n’ont pas été fusionnées.")
         case "createAlbum": text("The album was not created.", "L’album n’a pas été créé.")
         case "renameAlbum": text("The album was not renamed.", "L’album n’a pas été renommé.")
+        case "changeAlbumSearch": text("The album did not change.", "L’album n’a pas changé.")
         case "removeAlbum": text("The album was not deleted.", "L’album n’a pas été supprimé.")
         case "addPhotosToAlbum": text("The photos were not added to the album.", "Les photos n’ont pas été ajoutées à l’album.")
         case "removePhotosFromAlbum": text("The photos are still in the album.", "Les photos sont encore dans l’album.")

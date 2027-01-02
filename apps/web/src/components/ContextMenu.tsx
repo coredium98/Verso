@@ -59,7 +59,9 @@ export function ContextMenu({ x, y, items, opener, onClose }: ContextMenuProps) 
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // Only the menu closes, not the view behind it.
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         // Before the view behind the menu sees the key.

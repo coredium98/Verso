@@ -246,7 +246,10 @@ final class FolderOverviewModel {
         guard let scope else { return }
         let request = Request(ruleID: scope.ruleID, relativeSubfolderPath: scope.relativeSubfolderPath)
         run { [self] in
-            try await daemon.change("executeNumberExisting", request)
+            let before = WatchedLibrary.read(try await daemon.folders.snapshot())
+            let after = WatchedLibrary.read(try await daemon.change("executeNumberExisting", request))
+            let count = after?.renamedCount(since: before) ?? 0
+            if count > 0 { editor.say(text().renamedFiles(count), canUndo: true) }
             await refresh()
         }
     }

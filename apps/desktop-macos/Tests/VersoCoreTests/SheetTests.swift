@@ -209,6 +209,15 @@ struct SheetTests {
             #expect(try files(in: archive.folder).contains("Rome 1.jpg"))
             #expect(try files(in: archive.folder).filter { $0.hasPrefix("Lake/") }.count == 2)
             #expect(try files(in: archive.folder).filter { $0.hasPrefix("Water/") }.count == 1)
+
+            // Nothing asks about the photo that stays, but it can still go elsewhere.
+            try await until { archive.browser.inboxCount == 0 && archive.browser.stayingCount == 1 }
+            let later = try #require(try await InboxModel.open(archive.ruleID, daemon: archive.daemon))
+            #expect(later.choices[rome]?.target == .stay && !later.canMove)
+            later.choices[rome]?.isRemembered = false
+            #expect(later.canMove && later.movedCount == 0)
+            #expect(await later.move() == 0)
+            try await until { archive.browser.inboxCount == 1 && archive.browser.stayingCount == 0 }
         }
     }
 

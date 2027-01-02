@@ -56,6 +56,8 @@ export interface FolderRuleDTO {
   /** The photos and the videos of the folder and of its subfolders. */
   photoCount: number;
   rootInboxCount?: number;
+  /** Photos that the person leaves at the top of the folder. */
+  rootStayingCount?: number;
   /** Same as in a subfolder, for the files directly inside. */
   filesKey?: string;
   discoveredSubfolders: DiscoveredSubfolderDTO[];
@@ -1058,6 +1060,7 @@ export type ActionLabel =
   | "rotate"
   | "createAlbum"
   | "renameAlbum"
+  | "changeAlbumSearch"
   | "removeAlbum"
   | "addToAlbum"
   | "removeFromAlbum"
@@ -1067,6 +1070,8 @@ export type ActionLabel =
 /** The next step back and the next step forward. */
 export interface ActionStepsDTO {
   undo: ActionLabel | null;
+  /** When the action to undo was done. */
+  undoAt?: string | null;
   redo: ActionLabel | null;
 }
 
@@ -1155,6 +1160,8 @@ export interface InboxGroupDTO {
   filenames: string[];
   suggestedExistingSubfolder?: string | null;
   suggestedNewFolderName: string;
+  /** The person leaves these photos here. */
+  staysHere?: boolean;
 }
 
 export interface RootInboxPreviewDTO {

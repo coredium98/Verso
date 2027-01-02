@@ -3,6 +3,7 @@
 use super::previews::{rename_samples, RenameSample};
 use super::contacts::{BirthYears, BirthYearsRequest};
 use super::RuleBook;
+use crate::copies::is_repaired_copy;
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_index::{
     analyze_people, analyze_scans, find_events, find_printed_dates, DuplicateGroup, EventGroup, Events, FaceGroup,
@@ -153,13 +154,6 @@ fn is_first(place: usize, kind: TodoKind) -> bool {
     place < FIRST_ROWS || kind == TodoKind::Births
 }
 
-/// Copies made by the app must not be suggested again.
-fn is_own_copy(path: &str) -> bool {
-    let path = path.to_lowercase();
-    let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
-    name.contains("_restored") || name.contains("_crop_")
-}
-
 fn rotations_of(photos: &[MediaMetadataDTO], insights: &HashMap<String, ScanInsight>) -> Vec<RotationGroup> {
     let mut groups: BTreeMap<i32, Vec<String>> = BTreeMap::new();
     for photo in photos {
@@ -175,7 +169,7 @@ fn rotations_of(photos: &[MediaMetadataDTO], insights: &HashMap<String, ScanInsi
 }
 
 fn faded_of(photos: &[MediaMetadataDTO], insights: &HashMap<String, ScanInsight>) -> Vec<FadedPhoto> {
-    let faded = photos.iter().filter(|photo| !is_own_copy(&photo.file_path)).filter_map(|photo| {
+    let faded = photos.iter().filter(|photo| !is_repaired_copy(&photo.file_path)).filter_map(|photo| {
         let cast = insights.get(&photo.file_path)?.detected_color_cast.clone()?;
         let is_faded = ["warm_yellow", "magenta", "faded"].contains(&cast.as_str());
         is_faded.then(|| FadedPhoto { file_path: photo.file_path.clone(), cast })
@@ -425,11 +419,5 @@ mod tests {
         let shown: Vec<(usize, &str)> =
             rows.iter().map(|row| (row.photo_count, row.picture.file_path.as_str())).collect();
         assert_eq!(shown, [(2, "/a.jpg"), (2, "/b.jpg"), (1, "/a.jpg")]);
-    }
-
-    #[test]
-    fn the_copies_made_by_verso_are_not_restored_again() {
-        assert!(is_own_copy("/Noël/arbre_restored.jpg") && is_own_copy("C:\\Noël\\Scan_Crop_2.jpg"));
-        assert!(!is_own_copy("/my_restored photos/arbre.jpg"));
     }
 }

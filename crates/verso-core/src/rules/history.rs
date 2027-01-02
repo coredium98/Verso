@@ -24,6 +24,7 @@ pub enum ActionLabel {
     Rotate,
     CreateAlbum,
     RenameAlbum,
+    ChangeAlbumSearch,
     RemoveAlbum,
     AddToAlbum,
     RemoveFromAlbum,
@@ -32,9 +33,12 @@ pub enum ActionLabel {
 }
 
 /// The next step back and the next step forward.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Steps {
     pub undo: Option<ActionLabel>,
+    /// When that action was done. A message that offers to undo an earlier one must not undo it.
+    pub undo_at: Option<String>,
     pub redo: Option<ActionLabel>,
 }
 
@@ -205,8 +209,10 @@ impl AppState {
 impl RuleBook {
     /// What Undo and Redo would do now.
     pub fn steps(&self) -> Steps {
+        let next = self.latest_step();
         Steps {
-            undo: self.next_undo().map(|kind| self.label(kind, true)),
+            undo: next.as_ref().map(|(_, kind)| self.label(*kind, true)),
+            undo_at: next.map(|(at, _)| at),
             redo: self.next_redo().map(|kind| self.label(kind, false)),
         }
     }
@@ -256,6 +262,10 @@ impl RuleBook {
     }
 
     fn next_undo(&self) -> Option<Kind> {
+        self.latest_step().map(|(_, kind)| kind)
+    }
+
+    fn latest_step(&self) -> Option<(String, Kind)> {
         let edited = self.library.latest_action_at().map(|at| (iso_timestamp(at as i64), Kind::Photos));
         let (name, renamed, listed) = self.read(|state| {
             let record = state.recent_activity.first();
@@ -268,7 +278,7 @@ impl RuleBook {
         // The details that copies left in the photo that stayed are undone with their departure.
         let edited = edited.filter(|_| !self.library.is_latest_action(name.as_deref()));
         let actions = renamed.into_iter().chain(listed).chain(edited);
-        actions.max_by(|a, b| a.0.cmp(&b.0)).map(|(_, kind)| kind)
+        actions.max_by(|a, b| a.0.cmp(&b.0))
     }
 
     /// The action undone last, unless another one came since.
@@ -318,6 +328,11 @@ impl RuleBook {
     /// Forgets what was undone before an action that cannot come before it.
     pub(super) fn forget_undone_lists_before(&self, timestamp: &str) {
         self.update(|state| state.undone_lists.retain(|change| change.timestamp.as_str() >= timestamp));
+    }
+
+    /// True inside a watched folder that is there, where a missing subfolder can be made again.
+    pub(super) fn belongs_here(&self, folder: &Path) -> bool {
+        self.read(|state| state.rule_for_folder(folder).is_some()) && !self.is_away(folder)
     }
 
     /// False for a photo that is gone, and true when its whole folder is away with its disk.

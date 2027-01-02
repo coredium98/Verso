@@ -135,12 +135,14 @@ struct ReceivedAnswersSheet: View {
                         .lineLimit(3...6)
                     if !made.isEmpty {
                         LabeledContent(text.paperAnswers) {
-                            Menu(text.chooseQuestionnaire) {
+                            Menu {
                                 ForEach(made) { item in
                                     Button(text.questionnaire(item.createdAt, item.photoCount, item.code)) {
                                         read(AnswerSource(code: item.code))
                                     }
                                 }
+                            } label: {
+                                Text(text.chooseQuestionnaire).inMenu()
                             }
                             .fixedSize()
                         }

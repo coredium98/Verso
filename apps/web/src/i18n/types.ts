@@ -24,6 +24,7 @@ export interface TranslationCatalog {
   toggleSidebarTooltip: string;
   toggleInspectorTooltip: string;
   moreActionsTooltip: string;
+  moreActions: string;
   quickLookAction: string;
   cloudOnlyBadge: string;
   copyFilenameAction: string;
@@ -105,6 +106,9 @@ export interface TranslationCatalog {
   inboxModeCreate: string;
   inboxModeSkip: string;
   inboxRememberRouteLabel: string;
+  inboxSaveChoice: string;
+  inboxStayingTitle: string;
+  inboxRememberStayLabel: string;
   inboxApplyButton: string;
   inboxNewFolderPlaceholder: string;
   inboxSuggestedPrefixLabel: string;
@@ -146,6 +150,11 @@ export interface TranslationCatalog {
   undoStepRotate: string;
   undoStepCreateAlbum: string;
   undoStepRenameAlbum: string;
+  undoStepChangeAlbumSearch: string;
+  updateAlbumAction: string;
+  albumUpdatedNotice: string;
+  alreadyInFolderNotice: string;
+  alreadyInAlbumNotice: string;
   undoStepRemoveAlbum: string;
   undoStepAddToAlbum: string;
   undoStepRemoveFromAlbum: string;
@@ -224,6 +233,7 @@ export interface TranslationCatalog {
   trashedPhotosNotice: string;
   activityTrashed: string;
   photoSortLabel: string;
+  photoFilterLabel: string;
   photoSortName: string;
   photoSortOldest: string;
   photoSortNewest: string;
@@ -233,10 +243,15 @@ export interface TranslationCatalog {
   studioSelectAll: string;
   studioDeselectAll: string;
   studioEmptyFolder: string;
+  studioNothingInFilter: string;
+  studioShowAllPhotos: string;
+  decadeLabel: string;
+  removeAnyAction: string;
   studioNoSelection: string;
   studioWhenHeading: string;
   studioDateInputPlaceholder: string;
   studioDateExamplesHint: string;
+  studioWhichDate: string;
   studioDateInvalidHint: string;
   studioPickDateCalendarTitle: string;
   studioScanPreservedNote: string;

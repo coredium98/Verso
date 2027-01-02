@@ -133,7 +133,7 @@ export function Retouches({
             >
               <strong>{colorCastLabel(faded[0].cast, t)}</strong>
               <span className="form-row-hint">
-                {fill(t.photoCountLabel, { count: faded.length })} · _restored.jpg
+                {fill(t.photoCountLabel, { count: faded.length })}
               </span>
             </PhotoSamples>
           </ReviewCard>

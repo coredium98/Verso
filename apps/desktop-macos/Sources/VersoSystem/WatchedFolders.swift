@@ -27,13 +27,6 @@ public final class WatchedFolders {
         public var name: String { url.lastPathComponent }
     }
 
-    public enum Appearance: String, Codable, Sendable {
-        /// Follows macOS.
-        case system
-        case light
-        case dark
-    }
-
     /// The colour of buttons, selections and links, in the order of System Settings.
     public enum AccentColor: String, Codable, CaseIterable, Sendable {
         /// Follows macOS.
@@ -55,7 +48,6 @@ public final class WatchedFolders {
 
     /// How the person likes the app to look and behave.
     public struct Preferences: Decodable, Sendable {
-        public fileprivate(set) var appearance = Appearance.system
         public fileprivate(set) var accentColor = AccentColor.system
         public fileprivate(set) var textScale = TextScale.normal
         public fileprivate(set) var checksForUpdates = true

@@ -83,8 +83,9 @@ export async function openArchive(files: string[], targetMode = "subfolders") {
   /** Every photo as it is on the disk now. */
   const photos = () => call("listFolderMedia", { ruleID });
   /** `1978/a.jpg`, on every system. */
+  // The core of the Mac writes the accents apart.
   const nameOf = (photo: MediaMetadataDTO) =>
-    [photo.relativeFolder, photo.filename].filter(Boolean).join("/");
+    [photo.relativeFolder, photo.filename].filter(Boolean).join("/").normalize("NFC");
   const photo = async (file: string) => {
     const found = (await photos()).find((item) => nameOf(item) === file);
     if (!found) throw new Error(`No photo named ${file}`);

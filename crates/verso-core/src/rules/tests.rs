@@ -143,21 +143,21 @@ fn a_cleared_list_can_still_be_undone() {
 }
 
 #[test]
-fn an_undo_that_is_not_possible_says_why_and_can_be_tried_again() {
-    let archive = Archive::new(&["Lot/x.txt"]);
+fn an_undo_gives_back_the_folder_that_is_gone_or_a_free_name() {
+    let archive = Archive::new(&["Lot/x.txt", "Autre/y.txt"]);
     archive.add(&["Lot/b.jpg"]);
     archive.call("scanRuleNow", json!({}));
     archive.add(&["Lot/b.jpg"]);
-    let refused = archive.call("undoRename", json!({}));
-    let reason = "Cannot undo: b.jpg already exists in that folder.";
-    assert_eq!(refused["lastError"], reason);
-    assert_eq!(archive.call("setLanguage", json!({ "language": "fr" }))["lastError"],
-        "Impossible d’annuler : b.jpg existe déjà dans ce dossier.");
-    fs::remove_file(archive.root.join("Lot/b.jpg")).unwrap();
-    let id = refused["recentActivity"][0]["id"].clone();
-    let undone = archive.call("undoRename", json!({ "recordID": id }));
+    let undone = archive.call("undoRename", json!({}));
     assert_eq!(undone["lastError"], Value::Null);
-    assert_eq!(archive.names("Lot"), ["b.jpg", "x.txt"]);
+    assert_eq!(archive.names("Lot"), ["b (2).jpg", "b.jpg", "x.txt"]);
+
+    let photo = archive.root.join("Lot/b.jpg").to_string_lossy().to_string();
+    archive.call("movePhotos", json!({ "filePaths": [photo], "relativePath": "Autre" }));
+    fs::remove_dir_all(archive.root.join("Lot")).unwrap();
+    archive.book.undo_latest();
+    assert_eq!(archive.call("getSnapshot", json!({}))["lastError"], Value::Null);
+    assert_eq!(archive.names("Lot"), ["b.jpg"]);
 }
 
 #[test]
@@ -280,6 +280,75 @@ fn photos_at_the_root_go_where_the_person_decides() {
     archive.call("scanRuleNow", json!({}));
     assert_eq!(archive.names("Mariage léa"), ["Mariage léa-1.jpg", "Mariage léa-2.jpg"]);
     assert_eq!(archive.names("Chalet"), ["Chalet-1.jpg", "Chalet-2.jpg"]);
+}
+
+#[test]
+fn photos_left_at_the_top_of_the_folder_are_not_asked_about_again() {
+    let archive = Archive::new(&["Ski/Ski-1.jpg"]);
+    archive.add(&["mariage.jpg", "xy.jpg"]);
+    let counts = || {
+        let rule = archive.call("getSnapshot", json!({}))["rules"][0].clone();
+        (rule["rootInboxCount"].as_u64().unwrap(), rule["rootStayingCount"].as_u64().unwrap())
+    };
+    let decide = |mode: &str, folder: &str, remembers: bool| {
+        archive.call("applyRootInboxRouting", json!({ "decisions": [
+            { "normalizedKeyword": "mariage", "filenames": ["mariage.jpg"], "mode": mode,
+              "targetSubfolder": folder, "rememberRoute": remembers },
+        ] }));
+    };
+    assert_eq!(counts(), (2, 0));
+    decide("skip", "", false);
+    assert_eq!(counts(), (2, 0));
+    decide("skip", "", true);
+    assert_eq!(counts(), (1, 1));
+    // The next ones too, even when a subfolder has their name.
+    archive.add(&["mariage 2.jpg", "Mariage/Mariage-1.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(counts(), (1, 2));
+    let groups = archive.call("previewRootInbox", json!({}))["groups"].clone();
+    assert_eq!(groups[0]["staysHere"], true);
+    assert!(groups[1].get("staysHere").is_none());
+    // Another choice ends it.
+    decide("moveToExisting", "Mariage", false);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(counts(), (1, 0));
+    assert!(archive.rule().saved_inbox_routes.is_empty());
+}
+
+#[test]
+fn without_numbers_only_the_places_chosen_for_good_are_followed() {
+    let archive = Archive::new(&["Ski/a.jpg", "Plage/b.jpg"]);
+    archive.call("updateRule", json!({ "isEnabled": false }));
+    archive.add(&["Ski 7.jpg", "mer.jpg", "IMG_0412.jpg"]);
+    let waiting = || archive.call("getSnapshot", json!({}))["rules"][0]["rootInboxCount"].clone();
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(waiting(), 3);
+    let groups = archive.call("previewRootInbox", json!({}))["groups"].clone();
+    let found: Vec<_> = groups.as_array().unwrap().iter().map(|group| {
+        (group["suggestedExistingSubfolder"].as_str(), group["suggestedNewFolderName"].as_str().unwrap())
+    }).collect();
+    // A camera says nothing about the photos.
+    assert_eq!(found, [(None, ""), (None, "Mer"), (Some("Ski"), "Ski")]);
+
+    archive.call("applyRootInboxRouting", json!({ "decisions": [
+        { "normalizedKeyword": "mer", "filenames": ["mer.jpg"], "mode": "moveToExisting",
+          "targetSubfolder": "Plage", "rememberRoute": true },
+    ] }));
+    archive.add(&["mer 9.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Plage"), ["b.jpg", "mer 9.jpg", "mer.jpg"]);
+    assert_eq!(waiting(), 2);
+}
+
+#[test]
+fn numbers_start_with_the_photos_that_come_after() {
+    let archive = Archive::new(&["Lot/a.jpg"]);
+    archive.call("updateRule", json!({ "isEnabled": false }));
+    archive.add(&["Lot/Mariage de Rose.jpg"]);
+    archive.call("updateRule", json!({ "isEnabled": true }));
+    archive.add(&["Lot/new.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(archive.names("Lot"), ["Lot-1.jpg", "Mariage de Rose.jpg", "a.jpg"]);
 }
 
 #[test]
@@ -726,6 +795,19 @@ fn a_smart_album_looks_in_every_watched_folder_once() {
     assert_eq!(album_photos(&archive, &album["id"]), ["Photos/Lac: a.jpg", "Photos/Noël: c.jpg"]);
     let folder = archive.book.list_media(&archive.rule_id, Some("../"), true);
     assert!(folder.is_empty());
+
+    // The album can look for something else, and one undo brings back its first search.
+    let other = json!({ "text": "papi", "tokens": [], "filter": "all" });
+    let changed = archive.call("changeAlbumSearch", json!({ "albumID": album["id"], "search": other }));
+    assert_eq!(changed["albums"][0]["search"], other);
+    assert_eq!(changed["steps"]["undo"], "changeAlbumSearch");
+    archive.undo();
+    assert_eq!(archive.call("getSnapshot", json!({}))["albums"][0]["search"], search);
+    // An album of chosen photos never becomes a search.
+    let chosen = archive.call("createAlbum", json!({ "name": "B", "filePaths": [] }));
+    let chosen = chosen["albums"].as_array().unwrap().last().unwrap()["id"].clone();
+    let same = archive.call("changeAlbumSearch", json!({ "albumID": chosen, "search": other }));
+    assert_eq!(same["albums"].as_array().unwrap().last().unwrap()["search"], json!(null));
 }
 
 #[test]

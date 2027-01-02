@@ -90,8 +90,8 @@ fn date_in(story: &str, language: &str) -> Option<String> {
         pattern!(r"\b(\d{1,2}(?:er)?\s+[a-z]+\s+\d{4})\b"),
         pattern!(r"\b([a-z]+\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})\b"),
         pattern!(r"\b(autour de\s+\d{4})\b"),
-        pattern!(r"\b([a-z]+\s+\d{4})\b"),
         pattern!(r"\b([a-z]+)\s+(?:de|of)\s+(\d{4})\b"),
+        pattern!(r"\b([a-z]+\s+\d{4})\b"),
         pattern!(r"\b(annees\s+\d{2,4})\b"),
         pattern!(r"\b(\d{4}s?)\b"),
     ];

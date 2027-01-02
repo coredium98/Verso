@@ -10,6 +10,7 @@ import type {
 } from "../types/domain";
 import { joinDisplayPath } from "../utils/paths";
 import { buildThumbUrl } from "../utils/thumbUrl";
+import { ActionBar } from "./ActionBar";
 import { FinderViewSwitcher, type FinderViewMode } from "./FinderViewSwitcher";
 import { MediaViewRenderer } from "./MediaViewRenderer";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
@@ -98,10 +99,16 @@ export function SubfolderVisualOrganize({
       {/* Top breadcrumb & quick folder actions */}
       <div className="overview-drilldown-bar">
         <div className="org-subfolder-heading">
-          <button type="button" className="btn btn-secondary" onClick={onBackToParent}>
-            ← {t.studioAllFoldersOption}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-label={t.studioAllFoldersOption}
+            title={t.studioAllFoldersOption}
+            onClick={onBackToParent}
+          >
+            ← <span className="back-words">{t.studioAllFoldersOption}</span>
           </button>
-          <div>
+          <div className="overview-drilldown-title">
             <strong className="org-subfolder-name">{subfolder.relativePath}</strong>
             <span className="meta-muted">
               {" "}
@@ -109,23 +116,24 @@ export function SubfolderVisualOrganize({
             </span>
           </div>
         </div>
-        <div className="pane-actions">
-          <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={() => onCopyPath(fullSubfolderPath)}
-          >
-            {t.copyPathAction}
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={() => onRevealPath(fullSubfolderPath)}
-          >
-            {t.revealInFinder}
-          </button>
-        </div>
+        <ActionBar
+          actions={[
+            {
+              id: "reveal",
+              label: t.revealInFinder,
+              isPlain: true,
+              onSelect: () => onRevealPath(fullSubfolderPath),
+            },
+            {
+              id: "copyPath",
+              label: t.copyPathAction,
+              isPlain: true,
+              onSelect: () => onCopyPath(fullSubfolderPath),
+            },
+          ]}
+          t={t}
+        />
+        <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
       </div>
 
       {/* Compact single-row naming strip */}

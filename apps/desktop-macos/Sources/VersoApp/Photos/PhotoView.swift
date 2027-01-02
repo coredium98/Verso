@@ -111,6 +111,7 @@ struct LibraryContents: Decodable, Equatable, Sendable {
         let needsPermission: Bool?
         /// The photos at the top of the folder that wait for a subfolder.
         let rootInboxCount: Int?
+        let rootStayingCount: Int?
         /// Changes with the files.
         let filesKey: String?
         let discoveredSubfolders: [Subfolder]

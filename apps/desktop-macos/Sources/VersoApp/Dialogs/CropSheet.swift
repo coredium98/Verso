@@ -203,12 +203,12 @@ struct CropSheet: View {
     private var controls: some View {
         HStack(spacing: 16) {
             Picker(text.proportions, selection: $model.proportions) {
-                ForEach(CropModel.Proportions.allCases, id: \.self) { Text(text.title($0)) }
+                ForEach(CropModel.Proportions.allCases, id: \.self) { Text(text.title($0)).inMenu() }
             }
             .fixedSize()
             Picker(text.direction, selection: $model.isPortrait) {
-                Text(text.landscape).tag(false)
-                Text(text.portrait).tag(true)
+                Text(text.landscape).inMenu().tag(false)
+                Text(text.portrait).inMenu().tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()

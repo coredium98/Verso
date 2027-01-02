@@ -2,6 +2,7 @@
 
 use crate::calendar::{day_label, is_day, month_label, month_named};
 use crate::naming::search_key;
+use crate::printed_date::find_printed_date;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -25,8 +26,8 @@ pub struct TypedDate {
 }
 
 /// How people say that they are not sure. The longest come first.
-const AROUND: [&str; 12] = [
-    "autour de", "environ", "around", "about", "circa", "vers", "env.", "env", "ca.", "ca", "c.", "c",
+const AROUND: [&str; 13] = [
+    "autour de", "autour", "environ", "around", "about", "circa", "vers", "env.", "env", "ca.", "ca", "c.", "c",
 ];
 
 pub(super) struct Season {
@@ -58,6 +59,13 @@ impl Season {
 const PARTS_OF_YEAR: [Season; 2] = [
     Season { names: &["debut", "early"], month: 1, labels: ["Début", "Early"] },
     Season { names: &["fin", "late"], month: 12, labels: ["Fin", "Late"] },
+];
+
+/// The year of the decade that is written, and the words.
+const PARTS_OF_DECADE: [(&[&str], i32, [&str; 2]); 3] = [
+    (&["debut", "early"], 2, ["Début", "Early"]),
+    (&["milieu", "mid"], 5, ["Milieu", "Mid"]),
+    (&["fin", "late"], 8, ["Fin", "Late"]),
 ];
 
 pub(super) struct Holiday {
@@ -96,8 +104,8 @@ impl Holiday {
 }
 
 /// They say nothing that the date does not say.
-const BEFORE_A_DAY: [&str; 16] = [
-    "le", "the", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche", "monday", "tuesday",
+const BEFORE_A_DAY: [&str; 25] = [
+    "le", "la", "les", "de", "du", "des", "en", "au", "the", "in", "on", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche", "monday", "tuesday",
     "wednesday", "thursday", "friday", "saturday", "sunday",
 ];
 
@@ -144,30 +152,90 @@ impl TypedDate {
         is_day(year, month, 1).then(|| Self::new(DatePrecision::MonthYear, (year, month, 1), label()))
     }
 
+    /// What a person typed. Nothing for `12/07/1978`, which has two readings: only they can tell.
+    pub fn typed(text: &str, language: &str) -> Option<Self> {
+        let date = Self::read(text, language)?;
+        (Self::readings(text, language).len() < 2).then_some(date)
+    }
+
     /// Nothing for what Verso does not understand.
     pub fn read(text: &str, language: &str) -> Option<Self> {
-        let key = search_key(text).replace(',', " ");
-        let words: Vec<&str> = key.split_whitespace().skip_while(|word| BEFORE_A_DAY.contains(word)).collect();
+        let key = search_key(text).replace(',', " ").replace('’', "'");
+        let key = key.trim();
+        // `1978 ?` and `1978 environ` say the same as `vers 1978`.
+        let sure = key.strip_suffix('?').or_else(|| {
+            let (rest, last) = key.rsplit_once(' ')?;
+            AROUND.contains(&last).then_some(rest)
+        });
+        if let Some(rest) = sure {
+            return Self::guess(rest, language);
+        }
+        let words = key.split_whitespace().skip_while(|word| BEFORE_A_DAY.contains(word)).enumerate();
+        // `l'été de 1978`, `summer of 1978`.
+        let words = words.map(|(at, word)| if at == 0 { word.strip_prefix("l'").unwrap_or(word) } else { word });
+        let words: Vec<&str> = words.collect();
+        // `jour de l'an` keeps its words.
+        let links = |at: usize| {
+            let next = words.get(at + 1).is_some_and(|next| next.starts_with("annee") || next.starts_with(|c: char| c.is_ascii_digit()));
+            next && matches!(words[at], "of" | "de" | "des" | "the")
+        };
+        let words: Vec<&str> = (0..words.len()).filter(|at| !links(*at)).map(|at| words[at]).collect();
         let text = words.join(" ");
         Self::around(&text, language)
             .or_else(|| Self::between(&words, language))
             .or_else(|| Self::decade(&text, language))
+            .or_else(|| Self::part_of_decade(&words, language))
             .or_else(|| Self::in_numbers(&text, language))
             .or_else(|| Self::in_words(&words, language))
     }
 
+    /// The dates that `5 7 94` can be, when only the person can tell.
+    pub fn readings(text: &str, language: &str) -> Vec<Self> {
+        let Some(printed) = find_printed_date(&[text.to_string()]) else { return Vec::new() };
+        let mut dates: Vec<Self> = printed.readings().filter_map(|day| Self::read(day, language)).collect();
+        dates.dedup();
+        dates
+    }
+
     /// `vers 1978`, `~1978`, `ca. 1978`.
     fn around(text: &str, language: &str) -> Option<Self> {
-        let rest = text.strip_prefix('~').or_else(|| AROUND.iter().find_map(|word| text.strip_prefix(word)))?;
-        let year = year(rest.trim_start())?;
-        let label = if language == "en" { format!("Circa {year}") } else { format!("Vers {year}") };
-        Some(Self::new(DatePrecision::Circa, (year, 1, 1), label))
+        let rest = text.strip_prefix('~').or_else(|| {
+            AROUND.iter().find_map(|word| {
+                let rest = text.strip_prefix(word)?;
+                // `c1978`, but `calme` is a word.
+                rest.starts_with([' ', '.', '\'', '1', '2']).then_some(rest)
+            })
+        })?;
+        Self::guess(rest, language)
+    }
+
+    /// `1978`, `78`, `juillet 1978` or `été 1978`, when the person is not sure.
+    fn guess(text: &str, language: &str) -> Option<Self> {
+        let text = text.trim();
+        let mut date = match year_after_month(text) {
+            Some(year) => Self::new(DatePrecision::Year, (year, 1, 1), year.to_string()),
+            None => Self::read(text, language)?,
+        };
+        if date.precision == DatePrecision::Circa {
+            return Some(date);
+        }
+        let label = &date.display_label;
+        date.display_label = match (language, label.split_once(' ')) {
+            ("en", _) => format!("Circa {label}"),
+            (_, Some((month, year))) if month_named(&search_key(month)).is_some() => {
+                format!("Vers {} {year}", month.to_lowercase())
+            }
+            (_, Some((day, _))) if day.starts_with(|first: char| first.is_ascii_digit()) => format!("Vers le {label}"),
+            _ => format!("Vers {label}"),
+        };
+        date.precision = DatePrecision::Circa;
+        Some(date)
     }
 
     /// `entre 1970 et 1975`, `1970-1975`. The year in the middle is written.
     fn between(words: &[&str], language: &str) -> Option<Self> {
         let (first, last) = match words {
-            ["entre", first, "et", last] | ["between", first, "and", last] => (*first, *last),
+            ["entre", first, "et", last] | ["between", first, "and", last] | [first, "ou" | "or", last] => (*first, *last),
             [only] => only.split_once('-')?,
             _ => return None,
         };
@@ -190,6 +258,21 @@ impl TypedDate {
         let first = first.filter(|year| year % 10 == 0)?;
         let label = if language == "en" { format!("{first}s") } else { format!("Années {first}") };
         Some(Self::new(DatePrecision::Circa, (first + 5, 1, 1), label))
+    }
+
+    /// `début des années 1970`, `late 1970s`.
+    fn part_of_decade(words: &[&str], language: &str) -> Option<Self> {
+        let (part, rest) = words.split_first()?;
+        let part = PARTS_OF_DECADE.iter().find(|(names, ..)| names.contains(part));
+        let (_, year, labels) = part?;
+        let decade = Self::decade(&rest.join(" "), language)?;
+        let first: i32 = decade.exif_date_string.get(..3)?.parse().ok()?;
+        let label = if language == "en" {
+            format!("{} {first}0s", labels[1])
+        } else {
+            format!("{} des années {first}0", labels[0])
+        };
+        Some(Self::new(DatePrecision::Circa, (first * 10 + year, 1, 1), label))
     }
 
     /// `1978`, `1978-09-12`, `1978-09`, `12/09/1978`, `09/1978`.
@@ -306,10 +389,39 @@ mod tests {
             ("fin 1970", Circa, "1970:12:01", "Fin 1970"),
             ("entre 1970 et 1975", Circa, "1972:01:01", "Entre 1970 et 1975"),
             ("1970-1975", Circa, "1972:01:01", "Entre 1970 et 1975"),
+            ("1978 ou 1979", Circa, "1978:01:01", "Entre 1978 et 1979"),
+            ("en 1978", Year, "1978:01:01", "1978"),
+            ("en juillet 1978", MonthYear, "1978:07:01", "Juillet 1978"),
+            ("l'été 1978", Circa, "1978:07:01", "Été 1978"),
+            ("l’été de 1978", Circa, "1978:07:01", "Été 1978"),
+            ("in the summer of 1978", Circa, "1978:07:01", "Été 1978"),
+            ("vers l'été 1978", Circa, "1978:07:01", "Été 1978"),
+            ("vers 78", Circa, "1978:01:01", "Vers 1978"),
+            ("1978 ?", Circa, "1978:01:01", "Vers 1978"),
+            ("1978 environ", Circa, "1978:01:01", "Vers 1978"),
+            ("vers juillet 1978", Circa, "1978:07:01", "Vers juillet 1978"),
+            ("vers Noël 1978", Circa, "1978:12:25", "Vers Noël 1978"),
+            ("12 juillet 1978?", Circa, "1978:07:12", "Vers le 12 juillet 1978"),
+            ("les années 70", Circa, "1975:01:01", "Années 1970"),
+            ("début des années 70", Circa, "1972:01:01", "Début des années 1970"),
+            ("late 1970s", Circa, "1978:01:01", "Fin des années 1970"),
         ] {
             let expected = Some((precision, day.to_string(), label.to_string()));
             assert_eq!(read(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn an_unclear_date_gives_its_readings() {
+        let labels = |text| TypedDate::readings(text, "fr").into_iter().map(|date| date.display_label).collect::<Vec<_>>();
+        assert_eq!(labels("5 7 94"), ["5 juillet 1994", "7 mai 1994"]);
+        assert!(labels("l'année du verglas").is_empty());
+        let typed = |text| TypedDate::typed(text, "fr").map(|date| date.display_label);
+        assert_eq!(typed("12/07/1978"), None);
+        assert_eq!(labels("12/07/1978"), ["12 juillet 1978", "7 décembre 1978"]);
+        assert_eq!(typed("07/07/1978").as_deref(), Some("7 juillet 1978"));
+        assert_eq!(typed("23/07/1978").as_deref(), Some("23 juillet 1978"));
+        assert_eq!(typed("1978-07-12").as_deref(), Some("12 juillet 1978"));
     }
 
     #[test]
@@ -342,7 +454,7 @@ mod tests {
     #[test]
     fn reads_its_own_labels() {
         for language in ["fr", "en"] {
-            for text in ["12 mai 1978", "mai 1978", "1978", "vers 1978", "hiver 1978", "années 1970", "Noël 1978", "jour de l'an 1978", "début 1978", "1970-1975"] {
+            for text in ["12 mai 1978", "mai 1978", "1978", "vers 1978", "hiver 1978", "années 1970", "Noël 1978", "jour de l'an 1978", "début 1978", "1970-1975", "vers juillet 1978", "vers Noël 1978", "12 mai 1978 ?", "fin des années 70"] {
                 let date = TypedDate::read(text, language).unwrap();
                 assert_eq!(TypedDate::read(&date.display_label, language).as_ref(), Some(&date), "{text}");
             }

@@ -20,7 +20,7 @@ export function useShownPhotos(
   change: unknown,
 ) {
   const part = [request?.ruleID, request?.relativeSubfolderPath, request?.slice, request?.among];
-  const { answer: view } = useFollowedAnswer("viewPhotos", request, {
+  const { answer: view, answered } = useFollowedAnswer("viewPhotos", request, {
     scope: JSON.stringify(part),
     change,
     onError,
@@ -36,5 +36,7 @@ export function useShownPhotos(
   }, [items, view]);
   const visibleItems = useMemo(() => sections.flatMap(({ photos }) => photos), [sections]);
   const { counts, suggestions } = view ?? NO_PHOTO;
-  return { sections, visibleItems, counts, suggestions, isReady: view !== null };
+  /** Another value when the search, the filter or the order on the screen is another one. */
+  const viewKey = answered;
+  return { sections, visibleItems, counts, suggestions, viewKey, isReady: view !== null };
 }

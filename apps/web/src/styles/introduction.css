@@ -104,3 +104,26 @@
   background-color: var(--color-text-primary);
   opacity: 1;
 }
+
+/* Everything stays in sight in a low window: nobody guesses that a list goes on. */
+@media (max-height: 680px) {
+  .modal-sheet.introduction {
+    gap: 14px;
+    padding: 18px 32px 16px;
+  }
+
+  .introduction-pages img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .introduction-pages h2 {
+    margin-top: 2px;
+    font-size: 22px;
+  }
+
+  .introduction-pages ul {
+    gap: 10px;
+    margin-top: 14px;
+  }
+}

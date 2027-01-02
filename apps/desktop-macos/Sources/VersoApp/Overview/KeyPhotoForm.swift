@@ -47,7 +47,7 @@ struct KeyPhotoForm: View {
             Button(text.iDoNotKnow) { overview.giveUp(on: key) }.disabled(overview.isBusy)
             Spacer()
             Button(text.saveAndContinue) { overview.answer(key, for: shown, with: fields) }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(overview.isBusy || fields.patch == nil || !overview.dates.answer.canSave)
         }
     }

@@ -37,6 +37,7 @@ import { draftPlaceLabel } from "../utils/photoDraft";
 import { hasPhotoDate, hasPhotoPlace, isLocalPhoto, uniqueNames } from "../utils/photoFields";
 import { PHOTO_SORTS } from "../utils/photoSort";
 import { isFavorite, starsForKey, toggledFavorite, type StarsChange } from "../utils/rating";
+import { ActionBar, type BarAction } from "./ActionBar";
 import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { ExportPhotosDialog } from "./ExportPhotosDialog";
 import { FamilyDialog } from "./family/FamilyDialog";
@@ -47,7 +48,6 @@ import { PeopleClusterBanner } from "./PeopleClusterBanner";
 import { PhotoLoupeModal } from "./PhotoLoupeModal";
 import { CropPhotoDialog } from "./CropPhotoDialog";
 import { PhotoRestorationModal } from "./PhotoRestorationModal";
-import { SfIcon } from "./SfIcons";
 import { SmartSearchBar, type SearchScope } from "./SmartSearchBar";
 import { NameDialog } from "./NameDialog";
 import { AlbumPickerDialog } from "./studio/AlbumPickerDialog";
@@ -57,6 +57,7 @@ import { RenamePhotoDialog } from "./studio/RenamePhotoDialog";
 import { SimilarScenesBanner } from "./studio/SimilarScenesBanner";
 import { StudioInspector } from "./studio/StudioInspector";
 import { StudioTile } from "./studio/StudioTile";
+import { PhotoFilterBar } from "./studio/PhotoFilterBar";
 import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
 import { useScopedState } from "../hooks/useScopedState";
@@ -68,10 +69,10 @@ function isDeleteKey(event: KeyboardEvent): boolean {
   return !hasModifier && (event.key === "Delete" || event.key === "Backspace");
 }
 
-function starsNotice(change: StarsChange, t: TranslationCatalog): string {
+function starsNotice(change: StarsChange, count: number, t: TranslationCatalog): string {
   if ("favorite" in change) return change.favorite ? t.favoriteNotice : t.notFavoriteNotice;
   if (change.rating === 0) return t.unratedPhotosNotice;
-  return fill(t.ratedPhotosNotice, { stars: change.rating });
+  return fill(t.ratedPhotosNotice, { stars: change.rating, count });
 }
 
 interface VersoStudioProps {
@@ -128,6 +129,12 @@ export function VersoStudio({
   const [filter, setFilter] = useState<PhotoFilterID>(openSearch?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>(openSearch?.tokens ?? []);
+  const typedSearch = { text: searchQuery.trim(), tokens: searchTokens, filter };
+  const isOtherSearch =
+    openSearch != null &&
+    (openSearch.text !== typedSearch.text ||
+      openSearch.filter !== filter ||
+      JSON.stringify(openSearch.tokens) !== JSON.stringify(searchTokens));
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [croppedPhoto, setCroppedPhoto] = useState<MediaMetadataDTO | null>(null);
@@ -198,7 +205,7 @@ export function VersoStudio({
     [items],
   );
 
-  const selection = usePhotoSelection(items, visibleItems, scopeKey);
+  const selection = usePhotoSelection(items, visibleItems, scopeKey, shown.viewKey);
   const { selectedItems, selectedPaths } = selection;
   const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
   const draft = usePhotoDraft(language, draftPaths, items);
@@ -318,7 +325,7 @@ export function VersoStudio({
     const rated = photos.filter((item) => item.mediaKind === "photo");
     if (rated.length === 0) return;
     const paths = rated.map((photo) => photo.filePath);
-    void saveMetadata(paths, change, starsNotice(change, t));
+    void saveMetadata(paths, change, starsNotice(change, paths.length, t));
   };
 
   const rotate = async (filePaths: string[], degreesClockwise: number) => {
@@ -604,6 +611,44 @@ export function VersoStudio({
     />
   );
 
+  const actions: BarAction[] = [];
+  if (album && openSearch && isOtherSearch) {
+    actions.push({
+      id: "updateAlbum",
+      label: t.updateAlbumAction,
+      isDisabled: !hasActiveSearch && filter === "all",
+      onSelect: () => void albumPhotos.updateSearch(album, typedSearch),
+    });
+  }
+  if (!album && (hasActiveSearch || filter !== "all")) {
+    actions.push({
+      id: "saveSearch",
+      label: t.saveSearchAction,
+      onSelect: () => setIsSavingSearch(true),
+    });
+  }
+  if (exportItems.length > 0) {
+    actions.push({
+      id: "export",
+      label: fill(t.exportToolbarButton, { count: exportItems.length }),
+      icon: "square.and.arrow.up",
+      onSelect: () => setIsExportOpen(true),
+    });
+  }
+  if (visibleItems.length > 0) {
+    actions.push({
+      id: "select",
+      label: selection.isAllVisible ? t.studioDeselectAll : t.studioSelectAll,
+      onSelect: selection.isAllVisible ? selection.clear : selection.selectAllVisible,
+    });
+  }
+  actions.push({
+    id: "family",
+    label: t.familyTitle,
+    icon: "person.crop.circle",
+    onSelect: () => setIsAskingFamily(true),
+  });
+
   const layout = (
     <div className={`studio-layout ${isEditorVisible ? "" : "is-single"}`}>
       <div className="studio-grid-pane">
@@ -623,77 +668,26 @@ export function VersoStudio({
         />
 
         <div className="studio-toolbar">
-          <div className="studio-toolbar-left">
-            {!compactDrilldownMode && !album && (
-              <FolderPathBar
-                folderName={rule.folderName}
-                relativePath={subfolderPath}
-                t={t}
-                onOpen={onSelectSubfolderPath}
-              />
-            )}
-            <span className="studio-count-pill">
-              {grouped(visibleItems.length)} / {grouped(counts.all)}
-              {streamingMetadata ? " …" : ""}
-            </span>
-          </div>
-
-          <div className="studio-toolbar-right">
-            <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
-            {!album && (hasActiveSearch || filter !== "all") && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                onClick={() => setIsSavingSearch(true)}
-              >
-                {t.saveSearchAction}
-              </button>
-            )}
-            {exportItems.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                onClick={() => setIsExportOpen(true)}
-              >
-                <SfIcon name="square.and.arrow.up" size={13} />
-                <span>
-                  {t.exportToolbarButton} ({exportItems.length})
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-secondary studio-compact-btn"
-              onClick={() => setIsAskingFamily(true)}
-            >
-              <SfIcon name="person.crop.circle" size={13} />
-              <span>{t.familyTitle}</span>
-            </button>
-            {visibleItems.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary studio-compact-btn"
-                onClick={selection.isAllVisible ? selection.clear : selection.selectAllVisible}
-              >
-                {selection.isAllVisible ? t.studioDeselectAll : t.studioSelectAll}
-              </button>
-            )}
-          </div>
+          {/* The title already names the folder when it is open whole. */}
+          {!compactDrilldownMode && !album && subfolderPath && (
+            <FolderPathBar
+              folderName={rule.folderName}
+              relativePath={subfolderPath}
+              t={t}
+              onOpen={onSelectSubfolderPath}
+            />
+          )}
+          <span className="studio-count-pill">
+            {grouped(visibleItems.length)} / {grouped(counts.all)}
+            {streamingMetadata ? " …" : ""}
+          </span>
+          <ActionBar actions={actions} t={t} />
+          <FinderViewSwitcher value={viewMode} onChange={onChangeViewMode} t={t} />
         </div>
 
         {items.length > 0 && (
           <div className="studio-filter-bar">
-            {filters.map(({ id, label, count }) => (
-              <button
-                key={id}
-                type="button"
-                className={`studio-filter-pill ${filter === id ? "is-active" : ""}`}
-                onClick={() => setFilter(id)}
-              >
-                <span>{label}</span>
-                <span className="studio-filter-count">{grouped(count)}</span>
-              </button>
-            ))}
+            <PhotoFilterBar filters={filters} value={filter} t={t} onChange={setFilter} />
             <ViewOptions view={view} hasTiles={viewMode === "icons"} t={t} />
           </div>
         )}
@@ -707,10 +701,22 @@ export function VersoStudio({
             <div>
               {hasActiveSearch || openSearch
                 ? t.searchNoResultsTitle
-                : album
-                  ? t.albumEmpty
-                  : t.studioEmptyFolder}
+                : filter !== "all"
+                  ? t.studioNothingInFilter
+                  : album
+                    ? t.albumEmpty
+                    : t.studioEmptyFolder}
             </div>
+            {filter !== "all" && !openSearch && (
+              <button
+                type="button"
+                className="btn"
+                style={{ marginTop: "10px" }}
+                onClick={() => setFilter("all")}
+              >
+                {t.studioShowAllPhotos}
+              </button>
+            )}
             {hasActiveSearch && selectedSubfolderPath !== null && searchScope === "current" && (
               <button
                 type="button"
@@ -877,8 +883,7 @@ export function VersoStudio({
           onClose={() => setIsSavingSearch(false)}
           onConfirm={(name) => {
             setIsSavingSearch(false);
-            const search = { text: searchQuery.trim(), tokens: searchTokens, filter };
-            void albumPhotos.saveSearch(name, search);
+            void albumPhotos.saveSearch(name, typedSearch);
           }}
         />
       )}

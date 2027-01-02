@@ -2,6 +2,7 @@ pub mod ai_engine;
 pub mod backup;
 pub(crate) mod calendar;
 pub mod contacts;
+pub mod copies;
 pub mod crop;
 pub mod crop_frame;
 pub mod questionnaire;

@@ -33,13 +33,19 @@ export function WorkbenchBanners({
       </div>
     );
   }
-  if (rule.targetMode !== "subfolders" || !rule.rootInboxCount) return null;
+  const waiting = rule.rootInboxCount ?? 0;
+  const count = waiting || (rule.rootStayingCount ?? 0);
+  if (rule.targetMode !== "subfolders" || count === 0) return null;
   return (
     <div className="permission-banner" role="status">
       <span className="muted-note" style={{ color: "var(--color-text-primary)" }}>
-        {t.inboxDialogTitle} ({rule.rootInboxCount})
+        {waiting > 0 ? t.inboxDialogTitle : t.inboxStayingTitle} ({count})
       </span>
-      <button type="button" className="btn btn-primary" onClick={() => onOpenRootInbox(rule.id)}>
+      <button
+        type="button"
+        className={waiting > 0 ? "btn btn-primary" : "btn"}
+        onClick={() => onOpenRootInbox(rule.id)}
+      >
         {t.inboxBannerAction}
       </button>
     </div>

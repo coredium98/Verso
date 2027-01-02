@@ -124,7 +124,6 @@
   padding: 10px 14px;
   background-color: var(--color-bg-tray);
   border-bottom: 1px solid var(--color-hairline);
-  flex-wrap: wrap;
 }
 
 .loupe-title-group {
@@ -132,6 +131,11 @@
   align-items: baseline;
   gap: 10px;
   min-width: 0;
+  max-width: 40%;
+}
+
+.loupe-title-group .meta-muted {
+  white-space: nowrap;
 }
 
 .loupe-filename {
@@ -139,13 +143,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.loupe-controls {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
 }
 
 .loupe-stage {
