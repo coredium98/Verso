@@ -44,7 +44,7 @@ struct NewContactSheet: View {
                     TextField(text.email, text: $email)
                     TextField(text.phone, text: $phone)
                 } header: {
-                    Text(text.newContact)
+                    SectionTitle(text.newContact)
                 } footer: {
                     Text(text.newContactNote).foregroundStyle(.secondary)
                 }

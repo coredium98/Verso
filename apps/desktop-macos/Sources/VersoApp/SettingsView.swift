@@ -63,15 +63,6 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Section {
-            Picker(text.appearance, selection: Binding {
-                preferences.appearance
-            } set: {
-                model.change("setPreferences", ["appearance": $0])
-            }) {
-                Text(text.appearanceSystem).tag(WatchedFolders.Appearance.system)
-                Text(text.appearanceLight).tag(WatchedFolders.Appearance.light)
-                Text(text.appearanceDark).tag(WatchedFolders.Appearance.dark)
-            }
             AccentColorPicker(chosen: preferences.accentColor, text: text) {
                 model.change("setPreferences", ["accentColor": $0])
             }
@@ -80,17 +71,17 @@ private struct GeneralSettings: View {
             } set: {
                 model.change("setPreferences", ["textScale": $0])
             }) {
-                Text(text.textSizeNormal).tag(WatchedFolders.TextScale.normal)
-                Text(text.textSizeLarge).tag(WatchedFolders.TextScale.large)
+                Text(text.textSizeNormal).inMenu().tag(WatchedFolders.TextScale.normal)
+                Text(text.textSizeLarge).inMenu().tag(WatchedFolders.TextScale.large)
             }
-            Picker(text.language, selection: Binding {
-                model.state.uiLanguage
-            } set: {
-                model.change("setLanguage", ["language": $0])
-            }) {
-                Text("Français").tag("fr")
-                Text("English").tag("en")
+            LabeledContent(text.language) {
+                HStack {
+                    Text(text.languageName)
+                    Button(text.changeLanguage) { NSWorkspace.shared.open(MacLanguage.settingsPage) }
+                }
             }
+        } footer: {
+            Text(text.macSettingsNote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         Section {
             Toggle(text.showInMenuBar, isOn: Binding {

@@ -2,6 +2,22 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.63.0] - 2027-01-02
+
+### Changed
+
+- **On a Mac, Verso follows the Mac.** It is light or dark like everything else, and it speaks the language of the Mac, menus included. Another language for Verso alone is chosen in System Settings, and the settings of Verso open the right page. Windows keeps its own settings.
+- **Large text is large everywhere** on a Mac: buttons, menus of choices, titles and columns follow it too.
+- **A date with two readings offers both.** "5 7 94" can be July 5 or May 7: one click says which.
+- **Files can stay at the top of a folder.** Verso remembers it and does not ask about them again. A line in the overview still lets you sort them.
+- Restored and cropped copies have a name in your language, such as "Plage_restaurée.jpg". The names of earlier copies are still recognized.
+- The PDF book starts with your choices of the last time.
+
+### Fixed
+
+- On a Mac, VoiceOver no longer stops on the small pictures of the list, and it names the search field.
+- On Windows, a notice in the former language goes away when the language changes.
+
 ## [1.62.0] - 2027-01-01
 
 ### Added

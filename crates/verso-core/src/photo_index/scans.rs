@@ -3,6 +3,7 @@
 use super::printed_dates::{FolderReader, PrintedDatesChoices};
 use super::{local_photos, PhotoIndex, PhotoScan, DUPLICATE_MAX_DISTANCE};
 use crate::ai_engine::{canonical_photo_stem_key, extract_front_stem_from_verso_filename};
+use crate::copies::original_of_copy;
 use crate::duplicates::{written_details, WrittenDetail};
 use crate::grouping::{group_similar_hashes, similarity};
 use crate::metadata::MediaMetadataDTO;
@@ -183,12 +184,6 @@ pub fn look_alike_key(path: &str) -> String {
 
 fn without_extension(path: &str) -> &str {
     path.rsplit_once('.').map_or(path, |(stem, _)| stem)
-}
-
-/// The photo that Verso made this copy from, without its extension.
-fn original_of_copy(path: &str) -> Option<&str> {
-    let stem = without_extension(path);
-    ["_restored", "_cropped"].iter().filter_map(|mark| stem.rfind(mark)).max().map(|at| &stem[..at])
 }
 
 /// Files that show the same picture. Those that the person keeps only come back with a new one, and

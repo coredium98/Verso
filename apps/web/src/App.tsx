@@ -524,7 +524,11 @@ export function App() {
           launchAtLogin={snapshot.launchAtLoginEnabled}
           updateState={updates.result}
           checkingUpdate={updates.isChecking}
-          onChangeLanguage={(language) => void runCommand("setLanguage", { language })}
+          onChangeLanguage={(language) => {
+            // It would stay in the other language.
+            setNotice(null);
+            void runCommand("setLanguage", { language });
+          }}
           onChangePreferences={(change) => void runCommand("setPreferences", change)}
           onToggleShowMenuBarExtra={(visible) =>
             void runCommand("setShowMenuBarExtra", { visible })

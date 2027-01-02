@@ -25,6 +25,7 @@ struct WatchedLibrary: Decodable, Equatable, Sendable {
         let photoCount: Int
         /// The photos at the top of the folder that wait for a subfolder.
         let rootInboxCount: Int
+        let rootStayingCount: Int
         let discoveredSubfolders: [Subfolder]
         let folderTree: [Node]
     }

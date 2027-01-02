@@ -12,12 +12,14 @@ final class DateReader {
         case reading
         case date(TypedDate)
         case unreadable
+        /// `5 7 94` has several readings: only the person knows.
+        case unclear([TypedDate])
 
         /// Saving the other fields would lose a date that Verso cannot read.
         var canSave: Bool {
             switch self {
             case .nothing, .date: true
-            case .reading, .unreadable: false
+            case .reading, .unreadable, .unclear: false
             }
         }
 
@@ -43,7 +45,10 @@ final class DateReader {
         reading = Task {
             let date = await understand(text)
             guard !Task.isCancelled else { return }
-            answer = date.map(Answer.date) ?? .unreadable
+            if let date { return answer = .date(date) }
+            let readings: [TypedDate] = (try? await folders.ask("readUnclearDate", ["text": text])) ?? []
+            guard !Task.isCancelled else { return }
+            answer = readings.isEmpty ? .unreadable : .unclear(readings)
         }
     }
 

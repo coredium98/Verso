@@ -193,7 +193,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // A long text scrolls. It never makes the window larger.
         panel.sizingOptions = []
         let details = NSSplitViewItem(inspectorWithViewController: panel)
-        details.minimumThickness = 280
+        details.minimumThickness = Self.leastInspectorWidth
         details.maximumThickness = 420
         details.canCollapse = true
         inspectorItem = details
@@ -358,6 +358,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         inspectorItem.animator().isCollapsed = !model.showsInspector
         toolbar.update(window?.toolbar)
     }
+
+    /// Larger texts need more room.
+    private static var leastInspectorWidth: CGFloat { TextSize.shared.scale == .large ? 330 : 280 }
 
     /// What just happened, below the photos. VoiceOver says it too.
     func show(_ notice: String, canUndo: Bool = false) {
@@ -584,7 +587,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private func showState() {
         model.isWatchingPaused = daemon.folders.state.isGloballyPaused
         model.analysis = daemon.photoIndex.progress
-        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) { content?.photos.showTexts() }
+        if TextSize.shared.follow(daemon.folders.state.preferences.textScale) {
+            content?.photos.showTexts()
+            if window != nil { inspectorItem?.minimumThickness = Self.leastInspectorWidth }
+        }
         let text = AppText(language: daemon.language)
         if model.text != text {
             model.text = text

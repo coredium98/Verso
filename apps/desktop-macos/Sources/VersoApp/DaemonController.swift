@@ -26,9 +26,10 @@ final class DaemonController {
     /// Rust core shared with the Windows app. The only writer of photo metadata.
     private let core: SharedCore
 
-    init(directory: URL = DaemonController.supportDirectory) {
-        let prefersFrench = Locale.preferredLanguages.first?.lowercased().hasPrefix("fr") == true
-        let core = SharedCore(directory: directory, language: prefersFrench ? "fr" : "en")
+    init(directory: URL = DaemonController.supportDirectory, language: String = MacLanguage.current) {
+        let core = SharedCore(directory: directory, language: language)
+        // The settings may come from another Mac, or from before a change in System Settings.
+        _ = try? core.callJSON("setLanguage", ["language": language])
         let folders = WatchedFolders(core: core)
         self.core = core
         self.folders = folders

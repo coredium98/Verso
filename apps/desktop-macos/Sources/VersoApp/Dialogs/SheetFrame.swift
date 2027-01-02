@@ -48,7 +48,7 @@ struct SheetTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title)
+            SectionTitle(title)
             if let note { Text(note).textStyle(.callout).fontWeight(.regular).foregroundStyle(.secondary) }
         }
         .fixedSize(horizontal: false, vertical: true)

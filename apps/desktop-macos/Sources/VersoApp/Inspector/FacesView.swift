@@ -24,7 +24,7 @@ struct NothingChosen: View {
                     FaceGroupRows(faces: faces, editor: editor, text: text, quickLook: quickLook)
                 } header: {
                     HStack {
-                        Text(text.facesToName)
+                        SectionTitle(text.facesToName)
                         Spacer()
                         if faces.isAnalyzing {
                             ProgressView().controlSize(.small).accessibilityLabel(text.lookingForFaces)
@@ -98,7 +98,7 @@ struct FaceGroupRows: View {
                 .disabled(editor.isBusy)
             Spacer()
             Button(text.confirm(faces.checked.count)) { Task { await faces.confirm() } }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(!faces.canConfirm)
         }
         .controlSize(.small)

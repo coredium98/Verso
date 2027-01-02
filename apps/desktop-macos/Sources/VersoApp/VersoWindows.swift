@@ -43,17 +43,6 @@ extension NSSavePanel {
     }
 }
 
-extension WatchedFolders.Appearance {
-    /// What macOS gives to every window. `nil` follows the system.
-    var forWindows: NSAppearance? {
-        switch self {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
-    }
-}
-
 extension URL {
     var isFolder: Bool { (try? resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
 }

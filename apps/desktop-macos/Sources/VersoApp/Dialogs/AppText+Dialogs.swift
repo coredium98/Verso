@@ -254,6 +254,9 @@ extension AppText {
     var destination: String { text("Move to", "Déplacer vers") }
     var newFolder: String { text("New Subfolder", "Nouveau sous-dossier") }
     var stayHere: String { text("Leave Here", "Laisser ici") }
+    func alwaysLeaveHere(_ name: String) -> String {
+        text("Always leave “\(name)” here", "Toujours laisser « \(name) » ici")
+    }
     func rememberDestination(_ name: String) -> String {
         text("Always send “\(name)” to this subfolder", "Toujours envoyer « \(name) » dans ce sous-dossier")
     }

@@ -4,6 +4,7 @@
 use super::files::{child_folders, read_folder, tree};
 use super::model::{moved, rule_for_folder, AppState};
 use super::{lock, RuleBook};
+use crate::copies::{copy_paths, CopyKind};
 use crate::crop::{save_cropped_copy, CropRequest, CroppedCopy};
 use crate::naming::visible;
 use crate::safe_file::{canonical, remove_unfinished_copies, same_place};
@@ -62,7 +63,7 @@ impl RuleBook {
     }
 
     /// Keeps the names of copies that Verso just made in a watched folder.
-    pub fn keep_names(&self, files: &[PathBuf]) {
+    fn keep_names(&self, files: &[PathBuf]) {
         let place = |file: &PathBuf| Some(canonical(file.parent()?).ok()?.join(file.file_name()?));
         let is_watched = |file: &PathBuf| {
             self.read(|state| file.parent().is_some_and(|folder| state.rule_for_folder(folder).is_some()))
@@ -74,8 +75,17 @@ impl RuleBook {
     }
 
     pub fn save_cropped_copy(&self, request: &CropRequest) -> Result<CroppedCopy, String> {
-        let save = || save_cropped_copy(&self.library, request);
+        let language = self.language();
+        let save = || save_cropped_copy(&self.library, request, &language);
         self.making_copies(save, |made| made.iter().map(|copy| copy.output_path.clone()).collect())
+    }
+
+    /// Names for the copies that the app itself is about to make. They are kept at once, so that the
+    /// automatic numbers leave them alone.
+    pub fn copy_paths(&self, photo: &Path, kind: CopyKind, count: usize) -> Vec<PathBuf> {
+        let paths = copy_paths(photo, kind, count, &self.language());
+        self.keep_names(&paths);
+        paths
     }
 
     /// Makes copies in the watched folders, whose names are not the business of the next scan.

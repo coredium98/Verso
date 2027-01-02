@@ -50,9 +50,13 @@ describe("PhotoRestorationModal before/after preview and non-destructive save (z
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(savedResults).toHaveLength(1));
-    expect((await archive.names()).sort()).toEqual(["1974/tirage.jpg", "1974/tirage_restored.jpg"]);
-    const copy = await archive.photo("1974/tirage_restored.jpg");
-    expect(savedResults[0]).toMatchObject({ outputPath: copy.filePath, masterPreserved: true });
+    expect((await archive.names()).sort()).toEqual([
+      "1974/tirage.jpg",
+      "1974/tirage_restaurée.jpg",
+    ]);
+    const copy = await archive.photo("1974/tirage_restaurée.jpg");
+    expect(savedResults[0].masterPreserved).toBe(true);
+    expect(savedResults[0].outputPath.normalize("NFC")).toBe(copy.filePath.normalize("NFC"));
     expect(await archive.photo("1974/tirage.jpg")).toEqual(photo);
     expect((await previewAt(0)).beforeDataUrl).toBe(master);
     expect(errors).toEqual([]);

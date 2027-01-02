@@ -7,6 +7,7 @@ use super::history::Steps;
 use super::model::{FolderRule, Preferences, RenameRecord, SubfolderOverride};
 use super::{lock, RuleBook};
 use crate::naming::{
+    InboxGroup,
     natural_key, CounterScope, DetectedSeries, MediaFilterMode, RuleTargetMode,
 };
 use crate::photo_index::LifeYears;
@@ -68,6 +69,8 @@ pub struct FolderRuleSnapshot {
     pub photo_count: usize,
     pub direct_unnumbered_count: usize,
     pub root_inbox_count: usize,
+    /// Photos that the person leaves at the top of the folder.
+    pub root_staying_count: usize,
     /// See `files_key`, for the files directly inside and in the folders that are not listed below.
     pub files_key: String,
     pub discovered_subfolders: Vec<DiscoveredSubfolder>,
@@ -220,6 +223,8 @@ impl RuleBook {
         let subfolders = if sorts_subfolders { self.describe_subfolders(&rule) } else { Vec::new() };
         // Without a subfolder, no photo is out of place.
         let waiting = if subfolders.is_empty() { Vec::new() } else { self.plan_inbox(&rule, &names).groups };
+        let (staying, waiting): (Vec<_>, Vec<_>) = waiting.iter().partition(|group| group.stays_here);
+        let count = |groups: &[&InboxGroup]| groups.iter().map(|group| group.filenames.len()).sum();
         let direct_file_count = names.iter().filter(|name| rule.media_filter.accepts(name)).count();
         FolderRuleSnapshot {
             photo_count: direct_file_count + subfolders.iter().map(|folder| folder.media_file_count).sum::<usize>(),
@@ -234,7 +239,8 @@ impl RuleBook {
             direct_next_sequence_preview: root.numbering.next_name(&names),
             direct_file_count,
             direct_unnumbered_count: if rule.numbers("") { root.numbering.unnumbered(&names, []).len() } else { 0 },
-            root_inbox_count: waiting.iter().map(|group| group.filenames.len()).sum(),
+            root_inbox_count: count(&waiting),
+            root_staying_count: count(&staying),
             id: rule.id,
             folder_path: rule.folder_path,
             is_enabled: rule.is_enabled,

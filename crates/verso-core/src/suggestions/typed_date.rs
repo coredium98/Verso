@@ -2,6 +2,7 @@
 
 use crate::calendar::{day_label, is_day, month_label, month_named};
 use crate::naming::search_key;
+use crate::printed_date::find_printed_date;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -154,6 +155,12 @@ impl TypedDate {
             .or_else(|| Self::decade(&text, language))
             .or_else(|| Self::in_numbers(&text, language))
             .or_else(|| Self::in_words(&words, language))
+    }
+
+    /// The dates that `5 7 94` can be, when only the person can tell.
+    pub fn readings(text: &str, language: &str) -> Vec<Self> {
+        let Some(printed) = find_printed_date(&[text.to_string()]) else { return Vec::new() };
+        printed.readings().filter_map(|day| Self::read(day, language)).collect()
     }
 
     /// `vers 1978`, `~1978`, `ca. 1978`.
@@ -310,6 +317,13 @@ mod tests {
             let expected = Some((precision, day.to_string(), label.to_string()));
             assert_eq!(read(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn an_unclear_date_gives_its_readings() {
+        let labels = |text| TypedDate::readings(text, "fr").into_iter().map(|date| date.display_label).collect::<Vec<_>>();
+        assert_eq!(labels("5 7 94"), ["5 juillet 1994", "7 mai 1994"]);
+        assert!(labels("l'année du verglas").is_empty());
     }
 
     #[test]

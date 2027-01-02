@@ -85,12 +85,12 @@ describe("the suggestions and the touch-ups of a folder", () => {
     await waitFor(() => expect(screen.queryByTestId("ai-queue-rotate-90-btn")).toBeNull());
     expect(await pictureOf(otherPath)).toBe(other);
 
-    // 4. Batch vintage color restoration saves a non-destructive _restored.jpg copy
+    // 4. Batch vintage color restoration saves a non-destructive copy
     const upright = await archive.photo(first);
     fireEvent.click(await screen.findByTestId("ai-queue-restore-batch-btn"));
     await waitFor(async () =>
       expect((await archive.names()).sort()).toEqual(
-        [first, second, `${folder} - 01_restored.jpg`].sort(),
+        [first, second, `${folder} - 01_restaurée.jpg`].sort(),
       ),
     );
     await waitFor(() =>

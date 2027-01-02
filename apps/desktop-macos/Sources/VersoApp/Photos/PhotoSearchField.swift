@@ -21,6 +21,7 @@ final class PhotoSearchField: NSObject, NSSearchFieldDelegate {
         item.visibilityPriority = .high
         let field = item.searchField
         field.placeholderString = text.search
+        field.setAccessibilityLabel(text.search)
         field.delegate = self
         field.stringValue = words
         if #available(macOS 15, *) { field.suggestionsDelegate = self }

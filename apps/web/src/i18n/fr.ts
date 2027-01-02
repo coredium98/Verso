@@ -119,6 +119,9 @@ export const frCatalog: TranslationCatalog = {
   inboxModeCreate: "Créer un nouveau dossier",
   inboxModeSkip: "Laisser où il est",
   inboxRememberRouteLabel: "Toujours envoyer automatiquement dans ce dossier",
+  inboxSaveChoice: "Enregistrer",
+  inboxStayingTitle: "Trier les fichiers laissés en haut du dossier",
+  inboxRememberStayLabel: "Toujours laisser ces fichiers ici",
   inboxApplyButton: "Déplacer et numéroter",
   inboxNewFolderPlaceholder: "Nom du nouveau dossier",
   inboxSuggestedPrefixLabel: "Préfixe répété détecté",
@@ -258,6 +261,7 @@ export const frCatalog: TranslationCatalog = {
   studioDateInputPlaceholder: "Ex. 12 septembre 1978, juillet 1978, 1978, vers 1965…",
   studioDateExamplesHint:
     "Écrivez librement : « 12 septembre 1978 », « 1978-09-12 », « juillet 1978 », « 1978 » ou « vers 1965 ».",
+  studioWhichDate: "C’est quelle date ?",
   studioDateInvalidHint:
     "Format non reconnu. Essayez par exemple : 12 septembre 1978, 1978-09-12, juillet 1978, 1978 ou vers 1965.",
   studioPickDateCalendarTitle: "Choisir dans le calendrier",
@@ -366,7 +370,7 @@ export const frCatalog: TranslationCatalog = {
   settingsShortcutsSection: "Raccourcis clavier",
   shortcutSearch: "Recherche intelligente",
   shortcutSettings: "Ouvrir les réglages",
-  shortcutTabs: "Changer d’onglet (Aperçu / Photos / Organisation)",
+  shortcutTabs: "Changer d’onglet",
   shortcutSelectAll: "Tout sélectionner",
   shortcutQuickLook: "Vue agrandie / Ouvrir",
   shortcutRename: "Renommer la photo",

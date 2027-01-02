@@ -10,8 +10,8 @@ struct OrganizePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker(text.inspector, selection: $organize.part) {
-                Text(text.names).tag(OrganizeModel.Part.names)
-                Text(text.recentActivity).tag(OrganizeModel.Part.activity)
+                Text(text.names).inMenu().tag(OrganizeModel.Part.names)
+                Text(text.recentActivity).inMenu().tag(OrganizeModel.Part.activity)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -84,7 +84,7 @@ private struct SubfolderSection: View {
     let actions: OrganizeActions
 
     var body: some View {
-        Section(subfolder.relativePath) {
+        Section(title: subfolder.relativePath) {
             NameField(
                 name: subfolder.effectivePrefix, isAutomatic: subfolder.own.customPrefix.isEmpty,
                 isFromPhotos: subfolder.isPatternAutoDetected, text: text
@@ -93,7 +93,7 @@ private struct SubfolderSection: View {
             if subfolder.detectedSeries.count > 1 {
                 Picker(text.series, selection: series) {
                     ForEach(subfolder.detectedSeries, id: \.prefix) { series in
-                        Text("\(series.prefix) (\(series.fileCount))").tag(Optional(series.prefix))
+                        Text("\(series.prefix) (\(series.fileCount))").inMenu().tag(Optional(series.prefix))
                     }
                 }
                 Button(text.organizeSeries) { actions.run(.organizeSeries, subfolder.id) }
@@ -104,10 +104,10 @@ private struct SubfolderSection: View {
                 Text(organize.nextName(in: subfolder) ?? "—").textSelection(.enabled)
             }
             Picker(text.numbers, selection: own(\.counterScopeOverride)) {
-                Text(text.sameAsFolder).tag(NamingRules.Counter?.none)
+                Text(text.sameAsFolder).inMenu().tag(NamingRules.Counter?.none)
                 Divider()
-                Text(text.title(.perPrefix)).tag(Optional(NamingRules.Counter.perPrefix))
-                Text(text.title(.perFolder)).tag(Optional(NamingRules.Counter.perFolder))
+                Text(text.title(.perPrefix)).inMenu().tag(Optional(NamingRules.Counter.perPrefix))
+                Text(text.title(.perFolder)).inMenu().tag(Optional(NamingRules.Counter.perFolder))
             }
             Toggle(text.numberNewPhotos, isOn: Binding { !subfolder.own.isPaused } set: { isOn in
                 organize.change(subfolder.id) { $0.isPaused = !isOn }
@@ -148,30 +148,30 @@ private struct FolderSection: View {
     private static let mostDigits = 4
 
     var body: some View {
-        Section(text.wholeFolder) {
+        Section(title: text.wholeFolder) {
             Toggle(text.numberNewPhotos, isOn: setting(\.isEnabled))
             Picker(text.photosToName, selection: setting(\.targetMode)) {
-                Text(text.title(WatchedFolders.TargetMode.subfolders)).tag(WatchedFolders.TargetMode.subfolders)
-                Text(text.title(WatchedFolders.TargetMode.directFolder)).tag(WatchedFolders.TargetMode.directFolder)
+                Text(text.title(WatchedFolders.TargetMode.subfolders)).inMenu().tag(WatchedFolders.TargetMode.subfolders)
+                Text(text.title(WatchedFolders.TargetMode.directFolder)).inMenu().tag(WatchedFolders.TargetMode.directFolder)
             }
             Text(text.note(settings.targetMode)).textStyle(.callout).foregroundStyle(.secondary)
             Picker(text.numbers, selection: setting(\.counterScope)) {
-                Text(text.title(NamingRules.Counter.perPrefix)).tag(NamingRules.Counter.perPrefix)
-                Text(text.title(NamingRules.Counter.perFolder)).tag(NamingRules.Counter.perFolder)
+                Text(text.title(NamingRules.Counter.perPrefix)).inMenu().tag(NamingRules.Counter.perPrefix)
+                Text(text.title(NamingRules.Counter.perFolder)).inMenu().tag(NamingRules.Counter.perFolder)
             }
             Text(text.note(settings.counterScope)).textStyle(.callout).foregroundStyle(.secondary)
             Picker(text.separator, selection: setting(\.separator)) {
                 // An earlier version may have saved another one.
                 let others = Self.separators.contains(settings.separator) ? [] : [settings.separator]
-                ForEach(Self.separators + others, id: \.self) { Text(text.separatorName($0)) }
+                ForEach(Self.separators + others, id: \.self) { Text(text.separatorName($0)).inMenu() }
             }
             Picker(text.digits, selection: setting(\.zeroPadDigits)) {
                 ForEach(1...max(Self.mostDigits, settings.zeroPadDigits), id: \.self) { digits in
-                    Text((1...3).map { String(format: "%0\(digits)d", $0) }.joined(separator: ", "))
+                    Text((1...3).map { String(format: "%0\(digits)d", $0) }.joined(separator: ", ")).inMenu()
                 }
             }
             Picker(text.fileKinds, selection: setting(\.mediaFilter)) {
-                ForEach(NamingRules.Files.allCases, id: \.self) { Text(text.title($0)) }
+                ForEach(NamingRules.Files.allCases, id: \.self) { Text(text.title($0)).inMenu() }
             }
             if settings.targetMode == .subfolders {
                 Toggle(text.includeNested, isOn: setting(\.includeNestedSubfolders))
@@ -221,7 +221,7 @@ private struct ActivityList: View {
         } else {
             List(selection: $organize.selectedActivity) {
                 ForEach(days) { day in
-                    Section(text.day(day.id)) { ForEach(day.activity, content: row) }
+                    Section(title: text.day(day.id)) { ForEach(day.activity, content: row) }
                 }
             }
             .contextMenu(forSelectionType: NamingRules.Activity.ID.self) { chosen in

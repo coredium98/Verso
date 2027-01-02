@@ -165,6 +165,8 @@ final class PhotoBrowser {
     var needsPermission: Bool { folder?.needsPermission == true }
     /// The photos at the top of a folder that has subfolders.
     var inboxCount: Int { canMovePhotos ? folder?.rootInboxCount ?? 0 : 0 }
+    /// Those that the person leaves there. Nothing asks about them, but they can still go elsewhere.
+    var stayingCount: Int { canMovePhotos ? folder?.rootStayingCount ?? 0 : 0 }
     /// Only the photos of a folder that has subfolders can go somewhere else in it.
     var canMovePhotos: Bool { folder?.targetMode == WatchedFolders.TargetMode.subfolders.rawValue }
     /// A smart album chooses its photos itself.

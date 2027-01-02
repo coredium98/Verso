@@ -161,6 +161,8 @@ private final class PhotoListCell: NSTableCellView {
             picture.widthAnchor.constraint(equalToConstant: 30).isActive = true
             picture.heightAnchor.constraint(equalToConstant: 24).isActive = true
             imageView = picture
+            // VoiceOver already reads the name beside it.
+            picture.setAccessibilityElement(false)
             row.insertArrangedSubview(picture, at: 0)
         }
         row.translatesAutoresizingMaskIntoConstraints = false

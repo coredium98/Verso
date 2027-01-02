@@ -8,13 +8,13 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: selection) {
-            Section(model.isEmpty ? "" : model.text.folders) {
+            Section(title: model.isEmpty ? "" : model.text.folders) {
                 ForEach(model.folders) { folder in
                     FolderRow(folder: folder, model: model, actions: actions)
                 }
             }
             if !model.albums.isEmpty {
-                Section(model.text.albums) {
+                Section(title: model.text.albums) {
                     ForEach(model.albums) { album in
                         SidebarLabel(
                             item: album,

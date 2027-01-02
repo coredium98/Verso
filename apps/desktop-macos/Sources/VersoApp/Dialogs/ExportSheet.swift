@@ -23,10 +23,10 @@ struct ExportSheet: View {
             Form {
                 Section {
                     Picker(text.format, selection: $format) {
-                        ForEach(PhotoExportOptions.Format.allCases, id: \.self) { Text(text.title($0)) }
+                        ForEach(PhotoExportOptions.Format.allCases, id: \.self) { Text(text.title($0)).inMenu() }
                     }
                     Picker(text.largestSize, selection: $longestSide) {
-                        ForEach(Self.sizes, id: \.self) { Text(text.exportSize($0 == 0 ? nil : $0)) }
+                        ForEach(Self.sizes, id: \.self) { Text(text.exportSize($0 == 0 ? nil : $0)).inMenu() }
                     }
                     .disabled(format == .original)
                     Toggle(isOn: $datesFiles) {

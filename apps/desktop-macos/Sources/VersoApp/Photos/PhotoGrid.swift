@@ -244,7 +244,6 @@ final class PhotoFolderHeader: NSVisualEffectView, NSCollectionViewElement {
         count.textColor = .secondaryLabelColor
         // The accent colour of macOS alone is too pale for a small text on white.
         button.bezelStyle = .accessoryBarAction
-        button.controlSize = .small
         button.target = self
         button.action = #selector(press)
         let row = NSStackView()
@@ -264,6 +263,8 @@ final class PhotoFolderHeader: NSVisualEffectView, NSCollectionViewElement {
         self.count.font = TextSize.shared.font(.subheadline)
         self.title.stringValue = title
         self.count.stringValue = count
+        button.controlSize = TextSize.shared.scale == .large ? .regular : .small
+        button.font = TextSize.shared.font(.subheadline)
         button.title = action
         self.action = run
     }

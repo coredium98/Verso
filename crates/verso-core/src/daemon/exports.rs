@@ -28,7 +28,7 @@ impl VersoDaemon {
             || request.0.get("strength").and_then(Value::as_f64).unwrap_or(DEFAULT_STRENGTH);
         Some(match command {
             "splitFlatbedScan" => {
-                let split = || split_flatbed_scan_rust(&file_path(), &self.library);
+                let split = || split_flatbed_scan_rust(&file_path(), &self.library, &self.rules.language());
                 let parts = |made: &Result<SplitFlatbedScanResultDTO, String>| {
                     made.iter().flat_map(|made| &made.created_files).map(PathBuf::from).collect()
                 };
@@ -38,7 +38,9 @@ impl VersoDaemon {
                 preview_photo_restoration_rust(&file_path(), strength()).and_then(answer)
             }
             "saveRestoredPhotoCopy" => {
-                let save = || save_restored_photo_copy_rust(&file_path(), strength(), &self.library);
+                let language = self.rules.language();
+                let save =
+                    || save_restored_photo_copy_rust(&file_path(), strength(), &self.library, &language);
                 let copy = |made: &Result<SaveRestoredCopyResultDTO, String>| {
                     made.iter().map(|made| PathBuf::from(&made.output_path)).collect()
                 };

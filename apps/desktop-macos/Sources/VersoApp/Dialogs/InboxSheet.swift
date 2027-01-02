@@ -12,6 +12,8 @@ final class InboxModel {
         let filenames: [String]
         let suggestedExistingSubfolder: String?
         let suggestedNewFolderName: String
+        /// The person leaves these photos here. Nothing asks about them any more.
+        let staysHere: Bool?
         var id: String { normalizedKeyword }
     }
 
@@ -59,7 +61,7 @@ final class InboxModel {
 
     private static func firstChoices(_ contents: Contents) -> [Group.ID: Choice] {
         Dictionary(contents.groups.map { group in
-            let target = group.suggestedExistingSubfolder.map(Target.existing) ?? .new
+            let target = group.staysHere == true ? .stay : group.suggestedExistingSubfolder.map(Target.existing) ?? .new
             return (group.id, Choice(target: target, newName: group.suggestedNewFolderName))
         }) { first, _ in first }
     }
@@ -75,6 +77,16 @@ final class InboxModel {
     }
 
     var movedCount: Int { contents.groups.filter { folder(of: $0) != nil }.map(\.filenames.count).reduce(0, +) }
+
+    /// True when a group stays here from now on, or no longer does.
+    private var changesHabits: Bool {
+        contents.groups.contains { group in
+            let choice = choices[group.id]
+            return choice?.target == .stay && choice?.isRemembered != (group.staysHere ?? false)
+        }
+    }
+
+    var canMove: Bool { movedCount > 0 || changesHabits }
 
     /// The names are then grouped without it, and the choices start again.
     func ignore(_ prefix: String, _ isIgnored: Bool = true) async {
@@ -108,7 +120,7 @@ final class InboxModel {
             return Decision(
                 normalizedKeyword: group.normalizedKeyword, filenames: group.filenames,
                 mode: folder == nil ? "skip" : choice?.target == .new ? "createAndMove" : "moveToExisting",
-                targetSubfolder: folder ?? "", rememberRoute: folder != nil && choice?.isRemembered == true
+                targetSubfolder: folder ?? "", rememberRoute: (folder != nil || choice?.target == .stay) && choice?.isRemembered == true
             )
         }
         let count = movedCount
@@ -137,7 +149,8 @@ struct InboxSheet: View {
 
     var body: some View {
         SheetFrame(
-            width: 560, confirm: text.fileThem(model.movedCount), canConfirm: model.movedCount > 0 || !typed.isEmpty,
+            width: 560, confirm: model.movedCount == 0 && model.canMove ? text.save : text.fileThem(model.movedCount),
+            canConfirm: model.canMove || !typed.isEmpty,
             scrolls: true,
             busy: model.isMoving ? text.movingFiles : nil, text: text,
             action: {
@@ -199,19 +212,21 @@ struct InboxSheet: View {
             }
             .help(group.filenames.prefix(20).joined(separator: "\n"))
             Picker(text.destination, selection: choice.target) {
-                Text(text.newFolder).tag(InboxModel.Target.new)
-                Text(text.stayHere).tag(InboxModel.Target.stay)
+                Text(text.newFolder).inMenu().tag(InboxModel.Target.new)
+                Text(text.stayHere).inMenu().tag(InboxModel.Target.stay)
                 if !model.contents.availableSubfolders.isEmpty {
                     Divider()
                     ForEach(model.contents.availableSubfolders, id: \.self) {
-                        Text($0).tag(InboxModel.Target.existing($0))
+                        Text($0).inMenu().tag(InboxModel.Target.existing($0))
                     }
                 }
             }
             if choice.wrappedValue.target == .new { TextField(text.subfolderName, text: choice.newName) }
-            if choice.wrappedValue.target != .stay {
-                Toggle(text.rememberDestination(group.displayKeyword), isOn: choice.isRemembered)
-            }
+            Toggle(
+                choice.wrappedValue.target == .stay
+                    ? text.alwaysLeaveHere(group.displayKeyword) : text.rememberDestination(group.displayKeyword),
+                isOn: choice.isRemembered
+            )
         }
     }
 }

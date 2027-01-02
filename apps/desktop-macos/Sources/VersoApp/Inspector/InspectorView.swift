@@ -293,7 +293,7 @@ private struct PlaceSection: View {
     let text: AppText
 
     var body: some View {
-        Section(text.place) {
+        Section(title: text.place) {
             PlaceField(
                 typed: $inspector.typedPlace, chosen: inspector.fields.place?.chosen, places: inspector.places,
                 prompt: inspector.place.prompt(text.placePrompt, text), text: text,
@@ -396,7 +396,7 @@ private struct PeopleSection: View {
     @State private var contact: NewContact?
 
     var body: some View {
-        Section(text.people) {
+        Section(title: text.people) {
             TextField(
                 text.people, text: $inspector.typedPeople,
                 prompt: Text(inspector.people.prompt(text.peoplePrompt, text)), axis: .vertical
@@ -440,7 +440,7 @@ private struct CaptionSection: View {
             }
             DescriptionRow(inspector: inspector, describer: inspector.describer, text: text)
         } header: {
-            Text(text.story)
+            SectionTitle(text.story)
         } footer: {
             if inspector.photos.count > 1 { Text(text.emptyFieldsNote).foregroundStyle(.secondary) }
         }
@@ -466,7 +466,7 @@ private struct ApplyBar: View {
             Button { Task { await inspector.apply() } } label: {
                 Text(text.save(inspector.fields, in: inspector.photos.count)).frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!inspector.canApply)
         }

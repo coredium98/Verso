@@ -12,6 +12,7 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.removeOldMetadataCache()
+        MacLanguage.forgetOldChoice()
         daemon = DaemonController()
         windowController = MainWindowController(daemon: daemon)
         menuBarController = MenuBarController(daemon: daemon, windowController: windowController)
@@ -39,19 +40,11 @@ final class VersoAppDelegate: NSObject, NSApplicationDelegate {
         if state.preferences.checksForUpdates { windowController.lookForUpdate() }
     }
 
-    /// Follows the language, the appearance and the colour that the person chose.
+    /// Follows the language and the colour that the person chose.
     private func showState() {
         mainMenu.update()
-        let appearance = state.preferences.appearance.forWindows
-        if NSApp.appearance?.name != appearance?.name {
-            NSApp.appearance = appearance
-        }
         state.preferences.accentColor.apply()
         showLogo()
-        // The texts of macOS itself, such as file panels, follow at the next launch.
-        if UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first != state.uiLanguage {
-            UserDefaults.standard.set([state.uiLanguage], forKey: "AppleLanguages")
-        }
     }
 
     /// Also when the person changes the colour of the Mac.

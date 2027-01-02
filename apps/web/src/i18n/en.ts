@@ -116,6 +116,9 @@ export const enCatalog: TranslationCatalog = {
   inboxModeCreate: "Create new folder",
   inboxModeSkip: "Leave where it is",
   inboxRememberRouteLabel: "Always route this keyword here automatically",
+  inboxSaveChoice: "Save",
+  inboxStayingTitle: "Sort the files left at the top of the folder",
+  inboxRememberStayLabel: "Always leave these files here",
   inboxApplyButton: "Move & Number",
   inboxNewFolderPlaceholder: "New folder name",
   inboxSuggestedPrefixLabel: "Repeated prefix detected",
@@ -254,6 +257,7 @@ export const enCatalog: TranslationCatalog = {
   studioDateInputPlaceholder: "e.g. September 12, 1978, July 1978, 1978, circa 1965…",
   studioDateExamplesHint:
     'Type naturally: "September 12, 1978", "1978-09-12", "July 1978", "1978", or "circa 1965".',
+  studioWhichDate: "Which date is it?",
   studioDateInvalidHint:
     'Date not recognized. Try "September 12, 1978", "1978-09-12", "July 1978", "1978", or "circa 1965".',
   studioPickDateCalendarTitle: "Pick from calendar",
@@ -362,7 +366,7 @@ export const enCatalog: TranslationCatalog = {
   settingsShortcutsSection: "Keyboard Shortcuts",
   shortcutSearch: "Smart search",
   shortcutSettings: "Open Settings",
-  shortcutTabs: "Switch Overview / Photos / Organization",
+  shortcutTabs: "Switch tabs",
   shortcutSelectAll: "Select all photos",
   shortcutQuickLook: "Large view / Open",
   shortcutRename: "Rename the photo",

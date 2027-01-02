@@ -1,7 +1,40 @@
 import { useRef } from "react";
 import type { TranslationCatalog } from "../../i18n/types";
+import { useAnswer } from "../../hooks/useAnswer";
 import type { TypedDateDTO } from "../../types/domain";
 import { SfIcon } from "../SfIcons";
+
+/** `5 7 94` has several readings, and only the person knows which one is right. */
+function UnclearDate({
+  text,
+  onChoose,
+  t,
+}: {
+  text: string;
+  onChoose: (date: string) => void;
+  t: TranslationCatalog;
+}) {
+  const { answer } = useAnswer("readUnclearDate", { text }, { scope: text, change: t });
+  if (!answer) return null;
+  if (answer.length === 0) {
+    return <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>;
+  }
+  return (
+    <div className="studio-date-row" role="group" aria-label={t.studioWhichDate}>
+      <span className="form-row-hint">{t.studioWhichDate}</span>
+      {answer.map(({ displayLabel }) => (
+        <button
+          key={displayLabel}
+          type="button"
+          className="btn"
+          onClick={() => onChoose(displayLabel)}
+        >
+          {displayLabel}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 interface DateFieldProps {
   date: string;
@@ -71,7 +104,7 @@ export function DateField({ date, typedDate, onChange, t }: DateFieldProps) {
           <span className="studio-date-precision">{precisions[typedDate.precision]}</span>
         </div>
       ) : typedDate === null ? (
-        <span className="studio-date-invalid">{t.studioDateInvalidHint}</span>
+        <UnclearDate text={date.trim()} onChoose={onChange} t={t} />
       ) : null}
     </>
   );

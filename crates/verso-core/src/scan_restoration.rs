@@ -1,3 +1,4 @@
+use crate::copies::{copy_paths, CopyKind};
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_library::PhotoLibrary;
 use crate::thumbnails::open_upright;
@@ -5,7 +6,7 @@ use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageFormat, RgbImage};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,16 +59,6 @@ fn base64_encode(input: &[u8]) -> String {
 }
 
 const UNREADABLE: &str = "This photo format cannot be read";
-
-fn unique_sibling_path(dir: &Path, base_name: &str, ext: &str) -> PathBuf {
-    let mut candidate = dir.join(format!("{}.{}", base_name, ext));
-    let mut suffix = 2usize;
-    while candidate.exists() {
-        candidate = dir.join(format!("{}_{}.{}", base_name, suffix, ext));
-        suffix += 1;
-    }
-    candidate
-}
 
 fn percentile_bounds(hist: &[usize; 256], total: usize) -> (f64, f64) {
     let low_target = ((total as f64) * 0.015).max(1.0) as usize;
@@ -222,18 +213,14 @@ pub fn save_restored_photo_copy_rust(
     file_path: &str,
     strength: f64,
     library: &PhotoLibrary,
+    language: &str,
 ) -> Result<SaveRestoredCopyResultDTO, String> {
     let src = Path::new(file_path);
     let img = open_upright(src).ok_or(UNREADABLE)?;
     let rgb = img.to_rgb8();
     let (restored_rgb, _) = restore_rgb_image(&rgb, strength);
 
-    let dir = src.parent().unwrap_or_else(|| Path::new("."));
-    let stem = src
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("photo");
-    let out_path = unique_sibling_path(dir, &format!("{}_restored", stem), "jpg");
+    let [out_path] = copy_paths(src, CopyKind::Restored, 1, language).try_into().expect("one name");
     library.save_jpeg_copy(src, &DynamicImage::ImageRgb8(restored_rgb), &out_path)?;
 
     let updated = library.read(vec![(out_path.clone(), String::new())]).pop();
@@ -247,6 +234,7 @@ pub fn save_restored_photo_copy_rust(
 pub fn split_flatbed_scan_rust(
     file_path: &str,
     library: &PhotoLibrary,
+    language: &str,
 ) -> Result<SplitFlatbedScanResultDTO, String> {
     let src = Path::new(file_path);
     let img = open_upright(src).ok_or(UNREADABLE)?;
@@ -369,15 +357,10 @@ pub fn split_flatbed_scan_rust(
         });
     }
 
-    let dir = src.parent().unwrap_or_else(|| Path::new("."));
-    let stem = src
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("scan");
     let mut created = Vec::new();
-    for (idx, (rx, ry, rw, rh)) in boxes.into_iter().enumerate() {
+    let paths = copy_paths(src, CopyKind::Part, boxes.len(), language);
+    for ((rx, ry, rw, rh), out_path) in boxes.into_iter().zip(paths) {
         let cropped = img.crop_imm(rx, ry, rw, rh);
-        let out_path = unique_sibling_path(dir, &format!("{}_crop_{}", stem, idx + 1), "jpg");
         library.save_jpeg_copy(src, &cropped, &out_path)?;
         created.push(out_path.to_string_lossy().to_string());
     }
@@ -423,7 +406,7 @@ mod tests {
 
         let exiftool = ExifToolCommand::locate(&ExifToolCommand::bundled_directories());
         let library = PhotoLibrary::new(exiftool, tmp.join("undo"), tmp.join("index.sqlite"));
-        let split = split_flatbed_scan_rust(sheet_path.to_str().unwrap(), &library).unwrap();
+        let split = split_flatbed_scan_rust(sheet_path.to_str().unwrap(), &library, "en").unwrap();
         assert_eq!(split.detected_count, 2);
         assert!(split.master_preserved);
         assert_eq!(std::fs::read(&sheet_path).unwrap(), orig_bytes);
@@ -445,7 +428,7 @@ mod tests {
         assert!(preview.after_data_url.starts_with("data:image/jpeg;base64,"));
 
         let saved =
-            save_restored_photo_copy_rust(faded_path.to_str().unwrap(), 0.8, &library).unwrap();
+            save_restored_photo_copy_rust(faded_path.to_str().unwrap(), 0.8, &library, "en").unwrap();
         assert!(saved.master_preserved);
         assert!(Path::new(&saved.output_path).exists());
 
@@ -463,7 +446,7 @@ mod tests {
         let library = PhotoLibrary::new(exiftool, tmp.join("undo"), tmp.join("index.sqlite"));
         library.rotate(std::slice::from_ref(&photo), 90, "turned");
 
-        let saved = save_restored_photo_copy_rust(photo.to_str().unwrap(), 0.5, &library).unwrap();
+        let saved = save_restored_photo_copy_rust(photo.to_str().unwrap(), 0.5, &library, "en").unwrap();
         assert_eq!(image::image_dimensions(&saved.output_path).unwrap(), (48, 64));
         let original = library.read(vec![(photo, String::new())]).remove(0);
         let copy = saved.updated_item.unwrap();

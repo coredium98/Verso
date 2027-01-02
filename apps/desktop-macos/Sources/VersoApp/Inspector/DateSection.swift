@@ -8,7 +8,7 @@ struct DateSection: View {
     let quickLook: (String) -> Void
 
     var body: some View {
-        Section(text.date) {
+        Section(title: text.date) {
             if let problem = inspector.suggestions.dateProblem {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(text.problem(problem), symbol: .exclamationmarkTriangleFill)
@@ -99,6 +99,18 @@ struct DateField: View {
         switch answer {
         case let .date(date): Text("\(date.displayLabel) · \(text.precision(date.precision))")
         case .unreadable: Label(text.dateUnknown, symbol: .exclamationmarkTriangleFill)
+        case let .unclear(readings):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text.whichDate)
+                HStack {
+                    ForEach(readings, id: \.displayLabel) { reading in
+                        Button(reading.displayLabel) {
+                            typed = reading.displayLabel
+                            save()
+                        }
+                    }
+                }
+            }
         case .nothing where !typed.isEmpty: EmptyView()
         case .nothing, .reading: Text(text.dateExamples)
         }

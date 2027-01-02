@@ -25,7 +25,13 @@ pub struct InboxGroup {
     pub filenames: Vec<String>,
     pub suggested_existing_subfolder: Option<String>,
     pub suggested_new_folder_name: String,
+    /// The person leaves these photos at the top of the folder: nothing asks about them any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stays_here: bool,
 }
+
+/// The saved place of the photos that the person leaves at the top of the folder.
+pub const TOP_OF_FOLDER: &str = "";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InboxPlan {
@@ -149,9 +155,11 @@ pub fn plan_inbox(
         if key.is_empty() {
             continue;
         }
-        let saved = saved_routes.get(&key).filter(|path| existing.contains(&name_key(path)));
+        let saved = saved_routes.get(&key);
+        let stays_here = saved.is_some_and(|path| path == TOP_OF_FOLDER);
+        let saved = saved.filter(|path| existing.contains(&name_key(path)));
         let place = saved.cloned().or_else(|| places.certain(&key, name));
-        if let Some(path) = place.clone().filter(|_| !stays(name)) {
+        if let Some(path) = place.clone().filter(|_| !stays_here && !stays(name)) {
             plan.routes.push((name.clone(), path));
         } else if let Some(group) = plan.groups.iter_mut().find(|g| g.normalized_keyword == key) {
             group.filenames.push(name.clone());
@@ -162,6 +170,7 @@ pub fn plan_inbox(
                 normalized_keyword: key,
                 display_keyword: display,
                 filenames: vec![name.clone()],
+                stays_here,
             });
         }
     }

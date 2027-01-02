@@ -214,7 +214,6 @@ struct MainWindowTests {
             #expect(tabs.tabViewItems.map(\.label) == ["General", "Photo Analysis", "Permissions", "Protection", "Updates"])
             #expect(window.title == "General")
 
-            await daemon.folders.change("setPreferences", ["appearance": "dark"])
             #expect(daemon.folders.state.preferences.accentColor == .system)
             for color in WatchedFolders.AccentColor.allCases {
                 await daemon.folders.change("setPreferences", ["accentColor": color])
@@ -222,9 +221,6 @@ struct MainWindowTests {
             }
             await daemon.folders.change("setMasterFilesLocked", ["locked": true])
             await daemon.folders.change("setLanguage", ["language": "fr"])
-            #expect(daemon.folders.state.preferences.appearance == .dark)
-            #expect(WatchedFolders.Appearance.dark.forWindows?.name == .darkAqua)
-            #expect(WatchedFolders.Appearance.system.forWindows == nil)
             #expect(daemon.folders.state.preferences.checksForUpdates)
             #expect(daemon.folders.state.masterFilesLocked)
             #expect(window.title == "Général")

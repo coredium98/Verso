@@ -31,6 +31,8 @@ struct OrganizeView: View {
     @State private var order = [KeyPathComparator(\NamingRules.Subfolder.relativePath, comparator: .localizedStandard)]
 
     private var text: AppText { model.text }
+    /// Larger texts need wider columns.
+    private var scale: CGFloat { TextSize.shared.factor }
 
     var body: some View {
         if browser.needsPermission {
@@ -57,32 +59,32 @@ struct OrganizeView: View {
                     .help(text.activeHint(subfolder.relativePath))
                     .frame(maxWidth: .infinity)
             }
-            .width(min: 40, ideal: 40, max: 60)
+            .width(min: 40 * scale, ideal: 40 * scale, max: 60 * scale)
             TableColumn(text.subfolderColumn, value: \.relativePath, comparator: .localizedStandard) { subfolder in
                 Label(subfolder.relativePath, symbol: .folder).help(subfolder.relativePath)
             }
-            .width(min: 120, ideal: 150)
+            .width(min: 120 * scale, ideal: 150 * scale)
             TableColumn(text.nameColumn, value: \.effectivePrefix, comparator: .localizedStandard) { subfolder in
                 Text(subfolder.effectivePrefix)
                     .foregroundStyle(subfolder.own.customPrefix.isEmpty ? .secondary : .primary)
                     .help(subfolder.effectivePrefix)
             }
-            .width(min: 90, ideal: 120)
+            .width(min: 90 * scale, ideal: 120 * scale)
             TableColumn(text.filesColumn, value: \.mediaFileCount) { subfolder in
                 Text(subfolder.mediaFileCount, format: .number).monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 50, ideal: 55, max: 90)
+            .width(min: 50 * scale, ideal: 55 * scale, max: 90 * scale)
             TableColumn(text.unnumbered, value: \.unnumberedFileCount) { subfolder in
                 UnnumberedCount(count: subfolder.unnumberedFileCount, text: text) {
                     actions.open(.unnumbered(subfolder.relativePath))
                 }
             }
-            .width(min: 70, ideal: 85, max: 130)
+            .width(min: 70 * scale, ideal: 85 * scale, max: 130 * scale)
             TableColumn(text.nextColumn, value: \.nextSequencePreview, comparator: .localizedStandard) { subfolder in
                 Text(organize.nextName(in: subfolder) ?? "—").help(subfolder.nextSequencePreview)
             }
-            .width(min: 90, ideal: 125)
+            .width(min: 90 * scale, ideal: 125 * scale)
         }
         .contextMenu(forSelectionType: NamingRules.Subfolder.ID.self) { chosen in
             if let subfolder = organize.all.first(where: { chosen.contains($0.id) }) {
@@ -118,10 +120,10 @@ struct OrganizeView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 7)
-            if browser.inboxCount > 0 {
+            if browser.inboxCount + browser.stayingCount > 0 {
                 Divider()
                 HStack {
-                    Text(text.inboxCount(browser.inboxCount))
+                    Text(browser.inboxCount > 0 ? text.inboxCount(browser.inboxCount) : text.stayingCount(browser.stayingCount))
                     Spacer()
                     Button(text.sortInbox, action: actions.sortInbox)
                 }
@@ -159,7 +161,7 @@ struct OrganizeView: View {
 
     private func onlyFolder(_ folder: NamingRules.Folder) -> some View {
         Form {
-            Section(folder.folderName) {
+            Section(title: folder.folderName) {
                 NameField(
                     name: folder.effectiveDirectPrefix, isAutomatic: folder.customPrefix.isEmpty,
                     isFromPhotos: folder.isDirectPatternAutoDetected, text: text, save: organize.name

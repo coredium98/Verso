@@ -169,12 +169,7 @@ public enum ScanRestorationEngine {
             )
         }
 
-        let dirURL = sourceURL.deletingLastPathComponent()
-        let stem = sourceURL.deletingPathExtension().lastPathComponent
-        let copies = croppedImages.indices.map {
-            uniqueSiblingURL(directory: dirURL, baseName: "\(stem)_crop_\($0 + 1)", ext: "jpg")
-        }
-        try core.keepNames(copies)
+        let copies = try core.copyPaths(of: sourceURL, .part, count: croppedImages.count)
         for (croppedCG, copy) in zip(croppedImages, copies) {
             try writeJPEGPreservingMetadata(
                 cgImage: croppedCG,
@@ -206,7 +201,7 @@ public enum ScanRestorationEngine {
         return RestorationPreview(before: before, after: after, detectedCast: cast)
     }
 
-    /// Saves a full-resolution restored copy (`<stem>_restored.jpg`) preserving 100% EXIF/IPTC/XMP metadata
+    /// Saves a full-resolution restored copy beside the photo, preserving 100% EXIF/IPTC/XMP metadata
     /// while leaving the original master `.tif`/`.jpg` completely untouched byte-for-byte.
     public static func saveRestoredCopy(
         filePath: String,
@@ -222,11 +217,7 @@ public enum ScanRestorationEngine {
         let existingMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
         let (restoredCG, _) = restoreColorChannels(cgImage: fullCG, strength: clamped)
 
-        let dirURL = sourceURL.deletingLastPathComponent()
-        let stem = sourceURL.deletingPathExtension().lastPathComponent
-        let outURL = uniqueSiblingURL(directory: dirURL, baseName: "\(stem)_restored", ext: "jpg")
-
-        try core.keepNames([outURL])
+        let outURL = try core.copyPaths(of: sourceURL, .restored)[0]
         try writeJPEGPreservingMetadata(
             cgImage: restoredCG,
             metadata: existingMetadata,
@@ -522,16 +513,6 @@ public enum ScanRestorationEngine {
         }
     }
 
-    private static func uniqueSiblingURL(directory: URL, baseName: String, ext: String) -> URL {
-        let fm = FileManager.default
-        var candidate = directory.appendingPathComponent("\(baseName).\(ext)")
-        var suffix = 2
-        while fm.fileExists(atPath: candidate.path) {
-            candidate = directory.appendingPathComponent("\(baseName)_\(suffix).\(ext)")
-            suffix += 1
-        }
-        return candidate
-    }
 
     private static func rectIoU(_ a: CGRect, _ b: CGRect) -> CGFloat {
         let inter = a.intersection(b)

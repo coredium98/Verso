@@ -174,6 +174,11 @@ struct FacesRequest {
 }
 
 #[derive(Deserialize)]
+struct UnclearDate {
+    text: String,
+}
+
+#[derive(Deserialize)]
 struct TextsRequest {
     texts: Vec<String>,
 }
@@ -469,6 +474,8 @@ impl RuleBook {
                 let language = self.language();
                 answer(r.texts.iter().map(|text| TypedDate::read(text, &language)).collect::<Vec<_>>())
             }),
+            "readUnclearDate" => parse(command, payload)
+                .and_then(|r: UnclearDate| answer(TypedDate::readings(&r.text, &self.language()))),
             "reviewAnswers" => parse(command, payload)
                 .and_then(|r: ReviewedAnswers| answer(r.effects(&self.language()))),
             "frameCrop" => parse(command, payload)
@@ -634,7 +641,7 @@ impl RuleBook {
         self.library.index.known_metadata(&folders)
     }
 
-    pub(super) fn language(&self) -> String {
+    pub fn language(&self) -> String {
         self.read(|state| state.ui_language.clone())
     }
 

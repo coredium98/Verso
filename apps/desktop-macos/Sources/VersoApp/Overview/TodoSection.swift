@@ -42,7 +42,7 @@ struct TodoSection: View {
             }
             ForEach(overview.todo?.answeredPrintedDates ?? [], content: answered)
         } header: {
-            Text(text.toDo)
+            SectionTitle(text.toDo)
         }
     }
 

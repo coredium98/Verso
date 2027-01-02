@@ -283,6 +283,39 @@ fn photos_at_the_root_go_where_the_person_decides() {
 }
 
 #[test]
+fn photos_left_at_the_top_of_the_folder_are_not_asked_about_again() {
+    let archive = Archive::new(&["Ski/Ski-1.jpg"]);
+    archive.add(&["mariage.jpg", "xy.jpg"]);
+    let counts = || {
+        let rule = archive.call("getSnapshot", json!({}))["rules"][0].clone();
+        (rule["rootInboxCount"].as_u64().unwrap(), rule["rootStayingCount"].as_u64().unwrap())
+    };
+    let decide = |mode: &str, folder: &str, remembers: bool| {
+        archive.call("applyRootInboxRouting", json!({ "decisions": [
+            { "normalizedKeyword": "mariage", "filenames": ["mariage.jpg"], "mode": mode,
+              "targetSubfolder": folder, "rememberRoute": remembers },
+        ] }));
+    };
+    assert_eq!(counts(), (2, 0));
+    decide("skip", "", false);
+    assert_eq!(counts(), (2, 0));
+    decide("skip", "", true);
+    assert_eq!(counts(), (1, 1));
+    // The next ones too, even when a subfolder has their name.
+    archive.add(&["mariage 2.jpg", "Mariage/Mariage-1.jpg"]);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(counts(), (1, 2));
+    let groups = archive.call("previewRootInbox", json!({}))["groups"].clone();
+    assert_eq!(groups[0]["staysHere"], true);
+    assert!(groups[1].get("staysHere").is_none());
+    // Another choice ends it.
+    decide("moveToExisting", "Mariage", false);
+    archive.call("scanRuleNow", json!({}));
+    assert_eq!(counts(), (1, 0));
+    assert!(archive.rule().saved_inbox_routes.is_empty());
+}
+
+#[test]
 fn new_folders_get_a_clean_name_and_keep_their_settings() {
     let archive = Archive::new(&["été/vieux/été.txt", "été/été-1.jpg"]);
     let settings = json!({ "relativePath": "été/vieux", "customPrefix": "V", "isPaused": false });

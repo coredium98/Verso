@@ -185,14 +185,10 @@ struct AppText: Equatable, Sendable {
     var protection: String { text("Protection", "Protection") }
     var updates: String { text("Updates", "Mises à jour") }
     var settingFailed: String { text("Verso could not do this.", "Verso n’a pas pu le faire.") }
-    var appearance: String { text("Appearance", "Apparence") }
-    var appearanceSystem: String { text("System", "Système") }
-    var appearanceLight: String { text("Light", "Clair") }
-    var appearanceDark: String { text("Dark", "Sombre") }
     var accentColor: String { text("Color", "Couleur") }
     func accentColorName(_ color: WatchedFolders.AccentColor) -> String {
         switch color {
-        case .system: appearanceSystem
+        case .system: text("System", "Système")
         case .blue: text("Blue", "Bleu")
         case .purple: text("Purple", "Violet")
         case .pink: text("Pink", "Rose")
@@ -207,6 +203,14 @@ struct AppText: Equatable, Sendable {
     var textSizeNormal: String { text("Standard", "Standard") }
     var textSizeLarge: String { text("Large", "Grande") }
     var language: String { text("Language", "Langue") }
+    var languageName: String { text("English", "Français") }
+    var changeLanguage: String { text("Change…", "Changer…") }
+    var macSettingsNote: String {
+        text(
+            "Light or dark comes from your Mac. Its settings also have the language: choose Verso under Applications, then open Verso again.",
+            "Le clair ou le sombre vient de votre Mac. La langue se choisit aussi dans ses réglages : prenez Verso sous Applications, puis rouvrez Verso."
+        )
+    }
     var launchAtLogin: String { text("Open at Login", "Ouvrir à l’ouverture de session") }
     var analyzedPhotos: String { text("Analyzed Photos", "Photos analysées") }
     var foundFaces: String { text("Faces Found", "Visages trouvés") }

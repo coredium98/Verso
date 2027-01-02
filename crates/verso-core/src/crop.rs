@@ -1,7 +1,7 @@
 //! Crops and straightens a photo, always on a copy.
 
+use crate::copies::{copy_paths, CopyKind};
 use crate::photo_library::PhotoLibrary;
-use crate::safe_file::free_path;
 use crate::thumbnails::open_upright;
 use image::{DynamicImage, RgbImage};
 use serde::{Deserialize, Serialize};
@@ -40,14 +40,13 @@ pub struct CroppedCopy {
 pub fn save_cropped_copy(
     library: &PhotoLibrary,
     request: &CropRequest,
+    language: &str,
 ) -> Result<CroppedCopy, String> {
     let source = &request.file_path;
     let photo = open_upright(source).ok_or("This photo format cannot be read")?;
     let framing = Framing::new((photo.width(), photo.height()), request.degrees, request.area)?;
     let picture = framing.cut(photo);
-    let folder = source.parent().ok_or("The photo has no folder")?;
-    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
-    let output_path = free_path(folder, &format!("{stem}_cropped"), "jpg");
+    let [output_path] = copy_paths(source, CopyKind::Cropped, 1, language).try_into().expect("one name");
     library.save_jpeg_part(source, &picture, &framing, &output_path)?;
     Ok(CroppedCopy { output_path })
 }
@@ -256,7 +255,7 @@ mod tests {
 
         let area = Area { width: 0.5, ..WHOLE };
         let request = CropRequest { file_path: source.clone(), degrees: 0.0, area };
-        let copies = [0; 2].map(|_| save_cropped_copy(&library, &request).unwrap().output_path);
+        let copies = [0; 2].map(|_| save_cropped_copy(&library, &request, "en").unwrap().output_path);
         assert_eq!(copies[0], folder.join("Été 1974_cropped.jpg"));
         assert_eq!(copies[1], folder.join("Été 1974_cropped (2).jpg"));
         assert_eq!(fs::read(&source).unwrap(), original);

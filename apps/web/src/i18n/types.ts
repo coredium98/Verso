@@ -105,6 +105,9 @@ export interface TranslationCatalog {
   inboxModeCreate: string;
   inboxModeSkip: string;
   inboxRememberRouteLabel: string;
+  inboxSaveChoice: string;
+  inboxStayingTitle: string;
+  inboxRememberStayLabel: string;
   inboxApplyButton: string;
   inboxNewFolderPlaceholder: string;
   inboxSuggestedPrefixLabel: string;
@@ -237,6 +240,7 @@ export interface TranslationCatalog {
   studioWhenHeading: string;
   studioDateInputPlaceholder: string;
   studioDateExamplesHint: string;
+  studioWhichDate: string;
   studioDateInvalidHint: string;
   studioPickDateCalendarTitle: string;
   studioScanPreservedNote: string;

@@ -297,6 +297,11 @@ struct PhotoScreenTests {
             #expect(panel.fields.place?.chosen?.city == "Montréal", "The photo had no place")
             #expect(panel.fields.date == nil && panel.storyChoices.date == "July 1978")
 
+            panel.typedDate = "5 7 94"
+            try await until { if case .unclear = panel.dates.answer { true } else { false } }
+            guard case let .unclear(readings) = panel.dates.answer else { return }
+            #expect(readings.map(\.displayLabel) == ["July 5, 1994", "May 7, 1994"] && !panel.dates.answer.canSave)
+
             panel.useStoryDate()
             #expect(panel.typedDate == "July 1978" && panel.storyChoices.date == nil)
             panel.keepCaptionFromBefore()
