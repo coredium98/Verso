@@ -37,6 +37,7 @@ import type {
   NumberExistingPreviewDTO,
   PeopleAnalysisDTO,
   PhotoAppDTO,
+  PhotoAppListDTO,
   PhotoExportPayloadDTO,
   PhotoExportResultDTO,
   PhotoRestorationPreviewDTO,
@@ -127,6 +128,10 @@ export type BridgeCommandMap = {
   revealInFinder: { payload: { path: string }; result: { ok: boolean } };
   /** The installed apps that open all of these photos, the usual one first. */
   listPhotoApps: { payload: { filePaths: string[] }; result: PhotoAppDTO[] };
+  getPhotoApps: { payload: { looksForNew: boolean }; result: PhotoAppListDTO };
+  /** `null` means no app. */
+  choosePhotoEditor: { payload: { appID: string | null }; result: AppSnapshot };
+  showPhotoApp: { payload: { appID: string; isShown: boolean }; result: AppSnapshot };
   /** Without `appID`, the person chooses the app in a window of the system. */
   openPhotosWith: { payload: { filePaths: string[]; appID?: string }; result: { ok: boolean } };
   copyToClipboard: { payload: { text: string }; result: { ok: boolean } };

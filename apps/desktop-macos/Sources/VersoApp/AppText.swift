@@ -127,6 +127,15 @@ struct AppText: Equatable, Sendable {
     var addPhotosToAlbum: String { text("Add to Album", "Ajouter à un album") }
     var otherAlbum: String { text("Other Album…", "Autre album…") }
     func defaultApp(_ name: String) -> String { text("\(name) (default)", "\(name) (par défaut)") }
+    var editInAnotherApp: String { text("Edit in Another App…", "Modifier dans une autre app…") }
+    func editInApp(_ name: String) -> String { text("Edit in \(name)", "Modifier dans \(name)") }
+    var chooseEditor: String { text("Choose the app that edits your photos.", "Choisissez l’app qui modifie vos photos.") }
+    var choose: String { text("Choose", "Choisir") }
+    func newPhotoApp(_ name: String) -> String { text("\(name) can edit your photos.", "\(name) peut modifier vos photos.") }
+    func useApp(_ name: String) -> String { text("Use \(name)", "Utiliser \(name)") }
+    func newEditor(_ name: String) -> String {
+        text("“Edit in \(name)” is in the Photo menu.", "« Modifier dans \(name) » est dans le menu Photo.")
+    }
     var openWithOther: String { text("Other…", "Autre…") }
     var openWithChosenApp: String { text("Open", "Ouvrir") }
     func chooseApp(for photos: [URL]) -> String {
@@ -397,6 +406,23 @@ struct AppText: Equatable, Sendable {
     var checkNow: String { text("Check Now", "Rechercher maintenant") }
 
     // Access to the Mac
+    var apps: String { text("Apps", "Apps") }
+    var photoEditor: String { text("Edit photos in", "Modifier les photos dans") }
+    var photoEditorNote: String {
+        text(
+            "The Photo menu and a right click open this app. It changes the photo itself, and Verso shows the result.",
+            "Le menu Photo et un clic droit ouvrent cette app. Elle change la photo elle-même, et Verso montre le résultat."
+        )
+    }
+    var noPhotoEditor: String { text("No App", "Aucune app") }
+    func appsOfMenu(_ shown: Int, of all: Int) -> String {
+        text("Apps in “Open With”: \(shown) of \(all)", "Apps dans « Ouvrir avec » : \(shown) sur \(all)")
+    }
+    var addApp: String { text("Add an App…", "Ajouter une app…") }
+    var chooseAppToAdd: String {
+        text("Choose an app that opens photos.", "Choisissez une app qui ouvre des photos.")
+    }
+    var addChosenApp: String { text("Add", "Ajouter") }
     var permissions: String { text("Permissions", "Autorisations") }
     var permissionsNote: String {
         text(
@@ -412,24 +438,25 @@ struct AppText: Equatable, Sendable {
     var openSystemSettings: String { text("Open System Settings", "Ouvrir Réglages Système") }
     var notNow: String { text("Not Now", "Plus tard") }
 
-    func accessName(_ access: PrivacyAccess) -> String {
-        switch access {
+    func permissionName(_ permission: Permission) -> String {
+        switch permission {
         case .photos: text("Photos", "Photos")
         case .contacts: text("Contacts", "Contacts")
-        case .microphone: text("Microphone", "Micro")
-        case .speech: text("Speech Recognition", "Reconnaissance vocale")
+        case .dictation: text("Dictation", "Dictée")
         }
     }
 
-    func accessPurpose(_ access: PrivacyAccess) -> String {
-        switch access {
+    func permissionPurpose(_ permission: Permission) -> String {
+        switch permission {
         case .photos: text("To send photos to Apple Photos.", "Pour envoyer des photos vers Apple Photos.")
         case .contacts: text(
             "To name people, and to know in which year they were born.",
             "Pour nommer les personnes, et savoir en quelle année elles sont nées."
         )
-        case .microphone: text("To dictate the caption of a photo.", "Pour dicter la légende d’une photo.")
-        case .speech: text("To turn dictation into text, on this Mac.", "Pour transformer la dictée en texte, sur ce Mac.")
+        case .dictation: text(
+            "To say the caption of a photo instead of typing it. macOS asks two questions: one to hear you, one to write what you say.",
+            "Pour dire la légende d’une photo au lieu de l’écrire. macOS pose deux questions : une pour vous entendre, une pour écrire ce que vous dites."
+        )
         }
     }
 

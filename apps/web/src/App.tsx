@@ -18,6 +18,7 @@ import { useAIIndexProgress } from "./hooks/useAIIndexProgress";
 import { useAppCommands } from "./hooks/useAppCommands";
 import { useAppSnapshot } from "./hooks/useAppSnapshot";
 import { useIntroduction } from "./hooks/useIntroduction";
+import { useNewPhotoApps } from "./hooks/useNewPhotoApps";
 import { useFolderCleanups } from "./hooks/useFolderCleanups";
 import { clearMediaScopeCacheForRule, publishUpdatedMediaItems } from "./hooks/useFolderMediaStore";
 import { useRootInbox } from "./hooks/useRootInbox";
@@ -73,6 +74,7 @@ export function App() {
   const indexing = useAIIndexProgress();
   const updates = useUpdateCheck(preferences?.checksForUpdates ?? false);
   const introduction = useIntroduction(reportError);
+  useNewPhotoApps(t, isActive && snapshot !== null, setNotice, reportError);
   const activity = useActivitySelection(reportError);
   const inbox = useRootInbox(reportError);
   const cleanups = useFolderCleanups({

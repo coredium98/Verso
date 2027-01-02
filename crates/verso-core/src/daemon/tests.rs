@@ -740,3 +740,21 @@ mod merging {
         assert_eq!(fs::read_to_string(voice(&other)).unwrap(), "the story of Paul");
     }
 }
+
+/// The programs themselves depend on the computer.
+#[test]
+fn a_program_that_the_person_hides_leaves_the_menu() {
+    let archive = Archive::new("programs");
+    let photo = json!({ "filePaths": ["photo.jpg"] });
+    let list = || archive.call("getPhotoApps", json!({ "looksForNew": true }));
+    let first = list();
+    assert_eq!(first["newAppID"], Value::Null, "what was there before is not news");
+    let apps = first["apps"].as_array().unwrap();
+    assert!(!cfg!(windows) || !apps.is_empty(), "Windows always has one");
+    for app in apps {
+        archive.call("showPhotoApp", json!({ "appID": app["id"], "isShown": false }));
+    }
+    assert!(list()["apps"].as_array().unwrap().iter().all(|app| app["isShown"] == false));
+    assert_eq!(list()["editorID"], Value::Null);
+    assert_eq!(archive.call("listPhotoApps", photo), json!([]));
+}

@@ -898,8 +898,24 @@ export interface PhotoAppDTO {
   name: string;
   /** The system opens these photos with it. */
   isDefault: boolean;
+  /** It is made to work on photos, rather than only to show them. */
+  isForPhotos: boolean;
   /** A small PNG picture, as a data URL. Absent when the system has none. */
   icon?: string;
+}
+
+export interface InstalledPhotoAppDTO extends PhotoAppDTO {
+  /** It is in the menus. */
+  isShown: boolean;
+}
+
+/** The apps of this computer that open photos, with what the person decided about them. */
+export interface PhotoAppListDTO {
+  apps: InstalledPhotoAppDTO[];
+  /** The app that edits photos in one click. */
+  editorID: string | null;
+  /** An app for photos that was not here the last time. It is only told once. */
+  newAppID: string | null;
 }
 
 export interface MediaMetadataPatchDTO {

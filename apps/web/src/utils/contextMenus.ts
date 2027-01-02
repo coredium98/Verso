@@ -109,6 +109,8 @@ interface PhotoMenuActions {
   reveal: () => void;
   /** The apps that open these photos. */
   openWith: () => Promise<ContextMenuEntry[]>;
+  /** Absent without an app that edits photos. */
+  editElsewhere?: { label: string; run: () => void };
   addToAlbum: () => void;
   /** Absent without a photo that can be shown. */
   askFamily?: () => void;
@@ -145,6 +147,10 @@ export function photoMenu(
     );
   } else {
     entries.push(openWith);
+  }
+  if (actions.editElsewhere) {
+    const { label, run } = actions.editElsewhere;
+    entries.splice(entries.indexOf(openWith) + 1, 0, { id: "editElsewhere", label, onSelect: run });
   }
   entries.push({ id: "fileSeparator", separator: true });
   if (actions.favorite) {

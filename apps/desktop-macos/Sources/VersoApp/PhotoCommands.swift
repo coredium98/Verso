@@ -35,6 +35,7 @@ extension MainWindowController {
         let paths = browser.selectedPhotos.map(\.filePath)
         switch action {
         case .open: browser.enlarge(!browser.isLarge)
+        case .editElsewhere: editElsewhere()
         case .toggleFavorite: inspector.toggleFavorite()
         case .rotateLeft: inspector.rotate(degreesClockwise: 270)
         case .rotateRight: inspector.rotate(degreesClockwise: 90)
@@ -60,8 +61,50 @@ extension MainWindowController {
     func openPhotos(with app: String?) {
         let paths = browser.selectedPhotos.map(\.filePath)
         guard !paths.isEmpty else { return }
+        let text = model.text
         Task {
-            do { try await PhotoApps.open(paths, with: app, text: model.text) } catch { showFailure(error) }
+            let message = text.chooseApp(for: paths.map { URL(fileURLWithPath: $0) })
+            var chosen = app
+            if chosen == nil { chosen = await PhotoApps.choose(message, prompt: text.openWithChosenApp) }
+            guard let chosen else { return }
+            await open(paths, with: chosen)
+            if app == nil { await daemon.photoApps.add(chosen) }
+        }
+    }
+
+    /// Opens the chosen photos in the app that edits them. The first time, the person chooses it.
+    private func editElsewhere() {
+        let paths = kept(browser.selectedPhotos, where: \.isLocalPhoto).map(\.filePath)
+        let text = model.text
+        Task {
+            var editor = daemon.photoApps.editor?.id
+            if editor == nil, let chosen = await PhotoApps.choose(text.chooseEditor, prompt: text.choose) {
+                await daemon.photoApps.add(chosen)
+                await daemon.photoApps.edit(with: chosen)
+                editor = chosen
+            }
+            if let editor { await open(paths, with: editor) }
+        }
+    }
+
+    private func open(_ paths: [String], with app: String) async {
+        do { try await PhotoApps.open(paths, with: app) } catch { showFailure(error) }
+    }
+
+    /// An app that came since the last time can edit photos. Verso says it once.
+    func lookForNewApps() {
+        Task {
+            let apps = daemon.photoApps
+            guard let new = await apps.read(looksForNew: true), window != nil else { return }
+            guard apps.editor?.id != new.id else { return show(model.text.newEditor(new.name)) }
+            show(model.text.newPhotoApp(new.name), action: NoticeAction(title: model.text.useApp(new.name)) {
+                [weak self] in
+                Task {
+                    await apps.edit(with: new.id)
+                    guard let self else { return }
+                    self.show(self.model.text.newEditor(new.name))
+                }
+            })
         }
     }
 

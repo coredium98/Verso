@@ -3,6 +3,7 @@
 use super::arrivals::DiskChange;
 use super::commands::{answer, parse, Answer};
 use super::model::Preferences;
+use super::photo_apps::PhotoAppChoices;
 use super::{lock, AnswerSource, NewQuestionnaire, Problem, Replayed, RuleBook};
 use crate::copies::CopyKind;
 use crate::known_places::place_named;
@@ -28,6 +29,7 @@ pub struct HostState {
     pub ui_language: String,
     pub preferences: Preferences,
     pub master_files_locked: bool,
+    pub photo_apps: PhotoAppChoices,
     pub folders: Vec<HostFolder>,
 }
 
@@ -201,6 +203,7 @@ impl RuleBook {
             ui_language: state.ui_language.clone(),
             preferences: state.preferences.clone(),
             master_files_locked: state.master_files_locked,
+            photo_apps: state.photo_apps.clone(),
             folders: state
                 .rules
                 .iter()

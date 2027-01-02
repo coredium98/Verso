@@ -10,6 +10,8 @@ import { forgetOldPreferences, readOldPreferences } from "../utils/preferences";
 export interface StatusNotice {
   message: string;
   canUndo?: boolean;
+  /** What a click on its button does. */
+  action?: { label: string; run: () => void };
   /** An action that came later is not the one that the message offers to undo. */
   shownAt: number;
 }
@@ -17,7 +19,7 @@ export interface StatusNotice {
 export type NewNotice = Omit<StatusNotice, "shownAt">;
 
 /** Someone who reads slowly still has time to click. */
-const NOTICE_MS = { plain: 8_000, withUndo: 20_000 };
+const NOTICE_MS = { plain: 8_000, withButton: 20_000 };
 
 /** The state of the app, the open folder, and the messages about what just happened. */
 export function useAppSnapshot() {
@@ -34,7 +36,7 @@ export function useAppSnapshot() {
   );
   useEffect(() => {
     if (!notice) return;
-    const delay = notice.canUndo ? NOTICE_MS.withUndo : NOTICE_MS.plain;
+    const delay = notice.canUndo || notice.action ? NOTICE_MS.withButton : NOTICE_MS.plain;
     const end = window.setTimeout(() => showNotice(null), delay);
     return () => window.clearTimeout(end);
   }, [notice]);

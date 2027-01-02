@@ -1,9 +1,9 @@
 //! The other programs of Windows that open photos. The Mac app asks macOS from Swift instead.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PhotoApp {
     /// How the system names the program.
@@ -12,6 +12,9 @@ pub struct PhotoApp {
     pub name: String,
     /// The system opens all of these photos with it.
     pub is_default: bool,
+    /// It is made to work on photos, rather than only to show them.
+    #[serde(default)]
+    pub is_for_photos: bool,
     /// A small PNG picture, as a data URL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
@@ -20,6 +23,23 @@ pub struct PhotoApp {
 /// The programs that open all of these photos: the default one, then the others by name.
 pub fn apps_for(photos: &[PathBuf]) -> Vec<PhotoApp> {
     system::apps_for(photos)
+}
+
+/// The programs of this computer that open photos. Those that open scans too are made for photos: a
+/// browser, for instance, does not.
+pub fn installed() -> Vec<PhotoApp> {
+    let for_format = |name: &str| system::apps_for(&[PathBuf::from(name)]);
+    let (mut apps, scans) = (for_format("photo.jpg"), for_format("scan.tif"));
+    for app in &mut apps {
+        app.is_for_photos = scans.iter().any(|other| other.id == app.id);
+    }
+    let others: Vec<PhotoApp> = scans
+        .into_iter()
+        .filter(|scan| apps.iter().all(|app| app.id != scan.id))
+        .map(|app| PhotoApp { is_default: false, ..app })
+        .collect();
+    apps.extend(others);
+    apps
 }
 
 /// Opens the photos with one of these programs. Without one, the person chooses it for the first
@@ -161,7 +181,7 @@ mod system {
                 .into_iter()
                 .map(|(id, name, handler)| {
                     let is_default = default.as_ref() == Some(&name);
-                    PhotoApp { icon: icon(&handler), id, name, is_default }
+                    PhotoApp { icon: icon(&handler), id, name, is_default, is_for_photos: false }
                 })
                 .collect();
             apps.sort_by_cached_key(|app| (!app.is_default, name_key(&app.name)));
@@ -312,6 +332,10 @@ mod system {
             assert_eq!(apps_for(&[photo.clone(), photo.clone()]), apps);
             assert!(open(&[photo.clone()], "absent.exe").is_err());
             in_shell_thread(|| data_object(&[photo.clone(), photo.clone()]).map(drop)).unwrap();
+
+            let installed = crate::open_with::installed();
+            assert!(apps.iter().all(|app| installed.iter().any(|other| other.id == app.id)));
+            assert!(installed.iter().filter(|app| app.is_default).count() <= 1, "{installed:?}");
         }
 
         #[test]

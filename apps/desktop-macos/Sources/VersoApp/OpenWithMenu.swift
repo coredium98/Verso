@@ -12,11 +12,11 @@ final class OpenWithMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let model = windowController.model
-        let apps = canOpen ? PhotoApps.apps(for: model.selectedFormatSamples) : []
+        let apps = canOpen ? shown(PhotoApps.apps(for: model.selectedFormatSamples)) : []
         let items = apps.map { app in
             let title = app.isDefault ? model.text.defaultApp(app.name) : app.name
             let item = item(title, app: app.id)
-            item.image = PhotoApps.icon(of: app)
+            item.image = PhotoApps.icon(of: app.id)
             Self.keepImage(of: item)
             return item
         }
@@ -27,6 +27,15 @@ final class OpenWithMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
             if menu.numberOfItems > 0 { menu.addItem(.separator()) }
             group.forEach(menu.addItem)
         }
+    }
+
+    /// Without the apps that the person took out, and with those that they found alone.
+    private func shown(_ apps: [PhotoApps.App]) -> [PhotoApps.App] {
+        let list = windowController.daemon.photoApps.apps
+        let added = windowController.daemon.folders.state.photoApps.added
+        let others = list.filter { entry in added.contains(entry.id) && !apps.contains { $0.id == entry.id } }
+        return (apps + others.map { PhotoApps.App(id: $0.id, name: $0.name, isDefault: false) })
+            .filter { app in list.first { $0.id == app.id }?.isShown != false }
     }
 
     /// The submenu stays available without a photo, so that a person can see what it is for.

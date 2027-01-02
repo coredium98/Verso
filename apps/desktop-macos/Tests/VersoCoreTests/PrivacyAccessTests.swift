@@ -11,8 +11,10 @@ struct PrivacyAccessTests {
     func explainsEveryAccess(language: String) {
         let text = AppText(language: language)
         let all = PrivacyAccess.allCases
-        #expect(Set(all.map(text.accessName)).count == all.count)
-        #expect(Set(all.map(text.accessPurpose)).count == all.count)
+        let permissions = Permission.allCases
+        #expect(Set(permissions.map(text.permissionName)).count == permissions.count)
+        #expect(Set(permissions.map(text.permissionPurpose)).count == permissions.count)
+        #expect(Set(permissions.flatMap(\.parts)) == Set(all), "Every access is in the settings")
         #expect(Set(all.map(text.accessMissing)).count == all.count)
         #expect(Set(all.compactMap(\.settingsPage)).count == all.count)
     }

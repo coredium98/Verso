@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { AppNotices } from "../components/AppNotices";
+import { fill } from "../i18n/fill";
 import { frCatalog as t } from "../i18n/fr";
 import { readRelease } from "../utils/updateChecker";
 import { openArchive, type Archive } from "./archive";
@@ -46,4 +47,30 @@ it("nothing is offered to someone who has this version", async () => {
   archive = await openArchive([]);
   const update = await readRelease(release, "1.62.0");
   expect(update).toMatchObject({ status: "up_to_date", latestVersion: "1.62.0", releaseUrl: PAGE });
+});
+
+it("the button of a notice does what it says, then the notice leaves", () => {
+  const done: string[] = [];
+  const label = fill(t.useApp, { app: "Photomator" });
+  render(
+    <AppNotices
+      t={t}
+      error={null}
+      notice={{
+        message: fill(t.newPhotoApp, { app: "Photomator" }),
+        action: { label, run: () => done.push("use") },
+        shownAt: 0,
+      }}
+      update={null}
+      canUndo={true}
+      onDismissError={() => done.push("error")}
+      onDismissNotice={() => done.push("notice")}
+      onDismissUpdate={() => done.push("update")}
+      onUndo={() => done.push("undo")}
+    />,
+  );
+  screen.getByText("Photomator peut modifier vos photos.");
+  expect(screen.queryByRole("button", { name: t.undoRenameAction })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Utiliser Photomator" }));
+  expect(done).toEqual(["use", "notice"]);
 });

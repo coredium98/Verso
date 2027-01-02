@@ -342,3 +342,38 @@
 .settings-ai-actions-row {
   justify-content: flex-end;
 }
+
+/* What opens goes under its title, over the whole width. */
+details.settings-row {
+  display: block;
+}
+
+details.settings-row > summary {
+  cursor: pointer;
+}
+
+.settings-row > .select-field {
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+
+.photo-app-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-app-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.photo-app-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

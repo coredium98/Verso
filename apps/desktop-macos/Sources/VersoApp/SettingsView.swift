@@ -15,7 +15,9 @@ struct SettingsPaneView: View {
             switch pane {
             case .general: GeneralSettings(model: model)
             case .photos: AnalysisSettings(model: model)
-            case .permissions: PermissionSettings(model: model)
+            case .apps:
+                PhotoAppSettings(apps: model.photoApps, text: text)
+                PermissionSettings(model: model)
             case .protection: ProtectionSettings(model: model)
             case .updates: updates
             }
@@ -139,6 +141,47 @@ private struct AnalysisSettings: View {
     }
 }
 
+/// Which app edits the photos, and which ones are in the menus.
+private struct PhotoAppSettings: View {
+    let apps: PhotoAppList
+    let text: AppText
+
+    var body: some View {
+        Section {
+            Picker(selection: Binding { apps.editor?.id } set: { id in Task { await apps.edit(with: id) } }) {
+                ForEach(apps.apps) { app in
+                    Label { Text(app.name) } icon: { icon(app) }.tag(String?.some(app.id))
+                }
+                Divider()
+                Text(text.noPhotoEditor).tag(String?.none)
+            } label: {
+                Text(text.photoEditor)
+                Text(text.photoEditorNote)
+            }
+            DisclosureGroup(text.appsOfMenu(apps.apps.filter(\.isShown).count, of: apps.apps.count)) {
+                ForEach(apps.apps) { app in
+                    Toggle(isOn: Binding { app.isShown } set: { isShown in Task { await apps.show(app.id, isShown) } }) {
+                        Label { Text(app.name) } icon: { icon(app) }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button(text.addApp) {
+                    Task {
+                        let chosen = await PhotoApps.choose(text.chooseAppToAdd, prompt: text.addChosenApp)
+                        if let chosen { await apps.add(chosen) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func icon(_ app: PhotoAppList.Entry) -> some View {
+        Image(nsImage: PhotoApps.icon(of: app.id)).accessibilityHidden(true)
+    }
+}
+
 private struct PermissionSettings: View {
     let model: SettingsModel
 
@@ -146,14 +189,16 @@ private struct PermissionSettings: View {
 
     var body: some View {
         Section {
-            ForEach(PrivacyAccess.allCases, id: \.self) { access in
+            ForEach(Permission.allCases, id: \.self) { permission in
                 LabeledContent {
-                    answer(for: access)
+                    answer(for: permission)
                 } label: {
-                    Text(text.accessName(access))
-                    Text(text.accessPurpose(access))
+                    Text(text.permissionName(permission))
+                    Text(text.permissionPurpose(permission))
                 }
             }
+        } header: {
+            Text(text.permissions)
         } footer: {
             Text(text.permissionsNote)
                 .foregroundStyle(.secondary)
@@ -162,15 +207,16 @@ private struct PermissionSettings: View {
         }
     }
 
-    @ViewBuilder private func answer(for access: PrivacyAccess) -> some View {
-        switch model.access[access] ?? .notAsked {
-        case .notAsked where model.waitingAccess.contains(access):
+    @ViewBuilder private func answer(for permission: Permission) -> some View {
+        let refused = permission.parts.first { model.access[$0] == .refused }
+        switch model.status(of: permission) {
+        case .notAsked where !model.waitingAccess.isDisjoint(with: permission.parts):
             HStack {
                 ProgressView().controlSize(.small)
                 Text(text.accessWaiting)
             }
         case .notAsked:
-            Button(text.requestAccess) { Task { await model.ask(for: access) } }
+            Button(text.requestAccess) { Task { await model.askEverything(for: permission) } }
         case .allowed:
             Label {
                 Text(text.accessAllowed)
@@ -180,7 +226,7 @@ private struct PermissionSettings: View {
         case .refused:
             HStack {
                 Text(text.accessRefused)
-                Button(text.openSystemSettings) { PrivacyAlert.openSettings(for: access) }
+                Button(text.openSystemSettings) { refused.map(PrivacyAlert.openSettings) }
             }
         }
     }
