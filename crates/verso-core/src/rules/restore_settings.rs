@@ -97,6 +97,12 @@ impl RuleBook {
                 restored.album_count += add_albums(&mut current.albums, state.albums, &places);
                 restored.birth_year_count += add_years(&mut current.birth_years, state.birth_years);
                 restored.death_year_count += add_years(&mut current.death_years, state.death_years);
+                for (key, known) in state.contact_years {
+                    current.contact_years.entry(key).or_insert(known);
+                }
+                for (key, contact) in state.contact_names {
+                    current.contact_names.entry(key).or_insert(contact);
+                }
                 // Photos of another computer are not in the Apple Photos of this one.
                 let is_here = |path: &Path| {
                     let mut kept = places.iter().filter(|place| !place.has_moved());

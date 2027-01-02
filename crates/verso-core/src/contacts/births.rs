@@ -31,12 +31,23 @@ pub struct BirthChoice {
     pub contact: String,
 }
 
+/// What the contacts say of the birth of someone.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct FoundBirth {
+    /// Each year is there once.
+    pub choices: Vec<BirthChoice>,
+    /// The contacts who have exactly this name give one year.
+    pub is_sure: bool,
+    /// The contact of this person, when it does not say the year.
+    pub without_year: Option<String>,
+}
+
 /// The birth years of the contacts who have this name, this nickname or this place in the family.
-/// Each year is there once.
-pub fn birth_choices(name: &str, contacts: &[Contact], relations: &[Relation]) -> Vec<BirthChoice> {
+/// Without any, the only contact with a longer or a shorter name is proposed.
+pub fn find_birth(name: &str, contacts: &[Contact], relations: &[Relation]) -> FoundBirth {
     let key = search_key(name.trim());
     if key.is_empty() {
-        return Vec::new();
+        return FoundBirth::default();
     }
     let is_word = |word: &String| is_same_word(word, name);
     let mut names: Vec<String> = relations
@@ -46,17 +57,42 @@ pub fn birth_choices(name: &str, contacts: &[Contact], relations: &[Relation]) -
         .filter(|name| !name.is_empty())
         .collect();
     names.push(key);
+    let mut called: Vec<&Contact> =
+        contacts.iter().filter(|contact| names.iter().any(|name| contact.is_called(name))).collect();
+    let is_exact = !called.is_empty();
+    if !is_exact {
+        called = contacts.iter().filter(|contact| names.iter().any(|name| is_near(&contact.name, name))).collect();
+        let mut others = called.iter().map(|contact| search_key(&contact.name));
+        let first = others.next();
+        if others.any(|other| Some(other) != first) {
+            return FoundBirth::default();
+        }
+    }
 
+    let shown = |contact: &Contact| {
+        if contact.name.is_empty() { &contact.nickname } else { &contact.name }.clone()
+    };
     let mut choices: Vec<BirthChoice> = Vec::new();
-    for contact in contacts.iter().filter(|contact| names.iter().any(|name| contact.is_called(name))) {
-        let Some(year) = contact.birth_year else { continue };
-        if is_possible(year) && choices.iter().all(|choice| choice.year != year) {
-            let shown = if contact.name.is_empty() { &contact.nickname } else { &contact.name };
-            choices.push(BirthChoice { year, contact: shown.clone() });
+    for contact in &called {
+        let Some(year) = contact.birth_year.filter(|&year| is_possible(year)) else { continue };
+        if choices.iter().all(|choice| choice.year != year) {
+            choices.push(BirthChoice { year, contact: shown(contact) });
         }
     }
     choices.sort_by_key(|choice| choice.year);
-    choices
+    FoundBirth {
+        is_sure: is_exact && choices.len() == 1,
+        without_year: called.first().filter(|_| is_exact && choices.is_empty()).map(|contact| shown(contact)),
+        choices,
+    }
+}
+
+/// "Louise" or "Louise Roy Tremblay" for "Louise Tremblay": the same first name, and no other word.
+fn is_near(contact: &str, name: &str) -> bool {
+    let contact = search_key(contact);
+    let (a, b): (Vec<&str>, Vec<&str>) = (contact.split_whitespace().collect(), name.split_whitespace().collect());
+    let (short, long) = if a.len() < b.len() { (&a, &b) } else { (&b, &a) };
+    !short.is_empty() && short[0] == long[0] && short.iter().all(|word| long.contains(word))
 }
 
 fn is_same_word(a: &str, b: &str) -> bool {

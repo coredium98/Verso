@@ -4,6 +4,7 @@ import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
 import { usePhotoEditOutcome } from "../hooks/usePhotoEditOutcome";
 import { useFolderSummary } from "../hooks/useFolderSummary";
 import { useFolderTodo } from "../hooks/useFolderTodo";
+import { useKnownPeople } from "../hooks/useKnownPeople";
 import { useTodoProgress } from "../hooks/useTodoProgress";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
@@ -97,6 +98,7 @@ export function FolderOverview({
   const files = usePhotoFiles({ rule, t, runCommand, onStatusNotice });
   const folder = { ruleID: rule.id, relativeSubfolderPath: selectedSubfolderPath };
   const summary = useFolderSummary(folder, items, onError);
+  const knownPeople = useKnownPeople(items);
   const found = useFolderTodo({
     ...folder,
     items,
@@ -110,6 +112,7 @@ export function FolderOverview({
     items,
     part && { ...folder, ...part, ...NO_SEARCH },
     (error) => onError(errorMessage(error)),
+    useMemo(() => [items, lives], [items, lives]),
   );
   const years = summary.years.map(({ year }) => year);
   const dateRange = Array.from(new Set([years.at(0), years.at(-1)]))
@@ -215,7 +218,7 @@ export function FolderOverview({
         photos={byPath}
         found={found}
         lives={lives}
-        knownPeople={summary.people.map(({ name }) => name)}
+        knownPeople={knownPeople}
         progress={progress}
         language={language}
         t={t}

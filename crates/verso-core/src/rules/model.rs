@@ -6,6 +6,7 @@ use crate::naming::{
     MediaFilterMode, Numbering, RuleTargetMode,
 };
 use super::albums::Album;
+use super::contacts::ContactYear;
 use super::history::ListChange;
 use crate::photo_index::{LifeYears, Lives, PrintedDatesChoice, PrintedDatesChoices};
 use serde::{Deserialize, Serialize};
@@ -537,6 +538,12 @@ pub struct AppState {
     /// Death years, given the same way.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub death_years: LifeYears,
+    /// The birth years that the contacts gave, by lowercase name, also when the person erased them.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub contact_years: BTreeMap<String, ContactYear>,
+    /// The name in the contacts of someone who has another one on the photos, by lowercase name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub contact_names: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub albums: Vec<Album>,
     /// The identifier in Apple Photos of each photo that was sent there, by path.
@@ -577,6 +584,8 @@ impl AppState {
             rules: Vec::new(),
             birth_years: LifeYears::new(),
             death_years: LifeYears::new(),
+            contact_years: BTreeMap::new(),
+            contact_names: BTreeMap::new(),
             albums: Vec::new(),
             apple_photos: BTreeMap::new(),
             earlier_stars: BTreeMap::new(),
@@ -602,7 +611,13 @@ impl AppState {
     }
 
     pub fn lives(&self) -> Lives {
-        Lives { births: self.birth_years.clone(), deaths: self.death_years.clone() }
+        let contacts = self.years_of_contacts().map(|(key, known)| (key.clone(), known.contact.clone())).collect();
+        Lives { births: self.birth_years.clone(), deaths: self.death_years.clone(), contacts }
+    }
+
+    /// The birth years that are still those of the contacts.
+    pub(super) fn years_of_contacts(&self) -> impl Iterator<Item = (&String, &ContactYear)> {
+        self.contact_years.iter().filter(|(key, known)| self.birth_years.get(*key) == Some(&known.year))
     }
 
     /// What the person said about the printed dates of every folder, by path.

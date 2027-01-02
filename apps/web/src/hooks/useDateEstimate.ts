@@ -4,6 +4,7 @@ import type { BirthProposalDTO, DateEstimateDTO, MediaMetadataDTO } from "../typ
 import { hasPhotoDate, isLocalPhoto } from "../utils/photoFields";
 import type { RunCommand } from "./usePhotoFiles";
 import { useAIIndexRevision } from "./useAIIndexRevision";
+import { useLatest } from "./useLatest";
 import { useScopedState } from "./useScopedState";
 
 /** Moving quickly from photo to photo asks for nothing. */
@@ -29,6 +30,7 @@ export function useDateEstimate(
   const [estimate, setEstimate] = useScopedState<DateEstimateDTO | null>(filePath, null);
   const [births, setBirths] = useScopedState<BirthProposalDTO[]>(filePath, NO_BIRTHS);
   const [lifeChanges, setLifeChanges] = useState(0);
+  const latestRunCommand = useLatest(runCommand);
   // Naming someone in the photo adds a clue.
   const version = `${revision}::${lifeChanges}::${photo?.modifiedAtUnixMs ?? 0}`;
 
@@ -45,8 +47,13 @@ export function useDateEstimate(
             .filter(({ birthYear }) => birthYear === null)
             .map(({ name }) => name);
           if (names.length === 0) return;
-          const { people } = await versoBridge.invoke("findBirthYears", { names });
-          if (isWanted) setBirths(people);
+          const { people, taken } = await versoBridge.invoke("findBirthYears", { names });
+          if (!isWanted) return;
+          setBirths(people);
+          if (taken.length === 0) return;
+          // The contacts just gave a year: it makes the estimate better.
+          await latestRunCommand.current("getSnapshot");
+          setLifeChanges((count) => count + 1);
         })
         // The person can still write a date.
         .catch(() => {});
@@ -55,7 +62,7 @@ export function useDateEstimate(
       isWanted = false;
       window.clearTimeout(timer);
     };
-  }, [filePath, isRefused, setBirths, setEstimate, version]);
+  }, [filePath, isRefused, latestRunCommand, setBirths, setEstimate, version]);
 
   const setLifeYear: SaveLifeYear = useCallback(
     async (command, name, year) => {

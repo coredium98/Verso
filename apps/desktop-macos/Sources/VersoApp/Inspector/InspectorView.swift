@@ -249,6 +249,7 @@ private struct VoiceRow: View {
     }
 
     private func hint(_ recorder: StoryRecorder) -> String {
+        if recorder.isStarting { return text.preparingMicrophone }
         guard recorder.keepsVoice else { return text.speakNaturally }
         return "\(text.speakNaturally) \(recorder.voicePath == nil ? text.voiceWillStay : text.voiceWillReplace)"
     }

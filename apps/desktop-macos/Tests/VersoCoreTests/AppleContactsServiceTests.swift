@@ -86,7 +86,10 @@ struct AppleContactsServiceTests {
             // Contacts can keep a birthday without its year.
             .init(given: "Marc", family: "Roy"),
         ])
-        #expect(cards == [.init(name: "Louise Tremblay", nickname: "Lou", birthYear: 1932)])
+        #expect(cards == [
+            .init(name: "Louise Tremblay", nickname: "Lou", birthYear: 1932),
+            .init(name: "Marc Roy", nickname: "", birthYear: nil),
+        ])
         let mother = AppleContactsService.relation(label: CNLabelContactRelationMother, name: " Louise Tremblay")
         #expect(mother.words.first == "Mother")
         #expect(mother.name == "Louise Tremblay")

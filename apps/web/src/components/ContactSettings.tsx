@@ -10,10 +10,12 @@ import { DialogError } from "./DialogError";
 interface ContactSettingsProps {
   t: TranslationCatalog;
   language: UILanguage;
+  /** The contacts can give birth years to the photos behind this window. */
+  onChanged: () => void;
 }
 
 /** Names and birth years brought from Google, Outlook or another service. The Mac app has its own. */
-export function ContactSettings({ t, language }: ContactSettingsProps) {
+export function ContactSettings({ t, language, onChanged }: ContactSettingsProps) {
   const [contacts, setContacts] = useState<ContactListDTO | null>(null);
   const { running, error, run } = useAction<"import" | "clear">();
 
@@ -34,6 +36,12 @@ export function ContactSettings({ t, language }: ContactSettingsProps) {
   const count = contacts?.count ?? 0;
   const birthYears = contacts?.birthYearCount ?? 0;
   const added = contacts?.addedCount ?? null;
+  const years = contacts?.years ?? [];
+
+  const change = (command: "importContacts" | "clearContacts") => async () => {
+    setContacts(await versoBridge.invoke(command));
+    onChanged();
+  };
 
   return (
     <>
@@ -46,9 +54,7 @@ export function ContactSettings({ t, language }: ContactSettingsProps) {
           type="button"
           className="btn btn-secondary"
           disabled={running !== null}
-          onClick={() =>
-            void run("import", async () => setContacts(await versoBridge.invoke("importContacts")))
-          }
+          onClick={() => void run("import", change("importContacts"))}
         >
           {t.contactsImport}
         </button>
@@ -74,13 +80,26 @@ export function ContactSettings({ t, language }: ContactSettingsProps) {
             type="button"
             className="btn btn-secondary"
             disabled={running !== null}
-            onClick={() =>
-              void run("clear", async () => setContacts(await versoBridge.invoke("clearContacts")))
-            }
+            onClick={() => void run("clear", change("clearContacts"))}
           >
             {t.contactsForget}
           </button>
         </div>
+      )}
+      {years.length > 0 && (
+        <details className="settings-row">
+          <summary>
+            {fill(t.contactsYears, { count: formatNumber(years.length, language) })}
+          </summary>
+          <ul className="contact-years">
+            {years.map(({ name, year, contact }) => (
+              <li key={name}>
+                {name} · {year}{" "}
+                <span className="meta-muted">{fill(t.birthFromThisContact, { contact })}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <DialogError message={error} />
     </>

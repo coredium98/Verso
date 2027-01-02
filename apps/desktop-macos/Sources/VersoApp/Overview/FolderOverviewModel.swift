@@ -90,7 +90,8 @@ final class FolderOverviewModel {
         let library = daemon.libraryChanges.add { [weak self] _ in self?.ask() }
         let named = faces.answers.add { [weak self] in self?.ask() }
         let analyses = daemon.photoIndex.progressChanges.add { [weak self] in self?.follow($0) }
-        observations = [photos.cancel, library.cancel, named.cancel, analyses.cancel]
+        let dismissals = daemon.photoIndex.dismissals.add { [weak self] in self?.ask() }
+        observations = [photos.cancel, library.cancel, named.cancel, analyses.cancel, dismissals.cancel]
     }
 
     func close() {
@@ -150,7 +151,7 @@ final class FolderOverviewModel {
     private func readBackup() async {
         guard let answer = try? await daemon.folders.forward("getBackupStatus", payload: "{}"),
               let backup = try? JSONDecoder().decode(BackupStatus.self, from: Data(answer.text.utf8)) else { return }
-        needsBackup = backup.folder == nil
+        needsBackup = backup.isMissing
     }
 
     private func read() async {
@@ -272,22 +273,41 @@ final class FolderOverviewModel {
 
     /// macOS asks the person if Verso can read the contacts, or tells where to change the answer.
     func askContacts() {
-        guard let scope else { return }
         run { [self] in
-            let request = BirthYearsRequest(askingFor: scope.ruleID, subfolder: scope.relativeSubfolderPath)
-            _ = try await daemon.exports.findBirthYears(request)
+            try await PrivacyAccess.contacts.require()
+            await daemon.contactYears.update()
             await refresh()
         }
     }
 
     func importContacts() {
         run { [self] in
-            _ = try await daemon.exports.importContacts()
+            let answer = try await daemon.exports.importContacts()
+            daemon.contactYears.tell(try JSONDecoder().decode(ContactList.self, from: Data(answer.text.utf8)))
             await refresh()
         }
     }
 
-    func forgetBirths(of names: [String]) { dismiss(names.map { "birth:\($0.lowercased())" }) }
+    /// The person already keeps a copy somewhere else: Verso does not ask again, in any folder.
+    func hasOtherCopy() {
+        needsBackup = false
+        dismiss(["backup"])
+    }
+
+    func contactSearch() -> NameSearch { NameSearch(exports: daemon.exports) { [] } }
+
+    /// "Maman" is this contact: the year comes from there, now and when it is corrected.
+    func link(_ name: String, to contact: String) {
+        run { [self] in
+            try await daemon.change("linkContact", ["name": name, "contact": contact])
+            await refresh()
+        }
+    }
+
+    /// The contact with this name is someone else.
+    func refuseBirths(of names: [String]) { dismiss(names.map { "birth:\($0.lowercased())" }) }
+    /// The person does not know. A contact can still tell it later.
+    func forgetBirth(of name: String) { dismiss(["birth_unknown:\(name.lowercased())"]) }
 
     func saveYear(_ command: String, of name: String, _ year: Int?) {
         struct LifeYear: Encodable, Sendable {

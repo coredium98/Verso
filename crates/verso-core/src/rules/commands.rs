@@ -7,11 +7,11 @@ use super::model::{AccentColor, Appearance, FolderRule, TextScale};
 use super::RuleBook;
 use crate::backup::Options;
 use crate::naming::{
-    same_name, sanitize_prefix, sanitize_separator, CounterScope, MediaFilterMode, RuleTargetMode,
+    same_name, sanitize_prefix, search_key, sanitize_separator, CounterScope, MediaFilterMode, RuleTargetMode,
     SpaceIssue, SpaceIssues,
 };
 use super::timestamp::this_year;
-use super::contacts::BirthYearsRequest;
+use super::contacts::{BirthYearsRequest, ContactLink};
 use super::describe::DescribeRequest;
 use super::drafts::Draft;
 use super::family_answers::ReviewedAnswers;
@@ -262,9 +262,11 @@ struct LifeYearsRequest {
 impl LifeYear {
     fn save(&self, years: &mut LifeYears) {
         let key = self.name.trim().to_lowercase();
-        match self.year {
-            Some(year) => drop(years.insert(key, year)),
-            None => drop(years.remove(&key)),
+        // The other spellings of this name are the same person.
+        let spelling = search_key(&key);
+        years.retain(|name, _| search_key(name) != spelling);
+        if let Some(year) = self.year {
+            years.insert(key, year);
         }
     }
 }
@@ -502,6 +504,9 @@ impl RuleBook {
                 });
                 answer(self.find_birth_years(r, &photos)?)
             }),
+            "useContacts" => parse(command, payload).and_then(|r: BirthYearsRequest| answer(self.use_contacts(r)?)),
+            "getKnownPeople" => answer(self.known_people()),
+            "linkContact" => run!(|r: ContactLink| self.link_contact(r)),
             "setBirthYears" => run!(|r: LifeYearsRequest| self.update(|state| state.change_years(|state| {
                 r.people.iter().for_each(|person| person.save(&mut state.birth_years));
             }))),
@@ -673,7 +678,8 @@ impl RuleBook {
         }
         if let Some(slice) = &request.slice {
             let lives = self.read(|state| state.lives());
-            photos.retain(|photo| slice.holds(photo, &lives));
+            let dismissed = self.library.index.dismissed()?;
+            photos.retain(|photo| slice.holds(photo, &lives, &dismissed));
         }
         // What the scans show only helps to find a word.
         let (choices, language) = self.read(|state| (state.printed_dates(), state.ui_language.clone()));

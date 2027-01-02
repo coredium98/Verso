@@ -8,7 +8,8 @@ mod shared_date;
 mod story;
 mod typed_date;
 
-pub use date_problem::{date_problem, DateProblem};
+pub use date_problem::{open_date_problem, DateProblem};
+use date_problem::date_problem_key;
 pub use shared_date::{shared_date, SharedDate};
 pub(crate) use clues::capitalized;
 pub(crate) use story::completed;
@@ -112,6 +113,8 @@ pub struct PhotoSuggestions {
     pub caption: Option<CaptionSuggestion>,
     pub rotation: Option<Rotation>,
     pub date_problem: Option<DateProblem>,
+    /// To answer that this date is right. Nothing for a date that cannot be read.
+    pub date_problem_key: Option<String>,
     /// The photos just before and after in the folder.
     pub neighbor_date: Option<NeighborDate>,
     pub neighbor_place: Option<NeighborPlace>,
@@ -320,6 +323,7 @@ impl<'a> Suggester<'a> {
         let photos: Vec<&MediaMetadataDTO> = paths.iter().filter_map(|path| by_path.get(path.as_str()).copied()).collect();
         let printed = photos.iter().find_map(|photo| self.printed_date(photo));
         let single = if let [single] = photos[..] { Some(single) } else { None };
+        let problem = single.and_then(|photo| open_date_problem(photo, self.lives, self.dismissed));
         let (neighbor_date, neighbor_place) = photos.first().map_or((None, None), |first| self.neighbors(first, &chosen));
         PhotoSuggestions {
             date: printed.or_else(|| photos.iter().find_map(|photo| self.predicted_date(photo))),
@@ -333,7 +337,8 @@ impl<'a> Suggester<'a> {
                     dismiss_key: format!("rotation:{}", photo.file_path),
                 })
             }),
-            date_problem: single.and_then(|photo| date_problem(photo, self.lives)),
+            date_problem_key: problem.as_ref().filter(|problem| **problem != DateProblem::Unreadable).and(single).and_then(date_problem_key),
+            date_problem: problem,
             neighbor_date: neighbor_date.filter(|_| photos.iter().any(|photo| !has_date(photo))),
             neighbor_place: neighbor_place.filter(|_| photos.iter().any(|photo| !has_place(photo))),
         }

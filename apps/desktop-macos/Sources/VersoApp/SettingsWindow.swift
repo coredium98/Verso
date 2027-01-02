@@ -19,6 +19,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model = SettingsModel(daemon: daemon)
         super.init()
         daemon.stateChanges.add { [weak self] in self?.showState() }
+        daemon.libraryChanges.add { [weak self] _ in
+            guard let self, window != nil else { return }
+            Task { await self.model.followContacts() }
+        }
         daemon.automaticBackup.looks.add { [weak self] in
             guard let self, window != nil else { return }
             Task { await self.model.followBackup() }
@@ -182,6 +186,7 @@ final class SettingsModel {
         await question(kind)
         waitingAccess.remove(kind)
         readAccess()
+        if kind == .contacts { await daemon.contactYears.updateIfOpened() }
     }
 
     func readStatistics() async {
@@ -210,12 +215,21 @@ final class SettingsModel {
         await changeContacts { try await $0.folders.forward("getContactList", payload: "{}") }
     }
 
+    /// The years can change while the window is open. What the last file added stays on screen.
+    func followContacts() async {
+        let before = contacts
+        await readContacts()
+        if contacts?.count == before?.count { contacts?.addedCount = before?.addedCount }
+    }
+
     func importContacts() async {
         await changeContacts { try await $0.exports.importContacts() }
+        if let contacts { daemon.contactYears.tell(contacts) }
     }
 
     func clearContacts() async {
         await changeContacts { try await $0.folders.forward("clearContacts", payload: "{}") }
+        daemon.folders.pushSnapshot()
     }
 
     private func changeContacts(_ answer: (DaemonController) async throws -> CoreJSON) async {

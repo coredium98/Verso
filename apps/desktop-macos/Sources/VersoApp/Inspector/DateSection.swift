@@ -16,6 +16,9 @@ struct DateSection: View {
                     if let person = problem.person {
                         LifeYearsRow(person: person, text: text, save: inspector.saveYear)
                     }
+                    if let key = inspector.suggestions.dateProblemKey {
+                        Button(text.dateIsRight) { inspector.refuse(key) }.controlSize(.small)
+                    }
                 }
             }
             DateField(

@@ -51,11 +51,8 @@ impl VersoDaemon {
         if request.flag("forceIndex") {
             self.photo_indexer.analyze_now(&photos)?;
         }
-        // People named anywhere in the watched folder are recognized in its subfolders.
-        let gallery = match request.optional_text("relativeSubfolderPath") {
-            Some(_) => self.inspect_rule(&request.text("ruleID"), None),
-            None => Vec::new(),
-        };
+        // Someone who was named in another folder is not asked about again.
+        let gallery = self.rules.photos_of_every_folder();
         answer(analyze_people(self.index(), &photos, &gallery, face_model().id)?)
     }
 

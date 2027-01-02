@@ -32,13 +32,13 @@ export function usePeopleAnalysis({
   /** Only the latest request may answer. */
   const requestRef = useRef(0);
   const isSearchingRef = useRef(false);
-  const readRef = useRef("");
+  const readRef = useRef<unknown[]>([]);
   const onErrorRef = useLatest(onError);
 
   useEffect(() => {
     requestRef.current += 1;
     isSearchingRef.current = false;
-    readRef.current = "";
+    readRef.current = [];
   }, [scopeKey]);
 
   const analyze = useCallback(
@@ -71,12 +71,13 @@ export function usePeopleAnalysis({
 
   const hasLocalPhotos = useMemo(() => items.some(isLocalPhoto), [items]);
   useEffect(() => {
-    const read = `${scopeKey}::${revision}`;
-    // One automatic attempt per folder: a failure must not start again in a loop.
-    if (!hasLocalPhotos || streamingMetadata || readRef.current === read) return;
+    // A name that was just written answers for the others. A failure must not start again in a loop.
+    const read = [scopeKey, revision, items];
+    const isKnown = read.every((part, position) => part === readRef.current[position]);
+    if (!hasLocalPhotos || streamingMetadata || isKnown) return;
     readRef.current = read;
     void analyze();
-  }, [analyze, hasLocalPhotos, revision, scopeKey, streamingMetadata]);
+  }, [analyze, hasLocalPhotos, items, revision, scopeKey, streamingMetadata]);
 
   return { scope: scopeKey, groups, isAnalyzing, hasLocalPhotos, analyze };
 }

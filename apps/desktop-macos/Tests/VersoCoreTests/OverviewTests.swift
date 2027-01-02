@@ -182,8 +182,88 @@ struct OverviewTests {
             try await until { overview.todo?.births.unknown.sorted() == ["Paul", "Rose"] }
             overview.saveYear("setBirthYear", of: "Rose", 1950)
             try await until { overview.todo?.births.unknown == ["Paul"] && !overview.isBusy }
-            overview.forgetBirths(of: ["Paul"])
+            overview.forgetBirth(of: "Paul")
             try await until { overview.todo?.births.unknown.isEmpty == true }
+        }
+    }
+
+    @Test("The contacts answer as soon as Verso can read them")
+    func takesBirthYearsOfContacts() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            try await describe(archive, "a.jpg", people: ["Louise Tremblay", "Maman"])
+            try await describe(archive, "b.jpg", people: ["Zoé Roy"])
+            let overview = try showOverview(of: archive)
+            try await until { overview.todo?.births.unknown.count == 3 }
+            var news: [Int] = []
+            archive.daemon.contactYears.news.add { news.append($0) }
+            try await archive.daemon.contactYears.use(
+                [
+                    .init(name: "Louise Tremblay", nickname: "", birthYear: 1952),
+                    .init(name: "Zoé Roy", nickname: "", birthYear: nil),
+                ],
+                [.init(words: ["Mother", "mère"], name: "Louise Tremblay")]
+            )
+            // The open folder follows by itself: nothing is confirmed, and only the unknown year is asked.
+            try await until { overview.todo?.births.unknown == ["Zoé Roy"] && overview.todo?.births.people.isEmpty == true }
+            #expect(news == [2])
+
+            let settings = SettingsModel(daemon: archive.daemon)
+            await settings.readContacts()
+            #expect(settings.contacts?.years.map(\.name) == ["Louise Tremblay", "Maman"])
+            #expect(settings.contacts?.years.allSatisfy { $0.year == 1952 && $0.contact == "Louise Tremblay" } == true)
+        }
+    }
+
+    @Test("What the person answered once is not asked again")
+    func remembersAnswers() async throws {
+        try await withArchive(["a.jpg", "b.jpg"]) { archive in
+            try await describe(archive, "a.jpg", date: "1970-07-12", people: ["Rose"])
+            struct Birth: Encodable { let name: String, year: Int }
+            _ = try await archive.daemon.change("setBirthYear", Birth(name: "Rose", year: 1983))
+            let overview = try showOverview(of: archive)
+            try await until { overview.needsBackup && overview.todo?.rows.contains { $0.kind == .impossibleDate } == true }
+            overview.hasOtherCopy()
+
+            archive.controller.selectTab(.studio)
+            archive.browser.select([archive.path("a.jpg")])
+            try await until { archive.inspector.suggestions.dateProblemKey != nil }
+            archive.inspector.refuse(try #require(archive.inspector.suggestions.dateProblemKey))
+            try await until { archive.inspector.suggestions.dateProblem == nil }
+
+            archive.controller.selectTab(.overview)
+            try await until { overview.todo?.rows.contains { $0.kind == .impossibleDate } == false }
+            // Another window, or the next time that the app opens.
+            archive.daemon.folders.pushSnapshot()
+            try await Task.sleep(for: .milliseconds(600))
+            #expect(!overview.needsBackup)
+        }
+    }
+
+    @Test("A backup that was just chosen takes the warning away")
+    func followsBackup() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            let overview = try showOverview(of: archive)
+            try await until { overview.needsBackup }
+            let disk = archive.support.deletingLastPathComponent().appendingPathComponent("Disk")
+            try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+            _ = try await archive.daemon.exports.chooseBackupFolder(disk.path)
+            try await until { !overview.needsBackup }
+        }
+    }
+
+    @Test("Someone named in another folder keeps the same name here")
+    func proposesNamesOfEveryFolder() async throws {
+        try await withArchive(["a.jpg"]) { archive in
+            try await describe(archive, "a.jpg", people: ["Zoé Roy"])
+            let other = archive.folder.deletingLastPathComponent().appendingPathComponent("Other")
+            try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+            try TestPicture.write(TestPicture.grid(cell: 16), to: other.appendingPathComponent("b.jpg"))
+            let id = try #require(await archive.daemon.folders.add([other]))
+            archive.daemon.folders.pushSnapshot()
+            try await until { archive.controller.model.has(id) }
+            archive.controller.selectFolder(id)
+            try await until { archive.names == ["b.jpg"] }
+            try await until { archive.browser.people == ["Zoé Roy"] }
         }
     }
 

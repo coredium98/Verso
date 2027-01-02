@@ -87,25 +87,25 @@ const waiting = async ({ call, ruleID }: Archive) =>
   (await call("findBirthYears", { ruleID, relativeSubfolderPath: null })).unknown.sort();
 
 describe("birth years from the contacts", () => {
-  it("confirms the clear ones together and leaves out the others", async () => {
+  it("takes the clear years by itself and only asks about the others", async () => {
     const family = await openFamily();
     await giveContacts(family);
     const notices = await renderOverview(family);
     await openTodoRow("births");
     const section = await screen.findByTestId("birth-years-section");
-    expect(section.textContent).toContain("Jean Roy (1930 ou 1961), Maman (1932)");
+    expect(section.textContent).toContain("Jean Roy (1930 ou 1961), Paul Roy (1999)");
     fireEvent.click(within(section).getByText(t.birthsOpen));
 
     const row = (name: string) => within(screen.getByRole("region", { name }));
     const isChosen = (name: string) => row(name).getByRole<HTMLInputElement>("checkbox").checked;
-    expect(["Jean Roy", "Maman", "Paul Roy"].map(isChosen)).toEqual([false, true, false]);
-    expect(row("Maman").getByText(/Louise Tremblay/)).toBeTruthy();
+    expect(["Jean Roy", "Paul Roy"].map(isChosen)).toEqual([false, false]);
+    expect(await savedYears(family)).toEqual({ maman: 1932 });
     expect(row("Paul Roy").getByText(fill(t.birthsOlderPhoto, { year: 1955 }))).toBeTruthy();
     expect(row("Jean Roy").getByText(t.birthsSeveral)).toBeTruthy();
 
     fireEvent.click(row("Jean Roy").getByRole("button", { name: "1930" }));
-    fireEvent.click(screen.getByText(fill(t.birthsConfirm, { count: 2 })));
-    await waitFor(() => expect(notices).toEqual([fill(t.birthsDoneNotice, { count: 2 })]));
+    fireEvent.click(screen.getByText(fill(t.birthsConfirm, { count: 1 })));
+    await waitFor(() => expect(notices).toEqual([fill(t.birthsDoneNotice, { count: 1 })]));
     expect(await savedYears(family)).toEqual({ "jean roy": 1930, maman: 1932 });
     // Only the strange one still waits.
     await screen.findByText(fill(t.birthsFound, { count: 1 }));
@@ -136,7 +136,7 @@ describe("birth years from the contacts", () => {
     await giveContacts(family);
     await renderOverview(family);
     await openTodoRow("births");
-    await screen.findByText(fill(t.birthsFound, { count: 3 }));
+    await screen.findByText(fill(t.birthsFound, { count: 2 }));
     expect(screen.queryByText(t.birthsNoContact)).toBeNull();
   });
 
@@ -164,7 +164,29 @@ describe("birth years from the contacts", () => {
     fireEvent.click(within(section).getByText(t.suggestionDismissAction));
     await waitFor(() => expect(screen.queryByTestId("birth-years-section")).toBeNull());
     await waitFor(async () => expect(await waiting(family)).toEqual([]));
-    expect(await savedYears(family)).toEqual({});
+    expect(await savedYears(family)).toEqual({ maman: 1932 });
+  });
+
+  it("takes the year of the contact that the person chooses, and says when it has none", async () => {
+    const family = await openFamily();
+    const people = [card("Louise Tremblay", "1932-08-09"), card("Paul Roy Junior", "--11-30")];
+    await family.host("useContactsFile", await family.writeText("contacts.vcf", people.join("")));
+    await renderOverview(family);
+    await openTodoRow("births");
+
+    const choose = async (name: string, contact: string) => {
+      fireEvent.click(await screen.findByLabelText(`${t.birthsChooseContact} ${name}`));
+      const group = screen.getByRole("group", { name: fill(t.birthsWhoInContacts, { name }) });
+      fireEvent.change(within(group).getByRole("textbox"), { target: { value: contact } });
+      fireEvent.click(within(group).getByText(t.birthsUseContact));
+    };
+    await choose("Jean Roy", "Paul Roy Junior");
+    const note = fill(t.birthsContactWithoutYear, { contact: "Paul Roy Junior" });
+    await screen.findByText(note);
+    await choose("Maman", "Louise Tremblay");
+    const year = fill(t.birthYearLabel, { name: "Maman" });
+    await waitFor(() => expect(screen.queryByLabelText(year)).toBeNull());
+    expect(await savedYears(family)).toEqual({ maman: 1932 });
   });
 });
 

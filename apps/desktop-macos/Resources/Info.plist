@@ -24,7 +24,7 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.60.0</string>
+    <string>1.61.0</string>
     <key>CFBundleVersion</key>
     <string>91</string>
     <key>LSApplicationCategoryType</key>
@@ -40,7 +40,7 @@
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 coredium98</string>
     <key>NSContactsUsageDescription</key>
-    <string>Verso can search and create Apple Contacts directly from your Mac when you tag faces or name people on your photos locally.</string>
+    <string>Verso searches and creates contacts when you name people in your photos, and reads their birth years to help date the photos.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Verso adds the photos that you choose to Apple Photos, and finds those that you already sent.</string>
     <key>NSRemovableVolumesUsageDescription</key>

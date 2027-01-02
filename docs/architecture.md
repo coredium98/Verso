@@ -101,7 +101,7 @@ macOS finds faces and compares pictures with its own tools. Elsewhere, the core 
 - The event of a photo is the group that `find_events` would propose in its folder. A photo for which the person already answered has no event.
 - A birth year and a death year, which the person can enter, are firm limits for someone in the photo. For someone in another photo of the event, they only make the years outside less likely, because a group can be wrong. They are saved with the settings, not in the photos.
 - `photo_index/season.rs` names Christmas or Halloween when the sign is clear in the photo itself, from the labels of Apple Vision. On Windows it only names snow, from SigLIP 2: the months are told when the photo has a place outside the tropics, because they depend on the half of the world. A sign never changes the years.
-- `suggestions/date_problem.rs` finds the impossible dates from the birth and death years (`findFolderTodo` for a folder, `suggestPhotoDetails` for one photo), and only reports what is certain.
+- `suggestions/date_problem.rs` finds the impossible dates from the birth and death years (`findFolderTodo` for a folder, `suggestPhotoDetails` for one photo), and only reports what is certain. The person can answer that the date is right (`date_problem:` and the date): it is asked again only if the date changes.
 - Only the date a photo was taken counts. The day of a scan or of an edit is never read as that date.
 
 ## What a person types, and what Verso suggests
@@ -196,13 +196,24 @@ The recording of a story is `<name>.m4a`, beside the photo, so it can be found a
 - `system_media.rs` opens HEIC and camera RAW photos with ImageIO on the Mac and with Windows Imaging elsewhere, so the core opens the same photos on both.
 - `utils/familyAnswers.ts` turns an answer into a patch. It fills empty fields only, and keeps in the story a date that Verso does not understand. Places are looked up offline.
 
+## What was answered once
+
+Verso never asks for what it knows. When you add a question, follow these rules:
+
+- Look in every watched folder (`photos_of_every_folder`), not only in the open one. Faces, names and birth years do.
+- Keep a refusal with `dismissAISuggestions`, in the core, so that both apps know it the next time they open.
+- A name in the list of people counts even when no face has it: `people.rs` does not ask about the only face that is left.
+- Another spelling of a name (`search_key`) is the same person.
+- After a command that changes an answer, send the snapshot, so that every open screen asks again.
+
 ## Contacts
 
 `crates/verso-core/src/contacts/` reads the file that another service exports: vCard 2.1 to 4.0, or a table (CSV). No account and no password are involved. Only names, nicknames and birth years are kept, in `contacts.json` beside the state file.
 
 - Google documents its columns. Outlook writes them in its own language, so the usual names are recognized in English and in French. A file without any known column is refused with a message.
 - Importing again adds only new names, and the birth years that were missing.
-- `births.rs` reads the year of a birthday and finds the contacts of a person: by name, by nickname, or by their place in the family. It only proposes. `findBirthYears` answers for a folder or for some people, and leaves out those whose year is known. `unknown` names everyone without a year, also when no contact tells it, so the question stays on screen on both systems. The year can also be written by hand.
+- `births.rs` reads the year of a birthday and finds the contacts of a person: by name, by nickname, or by their place in the family. `find_birth` says whether it is sure: the same name, nickname or place in the family, and one year. `rules/contacts.rs` then takes the year (`contact_years` in the settings) and the interface asks nothing. It is only proposed when contacts disagree, when the contact only has a part of the name, or when a photo is older than the birth. A year that the person wrote, erased or refused is never replaced, and a year corrected in the contacts is followed. `findBirthYears` answers for a folder or for some people, and leaves out those whose year is known: `taken` holds what it just took, and the interface then reads the snapshot again. `withoutYear` holds those whose contact has no year. `unknown` names everyone without a year, also when no contact tells it, so the question stays on screen on both systems. The year can also be written by hand.
+- `useContacts` looks at everyone in every watched folder. The Mac sends it when Verso receives the permission, when the app opens or comes back in front, and when a contact changes (`ContactYears.swift`). Importing a file does the same on both systems. `linkContact` says that "Maman" is a contact with another name.
 - On the Mac, `AppleContactsSearch.swift` adds the birth years of Contacts and the family of the owner's card to the request. The core compares them and does not keep them.
 - On Windows, `searchContacts` answers with these names. On the Mac, they come after those of Apple Contacts.
 

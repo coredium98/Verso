@@ -2,6 +2,28 @@
 
 All notable changes to Verso are documented in this file.
 
+## [1.61.0] - 2027-01-01
+
+### Changed
+
+- **Verso no longer asks what your contacts already say.** As soon as it can read them, it takes the birth years of everyone who is named in your photos, in every folder. "Maman" is found by the family of your own card, or by a nickname. A year that you correct in your contacts is corrected in Verso too.
+  - It still asks when two contacts have the same name, or when a photo is older than the birth. What you wrote yourself is never changed.
+  - If someone has another name in your contacts, **Choose Contact…** says who it is. If the contact has no birth year, Verso says so.
+  - The settings list the years that come from your contacts.
+
+### Fixed
+
+- **A question that was answered once is not asked again:**
+  - "Who is it?" no longer asks about the only face of a photo when its person is already in the list.
+  - Someone who was named in one folder is recognized, and their name is suggested, in all the others.
+  - "Helene" and "Hélène" are one person: a corrected name keeps its birth and death years.
+  - A date that looks impossible can be right: **The Date Is Right** keeps it, and it is not reported anymore.
+  - Photos of the same scene that you ignored are not offered again after the next change.
+  - On a Mac, **I Already Have a Copy** ends the warning about the backup, and choosing a disk takes it away at once.
+- After the download of the model that describes photos, the description that you asked for begins by itself.
+- On a Mac, Verso says "Speak naturally" only once it listens.
+- On Windows, the faces to name follow a name that you just gave, and importing contacts refreshes the open folder.
+
 ## [1.60.0] - 2027-01-01
 
 ### Changed

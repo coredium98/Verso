@@ -1,14 +1,14 @@
 //! Names from the contacts of Google, Outlook or another service, read in the file it exports.
 //!
 //! Only the names and the birth years are kept, on this computer. The names are suggested when the
-//! person says who is in a photo, beside those that the system itself offers. The years are proposed
-//! to date photos.
+//! person says who is in a photo, beside those that the system itself offers. The years help to date
+//! photos.
 
 mod births;
 mod csv;
 mod vcard;
 
-pub use births::{birth_choices, BirthChoice, Relation};
+pub use births::{find_birth, BirthChoice, FoundBirth, Relation};
 
 use crate::naming::search_key;
 use crate::rules::Problem;

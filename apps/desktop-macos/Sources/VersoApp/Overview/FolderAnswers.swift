@@ -76,7 +76,13 @@ struct FolderTodo: Decodable {
         var id: Kind { kind }
     }
 
+    struct ContactWithoutYear: Decodable, Equatable {
+        let name: String
+        let contact: String
+    }
+
     struct Births: Decodable {
+        let withoutYear: [ContactWithoutYear]
         let people: [BirthProposals.Person]
         /// The others, whose birth no contact tells.
         let unknown: [String]

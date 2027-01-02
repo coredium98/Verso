@@ -168,18 +168,31 @@ button.overview-kpi-card:not(:disabled):hover {
 
 .births-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 4px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
 .births-field {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 6px;
 }
 
 .births-field .life-years-row {
-  flex: 1;
+  flex: 1 1 200px;
+  margin-top: 0;
+}
+
+.births-person {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.contact-years {
+  margin: 8px 0 0;
+  padding-left: 18px;
 }
 
 .overview-section {

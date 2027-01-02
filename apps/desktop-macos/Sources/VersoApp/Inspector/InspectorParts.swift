@@ -150,6 +150,9 @@ struct LifeYearsRow: View {
                     prompt: text.death, label: text.deathYear(of: person.name)
                 ) { save("setDeathYear", person.name, $0) }
             }
+            if let contact = person.birthContact {
+                Text(text.yearFromContact(contact)).textStyle(.callout).foregroundStyle(.secondary)
+            }
             ForEach(proposed, id: \.year) { birth in
                 Text(text.fromContact(birth.contact)).textStyle(.callout).foregroundStyle(.secondary)
                 Button(text.confirmYear(birth.year)) { save("setBirthYear", person.name, birth.year) }

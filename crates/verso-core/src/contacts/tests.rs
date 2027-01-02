@@ -171,16 +171,23 @@ fn finds_a_birth_by_name_by_nickname_and_by_place_in_the_family() {
         relation(&["parrain"], "Jeannot"),
     ];
     let years = |name: &str| -> Vec<i32> {
-        birth_choices(name, &contacts, &relations).iter().map(|choice| choice.year).collect()
+        find_birth(name, &contacts, &relations).choices.iter().map(|choice| choice.year).collect()
     };
     for name in ["louise tremblay", "Lou", "mamie lou", "Maman", "Mom", "mère"] {
         assert_eq!(years(name), [1952], "{name}");
     }
     assert_eq!(years("Jean Roy"), [1930, 1961]);
     assert_eq!((years("Grand-papa"), years("Parrain")), (vec![1930, 1961], vec![1930]));
-    // A first name alone can be anyone.
-    for name in ["Louise", "Papa", "Zoé Roy", "Fred", ""] {
+    for name in ["Papa", "Zoé Roy", "Fred", "Tremblay", ""] {
         assert!(years(name).is_empty(), "{name}");
     }
-    assert_eq!(birth_choices("Maman", &contacts, &relations)[0].contact, "Louise Tremblay");
+    let is_sure = |name: &str| find_birth(name, &contacts, &relations).is_sure;
+    assert!(is_sure("Maman") && is_sure("Louise Tremblay") && !is_sure("Jean Roy"));
+    // A first name alone, or a second family name, can be someone else: it is only proposed.
+    for name in ["Louise", "Louise Roy Tremblay"] {
+        assert_eq!((years(name), is_sure(name)), (vec![1952], false), "{name}");
+    }
+    let without_year = |name: &str| find_birth(name, &contacts, &relations).without_year;
+    assert_eq!((without_year("Zoé Roy"), without_year("Maman")), (Some("Zoé Roy".to_string()), None));
+    assert_eq!(find_birth("Maman", &contacts, &relations).choices[0].contact, "Louise Tremblay");
 }

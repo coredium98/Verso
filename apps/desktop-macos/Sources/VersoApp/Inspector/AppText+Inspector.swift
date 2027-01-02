@@ -51,6 +51,7 @@ extension AppText {
         case .circa: text("Approximate", "Approximative")
         }
     }
+    var dateIsRight: String { text("The Date Is Right", "La date est bonne") }
     func problem(_ problem: DateProblem) -> String {
         let name = problem.person?.name ?? ""
         switch problem.kind {
@@ -179,6 +180,9 @@ extension AppText {
     func fromContact(_ name: String) -> String {
         text("From the contact “\(name)”, to confirm", "Selon le contact « \(name) », à confirmer")
     }
+    func yearFromContact(_ name: String) -> String {
+        text("From the contact “\(name)”", "Selon le contact « \(name) »")
+    }
     func confirmYear(_ year: Int) -> String { text("Confirm \(year)", "Confirmer \(year)") }
 
     // Place
@@ -264,6 +268,7 @@ extension AppText {
     // Voice
     var tellStory: String { text("Tell the Story", "Raconter la photo") }
     var stopListening: String { text("Stop", "Arrêter") }
+    var preparingMicrophone: String { text("Preparing the microphone…", "Préparation du micro…") }
     var speakNaturally: String {
         text(
             "Speak naturally, for example: “July 1978 in Montreal with Jeanne and Paul”. Nothing leaves this Mac.",

@@ -2,6 +2,7 @@ use super::*;
 use crate::metadata::{FaceRegion, GPSCoordinate};
 use crate::photo_index::testing::{named, photo};
 use crate::photo_index::Lives;
+use std::collections::HashSet;
 
 fn family() -> Vec<MediaMetadataDTO> {
     let text = |text: &str| Some(text.to_string());
@@ -203,7 +204,7 @@ fn a_name_counts_once_however_it_is_written() {
 #[test]
 fn a_part_of_the_folder_holds_the_photos_that_the_summary_counted() {
     let (photos, lives) = (family(), Lives::default());
-    let count = |slice: FolderSlice| photos.iter().filter(|photo| slice.holds(photo, &lives)).count();
+    let count = |slice: FolderSlice| photos.iter().filter(|photo| slice.holds(photo, &lives, &HashSet::new())).count();
     let summary = FolderSummary::of(&photos);
     assert_eq!(summary.photo_count, 4);
     assert_eq!((summary.with_date, summary.with_place, summary.with_people, summary.with_story), (3, 3, 3, 1));

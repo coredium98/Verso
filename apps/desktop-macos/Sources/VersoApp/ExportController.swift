@@ -3,37 +3,14 @@ import UniformTypeIdentifiers
 import VersoMetadata
 import VersoSystem
 
-/// Everyone in a folder or an album, or only some people. The contacts are added here.
-struct BirthYearsRequest: Codable, Sendable {
-    let ruleID: String?
-    let relativeSubfolderPath: String?
-    let names: [String]?
-    let ask: Bool?
+/// What the contacts say of some people. The contacts are added here.
+struct BirthYearsRequest: Encodable, Sendable {
+    let names: [String]
     var contacts: [AppleContactsService.Card] = []
     var relations: [AppleContactsService.Relation] = []
-    var canAsk = false
 
-    private enum CodingKeys: String, CodingKey {
-        case ruleID, relativeSubfolderPath, names, ask, contacts, relations, canAsk
-    }
-
-    /// Only what the contacts say of these people.
     init(names: [String]) {
-        (ruleID, relativeSubfolderPath, ask) = (nil, nil, nil)
         self.names = names
-    }
-
-    /// Everyone in the photos of a folder. macOS asks the person if Verso can read the contacts.
-    init(askingFor ruleID: String, subfolder: String?) {
-        (self.ruleID, relativeSubfolderPath, names, ask) = (ruleID, subfolder, nil, true)
-    }
-
-    init(from decoder: any Decoder) throws {
-        let sent = try decoder.container(keyedBy: CodingKeys.self)
-        ruleID = try sent.decodeIfPresent(String.self, forKey: .ruleID)
-        relativeSubfolderPath = try sent.decodeIfPresent(String.self, forKey: .relativeSubfolderPath)
-        names = try sent.decodeIfPresent([String].self, forKey: .names)
-        ask = try sent.decodeIfPresent(Bool.self, forKey: .ask)
     }
 }
 
@@ -207,11 +184,8 @@ final class ExportController {
     /// The birth years that Contacts and the imported files give to the people of the photos.
     func findBirthYears(_ request: BirthYearsRequest) async throws -> CoreJSON {
         var request = request
-        // Only a click opens the question of macOS, or tells where to change an old answer.
-        if request.ask == true { try await PrivacyAccess.contacts.require() }
         (request.contacts, request.relations) = await AppleContactsService.birthCards()
-        request.canAsk = PrivacyAccess.contacts.status != .allowed
-        return try await core.inBackground { [request] in try $0.callJSON("findBirthYears", request) }
+        return showTaken(try await core.inBackground { [request] in try $0.callJSON("findBirthYears", request) })
     }
 
     /// The mistakes, the questions and the suggestions of a folder, in one list.
@@ -219,7 +193,22 @@ final class ExportController {
         var request = request
         (request.contacts, request.relations) = await AppleContactsService.birthCards()
         request.canAsk = PrivacyAccess.contacts.status != .allowed
-        return try await core.inBackground { [request] in try $0.callJSON("findFolderTodo", request) }
+        let answer = try await core.inBackground { [request] in try $0.callJSON("findFolderTodo", request) }
+        struct Todo: Decodable { let births: TakenYears }
+        if let todo = try? JSONDecoder().decode(Todo.self, from: Data(answer.text.utf8)) { show(todo.births) }
+        return answer
+    }
+
+    private struct TakenYears: Decodable { let taken: [ContactYear] }
+
+    private func showTaken(_ answer: CoreJSON) -> CoreJSON {
+        if let years = try? JSONDecoder().decode(TakenYears.self, from: Data(answer.text.utf8)) { show(years) }
+        return answer
+    }
+
+    /// The contacts gave years that nobody had: everything on screen that uses them asks again.
+    private func show(_ years: TakenYears) {
+        if !years.taken.isEmpty { folders.pushSnapshot() }
     }
 
     /// Asks where to keep the second copy of the watched folders.
@@ -229,7 +218,10 @@ final class ExportController {
         ) else {
             return try await core.inBackground { try $0.callJSON("getBackupStatus", [String: String]()) }
         }
-        return try await core.inBackground { try $0.callJSON("useBackupFolder", folder.path) }
+        let answer = try await core.inBackground { try $0.callJSON("useBackupFolder", folder.path) }
+        // The overview no longer says that the photos have only one copy.
+        folders.pushSnapshot()
+        return answer
     }
 
     /// Asks where to copy the photos of the last backup.

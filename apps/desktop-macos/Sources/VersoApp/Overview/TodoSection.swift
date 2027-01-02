@@ -16,6 +16,7 @@ struct TodoSection: View {
             }
             if overview.needsBackup {
                 LabeledContent {
+                    Button(text.hasOtherCopy, action: overview.hasOtherCopy).buttonStyle(.borderless)
                     Button(text.backUp, action: actions.backUp)
                 } label: {
                     Text(text.noBackup)

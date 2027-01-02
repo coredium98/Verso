@@ -14,6 +14,7 @@ final class DaemonController {
     let exports: ExportController
     let applePhotos: ApplePhotosController
     let automaticBackup: AutomaticBackup
+    let contactYears: ContactYears
 
     let stateChanges = Observers<Void>()
     /// The folders and the albums after each change, whoever asked for it.
@@ -40,6 +41,7 @@ final class DaemonController {
         exports = ExportController(core: core, folders: folders)
         applePhotos = ApplePhotosController(core: core)
         automaticBackup = AutomaticBackup(folders: folders)
+        contactYears = ContactYears(core: core, folders: folders)
 
         folders.onStateChange = { [stateChanges] state in
             if !state.showMenuBarExtra {
@@ -59,6 +61,7 @@ final class DaemonController {
         photos.edits.add { [weak self] _ in self?.readSteps() }
         readSteps()
         photoIndex.start()
+        contactYears.start()
     }
 
     private static var supportDirectory: URL {
@@ -70,6 +73,7 @@ final class DaemonController {
 
     func shutdown() {
         automaticBackup.stop()
+        contactYears.stop()
         photos.stop()
         photoIndex.stop()
         folders.stop()

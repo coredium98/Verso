@@ -5,10 +5,9 @@ import type { RunCommand } from "../hooks/usePhotoFiles";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { Lives } from "../types/domain";
-import { errorMessage } from "../utils/errors";
 import { BirthYearsDialog, type ConfirmedBirth } from "./BirthYearsDialog";
 import { ReviewCard } from "./review/ReviewCard";
-import { LifeYearsField } from "./studio/LifeYearsField";
+import { UnknownBirth } from "./UnknownBirth";
 
 const MAX_NAMES = 4;
 const MAX_FIELDS = 6;
@@ -31,7 +30,7 @@ export function BirthYears({
   onStatusNotice,
   onError,
 }: BirthYearsProps) {
-  const { people, withoutContact, importContacts, dismiss } = found;
+  const { people, withoutContact, withoutYear, hasContacts, refuse, leaveUnknown } = found;
   const [isOpen, setIsOpen] = useState(false);
   const { running, run } = useAction<"import" | "confirm" | "dismiss">(onError);
   const isBusy = running !== null;
@@ -43,6 +42,10 @@ export function BirthYears({
       setIsOpen(false);
       onStatusNotice(fill(t.birthsDoneNotice, { count: births.length }));
     });
+  const importContacts = async () => {
+    const count = await found.importContacts();
+    if (count > 0) onStatusNotice(fill(t.contactsYearsNotice, { count }));
+  };
   const names = people.slice(0, MAX_NAMES).map(({ name, choices }) => {
     const years = choices.map(({ year }) => year).join(t.printedDateOr);
     return `${name} (${years})`;
@@ -58,7 +61,7 @@ export function BirthYears({
           isBusy={isBusy}
           applyLabel={t.birthsOpen}
           onApply={() => setIsOpen(true)}
-          onDismiss={() => void run("dismiss", () => dismiss(people.map(({ name }) => name)))}
+          onDismiss={() => void run("dismiss", () => refuse(people.map(({ name }) => name)))}
         >
           <div className="ai-queue-card-copy">
             <strong>{fill(t.birthsFound, { count: people.length })}</strong>
@@ -84,29 +87,18 @@ export function BirthYears({
           </div>
           <div className="births-fields">
             {withoutContact.slice(0, MAX_FIELDS).map((name) => (
-              <div key={name} className="births-field">
-                <LifeYearsField
-                  person={{
-                    name,
-                    birthYear: null,
-                    deathYear: lives.deathYears[name.toLowerCase()] ?? null,
-                  }}
-                  t={t}
-                  onSave={async (command, person, year) => {
-                    await runCommand(command, { name: person, year });
-                  }}
-                  onError={(error) => onError(errorMessage(error))}
-                />
-                <button
-                  type="button"
-                  className="btn btn-quiet studio-compact-btn"
-                  aria-label={`${t.birthsUnknown} : ${name}`}
-                  disabled={isBusy}
-                  onClick={() => void run("dismiss", () => dismiss([name]))}
-                >
-                  {t.birthsUnknown}
-                </button>
-              </div>
+              <UnknownBirth
+                key={name}
+                name={name}
+                deathYear={lives.deathYears[name.toLowerCase()] ?? null}
+                contact={withoutYear.find((person) => person.name === name)?.contact ?? null}
+                canChooseContact={hasContacts}
+                isBusy={isBusy}
+                t={t}
+                runCommand={runCommand}
+                onUnknown={() => void run("dismiss", () => leaveUnknown(name))}
+                onError={onError}
+              />
             ))}
           </div>
           {others > 0 && (

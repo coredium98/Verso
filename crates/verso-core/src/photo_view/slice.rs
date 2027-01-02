@@ -2,8 +2,9 @@
 
 use crate::metadata::MediaMetadataDTO;
 use crate::photo_index::{has_place, Lives};
-use crate::suggestions::date_problem;
+use crate::suggestions::open_date_problem;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// What can be wrong or missing in a photo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,9 +56,9 @@ pub(super) fn place_label(photo: &MediaMetadataDTO) -> Option<String> {
 }
 
 impl PhotoGap {
-    fn is_in(self, photo: &MediaMetadataDTO, lives: &Lives) -> bool {
+    fn is_in(self, photo: &MediaMetadataDTO, lives: &Lives, dismissed: &HashSet<String>) -> bool {
         match self {
-            Self::ImpossibleDate => date_problem(photo, lives).is_some(),
+            Self::ImpossibleDate => open_date_problem(photo, lives, dismissed).is_some(),
             Self::MissingPeople => photo.everyone().is_empty(),
             Self::MissingDate => !has_date(photo),
             Self::MissingPlace => !has_place(photo),
@@ -67,7 +68,7 @@ impl PhotoGap {
 }
 
 impl FolderSlice {
-    pub fn holds(&self, photo: &MediaMetadataDTO, lives: &Lives) -> bool {
+    pub fn holds(&self, photo: &MediaMetadataDTO, lives: &Lives, dismissed: &HashSet<String>) -> bool {
         match self {
             Self::Person { name } => {
                 let wanted = name.trim().to_lowercase();
@@ -76,7 +77,7 @@ impl FolderSlice {
             Self::Year { year } => year_of(photo) == Some(*year),
             Self::Decade { decade } => year_of(photo).map(decade_of) == Some(*decade),
             Self::Place { place } => place_label(photo).as_ref() == Some(place),
-            Self::Gap { gap } => gap.is_in(photo, lives),
+            Self::Gap { gap } => gap.is_in(photo, lives, dismissed),
         }
     }
 }

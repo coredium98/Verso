@@ -503,7 +503,12 @@ final class PhotoInspector {
         if outcome.updatedCount > 0 { similar = nil }
     }
 
-    func dismissSimilar() { similar = nil }
+    /// The next save does not offer these photos again.
+    func dismissSimilar() {
+        guard let scene = similar else { return }
+        similar = nil
+        Task { _ = try? await daemon.photoIndex.dismissSuggestions(scene.filePaths.map { "similar_scene:\($0)" }) }
+    }
 
     // MARK: - Picture
 

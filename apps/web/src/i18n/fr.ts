@@ -731,7 +731,18 @@ export const frCatalog: TranslationCatalog = {
   birthFromContact: "Selon le contact « {contact} », à confirmer",
   birthConfirmOne: "Confirmer {year}",
   birthsHeading: "Années de naissance",
-  birthsSubtitle: "Elles aident à dater les photos. Rien ne compte avant votre réponse.",
+  birthsSubtitle:
+    "Elles aident à dater les photos. Verso les prend dans vos contacts, et demande seulement celles qu’il ne trouve pas.",
+  contactsYears: "Années de naissance tirées de vos contacts : {count}",
+  contactsYearsNotice:
+    "{count} {count:année|années} de naissance {count:a été ajoutée|ont été ajoutées} depuis vos contacts.",
+  birthFromThisContact: "Selon le contact « {contact} »",
+  birthsChooseContact: "Choisir le contact…",
+  birthsUseContact: "Utiliser ce contact",
+  birthsWhoInContacts: "Sous quel nom « {name} » est dans vos contacts ?",
+  birthsContactWithoutYear:
+    "Le contact « {contact} » n’indique pas l’année de naissance. Écrivez-la ici.",
+  dateIsRight: "La date est bonne",
   birthsFound: "{count} {count:personne|personnes} de ces photos",
   birthsOpen: "Voir…",
   birthsHint: "Verso retient seulement l’année. Une ligne à vérifier n’est pas cochée.",

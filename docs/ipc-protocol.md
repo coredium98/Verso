@@ -83,7 +83,9 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `setPrintedDatesChoice`    | `{ folderPath: string, trust: "yes" \| "no" \| "oneByOne" \| null, order: "dayFirst" \| "monthFirst" \| null }` | `AppSnapshot`                        |
 | `setBirthYear`             | `{ name: string, year: number \| null }`                                                                        | `AppSnapshot`                        |
 | `setBirthYears`            | `{ people: { name: string, year: number }[] }`                                                                  | `AppSnapshot`                        |
-| `findBirthYears`           | `{ ruleID?: string, relativeSubfolderPath?: string \| null, names?: string[], ask?: boolean }`                  | `BirthYearsDTO`                      |
+| `findBirthYears`           | `{ ruleID?: string, relativeSubfolderPath?: string \| null, names?: string[] }`                                 | `BirthYearsDTO`                      |
+| `linkContact`              | `{ name: string, contact: string }`                                                                             | `AppSnapshot`                        |
+| `getKnownPeople`           | `{}`                                                                                                            | `string[]`                           |
 | `setDeathYear`             | `{ name: string, year: number \| null }`                                                                        | `AppSnapshot`                        |
 | `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                               | `AppSnapshot`                        |
 | `renameAlbum`              | `{ albumID: string, name: string }`                                                                             | `AppSnapshot`                        |

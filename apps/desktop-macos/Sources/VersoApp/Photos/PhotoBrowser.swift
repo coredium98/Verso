@@ -74,6 +74,8 @@ final class PhotoBrowser {
     @ObservationIgnored private var observations: [@MainActor () -> Void] = []
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var viewing: Task<Void, Never>?
+    @ObservationIgnored private var naming: Task<Void, Never>?
+    @ObservationIgnored private var everyone: [String] = []
     @ObservationIgnored private var isOutdated = false
     @ObservationIgnored private var isRefreshPlanned = false
     @ObservationIgnored private var isListed = false
@@ -90,7 +92,12 @@ final class PhotoBrowser {
         let size = settings.double(forKey: "PhotoTileSize")
         tileSize = Self.tileSizes.contains(size) ? size : 150
 
-        let library = daemon.libraryChanges.add { [weak self] in self?.follow($0) }
+        let library = daemon.libraryChanges.add { [weak self] in
+            self?.follow($0)
+            self?.readEveryone()
+            self?.refreshImpossibleDates()
+        }
+        let dismissals = daemon.photoIndex.dismissals.add { [weak self] in self?.refreshImpossibleDates() }
         let batches = daemon.photos.batches.add { [weak self] batch in
             guard let self, batch.ruleID == source?.ruleID else { return }
             if batch.isComplete { isReadingDetails = false }
@@ -101,8 +108,10 @@ final class PhotoBrowser {
         let edits = daemon.photos.edits.add { [weak self] photos in
             guard let self else { return }
             if update(photos) { refresh() }
+            readEveryone()
         }
-        observations = [library.cancel, batches.cancel, edits.cancel]
+        observations = [library.cancel, batches.cancel, edits.cancel, dismissals.cancel]
+        readEveryone()
     }
 
     func close() {
@@ -110,6 +119,23 @@ final class PhotoBrowser {
         observations = []
         reading?.cancel()
         viewing?.cancel()
+        naming?.cancel()
+    }
+
+    /// A date can become right without a change in the photo: another birth year, or an answer.
+    private func refreshImpossibleDates() {
+        if source?.part == .gap(.impossibleDate) { planRefresh() }
+    }
+
+    /// Someone who was named in another folder keeps the same name here.
+    private func readEveryone() {
+        naming?.cancel()
+        naming = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let names: [String]? = try? await daemon.folders.ask("getKnownPeople", [String: String]())
+            if let names, !Task.isCancelled { everyone = names }
+        }
     }
 
     // MARK: - What is shown
@@ -122,10 +148,11 @@ final class PhotoBrowser {
         return shownPaths.filter(selection.contains).compactMap { items[$0] }
     }
 
-    /// Everyone who is named in the photos of the folder, in the order of the alphabet.
+    /// Everyone who is named in the photos of the folder, in the order of the alphabet, then those of the
+    /// other folders.
     var people: [String] {
-        let names = items.values.flatMap { $0.people + $0.faceRegions.map(\.name) }
-        return Set(names.filter { !$0.isEmpty }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let names = Set(items.values.flatMap { $0.people + $0.faceRegions.map(\.name) }.filter { !$0.isEmpty })
+        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending } + everyone.filter { !names.contains($0) }
     }
 
     private var folder: LibraryContents.Folder? { contents?.rules.first { $0.id == source?.ruleID } }
