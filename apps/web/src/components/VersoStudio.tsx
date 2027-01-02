@@ -68,10 +68,10 @@ function isDeleteKey(event: KeyboardEvent): boolean {
   return !hasModifier && (event.key === "Delete" || event.key === "Backspace");
 }
 
-function starsNotice(change: StarsChange, t: TranslationCatalog): string {
+function starsNotice(change: StarsChange, count: number, t: TranslationCatalog): string {
   if ("favorite" in change) return change.favorite ? t.favoriteNotice : t.notFavoriteNotice;
   if (change.rating === 0) return t.unratedPhotosNotice;
-  return fill(t.ratedPhotosNotice, { stars: change.rating });
+  return fill(t.ratedPhotosNotice, { stars: change.rating, count });
 }
 
 interface VersoStudioProps {
@@ -128,6 +128,12 @@ export function VersoStudio({
   const [filter, setFilter] = useState<PhotoFilterID>(openSearch?.filter ?? "all");
   const [searchQuery, setSearchQuery] = useState(openSearch?.text ?? "");
   const [searchTokens, setSearchTokens] = useState<SearchToken[]>(openSearch?.tokens ?? []);
+  const typedSearch = { text: searchQuery.trim(), tokens: searchTokens, filter };
+  const isOtherSearch =
+    openSearch != null &&
+    (openSearch.text !== typedSearch.text ||
+      openSearch.filter !== filter ||
+      JSON.stringify(openSearch.tokens) !== JSON.stringify(searchTokens));
   const [faceTagPhoto, setFaceTagPhoto] = useState<MediaMetadataDTO | null>(null);
   const [restorePhoto, setRestorePhoto] = useState<MediaMetadataDTO | null>(null);
   const [croppedPhoto, setCroppedPhoto] = useState<MediaMetadataDTO | null>(null);
@@ -198,7 +204,7 @@ export function VersoStudio({
     [items],
   );
 
-  const selection = usePhotoSelection(items, visibleItems, scopeKey);
+  const selection = usePhotoSelection(items, visibleItems, scopeKey, shown.viewKey);
   const { selectedItems, selectedPaths } = selection;
   const draftPaths = useMemo(() => Array.from(selectedPaths), [selectedPaths]);
   const draft = usePhotoDraft(language, draftPaths, items);
@@ -318,7 +324,7 @@ export function VersoStudio({
     const rated = photos.filter((item) => item.mediaKind === "photo");
     if (rated.length === 0) return;
     const paths = rated.map((photo) => photo.filePath);
-    void saveMetadata(paths, change, starsNotice(change, t));
+    void saveMetadata(paths, change, starsNotice(change, paths.length, t));
   };
 
   const rotate = async (filePaths: string[], degreesClockwise: number) => {
@@ -649,6 +655,16 @@ export function VersoStudio({
                 {t.saveSearchAction}
               </button>
             )}
+            {album && openSearch && isOtherSearch && (
+              <button
+                type="button"
+                className="btn btn-secondary studio-compact-btn"
+                disabled={!hasActiveSearch && filter === "all"}
+                onClick={() => void albumPhotos.updateSearch(album, typedSearch)}
+              >
+                {t.updateAlbumAction}
+              </button>
+            )}
             {exportItems.length > 0 && (
               <button
                 type="button"
@@ -707,10 +723,22 @@ export function VersoStudio({
             <div>
               {hasActiveSearch || openSearch
                 ? t.searchNoResultsTitle
-                : album
-                  ? t.albumEmpty
-                  : t.studioEmptyFolder}
+                : filter !== "all"
+                  ? t.studioNothingInFilter
+                  : album
+                    ? t.albumEmpty
+                    : t.studioEmptyFolder}
             </div>
+            {filter !== "all" && !openSearch && (
+              <button
+                type="button"
+                className="btn"
+                style={{ marginTop: "10px" }}
+                onClick={() => setFilter("all")}
+              >
+                {t.studioShowAllPhotos}
+              </button>
+            )}
             {hasActiveSearch && selectedSubfolderPath !== null && searchScope === "current" && (
               <button
                 type="button"
@@ -877,8 +905,7 @@ export function VersoStudio({
           onClose={() => setIsSavingSearch(false)}
           onConfirm={(name) => {
             setIsSavingSearch(false);
-            const search = { text: searchQuery.trim(), tokens: searchTokens, filter };
-            void albumPhotos.saveSearch(name, search);
+            void albumPhotos.saveSearch(name, typedSearch);
           }}
         />
       )}

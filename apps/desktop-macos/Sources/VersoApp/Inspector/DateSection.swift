@@ -118,7 +118,7 @@ struct DateField: View {
 }
 
 /// A click on a day is the answer.
-private struct DayChooser: View {
+struct DayChooser: View {
     let text: AppText
     let choose: (String) -> Void
     @State private var day: Date
@@ -134,8 +134,14 @@ private struct DayChooser: View {
             .datePickerStyle(.graphical)
             .labelsHidden()
             .environment(\.locale, text.locale)
-            .onChange(of: day) { choose(day.formatted(.iso8601.year().month().day().dateSeparator(.dash))) }
+            .onChange(of: day) { choose(Self.typed(day)) }
             .padding()
+    }
+
+    /// The day that the person sees. Without the time zone, it is the one of Greenwich: the day before or
+    /// after for many people.
+    static func typed(_ day: Date, in zone: TimeZone = .current) -> String {
+        day.formatted(Date.ISO8601FormatStyle(timeZone: zone).year().month().day())
     }
 
     private static let days: ClosedRange<Date> = {

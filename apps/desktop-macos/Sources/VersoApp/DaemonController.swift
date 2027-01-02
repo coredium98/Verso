@@ -21,6 +21,7 @@ final class DaemonController {
     let libraryChanges = Observers<CoreJSON>()
     /// The menus read it without waiting.
     private(set) var steps = ActionSteps()
+    let stepChanges = Observers<Void>()
     private var stepsReading: Task<Void, Never>?
 
     /// Rust core shared with the Windows app. The only writer of photo metadata.
@@ -127,7 +128,9 @@ final class DaemonController {
         stepsReading?.cancel()
         stepsReading = Task { [weak self] in
             let latest: ActionSteps? = try? await self?.folders.ask("steps", [String: String]())
-            if let latest, !Task.isCancelled { self?.steps = latest }
+            guard let self, let latest, !Task.isCancelled, latest != steps else { return }
+            steps = latest
+            stepChanges.send(())
         }
     }
 

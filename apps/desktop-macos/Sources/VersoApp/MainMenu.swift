@@ -206,7 +206,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         case #selector(newAlbumWithSelection), #selector(sharePhotos):
             return isOpen && windowController.canRun(.addToAlbum)
         case #selector(newSmartAlbum):
-            return isOpen && !model.folders.isEmpty
+            return isOpen && !model.folders.isEmpty && model.openItem?.isSmart == nil
         case #selector(backUp):
             return !windowController.hasSheet && !daemon.folders.state.folders.isEmpty
         case #selector(find):

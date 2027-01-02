@@ -20,7 +20,6 @@ pub enum Problem {
     FolderExists { name: String },
     FolderNotCreated { name: String, detail: String },
     UndoFileMissing { name: String },
-    UndoNameTaken { name: String },
     NotUndone { name: String, detail: String },
     RedoFileMissing { name: String },
     RedoNameTaken { name: String },
@@ -50,13 +49,45 @@ pub enum Problem {
     Other { detail: String },
 }
 
+/// The system says "File name too long (os error 63)", always in English on a Mac. The person reads
+/// the same thing in their language, without the number.
+fn in_plain_words(message: String, is_english: bool) -> String {
+    const MARK: &str = " (os error ";
+    let Some(mark) = message.find(MARK) else { return message };
+    let (before, after) = (&message[..mark], &message[mark + MARK.len()..]);
+    let Some((code, rest)) = after.split_once(')') else { return message };
+    let start = [": ", "("].iter().filter_map(|sign| before.rfind(sign).map(|at| at + sign.len())).max();
+    let words = code.parse().ok().and_then(system_words);
+    match (start, words) {
+        (start, Some((english, french))) => {
+            let words = if is_english { english } else { french };
+            format!("{}{words}{rest}", &before[..start.unwrap_or(0)])
+        }
+        (_, None) => format!("{before}{rest}"),
+    }
+}
+
+/// The problems that a disk really has, in English and in French. Windows already speaks the
+/// language of the person.
+fn system_words(code: i32) -> Option<(&'static str, &'static str)> {
+    if cfg!(windows) {
+        return None;
+    }
+    Some(match code {
+        1 | 13 => ("the computer does not allow it.", "l’ordinateur ne le permet pas."),
+        2 => ("it is no longer there.", "il n’est plus là."),
+        5 => ("the disk does not answer well.", "le disque ne répond pas bien."),
+        28 | 69 => ("the disk is full.", "le disque est plein."),
+        30 => ("this disk can only be read.", "ce disque peut seulement être lu."),
+        36 | 63 => ("the name is too long.", "le nom est trop long."),
+        _ => return None,
+    })
+}
+
 impl Problem {
     pub fn message(&self, language: &str) -> String {
-        if language == "en" {
-            self.english()
-        } else {
-            self.french()
-        }
+        let is_english = language == "en";
+        in_plain_words(if is_english { self.english() } else { self.french() }, is_english)
     }
 
     fn english(&self) -> String {
@@ -79,7 +110,6 @@ impl Problem {
             Self::FolderExists { name } => format!("Folder “{name}” already exists."),
             Self::FolderNotCreated { name, detail } => format!("Could not create folder “{name}”: {detail}"),
             Self::UndoFileMissing { name } => format!("Cannot undo: {name} no longer exists in that folder."),
-            Self::UndoNameTaken { name } => format!("Cannot undo: {name} already exists in that folder."),
             Self::NotUndone { name, detail } => format!("Undo failed for {name}: {detail}"),
             Self::RedoFileMissing { name } => format!("Cannot redo: {name} no longer exists in that folder."),
             Self::RedoNameTaken { name } => format!("Cannot redo: {name} already exists in that folder."),
@@ -132,7 +162,6 @@ impl Problem {
             Self::FolderExists { name } => format!("Le dossier « {name} » existe déjà."),
             Self::FolderNotCreated { name, detail } => format!("Impossible de créer le dossier « {name} » : {detail}"),
             Self::UndoFileMissing { name } => format!("Impossible d’annuler : {name} n’existe plus dans ce dossier."),
-            Self::UndoNameTaken { name } => format!("Impossible d’annuler : {name} existe déjà dans ce dossier."),
             Self::NotUndone { name, detail } => format!("Échec de l’annulation pour {name} : {detail}"),
             Self::RedoFileMissing { name } => format!("Impossible de rétablir : {name} n’existe plus dans ce dossier."),
             Self::RedoNameTaken { name } => format!("Impossible de rétablir : {name} existe déjà dans ce dossier."),
@@ -169,4 +198,21 @@ impl Problem {
 /// Never too little: rounded up to a tenth.
 fn gigabytes(bytes: u64) -> String {
     format!("{:.1}", bytes.div_ceil(100_000_000) as f64 / 10.0)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_problem_of_the_disk_is_told_in_the_language_of_the_person() {
+        // A real refusal of the system.
+        let folder = std::env::temp_dir().join("a".repeat(300));
+        let error = std::fs::create_dir(folder).unwrap_err();
+        let problem = Problem::FolderNotCreated { name: "Été".into(), detail: error.to_string() };
+        assert_eq!(problem.message("fr"), "Impossible de créer le dossier «\u{a0}Été\u{a0}»\u{a0}: le nom est trop long.");
+        assert_eq!(problem.message("en"), "Could not create folder “Été”: the name is too long.");
+        let voice = Problem::VoiceNotKept { name: "a".into(), recording: "b".into(), detail: error.to_string() };
+        assert!(voice.message("fr").ends_with("b (le nom est trop long.)"));
+    }
 }

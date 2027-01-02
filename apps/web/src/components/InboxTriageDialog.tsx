@@ -30,10 +30,15 @@ function firstDrafts(preview: RootInboxPreviewDTO): Record<string, GroupDraft> {
           ? "skip"
           : group.suggestedExistingSubfolder
             ? "moveToExisting"
-            : "createAndMove",
+            : // The names of a camera say nothing: these photos stay until the person decides.
+              group.suggestedNewFolderName
+              ? "createAndMove"
+              : "skip",
         existingTarget: group.suggestedExistingSubfolder ?? preview.availableSubfolders[0] ?? "",
         newFolderName: group.suggestedNewFolderName,
-        rememberRoute: true,
+        rememberRoute:
+          group.staysHere === true ||
+          Boolean(group.suggestedExistingSubfolder || group.suggestedNewFolderName),
       },
     ]),
   );

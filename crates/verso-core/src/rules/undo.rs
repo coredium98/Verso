@@ -7,19 +7,20 @@ use super::timestamp::iso_timestamp;
 use super::{lock, RuleBook};
 use crate::metadata_engine::FileOutcome;
 use crate::naming::same_name;
-use crate::safe_file::rename_without_replacing;
-use crate::sidecar::rename_photo;
+use crate::safe_file::{self, rename_without_replacing};
+use crate::sidecar::{free_path, rename_photo};
 use crate::system_trash;
 use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
 
-fn restore(record: &RenameRecord) -> Result<(), Problem> {
-    let (current, original) = (record.current_path(), record.original_path());
+/// The previous folder can be gone, and another file can have the previous name since. What was done
+/// is undone anyway: the folder comes back, and the file gets a free name beside the other one.
+fn restore(mut record: RenameRecord, comes_back: impl Fn(&Path) -> bool) -> Result<RenameRecord, Problem> {
+    let current = record.current_path();
     let name = record.new_filename.clone();
-    if record.kind == RecordKind::Folder && current.is_dir() {
-        return rename_without_replacing(&current, &original)
-            .map_err(|error| Problem::NotUndone { name, detail: error.to_string() });
-    }
-    if !current.is_file() {
+    let is_folder = record.kind == RecordKind::Folder && current.is_dir();
+    if !is_folder && !current.is_file() {
         return Err(if record.kind == RecordKind::Trash {
             Problem::NotInTrash { name: record.original_filename.clone() }
         } else {
@@ -28,18 +29,26 @@ fn restore(record: &RenameRecord) -> Result<(), Problem> {
     }
     let is_other_place = record.original_directory.is_some()
         || !same_name(&record.new_filename, &record.original_filename);
-    if is_other_place && original.symlink_metadata().is_ok() {
-        return Err(Problem::UndoNameTaken { name: record.original_filename.clone() });
+    let folder = record.original_folder().to_path_buf();
+    if !folder.is_dir() && comes_back(&folder) {
+        // The move below says what is wrong.
+        let _ = fs::create_dir_all(&folder);
     }
+    if is_other_place && record.original_path().symlink_metadata().is_ok() {
+        let previous = &record.original_filename;
+        let free = if is_folder { safe_file::free_path(&folder, previous, "") } else { free_path(&folder, previous) };
+        record.original_filename = free.file_name().unwrap_or_default().to_string_lossy().to_string();
+    }
+    let original = record.original_path();
     // In the trash, a file that followed its photo has a record of its own.
     let rename =
-        if record.kind == RecordKind::Trash { rename_without_replacing } else { rename_photo };
+        if is_folder || record.kind == RecordKind::Trash { rename_without_replacing } else { rename_photo };
     rename(&current, &original)
         .map_err(|error| Problem::NotUndone { name, detail: error.to_string() })?;
     if record.kind == RecordKind::Trash {
         system_trash::forget(&current);
     }
-    Ok(())
+    Ok(record)
 }
 
 /// Does a rename again. A file that goes back to the trash can have another place there.
@@ -189,8 +198,9 @@ impl RuleBook {
         let mut folders = Vec::new();
         for mut record in records {
             record.follow_moved_folders(&folders);
-            match restore(&record) {
-                Ok(()) => {
+            let (id, place) = (record.id.clone(), record.original_path());
+            match restore(record, |folder| self.belongs_here(folder)) {
+                Ok(record) => {
                     if record.kind == RecordKind::Folder {
                         folders.push((record.current_path(), record.original_path()));
                     }
@@ -198,8 +208,8 @@ impl RuleBook {
                 }
                 Err(found) => {
                     let is_gone = matches!(found, Problem::UndoFileMissing { .. } | Problem::NotInTrash { .. });
-                    if is_gone && !self.is_away(&record.original_path()) {
-                        gone.insert(record.id);
+                    if is_gone && !self.is_away(&place) {
+                        gone.insert(id);
                     }
                     problem.get_or_insert(found);
                 }

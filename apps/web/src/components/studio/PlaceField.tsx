@@ -35,6 +35,7 @@ export function PlaceField({ place, onChange, language, t }: PlaceFieldProps) {
       <button
         type="button"
         className="btn btn-quiet"
+        aria-label={t.removeAnyAction}
         onClick={() => onChange({ query: "", chosen: null })}
       >
         ✕

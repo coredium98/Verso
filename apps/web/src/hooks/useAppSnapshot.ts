@@ -10,7 +10,14 @@ import { forgetOldPreferences, readOldPreferences } from "../utils/preferences";
 export interface StatusNotice {
   message: string;
   canUndo?: boolean;
+  /** An action that came later is not the one that the message offers to undo. */
+  shownAt: number;
 }
+
+export type NewNotice = Omit<StatusNotice, "shownAt">;
+
+/** Someone who reads slowly still has time to click. */
+const NOTICE_MS = { plain: 8_000, withUndo: 20_000 };
 
 /** The state of the app, the open folder, and the messages about what just happened. */
 export function useAppSnapshot() {
@@ -19,7 +26,18 @@ export function useAppSnapshot() {
   const [selectedSubfolderPath, setSelectedSubfolderPath] = useState<string | null>(null);
   const [selectedAlbumID, setSelectedAlbumID] = useState<string | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<StatusNotice | null>(null);
+  const [notice, showNotice] = useState<StatusNotice | null>(null);
+
+  const setNotice = useCallback(
+    (next: NewNotice | null) => showNotice(next && { ...next, shownAt: Date.now() }),
+    [],
+  );
+  useEffect(() => {
+    if (!notice) return;
+    const delay = notice.canUndo ? NOTICE_MS.withUndo : NOTICE_MS.plain;
+    const end = window.setTimeout(() => showNotice(null), delay);
+    return () => window.clearTimeout(end);
+  }, [notice]);
 
   const selectRule = useCallback((id: string | null) => {
     setSelectedRuleID(id);

@@ -173,6 +173,12 @@ extension AppText {
     var lifeYears: String { text("Births and Deaths", "Naissances et décès") }
     var birth: String { text("Birth", "Naissance") }
     var death: String { text("Death", "Décès") }
+    func writeYear(_ years: ClosedRange<Int>) -> String {
+        text(
+            "Write four digits, from \(years.lowerBound) to \(years.upperBound).",
+            "Écrivez quatre chiffres, de \(years.lowerBound) à \(years.upperBound)."
+        )
+    }
     func birthYear(of name: String) -> String { text("Year of birth of \(name)", "Année de naissance de \(name)") }
     func deathYear(of name: String) -> String {
         text("Year of death of \(name), if it is known", "Année de décès de \(name), si elle est connue")

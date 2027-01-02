@@ -20,7 +20,11 @@ export function useFollowedAnswer<K extends BridgeCommandName>(
   payload: BridgeCommandMap[K]["payload"] | null,
   { scope, change, onError }: FollowedAnswerOptions,
 ) {
-  const [last, setLast] = useState<{ scope: string; answer: BridgeCommandMap[K]["result"] }>();
+  const [last, setLast] = useState<{
+    scope: string;
+    question: string;
+    answer: BridgeCommandMap[K]["result"];
+  }>();
   const latestRef = useLatest({ command, payload, scope, onError });
   const stateRef = useRef({ isAsking: false, isClosed: false, waiting: [] as Array<() => void> });
 
@@ -37,7 +41,8 @@ export function useFollowedAnswer<K extends BridgeCommandName>(
         if (payload && !state.isClosed) {
           try {
             const answer = await versoBridge.invoke(command, payload);
-            if (!state.isClosed) setLast({ scope, answer });
+            const question = JSON.stringify(payload);
+            if (!state.isClosed) setLast({ scope, question, answer });
           } catch (error: unknown) {
             if (!state.isClosed) onError(error);
           }
@@ -62,5 +67,6 @@ export function useFollowedAnswer<K extends BridgeCommandName>(
   }, []);
 
   // Another folder never shows the answer about the previous one.
-  return { answer: last?.scope === scope ? last.answer : null, refresh };
+  const shown = last?.scope === scope ? last : null;
+  return { answer: shown?.answer ?? null, answered: shown?.question ?? null, refresh };
 }

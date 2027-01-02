@@ -20,13 +20,15 @@ struct ApplyMetadataBatchResultDTO: Codable, Sendable {
 /// What an action did, for the menu that offers to undo it.
 enum ActionLabel: String, Decodable, CaseIterable, Sendable {
     case rename, move, trash, merge, details, rotate
-    case createAlbum, renameAlbum, removeAlbum, addToAlbum, removeFromAlbum
+    case createAlbum, renameAlbum, changeAlbumSearch, removeAlbum, addToAlbum, removeFromAlbum
     case stopWatching, lifeYears
 }
 
 /// The next step back and the next step forward.
 struct ActionSteps: Decodable, Equatable, Sendable {
     var undo: ActionLabel?
+    /// When the action to undo was done.
+    var undoAt: String?
     var redo: ActionLabel?
 }
 

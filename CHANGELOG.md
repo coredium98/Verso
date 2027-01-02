@@ -12,9 +12,23 @@ All notable changes to Verso are documented in this file.
 - **Files can stay at the top of a folder.** Verso remembers it and does not ask about them again. A line in the overview still lets you sort them.
 - Restored and cropped copies have a name in your language, such as "Plage_restaurée.jpg". The names of earlier copies are still recognized.
 - The PDF book starts with your choices of the last time.
+- **More ways to write a date**: "summer 1978", "around 78", "1978?", "the 70s" or "early 1970s", in English and in French.
+- **A smart album can change.** When you look for something else in it, **Update Album** keeps the new search. On a Mac, **Show the Album Again** comes back to the first one.
+- Files that still have the name of a camera stay where they are until you choose a folder for them.
+- A problem of the disk is told in your language: "the name is too long", without a number.
 
 ### Fixed
 
+- **On a Mac, the calendar saves the day that you click.** In some time zones, or in the evening, it saved the day before or after.
+- **Undo does what its message says.** It gives back a folder that is gone, and finds a free name when the old one is taken. The button of an old message goes away as soon as you do something else. An action that changed nothing no longer offers to undo an older one.
+- **A text typed for several photos stays theirs** when you click one of them.
+- On Windows, photos that a search or a filter hides are no longer chosen: nothing changes what you do not see.
+- When you turn on the numbers, only the photos that come after get one.
+- A destination that you chose for good is followed also without the numbers.
+- On a Mac, a click on the name of a photo puts the cursor in it, and the new name is kept when you click another photo.
+- On a Mac, an error has the title of its own action, a birth year that is not possible says what to write, and export says which files it leaves out.
+- On a Mac, photos that take the name of their folder say so, with **Undo**.
+- On Windows, the photos stay on the screen in a small window, the circle of a photo adds it to the others, and an empty filter says so.
 - On a Mac, VoiceOver no longer stops on the small pictures of the list, and it names the search field.
 - On Windows, a notice in the former language goes away when the language changes.
 

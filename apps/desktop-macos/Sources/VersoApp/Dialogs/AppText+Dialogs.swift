@@ -101,6 +101,23 @@ extension AppText {
     func newFolder(_ name: String) -> String { text("New folder “\(name)”", "Nouveau dossier « \(name) »") }
     var move: String { text("Move", "Déplacer") }
     var createAndMove: String { text("Create and Move", "Créer et déplacer") }
+    func alreadyIn(_ place: String) -> String { text("Already in “\(place)”.", "Déjà dans « \(place) ».") }
+    /// Videos, and the photos that are only in iCloud.
+    func leftOut(_ files: [MediaMetadataSummary]) -> String? {
+        let away = files.filter { $0.mediaKind == .photo }.count
+        let videos = files.count - away
+        let parts = [
+            videos == 0 ? nil : count(
+                videos, ("# video is left out.", "# videos are left out."),
+                ("# vidéo est laissée de côté.", "# vidéos sont laissées de côté.")
+            ),
+            away == 0 ? nil : count(
+                away, ("# photo is still in iCloud. Open it in the Finder first.", "# photos are still in iCloud. Open them in the Finder first."),
+                ("# photo est encore dans iCloud. Ouvrez-la d’abord dans le Finder.", "# photos sont encore dans iCloud. Ouvrez-les d’abord dans le Finder.")
+            ),
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
     func movedNotice(_ photos: Int, _ folder: String) -> String {
         count(
             photos, ("# photo moved to “\(folder)”.", "# photos moved to “\(folder)”."),
@@ -232,8 +249,8 @@ extension AppText {
     func inboxTitle(_ folder: String) -> String { text("Files to Sort in “\(folder)”", "Fichiers à trier dans « \(folder) »") }
     var inboxNote: String {
         text(
-            "These files are not in a subfolder. Choose where each group goes: Verso then numbers them.",
-            "Ces fichiers ne sont dans aucun sous-dossier. Choisissez où va chaque groupe : Verso les numérote ensuite."
+            "These files are not in a subfolder. Choose where each group goes.",
+            "Ces fichiers ne sont dans aucun sous-dossier. Choisissez où va chaque groupe."
         )
     }
     func fileThem(_ files: Int) -> String {

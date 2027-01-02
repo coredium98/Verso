@@ -151,7 +151,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     }
 
     func showOptions() {
-        let isSearching = browser.search.isActive && !browser.isLarge
+        let isSearching = (browser.search.isActive || browser.isOtherSearch) && !browser.isLarge
         searchBar?.isHidden = !isSearching
         belowSearch?.isActive = false
         belowToolbar?.isActive = false

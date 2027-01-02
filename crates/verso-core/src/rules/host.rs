@@ -231,7 +231,7 @@ impl RuleBook {
         self.read_favorites(&mut edits);
         for MetadataEdit { patch, .. } in &mut edits {
             if let Some(text) = patch.date_text.take() {
-                let date = TypedDate::read(&text, &language);
+                let date = TypedDate::typed(&text, &language);
                 let is_captioned = patch.caption.as_deref().is_some_and(|text| !text.trim().is_empty());
                 if let Some(note) = date.as_ref().and_then(TypedDate::note).filter(|_| !is_captioned) {
                     patch.added_captions.push(note.to_string());

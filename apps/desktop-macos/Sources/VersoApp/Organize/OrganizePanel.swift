@@ -154,33 +154,36 @@ private struct FolderSection: View {
                 Text(text.title(WatchedFolders.TargetMode.subfolders)).inMenu().tag(WatchedFolders.TargetMode.subfolders)
                 Text(text.title(WatchedFolders.TargetMode.directFolder)).inMenu().tag(WatchedFolders.TargetMode.directFolder)
             }
-            Text(text.note(settings.targetMode)).textStyle(.callout).foregroundStyle(.secondary)
-            Picker(text.numbers, selection: setting(\.counterScope)) {
-                Text(text.title(NamingRules.Counter.perPrefix)).inMenu().tag(NamingRules.Counter.perPrefix)
-                Text(text.title(NamingRules.Counter.perFolder)).inMenu().tag(NamingRules.Counter.perFolder)
-            }
-            Text(text.note(settings.counterScope)).textStyle(.callout).foregroundStyle(.secondary)
-            Picker(text.separator, selection: setting(\.separator)) {
-                // An earlier version may have saved another one.
-                let others = Self.separators.contains(settings.separator) ? [] : [settings.separator]
-                ForEach(Self.separators + others, id: \.self) { Text(text.separatorName($0)).inMenu() }
-            }
-            Picker(text.digits, selection: setting(\.zeroPadDigits)) {
-                ForEach(1...max(Self.mostDigits, settings.zeroPadDigits), id: \.self) { digits in
-                    Text((1...3).map { String(format: "%0\(digits)d", $0) }.joined(separator: ", ")).inMenu()
+            Text(settings.isEnabled ? text.note(settings.targetMode) : text.namesKept).textStyle(.callout).foregroundStyle(.secondary)
+            Group {
+                Picker(text.numbers, selection: setting(\.counterScope)) {
+                    Text(text.title(NamingRules.Counter.perPrefix)).inMenu().tag(NamingRules.Counter.perPrefix)
+                    Text(text.title(NamingRules.Counter.perFolder)).inMenu().tag(NamingRules.Counter.perFolder)
                 }
-            }
-            Picker(text.fileKinds, selection: setting(\.mediaFilter)) {
-                ForEach(NamingRules.Files.allCases, id: \.self) { Text(text.title($0)).inMenu() }
-            }
-            if settings.targetMode == .subfolders {
-                Toggle(text.includeNested, isOn: setting(\.includeNestedSubfolders))
-                Toggle(isOn: setting(\.autoNormalizeSubfolders)) {
-                    Text(text.tidyNames)
-                    Text(text.tidyNamesNote)
+                Text(text.note(settings.counterScope)).textStyle(.callout).foregroundStyle(.secondary)
+                Picker(text.separator, selection: setting(\.separator)) {
+                    // An earlier version may have saved another one.
+                    let others = Self.separators.contains(settings.separator) ? [] : [settings.separator]
+                    ForEach(Self.separators + others, id: \.self) { Text(text.separatorName($0)).inMenu() }
                 }
+                Picker(text.digits, selection: setting(\.zeroPadDigits)) {
+                    ForEach(1...max(Self.mostDigits, settings.zeroPadDigits), id: \.self) { digits in
+                        Text((1...3).map { String(format: "%0\(digits)d", $0) }.joined(separator: ", ")).inMenu()
+                    }
+                }
+                Picker(text.fileKinds, selection: setting(\.mediaFilter)) {
+                    ForEach(NamingRules.Files.allCases, id: \.self) { Text(text.title($0)).inMenu() }
+                }
+                if settings.targetMode == .subfolders {
+                    Toggle(text.includeNested, isOn: setting(\.includeNestedSubfolders))
+                    Toggle(isOn: setting(\.autoNormalizeSubfolders)) {
+                        Text(text.tidyNames)
+                        Text(text.tidyNamesNote)
+                    }
+                }
+                Toggle(text.lowercaseExtension, isOn: setting(\.lowercaseExtension))
             }
-            Toggle(text.lowercaseExtension, isOn: setting(\.lowercaseExtension))
+            .disabled(!settings.isEnabled)
         }
     }
 

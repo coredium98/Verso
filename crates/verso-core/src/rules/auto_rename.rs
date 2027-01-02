@@ -59,7 +59,8 @@ impl RuleBook {
             let Ok(names) = read_folder(&folder) else {
                 continue;
             };
-            if is_inbox(rule, &relative) && rule.is_enabled {
+            // A place that the person chose for good does not depend on the numbers.
+            if is_inbox(rule, &relative) {
                 // A photo that was there first, or that an undo brought back, only moves when asked.
                 for (name, target) in self.plan_inbox(rule, &names).routes {
                     waiting.push(folder.join(&name));
@@ -189,6 +190,7 @@ impl RuleBook {
             &rule.saved_inbox_routes,
             &rule.ignored_root_prefixes,
             rule.media_filter,
+            !rule.is_enabled,
             |name| rule.is_protected("", name),
         )
     }

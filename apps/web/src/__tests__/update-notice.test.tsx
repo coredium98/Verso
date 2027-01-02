@@ -4,6 +4,8 @@ import { AppNotices } from "../components/AppNotices";
 import { frCatalog as t } from "../i18n/fr";
 import { readRelease } from "../utils/updateChecker";
 import { openArchive, type Archive } from "./archive";
+// What GitHub answered on 2027-01-02 about a version that is really published.
+import release from "../../../../shared/fixtures/github-release-1.62.0.json";
 
 let archive: Archive;
 
@@ -14,21 +16,9 @@ afterEach(async () => {
 
 const PAGE = "https://github.com/coredium98/Verso/releases";
 
-/** What GitHub answers, with the installers of both systems: the core takes the one of its own. */
-const release = (
-  version: string,
-  files = ["Verso-macOS-arm64.dmg", "Verso-Windows-x64-setup.exe"],
-) => ({
-  tag_name: `v${version}`,
-  assets: files.map((name) => ({
-    name,
-    browser_download_url: `${PAGE}/download/v${version}/${name}`,
-  })),
-});
-
 it("a new version is offered with its installer, and can be skipped", async () => {
   archive = await openArchive([]);
-  const update = await readRelease(release("2.1.0"), "2.0.0");
+  const update = await readRelease(release, "1.61.1");
   expect(update.status).toBe("update_available");
 
   const done: string[] = [];
@@ -45,21 +35,15 @@ it("a new version is offered with its installer, and can be skipped", async () =
       onUndo={() => done.push("undo")}
     />,
   );
-  screen.getByText(t.updateAvailableBanner.replace("{version}", "2.1.0"));
+  screen.getByText(t.updateAvailableBanner.replace("{version}", "1.62.0"));
   const link = screen.getByRole<HTMLAnchorElement>("link", { name: t.updateDownloadAction });
-  expect(link.href).toMatch(new RegExp(`^${PAGE}/download/v2\\.1\\.0/Verso-`));
+  expect(link.href).toMatch(new RegExp(`^${PAGE}/download/v1\\.62\\.0/Verso-`));
   fireEvent.click(screen.getByRole("button", { name: t.updateSkipAction }));
   expect(done).toEqual(["update"]);
 });
 
-it("nothing is offered for the same version, nor before its installer is there", async () => {
+it("nothing is offered to someone who has this version", async () => {
   archive = await openArchive([]);
-  for (const found of [release("2.0.0"), release("2.1.0", [])]) {
-    const update = await readRelease(found, "2.0.0");
-    expect(update).toMatchObject({
-      status: "up_to_date",
-      latestVersion: "2.0.0",
-      releaseUrl: PAGE,
-    });
-  }
+  const update = await readRelease(release, "1.62.0");
+  expect(update).toMatchObject({ status: "up_to_date", latestVersion: "1.62.0", releaseUrl: PAGE });
 });

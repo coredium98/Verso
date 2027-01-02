@@ -140,7 +140,8 @@ final class PhotoInspector {
             let before = previous.map(\.filePath)
             if before.count == 1 {
                 save(before[0])
-            } else if !drafts.fields(for: before).isEmpty, Set(browser.shownPaths).isSuperset(of: before) {
+            } else if !drafts.fields(for: before).isEmpty, Self.isSameChoice(before, paths),
+                      Set(browser.shownPaths).isSuperset(of: before) {
                 drafts.carry(from: before, to: paths)
             }
             forgetAnswers()
@@ -151,6 +152,13 @@ final class PhotoInspector {
         }
         ask()
         lookForFaces()
+    }
+
+    /// More photos, or one less: a click on one photo of a group is another choice, and the text then waits
+    /// with the group.
+    static func isSameChoice(_ before: [String], _ after: [String]) -> Bool {
+        let kept = Set(after).intersection(before).count
+        return kept == before.count || (after.count > 1 && kept == after.count && kept == before.count - 1)
     }
 
     func deselect() { browser.select([], reveals: true) }

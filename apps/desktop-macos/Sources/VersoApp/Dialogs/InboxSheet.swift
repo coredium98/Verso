@@ -61,8 +61,12 @@ final class InboxModel {
 
     private static func firstChoices(_ contents: Contents) -> [Group.ID: Choice] {
         Dictionary(contents.groups.map { group in
-            let target = group.staysHere == true ? .stay : group.suggestedExistingSubfolder.map(Target.existing) ?? .new
-            return (group.id, Choice(target: target, newName: group.suggestedNewFolderName))
+            // The names of a camera say nothing: these photos stay until the person decides.
+            let isUnknown = group.suggestedExistingSubfolder == nil && group.suggestedNewFolderName.isEmpty
+            let target = group.staysHere == true || isUnknown
+                ? .stay : group.suggestedExistingSubfolder.map(Target.existing) ?? .new
+            let isRemembered = group.staysHere == true || !isUnknown
+            return (group.id, Choice(target: target, newName: group.suggestedNewFolderName, isRemembered: isRemembered))
         }) { first, _ in first }
     }
 

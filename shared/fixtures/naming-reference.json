@@ -9133,7 +9133,7 @@
           "filenames": ["imageye 123456-1234567.txt"],
           "normalizedKeyword": "1234561234567",
           "suggestedExistingSubfolder": "",
-          "suggestedNewFolderName": "123456-1234567"
+          "suggestedNewFolderName": ""
         },
         {
           "displayKeyword": "noël",
@@ -9344,7 +9344,7 @@
           "filenames": ["123456-1234567.png"],
           "normalizedKeyword": "1234561234567",
           "suggestedExistingSubfolder": "",
-          "suggestedNewFolderName": "123456-1234567"
+          "suggestedNewFolderName": ""
         },
         {
           "displayKeyword": "Paul",

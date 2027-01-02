@@ -44,9 +44,9 @@ extension MainWindowController {
         case .addToAlbum: chooseAlbum(for: paths)
         case .removeFromAlbum: Task { await takeOut(paths) }
         case .sendToApplePhotos: askAppleAlbum(for: paths)
-        case .askFamily: askFamily(about: browser.selectedPhotos.filter { $0.mediaKind == .photo }.map(\.filePath))
-        case .export: export(browser.selectedPhotos.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }.map(\.filePath))
-        case .print: printPhotos(browser.selectedPhotos.filter(\.isLocalPhoto))
+        case .askFamily: askFamily(about: kept(browser.selectedPhotos) { $0.mediaKind == .photo }.map(\.filePath))
+        case .export: export(browser.selectedPhotos)
+        case .print: printPhotos(kept(browser.selectedPhotos, where: \.isLocalPhoto))
         case .rename: rename(photo)
         case .move: chooseFolder(for: paths)
         case .crop: crop(photo)
@@ -63,6 +63,13 @@ extension MainWindowController {
         Task {
             do { try await PhotoApps.open(paths, with: app, text: model.text) } catch { showFailure(error) }
         }
+    }
+
+    /// The chosen files that an action can use. The window says how many it leaves out.
+    private func kept(_ photos: [MediaMetadataSummary], where isUsable: (MediaMetadataSummary) -> Bool) -> [MediaMetadataSummary] {
+        let usable = photos.filter(isUsable)
+        if let note = model.text.leftOut(photos.filter { !isUsable($0) }) { show(note) }
+        return usable
     }
 
     // MARK: - Albums
@@ -131,9 +138,14 @@ extension MainWindowController {
     }
 
     private func add(_ paths: [String], toAlbum id: String) async {
+        let before = library?.albums.first { $0.id == id }?.photoCount ?? 0
         guard let after = await change("addPhotosToAlbum", AlbumPhotos(albumID: id, filePaths: paths)),
               let album = after.albums.first(where: { $0.id == id }) else { return }
-        show(model.text.addedNotice(paths.count, album.name), canUndo: true)
+        // Nothing changed: an undo would revert an older action.
+        let added = (album.photoCount ?? 0) - before
+        if added > 0 { show(model.text.addedNotice(added, album.name), canUndo: true) } else {
+            show(model.text.alreadyIn(album.name))
+        }
     }
 
     private func takeOut(_ paths: [String]) async {
@@ -176,7 +188,12 @@ extension MainWindowController {
     private func move(_ paths: [String], to folder: String, in ruleID: String) async {
         let move = Move(ruleID: ruleID, filePaths: paths, relativePath: folder)
         guard let after = await change("movePhotos", move) else { return }
-        show(model.text.movedNotice(paths.count, folder.isEmpty ? after.folder(ruleID)?.folderName ?? "" : folder), canUndo: true)
+        guard let rule = after.folder(ruleID) else { return }
+        let (target, name) = folder.isEmpty ? (rule.folderPath, rule.folderName) : ("\(rule.folderPath)/\(folder)", folder)
+        let moved = paths.filter { ($0 as NSString).deletingLastPathComponent != target }
+        if moved.isEmpty { show(model.text.alreadyIn(name)) } else {
+            show(model.text.movedNotice(moved.count, name), canUndo: true)
+        }
     }
 
     /// Photos that a person drops on a row of the sidebar.
@@ -211,7 +228,10 @@ extension MainWindowController {
             let before = library
             let after = await change("renamePhoto", NewPhotoName(filePath: photo.filePath, name: name))
             guard let after, after.renamedCount(since: before) > 0, let renamed = after.recentActivity.first else { return }
-            browser.selectWhenListed([renamed.destinationPath])
+            // The person may already be at another photo.
+            if browser.selection.isSubset(of: [photo.filePath, renamed.destinationPath]) {
+                browser.selectWhenListed([renamed.destinationPath])
+            }
             show(model.text.photoRenamed, canUndo: true)
         }
     }
@@ -243,10 +263,13 @@ extension MainWindowController {
 
     // MARK: - Copies
 
-    private func export(_ paths: [String]) {
+    private func export(_ photos: [MediaMetadataSummary]) {
         let text = model.text
+        let isUsable = { (photo: MediaMetadataSummary) in photo.mediaKind == .photo && !photo.isCloudEvicted }
+        let paths = photos.filter(isUsable).map(\.filePath)
+        let leftOut = text.leftOut(photos.filter { !isUsable($0) })
         present { [daemon] close in
-            ExportSheet(paths: paths, exports: daemon.exports, text: text, done: { [weak self] result, _ in
+            ExportSheet(paths: paths, leftOut: leftOut, exports: daemon.exports, text: text, done: { [weak self] result, _ in
                 if result.exportedCount > 0 {
                     let folder = URL(fileURLWithPath: result.destinationDirectory).lastPathComponent
                     self?.show(text.exported(result.exportedCount, folder))

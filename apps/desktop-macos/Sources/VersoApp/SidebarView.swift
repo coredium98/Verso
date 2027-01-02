@@ -148,6 +148,7 @@ struct NameInPlace: View {
     /// Nothing when the person gives up.
     let finish: (String?) -> Void
     @State private var name = ""
+    @State private var isFinished = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -156,11 +157,20 @@ struct NameInPlace: View {
             .focused($isFocused)
             .onAppear {
                 name = current
-                isFocused = true
+                // Once the field is in the window: before, the keys go to another field.
+                Task { isFocused = true }
             }
-            .onSubmit { finish(name) }
-            .onExitCommand { finish(nil) }
-            .onChange(of: isFocused) { if !isFocused { finish(name) } }
+            .onSubmit { end(name) }
+            .onExitCommand { end(nil) }
+            .onChange(of: isFocused) { if !isFocused { end(name) } }
+            // A click on another photo can take the field away before it loses the keys.
+            .onDisappear { end(name) }
+    }
+
+    private func end(_ name: String?) {
+        guard !isFinished else { return }
+        isFinished = true
+        finish(name)
     }
 }
 

@@ -1,8 +1,14 @@
 {
   "welcome": [
     {
-      "title": { "en": "Welcome to Verso", "fr": "Bienvenue dans Verso" },
-      "note": { "en": "Your photos, with their story.", "fr": "Vos photos, avec leur histoire." },
+      "title": {
+        "en": "Welcome to Verso",
+        "fr": "Bienvenue dans Verso"
+      },
+      "note": {
+        "en": "Your photos, with their story.",
+        "fr": "Vos photos, avec leur histoire."
+      },
       "items": [
         {
           "symbol": "folder",
@@ -17,7 +23,10 @@
         },
         {
           "symbol": "sparkles",
-          "title": { "en": "Verso Suggests, You Decide", "fr": "Verso propose, vous décidez" },
+          "title": {
+            "en": "Verso Suggests, You Decide",
+            "fr": "Verso propose, vous décidez"
+          },
           "text": {
             "en": "It looks for dates, places and faces. Nothing it suggests is saved before you accept it.",
             "fr": "Il cherche des dates, des lieux et des visages. Rien de ce qu’il propose n’est enregistré sans votre accord."
@@ -25,7 +34,10 @@
         },
         {
           "symbol": "lock",
-          "title": { "en": "Your Photos Stay with You", "fr": "Vos photos restent chez vous" },
+          "title": {
+            "en": "Your Photos Stay with You",
+            "fr": "Vos photos restent chez vous"
+          },
           "text": {
             "en": "They are studied on this computer. None is sent, unless you share it.",
             "fr": "Elles sont étudiées sur cet ordinateur. Aucune n’est envoyée, sauf si vous la partagez."
@@ -34,7 +46,10 @@
       ]
     },
     {
-      "title": { "en": "Find Your Way", "fr": "Trouvez votre chemin" },
+      "title": {
+        "en": "Find Your Way",
+        "fr": "Trouvez votre chemin"
+      },
       "note": {
         "en": "Your folders are on the left. Three tabs are at the top.",
         "fr": "Vos dossiers sont à gauche. Trois onglets sont en haut."
@@ -42,7 +57,10 @@
       "items": [
         {
           "symbol": "square.grid.2x2",
-          "title": { "en": "Overview", "fr": "Aperçu" },
+          "title": {
+            "en": "Overview",
+            "fr": "Aperçu"
+          },
           "text": {
             "en": "What is left to do in the folder: dates, faces and suggestions. Start here.",
             "fr": "Ce qu’il reste à faire dans le dossier : dates, visages et suggestions. Commencez ici."
@@ -50,7 +68,10 @@
         },
         {
           "symbol": "photo.on.rectangle",
-          "title": { "en": "Photos", "fr": "Photos" },
+          "title": {
+            "en": "Photos",
+            "fr": "Photos"
+          },
           "text": {
             "en": "Choose a photo, then write its date, its place and its people on the right.",
             "fr": "Choisissez une photo, puis écrivez à droite sa date, son lieu et ses personnes."
@@ -58,7 +79,10 @@
         },
         {
           "symbol": "slider.horizontal.3",
-          "title": { "en": "Organization", "fr": "Organisation" },
+          "title": {
+            "en": "Organization",
+            "fr": "Organisation"
+          },
           "text": {
             "en": "The names of your files. You only need it to change them.",
             "fr": "Les noms de vos fichiers. Utile seulement si vous voulez les changer."
@@ -67,7 +91,10 @@
       ]
     },
     {
-      "title": { "en": "Get Started", "fr": "Pour commencer" },
+      "title": {
+        "en": "Get Started",
+        "fr": "Pour commencer"
+      },
       "note": {
         "en": "A few photos are enough to try.",
         "fr": "Quelques photos suffisent pour essayer."
@@ -75,7 +102,10 @@
       "items": [
         {
           "symbol": "plus",
-          "title": { "en": "Choose a Folder", "fr": "Choisissez un dossier" },
+          "title": {
+            "en": "Choose a Folder",
+            "fr": "Choisissez un dossier"
+          },
           "text": {
             "en": "One is enough to begin. The others can follow later.",
             "fr": "Un seul suffit au début. Les autres peuvent suivre plus tard."
@@ -83,7 +113,10 @@
         },
         {
           "symbol": "pencil",
-          "title": { "en": "Write What You Know", "fr": "Écrivez ce que vous savez" },
+          "title": {
+            "en": "Write What You Know",
+            "fr": "Écrivez ce que vous savez"
+          },
           "text": {
             "en": "“Summer 1978” or “circa 1965” is a good date. The rest can wait.",
             "fr": "« Été 1978 » ou « vers 1965 » est une bonne date. Le reste peut attendre."
@@ -91,7 +124,10 @@
         },
         {
           "symbol": "arrow.uturn.backward",
-          "title": { "en": "Try Without Worry", "fr": "Essayez sans crainte" },
+          "title": {
+            "en": "Try Without Worry",
+            "fr": "Essayez sans crainte"
+          },
           "text": {
             "en": "Undo brings back what was there before.",
             "fr": "Annuler remet les choses comme avant."
@@ -101,6 +137,55 @@
     }
   ],
   "news": [
+    {
+      "version": "1.63.0",
+      "items": [
+        {
+          "symbol": "calendar",
+          "title": {
+            "en": "Write Dates Your Way",
+            "fr": "Écrivez les dates à votre façon"
+          },
+          "text": {
+            "en": "“Summer 1978” or “around 78” is understood. When two days are possible, one click decides.",
+            "fr": "« Été 1978 » ou « vers 78 » est compris. Si deux jours sont possibles, un clic décide."
+          }
+        },
+        {
+          "symbol": "arrow.uturn.backward",
+          "title": {
+            "en": "Undo Always Finds a Way",
+            "fr": "Annuler trouve toujours un chemin"
+          },
+          "text": {
+            "en": "Photos come back even if their folder is gone or their name is taken.",
+            "fr": "Les photos reviennent même si leur dossier n’existe plus ou si leur nom est pris."
+          }
+        },
+        {
+          "symbol": "folder",
+          "title": {
+            "en": "Photos Can Stay Where They Are",
+            "fr": "Des photos peuvent rester où elles sont"
+          },
+          "text": {
+            "en": "Leave files at the top of a folder: Verso remembers it and stops asking.",
+            "fr": "Laissez des fichiers en haut d’un dossier : Verso s’en souvient et ne demande plus."
+          }
+        },
+        {
+          "symbol": "gearshape",
+          "title": {
+            "en": "Smart Albums Can Change",
+            "fr": "Les albums intelligents peuvent changer"
+          },
+          "text": {
+            "en": "Change the search of an album, then click Update Album.",
+            "fr": "Changez la recherche d’un album, puis cliquez sur Mettre à jour l’album."
+          }
+        }
+      ]
+    },
     {
       "version": "1.62.0",
       "items": [
@@ -117,7 +202,10 @@
         },
         {
           "symbol": "pencil",
-          "title": { "en": "What You Write Is Saved", "fr": "Ce que vous écrivez est enregistré" },
+          "title": {
+            "en": "What You Write Is Saved",
+            "fr": "Ce que vous écrivez est enregistré"
+          },
           "text": {
             "en": "For one photo, there is no button to click anymore. Undo brings back what was there.",
             "fr": "Pour une photo, il n’y a plus de bouton à cliquer. Annuler remet ce qu’il y avait."
@@ -136,7 +224,10 @@
         },
         {
           "symbol": "folder",
-          "title": { "en": "Clear Names in One Click", "fr": "Des noms clairs en un clic" },
+          "title": {
+            "en": "Clear Names in One Click",
+            "fr": "Des noms clairs en un clic"
+          },
           "text": {
             "en": "Photos named IMG_0412 can take the name of their folder, from the overview.",
             "fr": "Les photos nommées IMG_0412 peuvent prendre le nom de leur dossier, dans l’aperçu."

@@ -336,6 +336,7 @@ export function FaceTagModal({ photo, knownPeople, t, onClose, onSave }: FaceTag
                     <button
                       type="button"
                       className="btn btn-quiet"
+                      aria-label={t.removeAnyAction}
                       onClick={(e) => {
                         e.stopPropagation();
                         removeFace(face.id);

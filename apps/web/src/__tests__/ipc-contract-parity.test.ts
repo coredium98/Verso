@@ -69,7 +69,7 @@ describe("the commands between the interface and its host (schema, TypeScript an
       rustLibSource,
     );
 
-    expect(schemaCommands.length).toBe(124);
+    expect(schemaCommands.length).toBe(125);
     expect(tsCommands).toEqual(schemaCommands);
 
     const missingInRust = schemaCommands.filter((cmd) => !rustTokens.includes(cmd));

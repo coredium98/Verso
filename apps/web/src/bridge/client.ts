@@ -294,6 +294,10 @@ export type BridgeCommandMap = {
     payload: { name: string; filePaths?: string[]; search?: AlbumSearchDTO };
     result: AppSnapshot;
   };
+  changeAlbumSearch: {
+    payload: { albumID: string; search: AlbumSearchDTO };
+    result: AppSnapshot;
+  };
   renameAlbum: { payload: { albumID: string; name: string }; result: AppSnapshot };
   removeAlbum: { payload: { albumID: string }; result: AppSnapshot };
   addPhotosToAlbum: { payload: { albumID: string; filePaths: string[] }; result: AppSnapshot };

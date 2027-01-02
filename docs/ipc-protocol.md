@@ -91,6 +91,7 @@ Main commands. `shared/schema/commands.json` holds the complete list.
 | `setDeathYear`             | `{ name: string, year: number \| null }`                                                                        | `AppSnapshot`                        |
 | `createAlbum`              | `{ name: string, filePaths?: string[], search?: AlbumSearchDTO }`                                               | `AppSnapshot`                        |
 | `renameAlbum`              | `{ albumID: string, name: string }`                                                                             | `AppSnapshot`                        |
+| `changeAlbumSearch`        | `{ albumID: string, search: AlbumSearchDTO }`                                                                   | `AppSnapshot`                        |
 | `removeAlbum`              | `{ albumID: string }`                                                                                           | `AppSnapshot`                        |
 | `addPhotosToAlbum`         | `{ albumID: string, filePaths: string[] }`                                                                      | `AppSnapshot`                        |
 | `removePhotosFromAlbum`    | `{ albumID: string, filePaths: string[] }`                                                                      | `AppSnapshot`                        |

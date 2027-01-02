@@ -8,6 +8,8 @@ export function usePhotoSelection(
   visibleItems: MediaMetadataDTO[],
   /** The selection starts empty in each folder. */
   scopeKey: string,
+  /** Changes with the search and the filter. */
+  viewKey: string | null,
 ) {
   const [selectedPaths, setSelectedPaths] = useScopedState<Set<string>>(scopeKey, () => new Set());
   /** The photo where the arrows of the keyboard are. */
@@ -19,15 +21,18 @@ export function usePhotoSelection(
     anchorRef.current = null;
   }, [scopeKey]);
 
-  // Photos that left the folder leave the selection.
-  useChange(items, () =>
+  const keepOnly = (photos: MediaMetadataDTO[]) =>
     setSelectedPaths((current) => {
       if (current.size === 0) return current;
-      const present = new Set(items.map((item) => item.filePath));
+      const present = new Set(photos.map((item) => item.filePath));
       const kept = Array.from(current).filter((path) => present.has(path));
       return kept.length === current.size ? current : new Set(kept);
-    }),
-  );
+    });
+  // Photos that left the folder leave the selection.
+  useChange(items, () => keepOnly(items));
+  // Nothing is done to photos that another search or filter hides. One that leaves the filter
+  // because of what was just saved stays chosen.
+  useChange(viewKey, () => keepOnly(visibleItems));
 
   const selectOnly = useCallback(
     (filePath: string) => setSelectedPaths(new Set([filePath])),
@@ -61,7 +66,8 @@ export function usePhotoSelection(
     const range = event.shiftKey ? rangeTo(index) : null;
     if (range) return setSelected(range, true);
     anchorRef.current = filePath;
-    if (event.ctrlKey) setSelected([filePath], !selectedPaths.has(filePath));
+    const isOnCheck = (event.target as Element).closest?.(".studio-tile-check");
+    if (event.ctrlKey || isOnCheck) setSelected([filePath], !selectedPaths.has(filePath));
     else selectOnly(filePath);
   };
 

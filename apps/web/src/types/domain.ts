@@ -1060,6 +1060,7 @@ export type ActionLabel =
   | "rotate"
   | "createAlbum"
   | "renameAlbum"
+  | "changeAlbumSearch"
   | "removeAlbum"
   | "addToAlbum"
   | "removeFromAlbum"
@@ -1069,6 +1070,8 @@ export type ActionLabel =
 /** The next step back and the next step forward. */
 export interface ActionStepsDTO {
   undo: ActionLabel | null;
+  /** When the action to undo was done. */
+  undoAt?: string | null;
   redo: ActionLabel | null;
 }
 

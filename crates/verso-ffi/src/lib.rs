@@ -420,7 +420,7 @@ mod tests {
             let core = verso_core_create(config.as_ptr());
             assert_eq!(
                 call(core, "steps", "null"),
-                json!({ "ok": { "undo": null, "redo": null } })
+                json!({ "ok": { "undo": null, "undoAt": null, "redo": null } })
             );
             assert_eq!(call(core, "undoLatest", "null"), json!({ "ok": { "kind": "none", "outcomes": null } }));
             assert!(call(core, "applyMetadata", "{").get("error").is_some());

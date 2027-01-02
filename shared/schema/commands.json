@@ -73,6 +73,7 @@
     "setDeathYear",
     "createAlbum",
     "renameAlbum",
+    "changeAlbumSearch",
     "removeAlbum",
     "addPhotosToAlbum",
     "removePhotosFromAlbum",

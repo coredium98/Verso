@@ -6,6 +6,8 @@ struct ExportSheet: View {
     private static let sizes = [0, 3840, 2048]
 
     let paths: [String]
+    /// Why some of the chosen files are not copied.
+    var leftOut: String?
     let exports: ExportController
     let text: AppText
     /// The second value is true when the person stopped it.
@@ -34,7 +36,7 @@ struct ExportSheet: View {
                         Text(text.dateFilesNote)
                     }
                 } header: {
-                    SheetTitle(title: text.exportTitle(paths.count), note: text.exportNote)
+                    SheetTitle(title: text.exportTitle(paths.count), note: [leftOut, text.exportNote].compactMap { $0 }.joined(separator: " "))
                 }
             }
             .formStyle(.grouped)

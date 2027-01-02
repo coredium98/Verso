@@ -1,6 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DraftPlaceDTO, MediaMetadataDTO, TypedFieldsDTO, UILanguage } from "../types/domain";
-import { carryDraft, forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
+import {
+  carryDraft,
+  forgetDraft,
+  isSameChoice,
+  typeFields,
+  useTypedFields,
+} from "../utils/draftStorage";
 import { buildPatch, draftPlaceLabel, NO_PLACE } from "../utils/photoDraft";
 import { useLatest } from "./useLatest";
 import { useReadDate } from "./useReadDate";
@@ -20,8 +26,9 @@ export function usePhotoDraft(language: UILanguage, paths: string[], items: Medi
   const itemsRef = useLatest(items);
   useLayoutEffect(() => {
     const present = new Set(itemsRef.current.map((item) => item.filePath));
-    if (previousRef.current.every((path) => present.has(path))) {
-      carryDraft(previousRef.current, paths);
+    const previous = previousRef.current;
+    if (previous.every((path) => present.has(path)) && isSameChoice(previous, paths)) {
+      carryDraft(previous, paths);
     }
     previousRef.current = paths;
   }, [itemsRef, paths]);

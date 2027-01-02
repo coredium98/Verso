@@ -28,6 +28,12 @@ struct PhotoSearchBar: View {
                 }
             }
             Spacer(minLength: 0)
+            if browser.isOtherSearch {
+                Button(text.restoreSearch, action: browser.restoreSearch).fixedSize()
+                Button(text.updateAlbum) { Task { await browser.updateAlbum() } }
+                    .fixedSize()
+                    .disabled(!browser.search.isActive)
+            }
             if browser.source?.isAlbum == false, !browser.sections.isEmpty {
                 Button(text.saveSearch, action: save).fixedSize()
             }

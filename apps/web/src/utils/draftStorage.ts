@@ -108,6 +108,13 @@ export function forgetDraft(paths: string[], saved?: TypedFieldsDTO) {
   setFields(paths, NOTHING);
 }
 
+/** More photos, or one less: a click on one photo of a group is another choice. */
+export function isSameChoice(from: string[], to: string[]) {
+  const kept = to.filter((path) => from.includes(path)).length;
+  const isOneLess = to.length > 1 && kept === to.length && kept === from.length - 1;
+  return kept === from.length || isOneLess;
+}
+
 /** The text follows the photos it was typed for, unless the other ones already have a text. */
 export function carryDraft(from: string[], to: string[]) {
   const isShared = to.some((path) => from.includes(path));

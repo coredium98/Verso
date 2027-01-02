@@ -149,6 +149,11 @@ export interface TranslationCatalog {
   undoStepRotate: string;
   undoStepCreateAlbum: string;
   undoStepRenameAlbum: string;
+  undoStepChangeAlbumSearch: string;
+  updateAlbumAction: string;
+  albumUpdatedNotice: string;
+  alreadyInFolderNotice: string;
+  alreadyInAlbumNotice: string;
   undoStepRemoveAlbum: string;
   undoStepAddToAlbum: string;
   undoStepRemoveFromAlbum: string;
@@ -236,6 +241,10 @@ export interface TranslationCatalog {
   studioSelectAll: string;
   studioDeselectAll: string;
   studioEmptyFolder: string;
+  studioNothingInFilter: string;
+  studioShowAllPhotos: string;
+  decadeLabel: string;
+  removeAnyAction: string;
   studioNoSelection: string;
   studioWhenHeading: string;
   studioDateInputPlaceholder: string;

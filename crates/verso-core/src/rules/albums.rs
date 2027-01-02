@@ -183,6 +183,15 @@ impl RuleBook {
         }
     }
 
+    /// Nothing for an album whose photos were chosen one by one.
+    pub(super) fn change_album_search(&self, id: &str, search: Value) {
+        self.update_album(id, ActionLabel::ChangeAlbumSearch, |album| {
+            if album.search.is_some() {
+                album.search = Some(search);
+            }
+        });
+    }
+
     pub(super) fn remove_album(&self, id: &str) {
         self.update(|state| state.change_album(id, ActionLabel::RemoveAlbum, |_| None));
     }
