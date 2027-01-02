@@ -218,7 +218,21 @@ struct KeyPhoto: Decodable, Identifiable {
     let missesPlace: Bool
 
     /// What is asked. An answer or an undo changes it.
-    var id: String { "\(event.groupID)::\(missesDate)::\(missesPlace)" }
+    var id: String { shownID ?? "\(event.groupID)::\(missesDate)::\(missesPlace)" }
+    /// The name under which it is already on the screen.
+    fileprivate(set) var shownID: String?
+
+    /// The same question about the same event, even when more of its photos are known.
+    func asksTheSame(as other: KeyPhoto) -> Bool {
+        missesDate == other.missesDate && missesPlace == other.missesPlace
+            && !Set(event.filePaths).isDisjoint(with: other.event.filePaths)
+    }
+
+    func shown(as other: KeyPhoto) -> KeyPhoto {
+        var copy = self
+        copy.shownID = other.id
+        return copy
+    }
 }
 
 /// The dates printed on the photos of a folder. The person says once if they can be trusted.

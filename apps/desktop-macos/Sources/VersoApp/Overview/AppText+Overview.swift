@@ -51,6 +51,11 @@ extension AppText {
             ("# photo reste en haut du dossier", "# photos restent en haut du dossier")
         )
     }
+    /// The files at the top of a folder that has subfolders. Those that stay there can still go elsewhere.
+    @MainActor func inbox(of browser: PhotoBrowser) -> String? {
+        if browser.inboxCount > 0 { return inboxCount(browser.inboxCount) }
+        return browser.stayingCount > 0 ? stayingCount(browser.stayingCount) : nil
+    }
     var sortInbox: String { text("File Them…", "Les classer…") }
 
     // To do

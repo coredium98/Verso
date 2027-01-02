@@ -120,10 +120,10 @@ struct OrganizeView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 7)
-            if browser.inboxCount + browser.stayingCount > 0 {
+            if let inbox = text.inbox(of: browser) {
                 Divider()
                 HStack {
-                    Text(browser.inboxCount > 0 ? text.inboxCount(browser.inboxCount) : text.stayingCount(browser.stayingCount))
+                    Text(inbox)
                     Spacer()
                     Button(text.sortInbox, action: actions.sortInbox)
                 }
@@ -164,8 +164,8 @@ struct OrganizeView: View {
             Section(title: folder.folderName) {
                 NameField(
                     name: folder.effectiveDirectPrefix, isAutomatic: folder.customPrefix.isEmpty,
-                    isFromPhotos: folder.isDirectPatternAutoDetected, text: text, save: organize.name
-                )
+                    isFromPhotos: folder.isDirectPatternAutoDetected, text: text
+                ) { organize.name(folder, $0) }
                 .id(folder.id)
                 LabeledContent(text.nextName, value: organize.numbersNewPhotos ? folder.directNextSequencePreview : "—")
                 LabeledContent(text.filesColumn) { Text(folder.directFileCount, format: .number) }

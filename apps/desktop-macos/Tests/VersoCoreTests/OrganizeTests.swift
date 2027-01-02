@@ -80,7 +80,7 @@ struct OrganizeTests {
             try await until { subfolder(organize, "B")?.own.isDefault == true }
 
             organize.change { $0.targetMode = .directFolder }
-            organize.name("Rome")
+            organize.name(try #require(organize.folder), "Rome")
             try await until { organize.folder?.directNextSequencePreview == "Rome_001" }
             #expect(organize.subfolder == nil)
         }

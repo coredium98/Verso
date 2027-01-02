@@ -19,6 +19,7 @@ import { fill, grouped } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type {
   AlbumDTO,
+  ApplyMetadataBatchResultDTO,
   Lives,
   FaceRegionDTO,
   MediaMetadataDTO,
@@ -32,6 +33,8 @@ import type {
 } from "../types/domain";
 import { openWithMenu, photoMenu } from "../utils/contextMenus";
 import { errorMessage } from "../utils/errors";
+import { followPaths } from "../utils/fileMoves";
+import { mergeEditResults } from "../utils/photoEdits";
 import type { SearchToken } from "../utils/photoSearch";
 import { draftPlaceLabel } from "../utils/photoDraft";
 import { usePhotoEditor } from "../utils/photoAppStore";
@@ -63,7 +66,7 @@ import { StudioTile } from "./studio/StudioTile";
 import { PhotoFilterBar } from "./studio/PhotoFilterBar";
 import { ViewOptions } from "./studio/ViewOptions";
 import { VirtualizedPhotoGrid } from "./VirtualizedPhotoGrid";
-import { useScopedState } from "../hooks/useScopedState";
+import { useChange, useScopedState } from "../hooks/useScopedState";
 import { useShownPhotos } from "../hooks/useShownPhotos";
 import { carryDraft, useTypedDrafts } from "../utils/draftStorage";
 
@@ -211,7 +214,15 @@ export function VersoStudio({
     () => new Map(visibleItems.map((item, index) => [item.filePath, index])),
     [visibleItems],
   );
-  const knownPeople = useKnownPeople(items);
+  const gridSections = useMemo(
+    () =>
+      sections.map(({ folder, photos }) => ({
+        key: folder || "__root__",
+        entries: photos.map((item) => ({ item, flatIndex: indexOf.get(item.filePath) ?? 0 })),
+      })),
+    [indexOf, sections],
+  );
+  const knownPeople = useKnownPeople(items, streamingMetadata);
   const knownPlaces = useMemo(
     () => uniqueNames(items.flatMap((item) => [item.sublocation ?? "", item.city ?? ""])),
     [items],
@@ -240,7 +251,7 @@ export function VersoStudio({
     dismissedKeys,
     lives,
   });
-  const dateEstimate = useDateEstimate(selection.single, dismissedKeys, runCommand);
+  const dateEstimate = useDateEstimate(selection.single, dismissedKeys, lives, runCommand);
   const eventPlace = useEventPlace(selectedItems);
   const similar = useSimilarScenes(rule.id, subfolderPath);
 
@@ -250,6 +261,18 @@ export function VersoStudio({
   );
 
   // Loupe
+
+  // A photo that was renamed or moved stays in large. One that left the folder closes the view.
+  const listed = loading ? null : items;
+  useChange(listed, () => {
+    if (!loupe || !listed) return;
+    const present = listed.map((item) => item.filePath);
+    const [filePath] = followPaths([loupe.filePath], present);
+    const paths = followPaths(loupe.paths, present).map(
+      (path, index) => path ?? loupe.paths[index],
+    );
+    setLoupe(filePath ? { filePath, paths } : null);
+  });
 
   const openLoupe = useCallback(
     (filePath: string) => setLoupe({ paths: visibleItems.map((item) => item.filePath), filePath }),
@@ -322,15 +345,26 @@ export function VersoStudio({
 
   const applyToSimilarScenes = async () => {
     if (!similar.scenes) return;
-    const { matches, patch } = similar.scenes;
-    const paths = matches.map((match) => match.filePath);
-    if (await saveMetadata(paths, patch, t.similarSceneAppliedNotice)) similar.close();
+    const { edits } = similar.scenes;
+    const undoGroupID = crypto.randomUUID();
+    const outcome = await runEdit(
+      async () => {
+        const results: ApplyMetadataBatchResultDTO[] = [];
+        for (const edit of edits) {
+          results.push(await versoBridge.invoke("applyMetadataBatch", { ...edit, undoGroupID }));
+        }
+        return mergeEditResults(results);
+      },
+      (count) => fill(t.similarSceneAppliedNotice, { count }),
+    );
+    if (outcome) similar.close();
   };
 
   const saveFaces = async (filePath: string, faceRegions: FaceRegionDTO[]) => {
     const named = faceRegions.filter((face) => face.name.trim()).length;
     const notice = fill(t.savedFacesNotice, { count: faceRegions.length, named });
-    await saveMetadata([filePath], { faceRegions }, notice);
+    const outcome = await saveMetadata([filePath], { faceRegions }, notice);
+    return outcome?.allSaved ?? false;
   };
 
   const tagFaces = (photo: MediaMetadataDTO, face?: FaceRegionDTO) => {
@@ -340,11 +374,11 @@ export function VersoStudio({
 
   const person = part?.slice?.kind === "person" ? part.slice.name : null;
   const correctPerson = async (from: string, to: string, filePaths: string[]) => {
-    setCorrectedPaths(null);
     const isEverywhere = filePaths.length === visibleItems.length;
     const notice = fill(to ? t.changedNameNotice : t.removedNameNotice, { old: from, name: to });
     const outcome = await saveMetadata(filePaths, { personChange: { from, to } }, notice);
     if (isEverywhere && outcome?.allSaved) onPersonChanged?.(from, to);
+    return (outcome?.result.updatedCount ?? 0) > 0;
   };
 
   const rate = (photos: MediaMetadataDTO[], change: StarsChange) => {
@@ -818,14 +852,10 @@ export function VersoStudio({
             minTileWidth={view.tileSize}
             cursorIndex={selection.cursorIndex}
             onMoveCursor={isCovered ? undefined : selection.moveCursor}
-            sections={sections.map((section) => ({
-              key: section.folder || "__root__",
-              entries: section.photos.map((item) => ({
-                item,
-                flatIndex: indexOf.get(item.filePath) ?? 0,
-              })),
-              header: sections.length > 1 ? sectionHeader(section) : undefined,
-            }))}
+            sections={gridSections}
+            renderHeader={
+              sections.length > 1 ? (index) => sectionHeader(sections[index]) : undefined
+            }
             renderTile={(item, index) => (
               <StudioTile
                 key={item.filePath}
@@ -858,7 +888,7 @@ export function VersoStudio({
           photoCount={correctedPaths.length}
           knownPeople={knownPeople}
           t={t}
-          onConfirm={(name) => void correctPerson(person, name, correctedPaths)}
+          onConfirm={(name) => correctPerson(person, name, correctedPaths)}
           onClose={() => setCorrectedPaths(null)}
         />
       )}
@@ -943,10 +973,7 @@ export function VersoStudio({
           photo={renamedPhoto}
           t={t}
           onClose={() => setRenamedPhoto(null)}
-          onRename={(name) => {
-            setRenamedPhoto(null);
-            void files.rename(renamedPhoto.filePath, name);
-          }}
+          onRename={async (name) => (await files.rename(renamedPhoto.filePath, name)) !== null}
         />
       )}
 
@@ -956,14 +983,8 @@ export function VersoStudio({
           albums={albums}
           t={t}
           onClose={() => setAlbumPaths(null)}
-          onPick={(albumID) => {
-            setAlbumPaths(null);
-            void albumPhotos.add(albumID, albumPaths);
-          }}
-          onCreate={(name) => {
-            setAlbumPaths(null);
-            void albumPhotos.create(name, albumPaths);
-          }}
+          onPick={(albumID) => albumPhotos.add(albumID, albumPaths)}
+          onCreate={(name) => albumPhotos.create(name, albumPaths)}
         />
       )}
 
@@ -976,10 +997,7 @@ export function VersoStudio({
           confirmLabel={t.albumCreateConfirm}
           t={t}
           onClose={() => setIsSavingSearch(false)}
-          onConfirm={(name) => {
-            setIsSavingSearch(false);
-            void albumPhotos.saveSearch(name, typedSearch);
-          }}
+          onConfirm={(name) => albumPhotos.saveSearch(name, typedSearch)}
         />
       )}
 
@@ -989,14 +1007,10 @@ export function VersoStudio({
           folders={folders}
           t={t}
           onClose={() => setMovedPaths(null)}
-          onMove={(folder) => {
-            setMovedPaths(null);
-            void files.move(movedPaths, folder);
-          }}
-          onMoveToNewFolder={(name) => {
-            setMovedPaths(null);
-            void files.moveToNewFolder(movedPaths, name);
-          }}
+          onMove={async (folder) => (await files.move(movedPaths, folder)) !== null}
+          onMoveToNewFolder={async (name) =>
+            (await files.moveToNewFolder(movedPaths, name)) !== null
+          }
         />
       )}
 

@@ -88,8 +88,11 @@ private struct SubfolderSection: View {
             NameField(
                 name: subfolder.effectivePrefix, isAutomatic: subfolder.own.customPrefix.isEmpty,
                 isFromPhotos: subfolder.isPatternAutoDetected, text: text
-            ) { name in organize.change(subfolder.id) { $0.customPrefix = name } }
-                .id(subfolder.id)
+            ) { [ruleID = organize.folder?.id] name in
+                organize.change(subfolder.id, in: ruleID) { $0.customPrefix = name }
+            }
+            // Two watched folders can have a subfolder with the same name.
+            .id([organize.folder?.id, subfolder.id])
             if subfolder.detectedSeries.count > 1 {
                 Picker(text.series, selection: series) {
                     ForEach(subfolder.detectedSeries, id: \.prefix) { series in

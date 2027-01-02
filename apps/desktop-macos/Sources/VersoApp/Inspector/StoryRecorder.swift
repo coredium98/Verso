@@ -25,8 +25,8 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
 
     @ObservationIgnored private let daemon: DaemonController
     @ObservationIgnored private let fail: (any Error) -> Void
-    /// What was said, and whether the voice was kept.
-    @ObservationIgnored var onStory: (String, Bool) -> Void = { _, _ in }
+    /// What was said, the photo it is about, and whether the voice was kept.
+    @ObservationIgnored var onStory: (String, String, Bool) -> Void = { _, _, _ in }
     @ObservationIgnored private var photo: String?
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
@@ -40,7 +40,7 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
     /// Another photo stops the recording, which stays with the photo that it is about.
     func choose(_ photo: String?) {
         guard photo != self.photo else { return }
-        if isListening { stop(isSamePhoto: false) }
+        if isListening { stop() }
         closePlayer()
         self.photo = photo
         voicePath = nil
@@ -61,7 +61,7 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
     // MARK: - Microphone
 
     func toggle() {
-        isListening ? stop(isSamePhoto: true) : start()
+        isListening ? stop() : start()
     }
 
     private func start() {
@@ -84,16 +84,17 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
         }
     }
 
-    private func stop(isSamePhoto: Bool) {
+    /// The last words take a moment to arrive. Another photo can be chosen by then.
+    private func stop() {
         (isListening, isStarting) = (false, false)
+        let photo = photo
         Task {
             let story = await daemon.finishStory()
-            guard isSamePhoto else { return }
-            if story.isVoiceKept {
+            if story.isVoiceKept, photo == self.photo {
                 closePlayer()
                 readVoice()
             }
-            onStory(story.transcript, story.isVoiceKept)
+            if let photo { onStory(story.transcript, photo, story.isVoiceKept) }
         }
     }
 
@@ -125,7 +126,7 @@ final class StoryRecorder: NSObject, AVAudioPlayerDelegate {
     }
 
     func close() {
-        if isListening { stop(isSamePhoto: false) }
+        if isListening { stop() }
         closePlayer()
         reading?.cancel()
     }

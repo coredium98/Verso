@@ -34,14 +34,15 @@ impl FolderWatcher {
         let watcher = recommended_watcher(move |change| {
             let _ = changes.send(Message::Disk(change));
         })?;
-        let watching = Watching { daemon, watcher, folders: Vec::new(), changes: BTreeMap::new() };
+        let watching = Watching::new(daemon, watcher);
         thread::Builder::new()
             .name("verso-folder-watcher".into())
             .spawn(move || watching.run(&received, on_sorted))?;
         Ok(Self { messages })
     }
 
-    /// Replaces the folders to watch. A folder that could not be watched before is tried again.
+    /// Replaces the folders to watch. A folder that could not be watched before is tried again, such
+    /// as one on a disk that was unplugged.
     pub fn watch(&self, folders: Vec<PathBuf>) {
         let _ = self.messages.send(Message::Folders(folders));
     }
@@ -51,11 +52,18 @@ struct Watching {
     daemon: Arc<VersoDaemon>,
     watcher: RecommendedWatcher,
     folders: Vec<PathBuf>,
+    /// Folders to watch that are not there, for example on a disk that is unplugged.
+    absent: Vec<PathBuf>,
     /// What changed, and whether everything below it may have changed too.
     changes: BTreeMap<PathBuf, bool>,
 }
 
 impl Watching {
+    fn new(daemon: Arc<VersoDaemon>, watcher: RecommendedWatcher) -> Self {
+        let (folders, absent) = (Vec::new(), Vec::new());
+        Self { daemon, watcher, folders, absent, changes: BTreeMap::new() }
+    }
+
     fn run(mut self, received: &Receiver<Message>, on_sorted: impl Fn()) {
         // Names can have changed while Verso was closed.
         self.daemon.rules().catch_up();
@@ -69,7 +77,13 @@ impl Watching {
                 None => received.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match message {
-                Ok(Message::Folders(folders)) => self.watch(folders),
+                Ok(Message::Folders(folders)) => {
+                    if self.watch(folders) {
+                        // Names can have changed on another computer.
+                        self.daemon.rules().catch_up();
+                        on_sorted();
+                    }
+                }
                 Ok(Message::Disk(change)) => {
                     self.remember(change);
                     if !self.changes.is_empty() {
@@ -95,9 +109,14 @@ impl Watching {
         }
     }
 
-    fn watch(&mut self, wanted: Vec<PathBuf>) {
+    /// Answers whether a folder came back.
+    fn watch(&mut self, wanted: Vec<PathBuf>) -> bool {
+        // The system forgets a folder that was deleted or unplugged, and does not find it again.
+        let (wanted, absent): (Vec<_>, Vec<_>) =
+            wanted.into_iter().partition(|folder| folder.is_dir());
+        let is_back = self.absent.iter().any(|folder| wanted.contains(folder));
+        self.absent = absent;
         for folder in self.folders.iter().filter(|folder| !wanted.contains(folder)) {
-            // A folder that was deleted or unplugged is not watched anymore.
             let _ = self.watcher.unwatch(folder);
         }
         self.folders.retain(|folder| wanted.contains(folder));
@@ -110,13 +129,32 @@ impl Watching {
                 Err(error) => eprintln!("A folder cannot be watched: {error}"),
             }
         }
+        is_back
+    }
+
+    /// A disk can leave and come back between two calls of `watch`.
+    fn notice_absent(&mut self) {
+        let folders = std::mem::take(&mut self.folders);
+        let (present, absent): (Vec<_>, Vec<_>) =
+            folders.into_iter().partition(|folder| folder.is_dir());
+        for folder in &absent {
+            let _ = self.watcher.unwatch(folder);
+        }
+        self.folders = present;
+        self.absent.extend(absent);
     }
 
     fn remember(&mut self, change: notify::Result<Event>) {
         let event = match change {
             Ok(event) => event,
-            Err(error) => return eprintln!("Folder watching: {error}"),
+            Err(error) => {
+                eprintln!("Folder watching: {error}");
+                return self.notice_absent();
+            }
         };
+        if event.kind.is_remove() && event.paths.iter().any(|path| self.folders.contains(path)) {
+            self.notice_absent();
+        }
         if event.need_rescan() {
             // The system lost some changes, and does not always say where.
             let lost = if event.paths.is_empty() { self.folders.clone() } else { event.paths };
@@ -148,6 +186,26 @@ mod tests {
             assert!(Instant::now() < limit, "{what}");
             thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn a_folder_on_a_disk_that_was_unplugged_is_watched_again_once_it_is_back() {
+        let home = temporary_sibling(&canonical(&std::env::temp_dir()).unwrap().join("disk"));
+        let (root, unplugged) = (home.join("Photos"), home.join("Unplugged"));
+        fs::create_dir_all(&root).unwrap();
+        let daemon = VersoDaemon::new(Some(home.join("state.json")), home.join("index.sqlite"));
+        let mut watching =
+            Watching::new(Arc::new(daemon), recommended_watcher(|_: notify::Result<Event>| {}).unwrap());
+
+        let mut look = || (watching.watch(vec![root.clone()]), watching.folders.clone());
+        assert_eq!(look(), (false, vec![root.clone()]));
+        fs::rename(&root, &unplugged).unwrap();
+        assert_eq!(look(), (false, vec![]));
+        fs::rename(&unplugged, &root).unwrap();
+        assert_eq!(look(), (true, vec![root.clone()]));
+        // It is only looked at once.
+        assert_eq!(look(), (false, vec![root.clone()]));
+        let _ = fs::remove_dir_all(&home);
     }
 
     #[test]

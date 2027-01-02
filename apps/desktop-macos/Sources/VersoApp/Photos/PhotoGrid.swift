@@ -127,6 +127,11 @@ final class PhotoGrid: NSObject, NSCollectionViewDelegate {
                   let path = photos?.itemIdentifier(for: indexPath) else { continue }
             fill(tile, path)
         }
+        updateHeaders()
+    }
+
+    /// Their button chooses all the photos below, or none of them.
+    private func updateHeaders() {
         let kind = NSCollectionView.elementKindSectionHeader
         for indexPath in collection.indexPathsForVisibleSupplementaryElements(ofKind: kind) {
             let view = collection.supplementaryView(forElementKind: kind, at: indexPath)
@@ -161,6 +166,7 @@ final class PhotoGrid: NSObject, NSCollectionViewDelegate {
     }
 
     private func updateLook() {
+        updateHeaders()
         for case let tile as PhotoTile in collection.visibleItems() { tile.updateLook() }
     }
 

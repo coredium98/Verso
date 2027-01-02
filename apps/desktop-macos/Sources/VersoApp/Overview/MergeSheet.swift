@@ -81,14 +81,15 @@ final class MergeReview {
 /// confirms.
 struct MergeSheet: View {
     let text: AppText
-    let merge: ([CopiesToMerge]) async -> Void
+    /// False when it did not work.
+    let merge: ([CopiesToMerge]) async -> Bool
     @State private var review: MergeReview
     @State private var isWorking = false
     @Environment(\.dismiss) private var dismiss
 
     init(
         groups: [DuplicateGroup], text: AppText, plan: @escaping ([CopiesToMerge]) async throws -> [MergePlan],
-        merge: @escaping ([CopiesToMerge]) async -> Void
+        merge: @escaping ([CopiesToMerge]) async -> Bool
     ) {
         self.text = text
         self.merge = merge
@@ -124,8 +125,8 @@ struct MergeSheet: View {
     private func confirm(_ copies: [CopiesToMerge]) {
         isWorking = true
         Task {
-            await merge(copies)
-            dismiss()
+            // After a failure, the choices stay on the screen.
+            if await merge(copies) { dismiss() } else { isWorking = false }
         }
     }
 }

@@ -52,7 +52,7 @@ struct SearchSuggestion: Decodable, Hashable, Sendable {
     var token: SearchToken { SearchToken(kind: kind, value: value) }
 }
 
-struct PhotoViewRequest: Encodable, Sendable {
+struct PhotoViewRequest: Encodable, Equatable, Sendable {
     let ruleID: String
     let relativeSubfolderPath: String?
     let search: PhotoSearch

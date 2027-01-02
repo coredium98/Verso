@@ -13,6 +13,8 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     let large: LargePhotoController
     /// The grid or the list.
     private let photos = NSView()
+    private let gridPart: SeenView
+    private let listPart: SeenView
     private var stopObserving: @MainActor () -> Void = {}
     private var searchBar: NSView?
     private var belowToolbar: NSLayoutConstraint?
@@ -26,6 +28,8 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         grid = PhotoGrid(browser: browser, text: text)
         list = PhotoList(browser: browser, text: text)
         large = LargePhotoController(browser: browser, model: windowController.model)
+        gridPart = SeenView(grid.scrollView)
+        listPart = SeenView(list.scrollView)
         super.init(nibName: nil, bundle: nil)
         large.stage.gestures = self
         grid.collection.gestures = self
@@ -61,16 +65,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
-        for scroll in [grid.scrollView, list.scrollView] {
-            scroll.translatesAutoresizingMaskIntoConstraints = false
-            photos.addSubview(scroll)
-            NSLayoutConstraint.activate([
-                scroll.topAnchor.constraint(equalTo: photos.topAnchor),
-                scroll.bottomAnchor.constraint(equalTo: photos.bottomAnchor),
-                scroll.leadingAnchor.constraint(equalTo: photos.leadingAnchor),
-                scroll.trailingAnchor.constraint(equalTo: photos.trailingAnchor),
-            ])
-        }
+        for part in [gridPart, listPart] { photos.fill(with: part) }
         // Without a search, the photos also scroll under the toolbar.
         let belowToolbar = photos.topAnchor.constraint(equalTo: root.topAnchor)
         let belowSearch = photos.topAnchor.constraint(equalTo: search.bottomAnchor)
@@ -149,8 +144,8 @@ final class PhotosViewController: NSViewController, PhotoGestures {
     private func showPhotos() {
         isGrid ? grid.showPhotos() : list.showPhotos()
         let isEmpty = browser.sections.isEmpty
-        grid.scrollView.isHidden = !isGrid || isEmpty
-        list.scrollView.isHidden = isGrid || isEmpty
+        gridPart.isHidden = !isGrid || isEmpty
+        listPart.isHidden = isGrid || isEmpty
     }
 
     func showOptions() {
@@ -161,7 +156,7 @@ final class PhotosViewController: NSViewController, PhotoGestures {
         belowToolbar?.isActive = false
         (isSearching ? belowSearch : belowToolbar)?.isActive = true
         list.showOptions()
-        let wasGrid = !grid.scrollView.isHidden
+        let wasGrid = !gridPart.isHidden
         if wasGrid != isGrid {
             let hadKeys = view.window?.firstResponder === (wasGrid ? grid.collection : list.table)
             showPhotos()

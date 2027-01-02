@@ -267,18 +267,7 @@ impl RuleBook {
     /// The person says who someone is in the contacts. The year of this contact is then used, also in
     /// place of one that was refused before.
     pub(super) fn link_contact(&self, link: ContactLink) {
-        let key = link.name.trim().to_lowercase();
-        self.update(|state| {
-            // The year of someone else leaves. One that the person wrote stays.
-            let is_from_contact = state.years_of_contacts().any(|(name, _)| *name == key);
-            state.change_years(|state| {
-                if is_from_contact {
-                    state.birth_years.remove(&key);
-                }
-            });
-            state.contact_years.remove(&key);
-            state.contact_names.insert(key, link.contact);
-        });
+        self.update(|state| state.link_contact(&link.name.trim().to_lowercase(), link.contact));
     }
 
     /// What Verso knows of someone, to correct it.

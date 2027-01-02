@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../../hooks/useConfirm";
 import type { TranslationCatalog } from "../../i18n/types";
 import { foldText } from "../../utils/text";
 import { Dialog } from "../Dialog";
@@ -15,8 +16,9 @@ interface PickOrCreateDialogProps {
   describeNew: (name: string) => string;
   canCreate?: (name: string) => boolean;
   t: TranslationCatalog;
-  onPick: (id: string) => void;
-  onCreate: (name: string) => void;
+  /** False when nothing was done: the dialog then stays open. */
+  onPick: (id: string) => Promise<boolean>;
+  onCreate: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -37,6 +39,9 @@ export function PickOrCreateDialog({
 }: PickOrCreateDialogProps) {
   const [typed, setTyped] = useState("");
   const [chosen, setChosen] = useState<string | "new" | null>(null);
+  const { isBusy, confirm } = useConfirm(onClose);
+  const pick = (id: string) => void confirm(() => onPick(id));
+  const create = () => void confirm(() => onCreate(name));
   const name = typed.trim();
   const found = choices.filter(({ label }) => foldText(label).includes(foldText(name)));
   const isKnown = choices.some(({ label }) => foldText(label) === foldText(name));
@@ -63,7 +68,7 @@ export function PickOrCreateDialog({
   );
 
   return (
-    <Dialog title={title} className="alert-dialog trim-dialog" onClose={onClose}>
+    <Dialog title={title} className="alert-dialog trim-dialog" busy={isBusy} onClose={onClose}>
       <h2 className="alert-title">{title}</h2>
       <input
         type="text"
@@ -78,8 +83,8 @@ export function PickOrCreateDialog({
         }}
       />
       <div className="move-folder-list" role="listbox" aria-label={title}>
-        {found.map(({ id, label }) => row(id, label, id === target?.id, () => onPick(id)))}
-        {offersNew && row("new", describeNew(name), isNew, () => onCreate(name))}
+        {found.map(({ id, label }) => row(id, label, id === target?.id, () => pick(id)))}
+        {offersNew && row("new", describeNew(name), isNew, create)}
       </div>
       <div className="alert-buttons">
         <button type="button" className="btn" onClick={onClose}>
@@ -89,10 +94,10 @@ export function PickOrCreateDialog({
           type="button"
           className="btn btn-primary"
           data-default-action
-          disabled={!isNew && !target}
+          disabled={isBusy || (!isNew && !target)}
           onClick={() => {
-            if (isNew) onCreate(name);
-            else if (target) onPick(target.id);
+            if (isNew) create();
+            else if (target) pick(target.id);
           }}
         >
           {isNew ? createLabel : confirmLabel}

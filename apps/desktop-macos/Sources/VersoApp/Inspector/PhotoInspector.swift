@@ -12,7 +12,6 @@ import VersoSystem
 final class PhotoInspector {
     private static let pause = Duration.milliseconds(100)
     private static let pauseBeforeEstimate = Duration.milliseconds(200)
-    private static let pauseBetweenAnalyses = Duration.seconds(5)
 
     /// In the order of the screen.
     private(set) var photos: [MediaMetadataSummary] = []
@@ -26,6 +25,10 @@ final class PhotoInspector {
     /// The date and the place saved last, to use them again on other photos.
     private(set) var lastSaved: (paths: [String], date: String?, place: DraftPlace?)?
     private(set) var refused: Set<String> = []
+    /// The core already has these answers, or not anymore.
+    @ObservationIgnored private var settled: Set<String> = []
+    /// These answers are being saved.
+    @ObservationIgnored private var refusing: Set<String> = []
     private(set) var storyChoices = StoryChoices()
     private(set) var description: Description?
 
@@ -49,8 +52,8 @@ final class PhotoInspector {
     @ObservationIgnored private var saving: Task<Void, Never>?
     /// The photos that were just turned, as they are since then.
     @ObservationIgnored private var turned: [String: Int64] = [:]
-    @ObservationIgnored private var lastAnalysis = ContinuousClock.now
     @ObservationIgnored private var areFacesOutdated = false
+    @ObservationIgnored private var isShown = true
 
     init(
         daemon: DaemonController,
@@ -70,16 +73,20 @@ final class PhotoInspector {
         places = PlaceSearch(folders: daemon.folders)
         names = NameSearch(exports: daemon.exports) { browser.people }
         faces = FaceReview(daemon: daemon, editor: editor) { browser.people }
-        recorder.onStory = { [weak self] in self?.receive($0, isVoiceKept: $1) }
+        recorder.onStory = { [weak self] in self?.receive($0, about: $1, isVoiceKept: $2) }
 
         let choices = browser.changes.add { [weak self] in self?.follow($0) }
         let library = daemon.libraryChanges.add { [weak self] _ in
-            // The person can have taken an answer back. The core knows the others.
-            self?.refused = []
+            // The person can have taken an answer back. The core knows the others, and says it soon.
+            self?.settled = self?.refused.subtracting(self?.refusing ?? []) ?? []
             self?.recorder.readVoice()
             self?.ask()
         }
-        let analyses = daemon.photoIndex.progressChanges.add { [weak self] in self?.follow($0) }
+        let analyses = daemon.photoIndex.discoveries.add { [weak self] in
+            self?.ask()
+            self?.areFacesOutdated = true
+            self?.lookForFaces()
+        }
         let texts = drafts.changes.add { [weak self] in self?.readTypedDate() }
         let edits = daemon.photos.edits.add { [weak self] _ in
             self?.areFacesOutdated = true
@@ -122,6 +129,10 @@ final class PhotoInspector {
     }
 
     private func follow(_ change: PhotoBrowser.Change) {
+        // The copies of a photo of another folder are not offered here.
+        if let similar, similar.ruleID != browser.source?.ruleID || similar.subfolder != browser.openSubfolder {
+            self.similar = nil
+        }
         switch change {
         case .selection: choosePhotos()
         case .photos, .details:
@@ -189,7 +200,7 @@ final class PhotoInspector {
         asking?.cancel()
         estimating?.cancel()
         guard !photos.isEmpty, let source = browser.source else { return }
-        let (chosen, paths) = (photos, paths)
+        let (chosen, paths, settled) = (photos, paths, settled)
         asking = Task {
             try? await Task.sleep(for: Self.pause)
             guard !Task.isCancelled else { return }
@@ -197,7 +208,10 @@ final class PhotoInspector {
             async let place = eventPlace(of: chosen)
             let (latest, event) = await (found, place)
             guard !Task.isCancelled else { return }
-            if let latest { suggestions = latest }
+            if let latest {
+                suggestions = latest
+                refused.subtract(settled)
+            }
             eventPlace = event
             isEventPlaceKnown = true
         }
@@ -237,19 +251,16 @@ final class PhotoInspector {
         return try? await daemon.folders.ask("findEventPlace", ["filePaths": photos.map(\.filePath)])
     }
 
-    /// The analysis of the photos finds new clues while it runs.
-    private func follow(_ progress: AIIndexProgressEventDTO) {
-        let now = ContinuousClock.now
-        guard !progress.isIndexing || now - lastAnalysis > Self.pauseBetweenAnalyses else { return }
-        lastAnalysis = now
-        ask()
-        areFacesOutdated = true
+    /// Nothing is asked while another screen is in its place.
+    func show(_ isShown: Bool) {
+        guard isShown != self.isShown else { return }
+        self.isShown = isShown
         lookForFaces()
     }
 
-    /// The faces are only shown when no photo is chosen.
+    /// The faces are only shown when no photo is chosen. The overview finds its own.
     private func lookForFaces() {
-        guard areFacesOutdated, photos.isEmpty else { return }
+        guard areFacesOutdated, isShown, photos.isEmpty else { return }
         areFacesOutdated = false
         faces.read()
     }
@@ -300,7 +311,10 @@ final class PhotoInspector {
 
     func refuse(_ key: String) {
         refused.insert(key)
+        refusing.insert(key)
+        settled.remove(key)
         Task {
+            defer { refusing.remove(key) }
             do {
                 try await daemon.refuse([key])
             } catch {
@@ -524,16 +538,27 @@ final class PhotoInspector {
                 to: first, ruleID: source.ruleID, subfolder: subfolder, maxResults: 24, minSimilarityPct: 74
             ), let found = try? JSONDecoder().decode(SimilarScene.Answer.self, from: Data(answer.text.utf8)),
                 source == browser.source else { return }
-            let matches = found.matches.filter {
-                !saved.contains($0.filePath) && ((hasDate && !$0.hasDate) || (hasPlace && !$0.hasPlace))
-            }
-            similar = matches.isEmpty ? nil : SimilarScene(filePaths: matches.map(\.filePath), patch: copied, label: label)
+            let others = found.matches.filter { !saved.contains($0.filePath) }
+            // A photo keeps the date or the place that it has.
+            var (date, place) = (MediaMetadataPatch(), copied)
+            date.dateText = copied.dateText
+            place.dateText = nil
+            let edits = [
+                PhotoEdit(patch: date, paths: hasDate ? others.filter { !$0.hasDate }.map(\.filePath) : []),
+                PhotoEdit(patch: place, paths: hasPlace ? others.filter { !$0.hasPlace }.map(\.filePath) : []),
+            ].filter { !$0.paths.isEmpty }
+            similar = edits.isEmpty ? nil : SimilarScene(
+                ruleID: source.ruleID, subfolder: subfolder, edits: edits, label: label
+            )
         }
     }
 
+    /// The date or the place that was copied is not there anymore.
+    func forgetSimilar() { similar = nil }
+
     func applyToSimilar() async {
         guard let scene = similar else { return }
-        let outcome = await editor.save(scene.patch, in: scene.filePaths) { $0.savedNotice($1) }
+        let outcome = await editor.save(scene.edits) { $0.savedNotice($1) }
         if outcome.updatedCount > 0 { similar = nil }
     }
 
@@ -656,15 +681,24 @@ final class PhotoInspector {
 
     // MARK: - Voice
 
-    private func receive(_ story: String, isVoiceKept: Bool) {
+    private func receive(_ story: String, about path: String, isVoiceKept: Bool) {
         let text = text()
         guard !story.isEmpty else {
             if isVoiceKept { editor.say(text.voiceKept) }
             return
         }
-        let chosen = paths
-        let known = KnownDetails(people: DraftFields.names(in: typedPeople), caption: typedCaption)
-        let present = (date: date, place: place, people: people)
+        guard let photo = browser.photo(path) else { return }
+        let chosen = [path]
+        let details = PhotoDescription(photo: photo, text: text)
+        let present = (
+            date: SharedValue([details.date]), place: SharedValue([details.place]), people: SharedValue([details.people])
+        )
+        let written = drafts.fields(for: chosen)
+        let caption = photo.caption?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let known = KnownDetails(
+            people: DraftFields.names(in: written.people ?? present.people.only),
+            caption: written.caption ?? caption ?? ""
+        )
         Task {
             struct Request: Encodable, Sendable {
                 let text: String
@@ -680,8 +714,8 @@ final class PhotoInspector {
                     storyChoices = choices
                     readTypedDate()
                     saveStory()
-                } else if chosen.count == 1 {
-                    save(chosen[0])
+                } else {
+                    save(path)
                 }
                 editor.say(isVoiceKept ? text.voiceKeptWithStory : text.storyReady)
             } catch {

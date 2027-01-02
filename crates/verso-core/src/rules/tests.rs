@@ -987,9 +987,13 @@ fn the_contacts_never_replace_what_the_person_wrote() {
         assert_eq!(list["years"], json!([{ "name": "Maman", "year": year, "contact": "Louise Tremblay" }]));
         assert_eq!(births(), [of("maman", year), of("rose roy", 1940)]);
     }
-    // Undo is for what the person did: here, the year of Rose.
+    // Undo is for what the person did: here, the choice of the contact. Its year leaves and comes back with it.
     archive.undo();
-    assert_eq!(births(), [of("maman", 1953)]);
+    archive.call("useContacts", contacts(1953));
+    assert_eq!(births(), [of("rose roy", 1940)]);
+    archive.redo();
+    archive.call("useContacts", contacts(1953));
+    assert_eq!(births(), [of("maman", 1953), of("rose roy", 1940)]);
 
     // A year that is corrected or erased by hand stays so, until the contact is chosen again.
     for year in [Some(1950), None] {
@@ -1007,7 +1011,34 @@ fn the_contacts_never_replace_what_the_person_wrote() {
     archive.call("linkContact", json!({ "name": "Maman", "contact": "Zoé Roy" }));
     assert_eq!((&known()["birthYear"], &known()["contact"]), (&json!(null), &json!("Zoé Roy")));
     archive.undo();
-    assert_eq!(known()["birthYear"], 1953);
+    assert_eq!((&known()["birthYear"], &known()["contact"]), (&json!(1953), &json!("Louise Tremblay")));
+    archive.redo();
+    assert_eq!((&known()["birthYear"], &known()["contact"]), (&json!(null), &json!("Zoé Roy")));
+    archive.undo();
+
+    // The first choice can be taken back too, with the year that it gave. The contacts do not bring it back.
+    archive.call("setBirthYear", json!({ "name": "Paul Roy", "year": 1930 }));
+    archive.call("linkContact", json!({ "name": "Tante Lou", "contact": "Louise Tremblay" }));
+    archive.call("useContacts", contacts(1953));
+    assert!(births().contains(&of("tante lou", 1953)));
+    archive.undo();
+    archive.call("useContacts", contacts(1953));
+    let aunt = archive.call("getKnownPerson", json!({ "name": "Tante Lou" }));
+    assert_eq!((&aunt["birthYear"], &aunt["contact"]), (&json!(null), &json!(null)));
+    assert!(births().contains(&of("paul roy", 1930)), "Only the latest answer is taken back");
+}
+
+#[test]
+fn an_action_that_works_does_not_repeat_an_earlier_problem() {
+    let archive = Archive::new(&["1.jpg"]);
+    let other = Problem::Other { detail: "The disk was full".into() };
+    for (command, request) in [
+        ("createAlbum", json!({ "name": "Rose", "filePaths": [] })),
+        ("setBirthYear", json!({ "name": "Rose", "year": 1940 })),
+    ] {
+        archive.book.report(Some(other.clone()));
+        assert_eq!(archive.call(command, request)["lastError"], json!(null), "{command}");
+    }
 }
 
 #[test]

@@ -16,7 +16,6 @@ interface RetouchesProps {
   t: TranslationCatalog;
   onQuickLook: (filePath: string) => void;
   onBatchApplied: (result: ApplyMetadataBatchResultDTO, notice: string) => void;
-  onReloadNeeded: () => Promise<void> | void;
   /** Reads what is left to propose. */
   onAnswered: () => Promise<void>;
   onDismiss: (keys: string[]) => Promise<void>;
@@ -29,7 +28,6 @@ export function Retouches({
   t,
   onQuickLook,
   onBatchApplied,
-  onReloadNeeded,
   onAnswered,
   onDismiss,
   onError,
@@ -52,23 +50,27 @@ export function Retouches({
 
   const restore = (photos: FadedPhoto[]) =>
     run("restore", async () => {
+      let count = 0;
       setRestoredCount(0);
       try {
-        for (const [index, { photo }] of photos.entries()) {
+        for (const { photo } of photos) {
           await versoBridge.invoke("saveRestoredPhotoCopy", {
             filePath: photo.filePath,
             strength: RESTORE_STRENGTH,
           });
-          setRestoredCount(index + 1);
+          count += 1;
+          setRestoredCount(count);
         }
-        await onAnswered();
-        onBatchApplied(
-          { updatedCount: photos.length, failedCount: 0, canUndoMetadata: false, updatedItems: [] },
-          fill(t.aiQueueRestoredBatchNotice, { count: photos.length }),
-        );
-        await onReloadNeeded();
       } finally {
         setRestoredCount(null);
+        // The copies made before a failure are in the folder.
+        if (count > 0) {
+          onBatchApplied(
+            { updatedCount: count, failedCount: 0, canUndoMetadata: false },
+            fill(t.aiQueueRestoredBatchNotice, { count }),
+          );
+          await onAnswered();
+        }
       }
     });
 

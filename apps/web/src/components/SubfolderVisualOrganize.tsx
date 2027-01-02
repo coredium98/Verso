@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useFolderMedia } from "../hooks/useFolderMediaStore";
 import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
@@ -73,6 +73,11 @@ export function SubfolderVisualOrganize({
     subfolder.effectivePrefix,
   );
 
+  const gridSections = useMemo(
+    () => [{ key: "__org_sub__", entries: items.map((item, flatIndex) => ({ item, flatIndex })) }],
+    [items],
+  );
+
   const activePrefixes = useMemo(() => {
     const set = new Set<string>([subfolder.effectivePrefix, ...(subfolder.knownPrefixes ?? [])]);
     return Array.from(set).filter(Boolean);
@@ -80,7 +85,12 @@ export function SubfolderVisualOrganize({
 
   const fullSubfolderPath = joinDisplayPath(rule.folderPath, subfolder.relativePath);
 
+  const isCancelledRef = useRef(false);
   const commitPrefix = () => {
+    if (isCancelledRef.current) {
+      isCancelledRef.current = false;
+      return;
+    }
     const cleaned = prefixDraft.trim();
     if (cleaned === subfolder.effectivePrefix) return;
     onSaveOverride({
@@ -144,6 +154,7 @@ export function SubfolderVisualOrganize({
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
                 if (e.key === "Escape") {
+                  isCancelledRef.current = true;
                   setPrefixDraft(subfolder.effectivePrefix);
                   e.currentTarget.blur();
                 }
@@ -225,12 +236,7 @@ export function SubfolderVisualOrganize({
       ) : (
         <VirtualizedPhotoGrid
           scopeKey={`${rule.id}::${subfolder.relativePath}`}
-          sections={[
-            {
-              key: "__org_sub__",
-              entries: items.map((item, flatIndex) => ({ item, flatIndex })),
-            },
-          ]}
+          sections={gridSections}
           metaHeight={26}
           renderTile={(item) => {
             const numbered = isFilenameNumbered(item.filename, activePrefixes, rule.separator);

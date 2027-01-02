@@ -114,7 +114,8 @@ final class PhotoList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
-        guard !isShowingState, let order = tableView.sortDescriptors.first,
+        // macOS also gives back the order that it saved, while the grid is on the screen.
+        guard !isShowingState, browser.layout == .list, let order = tableView.sortDescriptors.first,
               let sort = order.key.flatMap(PhotoSort.init) else { return }
         browser.sort(by: sort, isDescending: !order.ascending)
     }

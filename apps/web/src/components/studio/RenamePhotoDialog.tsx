@@ -5,7 +5,7 @@ import { NameDialog } from "../NameDialog";
 interface RenamePhotoDialogProps {
   photo: MediaMetadataDTO;
   t: TranslationCatalog;
-  onRename: (name: string) => void;
+  onRename: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 

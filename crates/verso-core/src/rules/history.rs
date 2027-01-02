@@ -5,11 +5,12 @@ use super::model::{AppState, FolderRule, RecordKind};
 use super::problem::Problem;
 use super::timestamp::now;
 use super::answers::AnswersChange;
+use super::contacts::ContactYear;
 use super::{iso_timestamp, lock, Album, RuleBook};
 use crate::photo_index::LifeYears;
 use crate::metadata_engine::FileOutcome;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const MAX_LIST_CHANGES: usize = 100;
@@ -86,6 +87,35 @@ impl<T: Clone> Change<T> {
     }
 }
 
+/// Who someone is in the contacts, and the year that this contact gave, before and after an answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinkChange {
+    name: String,
+    before: Link,
+    after: Link,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Link {
+    contact: Option<String>,
+    year: Option<ContactYear>,
+}
+
+impl LinkChange {
+    fn replay(&self, state: &mut AppState, is_undo: bool) {
+        let Link { contact, year } = if is_undo { &self.before } else { &self.after }.clone();
+        set(&mut state.contact_names, &self.name, contact);
+        set(&mut state.contact_years, &self.name, year);
+    }
+}
+
+fn set<T>(known: &mut BTreeMap<String, T>, name: &str, value: Option<T>) {
+    match value {
+        Some(value) => drop(known.insert(name.to_string(), value)),
+        None => drop(known.remove(name)),
+    }
+}
+
 /// The year of one person before and after an answer. `None` when it was not known.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct YearChange {
@@ -108,10 +138,7 @@ impl YearChange {
     /// The years of the other people stay, also those that came since.
     fn replay(changes: &[Self], years: &mut LifeYears, is_undo: bool) {
         for change in changes {
-            match if is_undo { change.before } else { change.after } {
-                Some(year) => drop(years.insert(change.name.clone(), year)),
-                None => drop(years.remove(&change.name)),
-            }
+            set(years, &change.name, if is_undo { change.before } else { change.after });
         }
     }
 }
@@ -121,7 +148,12 @@ impl YearChange {
 pub enum Changed {
     Album(Change<Album>),
     Folder(Box<Change<FolderRule>>),
-    Years { births: Vec<YearChange>, deaths: Vec<YearChange> },
+    Years {
+        births: Vec<YearChange>,
+        deaths: Vec<YearChange>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<Box<LinkChange>>,
+    },
     Answers(AnswersChange),
 }
 
@@ -203,8 +235,30 @@ impl AppState {
         let births = YearChange::between(&before.births, &self.birth_years);
         let deaths = YearChange::between(&before.deaths, &self.death_years);
         if !births.is_empty() || !deaths.is_empty() {
-            self.remember_change(ActionLabel::LifeYears, Changed::Years { births, deaths }, false);
+            self.remember_change(ActionLabel::LifeYears, Changed::Years { births, deaths, link: None }, false);
         }
+    }
+
+    fn link(&self, name: &str) -> Link {
+        Link { contact: self.contact_names.get(name).cloned(), year: self.contact_years.get(name).cloned() }
+    }
+
+    /// Says who someone is in the contacts, in a way that can be undone. The year of someone else leaves.
+    /// One that the person wrote stays.
+    pub(super) fn link_contact(&mut self, name: &str, contact: String) {
+        let before = self.link(name);
+        if before.contact.as_ref() == Some(&contact) && before.year.is_none() {
+            return;
+        }
+        let births_before = self.birth_years.clone();
+        if before.year.as_ref().is_some_and(|known| self.birth_years.get(name) == Some(&known.year)) {
+            self.birth_years.remove(name);
+        }
+        let births = YearChange::between(&births_before, &self.birth_years);
+        let change = LinkChange { name: name.to_string(), before, after: Link { contact: Some(contact), year: None } };
+        change.replay(self, false);
+        let changed = Changed::Years { births, deaths: Vec::new(), link: Some(Box::new(change)) };
+        self.remember_change(ActionLabel::LifeYears, changed, false);
     }
 
     /// Returns the answers to change in the analysis too.
@@ -215,7 +269,15 @@ impl AppState {
         match &action.changed {
             Changed::Album(change) => change.replay(&mut self.albums, is_undo, |album| &album.id),
             Changed::Folder(change) => change.replay(&mut self.rules, is_undo, |rule| &rule.id),
-            Changed::Years { births, deaths } => {
+            Changed::Years { births, deaths, link } => {
+                if let Some(link) = link {
+                    // The year can have come from the contact since. It leaves with it.
+                    let given = self.contact_years.get(&link.name).map(|known| known.year);
+                    if given.is_some() && self.birth_years.get(&link.name).copied() == given {
+                        self.birth_years.remove(&link.name);
+                    }
+                    link.replay(self, is_undo);
+                }
                 YearChange::replay(births, &mut self.birth_years, is_undo);
                 YearChange::replay(deaths, &mut self.death_years, is_undo);
             }

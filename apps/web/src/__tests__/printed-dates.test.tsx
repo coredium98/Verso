@@ -185,6 +185,19 @@ describe("the printed dates of a folder", () => {
     expect(await waiting()).toMatchObject([{ trust: "yes", order: "monthFirst" }]);
   });
 
+  it("remembers the photos left out when the list is read again", async () => {
+    // Only the last date can be read in two ways.
+    await openBox({ "1.jpg": "7 7 94", "2.jpg": "7 7 94", "3.jpg": "5 7 94" });
+    await renderOverview();
+    await openTodoRow("printedDates");
+    fireEvent.click(await screen.findByText(t.printedDatesYes));
+    const dialog = await dialogOf();
+    await click(dialog.getByLabelText("2.jpg"));
+    fireEvent.click(dialog.getByText("7 mai 1994"));
+    await screen.findByText(fill(t.printedDatesConfirm, { count: 2 }));
+    expect((await dialogOf()).getByLabelText("2.jpg").getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("asks for each unclear date when two cameras print in two ways", async () => {
     await openBox({ "1.jpg": "5 7 94", "2.jpg": "23 5 94", "3.jpg": "5 23 94" });
     await renderOverview();

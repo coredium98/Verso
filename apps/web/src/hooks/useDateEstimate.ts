@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { versoBridge } from "../bridge/client";
-import type { BirthProposalDTO, DateEstimateDTO, MediaMetadataDTO } from "../types/domain";
+import type { BirthProposalDTO, DateEstimateDTO, Lives, MediaMetadataDTO } from "../types/domain";
 import { hasPhotoDate, isLocalPhoto } from "../utils/photoFields";
 import type { RunCommand } from "./usePhotoFiles";
 import { useAIIndexRevision } from "./useAIIndexRevision";
@@ -22,6 +22,7 @@ export type SaveLifeYear = (
 export function useDateEstimate(
   photo: MediaMetadataDTO | null,
   dismissedKeys: Set<string>,
+  { birthYears, deathYears }: Lives,
   runCommand: RunCommand,
 ) {
   const filePath = photo && isLocalPhoto(photo) && !hasPhotoDate(photo) ? photo.filePath : null;
@@ -29,10 +30,10 @@ export function useDateEstimate(
   const revision = useAIIndexRevision();
   const [estimate, setEstimate] = useScopedState<DateEstimateDTO | null>(filePath, null);
   const [births, setBirths] = useScopedState<BirthProposalDTO[]>(filePath, NO_BIRTHS);
-  const [lifeChanges, setLifeChanges] = useState(0);
   const latestRunCommand = useLatest(runCommand);
-  // Naming someone in the photo adds a clue.
-  const version = `${revision}::${lifeChanges}::${photo?.modifiedAtUnixMs ?? 0}`;
+  // Naming someone in the photo adds a clue, and so does a year of birth given anywhere in the app.
+  const years = JSON.stringify([birthYears, deathYears]);
+  const version = `${revision}::${years}::${photo?.modifiedAtUnixMs ?? 0}`;
 
   useEffect(() => {
     if (!filePath || isRefused) return;
@@ -53,7 +54,6 @@ export function useDateEstimate(
           if (taken.length === 0) return;
           // The contacts just gave a year: it makes the estimate better.
           await latestRunCommand.current("getSnapshot");
-          setLifeChanges((count) => count + 1);
         })
         // The person can still write a date.
         .catch(() => {});
@@ -67,7 +67,6 @@ export function useDateEstimate(
   const setLifeYear: SaveLifeYear = useCallback(
     async (command, name, year) => {
       await runCommand(command, { name, year });
-      setLifeChanges((count) => count + 1);
     },
     [runCommand],
   );

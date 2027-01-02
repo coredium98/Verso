@@ -7,8 +7,8 @@ interface MovePhotosDialogProps {
   /** Paths inside the watched folder. */
   folders: string[];
   t: TranslationCatalog;
-  onMove: (folder: string) => void;
-  onMoveToNewFolder: (name: string) => void;
+  onMove: (folder: string) => Promise<boolean>;
+  onMoveToNewFolder: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 

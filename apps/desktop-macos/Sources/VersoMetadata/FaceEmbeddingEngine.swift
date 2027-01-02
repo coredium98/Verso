@@ -57,7 +57,8 @@ public final class FaceEmbeddingEngine: @unchecked Sendable {
 
     private static func loadCoreMLModel(at url: URL) -> MLModel? {
         let cfg = MLModelConfiguration()
-        cfg.computeUnits = .all
+        // Same vectors as with the graphics processor, which is left to what draws the screen.
+        cfg.computeUnits = .cpuAndNeuralEngine
         return try? MLModel(contentsOf: url, configuration: cfg)
     }
 

@@ -103,6 +103,40 @@ describe("the suggestions and the touch-ups of a folder", () => {
     expect(await pictureOf(filePath)).toBe(sideways);
   }, 30_000);
 
+  it("counts the copies that were made before one of them failed", async () => {
+    await open(["Boîte/a.jpg", "Boîte/b.jpg"]);
+    for (const file of ["Boîte/a.jpg", "Boîte/b.jpg"]) {
+      await archive.saveAnalysis(file, { colorCast: "warm_yellow" });
+    }
+    const { rules } = await archive.call("getSnapshot", {});
+    const notices: string[] = [];
+    const errors: string[] = [];
+    render(
+      <FolderOverview
+        rule={rules[0]}
+        albums={[]}
+        lives={{ birthYears: {}, deathYears: {} }}
+        selectedSubfolderPath={null}
+        language="fr"
+        t={t}
+        onQuickLook={() => {}}
+        runCommand={async () => null}
+        onStatusNotice={(m) => notices.push(m)}
+        onError={(message) => errors.push(message)}
+      />,
+    );
+    await openTodoRow("retouches");
+    const button = await screen.findByTestId("ai-queue-restore-batch-btn");
+    await archive.removeFile("Boîte/b.jpg");
+    fireEvent.click(button);
+
+    await waitFor(() => expect(errors).toHaveLength(1));
+    await waitFor(() =>
+      expect(notices).toEqual([fill(t.aiQueueRestoredBatchNotice, { count: 1 })]),
+    );
+    expect(await archive.names()).toContain("Boîte/a_restaurée.jpg");
+  });
+
   it("does not suggest again what was refused earlier", async () => {
     await open(["1997 - Noel/001.jpg", "1997 - Noel/002.jpg"]);
     await archive.saveAnalysis("1997 - Noel/001.jpg", { sceneTags: ["christmas_tree"] });

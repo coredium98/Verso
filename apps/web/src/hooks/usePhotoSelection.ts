@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { MediaMetadataDTO } from "../types/domain";
+import { followPaths } from "../utils/fileMoves";
 import { useChange, useScopedState } from "./useScopedState";
 
 /** The chosen photos, with the clicks of Explorer. */
@@ -21,14 +22,17 @@ export function usePhotoSelection(
     anchorRef.current = null;
   }, [scopeKey]);
 
-  const keepOnly = (photos: MediaMetadataDTO[]) =>
+  const keepOnly = (photos: MediaMetadataDTO[]) => {
+    const present = photos.map((item) => item.filePath);
     setSelectedPaths((current) => {
       if (current.size === 0) return current;
-      const present = new Set(photos.map((item) => item.filePath));
-      const kept = Array.from(current).filter((path) => present.has(path));
-      return kept.length === current.size ? current : new Set(kept);
+      const kept = followPaths(current, present).filter((path) => path !== undefined);
+      const isSame = kept.length === current.size && kept.every((path) => current.has(path));
+      return isSame ? current : new Set(kept);
     });
-  // Photos that left the folder leave the selection.
+    setCursorPath((current) => current && (followPaths([current], present)[0] ?? current));
+  };
+  // Photos that left the folder leave the selection. Those that were renamed stay in it.
   useChange(items, () => keepOnly(items));
   // Nothing is done to photos that another search or filter hides. One that leaves the filter
   // because of what was just saved stays chosen.

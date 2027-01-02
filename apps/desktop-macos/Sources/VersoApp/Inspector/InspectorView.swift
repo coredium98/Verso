@@ -141,6 +141,7 @@ private struct FileSection: View {
                     LabeledContent(
                         text.fileSize, value: photo.fileSizeBytes.formatted(.byteCount(style: .file).locale(text.locale))
                     )
+                    if let device = photo.device { LabeledContent(text.device, value: device) }
                     if !photo.relativeFolder.isEmpty {
                         LabeledContent(text.folder) { Text(photo.relativeFolder).textSelection(.enabled) }
                     }

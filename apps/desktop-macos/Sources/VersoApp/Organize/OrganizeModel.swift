@@ -146,13 +146,14 @@ final class OrganizeModel {
         save("updateRule", Request(ruleID: folder.id, settings: folder.settings))
     }
 
-    /// The name of the photos of a folder without subfolders.
-    func name(_ prefix: String) {
-        guard let folder else { return }
+    /// The name of the photos of a folder without subfolders. Another folder can be open when the field
+    /// gives what was typed.
+    func name(_ folder: NamingRules.Folder, _ prefix: String) {
         save("updateRule", ["ruleID": folder.id, "customPrefix": prefix])
     }
 
-    func change(_ relative: String, _ edit: (inout NamingRules.OwnSettings) -> Void) {
+    /// `ruleID` is the open folder when it is not said.
+    func change(_ relative: String, in ruleID: String? = nil, _ edit: (inout NamingRules.OwnSettings) -> Void) {
         struct Request: Encodable, Sendable {
             let ruleID: String
             let relativePath: String
@@ -167,7 +168,8 @@ final class OrganizeModel {
                 try values.encode(relativePath, forKey: .relativePath)
             }
         }
-        guard let folder, let rule = contents?.rules.firstIndex(where: { $0.id == folder.id }),
+        guard let rule = contents?.rules.firstIndex(where: { $0.id == ruleID ?? place.rule }),
+              let folder = contents?.rules[rule],
               let row = folder.discoveredSubfolders.firstIndex(where: { $0.id == relative }) else { return }
         var own = folder.discoveredSubfolders[row].own
         edit(&own)

@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// Runs Vision, Core ML and the shared core away from the threads of Swift concurrency.
+/// Runs Vision, Core ML, the decoding of photos and the shared core away from the threads of Swift concurrency.
 ///
 /// They block their thread until other work is done, sometimes on those same few threads. When all
 /// of them wait, nothing ever continues. Every call to Vision, and every long call to the core, from

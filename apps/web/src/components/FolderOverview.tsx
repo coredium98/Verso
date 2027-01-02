@@ -110,7 +110,7 @@ export function FolderOverview({
     selectedSubfolderPath,
     onError,
   );
-  const knownPeople = useKnownPeople(items);
+  const knownPeople = useKnownPeople(items, streamingMetadata);
   const part = useMemo(
     () => followName(openPart, corrected, knownPeople),
     [corrected, knownPeople, openPart],
@@ -252,7 +252,6 @@ export function FolderOverview({
         onQuickLook={onQuickLook}
         onShowImpossibleDates={() => open({ kind: "gap", gap: "impossibleDate" })}
         onEdited={(result, notice) => void showEditOutcome(result, notice)}
-        onReloadNeeded={() => reload(true)}
         onStatusNotice={onStatusNotice}
         onError={onError}
       />

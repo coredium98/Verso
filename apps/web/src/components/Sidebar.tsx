@@ -1,18 +1,12 @@
 import { grouped } from "../i18n/fill";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TranslationCatalog } from "../i18n";
 import { splitPathSegments } from "../utils/paths";
 import { APP_VERSION } from "../utils/updateChecker";
 import { folderDetail } from "../utils/folderActions";
 import { SfIcon } from "./SfIcons";
 import { SidebarAlbums } from "./SidebarAlbums";
-import type {
-  AIIndexProgressDTO,
-  AlbumDTO,
-  AppSnapshot,
-  FolderRuleDTO,
-  FolderTreeNodeDTO,
-} from "../types/domain";
+import type { AlbumDTO, AppSnapshot, FolderRuleDTO, FolderTreeNodeDTO } from "../types/domain";
 import { useChange } from "../hooks/useScopedState";
 
 interface SidebarProps {
@@ -22,8 +16,8 @@ interface SidebarProps {
   selectedRuleID: string | null;
   selectedSubfolderPath: string | null;
   hasUpdateAvailable: boolean;
-  aiProgress?: AIIndexProgressDTO | null;
-  onToggleAIIndexPaused?: (paused: boolean) => void;
+  /** How far the analysis of the photos is. */
+  analysis?: ReactNode;
   onSelectRule: (id: string) => void;
   selectedAlbumID: string | null;
   onSelectAlbum: (albumID: string) => void;
@@ -75,8 +69,7 @@ export function Sidebar({
   selectedRuleID,
   selectedSubfolderPath,
   hasUpdateAvailable,
-  aiProgress,
-  onToggleAIIndexPaused,
+  analysis,
   onSelectRule,
   selectedAlbumID,
   onSelectAlbum,
@@ -273,45 +266,7 @@ export function Sidebar({
       />
 
       <div className="sidebar-footer">
-        {aiProgress &&
-          aiProgress.totalCount > 0 &&
-          (aiProgress.isIndexing ||
-            (aiProgress.isPaused && aiProgress.processedCount < aiProgress.totalCount)) && (
-            <div className="sidebar-ai-progress" data-testid="sidebar-ai-progress">
-              <div className="sidebar-ai-progress-top">
-                <span className="sidebar-ai-progress-label">
-                  <SfIcon name="sparkles" size={12} />
-                  <span>
-                    {aiProgress.isPaused ? t.aiProgressPausedLabel : t.aiProgressIndexingLabel}
-                  </span>
-                </span>
-                <span className="sidebar-ai-progress-count">
-                  {grouped(aiProgress.processedCount)} / {grouped(aiProgress.totalCount)}
-                </span>
-              </div>
-              <div className="sidebar-ai-progress-track">
-                <div
-                  className="sidebar-ai-progress-fill"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.round((aiProgress.processedCount / aiProgress.totalCount) * 100),
-                    )}%`,
-                  }}
-                />
-              </div>
-              {onToggleAIIndexPaused && (
-                <button
-                  type="button"
-                  className="btn btn-quiet sidebar-ai-pause-btn"
-                  data-testid="sidebar-ai-pause-btn"
-                  onClick={() => onToggleAIIndexPaused(!aiProgress.isPaused)}
-                >
-                  {aiProgress.isPaused ? t.resumeAll : t.pauseAll}
-                </button>
-              )}
-            </div>
-          )}
+        {analysis}
         <button
           type="button"
           className="sidebar-settings-btn"

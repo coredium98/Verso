@@ -6,7 +6,7 @@ import type {
   UILanguage,
 } from "../types/domain";
 import { formatExistingExifDate } from "../utils/photoDate";
-import { forgetDraft, typeFields, useTypedFields } from "../utils/draftStorage";
+import { forgetDraft, isWholeList, typeFields, useTypedFields } from "../utils/draftStorage";
 import { chosenPlacePatch, splitNames } from "../utils/photoDraft";
 import { photoPeople, photoPlaceParts } from "../utils/photoFields";
 import { useReadDate } from "./useReadDate";
@@ -30,6 +30,13 @@ function storedFields(photo: MediaMetadataDTO, language: UILanguage): StoredFiel
   };
 }
 
+/** Names typed beside the photos are added to the ones that the photo already has. */
+function withAddedPeople(stored: string, added: string): string {
+  const names = new Set(splitNames(added));
+  const isComplete = splitNames(stored).every((name) => names.has(name));
+  return isComplete ? added : [stored, added].filter(Boolean).join(", ");
+}
+
 /**
  * A form that shows what a photo already says. Only the fields that changed are saved. What is
  * typed waits with the photo when the person goes to another one.
@@ -43,7 +50,10 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
   const fields: StoredFields = {
     date: typed.date ?? stored.date,
     place: chosenPlace?.label ?? typed.place?.query ?? stored.place,
-    people: typed.people ?? stored.people,
+    people:
+      typed.people === undefined || isWholeList(paths, typed.people)
+        ? (typed.people ?? stored.people)
+        : withAddedPeople(stored.people, typed.people),
     caption: typed.caption ?? stored.caption,
   };
   const { date, place, people, caption } = fields;
@@ -85,7 +95,7 @@ export function useStoredPhotoDraft(photo: MediaMetadataDTO | null, language: UI
     /** Typing another place forgets the one that was chosen in the list. */
     setField: (field: keyof StoredFields, text: string) => {
       const value = text === stored[field] ? undefined : text;
-      if (field !== "place") typeFields(paths, { [field]: value });
+      if (field !== "place") typeFields(paths, { [field]: value }, { isWholeList: true });
       else
         typeFields(paths, { place: value === undefined ? value : { query: value, chosen: null } });
     },

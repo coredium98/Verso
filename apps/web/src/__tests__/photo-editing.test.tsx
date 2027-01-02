@@ -15,12 +15,14 @@ import { PhotoLoupeModal } from "../components/PhotoLoupeModal";
 import { describeSelection } from "../components/studio/currentDetails";
 import { VersoStudio } from "../components/VersoStudio";
 import { clearAllMediaScopeCaches, followFiles } from "../hooks/useFolderMediaStore";
+import { useDateEstimate } from "../hooks/useDateEstimate";
 import { usePhotoDraft } from "../hooks/usePhotoDraft";
 import { usePhotoFiles, type RunCommand } from "../hooks/usePhotoFiles";
+import { useStoredPhotoDraft } from "../hooks/useStoredPhotoDraft";
 import { useToldStory } from "../hooks/useToldStory";
 import { getCatalog } from "../i18n";
 import { fill } from "../i18n/fill";
-import type { AlbumDTO, AppSnapshot, MediaMetadataDTO } from "../types/domain";
+import type { AlbumDTO, AppSnapshot, Lives, MediaMetadataDTO } from "../types/domain";
 import { albumSource } from "../utils/albums";
 import { openWithMenu } from "../utils/contextMenus";
 import { closeDrafts } from "../utils/draftStorage";
@@ -28,6 +30,8 @@ import { openArchive, type Archive } from "./archive";
 
 const t = getCatalog("fr");
 const three = ["1978/a.jpg", "1978/b.jpg", "1978/c.jpg"];
+
+const NOTHING_REFUSED = new Set<string>();
 
 let archive: Archive;
 
@@ -196,6 +200,84 @@ describe("Editing photos", () => {
     await waitFor(() => expect(errors.at(-1)).toContain(t.photoEditErrorFileLocked));
     expect(errors.at(-1)).not.toContain("read-only");
     await untouched("1978/a.jpg");
+  });
+
+  it("keeps the window of the faces open, with the names, when they cannot be saved", async () => {
+    await open(["1978/a.jpg"]);
+    const face = { x: 0.5, y: 0.5, width: 0.3, height: 0.3, source: "manual" };
+    await archive.write("1978/a.jpg", { faceRegions: [{ ...face, id: "one", name: "Rose" }] });
+    await archive.protectFile("1978/a.jpg");
+    const errors = await renderStudio();
+    await selectPhoto("a.jpg");
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    const large = await screen.findByRole("dialog", { name: "a.jpg" });
+    fireEvent.click(within(large).getByTitle(t.studioTagFacesButton));
+    const dialog = within(await screen.findByRole("dialog", { name: t.faceModalTitle }));
+    const name = dialog.getByPlaceholderText(t.faceModalNamePlaceholder);
+    fireEvent.change(name, { target: { value: "Jeanne" } });
+    fireEvent.click(dialog.getByText(t.faceModalSaveButton));
+
+    await waitFor(() => expect(errors.at(-1)).toContain(t.photoEditErrorFileLocked));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("dialog", { name: t.faceModalTitle })).not.toBeNull();
+    expect(valueOf(name)).toBe("Jeanne");
+  });
+
+  it("follows the large photo to its new name", async () => {
+    await open(three);
+    await renderStudio();
+    await selectPhoto("a.jpg");
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    const large = await screen.findByRole("dialog", { name: "a.jpg" });
+    fireEvent.contextMenu(within(large).getByAltText("a.jpg"));
+    fireEvent.click(screen.getByRole("menuitem", { name: t.renamePhotoAction }));
+    const field = await screen.findByLabelText(t.renamePhotoLabel);
+    fireEvent.change(field, { target: { value: "Chalet" } });
+    fireEvent.click(screen.getByRole("button", { name: t.renamePhotoConfirm }));
+    await screen.findByRole("dialog", { name: "Chalet.jpg" });
+
+    // What is typed is saved in the renamed photo, and the keys still work.
+    const date = screen.getByTestId("loupe-date-input");
+    date.focus();
+    fireEvent.change(date, { target: { value: "juillet 1978" } });
+    await screen.findAllByText("✓ Juillet 1978");
+    date.blur();
+    await onDisk("1978/Chalet.jpg", { captureDateRaw: "1978:07:01 12:00:00" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await screen.findByRole("dialog", { name: "b.jpg" });
+  });
+
+  it("adds the names typed beside a photo, and replaces them in the large view", async () => {
+    await open(["1978/a.jpg"]);
+    await archive.write("1978/a.jpg", { people: ["Rose"] });
+    const [path] = await archive.pathsOf(["1978/a.jpg"]);
+    const items = [await archive.photo("1978/a.jpg")];
+    const panel = renderHook(() => usePhotoDraft("fr", [path], items)).result;
+    const large = renderHook(() => useStoredPhotoDraft(items[0], "fr")).result;
+
+    act(() => panel.current.setPeople("Paul"));
+    expect(panel.current.patch).toEqual({ addedPeople: ["Paul"] });
+    expect(large.current.fields.people).toBe("Rose, Paul");
+    act(() => large.current.setField("people", "Paul"));
+    expect(large.current.patch).toEqual({ people: ["Paul"] });
+    expect(panel.current.patch).toEqual({ people: ["Paul"] });
+  });
+
+  it("estimates the date again when a year of birth is given elsewhere", async () => {
+    await open(["1978/a.jpg"]);
+    const photo = await archive.photo("1978/a.jpg");
+    const count = () => archive.asked.filter((asked) => asked === "estimatePhotoDate").length;
+    const { rerender } = renderHook(
+      ({ lives }) => useDateEstimate(photo, NOTHING_REFUSED, lives, runCommand),
+      { initialProps: { lives: { birthYears: {}, deathYears: {} } as Lives } },
+    );
+    await waitFor(() => expect(count()).toBe(1));
+    rerender({ lives: { birthYears: { rose: 1983 }, deathYears: {} } });
+    await waitFor(() => expect(count()).toBe(2));
+    // The same years in another answer of the engine change nothing.
+    rerender({ lives: { birthYears: { rose: 1983 }, deathYears: {} } });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(count()).toBe(2);
   });
 
   it("asks once for the faces and the suggestions, even when nothing was found", async () => {

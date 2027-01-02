@@ -9,10 +9,8 @@ struct TodoSection: View {
 
     var body: some View {
         Section {
-            if overview.browser.inboxCount > 0 {
-                LabeledContent(text.inboxCount(overview.browser.inboxCount)) {
-                    Button(text.sortInbox, action: actions.sortInbox)
-                }
+            if let inbox = text.inbox(of: overview.browser) {
+                LabeledContent(inbox) { Button(text.sortInbox, action: actions.sortInbox) }
             }
             if overview.needsBackup {
                 LabeledContent {

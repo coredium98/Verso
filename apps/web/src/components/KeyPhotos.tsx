@@ -8,7 +8,7 @@ import { fill } from "../i18n/fill";
 import type { TranslationCatalog } from "../i18n/types";
 import type { ApplyMetadataBatchResultDTO, UILanguage } from "../types/domain";
 import { describeClues } from "../utils/eventClues";
-import type { KeyPhoto } from "../utils/folderTodo";
+import { pathsOf, type KeyPhoto, type SameEvent } from "../utils/folderTodo";
 import { buildPatch, NO_PLACE } from "../utils/photoDraft";
 import { buildThumbUrl } from "../utils/thumbUrl";
 import { SameEventDialog } from "./SameEventDialog";
@@ -29,17 +29,28 @@ interface KeyPhotosProps {
   refresh: () => Promise<void>;
 }
 
+/** The same event in a new list. The core names it after its first photo, which can change. */
+function findAgain({ groupID, photos }: SameEvent, keys: KeyPhoto[]): KeyPhoto | undefined {
+  const known = new Set(pathsOf(photos));
+  return (
+    keys.find(({ event }) => event.groupID === groupID) ??
+    keys.find(({ event }) => pathsOf(event.photos).some((path) => known.has(path)))
+  );
+}
+
 /** One photo at a time: when, where? Its event opens after the answer. Then comes the next photo. */
 export function KeyPhotos({ found: { photos, check }, ...form }: KeyPhotosProps) {
-  /** The event on screen. It stays there when the list is read again. */
-  const [shownID, setShownID] = useState(photos[0]?.event.groupID);
-  const shown = photos.find(({ event }) => event.groupID === shownID) ?? photos[0];
+  /** The event on screen. It stays there, with what is typed, when the list is read again. */
+  const [open, setOpen] = useState<{ formID: string; event: SameEvent } | null>(null);
+  const again = open && findAgain(open.event, photos);
+  const shown = again ?? photos[0];
   if (!shown) return null;
-  const { groupID } = shown.event;
-  if (groupID !== shownID) setShownID(groupID);
+  const { event } = shown;
+  const formID = again && open ? open.formID : event.groupID;
+  if (event !== open?.event) setOpen({ formID, event });
   return (
     <div data-testid="key-photos">
-      <KeyPhotoForm key={groupID} shown={shown} {...form} onSaved={check} />
+      <KeyPhotoForm key={formID} shown={shown} {...form} onSaved={check} />
     </div>
   );
 }

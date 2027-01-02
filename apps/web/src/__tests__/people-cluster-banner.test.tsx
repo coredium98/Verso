@@ -101,6 +101,22 @@ describe("PeopleClusterBanner", () => {
     expect(await namesOn(opened, "1985/003.jpg")).toEqual([]);
   });
 
+  it("keeps the question open, with the typed name, when no photo could be changed", async () => {
+    const opened = await open(["a.jpg", "b.jpg"]);
+    for (const file of ["a.jpg", "b.jpg"]) await opened.saveAnalysis(file, {}, [faceOf(JEANNE)]);
+    await renderBanner(opened);
+    fireEvent.click(await screen.findByText(t.peopleClusterWhoIsThis));
+    giveName("Jeanne");
+    for (const file of ["a.jpg", "b.jpg"]) await opened.protectFile(file);
+    const button = screen.getByText<HTMLButtonElement>("Nommer ces photos (2)");
+    fireEvent.click(button);
+    await waitFor(() => expect(opened.asked).toContain("approveFaceSuggestions"));
+    await waitFor(() => expect(button.disabled).toBe(false));
+    const input = screen.getByPlaceholderText<HTMLInputElement>(t.peopleClusterNamePlaceholder);
+    expect(input.value).toBe("Jeanne");
+    expect(await namesOn(opened, "a.jpg")).toEqual([]);
+  });
+
   it("does not ask about someone who was just named beside the photo", async () => {
     const opened = await open(["a.jpg", "b.jpg"]);
     for (const file of ["a.jpg", "b.jpg"]) await opened.saveAnalysis(file, {}, [faceOf(JEANNE)]);

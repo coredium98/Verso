@@ -60,7 +60,7 @@ interface RuleWorkbenchProps {
   onFolderAction: (action: FolderActionID, rule: FolderRuleDTO) => void;
   onNumberExistingSubfolder: (ruleID: string, relativePath: string) => void;
   onOpenRootInbox: (ruleID: string) => void;
-  onCreateSubfolder: (ruleID: string, folderName: string) => void;
+  onCreateSubfolder: (ruleID: string, folderName: string) => Promise<boolean>;
   onReauthorizeFolder: (ruleID: string) => void;
   onRevealPath: (path: string) => void;
   onCopyPath: (path: string) => void;

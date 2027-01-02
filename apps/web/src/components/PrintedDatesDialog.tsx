@@ -55,11 +55,12 @@ export function PrintedDatesDialog({
   onConfirm,
   onClose,
 }: PrintedDatesDialogProps) {
-  const [leftOut, setLeftOut] = useState<Set<string>>(
-    () =>
-      new Set(
-        days.filter(({ doubts }) => doubts.length > 0).flatMap(({ photos }) => pathsOf(photos)),
-      ),
+  /** What the person checked or unchecked. It stays when the list is read again. */
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const leftOut = new Set(
+    days.flatMap(({ doubts, photos }) =>
+      pathsOf(photos).filter((path) => !(checked[path] ?? doubts.length === 0)),
+    ),
   );
   /** The reading that the person chose for an unclear date. */
   const [readings, setReadings] = useState<Record<string, string>>({});
@@ -69,11 +70,10 @@ export function PrintedDatesDialog({
   const label = (dateISO: string) => formatExistingExifDate(dateISO, language) ?? dateISO;
 
   const setChosen = (filePaths: string[], isChosen: boolean) =>
-    setLeftOut((current) => {
-      const next = new Set(current);
-      filePaths.forEach((path) => (isChosen ? next.delete(path) : next.add(path)));
-      return next;
-    });
+    setChecked((current) => ({
+      ...current,
+      ...Object.fromEntries(filePaths.map((path) => [path, isChosen])),
+    }));
 
   const choice = days.flatMap((day): DatedPhotos[] => {
     const dateISO = dateOf(day);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { versoBridge } from "./bridge/client";
 import { ActivityAndInspector } from "./components/ActivityAndInspector";
+import { LiveAnalysisProgress } from "./components/AnalysisProgress";
 import { AppNotices } from "./components/AppNotices";
 import { ContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { NameDialog } from "./components/NameDialog";
@@ -14,7 +15,6 @@ import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { SplitDivider } from "./components/SplitDivider";
 import { useActivitySelection } from "./hooks/useActivitySelection";
-import { useAIIndexProgress } from "./hooks/useAIIndexProgress";
 import { useAppCommands } from "./hooks/useAppCommands";
 import { useAppSnapshot } from "./hooks/useAppSnapshot";
 import { useIntroduction } from "./hooks/useIntroduction";
@@ -51,6 +51,7 @@ function readViewMode(): FinderViewMode {
 export function App() {
   const {
     snapshot,
+    lives,
     applySnapshot,
     runCommand,
     selectedRule,
@@ -71,7 +72,6 @@ export function App() {
   const isActive = useWindowActive();
   const sidebar = useSplitPane("sidebar");
   const inspector = useSplitPane("inspector");
-  const indexing = useAIIndexProgress();
   const updates = useUpdateCheck(preferences?.checksForUpdates ?? false);
   const introduction = useIntroduction(reportError);
   useNewPhotoApps(t, isActive && snapshot !== null, setNotice, reportError);
@@ -383,8 +383,7 @@ export function App() {
             }
             selectedSubfolderPath={selectedSubfolderPath}
             hasUpdateAvailable={updates.isAvailable}
-            aiProgress={indexing.progress}
-            onToggleAIIndexPaused={indexing.setPaused}
+            analysis={<LiveAnalysisProgress t={t} />}
             onSelectRule={selectRule}
             onSelectSubfolder={(ruleID, relativePath) => {
               if (selectedAlbum || ruleID !== selectedRule?.id) selectRule(ruleID);
@@ -409,7 +408,7 @@ export function App() {
       <RuleWorkbench
         rule={selectedRule}
         albums={snapshot.albums}
-        lives={snapshot}
+        lives={lives ?? snapshot}
         album={selectedAlbum}
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -442,9 +441,10 @@ export function App() {
           void cleanups.request("numberExisting", ruleID, relativePath)
         }
         onOpenRootInbox={(ruleID) => void inbox.open(ruleID)}
-        onCreateSubfolder={(ruleID, folderName) =>
-          void runCommand("createSubfolder", { ruleID, folderName })
-        }
+        onCreateSubfolder={async (ruleID, folderName) => {
+          const next = await runCommand("createSubfolder", { ruleID, folderName });
+          return next !== null && !next.lastError;
+        }}
         onReauthorizeFolder={(ruleID) => void runCommand("reauthorizeFolder", { ruleID })}
         onRevealPath={revealPath}
         onCopyPath={(path) => void copyPath(path)}
@@ -489,10 +489,9 @@ export function App() {
           confirmLabel={t.renamePhotoConfirm}
           t={t}
           onClose={() => setAlbumToRename(null)}
-          onConfirm={(name) => {
-            setAlbumToRename(null);
-            void runCommand("renameAlbum", { albumID: albumToRename.id, name });
-          }}
+          onConfirm={async (name) =>
+            (await runCommand("renameAlbum", { albumID: albumToRename.id, name })) !== null
+          }
         />
       )}
 

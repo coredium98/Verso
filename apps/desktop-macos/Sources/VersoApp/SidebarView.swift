@@ -59,6 +59,7 @@ struct SidebarActions {
     let dropPhotos: ([URL], SidebarFolder) -> Bool
     let toggleWatching: () -> Void
     let toggleAnalysis: () -> Void
+    let useBattery: () -> Void
     let showUpdate: () -> Void
     /// Nothing when the person gives up.
     let renameAlbum: (SidebarFolder, String?) -> Void
@@ -186,13 +187,23 @@ private struct SidebarFooter: View {
             if let analysis = model.analysis, analysis.processedCount < analysis.totalCount {
                 if analysis.isPaused {
                     paused(text.analysisPaused, resume: actions.toggleAnalysis)
+                } else if analysis.waitsFor == .power {
+                    paused(text.analysisWaitsForPower, resume: actions.useBattery)
+                } else if analysis.waitsFor == .cooling {
+                    Text(text.analysisWaitsForCooling).foregroundStyle(.secondary)
                 } else if analysis.isIndexing {
-                    ProgressView(value: Double(analysis.processedCount), total: Double(analysis.totalCount)) {
-                        Text(text.analyzing)
-                    } currentValueLabel: {
-                        Text("\(analysis.processedCount) / \(analysis.totalCount)").monospacedDigit()
+                    HStack {
+                        ProgressView(value: Double(analysis.processedCount), total: Double(analysis.totalCount)) {
+                            Text(text.analyzing)
+                        } currentValueLabel: {
+                            Text("\(analysis.processedCount) / \(analysis.totalCount)").monospacedDigit()
+                        }
+                        .controlSize(.small)
+                        Button(text.pauseAnalysis, symbol: .pauseFill) { actions.toggleAnalysis() }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .help(text.pauseAnalysis)
                     }
-                    .controlSize(.small)
                 }
             }
             if model.isWatchingPaused { paused(text.watchingPaused, resume: actions.toggleWatching) }

@@ -120,6 +120,7 @@ struct BackupSettings: View {
                         Button(text.restoreLost) { isRestoring = true }
                         Button(text.restoreEverything) { Task { await model.restoreEverything() } }
                         Button(text.restoreSettings) { Task { await model.restoreSettings() } }
+                            .help(text.restoreSettingsNote)
                     } label: {
                         Text(text.restore).inMenu()
                     }

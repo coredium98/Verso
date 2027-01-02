@@ -12,8 +12,11 @@ interface AlbumsOptions {
 
 /** Puts photos in albums. The files do not move. */
 export function useAlbums({ albums, t, runCommand, onStatusNotice }: AlbumsOptions) {
-  const say = (next: AppSnapshot | null, message: string) => {
-    if (next && !next.lastError) onStatusNotice(message);
+  /** False when it failed: the window already shows why. */
+  const say = (next: AppSnapshot | null, message: string): boolean => {
+    if (!next || next.lastError) return false;
+    onStatusNotice(message);
+    return true;
   };
   const added = (count: number, album: string) => fill(t.albumAddedNotice, { count, album });
 
@@ -24,7 +27,10 @@ export function useAlbums({ albums, t, runCommand, onStatusNotice }: AlbumsOptio
       const after = next?.albums.find((album) => album.id === albumID);
       const count = (after?.photoCount ?? 0) - (before?.photoCount ?? 0);
       const name = before?.name ?? "";
-      say(next, count > 0 ? added(count, name) : fill(t.alreadyInAlbumNotice, { album: name }));
+      return say(
+        next,
+        count > 0 ? added(count, name) : fill(t.alreadyInAlbumNotice, { album: name }),
+      );
     },
     create: async (name: string, filePaths: string[]) =>
       say(await runCommand("createAlbum", { name, filePaths }), added(filePaths.length, name)),
@@ -41,7 +47,7 @@ export function useAlbums({ albums, t, runCommand, onStatusNotice }: AlbumsOptio
       ),
     remove: async (albumID: string, filePaths: string[]) => {
       const next = await runCommand("removePhotosFromAlbum", { albumID, filePaths });
-      say(next, fill(t.albumRemovedPhotosNotice, { count: filePaths.length }));
+      return say(next, fill(t.albumRemovedPhotosNotice, { count: filePaths.length }));
     },
   };
 }

@@ -80,6 +80,10 @@ final class PhotoBrowser {
     @ObservationIgnored private var isRefreshPlanned = false
     @ObservationIgnored private var isListed = false
     @ObservationIgnored private var isReading = false
+    /// The question that the photos on the screen answer.
+    @ObservationIgnored private var shownRequest: PhotoViewRequest?
+    /// Chosen photos that the list would not show anymore.
+    @ObservationIgnored private var kept: Set<String> = []
     /// Photos to choose as soon as they are listed, such as one that just changed its name.
     @ObservationIgnored private(set) var awaited: Set<String> = []
 
@@ -195,6 +199,7 @@ final class PhotoBrowser {
         searchesWholeFolder = false
         search = PhotoSearch(filter: filter)
         if let saved = album?.search { search = saved }
+        shownRequest = nil
         show(PhotoView())
         changes.send(.options)
         keepsFiles ? refresh() : reload()
@@ -220,7 +225,8 @@ final class PhotoBrowser {
                 recursive: true,
                 fastOnly: true
             )
-            guard !Task.isCancelled, source == self.source else { return }
+            // Another part of the same folder can be open since then.
+            guard !Task.isCancelled, source.hasSameFiles(as: self.source) else { return }
             items = Dictionary(list.map { ($0.filePath, $0) }) { first, _ in first }
             isReadingDetails = list.contains { !$0.metadataLoaded }
             isListed = true
@@ -280,7 +286,9 @@ final class PhotoBrowser {
                 let view: PhotoView? = try? await daemon.folders.ask("viewPhotos", request)
                 guard let view, source == self.source, isListed, !Task.isCancelled else { continue }
                 isLoading = false
-                show(view)
+                let isSameQuestion = request == shownRequest
+                shownRequest = request
+                show(view, keepsChosen: isSameQuestion)
             }
             viewing = nil
         }
@@ -302,10 +310,17 @@ final class PhotoBrowser {
         )
     }
 
-    private func show(_ view: PhotoView) {
+    private func show(_ view: PhotoView, keepsChosen: Bool = false) {
         counts = view.counts
         let before = shownPaths
         var known = present(view.sections)
+        kept = []
+        if keepsChosen, !isLarge {
+            kept = selection.subtracting(known.flatMap(\.filePaths)).filter { items[$0] != nil }
+            // A photo that just got its date leaves the photos without a date, but not under the hands of
+            // the person: it stays until they choose another one.
+            for path in shownPaths where kept.contains(path) { put(path, in: &known) }
+        }
         if isLarge {
             // A date that is saved must not take the open photo out of a list of photos without a date.
             let listed = present(sections)
@@ -331,6 +346,23 @@ final class PhotoBrowser {
         }
     }
 
+    /// Where it was: after the photo that was before it.
+    private func put(_ path: String, in sections: inout [PhotoView.Section]) {
+        guard let old = self.sections.firstIndex(where: { $0.filePaths.contains(path) }) else { return }
+        let folder = self.sections[old].folder
+        let before = Set(self.sections[old].filePaths.prefix { $0 != path })
+        if let same = sections.firstIndex(where: { $0.folder == folder }) {
+            let last = sections[same].filePaths.lastIndex(where: before.contains)
+            sections[same].filePaths.insert(path, at: last.map { $0 + 1 } ?? 0)
+        } else {
+            let folders = Set(self.sections[..<old].map(\.folder))
+            let last = sections.lastIndex { folders.contains($0.folder) }
+            var section = self.sections[old]
+            section.filePaths = [path]
+            sections.insert(section, at: last.map { $0 + 1 } ?? 0)
+        }
+    }
+
     /// Without the files that are gone.
     private func present(_ sections: [PhotoView.Section]) -> [PhotoView.Section] {
         sections.compactMap { section in
@@ -350,6 +382,7 @@ final class PhotoBrowser {
         selection = shown
         changes.send(.selection(reveals: reveals))
         if isLarge, shown.isEmpty { enlarge(false) }
+        if !kept.isSubset(of: shown) { refresh() }
     }
 
     /// The chosen photos, also the ones that the list does not show yet.

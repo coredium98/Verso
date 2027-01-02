@@ -9,6 +9,8 @@ enum SettingReader {
     private static let pixelSize = 1024
     private static let pictureSide = 128
     private static let peopleSide = 64
+    /// Making one sets up the graphics card: once is enough for all the photos.
+    private static let canvas = CIContext(options: [.cacheIntermediates: false])
 
     /// `nil` when the picture cannot be read.
     static func read(_ filePath: String) -> SettingReading? {
@@ -94,7 +96,7 @@ enum SettingReader {
                 scaleX: CGFloat(side) / mask.extent.width,
                 y: CGFloat(side) / mask.extent.height
             )
-            CIContext(options: [.cacheIntermediates: false]).render(
+            canvas.render(
                 mask.transformed(by: scale),
                 toBitmap: &bytes,
                 rowBytes: side,

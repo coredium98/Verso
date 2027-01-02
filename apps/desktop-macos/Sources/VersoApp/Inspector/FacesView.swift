@@ -153,6 +153,11 @@ struct FaceGroupRows: View {
         .accessibilityAddTraits(isChecked ? .isSelected : [])
         .contextMenu {
             Button(text.openInQuickLook) { quickLook(tile.lead.filePath) }
+            if tile.faces.count > 1 {
+                Button(text.showEachCopy) {
+                    QuickLookController.shared.compare(tile.faces.map(\.filePath), from: tile.lead.filePath)
+                }
+            }
             Button(text.selectAll, action: faces.checkAll)
         }
     }

@@ -34,10 +34,12 @@ public struct PhotoIndexer: Sendable {
     /// Loading the model takes time: read it away from the main actor.
     public static var model: String { FaceEmbeddingEngine.shared.activeModelID }
 
-    /// Analyzes the new and changed photos of `photos`. A cancelled pass keeps what is done. When
-    /// Vision stops answering, the pass ends and the other photos wait for the next one.
+    /// Analyzes the new and changed photos of `photos`. `rest` runs before each one. A cancelled pass
+    /// keeps what is done. When Vision stops answering, the pass ends and the other photos wait for the
+    /// next one.
     public func run(
         _ photos: [MediaMetadataSummary],
+        rest: @escaping @Sendable () async -> Void = {},
         onProgress: @Sendable (Progress) async -> Void = { _ in }
     ) async throws {
         let local = photos.filter { $0.mediaKind == .photo && !$0.isCloudEvicted }
@@ -66,6 +68,7 @@ public struct PhotoIndexer: Sendable {
                 guard isAnswering, !Task.isCancelled, let photo = remaining.next() else { return }
                 let isOutdated = outdated.contains(photo.filePath)
                 group.addTask {
+                    await rest()
                     guard !Task.isCancelled else { return photo.filename }
                     let answer = try await BlockingWork.run(within: patience) {
                         try study(photo, isOutdated, core)
@@ -123,7 +126,7 @@ public struct PhotoIndexer: Sendable {
         autoreleasepool {
             guard let image = decode(photo) else { return nil }
             let (faces, faceRotation) = FaceEmbeddingEngine.shared.extractFaces(in: image)
-            let scan = ScanIntelligenceEngine.scan(image, faceRotationDeg: faceRotation)
+            let scan = ScanIntelligenceEngine.scan(image, hasFaces: !faces.isEmpty, faceRotationDeg: faceRotation)
             return PhotoAnalysis(photo: PhotoStamp(photo), scan: scan, faces: faces)
         }
     }

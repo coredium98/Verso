@@ -19,6 +19,11 @@ const unsent = new Map<string, TypedDraftDTO>();
 let sending: Promise<void> | null = null;
 /** How many times the person changed a text. */
 let changes = 0;
+/**
+ * The people typed in the large view, which are everyone in the photo. Beside the photos, the same
+ * field only adds names. Without a trace of the large view, a name is added and nobody is removed.
+ */
+const wholeLists = new Map<string, string>();
 
 function keyOf(paths: Iterable<string>): string {
   return Array.from(paths).sort().join("\n");
@@ -95,10 +100,23 @@ function setFields(filePaths: string[], fields: TypedFieldsDTO) {
 }
 
 /** An `undefined` field goes back to untouched. */
-export function typeFields(paths: string[], changes: TypedFieldsDTO) {
+export function typeFields(
+  paths: string[],
+  changes: TypedFieldsDTO,
+  { isWholeList = false }: { isWholeList?: boolean } = {},
+) {
   if (paths.length === 0) return;
+  if ("people" in changes) {
+    wholeLists.delete(keyOf(paths));
+    if (isWholeList && changes.people !== undefined) wholeLists.set(keyOf(paths), changes.people);
+  }
   const merged = Object.entries({ ...typedFields(paths), ...changes });
   setFields(paths, Object.fromEntries(merged.filter(([, value]) => value !== undefined)));
+}
+
+/** True when these people replace the ones of the photo. */
+export function isWholeList(paths: string[], people: string | undefined): boolean {
+  return people !== undefined && wholeLists.get(keyOf(paths)) === people;
 }
 
 /** Forgets what was saved, unless the person typed something else in the meantime. */
@@ -143,6 +161,7 @@ export function useTypedFields(paths: string[]): TypedFieldsDTO {
 /** Forgets this copy, once the core answered about the text it is writing. */
 export async function closeDrafts() {
   unsent.clear();
+  wholeLists.clear();
   await sending;
   isLoaded = false;
   replaceDrafts([]);

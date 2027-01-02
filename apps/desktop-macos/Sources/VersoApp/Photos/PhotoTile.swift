@@ -49,6 +49,7 @@ final class PhotoTileView: NSView {
 
     var picture: NSImage? {
         didSet {
+            guard picture !== oldValue else { return }
             pictureView.layer?.contents = picture
             needsLayout = true
         }
@@ -99,8 +100,8 @@ final class PhotoTileView: NSView {
 
     func show(_ details: PhotoDescription, isUnsaved: Bool) {
         let photo = details.photo
-        nameLabel.font = TextSize.shared.font(.callout)
-        detailLabel.font = TextSize.shared.font(.subheadline)
+        nameLabel.wear(TextSize.shared.font(.callout))
+        detailLabel.wear(TextSize.shared.font(.subheadline))
         nameLabel.stringValue = photo.filename
         let lines = [details.date ?? details.text.noDate, details.shortPlace].compactMap { $0 }
         detailLabel.stringValue = lines.joined(separator: " · ")
@@ -160,7 +161,9 @@ final class PhotoTileView: NSView {
     }
 
     private func place(_ mark: PhotoMark, at origin: (NSSize) -> NSPoint) {
-        let size = mark.fittingSize
+        // Nearly every photo has none: a mark that is not shown costs nothing.
+        guard !mark.isHidden else { return }
+        let size = mark.size
         mark.frame = NSRect(origin: origin(size), size: size)
     }
 
@@ -178,22 +181,27 @@ final class PhotoTileView: NSView {
     }
 }
 
-/// A small mark over a picture, readable on every colour.
-private final class PhotoMark: NSStackView {
+/// A small mark over a picture, readable on every colour. Its place is calculated here: a stack view would
+/// solve constraints for each photo that goes by.
+private final class PhotoMark: NSView {
+    private static let margins = NSSize(width: 5, height: 2)
+    private static let gap = 2.0
+
     private let symbol = NSImageView()
     private let label = NSTextField(labelWithString: "")
+    private(set) var size = NSSize.zero
 
     init() {
         super.init(frame: .zero)
-        spacing = 2
-        edgeInsets = NSEdgeInsets(top: 2, left: 5, bottom: 2, right: 5)
+        isHidden = true
         wantsLayer = true
         layer?.cornerRadius = 5
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
         symbol.symbolConfiguration = .init(textStyle: .caption1, scale: .medium)
         symbol.contentTintColor = .white
+        symbol.imageScaling = .scaleNone
         label.textColor = .white
-        setViews([symbol, label], in: .leading)
+        [symbol, label].forEach(addSubview)
     }
 
     @available(*, unavailable)
@@ -201,9 +209,31 @@ private final class PhotoMark: NSStackView {
 
     func show(_ icon: Symbol?, _ text: String = "") {
         isHidden = icon == nil
-        symbol.image = icon?.image()
-        label.font = TextSize.shared.font(.caption1)
+        guard let icon else { return }
+        symbol.image = icon.image()
+        label.wear(TextSize.shared.font(.caption1))
         label.stringValue = text
         label.isHidden = text.isEmpty
+
+        let (picture, words) = (symbol.intrinsicContentSize, text.isEmpty ? .zero : label.intrinsicContentSize)
+        let inside = max(picture.height, words.height)
+        size = NSSize(
+            width: (Self.margins.width * 2 + picture.width + (text.isEmpty ? 0 : Self.gap + words.width)).rounded(.up),
+            height: (Self.margins.height * 2 + inside).rounded(.up)
+        )
+        // A symbol draws a little outside of the size that it gives.
+        symbol.frame = symbol.frame(forAlignmentRect: NSRect(
+            x: Self.margins.width, y: (size.height - picture.height) / 2, width: picture.width, height: picture.height
+        ))
+        label.frame = NSRect(
+            x: Self.margins.width + picture.width + Self.gap, y: (size.height - words.height) / 2, width: words.width, height: words.height
+        )
+    }
+}
+
+private extension NSTextField {
+    /// The same font again would measure and draw the text again.
+    func wear(_ font: NSFont) {
+        if self.font != font { self.font = font }
     }
 }

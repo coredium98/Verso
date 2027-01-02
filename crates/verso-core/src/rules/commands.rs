@@ -433,7 +433,10 @@ impl RuleBook {
             payload: &Value,
             action: impl FnOnce(T),
         ) -> Answer {
-            action(parse(command, payload)?);
+            let request = parse(command, payload)?;
+            // An earlier problem is not about this action.
+            book.report(None);
+            action(request);
             answer(book.snapshot())
         }
         macro_rules! run {

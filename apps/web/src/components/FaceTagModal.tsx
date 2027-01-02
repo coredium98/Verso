@@ -1,6 +1,7 @@
 import { fill } from "../i18n/fill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { versoBridge } from "../bridge/client";
+import { useConfirm } from "../hooks/useConfirm";
 import { suggestNames, useContactSearch } from "../hooks/useContactSearch";
 import type { TranslationCatalog } from "../i18n/types";
 import type { FaceRegionDTO, MediaMetadataDTO } from "../types/domain";
@@ -21,7 +22,8 @@ interface FaceTagModalProps {
   knownPeople: string[];
   t: TranslationCatalog;
   onClose: () => void;
-  onSave: (faces: FaceRegionDTO[]) => Promise<void>;
+  /** False when the photo was not changed: the names then stay on the screen. */
+  onSave: (faces: FaceRegionDTO[]) => Promise<boolean>;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -51,7 +53,7 @@ export function FaceTagModal({
   const { close, question } = useDiscardQuestion(hasChanges, onClose, t);
   const [detecting, setDetecting] = useState(!hasSavedFaces);
   const [addMode, setAddMode] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { isBusy: saving, confirm } = useConfirm(onClose);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -171,15 +173,7 @@ export function FaceTagModal({
     dragStateRef.current = null;
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await onSave(faces);
-      onClose();
-    } finally {
-      setSaving(false);
-    }
-  };
+  const handleSave = () => confirm(() => onSave(faces));
 
   const previewUrl = buildThumbUrl(photo.filePath, 960, { mtime: photo.modifiedAtUnixMs });
 
